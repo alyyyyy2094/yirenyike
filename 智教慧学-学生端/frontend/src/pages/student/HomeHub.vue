@@ -19,6 +19,7 @@ import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import LearningSpineCard from '@/features/study-plan/LearningSpineCard.vue'
 import request from '@/utils/request'
 import { accountSnapshot, accountStorageKey, isCurrentAccount } from '@/utils/accountSession'
+import { stateTypeLabel } from '@/utils/stateDetails'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -91,12 +92,12 @@ const practiceWeakNode = (courseId: number, nodeName: string) => {
 /** 画像卡做题统计行：今日为主（判分回刷后实时增长），今日未做题回退昨日 */
 const dailyPracticeLine = (course: DailyCourseSnapshot) => {
   if (course.answered_today > 0) {
-    return `今日 ${course.answered_today} 题 · 答对 ${course.correct_today} · 昨日 ${course.answered_yesterday} 题`
+    return `今日 ${course.answered_today} 题 · 答对 ${course.correct_today}`
   }
   if (course.answered_yesterday > 0) {
-    return `昨日 ${course.answered_yesterday} 题 · 答对 ${course.correct_yesterday}`
+    return `今日 0 题 · 昨日 ${course.answered_yesterday} 题`
   }
-  return '今天还没做题——从每日一题开始？'
+  return '今日 0 题'
 }
 
 /** 每日一题 → 直达练习面板（单题 idList，答完自然回到主页流） */
@@ -432,7 +433,8 @@ const greeting = computed(() => {
   return '晚上好'
 })
 
-const dateText = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())
+const dateText = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' }).format(new Date())
+const weekdayText = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(new Date())
 
 interface StatCard {
   label: string
@@ -443,11 +445,10 @@ interface StatCard {
 }
 
 const stats = computed<StatCard[]>(() => [
-  { label: '知识图谱', value: graphCount.value === null ? '--' : String(graphCount.value), icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6' },
-  { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
   { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', to: '/student/review', nudge: (dueCount.value ?? 0) > 0 },
   { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', to: '/student/stuck', nudge: (openStuckCount.value ?? 0) > 0 },
-  { label: '今日专注', value: todayFocusMinutes.value === null ? '--' : `${todayFocusMinutes.value} 分`, icon: 'M12 8v4l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
+  { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8', to: '/student/study' },
+  { label: '知识图谱', value: graphCount.value === null ? '--' : String(graphCount.value), icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6', to: '/student/knowledge' },
 ])
 
 /** 今日学习时长（页面可见时长近似口径，来自日历接口最后一天；时长埋点自 2026-10-11 起积累） */
@@ -484,122 +485,174 @@ const nudgeState = computed<'todo' | 'done' | 'guide' | 'hidden'>(() => {
 
 const nudgeVisible = computed(() => nudgeState.value !== 'hidden')
 
-interface FeatureCard {
+/** Hero 行动区文案：只给方向，不在横幅里重复统计卡的计数 */
+const focusHeadline = computed(() => {
+  if (nudgeState.value === 'guide') return '从第一道题开始'
+  if (nudgeState.value === 'done') return '今日复习已完成'
+  const due = dueCount.value ?? 0
+  const stuck = openStuckCount.value ?? 0
+  if (due > 0 && stuck > 0) return '到期复习与卡点待处理'
+  if (due > 0) return '到期复习优先'
+  return '卡点待解决'
+})
+
+const focusTarget = computed(() => {
+  if (nudgeState.value === 'todo') return nudgeTasks.value[0]?.to ?? '/student/practice'
+  return '/student/practice'
+})
+
+const focusActionLabel = computed(() => {
+  if (nudgeState.value === 'todo') return nudgeTasks.value[0]?.action ?? '去处理'
+  if (nudgeState.value === 'done') return '继续练习'
+  return '开始练习'
+})
+
+// ── 周报环比：只显示增减量，避免每行重复「上周 N」──
+const weekRateNumber = (w: { answered: number; correct: number }) =>
+  w.answered > 0 ? Math.round((w.correct / w.answered) * 100) : null
+
+const weekDelta = (current: number, last: number, unit = '') => {
+  const diff = current - last
+  return {
+    text: diff === 0 ? '持平' : `${diff > 0 ? '+' : ''}${diff}${unit}`,
+    tone: diff === 0 ? 'flat' : diff > 0 ? 'up' : 'down',
+  }
+}
+
+const rateDelta = computed(() => {
+  if (!weeklyReport.value) return { text: '—', tone: 'flat' }
+  const current = weekRateNumber(weeklyReport.value.this_week)
+  const last = weekRateNumber(weeklyReport.value.last_week)
+  if (current === null || last === null) return { text: '—', tone: 'flat' }
+  return weekDelta(current, last, '%')
+})
+
+const weeklyNote = '「新掌握」为练过且当前已掌握的近似口径；复习完成自流水上线起统计；时长为页面可见时长近似'
+
+interface QuickLink {
   path: string
   title: string
   icon: string
 }
 
-const featureGroups: { group: string; items: FeatureCard[] }[] = [
-  {
-    group: '学习主线',
-    items: [
-      { path: '/student/practice', title: '题目练习', icon: 'M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
-      { path: '/student/review', title: '今日复习', icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
-      { path: '/student/study', title: '课程学情', icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
-      { path: '/student/route', title: '学习路线', icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
-      { path: '/student/plan', title: '对话学习', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
-    ],
-  },
-  {
-    group: '知识资产',
-    items: [
-      { path: '/student/knowledge', title: '知识图谱', icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6' },
-      { path: '/student/library', title: '知识库', icon: 'M12 3c4.97 0 9 1.34 9 3s-4.03 3-9 3-9-1.34-9-3 4.03-3 9-3zM3 6v12c0 1.66 4.03 3 9 3s9-1.34 9-3V6M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3' },
-      { path: '/student/stuck', title: '卡点本', icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
-    ],
-  },
-  {
-    group: '助学与工具',
-    items: [
-      { path: '/student/chat', title: 'AI 助学', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
-      { path: '/student/mistakes', title: '错题共性', icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3' },
-      { path: '/student/preferences', title: '偏好设置', icon: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6M9 8h6m2 8h6' },
-    ],
-  },
+const quickLinks: QuickLink[] = [
+  { path: '/student/practice', title: '题目练习', icon: 'M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
+  { path: '/student/review', title: '今日复习', icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
+  { path: '/student/plan', title: '对话学习', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
+  { path: '/student/knowledge', title: '知识图谱', icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6' },
+  { path: '/student/library', title: '知识库', icon: 'M12 3c4.97 0 9 1.34 9 3s-4.03 3-9 3-9-1.34-9-3 4.03-3 9-3zM3 6v12c0 1.66 4.03 3 9 3s9-1.34 9-3V6M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3' },
+  { path: '/student/stuck', title: '卡点本', icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
+  { path: '/student/chat', title: 'AI 助学', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
+  { path: '/student/mistakes', title: '错题共性', icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3' },
 ]
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
-    <div class="aly-container">
-      <!-- Hero：头像 + 问候 + 评级 + 座右铭 + 编辑入口 -->
-      <section class="hero">
+  <div class="aly-page dotgrid home-page">
+    <div class="aly-container home-container">
+      <!-- Hero：身份 + 今日行动 + 关键指标（合并原问候、今日提醒与统计卡） -->
+      <section class="hero-card stagger">
         <div class="hero-glow" aria-hidden="true" />
-        <!-- shader 氛围层（WebGPU；不支持/reduced-motion 时安静降级为纯 CSS hero-glow） -->
         <ShaderAmbient variant="mesh" />
-        <div class="hero-row">
-          <span class="hero-avatar mono">{{ avatarInitial }}</span>
-          <div class="hero-main">
-            <div class="hero-title-line">
-              <h1 class="hero-title">{{ greeting }}，{{ userName }}</h1>
-              <span v-if="stuLevel" class="rating-badge" :style="{ color: ratingColor, borderColor: ratingColor }">{{ stuLevel }}</span>
+
+        <div class="hero-top">
+          <span class="hero-avatar mono" aria-hidden="true">{{ avatarInitial }}</span>
+          <div class="hero-copy">
+            <div class="hero-eyebrow">
+              <span class="hero-date mono">{{ dateText }}</span>
+              <span class="hero-sep" aria-hidden="true">·</span>
+              <span>{{ weekdayText }}</span>
+              <span
+                v-if="stuLevel"
+                class="rating-badge"
+                :style="{ color: ratingColor, borderColor: ratingColor }"
+                title="学习评级"
+              >评级 {{ stuLevel }}</span>
             </div>
-            <p class="hero-date mono">{{ dateText }}</p>
-            <p v-if="motto" class="hero-motto">"{{ motto }}"</p>
+            <h1 class="hero-title">{{ greeting }}，{{ userName }}</h1>
+            <p v-if="motto" class="hero-motto">“{{ motto }}”</p>
           </div>
-          <button class="aly-btn-ghost hero-edit" @click="openEditDialog">
-            <svg viewBox="0 0 24 24" class="btn-ico"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            编辑个人信息
-          </button>
-        </div>
-      </section>
 
-      <!-- 今日提醒：SM-2 到期 / 卡点 / 计划核销聚合（每日触达） -->
-      <section v-if="nudgeVisible" class="daily-nudge stagger" :class="`is-${nudgeState}`">
-        <div class="nudge-main">
-          <span class="nudge-ico">
-            <svg v-if="nudgeState === 'todo'" viewBox="0 0 24 24"><path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <svg v-else-if="nudgeState === 'done'" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <svg v-else viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          </span>
-          <span class="nudge-text">
-            <template v-if="nudgeState === 'todo'">
-              今日任务：{{ nudgeTasks.map((t) => t.text).join('，') }}
-            </template>
-            <template v-else-if="nudgeState === 'done'">今日到期任务已全部完成，保持节奏 ✓</template>
-            <template v-else>今天从一道题开始吧——做完第一题，掌握度与复习计划就动起来了</template>
-          </span>
-        </div>
-        <button class="aly-btn-ghost nudge-action" @click="router.push(nudgeState === 'guide' ? '/student/practice' : nudgeTasks[0].to)">
-          {{ nudgeState === 'todo' ? nudgeTasks[0].action : nudgeState === 'done' ? '继续刷题' : '开始练习' }}
-        </button>
-      </section>
+          <div class="hero-side">
+            <button
+              v-if="nudgeVisible"
+              class="hero-focus"
+              :class="`is-${nudgeState}`"
+              type="button"
+              @click="router.push(focusTarget)"
+            >
+              <span class="focus-ico" aria-hidden="true">
+                <svg v-if="nudgeState === 'todo'" viewBox="0 0 24 24"><path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <svg v-else-if="nudgeState === 'done'" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <svg v-else viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </span>
+              <span class="focus-body">
+                <span class="focus-label">今日任务</span>
+                <strong class="focus-text">{{ focusHeadline }}</strong>
+              </span>
+              <span class="focus-cta">
+                {{ focusActionLabel }}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </span>
+            </button>
 
-      <!-- 统计卡 -->
-      <section class="stat-grid">
-        <component
-          :is="s.to ? 'button' : 'div'"
-          v-for="(s, i) in stats"
-          :key="s.label"
-          class="stat-card stagger"
-          :class="{ clickable: !!s.to, nudge: s.nudge }"
-          :style="{ animationDelay: i * 0.05 + 's' }"
-          @click="goStat(s)"
-        >
-          <div class="stat-top">
-            <span class="stat-ico">
+            <button class="hero-edit" type="button" aria-label="编辑个人信息" title="编辑个人信息" @click="openEditDialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <span>编辑资料</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hero-metrics">
+          <component
+            :is="s.to ? 'button' : 'div'"
+            v-for="(s, i) in stats"
+            :key="s.label"
+            class="metric"
+            :class="{ clickable: !!s.to, nudge: s.nudge }"
+            :style="{ animationDelay: 0.06 + i * 0.04 + 's' }"
+            :type="s.to ? 'button' : undefined"
+            @click="goStat(s)"
+          >
+            <span class="metric-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path :d="s.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
-            <span class="stat-label">
-              <span v-if="s.nudge" class="nudge-dot" aria-hidden="true" />
-              {{ s.label }}
+            <span class="metric-body">
+              <span class="metric-label">{{ s.label }}</span>
+              <span class="metric-value mono">{{ s.value }}</span>
             </span>
-          </div>
-          <span class="stat-value mono">{{ s.value }}</span>
-        </component>
+            <svg v-if="s.to" class="metric-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </component>
+        </div>
       </section>
 
-      <!-- 学习日历 + 周报（纵向触达；接口失败安静降级不渲染） -->
-      <section v-if="insightVisible" class="section insight-section stagger">
-        <div class="insight-grid">
-          <div v-if="learningCalendar" class="aly-panel insight-card">
-            <div class="insight-head">
-              <h3 class="insight-title">学习日历</h3>
-              <span class="insight-streak" :class="{ active: (learningCalendar.streak ?? 0) > 0 }">
-                🔥 连续 {{ learningCalendar.streak }} 天
-              </span>
+      <!-- 主区：今日学习 + 学习节奏 -->
+      <section class="home-grid">
+        <LearningSpineCard :course-id="studyCourseId" class="study-spine stagger">
+          <template #links>
+            <RouterLink class="spine-entry" to="/student/study">课程学情</RouterLink>
+            <RouterLink class="spine-entry" to="/student/route">学习路线</RouterLink>
+            <RouterLink class="spine-entry" to="/student/evidence">学习档案</RouterLink>
+          </template>
+        </LearningSpineCard>
+
+        <section v-if="insightVisible" class="home-panel rhythm-panel stagger">
+          <header class="panel-head">
+            <div class="panel-heading">
+              <h2 class="panel-title">学习节奏</h2>
+              <p class="panel-sub">近 26 周</p>
             </div>
+            <span
+              v-if="learningCalendar"
+              class="streak-chip"
+              :class="{ active: (learningCalendar.streak ?? 0) > 0 }"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              连续 {{ learningCalendar.streak }} 天
+            </span>
+          </header>
+
+          <div v-if="learningCalendar" class="heatmap-wrap">
             <div class="heatmap" role="img" aria-label="近 26 周每日做题热力图">
               <div v-for="(col, ci) in calendarColumns" :key="ci" class="heat-col">
                 <span
@@ -611,185 +664,221 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
                 />
               </div>
             </div>
-            <div class="heat-legend">
+            <div class="heat-legend" aria-hidden="true">
               <span>少</span>
               <span class="heat-cell l0" /><span class="heat-cell l1" /><span class="heat-cell l2" /><span class="heat-cell l3" />
               <span>多</span>
             </div>
           </div>
-          <div v-if="weeklyReport" class="aly-panel insight-card">
-            <div class="insight-head">
-              <h3 class="insight-title">本周 vs 上周</h3>
-              <span class="insight-week mono">自 {{ weeklyReport.week_start.slice(5) }}</span>
-            </div>
-            <ul class="week-rows">
-              <li class="week-row">
-                <span class="wr-label">做题</span>
-                <span class="wr-value mono">{{ weeklyReport.this_week.answered }}</span>
-                <span class="wr-last">上周 {{ weeklyReport.last_week.answered }}</span>
-              </li>
-              <li class="week-row">
-                <span class="wr-label">正确率</span>
-                <span class="wr-value mono">{{ correctRate(weeklyReport.this_week) }}</span>
-                <span class="wr-last">上周 {{ correctRate(weeklyReport.last_week) }}</span>
-              </li>
-              <li class="week-row">
-                <span class="wr-label">新掌握知识点</span>
-                <span class="wr-value mono">{{ weeklyReport.this_week.mastered_nodes }}</span>
-                <span class="wr-last">上周 {{ weeklyReport.last_week.mastered_nodes }}</span>
-              </li>
-              <li class="week-row">
-                <span class="wr-label">卡点解决</span>
-                <span class="wr-value mono">{{ weeklyReport.this_week.stuck_resolved }}</span>
-                <span class="wr-last">上周 {{ weeklyReport.last_week.stuck_resolved }}</span>
-              </li>
-              <li class="week-row">
-                <span class="wr-label">复习完成</span>
-                <span class="wr-value mono">{{ weeklyReport.this_week.review_done }}</span>
-                <span class="wr-last">上周 {{ weeklyReport.last_week.review_done }}</span>
-              </li>
-              <li class="week-row">
-                <span class="wr-label">学习时长</span>
-                <span class="wr-value mono">{{ weeklyReport.this_week.minutes }} 分</span>
-                <span class="wr-last">上周 {{ weeklyReport.last_week.minutes }} 分</span>
-              </li>
-            </ul>
-            <p class="insight-note">"新掌握"为练过且当前已掌握的近似口径；复习完成自流水上线起统计；时长为页面可见时长近似</p>
-          </div>
-        </div>
-      </section>
 
-      <!-- 今日画像 + 每日一题（每日触达定时任务；数据缺失/接口失败安静降级不渲染） -->
-      <section v-if="dailyVisible" class="section">
-        <div class="aly-section-title">今日画像</div>
-        <div class="daily-grid">
-          <div v-for="course in dailyToday!.profile?.courses ?? []" :key="course.course_id" class="aly-panel daily-card">
-            <div class="daily-head">
-              <h3 class="daily-course">{{ course.course_name }}</h3>
-              <span v-if="course.mastery_avg !== null" class="daily-mastery mono">掌握 {{ Math.round(course.mastery_avg * 100) }}%</span>
-            </div>
-            <p class="daily-yesterday">{{ dailyPracticeLine(course) }}</p>
-            <div v-if="course.weak_top.length" class="daily-weak">
-              <span class="daily-weak-label">薄弱知识点</span>
-              <div class="daily-chips">
-                <button
-                  v-for="w in course.weak_top"
-                  :key="w.node"
-                  class="daily-chip"
-                  :title="`掌握 ${Math.round(w.mastery * 100)}%——点击去练这个知识点`"
-                  @click="practiceWeakNode(course.course_id, w.node)"
-                >{{ w.node }} · {{ Math.round(w.mastery * 100) }}%</button>
+          <div v-if="weeklyReport" class="rhythm-body">
+            <div class="week-metrics">
+              <div class="week-metric">
+                <span class="wm-label">本周做题</span>
+                <strong class="wm-value mono">{{ weeklyReport.this_week.answered }}</strong>
+                <em class="wm-delta" :class="weekDelta(weeklyReport.this_week.answered, weeklyReport.last_week.answered).tone" :title="`上周 ${weeklyReport.last_week.answered}`">{{ weekDelta(weeklyReport.this_week.answered, weeklyReport.last_week.answered).text }}</em>
+              </div>
+              <div class="week-metric">
+                <span class="wm-label">正确率</span>
+                <strong class="wm-value mono">{{ correctRate(weeklyReport.this_week) }}</strong>
+                <em class="wm-delta" :class="rateDelta.tone" :title="`上周 ${correctRate(weeklyReport.last_week)}`">{{ rateDelta.text }}</em>
+              </div>
+              <div class="week-metric">
+                <span class="wm-label">学习时长</span>
+                <strong class="wm-value mono">{{ weeklyReport.this_week.minutes }}<small> 分</small></strong>
+                <em class="wm-delta" :class="weekDelta(weeklyReport.this_week.minutes, weeklyReport.last_week.minutes).tone" :title="`上周 ${weeklyReport.last_week.minutes} 分`">{{ weekDelta(weeklyReport.this_week.minutes, weeklyReport.last_week.minutes).text }}</em>
               </div>
             </div>
-          </div>
 
-          <!-- 每日一题（当日固定一题，答完显示已完成态） -->
-          <div v-if="dailyToday!.question" class="aly-panel daily-card daily-qcard">
-            <div class="daily-head">
-              <h3 class="daily-course">每日一题</h3>
-              <span class="daily-qtag">{{ dailyToday!.question.question_type }} · 难度 {{ dailyToday!.question.question_difficulty }}</span>
+            <div class="rhythm-foot">
+              <span class="today-focus">今日专注 <b>{{ todayFocusMinutes ?? 0 }}</b> 分</span>
+              <details class="week-more">
+                <summary>完整周报</summary>
+                <div class="week-more-grid">
+                  <div class="week-more-item">
+                    <span>新掌握</span>
+                    <strong class="mono">{{ weeklyReport.this_week.mastered_nodes }}</strong>
+                    <em :class="weekDelta(weeklyReport.this_week.mastered_nodes, weeklyReport.last_week.mastered_nodes).tone" :title="`上周 ${weeklyReport.last_week.mastered_nodes}`">{{ weekDelta(weeklyReport.this_week.mastered_nodes, weeklyReport.last_week.mastered_nodes).text }}</em>
+                  </div>
+                  <div class="week-more-item">
+                    <span>卡点解决</span>
+                    <strong class="mono">{{ weeklyReport.this_week.stuck_resolved }}</strong>
+                    <em :class="weekDelta(weeklyReport.this_week.stuck_resolved, weeklyReport.last_week.stuck_resolved).tone" :title="`上周 ${weeklyReport.last_week.stuck_resolved}`">{{ weekDelta(weeklyReport.this_week.stuck_resolved, weeklyReport.last_week.stuck_resolved).text }}</em>
+                  </div>
+                  <div class="week-more-item">
+                    <span>复习完成</span>
+                    <strong class="mono">{{ weeklyReport.this_week.review_done }}</strong>
+                    <em :class="weekDelta(weeklyReport.this_week.review_done, weeklyReport.last_week.review_done).tone" :title="`上周 ${weeklyReport.last_week.review_done}`">{{ weekDelta(weeklyReport.this_week.review_done, weeklyReport.last_week.review_done).text }}</em>
+                  </div>
+                </div>
+              </details>
+              <span class="info-dot" :title="weeklyNote" :aria-label="weeklyNote" tabindex="0">i</span>
             </div>
-            <p class="daily-qdesc">{{ truncateDesc(dailyToday!.question.question_description, 64) }}</p>
-            <div class="daily-qactions">
+          </div>
+        </section>
+      </section>
+
+      <!-- 今日练习：每日一题 + 课程薄弱点 -->
+      <section v-if="dailyVisible" class="home-panel practice-panel stagger">
+        <header class="panel-head">
+          <div class="panel-heading">
+            <h2 class="panel-title">今日练习</h2>
+          </div>
+        </header>
+
+        <div class="practice-grid">
+          <article v-if="dailyToday!.question" class="practice-block question-block">
+            <div class="q-meta">
+              <span class="q-badge">每日一题</span>
+              <span>{{ stateTypeLabel(dailyToday!.question.question_type) }}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span>难度 {{ dailyToday!.question.question_difficulty }}</span>
+            </div>
+            <p class="q-desc">{{ truncateDesc(dailyToday!.question.question_description, 80) }}</p>
+            <div class="q-actions">
               <button
                 v-if="!dailyToday!.question.answered_today"
-                class="aly-btn daily-qbtn"
+                class="aly-btn"
+                type="button"
                 @click="goDailyQuestion(dailyToday!.question!.question_id, dailyToday!.question!.course_id)"
               >去答今天的题</button>
               <template v-else>
-                <span class="daily-done">今日已完成 ✓</span>
+                <span class="q-done">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  今日已完成
+                </span>
                 <button
                   v-if="dailyToday!.question.kg_node_name"
-                  class="aly-btn-ghost daily-qbtn"
+                  class="aly-btn-ghost"
+                  type="button"
                   title="从题库再抽一道同知识点的题"
                   @click="practiceWeakNode(dailyToday!.question!.course_id, dailyToday!.question!.kg_node_name!)"
                 >再来一道同考点</button>
               </template>
             </div>
-          </div>
-        </div>
-      </section>
+          </article>
 
-      <!-- 学习概览：学习主线只保留一张行动卡，课程学情/学习路线给一跳入口 -->
-      <section class="section">
-        <div class="aly-section-title">学习概览</div>
-        <LearningSpineCard :course-id="studyCourseId" class="study-spine" />
-        <div class="home-shortcuts">
-          <router-link class="aly-btn-ghost" to="/student/study">课程学情</router-link>
-          <router-link class="aly-btn-ghost" to="/student/route">学习路线</router-link>
-          <router-link class="aly-btn-ghost" to="/student/evidence">学习档案</router-link>
-        </div>
-        <div class="dash-layout">
-          <!-- 主列：学科进度网格 -->
-          <div class="main-col">
-            <!-- 加载中 -->
-            <section v-if="subjectsLoading" class="aly-panel subject-card">
-              <div class="aly-empty"><span>正在加载学科数据…</span></div>
-            </section>
-            <!-- 加载失败 -->
-            <section v-else-if="subjectsError" class="aly-panel subject-card">
-              <div class="aly-empty">
-                <span>学科数据加载失败</span>
-                <button class="aly-btn-ghost" style="margin-top: 10px" @click="loadSubjects()">重试</button>
-              </div>
-            </section>
-            <!-- 冷启动空态：无课程 -->
-            <section v-else-if="!subjects.length" class="aly-panel subject-card">
-              <div class="aly-empty">
-                <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
-                <button class="aly-btn-ghost" style="margin-top: 10px" @click="navigateTo('/student/library')">去知识库</button>
-              </div>
-            </section>
-            <section v-for="subject in subjects" :key="subject.id" class="aly-panel subject-card">
-              <!-- 左：课程与进度摘要（大号进度数字做视觉锚点） -->
-              <div class="subject-summary">
-                <div class="subject-head">
-                  <h3 class="subject-name">{{ subject.name }}</h3>
-                  <button class="aly-btn-ghost graph-link" @click="navigateTo('/student/knowledge', subject.id)">知识图谱</button>
-                </div>
-                <div class="progress-row">
-                  <span class="subject-progress mono">{{ subject.progress }}<small>%</small></span>
-                  <span class="progress-label">课程进度</span>
-                </div>
-                <div class="track">
-                  <div class="track-fill" :style="{ width: subject.progress + '%' }" />
-                </div>
-              </div>
-
-              <!-- 右：为你推荐 / 巩固磁贴 -->
-              <div class="subject-actions">
-                <div class="action-tile" :title="subject.latestMsg">
-                  <span class="action-label">为你推荐 · 薄弱优先</span>
-                  <span class="action-desc">{{ subject.latestMsg || '暂无未做的新题' }}</span>
-                  <button class="aly-btn tile-btn" :disabled="!subject.newQuestionId" title="按你的掌握度推荐——薄弱知识点的题优先（未做过的新题）" @click="navigateToPractice(subject, 'new')">去练习</button>
-                </div>
-                <div class="action-tile" :title="subject.recordMsg">
-                  <span class="action-label">巩固</span>
-                  <span class="action-desc">{{ subject.recordMsg || '暂无记录' }}</span>
-                  <button class="aly-btn-ghost tile-btn warm" :disabled="!subject.recordQuestionId" @click="navigateToPractice(subject, 'record')">做题记录</button>
-                </div>
-              </div>
-            </section>
-          </div>
-
-        </div>
-      </section>
-
-      <!-- 功能地图：三列分组，卡片带图标 -->
-      <section class="section">
-        <div class="aly-section-title">功能地图</div>
-        <div class="map-grid">
-          <div v-for="(g, gi) in featureGroups" :key="g.group" class="feat-group stagger" :style="{ animationDelay: 0.15 + gi * 0.06 + 's' }">
-            <div class="feat-group-title">{{ g.group }}</div>
-            <div class="feat-list">
-              <button v-for="f in g.items" :key="f.path" class="feat-card" @click="router.push(f.path)">
-                <span class="feat-icon">
-                  <svg viewBox="0 0 24 24"><path :d="f.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                </span>
-                <span class="feat-title">{{ f.title }}</span>
+          <article
+            v-for="course in dailyToday!.profile?.courses ?? []"
+            :key="course.course_id"
+            class="practice-block weak-block"
+          >
+            <div class="weak-head">
+              <span class="weak-course">{{ course.course_name }}</span>
+              <span v-if="course.mastery_avg !== null" class="weak-mastery mono">掌握 {{ Math.round(course.mastery_avg * 100) }}%</span>
+            </div>
+            <p class="weak-line">{{ dailyPracticeLine(course) }}</p>
+            <div v-if="course.weak_top.length" class="weak-chips">
+              <button
+                v-for="w in course.weak_top"
+                :key="w.node"
+                class="daily-chip"
+                type="button"
+                :title="`掌握 ${Math.round(w.mastery * 100)}%——点击去练这个知识点`"
+                @click="practiceWeakNode(course.course_id, w.node)"
+              >
+                {{ w.node }}
+                <span>{{ Math.round(w.mastery * 100) }}%</span>
               </button>
             </div>
+            <p v-else class="weak-empty">暂无薄弱知识点</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- 我的课程：进度摘要 + 推荐练习 / 继续巩固 -->
+      <section class="section course-section stagger">
+        <div class="section-head">
+          <h2 class="section-title">我的课程</h2>
+        </div>
+
+        <div class="course-grid">
+          <div v-if="subjectsLoading" class="home-panel skeleton-panel" aria-label="正在加载课程数据">
+            <div class="aly-skeleton sk-line sk-title" />
+            <div class="aly-skeleton sk-line" />
+            <div class="aly-skeleton sk-line sk-short" />
           </div>
+
+          <div v-else-if="subjectsError" class="home-panel course-empty">
+            <div class="aly-empty">
+              <span>学科数据加载失败</span>
+              <button class="aly-btn-ghost" type="button" @click="loadSubjects()">重试</button>
+            </div>
+          </div>
+
+          <div v-else-if="!subjects.length" class="home-panel course-empty">
+            <div class="aly-empty">
+              <span>还没有课程，先到知识库建立图谱并绑定课程</span>
+              <button class="aly-btn-ghost" type="button" @click="navigateTo('/student/library')">去知识库</button>
+            </div>
+          </div>
+
+          <section v-for="subject in subjects" :key="subject.id" class="home-panel course-card">
+            <div class="course-summary">
+              <div class="course-head">
+                <h3 class="course-name">{{ subject.name }}</h3>
+                <button class="course-graph-link" type="button" @click="navigateTo('/student/knowledge', subject.id)">
+                  知识图谱
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+              </div>
+              <div class="course-progress-row">
+                <span class="course-progress mono">{{ subject.progress }}<small>%</small></span>
+                <span class="course-progress-label">课程进度</span>
+              </div>
+              <div class="track">
+                <div class="track-fill" :style="{ width: subject.progress + '%' }" />
+              </div>
+            </div>
+
+            <div class="course-actions">
+              <div class="action-tile" :title="subject.latestMsg">
+                <span class="action-kicker">
+                  推荐练习
+                  <span class="action-tag">薄弱优先</span>
+                </span>
+                <p class="action-desc">{{ subject.latestMsg || '暂无未做的新题' }}</p>
+                <button
+                  class="aly-btn tile-btn"
+                  type="button"
+                  :disabled="!subject.newQuestionId"
+                  title="按掌握度推荐薄弱知识点的新题"
+                  @click="navigateToPractice(subject, 'new')"
+                >去练习</button>
+              </div>
+              <div class="action-tile" :title="subject.recordMsg">
+                <span class="action-kicker">继续巩固</span>
+                <p class="action-desc">{{ subject.recordMsg || '暂无记录' }}</p>
+                <button
+                  class="aly-btn-ghost tile-btn warm"
+                  type="button"
+                  :disabled="!subject.recordQuestionId"
+                  @click="navigateToPractice(subject, 'record')"
+                >做题记录</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 快捷入口：替换原三列功能地图，与侧栏去重后保留 8 个高频入口 -->
+      <section class="section quick-section stagger">
+        <div class="section-head">
+          <h2 class="section-title">快捷入口</h2>
+        </div>
+        <div class="quick-grid">
+          <button
+            v-for="f in quickLinks"
+            :key="f.path"
+            class="quick-item"
+            type="button"
+            @click="router.push(f.path)"
+          >
+            <span class="quick-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path :d="f.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
+            <span class="quick-title">{{ f.title }}</span>
+          </button>
         </div>
       </section>
     </div>
@@ -827,8 +916,8 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
           </label>
 
           <div class="modal-footer">
-            <button class="aly-btn-ghost" @click="editDialogVisible = false">取消</button>
-            <button class="aly-btn" :disabled="saving" @click="handleSaveProfile">{{ saving ? '保存中…' : '保存' }}</button>
+            <button class="aly-btn-ghost" type="button" @click="editDialogVisible = false">取消</button>
+            <button class="aly-btn" type="button" :disabled="saving" @click="handleSaveProfile">{{ saving ? '保存中…' : '保存' }}</button>
           </div>
         </div>
       </div>
@@ -837,271 +926,477 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 </template>
 
 <style scoped lang="scss">
-.btn-ico {
-  width: 14px;
-  height: 14px;
+/* ========== 页面骨架 ========== */
+.home-page {
+  padding: 28px 36px 44px;
 }
 
-.hero {
+.home-container {
+  gap: 20px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-primary);
+}
+
+.home-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.panel-heading {
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.panel-sub {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* ========== Hero ========== */
+.hero-card {
+  --hero-pad: 24px;
+
   position: relative;
-  padding: 8px 0 0;
+  overflow: hidden;
+  padding: var(--hero-pad);
+  border: 1px solid var(--bg-divider);
+  border-radius: 20px;
+  background:
+    linear-gradient(135deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--color-primary) 5%, var(--bg-secondary)) 100%);
+}
 
-  /* 粉调柔光（纯装饰） */
-  .hero-glow {
-    position: absolute;
-    top: -90px;
-    left: -60px;
-    width: 460px;
-    height: 280px;
-    background: radial-gradient(closest-side, var(--accent-glow), transparent 72%);
-    filter: blur(46px);
-    pointer-events: none;
+.hero-glow {
+  position: absolute;
+  top: -110px;
+  left: -70px;
+  width: 520px;
+  height: 300px;
+  background: radial-gradient(closest-side, var(--accent-glow), transparent 72%);
+  filter: blur(46px);
+  pointer-events: none;
+}
+
+.hero-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.hero-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 23px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 58%, #1c1e21));
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 8px 22px var(--accent-glow);
+}
+
+.hero-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.hero-date {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.hero-sep {
+  opacity: 0.55;
+}
+
+.rating-badge {
+  margin-left: 2px;
+  padding: 1px 9px;
+  border: 1px solid;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hero-title {
+  margin: 6px 0 0;
+  font-size: 26px;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hero-motto {
+  margin: 7px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.hero-side {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.hero-focus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 238px;
+  padding: 10px 13px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-primary) 62%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: border-color 0.18s ease, background 0.18s ease;
+
+  &:hover {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
   }
 
-  .hero-row {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 16px;
+  &.is-todo {
+    border-color: var(--accent-border);
   }
 
-  /* 姓名首字符圆徽（替换原 emoji 头像）：品牌粉渐变底 + 白字 */
-  .hero-avatar {
-    width: 58px;
-    height: 58px;
-    border-radius: 50%;
+  .focus-ico {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 25px;
-    font-weight: 800;
-    color: #fff;
-    background: linear-gradient(135deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 58%, #1c1e21));
-    border: 2px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 6px 18px var(--accent-glow);
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
     flex-shrink: 0;
+    color: var(--text-secondary);
+    background: var(--bg-content);
+
+    svg {
+      width: 17px;
+      height: 17px;
+    }
   }
 
-  .hero-main {
-    min-width: 0;
-    flex: 1;
+  &.is-todo .focus-ico {
+    color: var(--color-primary);
+    background: var(--accent-soft);
   }
 
-  .hero-title-line {
+  &.is-done .focus-ico {
+    color: var(--green);
+  }
+
+  .focus-body {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
   }
 
-  .hero-title {
-    position: relative;
-    margin: 0;
-    font-size: 24px;
+  .focus-label {
+    font-size: 10px;
     font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .rating-badge {
-    font-size: 12px;
-    font-weight: 700;
-    border: 1px solid;
-    border-radius: 999px;
-    padding: 1px 10px;
-    background: var(--bg-secondary);
-  }
-
-  .hero-date {
-    position: relative;
-    margin: 6px 0 0;
-    font-size: 12px;
+    letter-spacing: 0.08em;
     color: var(--text-tertiary);
   }
 
-  .hero-motto {
-    position: relative;
-    margin: 4px 0 0;
-    font-size: 12px;
-    color: var(--text-secondary);
+  .focus-text {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
   }
 
-  .hero-edit {
-    flex-shrink: 0;
+  .focus-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: auto;
+    padding-left: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--color-primary);
+    white-space: nowrap;
+
+    svg {
+      width: 13px;
+      height: 13px;
+    }
   }
 }
 
-/* 统计卡 */
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 14px;
-  margin-top: 18px;
-}
+.hero-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: all 0.18s ease;
 
-.stat-card {
-  background: var(--bg-secondary);
-  border-radius: var(--radius-md);
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px solid transparent;
-  transition: all 0.2s ease;
+  svg {
+    width: 14px;
+    height: 14px;
+  }
 
   &:hover {
-    background: var(--bg-content);
-    transform: translateY(-2px);
     border-color: var(--accent-border);
+    color: var(--color-primary);
+    background: var(--accent-soft);
+  }
+}
+
+/* 指标条：与 Hero 同卡，避免五张独立统计卡把首屏切碎 */
+.hero-metrics {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 22px calc(var(--hero-pad) * -1) calc(var(--hero-pad) * -1);
+  border-top: 1px solid var(--bg-divider);
+  background: color-mix(in srgb, var(--bg-primary) 26%, transparent);
+}
+
+.metric {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 18px;
+  border: 0;
+  border-right: 1px solid var(--bg-divider);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: background 0.18s ease;
+
+  &:last-child {
+    border-right: none;
   }
 
-  &.clickable {
-    cursor: pointer;
-    text-align: left;
-    font: inherit;
-    color: inherit;
-  }
+  &.clickable:hover {
+    background: var(--accent-soft);
 
-  // 提醒态：有到期任务时品牌粉描边常驻 + 标签旁粉点（每日触达）
-  &.nudge {
-    border-color: var(--accent-border);
-
-    .stat-value {
+    .metric-arrow {
+      opacity: 1;
+      transform: translateX(0);
       color: var(--color-primary);
     }
   }
 
-  .stat-top {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  &.nudge .metric-value {
+    color: var(--color-primary);
   }
 
-  .stat-ico {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    display: flex;
+  .metric-ico {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
     flex-shrink: 0;
     color: var(--color-primary);
     background: var(--accent-soft);
 
     svg {
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
     }
   }
 
-  .stat-label {
-    font-size: 12px;
+  .metric-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .metric-label {
+    font-size: 10.5px;
     font-weight: 600;
     color: var(--text-tertiary);
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    white-space: nowrap;
   }
 
-  .stat-value {
-    font-size: 28px;
+  .metric-value {
+    font-size: 20px;
     font-weight: 700;
+    line-height: 1.15;
     color: var(--text-primary);
-    line-height: 1.1;
-    padding-left: 2px;
+  }
+
+  .metric-arrow {
+    width: 14px;
+    height: 14px;
+    margin-left: auto;
+    color: var(--text-tertiary);
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: all 0.18s ease;
   }
 }
 
-.nudge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  flex-shrink: 0;
-}
-
-// ── 学习日历 + 周报（纵向触达） ──
-.insight-grid {
+/* ========== 今日学习 + 学习节奏 ========== */
+.home-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
   gap: 16px;
+  align-items: stretch;
 
-  @media (max-width: 900px) {
+  &:has(> .study-spine:only-child) {
     grid-template-columns: 1fr;
   }
 }
 
-.insight-card {
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  /* 两卡等高拉伸（dash-layout 同纪律）：日历卡内容不足时垂直居中不留底部的空白 */
-  justify-content: center;
+.study-spine {
+  height: 100%;
 }
 
-.insight-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.insight-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.insight-streak {
-  font-size: 11px;
+.spine-entry {
+  padding: 4px 7px;
+  border-radius: 7px;
   color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: all 0.15s ease;
 
-  &.active {
+  &:hover {
     color: var(--color-primary);
-    font-weight: 700;
+    background: var(--accent-soft);
   }
 }
 
-.insight-week {
-  font-size: 11px;
+.rhythm-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.streak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-content);
   color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  &.active {
+    color: var(--color-primary);
+    background: var(--accent-soft);
+  }
+}
+
+.heatmap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .heatmap {
   display: flex;
-  gap: 4px;
-  flex: 1;
-  align-content: center;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 1px 0 3px;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-/* 列均分卡片宽度，格子按列宽取正方形——26 周铺满整卡不留右侧空白 */
 .heat-col {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+  flex: 0 0 auto;
 }
 
 .heat-cell {
   width: 11px;
   height: 11px;
-  border-radius: 3px;
-  background: var(--bg-secondary);
+  border-radius: 2.5px;
+  background: color-mix(in srgb, var(--bg-content) 72%, var(--bg-secondary));
   border: 1px solid var(--bg-divider);
-  flex-shrink: 0;
 
   &.l1 { background: rgba(244, 114, 182, 0.30); border-color: transparent; }
   &.l2 { background: rgba(244, 114, 182, 0.55); border-color: transparent; }
   &.l3 { background: rgba(244, 114, 182, 0.90); border-color: transparent; }
-}
-
-/* 热力图内的格子放大为弹性格（图例的格子保持 11px 基准） */
-.heatmap .heat-cell {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1 / 1;
 }
 
 .heat-legend {
@@ -1110,448 +1405,381 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   gap: 4px;
   font-size: 10px;
   color: var(--text-tertiary);
+
+  .heat-cell {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
 }
 
-.week-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.rhythm-body {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  gap: 12px;
+  margin-top: 14px;
 }
 
-.week-row {
+.week-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.week-metric {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px dashed var(--bg-divider);
-  font-size: 12px;
-
-  &:last-child { border-bottom: none; }
-
-  .wr-label { color: var(--text-secondary); flex: 1; }
-  .wr-value { font-size: 15px; font-weight: 700; color: var(--text-primary); }
-  .wr-last { font-size: 10px; color: var(--text-tertiary); }
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-container);
 }
 
-.insight-note {
-  margin: 0;
-  font-size: 10px;
+.wm-label {
+  font-size: 10.5px;
   color: var(--text-tertiary);
-  line-height: 1.6;
+  white-space: nowrap;
 }
 
-// 今日提醒横幅：todo 品牌粉强调 / done 绿色安静 / guide 中性引导
-.daily-nudge {
-  margin-top: 18px;
-  padding: 14px 18px;
-  border-radius: var(--radius-md);
+.wm-value {
+  font-size: 20px;
+  line-height: 1.18;
+  font-weight: 700;
+  color: var(--text-primary);
+
+  small {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+}
+
+.wm-delta {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+
+  &.up { color: var(--green); }
+  &.down { color: var(--red); }
+}
+
+.rhythm-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-secondary);
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
 
-  .nudge-main {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
+.today-focus {
+  b {
+    color: var(--text-primary);
+    font-weight: 700;
   }
+}
 
-  .nudge-ico {
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+.week-more {
+  summary {
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
 
-    svg {
-      width: 18px;
-      height: 18px;
+    &:hover {
+      color: var(--color-primary);
     }
   }
+}
 
-  .nudge-text {
+.week-more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.week-more-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--bg-content);
+
+  span {
+    font-size: 9.5px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  strong {
     font-size: 14px;
-    font-weight: 600;
     color: var(--text-primary);
   }
 
-  .nudge-action {
-    flex-shrink: 0;
-  }
+  em {
+    font-style: normal;
+    font-size: 9.5px;
+    color: var(--text-tertiary);
 
-  &.is-todo {
-    border-color: var(--accent-border);
-    background: var(--accent-soft);
-
-    .nudge-ico {
-      color: var(--color-primary);
-      background: var(--bg-secondary);
-    }
-
-    .nudge-action {
-      border-color: var(--accent-border);
-      color: var(--color-primary);
-    }
-  }
-
-  &.is-done {
-    .nudge-ico {
-      color: var(--el-color-success);
-      background: var(--bg-content);
-    }
-
-    .nudge-text {
-      color: var(--text-secondary);
-      font-weight: 500;
-    }
-  }
-
-  &.is-guide {
-    .nudge-ico {
-      color: var(--text-secondary);
-      background: var(--bg-content);
-    }
-
-    .nudge-text {
-      color: var(--text-secondary);
-      font-weight: 500;
-    }
+    &.up { color: var(--green); }
+    &.down { color: var(--red); }
   }
 }
 
-/* 入场错峰动画（配合 aly.scss 的 .stagger 弱动效豁免） */
-.stagger {
-  animation: aly-slide-up 0.45s ease backwards;
+.info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border: 1px solid var(--bg-divider);
+  border-radius: 50%;
+  color: var(--text-tertiary);
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-style: italic;
+  cursor: help;
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+/* ========== 今日练习 ========== */
+.practice-panel {
+  .panel-head {
+    margin-bottom: 14px;
+  }
 }
 
-/* 今日画像 + 每日一题（每日触达）：课程画像卡与一题卡同排，窄屏堆叠 */
-.daily-grid {
+.practice-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 12px;
+
+  &:has(> .practice-block:only-child) {
+    grid-template-columns: 1fr;
+  }
 }
 
-.daily-card {
-  padding: 16px;
+.practice-block {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-container);
 }
 
-.daily-head {
+.question-block {
+  border-color: var(--accent-border);
+}
+
+.q-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+
+.q-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.meta-sep {
+  opacity: 0.6;
+}
+
+.q-desc {
+  margin: 0;
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-primary);
+}
+
+.q-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.q-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.weak-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
-.daily-course {
-  font-size: 14px;
+.weak-course {
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
 }
 
-.daily-mastery {
-  font-size: 12px;
-  color: var(--accent, var(--color-primary));
-}
-
-.daily-yesterday {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.daily-weak {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.daily-weak-label {
+.weak-mastery {
+  color: var(--color-primary);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.weak-line {
+  margin: 0;
+  font-size: 11px;
   color: var(--text-tertiary);
 }
 
-.daily-chips {
+.weak-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
 .daily-chip {
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
   border: 1px solid var(--bg-divider);
+  border-radius: 999px;
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 11px;
   transition: all 0.15s ease;
+
+  span {
+    color: var(--color-primary);
+    font-family: var(--font-code);
+    font-size: 10px;
+  }
+
+  &:hover {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--text-primary);
+  }
 }
 
-.daily-chip:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent, var(--color-primary));
+.weak-empty {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* ========== 我的课程 ========== */
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.course-card {
+  display: flex;
+  gap: 20px;
+  align-items: stretch;
+  padding: 18px 20px;
+}
+
+.course-summary {
+  flex: 0 0 192px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.course-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.course-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--text-primary);
 }
 
-.daily-qcard {
-  border-color: var(--accent, var(--color-primary));
-}
-
-.daily-qtag {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.daily-qdesc {
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.6;
-  flex: 1;
-}
-
-.daily-qbtn {
-  align-self: flex-start;
-}
-
-.daily-qactions {
-  display: flex;
+.course-graph-link {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.daily-done {
-  font-size: 13px;
-  color: var(--green, #45d09e);
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
   font-weight: 600;
-}
+  white-space: nowrap;
+  transition: color 0.15s ease;
 
-/* 功能地图：三列分组 */
-.map-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.feat-group {
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-lg);
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.feat-group-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--text-tertiary);
-}
-
-.feat-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.feat-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 10px;
-  border-radius: var(--radius-md);
-  transition: all 0.15s ease;
-  text-align: left;
+  svg {
+    width: 12px;
+    height: 12px;
+  }
 
   &:hover {
-    background: var(--bg-content);
-
-    .feat-icon {
-      color: var(--color-primary);
-      background: var(--accent-soft);
-    }
-  }
-
-  .feat-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
     color: var(--color-primary);
-    background: var(--accent-soft);
-    transition: all 0.15s ease;
-
-    svg {
-      width: 17px;
-      height: 17px;
-    }
-  }
-
-  .feat-title {
-    flex: 1;
-    min-width: 0;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }
 
-/* 窄屏回退单列 */
-@media (max-width: 980px) {
-  .map-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 学习概览：学习主线 + 学科进度单列；学情/路线不再重复侧卡 */
-.study-spine { margin-top: 12px; }
-.home-shortcuts {
+.course-progress-row {
   display: flex;
+  align-items: baseline;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 10px;
 }
 
-.home-shortcuts .aly-btn-ghost {
-  padding: 5px 12px;
-  font-size: 11px;
-}
+.course-progress {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-primary);
 
-.dash-layout {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px;
-  margin-top: 14px;
-}
-
-.main-col {
-  /* auto-fit：空轨道折叠——单课程时卡片占满整行（auto-fill 会预留空轨道造成大片留白） */
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-  align-items: stretch;
-}
-
-@media (max-width: 520px) {
-  .home-shortcuts .aly-btn-ghost {
-    flex: 1;
-    justify-content: center;
+  small {
+    font-size: 15px;
+    font-weight: 700;
+    margin-left: 1px;
   }
 }
 
-/* 学科卡：横向 dashboard 条——左摘要（大号进度数字做锚点）+ 右双磁贴，宽度被内容填满 */
-.subject-card {
-  display: flex;
-  gap: 18px;
-  align-items: stretch;
-
-  .subject-summary {
-    flex: 0 0 230px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .subject-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-
-    .subject-name {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--text-primary);
-    }
-
-    .graph-link {
-      padding: 3px 12px;
-      font-size: 11px;
-    }
-  }
-
-  .progress-row {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-top: 2px;
-
-    .subject-progress {
-      font-size: 34px;
-      font-weight: 800;
-      line-height: 1;
-      color: var(--color-primary);
-
-      small {
-        font-size: 15px;
-        font-weight: 700;
-        margin-left: 1px;
-      }
-    }
-
-    .progress-label {
-      font-size: 11px;
-      color: var(--text-tertiary);
-    }
-  }
-
-  .track {
-    margin-top: auto; // 进度条贴摘要块底部
-  }
-
-  .subject-actions {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    border-left: 1px solid var(--bg-divider);
-    padding-left: 18px;
-  }
-}
-
-@media (max-width: 760px) {
-  .subject-card {
-    flex-direction: column;
-
-    .subject-actions {
-      border-left: none;
-      padding-left: 0;
-    }
-  }
+.course-progress-label {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
 }
 
 .track {
   height: 6px;
+  margin-top: auto;
   border-radius: 999px;
   background: var(--bg-content);
   overflow: hidden;
@@ -1564,59 +1792,355 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
-/* 双磁贴：为你推荐 / 巩固（宽卡下填充横向空间，窄卡自动换行） */
-.subject-actions {
+.course-actions {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  padding-left: 20px;
+  border-left: 1px solid var(--bg-divider);
 }
 
 .action-tile {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  background: var(--bg-content);
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
+  gap: 8px;
   min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 10px;
+  background: var(--bg-container);
+}
 
-  .action-label {
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--color-primary);
+.action-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.action-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--color-primary);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.action-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+  flex: 1;
+  min-height: 38px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.tile-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 5px 14px;
+  font-size: 11.5px;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 
-  .action-desc {
-    font-size: 12px;
-    color: var(--text-secondary);
-    line-height: 1.6;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    min-height: 38px;
+  &.warm:hover {
+    color: var(--orange);
+    border-color: var(--orange);
   }
+}
 
-  .tile-btn {
-    align-self: flex-start;
-    margin-top: 2px;
-    padding: 4px 14px;
-    font-size: 11px;
+.course-empty {
+  padding: 16px;
 
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
+  .aly-empty {
+    padding: 24px 20px;
+  }
+}
 
-    &.warm:hover {
-      color: var(--orange);
-      border-color: var(--orange);
+.skeleton-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-height: 148px;
+}
+
+.sk-line {
+  height: 12px;
+  width: 46%;
+}
+
+.sk-title {
+  height: 18px;
+  width: 30%;
+}
+
+.sk-short {
+  width: 22%;
+}
+
+/* ========== 快捷入口 ========== */
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.quick-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: all 0.18s ease;
+
+  &:hover {
+    border-color: var(--accent-border);
+    background: var(--bg-content);
+    transform: translateY(-1px);
+
+    .quick-icon {
+      background: var(--accent-soft);
+      color: var(--color-primary);
     }
   }
 }
 
-/* 编辑弹窗（aly 自绘） */
+.quick-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  color: var(--color-primary);
+  background: var(--accent-soft);
+  transition: all 0.18s ease;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.quick-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* ========== 入场动效 ========== */
+.stagger {
+  animation: aly-slide-up 0.45s ease backwards;
+}
+
+/* ========== 响应式 ========== */
+@media (max-width: 1120px) {
+  .home-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .study-spine {
+    height: auto;
+  }
+}
+
+/* 单列区间：把热力图和周指标并排，避免整行卡片中热力图偏左留白 */
+@media (min-width: 860px) and (max-width: 1120px) {
+  .rhythm-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    row-gap: 12px;
+  }
+
+  .rhythm-panel > .panel-head {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+  }
+
+  .heatmap-wrap {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: center;
+  }
+
+  .rhythm-body {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: center;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .home-page {
+    padding: 24px 24px 40px;
+  }
+
+  .hero-top {
+    flex-wrap: wrap;
+  }
+
+  .hero-side {
+    width: 100%;
+  }
+
+  .hero-focus {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  .practice-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .course-card {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .course-actions {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .course-summary {
+    flex: none;
+  }
+
+  .quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 740px) {
+  .home-page {
+    padding: 16px 16px 32px;
+  }
+
+  .hero-card {
+    --hero-pad: 18px;
+    border-radius: 16px;
+  }
+
+  .hero-avatar {
+    width: 48px;
+    height: 48px;
+    font-size: 20px;
+  }
+
+  .hero-title {
+    font-size: 22px;
+  }
+
+  .hero-side {
+    flex-wrap: nowrap;
+  }
+
+  .hero-focus {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  .focus-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hero-edit {
+    width: 38px;
+    height: auto;
+    flex: 0 0 38px;
+    padding: 0;
+  }
+
+  .hero-edit span {
+    display: none;
+  }
+
+  .hero-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric {
+    border-right: none;
+    border-bottom: 1px solid var(--bg-divider);
+    padding: 12px 14px;
+
+    &:nth-child(odd) {
+      border-right: 1px solid var(--bg-divider);
+    }
+
+    &:nth-last-child(-n + 2) {
+      border-bottom: none;
+    }
+  }
+
+  .week-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .week-metric {
+    padding: 9px 10px;
+  }
+
+  .wm-value {
+    font-size: 18px;
+  }
+
+  .week-more-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panel-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 520px) {
+  .course-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .heatmap,
+  .heat-col {
+    gap: 2px;
+  }
+
+  .heat-cell {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+
+  .heat-legend .heat-cell {
+    width: 8px;
+    height: 8px;
+  }
+}
+
+/* ========== 编辑弹窗 ========== */
 .modal-overlay {
   position: fixed;
   inset: 0;
