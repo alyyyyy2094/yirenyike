@@ -429,6 +429,39 @@ export interface EvidenceUnknown {
   reason: string
 }
 
+export interface DiagnosticTopic {
+  id: string
+  label: string
+  section: string
+}
+
+export interface DiagnosticCheck {
+  skill_id: string
+  topic: string
+  form: string
+  label: string
+  section: string
+  section_uid?: string | null
+  status: 'independent' | 'pending' | 'observed'
+  next_probe: string
+  convention: string
+  observable: string
+  independent_shapes: number
+  latest: {
+    ref: string
+    rule_version: string
+    catalog_version: string
+    turn_id?: string
+    conversation_id?: string
+    run_id?: string
+    section_uid?: string
+    at: string
+    assisted: boolean
+    difference: string
+  }
+  hypothesis?: { claim: string; status: 'mixed' | 'tentative'; support: string[]; counter: string[] } | null
+}
+
 export interface EvidenceSnapshot {
   course_id: number
   captured_at: string
@@ -446,11 +479,13 @@ export interface EvidenceSnapshot {
     unknown_sections: number
   }
   note: string
+  diagnostics?: DiagnosticCheck[]
 }
 
 export type RevisionChangeKind = 'remove_verified' | 'keep_weak' | 'keep' | 'add_weak' | 'stale'
 
 export interface PlanRevisionChange {
+  diagnostic_skill?: string | null
   kind: RevisionChangeKind
   section_uid: string
   section_name: string
@@ -682,6 +717,7 @@ export const studyPlanApi = {
     `/learning/study-plans/${planId}/confirm`, {}, { timeout: 30000 }),
   current: (courseId: number) => request.get<StudyPlanListResponse>(
     '/learning/study-plans/current', { params: { course_id: courseId }, timeout: 30000 }),
+  diagnosticTopics: () => request.get<{ topics: DiagnosticTopic[] }>('/learning/evidence/diagnostic-topics'),
   evidenceSnapshot: (courseId: number) => request.get<EvidenceSnapshot>(
     '/learning/evidence/snapshot', { params: { course_id: courseId }, timeout: 30000 }),
   weaknessProfile: (courseId: number) => request.get<WeaknessProfile>(

@@ -102,6 +102,8 @@ class ReviewRecallReceipt(BaseModel):
     explanation: str
     due_date: datetime
     focus: ReviewRecallFocus | None = None
+    diagnostic_skill: str | None = None
+    course_id: int | None = None
 
 
 # ---------------- 偏好设置 ----------------

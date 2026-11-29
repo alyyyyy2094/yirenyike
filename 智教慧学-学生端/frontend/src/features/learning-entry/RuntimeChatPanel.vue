@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import ScenarioPractice from './ScenarioPractice.vue'
 import { History, MessageSquarePlus } from 'lucide-vue-next'
 import {
   runtimeHttpError,
@@ -79,11 +81,51 @@ interface ChatMessage {
   activity?: RuntimeActivity[]
   tokens?: number
   offerBfsVerification?: boolean
+  scenarioTurn?: string
   suspendedWait?: RuntimeTurnSnapshot
 }
 
 const messages = ref<ChatMessage[]>([])
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+const requestedSkill = computed(() => typeof route.query.skill_id === 'string' ? route.query.skill_id : '')
+const returnSkill = computed(() => typeof route.query.return_skill_id === 'string' ? route.query.return_skill_id : '')
+const requestedCourse = computed(() => Number(route.query.course_id) || null)
+const diagnosticPrompt = computed(() => requestedSkill.value && (!requestedCourse.value || requestedCourse.value === props.courseId))
+const creatingTarget = ref(false)
+
+async function confirmSkillPractice() {
+  const skillId = requestedSkill.value
+  if (!skillId || busy.value || creatingTarget.value) return
+  creatingTarget.value = true
+  try {
+    const previous = conversation.value
+    await newConversation()
+    if (!conversation.value || conversation.value === previous) return
+    if (await runCommand({ kind: 'skill_practice', arguments: { skill_id: skillId } }, '开始检查点练习')) {
+      const query = { ...route.query }
+      delete query.skill_id
+      query.conversation_id = conversation.value
+      await router.replace({ query })
+    }
+  } finally {
+    creatingTarget.value = false
+  }
+}
+
+function editScenario(turnId: string, changes: Record<string, unknown>) {
+  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, changes } }, '修改算例并预测差异')
+}
+
+function restoreScenario(turnId: string) {
+  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, restore_baseline: true } }, '恢复这个算例的原条件')
+}
+
+function practiceScenario(turnId: string, form: string) {
+  void runCommand({ kind: 'practice_example', arguments: { base_turn_id: turnId, form } }, '用这个算例换一种练法')
+}
+
 const conversations = ref<RuntimeConversation[]>([])
 const conversation = ref('')
 const historyQuery = ref('')
@@ -218,6 +260,11 @@ const waitFreeTextLabel = ref('以上都不合适，自己说')
 const activeWaitSnapshot = ref<RuntimeTurnSnapshot | null>(null)
 const canvasDialog = ref<InstanceType<typeof StructureCanvasDialog>>()
 const canvasDraftKey = ref(0)
+const canvasBaseTurn = ref('')
+function openCanvas(turnId = '', spec?: VisualSpec) {
+  canvasBaseTurn.value = turnId
+  canvasDialog.value?.open(spec)
+}
 const liveReply = ref<{ text: string; steps: RuntimeActivity[] } | null>(null)
 const lastStrategy = ref('')
 const log = ref<HTMLElement | null>(null)
@@ -442,6 +489,7 @@ function present(snapshot: RuntimeTurnSnapshot, activate = true, storedAt?: stri
   if (isPending(snapshot)) return
   const addReply = (text: string, extras?: Partial<ChatMessage>) => add('assistant', text, extras, storedAt)
   const details = {
+    scenarioTurn: snapshot.turn_id,
     tools: reply.tools, activity: summarizeRuntimeTrace(reply.trace), tokens: reply.usage?.tokens,
     offerBfsVerification: snapshot.status === 'finished' && snapshot.artifacts.some(artifact =>
       artifact.type === 'practice_feedback' && artifact.data?.coaching_verification === 'bfs'
@@ -660,6 +708,13 @@ async function runVisual(payload: {
   spec: VisualSpec
   mode: 'practice' | 'demo'
 }) {
+  if (canvasBaseTurn.value) {
+    const turnId = canvasBaseTurn.value
+    canvasBaseTurn.value = ''
+    await runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId } },
+      '修改画布并预测差异', false, payload.spec as unknown as Record<string, unknown>)
+    return
+  }
   const label = payload.mode === 'practice' ? '用画布数据出一道题' : '用画布数据演示'
   await runCommand(
     { kind: 'auto', arguments: {} }, label, false,
@@ -1066,7 +1121,10 @@ function initializeConversation() {
   moreConversations.value = false
   historyQuery.value = ''
   archivedVisible.value = false
-  selectConversation(key ? localStorage.getItem(key) || '' : '', true)
+  const origin = route.query.conversation_id
+  const fromEvidence = typeof origin === 'string' && origin.startsWith('chat-')
+    && (!requestedCourse.value || requestedCourse.value === props.courseId)
+  selectConversation(fromEvidence ? origin : key ? localStorage.getItem(key) || '' : '', true)
   void loadConversations()
 }
 
@@ -1177,6 +1235,14 @@ watch(() => props.taskContext?.attemptId, () => {
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
       </div>
     </header>
+    <div v-if="returnSkill && courseId" class="runtime-chat-actions">
+      <RouterLink class="aly-btn-ghost" :to="{ path: '/student/plan',
+        query: { skill_id: returnSkill, course_id: courseId } }">返回对应检查点</RouterLink>
+    </div>
+    <div v-if="diagnosticPrompt" class="runtime-chat-actions">
+      <button type="button" class="aly-btn-ghost" :disabled="busy || creatingTarget || historyBusy"
+        @click="confirmSkillPractice">开始检查点练习</button>
+    </div>
     <ConversationHistoryDialog v-if="courseId" ref="conversationHistory"
       :rows="conversations" :current-id="conversation" :legacy-id="legacy"
       :query="historyQuery" :include-archived="archivedVisible" :loading="conversationsLoading"
@@ -1263,6 +1329,10 @@ watch(() => props.taskContext?.attemptId, () => {
               <ShortestPathDrawing v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
               <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
             </div>
+            <ScenarioPractice v-if="tool.raw && item.scenarioTurn && (tool.type === 'example_comparison' || tool.raw.parameters)"
+              :result="tool.raw" :disabled="busy || historyBusy || !!waitId || taskContextEnabled"
+              @edit="editScenario(item.scenarioTurn, $event)" @practice="practiceScenario(item.scenarioTurn, $event)"
+              @canvas="openCanvas(item.scenarioTurn, $event)" @restore="restoreScenario(item.scenarioTurn)" />
             <div v-if="tool.type === 'demonstrate_method' && tool.raw" class="runtime-chat-method">
               <MethodVisual :detail="tool.raw as unknown as MethodDetail" compact />
             </div>
@@ -1383,7 +1453,7 @@ watch(() => props.taskContext?.attemptId, () => {
           </div>
         </details>
 
-        <button class="runtime-tool-trigger" type="button" aria-haspopup="dialog" @click="canvasDialog?.open()">添加图或表</button>
+        <button class="runtime-tool-trigger" type="button" aria-haspopup="dialog" @click="openCanvas()">添加图或表</button>
         <StructureCanvasDialog :key="`${courseId}:${auth.sessionVersion}:${canvasDraftKey}`" ref="canvasDialog" :disabled="busy"
           @submit="runVisual" />
 

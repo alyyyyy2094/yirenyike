@@ -5,7 +5,7 @@ import { learningExamplesApi, type VisualSpec } from '@/api/learningExamples'
 import StructureCanvasSurface from './StructureCanvasSurface.vue'
 import type { CanvasLink, CanvasNode, ChildSide } from './structureCanvas'
 
-const props = defineProps<{ kind: 'graph' | 'tree'; disabled?: boolean }>()
+const props = defineProps<{ kind: 'graph' | 'tree'; disabled?: boolean; comparing?: boolean }>()
 const emit = defineEmits<{ submit: [payload: { spec: VisualSpec; mode: 'practice' | 'demo' }] }>()
 const tree = props.kind === 'tree'
 const limit = tree ? 8 : 6
@@ -92,6 +92,27 @@ function addNode() {
 function addLink(from: string, to: string, side?: ChildSide, weight = 1) {
   links.value.push({ id: ++nextLinkId, source: from, target: to, side, weight })
 }
+
+function loadGraph(spec: VisualSpec) {
+  if (tree || spec.kind !== 'graph' || spec.algorithm !== 'bfs') return
+  algorithm.value = 'bfs'
+  const edges = (spec.edges ?? []).map(edge => Array.isArray(edge) ? edge : [edge.source, edge.target])
+  const ids = spec.nodes ?? [...new Set(edges.flat())]
+  nodes.value = ids.map((id, index) => {
+    const angle = 2 * Math.PI * index / ids.length - Math.PI / 2
+    return { id, x: 0.5 + 0.33 * Math.cos(angle), y: 0.5 + 0.35 * Math.sin(angle) }
+  })
+  links.value = []
+  for (const [a, b] of edges) if (a && b) addLink(a, b)
+  origin.value = spec.start ?? ids[0] ?? ''
+  graphDirected.value = spec.directed === true
+  selectedNode.value = ''
+  selectedLink.value = null
+  error.value = ''
+  setMode('select')
+}
+
+defineExpose({ loadGraph })
 
 function loadExample() {
   if (nodes.value.length) return
@@ -331,8 +352,8 @@ async function submit(submitMode: 'practice' | 'demo') {
     <p v-if="error" class="canvas-error" role="alert">{{ error }}</p>
     <div class="canvas-actions">
       <span v-if="validating" class="canvas-muted" role="status">正在校验…</span>
-      <button v-if="algorithm === 'bfs'" type="button" :disabled="locked || !nodes.length" @click="submit('practice')">校验并出题</button>
-      <button type="button" class="canvas-primary" :disabled="locked || !nodes.length" @click="submit('demo')">校验并演示</button>
+      <button v-if="algorithm === 'bfs' && !comparing" type="button" :disabled="locked || !nodes.length" @click="submit('practice')">校验并出题</button>
+      <button type="button" class="canvas-primary" :disabled="locked || !nodes.length" @click="submit('demo')">{{ comparing ? '预测变化' : '校验并演示' }}</button>
     </div>
   </section>
 </template>

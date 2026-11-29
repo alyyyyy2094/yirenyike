@@ -689,11 +689,19 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                   and not exposed_checkpoint_structure(row.content.get("source"), seen_variants)]
         if len(unseen) < len(forms):
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
+        from app.services.learning_skill_diagnostics import open_diagnostics, resource_skill
+
+        diagnostic_targets = {entry["skill_id"] for entry in await open_diagnostics(db, student, course.course_id)
+                              if entry["status"] == "observed"}
         for item in forms:
             form = item["form"]
             candidates = [row for row in unseen if (evidence_of(row.content) or {}).get("form") == form]
-            resource = max(candidates, key=lambda row: preferred_verification_case(row.content["source"], form),
-                           default=None)
+            def rank(row):
+                skill = resource_skill(row.content, focus_id or candidate.capability_id, method)
+                return (bool(skill and skill.id in diagnostic_targets),
+                        preferred_verification_case(row.content["source"], form))
+
+            resource = max(candidates, key=rank, default=None)
             if resource is None:
                 raise HTTPException(409, f"缺少「{item['label']}」的未见验证题")
             selected_checks.append(resource)

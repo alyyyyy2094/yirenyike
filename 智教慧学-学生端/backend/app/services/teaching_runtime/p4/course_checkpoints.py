@@ -158,6 +158,8 @@ class RuleQuestion(BaseModel):
     reference_id: str | None = None
     inline_source: bool = False
     practice_case: str = ""
+    misconception_answers: list[str] = Field(default_factory=list)
+    checkpoint_content: dict = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_question(self):
@@ -256,10 +258,20 @@ def select_question(topic_key: str, focus: str, stage: str, seen: set[str], *,
         instance = min(instances, key=lambda item: form_key(item, family) != focus)
     facts = instance.source["instance"]
     case = partition_case(facts["values"]) if facts.get("method") == "quick_partition" else ""
-    return RuleQuestion(topic=topic.key, shape=f"rule:{instance.signature}", field=form_key(instance, family) or "result",
+    from app.services.learning_skill_diagnostics import misconception_answers, skill_for
+
+    form = form_key(instance, family) or "result"
+    skill = skill_for(topic.key, form)
+    from app.services.learning_checkpoint_coaching import checkpoint_method
+
+    content = instance_content(instance)
+    alternatives = misconception_answers(skill, content) if skill and skill.hypothesis else []
+    return RuleQuestion(topic=topic.key, shape=f"rule:{instance.signature}", field=form,
                         rule_id=instance.rule_id, rule_version=instance.rule_version, description=instance.description,
                         choices=instance.options if not instance.answer_fields else {}, answer_fields=list(instance.answer_fields),
-                        key=instance.answer, hint=instance.hint, explanation=instance.explanation, practice_case=case)
+                        key=instance.answer, hint=instance.hint, explanation=instance.explanation, practice_case=case,
+                        misconception_answers=alternatives,
+                        checkpoint_content=content if checkpoint_method(content) else {})
 
 
 def exercise_focus(method: str, message: str) -> str:

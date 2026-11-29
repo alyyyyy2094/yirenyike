@@ -130,7 +130,7 @@ export interface RecallQuestion {
   field_input?: 'integer' | null
   focus?: RecallFocus | null
 }
-export interface RecallReceipt { attempt_id: string; answer: string; correct: boolean; expected: string; explanation: string; due_date: string; focus?: RecallFocus | null }
+export interface RecallReceipt { attempt_id: string; answer: string; correct: boolean; expected: string; explanation: string; due_date: string; focus?: RecallFocus | null; diagnostic_skill?: string | null; course_id?: number | null }
 export const enterReviewRecall = (id: number): Promise<RecallQuestion> => request.post(`/review/${id}/recall/enter`)
 export const submitReviewRecall = (id: number, attempt_id: string, answer: string): Promise<RecallReceipt> =>
   request.post(`/review/${id}/recall/submit`, { attempt_id, answer })

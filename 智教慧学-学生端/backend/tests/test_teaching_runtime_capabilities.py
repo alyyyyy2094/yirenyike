@@ -1176,6 +1176,90 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([artifact.type for artifact in result.artifacts], ["find_reference", "simulate_example"])
         self.assertEqual(result.artifacts[-1].data["algorithm"], "dfs")
 
+    async def test_scenario_edit_freezes_prediction_and_checks_baseline_scope(self):
+        from app.services.learning_skill_diagnostics import observations
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        other = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+
+        async def command(chat_id, request, kind, arguments, visual_spec=None):
+            accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+                course_id=10, request_id=request, message="操作算例", conversation_id=chat_id,
+                capability="demo", command=RuntimeCommand(kind=kind, arguments=arguments), visual_spec=visual_spec,
+            ))
+            return await runtime.run_turn(accepted.turn_id, owner="cap-test")
+
+        original = await command(chat.id, "scenario-base", "auto", {}, {
+            "kind": "linear", "structure": "circular_queue", "capacity": 3, "operations": [3, 5, None, 8, 6],
+        })
+        data = next(artifact.data for artifact in original.artifacts if artifact.type == "simulate_example")
+        self.assertEqual(data["parameters"]["capacity"], 3)
+        other_chat = await command(other.id, "scenario-cross-chat", "edit_example",
+                                   {"base_turn_id": original.turn_id, "changes": {"capacity": 4}})
+        self.assertEqual(other_chat.status.value, "finished")
+        self.assertIsNone(other_chat.wait)
+
+        edit = await command(chat.id, "scenario-edit", "edit_example", {"base_turn_id": original.turn_id}, {
+            "kind": "linear", "structure": "circular_queue", "capacity": 4, "operations": [3, 5, None, 8, 6],
+        })
+        self.assertEqual(edit.status.value, "waiting", edit.result)
+        self.assertNotIn("example_comparison", edit.model_dump_json())
+        self.assertIn("预测", edit.wait.prompt)
+        retry = await runtime.resume_wait(101, edit.wait.wait_id, ResumeRuntimeWait(request_id="scenario-retry", answer="不确定"))
+        waiting = await runtime.run_turn(retry.turn_id, owner="cap-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        resume = await runtime.resume_wait(101, waiting.wait.wait_id,
+                                           ResumeRuntimeWait(request_id="scenario-prediction", answer="4"))
+        graded = await runtime.run_turn(resume.turn_id, owner="cap-test")
+        artifact = next(artifact.data for artifact in graded.artifacts if artifact.type == "example_comparison")
+        self.assertEqual(artifact["first"], 4)
+        self.assertEqual(artifact["before"]["steps"][-1]["count"], artifact["after"]["steps"][-1]["count"])
+        history = await runtime.list_turns(101, 10, conversation_id=chat.id)
+        self.assertTrue(any(item.type == "example_comparison" for item in history[0].snapshot.artifacts))
+
+        edit_resume_id = graded.turn_id
+        practice = await command(chat.id, "scenario-practice", "practice_example",
+                                 {"base_turn_id": graded.turn_id, "form": "state"})
+        self.assertEqual(practice.status.value, "waiting", practice.result)
+        self.assertNotIn("expected", practice.wait.model_dump_json())
+        answer = await runtime.resume_wait(101, practice.wait.wait_id,
+                                           ResumeRuntimeWait(request_id="scenario-answer", answer="1 0 3"))
+        graded = await runtime.run_turn(answer.turn_id, owner="cap-test")
+        check = next(item.data["diagnostic"] for item in graded.artifacts if item.type == "practice_feedback")
+        self.assertTrue(check["correct"])
+        self.assertTrue(check["assisted"])
+        rows = await observations(self.db, 101, 10)
+        self.assertIn(graded.turn_id, {row.get("turn_id") for row in rows})
+        self.assertFalse(await observations(self.db, 202, 10))
+
+        restored = await command(chat.id, "scenario-restore", "edit_example",
+                                 {"base_turn_id": edit_resume_id, "restore_baseline": True})
+        restored_params = next(item.data["parameters"] for item in restored.artifacts if item.type == "simulate_example")
+        self.assertEqual(restored_params["capacity"], 3)
+
+    async def test_curriculum_checkpoint_command_issues_and_grades_a_nonpilot_topic(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="practice-section", conversation_id=chat.id, message="开始课程检查",
+            command=RuntimeCommand(kind="skill_practice", arguments={"skill_id": "section:4.1"}),
+        ))
+        waiting = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        self.assertEqual(len(waiting.wait.options), 4)
+        answer = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="practice-section-answer", selected_option=waiting.wait.options[0].id,
+        ))
+        graded = await runtime.run_turn(answer.turn_id, owner="cap-test")
+        check = next(item.data["diagnostic"] for item in graded.artifacts if item.type == "practice_feedback")
+        from app.services.learning_skill_diagnostics import resolve_skill
+
+        self.assertEqual(resolve_skill(check["skill_id"]).topic, "section:4.1")
+        self.assertTrue(check["correct"] or check["difference"])
+
     async def test_followup_reuses_the_previous_graph_and_revises_start(self):
         router = FakeRouter("demo", actions=(
             {"capability": "demo", "instruction": "用刚才的图从 C 开始", "reuse_example": True, "start": "C"},
@@ -1649,6 +1733,7 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Pat Morin", first.wait.prompt)
         self.assertIn("CC BY 2.5 CA", first.wait.prompt)
         self.assertIn("判定图是否连通", first.wait.prompt)
+        self.assertTrue(all(artifact.type != "licensed_example" for artifact in first.artifacts))
         self.assertEqual([option.id for option in first.wait.options], list("ABCD"))
         rows = [row for item in first.artifacts if item.type == "find_reference" for row in item.data["sources"]]
         self.assertTrue(any(row["id"] == "ods.graph-connectivity-12-4.v1" and "creativecommons.org" in row["license_url"]
@@ -1659,6 +1744,10 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         receipt = next(item.data for item in result.artifacts if item.type == "practice_feedback")
         self.assertTrue(receipt["inline_source"] and receipt["correct"])
         self.assertIn("连通分量", result.result["response_text"])
+        example = next(item.data for item in result.artifacts if item.type == "licensed_example")
+        self.assertEqual(example["parameters"]["algorithm"], "bfs")
+        self.assertEqual(example["sources"][0]["id"], "ods.graph-connectivity-12-4.v1")
+        self.assertIn("license_url", example["sources"][0])
 
         queue = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
         waiting = await self.chat_turn(runtime, queue, "inline-arrayqueue", "网上找一道循环队列题")
@@ -1669,6 +1758,9 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
                                            ResumeRuntimeWait(request_id="inline-arrayqueue-answer", selected_option="C"))
         graded = await runtime.run_turn(resumed.turn_id, owner="inline-exercise")
         self.assertIn("下标 2", graded.result["response_text"])
+        example = next(item.data for item in graded.artifacts if item.type == "licensed_example")
+        self.assertEqual(example["parameters"]["algorithm"], "circular_queue")
+        self.assertEqual(example["sources"][0]["id"], "ods.arrayqueue-2-3.v1")
 
     async def test_online_kmp_exercise_runs_search_and_returns_local_wait_if_no_inline_source(self):
         self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))

@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.models.consolidation import UserPreference
 from app.schemas.learning_course_status import CourseStatus, CourseStatusRequest
 from app.schemas.learning_evidence import (
+    DiagnosticEvidence,
     EvidenceCounts,
     EvidenceFact,
     EvidenceHypothesis,
@@ -21,6 +22,7 @@ from app.schemas.learning_evidence import (
     EvidenceUnknown,
 )
 from app.services.learning_course_status_service import LearningCourseStatusService
+from app.services.learning_skill_diagnostics import attach_sections, observations, summarize
 
 
 class LearningEvidenceSnapshotService:
@@ -31,7 +33,12 @@ class LearningEvidenceSnapshotService:
         personalization = await db.scalar(
             select(UserPreference.personalization).where(UserPreference.stu_id == student)
         )
-        return self.from_status(status, bool(personalization) if personalization is not None else True)
+        snapshot = self.from_status(status, bool(personalization) if personalization is not None else True)
+        if snapshot.personalization_enabled:
+            checks = summarize(await observations(db, student, course_id))
+            sections = (section for chapter in status.chapters for section in chapter.sections)
+            snapshot.diagnostics = [DiagnosticEvidence.model_validate(check) for check in attach_sections(checks, sections)]
+        return snapshot
 
     @classmethod
     def from_status(cls, status: CourseStatus, personalization_enabled: bool = True) -> EvidenceSnapshot:

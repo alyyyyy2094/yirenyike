@@ -251,11 +251,12 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from contextlib import asynccontextmanager
         from app.models.learning_run import LearningPreviewExposure
+        from app.models.teaching_runtime import LearningTurn
 
         test_learning_general.GeneralTaskTests.setUp(self)
         for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow,
                       ReviewGradeLog, LearningCoachingTurn, LearningWorkspaceContext,
-                      LearningStudyPlan, LearningStudyPlanStep, LearningPreviewExposure):
+                      LearningStudyPlan, LearningStudyPlanStep, LearningPreviewExposure, LearningTurn):
             model.__table__.create(self.engine)
 
         @asynccontextmanager
@@ -2302,6 +2303,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post(f"{path}/recall/submit", json=body)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIs(response.json()["correct"], True)
+        self.assertTrue(response.json()["diagnostic_skill"].startswith("circular_queue/"))
+        self.assertEqual(response.json()["course_id"], 10)
         self.assertEqual((await self.client.post(f"{path}/recall/submit", json=body)).json(), response.json())
         log = self.session.query(ReviewGradeLog).filter_by(review_item_id=item.id).one()
         self.assertEqual(log.course_id, 10)

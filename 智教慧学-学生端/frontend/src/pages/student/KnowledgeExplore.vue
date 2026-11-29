@@ -71,7 +71,11 @@
             <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: '/student/plan', query: { chapter: chapter.label, course: currentCourseId } }">复习本章</router-link>
           </div>
           <ul v-if="chapter.children?.length">
-            <li v-for="section in chapter.children" :key="section.value">{{ section.label }}</li>
+            <li v-for="section in chapter.children" :key="section.value">
+              {{ section.label }}
+              <RouterLink v-if="currentCourseId" class="aly-btn-ghost"
+                :to="{ path: '/student/evidence', query: { course_id: currentCourseId, topic: section.label.split(' ')[0] } }">小节检查点</RouterLink>
+            </li>
           </ul>
         </article>
       </section>
@@ -314,6 +318,8 @@
                   <strong>{{ prereqPath.stops[0].node.id === pathGoal?.targetId ? '前置已补齐，接下来练目标' : '下一步建议' }}：{{ prereqPath.stops[0].node.name }}</strong>
                   <el-button type="primary" size="small" :disabled="currentCourseId == null" @click="goSkillPractice(prereqPath.stops[0].node)">开始练习 →</el-button>
                   <el-button size="small" :disabled="currentCourseId == null" @click="goSkillTask(prereqPath.stops[0].node)">带入持续学习任务</el-button>
+                  <RouterLink v-if="currentCourseId" class="aly-btn-ghost"
+                    :to="{ path: '/student/evidence', query: { course_id: currentCourseId, topic: prereqPath.stops[0].node.name } }">按知识点回练</RouterLink>
                 </template>
                 <strong v-else>目标及前置知识均已达标，路径已完成 ✓</strong>
                 <span v-if="currentCourseId == null" class="skill-note">此图尚未绑定课程，暂不能进入对应练习</span>

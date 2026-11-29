@@ -1,0 +1,89 @@
+{
+  "version": "1",
+  "skills": [
+    {
+      "id": "bfs.discovery",
+      "topic": "bfs",
+      "form": "duplicate_enqueue",
+      "label": "BFS 入队标记",
+      "hypothesis": "bfs.mark_on_dequeue",
+      "claim": "可能把标记推迟到了出队",
+      "probe": "在有共同邻点的新图上，核对下一次处理后是否重复入队。",
+      "hint": "先区分已经入队的点和从来没有入队的点。",
+      "convention": "按题面邻接顺序，入队时标记已发现。",
+      "observable": "处理有共同邻点的顶点后填写队列顺序。",
+      "support": "写出的队列精确等于延迟至出队标记时的复算结果。",
+      "refutation": "在同一规则口径下独立通过对应检查。"
+    },
+    {
+      "id": "queue.circular_wrap",
+      "topic": "circular_queue",
+      "form": "wraparound",
+      "label": "循环队列指针回绕",
+      "hypothesis": "queue.rear_plus_one",
+      "claim": "可能漏了按容量取模",
+      "probe": "把即将移动的指针放到数组末尾，核对一次成功操作后的下标。",
+      "hint": "观察将要移动的指针是否已经在数组末端。",
+      "convention": "用 count 判空满，指针下标按容量循环。",
+      "observable": "执行一次会回绕的操作，记录 front、rear、count。",
+      "support": "记录符合移动指针直接加一，且未按容量取模的结果。",
+      "refutation": "在同一规则口径下独立通过对应检查。"
+    },
+    {
+      "id": "queue.full",
+      "topic": "circular_queue",
+      "form": "full_rejection",
+      "label": "循环队列判满",
+      "hypothesis": "queue.updates_when_full",
+      "claim": "可能在队满时仍按入队成功更新状态",
+      "probe": "换一个已满的环形队列，只核对尝试入队后的状态。",
+      "hint": "先比较元素个数和容量，再决定这次操作是否改变状态。",
+      "convention": "用 count 判满，失败入队保留原状态。",
+      "observable": "记录队满尝试入队后的 front、rear、count。",
+      "support": "记录精确符合进行了入队状态更新的结果。",
+      "refutation": "在同一规则口径下独立通过对应检查。"
+    },
+    {
+      "id": "queue.empty",
+      "topic": "circular_queue",
+      "form": "empty_rejection",
+      "label": "循环队列判空",
+      "hypothesis": "queue.updates_when_empty",
+      "claim": "可能在队空时仍按出队成功移动队头",
+      "probe": "换一个空队列，核对一次出队尝试后的指针。",
+      "hint": "先判断队列里是否存在能移出的元素。",
+      "convention": "用 count 判空，失败出队保留原状态。",
+      "observable": "记录队空尝试出队后的 front、rear、count。",
+      "support": "记录精确符合进行了出队状态更新的结果。",
+      "refutation": "在同一规则口径下独立通过对应检查。"
+    },
+    {
+      "id": "quick_partition.equal",
+      "topic": "quick_partition",
+      "form": "equal_scan",
+      "label": "快排相等元素停位",
+      "hypothesis": "quick.equal_stops_wrong_side",
+      "claim": "可能将等于枢轴误当作右指针的停位条件",
+      "probe": "换一个右侧有等值元素的数组，核对 high 首次停位。",
+      "hint": "只看右扫的停位条件，分别判断大于、等于和小于。",
+      "convention": "挖坑法先向左扫 high，跳过大于等于枢轴的值。",
+      "observable": "记录含相等元素的数组中 high 首次停位的下标。",
+      "support": "停位恰好是错误地把第一个等值元素当作停止的位置。",
+      "refutation": "在同一规则口径下独立通过对应检查。"
+    },
+    {
+      "id": "kmp.next",
+      "topic": "section:4.1",
+      "form": "ask:array",
+      "label": "KMP 的 next 下标口径",
+      "hypothesis": "kmp.uses_prefix_length",
+      "claim": "可能把真前后缀长度直接当成了教材的 next 值",
+      "probe": "换一个有重复前缀的短模式串，按教材下标从 1 开始重新计算 next 数组。",
+      "hint": "先分别写出每个位置的真前后缀长度，再按题设口径转换为 next。",
+      "convention": "题面下标从 1 开始，next[1]=0，后续项是真前后缀长度加 1。",
+      "observable": "提交完整的 next 数组。",
+      "support": "除约定首项外，每项均等于实际最长真前后缀长度。",
+      "refutation": "在新模式串上按同一教材口径独立求得完整 next。"
+    }
+  ]
+}

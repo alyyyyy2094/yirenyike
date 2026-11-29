@@ -44,6 +44,7 @@ from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
 from app.services.learning_online_search import public_query
 from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.learning_external_exercises import exercise_reference, inline_exercise_reference
+from app.services import learning_skill_diagnostics as skills, learning_interactive_examples as interactive
 from app.services.learning_examples.catalog import (
     ExampleSpec,
     get_example,
@@ -629,6 +630,29 @@ class P4TeachingRuntime(TeachingRuntime):
         wait_payload = dict((resume or {}).get("wait_payload") or {})
         resume_selected = str((resume or {}).get("selected_option") or "")
         learner_text = str((resume or {}).get("answer") or state.get("message") or "")
+        if resume and (revision := wait_payload.get("example_comparison")):
+            return await self._resume_example_comparison(turn, state, revision, learner_text)
+        if resume and (practice := wait_payload.get("scenario_practice")):
+            return await self._resume_scenario_practice(turn, state, practice, learner_text, resume_selected)
+        if not resume and command.get("kind") == "practice_example":
+            options = command.get("arguments") or {}
+            return await self._start_scenario_practice(turn, state, options.get("base_turn_id"), options.get("form"))
+        if not resume and command.get("kind") == "skill_practice":
+            options = command.get("arguments") or {}
+            return await self._start_skill_practice(turn, state, options.get("skill_id"))
+        if not resume and command.get("kind") == "edit_example":
+            options = command.get("arguments") or {}
+            if options.get("restore_baseline") is True:
+                return await self._restore_example_baseline(turn, state, options.get("base_turn_id"))
+            return await self._start_example_comparison(turn, state, options.get("changes"), options.get("base_turn_id"))
+        if (not resume and command.get("kind") in (None, "auto") and not state.get("visual_spec")
+                and not state.get("current_action") and not state.get("pending_actions")
+                and not (turn.input or {}).get("material")
+                and (base := self._reused_example(state, allow_missing=True))):
+            if changes := interactive.spoken_change(learner_text, base):
+                return await self._start_example_comparison(turn, state, changes)
+            if form := interactive.spoken_practice(learner_text):
+                return await self._start_scenario_practice(turn, state, None, form)
         if (resume and not resume_selected and _EXERCISE_ONLINE.search(learner_text)
                 and _EXERCISE_CARD_REQUEST.search(learner_text) and not _ACTION_BOUNDARY.search(learner_text)
                 and not (wait_payload.get("checkpoint_pilot") or {}).get("standalone")
@@ -1832,6 +1856,10 @@ class P4TeachingRuntime(TeachingRuntime):
             method = "quick_partition"
         successful = {item["form"] for item in recent if item.get("method") == method and item.get("form")
                       and item.get("correct") and not item.get("assisted")}
+        check = grade.get("diagnostic") or {}
+        known_cause = check.get("matches") and skills.resolve_skill(check["skill_id"])
+        if known_cause and not grade["correct"]:
+            return practice_selection.NextPractice(known_cause.topic, known_cause.form, known_cause.probe, previous_shape=shape)
         target = practice_selection.next_practice(method, form, case, grade, successful)
         return replace(target, previous_shape=shape)
 
@@ -1843,6 +1871,153 @@ class P4TeachingRuntime(TeachingRuntime):
             turn, state, target.method, focus=target.focus, stage="practice",
             mode=settings.TEACHING_RUNTIME_CHECKPOINT_PILOT, seen=[], feedback=target.reason, case_id=turn.id,
             standalone=True, target=target, source_ids=sources,
+        )
+
+    async def _start_skill_practice(self, turn, state, key):
+        if not await self._checkpoint_pilot_allowed(turn, state):
+            return self._finish_with_artifact(
+                state, "当前正式活动结束后可继续检查点练习。", "teaching_response", {},
+            )
+        skill = skills.resolve_skill(key) if isinstance(key, str) and len(key) <= 128 else None
+        if not skill:
+            return self._finish_with_artifact(state, "这个课程检查点无法识别。", "teaching_response", {})
+        if not skill.form or skill.form.startswith("scenario_") or skill.form == "result":
+            return await self._start_external_practice(turn, state, skill.topic)
+        if skill.form == "bounds" and skill.topic == "quick_partition":
+            skill = skills.resolve_skill("quick_partition.equal")
+        target = practice_selection.NextPractice(skill.topic, skill.form, f"这题核对「{skill.label}」。")
+        return await self._adaptive_chat_practice(turn, state, target)
+
+    async def _versioned_example(self, turn, state, base_turn_id, *, field="parameters"):
+        base = self._reused_example(state, allow_missing=True)
+        if base_turn_id:
+            prior = await self.db.scalar(select(LearningTurn).where(
+                LearningTurn.id == base_turn_id, LearningTurn.stu_id == turn.stu_id,
+                LearningTurn.conversation_id == turn.conversation_id, LearningTurn.status == "finished",
+                LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
+            )) if isinstance(base_turn_id, str) else None
+            base = next((item["data"][field] for item in ((prior.result or {}).get("artifacts", []) if prior else [])
+                         if item["type"] in ("simulate_example", "example_comparison", "licensed_example")
+                         and (item.get("data") or {}).get(field)), None)
+        return base
+
+    async def _restore_example_baseline(self, turn, state, base_turn_id):
+        if not base_turn_id or not await self._checkpoint_pilot_allowed(turn, state):
+            return self._finish_with_artifact(state, "当前无法恢复该算例。", "teaching_response", {})
+        base = await self._versioned_example(turn, state, base_turn_id, field="before_parameters")
+        if not base:
+            return self._finish_with_artifact(state, "找不到此对话中的基线版本。", "teaching_response", {})
+        return await self._decision_state(turn, state, self._tool_decision("simulate_example", base, state))
+
+    async def _start_scenario_practice(self, turn, state, base_turn_id, form):
+        if not await self._checkpoint_pilot_allowed(turn, state):
+            return self._finish_with_artifact(state, "当前活动不开放算例练习。", "teaching_response", {})
+        base = await self._versioned_example(turn, state, base_turn_id)
+        try:
+            if not base or not isinstance(form, str):
+                raise ValueError("missing example")
+            frozen = interactive.exercise(interactive.public_parameters(base), form)
+        except ValueError:
+            return self._finish_with_artifact(
+                state, "这个算例缺少可核对的对应步骤。可以选择其他练法。", "teaching_response", {},
+            )
+        topic = course_checkpoints.exercise_topic({"method": base["algorithm"]}, "")
+        await self._event(turn, "teaching_state_updated", {
+            "kind": "scenario_exercise", "form": form,
+            "trigger": "workbench_command" if base_turn_id else "message_intent",
+        }, commit=False)
+        return await self._scenario_wait(turn, state, frozen["prompt"], "scenario_practice",
+                                         {**frozen, "topic": topic, "parameters": base, "base_turn_id": base_turn_id})
+
+    async def _scenario_wait(self, turn, state, prompt, key, frozen):
+        return await self._wait_state(turn, state, {
+            "wait_kind": "learner_answer", "prompt": prompt,
+            "binding": {"capability": "practice"}, "options": frozen.get("choices"),
+            "allow_free_text": True, "free_text_label": "提交判断",
+            "wait_payload": {key: frozen, "capability": "practice"},
+        })
+
+    async def _resume_scenario_practice(self, turn, state, practice, answer, selected):
+        if await self._independent_check(turn.stu_id, state["course_id"], state=state):
+            return self._finish_with_artifact(state, "请先完成当前的独立验证。", "teaching_response", {})
+        if re.fullmatch(r"退出|跳过|结束练习", answer.strip()):
+            return self._finish_with_artifact(state, "已结束这次算例练习。", "teaching_response", {})
+        if _HINT_REQUEST.search(answer):
+            return await self._scenario_wait(
+                turn, state, practice["prompt"] + "\n先从初态逐步写下每次操作的变化。", "scenario_practice", practice,
+            )
+        if selected:
+            answer = next((item["label"] for item in practice.get("choices", ()) if item["id"] == selected), "")
+        tokens = interactive.answer_tokens(answer)
+        if not tokens or len(tokens) > 24:
+            return await self._scenario_wait(turn, state, practice["prompt"], "scenario_practice", practice)
+        expected = practice["expected"]
+        correct = tokens == [value.casefold() for value in expected]
+        position = next((i for i, (chosen, actual) in enumerate(zip(tokens, expected), 1)
+                         if chosen != actual.casefold()), min(len(tokens), len(expected)) + 1)
+        difference = f"{practice['field']}第 {position} 项" if not correct else ""
+        note = "已核验，回答正确。" if correct else f"先核对{difference}。本题复算得到 {' '.join(expected)}。"
+        data = {"correct": correct, "assisted": True, "recorded_grade": False, "form": practice["form"]}
+        skill = (skills.resolve_skill(practice["skill_id"]) if practice.get("skill_id")
+                 else skills.skill_for(practice.get("topic") or "", "scenario_" + practice["form"]))
+        if skill:
+            matched = tokens == [item.casefold() for item in practice.get("alternative", ())]
+            data["diagnostic"] = skills.observation(
+                skill, correct=correct, assisted=True, rule_version="scenario.v1",
+                shape=interactive.example_shape(practice["parameters"]), difference=difference, matched=matched,
+            )
+            if matched and not correct:
+                note += f"{skill.claim}。{skill.probe}"
+        return self._finish_with_artifact(state, note, "practice_feedback", data)
+
+    async def _start_example_comparison(self, turn, state, changes, base_turn_id=None):
+        if (not turn.conversation_id.startswith("chat-") or (state.get("task_context") or {}).get("run_id")
+                or await self._independent_check(turn.stu_id, state["course_id"], state=state)):
+            return self._finish_with_artifact(state, "当前可在普通对话里对照这个算例。", "teaching_response", {})
+        base = await self._versioned_example(turn, state, base_turn_id)
+        if base and state.get("visual_spec"):
+            try:
+                edited = self._visual_spec_arguments(state)
+                changes = interactive.visual_changes(base, edited or {})
+            except ValueError:
+                changes = None
+        if not base or not isinstance(changes, dict):
+            return self._finish_with_artifact(state, "先打开一个同会话的算例，再选择要改的条件。", "teaching_response", {})
+        try:
+            compared = interactive.comparison(interactive.public_parameters(base), changes)
+        except ValueError:
+            return self._finish_with_artifact(
+                state, "改动后的算例条件不完整或超出演算范围，请检查输入。", "teaching_response", {},
+            )
+        names = {"capacity": "容量", "start": "起点", "neighbor_order": "邻接顺序", "edges": "边",
+                 "values": "数组", "operations": "操作序列", "pivot_index": "枢轴下标"}
+        description = "；".join(f"{names.get(key, key)}从 {value['before']} 改为 {value['after']}"
+                                for key, value in compared["changes"].items())
+        prompt = f"{description}。预测从第几步开始出现状态差异？输入步号。如果整段状态相同，填 0。"
+        await self._event(turn, "teaching_state_updated", {
+            "kind": "scenario_revision", "fields": list(compared["changes"]),
+            "trigger": "canvas" if state.get("visual_spec") else "workbench_command" if base_turn_id else "message_intent",
+        }, commit=False)
+        return await self._scenario_wait(turn, state, prompt, "example_comparison",
+                                         {**compared, "base_turn_id": base_turn_id, "prompt": prompt})
+
+    async def _resume_example_comparison(self, turn, state, revision, answer):
+        if await self._independent_check(turn.stu_id, state["course_id"], state=state):
+            return self._finish_with_artifact(state, "请先完成当前的独立验证。", "teaching_response", {})
+        matched = re.fullmatch(r"(?:第\s*)?(\d{1,3})(?:\s*步)?[。 ]*", unicodedata.normalize("NFKC", answer).strip())
+        if answer.strip() in ("退出", "跳过", "结束练习"):
+            return self._finish_with_artifact(state, "已退出算例对照。", "teaching_response", {})
+        if not matched:
+            return await self._scenario_wait(turn, state, revision["prompt"], "example_comparison", revision)
+        teaching = TeachingState.model_validate(state["teaching"])
+        teaching.example_arguments = revision["parameters"]
+        state["teaching"] = dump_state(teaching)
+        first = revision["first"]
+        prediction = int(matched[1])
+        note = f"第一次状态差异出现在第 {first} 步。" if first else "这两组条件在本次演算中得到相同的步骤状态。"
+        return self._finish_with_artifact(
+            state, ("预测正确。" if prediction == first else "请对照两份轨迹。") + note,
+            "example_comparison", {**revision, "prediction": prediction},
         )
 
     async def _resume_reviewed_question(self, turn, state: RuntimeGraphState, resume, payload) -> RuntimeGraphState:
@@ -1888,14 +2063,16 @@ class P4TeachingRuntime(TeachingRuntime):
         reply = "回答正确。" if grade["correct"] else f"这次的答案是 {grade['expected']}。"
         if grade["correct"] and assisted:
             reply += " 这次用过提示，可以换一道同类题自己试一遍。"
-        if not grade["correct"] and question.method not in ("quick_partition", "bfs"):
-            misconception = (question.option_misconceptions or {}).get(str(answer).upper())
-            if isinstance(misconception, dict) and misconception.get("claim"):
-                reply += f"\n\n可能误区：{misconception['claim']}。"
+        diagnostic = skills.resource_skill({"source": question.source}, f"section.{question.section_code}", question.method)
         return self._finish_with_artifact(
             state, f"{reply}\n\n{grade['explanation']}" if grade["explanation"] else reply,
             "practice_feedback", {"question_id": question.question_id, "section_code": question.section_code,
-                                  "correct": grade["correct"], "assisted": assisted, "recorded_grade": False},
+                                  "correct": grade["correct"], "assisted": assisted, "recorded_grade": False,
+                                  **({"diagnostic": skills.observation(
+                                      diagnostic, correct=grade["correct"], assisted=assisted,
+                                      rule_version=str(question.source.get("rule_version", question.rule_id)),
+                                      shape=f"rule:{question.structure_signature}",
+                                  )} if diagnostic else {})},
         )
 
     async def _keep_plan_wait(self, turn, state, payload, feedback):
@@ -2314,11 +2491,27 @@ class P4TeachingRuntime(TeachingRuntime):
                 label = f"访问序列第 {position} 项"
             difference = {"label": label, "chosen": chosen, "expected": expected}
             text = f"「{label}」需要再核对。你选了 {chosen}，复算结果为 {expected}。"
+        if not correct and question.checkpoint_content:
+            from app.services.learning_checkpoint_coaching import checkpoint_issue
+
+            issue = checkpoint_issue(question.checkpoint_content, ",".join(answer))
+            if issue:
+                difference = {"label": issue.label, "chosen": issue.selected, "expected": issue.expected,
+                              "position": issue.position}
+                text = f"{issue.observation}。{issue.hint}"
         result = {"method": method, "form": question.field, "correct": correct, "assisted": record.assisted,
                   "difference": difference, "reference_id": question.reference_id, "recorded_grade": False,
                   "inline_source": question.inline_source}
         if question.practice_case:
             result["practice_case"] = question.practice_case
+        if skill := skills.skill_for(method, question.field):
+            result["diagnostic"] = skills.observation(
+                skill, correct=correct, assisted=record.assisted, rule_version=question.rule_version,
+                shape=question.shape, difference=(difference or {}).get("label", ""),
+                matched=",".join(answer) in question.misconception_answers,
+            )
+            if result["diagnostic"]["matches"]:
+                text += f"\n\n{skill.claim}。{skill.probe}"
         teaching = TeachingState.model_validate(state["teaching"])
         teaching.capability_state["external_practice"] = {"method": method, "form": question.field}
         add_evidence(teaching, kind="practice_feedback", ref=f"exercise:{turn.id}", summary=text, data=result)
@@ -2329,6 +2522,11 @@ class P4TeachingRuntime(TeachingRuntime):
         suggestion = await self._external_practice_suggestion(turn, state, question, result)
         if question.inline_source:
             text = f"{text}\n\n{question.explanation}"
+            if example := interactive.licensed_example(question.reference_id):
+                artifact = add_artifact(teaching, artifact_type="licensed_example", data=example,
+                                        status="validated", source_refs=[question.reference_id])
+                state["teaching"] = dump_state(teaching)
+                state["artifacts"] = [*(state.get("artifacts") or []), artifact.model_dump(mode="json")]
         return self._finish_with_artifact(state, f"{text}\n\n{suggestion}", "practice_feedback", result)
 
     async def _external_practice_suggestion(self, turn, state, question, result: dict) -> str:
@@ -3592,6 +3790,8 @@ class P4TeachingRuntime(TeachingRuntime):
                 key: value for key, value in arguments.items()
                 if key not in {"prediction", "mode", "challenge", "comparison"}
             }
+            if arguments.get("mode", "demonstrate") == "demonstrate" and state.get("artifact"):
+                state["artifact"]["data"]["parameters"] = interactive.public_parameters(arguments)
         summary = str(state.get("text") or "")
         if name == "read_visible_source":
             summary = wrap_untrusted("visible_excerpt", summary, ref=str(data.get("chunk_id") or ""), limit=900)
@@ -3625,7 +3825,8 @@ class P4TeachingRuntime(TeachingRuntime):
                 add_evidence(
                     teaching, kind="learner.observation", ref=f"learner:{turn.id}:hypotheses",
                     summary=f"观察假设 {len(hypotheses)} 条；这些不是掌握度结论。",
-                    data={"hypotheses": hypotheses[:8], "unknowns": (learner.get("unknowns") or [])[:8]},
+                    data={"hypotheses": hypotheses[:8], "unknowns": (learner.get("unknowns") or [])[:8],
+                          "diagnostics": (learner.get("diagnostics") or [])[:8]},
                     run_id=run_id, section_uid=section_uid,
                 )
         state["teaching"] = dump_state(teaching)

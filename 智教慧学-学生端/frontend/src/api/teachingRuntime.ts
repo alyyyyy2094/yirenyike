@@ -15,7 +15,7 @@ export interface RuntimeMaterial {
 export interface RuntimeCommand {
   kind: 'auto' | 'note' | 'formal' | 'read_learning_evidence' | 'read_visible_source'
     | 'find_reference' | 'find_exercise' | 'simulate_example' | 'compare_trace'
-    | 'list_resumable_runs'
+    | 'list_resumable_runs' | 'skill_practice' | 'edit_example' | 'practice_example'
   arguments: Record<string, unknown>
 }
 

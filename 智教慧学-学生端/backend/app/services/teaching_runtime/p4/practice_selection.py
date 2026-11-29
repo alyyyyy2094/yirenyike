@@ -93,7 +93,7 @@ def select(target: NextPractice, seen: set[str], reference_ids: set[str] | None 
     if reference_ids is not None:
         if inline := course.inline_question(method, seen, form=focus, reference_ids=reference_ids):
             return inline
-    if method == QUICK:
+    if method == QUICK and focus in _ORDER[QUICK]:
         return _quick(target, seen)
     if method == BFS and focus == "duplicate_enqueue":
         return _bfs_duplicate(seen)
@@ -113,12 +113,12 @@ def has_inline_target(target: NextPractice, seen: set[str]) -> bool:
 
 
 def _rule_question(instance, *, topic: str, form: str, case: str, description: str, explanation: str,
-                   expected: list, fields: list[str], hint: str) -> course.RuleQuestion:
+                   expected: list, fields: list[str], hint: str, misconception_answers=()) -> course.RuleQuestion:
     return course.RuleQuestion(
         topic=topic, field=form, practice_case=case, rule_id=instance.rule_id, rule_version=instance.rule_version,
         shape=checkpoint_structure(instance.source) or f"rule:{instance.signature}",
         description=description, explanation=explanation, answer_fields=fields,
-        key=",".join(map(str, expected)), hint=hint,
+        key=",".join(map(str, expected)), hint=hint, misconception_answers=list(misconception_answers),
     )
 
 
@@ -157,9 +157,10 @@ def _quick(target: NextPractice, seen: set[str]) -> course.RuleQuestion | None:
     else:
         frames, fields = [stop, fill], ["high 首次停位下标", "左坑首次填入的值"]
         expected = [stop["high"], fill["array"][0]]
+    wrong_equal = [str(len(values) - 1)] if target.focus == "equal_scan" else []
     return _rule_question(item, topic=QUICK, form=target.focus, case=partition_case(values),
                           description=description, explanation=" ".join(frame["text"] for frame in frames),
-                          expected=expected, fields=fields, hint=item.hint)
+                          expected=expected, fields=fields, hint=item.hint, misconception_answers=wrong_equal)
 
 
 def _bfs_duplicate(seen: set[str]) -> course.RuleQuestion | None:
@@ -193,6 +194,8 @@ def _bfs_duplicate(seen: set[str]) -> course.RuleQuestion | None:
         description=description, choices=choices, key=key,
         hint="从队首处理当前顶点。队里已有的顶点已标记，不能再次入队。",
         explanation=f"{after['text']} 此时队列是 {display(after['queue'])}。",
+        misconception_answers=[option for option, value in choices.items()
+                               if value == display(late[index]["queue"])],
     )
 
 
@@ -252,6 +255,15 @@ def _queue(focus: str, field: str, seen: set[str]) -> course.RuleQuestion | None
         f"count={before['count']}。front 指向队头，rear 指向下一写入位置，下标从 0 开始。"
         f"队满或队空时相应的操作失败，状态保持原样。现在尝试{operation}，请填写操作后的状态。"
     )
+    alternative = {}
+    if focus == "full_rejection":
+        alternative = {**before, "rear": (before["rear"] + 1) % capacity, "count": capacity + 1}
+    elif focus == "empty_rejection":
+        alternative = {**before, "front": (before["front"] + 1) % capacity, "count": -1}
+    elif focus == "wraparound" and after["rear"] < before["rear"]:
+        alternative = {**after, "rear": before["rear"] + 1}
+    mistaken = [",".join(str(alternative[key]) for key in fields)] if alternative else []
     return _rule_question(item, topic=QUEUE, form=focus, case=focus, description=description,
                           explanation=f"{after['text']} front={after['front']}，rear={after['rear']}，count={after['count']}。",
-                          expected=[after[key] for key in fields], fields=fields, hint=item.hint)
+                          expected=[after[key] for key in fields], fields=fields, hint=item.hint,
+                          misconception_answers=mistaken)

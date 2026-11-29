@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import DiagnosticPracticePanel from './DiagnosticPracticePanel.vue'
 import type { EvidenceSnapshot } from '@/api/studyPlan'
 
 const props = defineProps<{
@@ -7,6 +9,8 @@ const props = defineProps<{
   loading?: boolean
   error?: string
 }>()
+const route = useRoute()
+const topicQuery = computed(() => typeof route.query.topic === 'string' ? route.query.topic : '')
 const emit = defineEmits<{ retry: [] }>()
 
 const factLabels: Record<string, string> = {
@@ -97,6 +101,8 @@ const unknowns = computed(() => (props.snapshot?.unknowns ?? []).slice(0, 8))
           </p>
         </div>
       </div>
+      <DiagnosticPracticePanel :course-id="snapshot.course_id"
+        :checks="snapshot.diagnostics ?? []" :topic-query="topicQuery" allow-catalog />
       <p class="note">{{ snapshot.note }}</p>
     </template>
   </section>

@@ -83,6 +83,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/methods/{method}', desc: 'P6/A602 单个方法的结构化步骤与图示；只读，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/evaluation-methods', desc: 'P6/A604 评价方式与评分量表目录：单选、概念、证明、编程静态检查、人工审阅', status: 'live' },
   { method: 'POST', path: '/learning/evaluation-methods/{mode}/check', desc: 'P6/A604 机器预检：证明/概念/编程均需人工审阅，不自动宣称通过', status: 'live' },
+  { method: 'GET', path: '/learning/evidence/diagnostic-topics', desc: '课程规则检查点目录', status: 'live' },
   { method: 'GET', path: '/learning/evidence/snapshot', desc: 'P7/A701 本人学情证据快照：facts/hypotheses/unknowns；只读，不建第二套掌握度', status: 'live' },
   { method: 'GET', path: '/learning/weakness-profile', desc: '本人课程 active/pending/resolved 弱点、strengths、unknowns 与教学备注，带证据引用；只读，不建任务、不写掌握度；学情页已接弱点画像卡', status: 'live' },
   { method: 'GET', path: '/learning/learner-state', desc: '本人课程学生卡：薄弱知识点、弱点、误区、卡点、到期复习、提示依赖和偏好；只读投影，不写掌握度', status: 'live' },

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { PlanRevisionProposal } from '@/api/studyPlan'
+import type { PlanRevisionChange, PlanRevisionProposal } from '@/api/studyPlan'
 
 const props = defineProps<{
   proposal: PlanRevisionProposal | null
@@ -19,7 +19,7 @@ const kindLabels: Record<string, string> = {
 }
 const kindOrder = ['remove_verified', 'keep_weak', 'add_weak', 'stale', 'keep']
 const groups = computed(() => {
-  const result: Record<string, { kind: string; section_uid: string; section_name: string; method: string | null; reason: string }[]> = {}
+  const result: Record<string, PlanRevisionChange[]> = {}
   for (const change of props.proposal?.changes ?? []) {
     ;(result[change.kind] ||= []).push(change)
   }
@@ -55,6 +55,8 @@ const groups = computed(() => {
               <span class="section">{{ item.section_name }}</span>
               <span v-if="item.method" class="method mono">{{ item.method }}</span>
               <span class="reason">{{ item.reason }}</span>
+              <RouterLink v-if="item.diagnostic_skill" :to="{ path: '/student/plan',
+                query: { skill_id: item.diagnostic_skill, course_id: proposal.course_id } }">先做短核验</RouterLink>
             </li>
           </ul>
         </div>

@@ -126,6 +126,8 @@ async def accept_runtime_turn(
     )
     command_kind = data.command.kind if data.command is not None else None
     version = assigned_version_for_command(conversation_id or "", command_kind)
+    if version == VERSION_P3 and command_kind in {"skill_practice", "edit_example", "practice_example"}:
+        raise HTTPException(status_code=409, detail="当前会话未开启课程检查点和算例带练。")
     runtime = build_teaching_runtime(db, runtime_version=version)
     accepted = await runtime.accept_turn(user["id"], data)
     if not accepted.idempotent:

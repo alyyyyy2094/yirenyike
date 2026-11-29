@@ -5,7 +5,6 @@ from pydantic import Field
 
 from app.schemas.learning_run import PositiveId
 from app.schemas.learning_section import DiagnoseSectionRequest
-from app.schemas.learning_evidence import EvidenceSnapshot
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_section_service import LearningSectionService
@@ -23,9 +22,12 @@ class ResumableRunsInput(ToolInput):
 async def read_learning_evidence(args, db, student):
     diagnosis = await LearningSectionService().diagnose(db, student, args)
     snapshot = await LearningEvidenceSnapshotService().build(db, student, args.course_id)
+    public = snapshot.model_dump(mode="json")
+    public["diagnostics"] = [check for check in public["diagnostics"]
+                             if check["section_uid"] == args.section_uid][:8]
     return {
         "course_id": args.course_id,
-        "learner_evidence": snapshot.model_dump(mode="json"),
+        "learner_evidence": public,
         **diagnosis.model_dump(mode="json", exclude={
             "tutoring": True,
             "recent_errors": {"__all__": {

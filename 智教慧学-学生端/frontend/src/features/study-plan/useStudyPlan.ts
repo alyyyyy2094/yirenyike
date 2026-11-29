@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { learningRunsApi } from '@/api/learningRuns'
 import {
   studyPlanApi, type CourseStatus, type EvidenceSnapshot, type PlanRevisionProposal,
@@ -18,6 +18,7 @@ function messageOf(error: unknown, fallback: string): string {
  */
 export function useStudyPlan() {
   const router = useRouter()
+  const route = useRoute()
   const courses = ref<Array<{ course_id: number; course_name: string }>>([])
   const courseId = ref<number | null>(null)
   const status = ref<CourseStatus | null>(null)
@@ -52,7 +53,10 @@ export function useStudyPlan() {
     try {
       const rows = await learningRunsApi.catalogs()
       courses.value = rows.map(row => ({ course_id: row.course_id, course_name: row.course_name }))
-      if (!courseId.value || !courses.value.some(row => row.course_id === courseId.value)) {
+      const focusedCourse = Number(route.query.course_id)
+      if (courses.value.some(row => row.course_id === focusedCourse)) {
+        courseId.value = focusedCourse
+      } else if (!courseId.value || !courses.value.some(row => row.course_id === courseId.value)) {
         courseId.value = courses.value[0]?.course_id ?? null
       }
     } catch (error) {
