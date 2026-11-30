@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { studyPlanApi, type LearningMemory } from '@/api/studyPlan'
+import MemoryDetailSection from './MemoryDetailSection.vue'
 
 const props = defineProps<{ courseId: number | null }>()
 
@@ -46,12 +47,14 @@ watch(() => props.courseId, load, { immediate: true })
     <div class="memory-head">
       <div>
         <h3>学习记忆</h3>
-        <p>只读最近会话摘要、计划节点和执行节点；不返回答案，不写掌握度。</p>
+        <p>细节记忆按检查点记录；最近会话、计划节点和执行节点只读展示。不返回答案，不写掌握度。</p>
       </div>
       <button class="aly-btn-ghost" type="button" :disabled="loading || !courseId" @click="load">
         {{ loading ? '读取中…' : '刷新记忆' }}
       </button>
     </div>
+
+    <MemoryDetailSection v-if="courseId" :course-id="courseId" />
 
     <p v-if="error" class="memory-error" role="alert">{{ error }}</p>
     <p v-else-if="loading && !memory" class="memory-muted">正在读取学习记忆…</p>

@@ -22,9 +22,11 @@ from app.models.teaching_runtime import LearningTurn
 from app.schemas.learning_section import DiagnoseSectionRequest
 from app.schemas.learning_evidence import EvidenceSnapshot
 from app.services.learning_internal_tools import (
+    LearningMemoryInput,
     ResumableRunsInput,
     list_resumable_runs,
     read_learning_evidence,
+    read_learning_memory,
 )
 from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
@@ -410,6 +412,26 @@ class LearningHistoryOutput(BaseModel):
     boundary: str = ""
 
 
+class LearningMemoryOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    course_id: int = 0
+    found: bool = False
+    no_record: bool = True
+    anchor: dict[str, Any] = Field(default_factory=dict)
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    boundary: str = ""
+
+
+class ExistingLearningMemoryPort:
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: LearningMemoryInput) -> dict[str, Any]:
+        return await read_learning_memory(args, self._db, self._student)
+
+
 class ExistingLearningHistoryPort:
     def __init__(self, db: Any, student: int):
         self._db = db
@@ -689,6 +711,7 @@ READ_LEARNING_EVIDENCE = _tool_definition("read_learning_evidence", LearningEvid
 READ_VISIBLE_SOURCE = _tool_definition("read_visible_source", ReadVisibleSourceInput, ReadVisibleSourceOutput)
 LIST_RESUMABLE_RUNS = _tool_definition("list_resumable_runs", ResumableRunsInput, ResumableRunsOutput)
 READ_LEARNING_HISTORY = _tool_definition("read_learning_history", LearningHistoryInput, LearningHistoryOutput)
+READ_LEARNING_MEMORY = _tool_definition("read_learning_memory", LearningMemoryInput, LearningMemoryOutput)
 READ_REVIEW_DUE = _tool_definition("read_review_due", ReviewDueInput, ReviewDueOutput)
 READ_STUDY_PLAN = _tool_definition("read_study_plan", StudyPlanInput, StudyPlanOutput)
 READ_FACT_CARD = _tool_definition("read_fact_card", FactCardInput, FactCardOutput)
@@ -707,6 +730,7 @@ def build_readonly_executor(
     source_port: ReadVisibleSourcePort | None = None,
     resumable_port: ResumableRunsPort | None = None,
     history_port: Any | None = None,
+    memory_port: Any | None = None,
     review_port: Any | None = None,
     study_plan_port: Any | None = None,
     material_quote_adapter: ToolAdapter | None = None,
@@ -730,6 +754,8 @@ def build_readonly_executor(
         definitions[LIST_RESUMABLE_RUNS.name] = (LIST_RESUMABLE_RUNS, ResumableRunsAdapter(resumable_port))
     if history_port is not None:
         definitions[READ_LEARNING_HISTORY.name] = (READ_LEARNING_HISTORY, PortAdapter(history_port))
+    if memory_port is not None:
+        definitions[READ_LEARNING_MEMORY.name] = (READ_LEARNING_MEMORY, PortAdapter(memory_port))
     if review_port is not None:
         definitions[READ_REVIEW_DUE.name] = (READ_REVIEW_DUE, PortAdapter(review_port))
     if study_plan_port is not None:

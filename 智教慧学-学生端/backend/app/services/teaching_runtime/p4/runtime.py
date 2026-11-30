@@ -1476,7 +1476,8 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             key: value for key, value in data.items()
             if key in {
                 "section_uid", "section_name", "status", "source_count", "step_count",
-                "algorithm", "wpl", "target", "distance", "found", "rule",
+                "algorithm", "wpl", "target", "distance", "found", "no_record",
+                "method", "detail_key", "rule",
             }
         }, run_id=run_id, section_uid=section_uid)
         if name == "read_learning_evidence":

@@ -47,6 +47,7 @@ class LearningTool:
             schema["properties"].pop("prediction", None)
         required = {"find_reference": ["sources"], "find_exercise": ["exercises"],
                     "simulate_example": ["algorithm", "description"], "read_learning_evidence": ["course_id", "status"],
+                    "read_learning_memory": ["course_id", "found"],
                     "list_resumable_runs": ["course_id", "runs"], "resolve_learning_target": ["status", "candidates"]}
         return dict(name=self.name, description=self.description, inputSchema=schema,
                     outputSchema=dict(type="object", required=required.get(self.name, []), additionalProperties=True),
@@ -94,7 +95,8 @@ async def execute_tool(name, arguments, db, student, binding=None):
     if tool is None:
         raise HTTPException(422, "未注册的学习工具")
     args = tool.schema.model_validate(arguments)
-    if name in ("read_learning_evidence", "list_resumable_runs", "resolve_learning_target"):
+    if name in ("read_learning_evidence", "read_learning_memory", "list_resumable_runs",
+                "resolve_learning_target"):
         preference = await db.get(UserPreference, student)
         if preference is not None and preference.personalization is False:
             raise HTTPException(403, "个性化已关闭，不能向 Agent 提供本人学习记录")
