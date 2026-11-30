@@ -217,7 +217,7 @@ class LlmSectionTutoringAgent:
                 ModelCallSpec(messages=[
                     dict(role='system', content=SYSTEM),
                     dict(role='user', content=json.dumps(payload, ensure_ascii=False)),
-                ], decision_id=decision),
+                ], decision_id=decision, role="section_tutoring"),
                 context=context.trusted(), budget=budget,
             )
             completion = outcome.completion

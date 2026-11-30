@@ -194,7 +194,7 @@ class GenericPlanningAgent:
                 ModelCallSpec(messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-                ], decision_id=decision),
+                ], decision_id=decision, role="planning"),
                 context=context.trusted(), budget=budget,
             )
             completion = outcome.completion

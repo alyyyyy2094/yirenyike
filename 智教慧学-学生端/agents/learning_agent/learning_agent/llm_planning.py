@@ -397,7 +397,7 @@ class LlmPlanningAgent:
         try:
             messages = build_messages(model_input, context)
             outcome = await ModelRunner(self.settings, self.transport).call(
-                ModelCallSpec(messages=messages, decision_id=decision_id),
+                ModelCallSpec(messages=messages, decision_id=decision_id, role="planning"),
                 context=context, budget=budget,
             )
             completion = outcome.completion

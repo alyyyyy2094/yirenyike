@@ -170,7 +170,7 @@ class LlmDrawingIntentAgent:
                         "text": request.text,
                         "output_schema": DrawingIntentDraft.model_json_schema(),
                     }, ensure_ascii=False)},
-                ], decision_id="", budget_mode="precheck", required_requests=1,
+                ], decision_id="", role="drawing_intent", budget_mode="precheck", required_requests=1,
                     required_tools=0, count="after_success", budget_first=False,
                     budget_error_code="DRAWING_BUDGET_INVALID",
                     budget_error_message="一次绘图提取只允许一次模型请求"),

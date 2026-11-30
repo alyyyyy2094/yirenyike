@@ -230,7 +230,7 @@ class GoalUnderstandingAgent:
                         "clarifications": [item.model_dump() for item in request.clarifications],
                         "output_schema": GoalInventory.model_json_schema(),
                     }, ensure_ascii=False)},
-                ], decision_id="", **call_options), context=context)
+                ], decision_id="", role="goal_understanding", **call_options), context=context)
                 if outcome.error is not None:
                     raise RoleRejected(outcome.error.code, outcome.error.message)
                 inventory_completion = outcome.completion
@@ -247,7 +247,7 @@ class GoalUnderstandingAgent:
                     "inventory_available": inventory_ok,
                     "output_schema": GoalSummaryDraft.model_json_schema(),
                 }, ensure_ascii=False)},
-            ], decision_id="", **call_options), context=context)
+            ], decision_id="", role="goal_understanding", **call_options), context=context)
             if outcome.error is not None:
                 raise RoleRejected(outcome.error.code, outcome.error.message)
             summary_completion = outcome.completion
