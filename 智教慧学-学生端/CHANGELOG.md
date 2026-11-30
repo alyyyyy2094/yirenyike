@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-01）：`/route-capability` 增加进程内短 TTL 路由缓存，默认关闭；键排除 student_id，命中返回 `cache_hit=true` 且 token=0，`/metrics` 增加 hit/miss。见[接口](docs/interfaces/Agent路由缓存-2026-12-01.md)与[验收](docs/verification/Agent路由缓存验收-2026-12-01.md)。
+
 - feat（2026-12-01）：新增 `LEARNING_AGENT_DAILY_MODEL_LIMIT`，默认 0 保持 unlimited；大于 0 时按学生 UTC 日累计 `learning_agent_calls` 预留数，超限返回 429，无迁移。见[接口](docs/interfaces/Agent成本护栏-2026-12-01.md)与[验收](docs/verification/Agent成本护栏验收-2026-12-01.md)。
 
 - feat（2026-12-01）：Agent `/metrics` 增加能力路由、规则命中、模型调用和 token 指标；模型调用按 role/budget_mode/status 计数，规则按 rule_id 计数，均为进程内按实例。见[接口](docs/interfaces/Agent可观测性指标-2026-12-01.md)与[验收](docs/verification/Agent可观测性指标验收-2026-12-01.md)。

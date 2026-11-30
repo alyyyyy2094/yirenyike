@@ -140,6 +140,8 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_MAX_RETRIES | 2，允许 0～3；仅重试 429/5xx，流式正文发布后不重试 |
 | PLANNING_RETRY_BASE_SECONDS | 0.5，允许 0.1～5；指数退避基数，支持 `Retry-After` |
 | PLANNING_RATE_LIMIT_PER_MINUTE | 30，允许 0～600；0 关闭按学生分钟限流 |
+| PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
+| PLANNING_ROUTE_CACHE_MAX_ENTRIES | 256，允许 1～4096；路由缓存 LRU 上限 |
 | PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |
 | PLANNING_MAX_REQUEST_BYTES | 512000，允许 16384～8000000 |
 | PLANNING_BUILD_ID | unknown；部署时写入构建标识，供 `/version` 核对 |
@@ -163,6 +165,7 @@ learning_agent/
 ├── roles/planning.py        规划的固定规则实现和建议校验
 ├── llm_planning.py          DeepSeek 协议、独立模型契约及共用规则校验
 ├── model_runner.py          模型请求统一层：key/预算/传输/错误事实
+├── route_cache.py           /route-capability 的进程内短 TTL 缓存
 ├── execution.py             可信委托内共用的实际请求预算
 ├── settings.py              显式模型配置，凭据隐藏
 ├── adapters/backend_http.py JWT 只读事实 HTTP 客户端

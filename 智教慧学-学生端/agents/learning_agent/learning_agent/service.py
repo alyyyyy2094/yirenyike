@@ -27,8 +27,9 @@ from .llm_diagnosis import DiagnosisContext, DiagnosisModelInput, DiagnosisRun, 
 from .llm_planning import DeepSeekTransport, LlmPlanningAgent, ModelPlanningInput, ModelPlanningRun, SharedModelClient
 from .llm_tutoring import LlmTutoringAgent, TutoringContext, TutoringModelInput, TutoringRun
 from .local_replanning import LlmLocalReplanner, LocalReplanContext, LocalReplanInput, LocalReplanRun
-from .metrics import record_route, render_metrics
+from .metrics import record_route, record_route_cache, render_metrics
 from .rate_limit import StudentRateLimiter
+from .route_cache import RouteCache
 from .role_registry import describe_service
 from .section_qa import LlmSectionQaAgent, SectionQaContext, SectionQaInput, SectionQaRun
 from .section_tutoring import (
@@ -119,6 +120,7 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
     app.state.metrics = {
         "requests": Counter(), "duration_ms": Counter(), "duration_count": Counter(), "rate_limited": 0,
     }
+    route_cache = RouteCache(settings.route_cache_ttl_seconds, settings.route_cache_max_entries)
     rate_limiter = StudentRateLimiter(settings.rate_limit_per_minute)
     planner = agent or LlmPlanningAgent(settings, shared_transport)
     generic_planner = GenericPlanningAgent(settings, shared_transport)
@@ -271,11 +273,23 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
         verify_student(payload.student_id, x_student_id)
         if not settings.api_key.get_secret_value():
             raise HTTPException(503, "模型尚未配置")
+        cached = route_cache.get(payload)
+        if cached is not None:
+            record_route(str(cached.get("capability") or ""), list(cached.get("matched_rules") or []))
+            record_route_cache(True)
+            logger.info(
+                "capability_route capability=%s course_id=%s rule_ids=%s cache_hit=true",
+                cached.get("capability"), payload.course_id,
+                ",".join(cached.get("matched_rules") or []),
+            )
+            return {**cached, "prompt_tokens": 0, "completion_tokens": 0, "cache_hit": True}
+        record_route_cache(False)
         try:
             result = await decide_capability_route(settings, payload, transport=shared_transport)
+            route_cache.put(payload, result)
             record_route(str(result.get("capability") or ""), list(result.get("matched_rules") or []))
             logger.info(
-                "capability_route capability=%s course_id=%s rule_ids=%s",
+                "capability_route capability=%s course_id=%s rule_ids=%s cache_hit=false",
                 result.get("capability"), payload.course_id,
                 ",".join(result.get("matched_rules") or []),
             )
