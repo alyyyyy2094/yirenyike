@@ -68,6 +68,9 @@ def main() -> int:
 
     data = json.loads(args.data.read_text(encoding="utf-8"))
     cards = data.get("cards") or []
+    source_fields = {
+        key: data[key] for key in ("source_kind", "source_note") if data.get(key)
+    }
     if not cards:
         print("没有事实卡可写")
         return 1
@@ -101,6 +104,7 @@ def main() -> int:
                     continue
                 proof = _enrich_evidence(cur, card)
                 grouped[node_name].append({
+                    **source_fields,
                     **card,
                     "evidence": proof,
                     "review_status": card.get("review_status") or data.get("review_status") or "unreviewed",

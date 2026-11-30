@@ -1,8 +1,10 @@
 # 更新日志
 
+- fix（2026-11-30）：按 AI 复核修正事实卡：折半查找“判定树是完全二叉树”改为“平衡二叉树”（n=6 反例），Dijkstra 补 chunk 158 复杂度证据，BST 补 chunk 190 平均复杂度；15 张卡证据来源统一标为项目讲义/基准语料，不再称出版教材原文。见[事实卡复核](docs/audits/事实卡复核-AI-2026-11-30.md)。
+
 - fix（2026-11-30）：引导教学 Agent 在具体概念问题中优先调用事实卡，限定只能逐字引用 `evidence.quote`、区分事实卡字段与教材原文并说明 `unreviewed`；修复运行时上下文消息裁剪回归。真实模型 15 概念评测 15/15 调用事实卡并引用 chunk，见[引用准确率](docs/audits/事实卡引用准确率-2026-11-30.md)。
 
-- feat（2026-11-30）：知识图谱事实卡由 5 张扩到 15 张，新增 DFS、Prim、Kruskal、拓扑排序、哈希表、二叉排序树、AVL 树、归并排序、堆排序、折半查找；15 条引文全部逐字回查教材 chunk 并写 `span`/`chapter_path`。新增只读 AI 口 `GET /kg/graph/fact-card` 与 Agent 工具 `read_fact_card`，tutor/explain 可读、独立验证期间拒绝。见[事实卡核心集](docs/audits/事实卡核心集-2026-11-30.md)与[接口](docs/interfaces/知识图谱事实卡只读工具-2026-11-30.md)。
+- feat（2026-11-30）：知识图谱事实卡由 5 张扩到 15 张，新增 DFS、Prim、Kruskal、拓扑排序、哈希表、二叉排序树、AVL 树、归并排序、堆排序、折半查找；15 条引文全部逐字回查课程讲义 chunk 并写 `span`/`chapter_path`。新增只读 AI 口 `GET /kg/graph/fact-card` 与 Agent 工具 `read_fact_card`，tutor/explain 可读、独立验证期间拒绝。见[事实卡核心集](docs/audits/事实卡核心集-2026-11-30.md)与[接口](docs/interfaces/知识图谱事实卡只读工具-2026-11-30.md)。
 
 - feat（2026-11-30）：新增 5 张试点事实卡（Dijkstra/KMP/循环队列/快速排序/BFS），写入 AGE 节点 `fact_cards`；含适用条件、复杂度、步骤、不变量、常见错误和教材证据。见[事实卡试点](docs/audits/事实卡试点-2026-11-30.md)。
 
