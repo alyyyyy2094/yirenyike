@@ -1,6 +1,6 @@
 # 更新日志
 
-- fix（2026-11-30）：引导教学 Agent 在具体概念问题中优先调用事实卡，限定只能逐字引用 `evidence.quote`、区分事实卡字段与教材原文并说明 `unreviewed`；修复运行时上下文消息裁剪回归。真实模型 12 概念评测 12/12 调用事实卡并引用 chunk，见[引用准确率](docs/audits/事实卡引用准确率-2026-11-30.md)。
+- fix（2026-11-30）：引导教学 Agent 在具体概念问题中优先调用事实卡，限定只能逐字引用 `evidence.quote`、区分事实卡字段与教材原文并说明 `unreviewed`；修复运行时上下文消息裁剪回归。真实模型 15 概念评测 15/15 调用事实卡并引用 chunk，见[引用准确率](docs/audits/事实卡引用准确率-2026-11-30.md)。
 
 - feat（2026-11-30）：知识图谱事实卡由 5 张扩到 15 张，新增 DFS、Prim、Kruskal、拓扑排序、哈希表、二叉排序树、AVL 树、归并排序、堆排序、折半查找；15 条引文全部逐字回查教材 chunk 并写 `span`/`chapter_path`。新增只读 AI 口 `GET /kg/graph/fact-card` 与 Agent 工具 `read_fact_card`，tutor/explain 可读、独立验证期间拒绝。见[事实卡核心集](docs/audits/事实卡核心集-2026-11-30.md)与[接口](docs/interfaces/知识图谱事实卡只读工具-2026-11-30.md)。
 
