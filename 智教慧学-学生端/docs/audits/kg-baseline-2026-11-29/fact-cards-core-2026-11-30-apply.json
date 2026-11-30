@@ -1,0 +1,77 @@
+[
+  {
+    "node": "Dijkstra算法",
+    "node_id": "Dijkstra算法",
+    "cards": 1
+  },
+  {
+    "node": "KMP算法",
+    "node_id": "KMP算法",
+    "cards": 1
+  },
+  {
+    "node": "循环队列",
+    "node_id": "循环队列",
+    "cards": 1
+  },
+  {
+    "node": "快速排序",
+    "node_id": "快速排序",
+    "cards": 1
+  },
+  {
+    "node": "广度优先搜索",
+    "node_id": "广度优先搜索",
+    "cards": 1
+  },
+  {
+    "node": "深度优先搜索",
+    "node_id": "深度优先搜索",
+    "cards": 1
+  },
+  {
+    "node": "Prim算法",
+    "node_id": "Prim算法",
+    "cards": 1
+  },
+  {
+    "node": "Kruskal算法",
+    "node_id": "Kruskal算法",
+    "cards": 1
+  },
+  {
+    "node": "拓扑排序",
+    "node_id": "拓扑排序",
+    "cards": 1
+  },
+  {
+    "node": "哈希表",
+    "node_id": "哈希表",
+    "cards": 1
+  },
+  {
+    "node": "二叉排序树",
+    "node_id": "二叉排序树",
+    "cards": 1
+  },
+  {
+    "node": "AVL树",
+    "node_id": "AVL树",
+    "cards": 1
+  },
+  {
+    "node": "归并排序",
+    "node_id": "归并排序",
+    "cards": 1
+  },
+  {
+    "node": "堆排序",
+    "node_id": "堆排序",
+    "cards": 1
+  },
+  {
+    "node": "折半查找",
+    "node_id": "折半查找",
+    "cards": 1
+  }
+]

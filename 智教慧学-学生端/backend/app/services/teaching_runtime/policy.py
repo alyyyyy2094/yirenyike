@@ -37,6 +37,10 @@ POLICIES: dict[str, ActionPolicy] = {
         "find_reference", True, True, False, False, False, False,
         "只检索公开资料索引。",
     ),
+    "read_fact_card": ActionPolicy(
+        "read_fact_card", True, False, False, True, False, False,
+        "事实卡含步骤和常见错误，独立验证期间可能泄露答案，默认拒绝。",
+    ),
     "find_exercise": ActionPolicy(
         "find_exercise", True, False, False, False, False, False,
         "独立验证期间可能暴露同题或近似题，默认拒绝。",

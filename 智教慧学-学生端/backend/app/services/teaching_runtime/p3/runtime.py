@@ -41,6 +41,7 @@ from app.schemas.teaching_runtime import (
     UpdateRuntimeConversation,
 )
 from app.services.teaching_runtime.catalog import (
+    ExistingFactCardPort,
     ExistingLearningEvidencePort,
     ExistingLearningHistoryPort,
     ExistingResumableRunsPort,
@@ -1583,8 +1584,9 @@ class TeachingRuntime:
         if not name:
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.INTERNAL.value, "message": "运行时缺少动作名"}}
-        if name in {"read_learning_evidence", "read_visible_source", "list_resumable_runs",
-                    "read_learning_history", "read_review_due", "read_study_plan"}:
+        if name in {"read_learning_evidence", "read_visible_source", "read_fact_card",
+                    "list_resumable_runs", "read_learning_history", "read_review_due",
+                    "read_study_plan"}:
             arguments.setdefault("course_id", state["course_id"])
         section_uid = arguments.get("section_uid")
         personalization = await self._personalization(state["student_id"], state["course_id"])
@@ -1607,6 +1609,7 @@ class TeachingRuntime:
             study_plan_port=ExistingStudyPlanPort(self.db, state["student_id"]),
             material_quote_adapter=MaterialQuoteAdapter(self.db, turn),
             open_review_adapter=OpenReviewAdapter(self.db, turn),
+            fact_card_port=ExistingFactCardPort(self.db, state["student_id"]),
         )
         call = ToolCall(
             tool_call_id=str(decision.get("tool_call_id") or f"call-{uuid4().hex[:16]}"),
@@ -1780,6 +1783,28 @@ class TeachingRuntime:
                 text = "检查点核对：还没有可核对的步骤，请补充步号、队列或栈内容。"
         elif name == "read_visible_source":
             text = str(data.get("content") or "")
+        elif name == "read_fact_card":
+            concept = str(data.get("concept") or "")
+            cards = data.get("cards") or []
+            for item in data.get("evidence") or []:
+                if item.get("chunk_id") is not None:
+                    source_refs.append(f"chunk:{item['chunk_id']}")
+            if not data.get("found"):
+                text = str(data.get("message") or "图谱中没有该概念的事实卡。")
+                suggestions = data.get("suggestions") or []
+                if suggestions:
+                    text += "候选：" + "、".join(suggestions[:6])
+            elif not cards:
+                text = f"{concept} 暂无事实卡；请改用教材切片，不要补造。"
+            else:
+                card = cards[0]
+                complexity = card.get("complexity") or {}
+                text = (
+                    f"{concept} 事实卡（{data.get('review_status') or 'unreviewed'}）："
+                    f"{card.get('summary', '')}\n"
+                    f"时间：{complexity.get('time', '')}；空间：{complexity.get('space', '')}\n"
+                    f"教材证据 {len(data.get('evidence') or [])} 条；引用时须同时核对教材原文。"
+                )
         elif name == "list_resumable_runs":
             text = f"本人可续接任务 {len(data.get('runs') or [])} 条。"
         elif name == "read_learning_history":

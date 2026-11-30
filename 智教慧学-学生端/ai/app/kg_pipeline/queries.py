@@ -8,6 +8,7 @@ from app.kg_pipeline.age_client import execute_cypher
 from app.kg_pipeline.edge_relations import relations_of
 from app.kg_pipeline.prerequisite_status import derive_prerequisite_status
 from app.kg_pipeline.primary_section import derive_primary_sections
+from app.kg_pipeline.pruning import normalize_name
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
 
 logger = logging.getLogger(__name__)
@@ -194,6 +195,132 @@ def search_nodes(query: str, graph_name: Optional[str] = None) -> list[dict]:
                         "uid": _strip_agtype(r[4]) or None,
                         "graph_name": effective_graph_name})
     return results
+
+
+def get_fact_card(concept: str, graph_name: Optional[str] = None) -> dict[str, Any]:
+    """按规范名读取节点事实卡；只做精确命中，找不到时给候选名，不自动改名。
+
+    事实卡只承载“教材已写明”的要点，不能替代教材原文；返回的每条证据都带
+    ``chunk_id``/``quote``/``span``，供 Agent 同时引用事实卡和教材切片。
+    """
+    query_name = normalize_name(concept or "")
+    if not query_name:
+        raise ValueError("概念名不能为空")
+    storage = AgeStorage(graph_name=graph_name)
+    if not storage._graph_name:
+        raise GraphQueryError("No knowledge graph available in database (kg_graphs is empty)")
+    try:
+        conn = storage._get_conn()
+    except AgeConnectionError as e:
+        raise GraphQueryError(f"Cannot connect to AGE: {e}") from e
+    try:
+        with conn.cursor() as cur:
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (n:Entity {name: $name}) "
+                "RETURN n.id, n.name, n.uid, n.type, n.primary_section_uid, n.fact_cards",
+                "id agtype, name agtype, uid agtype, type agtype, "
+                "primary_section_uid agtype, fact_cards agtype",
+                {"name": query_name},
+            )
+            rows = cur.fetchall()
+            if not rows:
+                # 只用于提示候选，不自动解析；避免第二套名字归一化。
+                execute_cypher(
+                    cur, storage._graph_name,
+                    "MATCH (n:Entity) "
+                    "WHERE n.fact_cards IS NOT NULL AND ("
+                    "toLower(n.name) CONTAINS toLower($q) "
+                    "OR toLower($q) CONTAINS toLower(n.name)) "
+                    "RETURN n.name, size(n.name) ORDER BY size(n.name) DESC LIMIT 6",
+                    "name agtype, name_size agtype",
+                    {"q": query_name},
+                )
+                suggestions = []
+                for row in cur.fetchall():
+                    name = _strip_agtype(row[0])
+                    if name and name not in suggestions:
+                        suggestions.append(name)
+                return {
+                    "found": False,
+                    "ambiguous": False,
+                    "concept": concept,
+                    "query_name": query_name,
+                    "graph_name": storage._graph_name,
+                    "cards": [],
+                    "evidence": [],
+                    "suggestions": suggestions,
+                    "message": "图谱中没有该规范名；请从候选名中选择或使用课程小节里的规范概念名。",
+                }
+    except Exception as e:
+        logger.error(f"Fact card query failed: {e}")
+        raise GraphQueryError(str(e)) from e
+    finally:
+        conn.close()
+
+    unique: dict[str, tuple] = {}
+    for row in rows:
+        node_id = _strip_agtype(row[0])
+        if node_id:
+            unique[node_id] = row
+    if len(unique) > 1:
+        return {
+            "found": False,
+            "ambiguous": True,
+            "concept": concept,
+            "query_name": query_name,
+            "graph_name": storage._graph_name,
+            "cards": [],
+            "evidence": [],
+            "suggestions": sorted({_strip_agtype(row[1]) for row in unique.values() if row[1]}),
+            "candidates": [
+                {"id": node_id, "name": _strip_agtype(row[1]), "type": _strip_agtype(row[3])}
+                for node_id, row in unique.items()
+            ],
+            "message": "同一规范名对应多个节点，暂不能确认事实卡；请改用节点 UID 或先清理重名。",
+        }
+
+    node_id, row = next(iter(unique.items()))
+    cards = parse_fact_cards(row[5])
+    evidence: list[dict[str, Any]] = []
+    seen_evidence: set[tuple[Any, str]] = set()
+    for card in cards:
+        for item in card.get("evidence") or []:
+            if not isinstance(item, dict):
+                continue
+            key = (item.get("chunk_id"), str(item.get("quote") or ""))
+            if key in seen_evidence:
+                continue
+            seen_evidence.add(key)
+            evidence.append({
+                "chunk_id": item.get("chunk_id"),
+                "quote": item.get("quote") or "",
+                "span": item.get("span"),
+                "chapter_path": item.get("chapter_path") or "",
+            })
+    review_status = next(
+        (str(card.get("review_status")) for card in cards if card.get("review_status")),
+        "unreviewed",
+    )
+    return {
+        "found": True,
+        "ambiguous": False,
+        "concept": _strip_agtype(row[1]) or query_name,
+        "query_name": query_name,
+        "node_id": node_id,
+        "uid": _strip_agtype(row[2]) or None,
+        "type": _strip_agtype(row[3]) or "",
+        "primary_section_uid": _strip_agtype(row[4]) or None,
+        "graph_name": storage._graph_name,
+        "cards": cards,
+        "evidence": evidence,
+        "review_status": review_status,
+        "suggestions": [],
+        "message": (
+            "事实卡为未审校试点，引用时须同时核对教材原文；"
+            "没有事实卡时改用教材切片，不要补造。"
+        ),
+    }
 
 
 def list_nodes(graph_name: Optional[str] = None) -> list[dict]:
