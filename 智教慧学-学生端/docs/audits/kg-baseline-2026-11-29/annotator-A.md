@@ -1,6 +1,6 @@
 # 知识图谱边基线标注表 A（124 条）
 
-> 类型：审计附件 | 状态：待填 | 创建：2026-11-29 | 更新：2026-11-30 | 负责人：标注人 A
+> 类型：审计附件 | 状态：AI 预标完成，待人工复核 | 创建：2026-11-29 | 更新：2026-11-30 | 负责人：标注人 A
 > 关联：[基线说明](../知识图谱边基线抽样-2026-11-29.md) · [标注指南](labeling-guide.md)
 > 边界：只读标注材料，共 124 条；不修改图谱、业务表或教学账本。
 
@@ -18,130 +18,130 @@
 
 | edge_id | label | error_type | confidence | source_basis | note | 边（source --关系--> target） | 主章 | 教材同现 | 提示 |
 |---|---|---|---|---|---|---|---|---:|---|
-| kg5678-0002 |  |  |  |  |  | 二叉树插入节点 --使用--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0003 |  |  |  |  |  | 二叉树节点 --使用--> 指针 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0004 |  |  |  |  |  | 二叉树节点删除 --使用--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0005 |  |  |  |  |  | 二叉树节点插入 --使用--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0007 |  |  |  |  |  | 并查集 --使用--> 按秩合并 | 第5章 树和二叉树 | 0 | textbook |
-| kg5678-0008 |  |  |  |  |  | 并查集 --使用--> 路径压缩 | 第5章 树和二叉树 | 2 | textbook |
-| kg5678-0009 |  |  |  |  |  | 线索二叉树 --使用--> 头结点·线索二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0011 |  |  |  |  |  | 二叉树 --依赖--> 二叉树的高度 | 第5章 树和二叉树 | 3 | note_or_mixed |
-| kg5678-0012 |  |  |  |  |  | 二叉树 --依赖--> 先序遍历 | 第5章 树和二叉树 | 4 | note_or_mixed |
-| kg5678-0014 |  |  |  |  |  | 二叉树 --依赖--> 孩子表示法 | 第5章 树和二叉树 | 2 | note_or_mixed |
-| kg5678-0015 |  |  |  |  |  | 二叉树 --依赖--> 完全二叉树 | 第5章 树和二叉树 | 15 | note_or_mixed |
-| kg5678-0016 |  |  |  |  |  | 二叉树 --依赖--> 层次遍历 | 第5章 树和二叉树 | 3 | note_or_mixed |
-| kg5678-0017 |  |  |  |  |  | 二叉树 --依赖--> 满二叉树 | 第5章 树和二叉树 | 8 | note_or_mixed |
-| kg5678-0018 |  |  |  |  |  | 二叉树 --依赖--> 结点的层次 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0019 |  |  |  |  |  | 完全二叉树 --依赖--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
-| kg5678-0020 |  |  |  |  |  | 完全二叉树 --依赖--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0021 |  |  |  |  |  | 满二叉树 --依赖--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
-| kg5678-0022 |  |  |  |  |  | 满二叉树 --依赖--> 二叉树的高度 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0023 |  |  |  |  |  | 满二叉树 --依赖--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0024 |  |  |  |  |  | 二叉树节点 --前提--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
-| kg5678-0025 |  |  |  |  |  | 满二叉树 --前提--> 完全二叉树 | 第5章 树和二叉树 | 6 | note_or_mixed |
-| kg5678-0026 |  |  |  |  |  | 结点的层次 --前提--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
-| kg5678-0030 |  |  |  |  |  | 二叉树 --包含--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
-| kg5678-0032 |  |  |  |  |  | 二叉树遍历 --包含--> 先序遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
-| kg5678-0033 |  |  |  |  |  | 二叉树遍历 --包含--> 后序遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
-| kg5678-0035 |  |  |  |  |  | 二叉树遍历 --包含--> 层次遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
-| kg5678-0038 |  |  |  |  |  | 树 --包含--> 根结点 | 第5章 树和二叉树 | 14 | note_or_mixed / concept_contains |
-| kg5678-0039 |  |  |  |  |  | 树 --包含--> 空树 | 第5章 树和二叉树 | 11 | note_or_mixed / concept_contains |
-| kg5678-0042 |  |  |  |  |  | 线索二叉树 --包含--> 线索 | 第5章 树和二叉树 | 4 | note_or_mixed / concept_contains |
-| kg5678-0043 |  |  |  |  |  | 二叉树的性质 --基于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0044 |  |  |  |  |  | 哈夫曼编码 --基于--> 哈夫曼树 | 第5章 树和二叉树 | 4 | note_or_mixed |
-| kg5678-0045 |  |  |  |  |  | 森林转换为二叉树 --基于--> 树转换为二叉树 | 第5章 树和二叉树 | 0 | textbook |
-| kg5678-0046 |  |  |  |  |  | 二叉树的高度 --实现--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0047 |  |  |  |  |  | 哈夫曼算法 --实现--> 哈夫曼树 | 第5章 树和二叉树 | 2 | note_or_mixed |
-| kg5678-0048 |  |  |  |  |  | 孩子兄弟表示法 --实现--> 树转换为二叉树 | 第5章 树和二叉树 | 1 | textbook |
-| kg5678-0050 |  |  |  |  |  | 中序遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0051 |  |  |  |  |  | 二叉搜索树 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0053 |  |  |  |  |  | 二叉树的高度 --属于--> 二叉树 | 第5章 树和二叉树 | 3 | note_or_mixed |
-| kg5678-0054 |  |  |  |  |  | 二叉树节点 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0055 |  |  |  |  |  | 二叉树遍历 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0056 |  |  |  |  |  | 先序遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0058 |  |  |  |  |  | 后序遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0060 |  |  |  |  |  | 完全二叉树 --属于--> 二叉树 | 第5章 树和二叉树 | 15 | note_or_mixed |
-| kg5678-0061 |  |  |  |  |  | 层次遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0064 |  |  |  |  |  | 根节点 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
-| kg5678-0065 |  |  |  |  |  | 满二叉树 --属于--> 二叉树 | 第5章 树和二叉树 | 8 | note_or_mixed |
-| kg5678-0067 |  |  |  |  |  | 二叉树 --应用--> 一般树 | 第5章 树和二叉树 | 5 | note_or_mixed |
-| kg5678-0069 |  |  |  |  |  | 树的判定 --应用--> 树 | 第5章 树和二叉树 | 3 | note_or_mixed |
-| kg5678-0076 |  |  |  |  |  | Johnson 算法 --使用--> Bellman-Ford 算法 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0077 |  |  |  |  |  | Johnson 算法 --使用--> Dijkstra 算法 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0080 |  |  |  |  |  | 图 --依赖--> 十字链表 | 第6章 图 | 2 | note_or_mixed |
-| kg5678-0082 |  |  |  |  |  | 广度优先搜索 --依赖--> BFS | 第6章 图 | 2 | note_or_mixed |
-| kg5678-0083 |  |  |  |  |  | 广度优先搜索 --依赖--> Dijkstra算法 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0084 |  |  |  |  |  | 广度优先搜索 --依赖--> Prim算法 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0085 |  |  |  |  |  | 广度优先搜索 --依赖--> 拓扑排序 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0086 |  |  |  |  |  | 无向图 --依赖--> 广度优先搜索 | 第6章 图 | 0 | note_or_mixed / prereq_reverse_chapter |
-| kg5678-0087 |  |  |  |  |  | 无向图 --依赖--> 深度优先搜索 | 第6章 图 | 0 | textbook / prereq_reverse_chapter |
-| kg5678-0088 |  |  |  |  |  | 有向图 --依赖--> 十字链表 | 第6章 图 | 2 | textbook |
-| kg5678-0089 |  |  |  |  |  | 有向图 --依赖--> 广度优先搜索 | 第6章 图 | 0 | note_or_mixed / prereq_reverse_chapter |
-| kg5678-0090 |  |  |  |  |  | 有向图 --依赖--> 深度优先搜索 | 第6章 图 | 0 | textbook / prereq_reverse_chapter |
-| kg5678-0092 |  |  |  |  |  | 深度优先搜索 --依赖--> 拓扑排序 | 第6章 图 | 0 | textbook |
-| kg5678-0093 |  |  |  |  |  | 访问标记数组 --依赖--> Kruskal算法 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0095 |  |  |  |  |  | 邻接矩阵 --依赖--> 深度优先搜索 | 第6章 图 | 1 | textbook / prereq_reverse_chapter |
-| kg5678-0096 |  |  |  |  |  | 邻接表 --依赖--> Kruskal算法 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0098 |  |  |  |  |  | 邻接表 --依赖--> 深度优先搜索 | 第6章 图 | 1 | textbook / prereq_reverse_chapter |
-| kg5678-0099 |  |  |  |  |  | 图的遍历 --包含--> 广度优先搜索 | 第6章 图 | 1 | note_or_mixed / concept_contains |
-| kg5678-0102 |  |  |  |  |  | A* 算法 --基于--> Dijkstra 算法 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0103 |  |  |  |  |  | Dijkstra算法 --基于--> 贪心策略 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0104 |  |  |  |  |  | Prim算法 --基于--> 切分定理 | 第6章 图 | 0 | textbook |
-| kg5678-0105 |  |  |  |  |  | 关键路径 --基于--> AOE网 | 第6章 图 | 0 | textbook |
-| kg5678-0106 |  |  |  |  |  | Kruskal算法 --实现--> 最小生成树 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0107 |  |  |  |  |  | Prim算法 --实现--> 最小生成树 | 第6章 图 | 0 | textbook |
-| kg5678-0108 |  |  |  |  |  | 深度优先搜索 --实现--> DFS生成树 | 第6章 图 | 0 | textbook |
-| kg5678-0109 |  |  |  |  |  | 完全图 --属于--> 图 | 第6章 图 | 1 | note_or_mixed |
-| kg5678-0110 |  |  |  |  |  | 无向图 --属于--> 图 | 第6章 图 | 10 | note_or_mixed |
-| kg5678-0111 |  |  |  |  |  | 最小生成树 --属于--> 图 | 第6章 图 | 3 | note_or_mixed |
-| kg5678-0113 |  |  |  |  |  | 有向图 --属于--> 图 | 第6章 图 | 10 | note_or_mixed |
-| kg5678-0114 |  |  |  |  |  | 连通图 --属于--> 无向图 | 第6章 图 | 1 | textbook |
-| kg5678-0116 |  |  |  |  |  | Dijkstra算法 --应用--> 最短路径 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0117 |  |  |  |  |  | Floyd算法 --应用--> 最短路径 | 第6章 图 | 0 | note_or_mixed |
-| kg5678-0120 |  |  |  |  |  | 度 --应用--> 图 | 第6章 图 | 49 | note_or_mixed |
-| kg5678-0121 |  |  |  |  |  | 拓扑排序 --应用--> AOV网 | 第6章 图 | 0 | textbook |
-| kg5678-0123 |  |  |  |  |  | 关键活动 --组成部分--> 关键路径 | 第6章 图 | 2 | textbook |
-| kg5678-0127 |  |  |  |  |  | 二叉排序树 --依赖--> 平衡二叉树 | 第7章 查找 | 1 | note_or_mixed |
-| kg5678-0128 |  |  |  |  |  | 平衡二叉树 --依赖--> AVL树 | 第7章 查找 | 0 | note_or_mixed |
-| kg5678-0134 |  |  |  |  |  | 查找表 --包含--> 关键字 | 第7章 查找 | 3 | textbook / concept_contains |
-| kg5678-0135 |  |  |  |  |  | 树的表示 --包含--> 树的链式存储 | 第7章 查找 | 0 | note_or_mixed / concept_contains |
-| kg5678-0137 |  |  |  |  |  | B+树 --基于--> B树 | 第7章 查找 | 0 | textbook |
-| kg5678-0138 |  |  |  |  |  | 分块查找 --基于--> 折半查找 | 第7章 查找 | 2 | note_or_mixed |
-| kg5678-0139 |  |  |  |  |  | 最小连通性 --基于--> 树的边数性质 | 第7章 查找 | 0 | note_or_mixed |
-| kg5678-0140 |  |  |  |  |  | 查找 --基于--> 查找表 | 第7章 查找 | 4 | note_or_mixed |
-| kg5678-0141 |  |  |  |  |  | AVL树 --属于--> 二叉排序树 | 第7章 查找 | 0 | textbook |
-| kg5678-0142 |  |  |  |  |  | 动态查找表 --属于--> 查找表 | 第7章 查找 | 3 | textbook |
-| kg5678-0143 |  |  |  |  |  | 平衡二叉树 --属于--> 二叉排序树 | 第7章 查找 | 1 | note_or_mixed |
-| kg5678-0145 |  |  |  |  |  | 红黑树 --属于--> 二叉排序树 | 第7章 查找 | 4 | textbook |
-| kg5678-0146 |  |  |  |  |  | 静态查找表 --属于--> 查找表 | 第7章 查找 | 3 | textbook |
-| kg5678-0147 |  |  |  |  |  | 顺序查找 --属于--> 查找 | 第7章 查找 | 8 | note_or_mixed |
-| kg5678-0149 |  |  |  |  |  | 再哈希法 --应用--> 哈希冲突 | 第7章 查找 | 0 | note_or_mixed |
-| kg5678-0151 |  |  |  |  |  | 冲突 --应用--> 链地址法 | 第7章 查找 | 2 | note_or_mixed |
-| kg5678-0152 |  |  |  |  |  | 哈希表 --应用--> 查找 | 第7章 查找 | 9 | note_or_mixed |
-| kg5678-0153 |  |  |  |  |  | 平均查找长度 --应用--> 查找 | 第7章 查找 | 4 | note_or_mixed |
-| kg5678-0154 |  |  |  |  |  | 建立公共溢出区 --应用--> 哈希冲突 | 第7章 查找 | 0 | note_or_mixed |
-| kg5678-0155 |  |  |  |  |  | 开放定址法 --应用--> 哈希冲突 | 第7章 查找 | 0 | note_or_mixed |
-| kg5678-0157 |  |  |  |  |  | 划分 --使用--> 枢轴 | 第8章 排序 | 4 | textbook |
-| kg5678-0158 |  |  |  |  |  | 外部排序 --使用--> 多路归并 | 第8章 排序 | 5 | note_or_mixed |
-| kg5678-0159 |  |  |  |  |  | 多路归并 --使用--> 最佳归并树 | 第8章 排序 | 1 | textbook |
-| kg5678-0160 |  |  |  |  |  | 多路归并 --使用--> 置换—选择排序 | 第8章 排序 | 1 | textbook |
-| kg5678-0161 |  |  |  |  |  | 多路归并 --使用--> 败者树 | 第8章 排序 | 2 | textbook |
-| kg5678-0163 |  |  |  |  |  | 折半插入排序 --使用--> 折半查找 | 第8章 排序 | 3 | note_or_mixed |
-| kg5678-0169 |  |  |  |  |  | 折半查找 --依赖--> 折半插入排序 | 第8章 排序 | 3 | note_or_mixed |
-| kg5678-0172 |  |  |  |  |  | 基数排序 --包含--> 最低位优先法 | 第8章 排序 | 2 | textbook / concept_contains |
-| kg5678-0173 |  |  |  |  |  | 归并排序 --包含--> 二路归并 | 第8章 排序 | 1 | textbook / concept_contains |
-| kg5678-0175 |  |  |  |  |  | 基数排序 --基于--> 分配—收集 | 第8章 排序 | 2 | textbook |
-| kg5678-0176 |  |  |  |  |  | 堆排序 --基于--> 堆 | 第8章 排序 | 16 | note_or_mixed |
-| kg5678-0177 |  |  |  |  |  | 希尔排序 --基于--> 直接插入排序 | 第8章 排序 | 3 | textbook |
-| kg5678-0178 |  |  |  |  |  | 快速排序 --基于--> 分治 | 第8章 排序 | 2 | note_or_mixed |
-| kg5678-0179 |  |  |  |  |  | 折半插入排序 --基于--> 直接插入排序 | 第8章 排序 | 4 | textbook |
-| kg5678-0180 |  |  |  |  |  | 优先队列 --实现--> 堆 | 第8章 排序 | 4 | textbook |
-| kg5678-0181 |  |  |  |  |  | 交换排序 --属于--> 排序 | 第8章 排序 | 3 | note_or_mixed |
-| kg5678-0182 |  |  |  |  |  | 内部排序 --属于--> 排序 | 第8章 排序 | 4 | note_or_mixed |
-| kg5678-0185 |  |  |  |  |  | 大顶堆 --属于--> 堆 | 第8章 排序 | 2 | textbook |
-| kg5678-0190 |  |  |  |  |  | 堆排序 --应用--> 快速排序 | 第8章 排序 | 7 | note_or_mixed |
-| kg5678-0191 |  |  |  |  |  | 归并排序 --应用--> 基数排序 | 第8章 排序 | 7 | textbook |
-| kg5678-0192 |  |  |  |  |  | 插入排序 --应用--> 快速排序 | 第8章 排序 | 4 | note_or_mixed |
+| kg5678-0002 | uncertain | duplicate | medium | note | 与 0005 指向同一插入操作，现有笔记摘录无法区分两个源节点。 | 二叉树插入节点 --使用--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0003 | correct |  | high | textbook | 教材 5.2 的二叉链表为结点设置左、右孩子指针，此关系适用于链式存储。 | 二叉树节点 --使用--> 指针 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0004 | correct |  | high | note | 插入与删除笔记描述通过修改结点引用，摘除或替换目标结点。 | 二叉树节点删除 --使用--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0005 | correct |  | high | note | 插入与删除笔记说明，插入时建立新结点并调整原有结点的连接。 | 二叉树节点插入 --使用--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0007 | correct |  | high | textbook | 教材 5.7 明列按秩合并是并查集 Union 的优化。 | 并查集 --使用--> 按秩合并 | 第5章 树和二叉树 | 0 | textbook |
+| kg5678-0008 | correct |  | high | textbook | 教材 5.7 明列路径压缩是在 Find 中让沿途结点直接指向根。 | 并查集 --使用--> 路径压缩 | 第5章 树和二叉树 | 2 | textbook |
+| kg5678-0009 | correct |  | high | textbook | 教材 5.4 的带头结点方案用于线索链表双向遍历，头结点是可选实现。 | 线索二叉树 --使用--> 头结点·线索二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0011 | wrong | relation_type | high | unknown | 高度是二叉树的度量，由根到叶的层级决定。 | 二叉树 --依赖--> 二叉树的高度 | 第5章 树和二叉树 | 3 | note_or_mixed |
+| kg5678-0012 | correct |  | high | textbook | 教材 5.3 的先序规则以根、左子树、右子树为基础，二叉树结构在先。 | 二叉树 --依赖--> 先序遍历 | 第5章 树和二叉树 | 4 | note_or_mixed |
+| kg5678-0014 | wrong | relation_type | high | unknown | 孩子表示法是一般树的存储方式，掌握二叉树并非其必要先修。 | 二叉树 --依赖--> 孩子表示法 | 第5章 树和二叉树 | 2 | note_or_mixed |
+| kg5678-0015 | wrong | relation_type | high | unknown | 完全二叉树是二叉树的特例，此处应记录分类关系。 | 二叉树 --依赖--> 完全二叉树 | 第5章 树和二叉树 | 15 | note_or_mixed |
+| kg5678-0016 | correct |  | high | textbook | 教材 5.3 的层次遍历从根出发逐层访问左右孩子，以二叉树结构为前置。 | 二叉树 --依赖--> 层次遍历 | 第5章 树和二叉树 | 3 | note_or_mixed |
+| kg5678-0017 | wrong | relation_type | high | unknown | 满二叉树是二叉树的特例，此处应记录分类关系。 | 二叉树 --依赖--> 满二叉树 | 第5章 树和二叉树 | 8 | note_or_mixed |
+| kg5678-0018 | wrong | relation_type | high | unknown | 层次刻画结点在树中的位置，这条边应表达结构属性。 | 二叉树 --依赖--> 结点的层次 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0019 | wrong | relation_type | medium | unknown | 完全二叉树是特例，只对部分编号性质有用，不能作为全部二叉树性质的先修。 | 完全二叉树 --依赖--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
+| kg5678-0020 | wrong | direction | high | unknown | 先认识二叉树结点和层次，再理解完全二叉树的排列条件。 | 完全二叉树 --依赖--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0021 | wrong | relation_type | medium | unknown | 满二叉树可用于举例，通用二叉树性质并不以它为先修。 | 满二叉树 --依赖--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
+| kg5678-0022 | wrong | relation_type | high | unknown | 高度是满二叉树也具有的度量，理解高度无需先掌握满二叉树。 | 满二叉树 --依赖--> 二叉树的高度 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0023 | wrong | direction | high | unknown | 理解结点及其分层关系在先，之后才可定义各层填满的满二叉树。 | 满二叉树 --依赖--> 二叉树节点 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0024 | uncertain | granularity | medium | unknown | 理解结点是推导计数性质的基础，但目标把多种定理合成了一个笼统的先修边。 | 二叉树节点 --前提--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
+| kg5678-0025 | wrong | relation_type | high | unknown | 按教材定义，满二叉树是完全二叉树的特例，可用“属于”表示。 | 满二叉树 --前提--> 完全二叉树 | 第5章 树和二叉树 | 6 | note_or_mixed |
+| kg5678-0026 | uncertain | granularity | medium | unknown | 层次支持每层结点数等性质，叶子与度为 2 结点的数量关系另有推导。 | 结点的层次 --前提--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed / prereq_reverse_chapter |
+| kg5678-0030 | correct |  | medium | textbook | 按主题包含，教材 5.3 将遍历作为二叉树的基本操作讲授。 | 二叉树 --包含--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
+| kg5678-0032 | correct |  | high | textbook | 按主题包含，教材 5.3 将先序列为二叉树的深度优先遍历方式。 | 二叉树遍历 --包含--> 先序遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
+| kg5678-0033 | correct |  | high | textbook | 按主题包含，教材 5.3 将后序列为二叉树的深度优先遍历方式。 | 二叉树遍历 --包含--> 后序遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
+| kg5678-0035 | correct |  | high | textbook | 按主题包含，教材 5.3 将层次遍历列为以队列实现的二叉树遍历方式。 | 二叉树遍历 --包含--> 层次遍历 | 第5章 树和二叉树 | 0 | note_or_mixed / concept_contains |
+| kg5678-0038 | correct |  | high | textbook | 按严格组成，教材 5.1 规定非空树有且仅有一个根结点。 | 树 --包含--> 根结点 | 第5章 树和二叉树 | 14 | note_or_mixed / concept_contains |
+| kg5678-0039 | correct |  | medium | textbook | 按主题包含，教材 5.1 将空树列为树定义中结点数为零的情形。 | 树 --包含--> 空树 | 第5章 树和二叉树 | 11 | note_or_mixed / concept_contains |
+| kg5678-0042 | correct |  | high | textbook | 教材 5.4 说明线索二叉树在空指针域设置前驱或后继线索。 | 线索二叉树 --包含--> 线索 | 第5章 树和二叉树 | 4 | note_or_mixed / concept_contains |
+| kg5678-0043 | correct |  | medium | textbook | 教材 5.2 的层数及结点数量上界以每个结点至多两个孩子的定义为基础。 | 二叉树的性质 --基于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0044 | correct |  | high | textbook | 教材 5.6 以哈夫曼树根到字符叶结点的路径生成编码。 | 哈夫曼编码 --基于--> 哈夫曼树 | 第5章 树和二叉树 | 4 | note_or_mixed |
+| kg5678-0045 | correct |  | high | textbook | 教材 5.5 的森林转换先分别将每棵树转为二叉树，再依次连接。 | 森林转换为二叉树 --基于--> 树转换为二叉树 | 第5章 树和二叉树 | 0 | textbook |
+| kg5678-0046 | wrong | relation_type | high | unknown | 高度是性质公式的参数和度量，无法“实现”一组性质。 | 二叉树的高度 --实现--> 二叉树的性质 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0047 | correct |  | high | textbook | 教材 5.6 给出反复合并最小权重树直至形成哈夫曼树的构造算法。 | 哈夫曼算法 --实现--> 哈夫曼树 | 第5章 树和二叉树 | 2 | note_or_mixed |
+| kg5678-0048 | correct |  | high | textbook | 教材 5.5 的左孩子右兄弟表示可直接形成一般树的二叉链表表示。 | 孩子兄弟表示法 --实现--> 树转换为二叉树 | 第5章 树和二叉树 | 1 | textbook |
+| kg5678-0050 | correct |  | high | textbook | 教材 5.3 将左子树、根、右子树的访问次序定义为中序遍历。 | 中序遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0051 | correct |  | high | textbook | 教材 7.3 的二叉搜索树在二叉树结构上增加关键字次序约束。 | 二叉搜索树 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0053 | wrong | relation_type | high | unknown | 高度是二叉树的度量，此关系词要求源是目标的子类。 | 二叉树的高度 --属于--> 二叉树 | 第5章 树和二叉树 | 3 | note_or_mixed |
+| kg5678-0054 | wrong | relation_type | high | unknown | 二叉树结点是树的组成单位，此关系词表示子类。 | 二叉树节点 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0055 | wrong | relation_type | high | unknown | 遍历是二叉树上的操作，分类应落在遍历方法上。 | 二叉树遍历 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0056 | correct |  | high | textbook | 教材 5.3 将根、左子树、右子树的访问次序定义为先序遍历。 | 先序遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0058 | correct |  | high | textbook | 教材 5.3 将左子树、右子树、根的访问次序定义为后序遍历。 | 后序遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0060 | correct |  | high | textbook | 教材 5.2 将完全二叉树描述为满足按层靠左填充约束的一类二叉树。 | 完全二叉树 --属于--> 二叉树 | 第5章 树和二叉树 | 15 | note_or_mixed |
+| kg5678-0061 | correct |  | high | textbook | 教材 5.3 将按层访问列为二叉树遍历方法。 | 层次遍历 --属于--> 二叉树遍历 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0064 | wrong | relation_type | high | unknown | 根结点是非空二叉树的组成部分，属于结点类型而非树类型。 | 根节点 --属于--> 二叉树 | 第5章 树和二叉树 | 0 | note_or_mixed |
+| kg5678-0065 | correct |  | high | textbook | 教材 5.2 将满二叉树列为每层结点数均达上限的一类二叉树。 | 满二叉树 --属于--> 二叉树 | 第5章 树和二叉树 | 8 | note_or_mixed |
+| kg5678-0067 | correct |  | medium | textbook | 教材 5.5 支持用二叉树编码一般树，此处“应用”限于左孩子右兄弟表示。 | 二叉树 --应用--> 一般树 | 第5章 树和二叉树 | 5 | note_or_mixed |
+| kg5678-0069 | uncertain | granularity | medium | note | 补充笔记给出树的判定要点，但目标应是候选图或“判定是否为树”，单指树太宽。 | 树的判定 --应用--> 树 | 第5章 树和二叉树 | 3 | note_or_mixed |
+| kg5678-0076 | correct |  | high | note | Johnson 补充主题对应先用 Bellman–Ford 求重赋权势值的步骤。[MIT 讲义](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/7d7d5c35490f41b7b037cafbda7019ad_MIT6_006S20_lec14.pdf) | Johnson 算法 --使用--> Bellman-Ford 算法 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0077 | correct |  | high | note | Johnson 补充主题对应重赋权后从各源点运行 Dijkstra 的步骤。[MIT 讲义](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/7d7d5c35490f41b7b037cafbda7019ad_MIT6_006S20_lec14.pdf) | Johnson 算法 --使用--> Dijkstra 算法 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0080 | wrong | relation_type | high | unknown | 图的定义与存储实现无关，十字链表只是有向图的一种存储方式。 | 图 --依赖--> 十字链表 | 第6章 图 | 2 | note_or_mixed |
+| kg5678-0082 | wrong | endpoint | high | unknown | 教材 6.3 明确 BFS 是广度优先搜索的缩写，宜处理同义端点。 | 广度优先搜索 --依赖--> BFS | 第6章 图 | 2 | note_or_mixed |
+| kg5678-0083 | wrong | relation_type | medium | unknown | Dijkstra 依据加权距离进行松弛和贪心选择，学习其基本步骤无需先掌握 BFS。 | 广度优先搜索 --依赖--> Dijkstra算法 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0084 | wrong | relation_type | high | unknown | Prim 选择割上的最小权边来扩张生成树，BFS 的队列遍历不构成其先修。 | 广度优先搜索 --依赖--> Prim算法 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0085 | wrong | relation_type | high | unknown | 基于入度的拓扑排序使用队列处理零入度顶点，无需先会 BFS。 | 广度优先搜索 --依赖--> 拓扑排序 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0086 | uncertain | granularity | medium | unknown | 无向图基础适合无向图遍历示例，但通用 BFS 同样适用于有向图。 | 无向图 --依赖--> 广度优先搜索 | 第6章 图 | 0 | note_or_mixed / prereq_reverse_chapter |
+| kg5678-0087 | uncertain | granularity | medium | unknown | 无向边语义是无向图 DFS 实例的前置，通用 DFS 不限于无向图。 | 无向图 --依赖--> 深度优先搜索 | 第6章 图 | 0 | textbook / prereq_reverse_chapter |
+| kg5678-0088 | uncertain | endpoint | medium | unknown | 教材 6.2 支持有向图版十字链表，当前端点描述偏稀疏矩阵，需核对同名节点。 | 有向图 --依赖--> 十字链表 | 第6章 图 | 2 | textbook |
+| kg5678-0089 | uncertain | granularity | medium | unknown | 学习有向图 BFS 需要理解出边，单就通用 BFS 无须先学有向图。 | 有向图 --依赖--> 广度优先搜索 | 第6章 图 | 0 | note_or_mixed / prereq_reverse_chapter |
+| kg5678-0090 | uncertain | granularity | medium | unknown | 有向边语义对有向图 DFS 有用，通用 DFS 的先修范围应说明适用场景。 | 有向图 --依赖--> 深度优先搜索 | 第6章 图 | 0 | textbook / prereq_reverse_chapter |
+| kg5678-0092 | uncertain | granularity | medium | unknown | DFS 完成时序可导出拓扑序，但教材 6.6 的入度算法可独立学习。 | 深度优先搜索 --依赖--> 拓扑排序 | 第6章 图 | 0 | textbook |
+| kg5678-0093 | wrong | relation_type | high | unknown | 教材中的 Kruskal 用并查集检测环，遍历的访问标记数组不是其先修。 | 访问标记数组 --依赖--> Kruskal算法 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0095 | uncertain | granularity | medium | unknown | 教材 6.3 支持用邻接矩阵实现 DFS，但 DFS 亦可基于邻接表实现。 | 邻接矩阵 --依赖--> 深度优先搜索 | 第6章 图 | 1 | textbook / prereq_reverse_chapter |
+| kg5678-0096 | wrong | relation_type | high | unknown | Kruskal 的标准输入可直接用边表，算法按权重排序并用并查集判环。 | 邻接表 --依赖--> Kruskal算法 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0098 | uncertain | granularity | medium | unknown | 邻接表支持一种 DFS 实现，但选用别的邻接表示不影响 DFS 的定义。 | 邻接表 --依赖--> 深度优先搜索 | 第6章 图 | 1 | textbook / prereq_reverse_chapter |
+| kg5678-0099 | correct |  | high | textbook | 按主题包含，教材 6.3 把 BFS 列为图的基本遍历方式之一。 | 图的遍历 --包含--> 广度优先搜索 | 第6章 图 | 1 | note_or_mixed / concept_contains |
+| kg5678-0102 | correct |  | medium | note | A* 在累计路径代价外加入启发式估计，零启发式时与 Dijkstra 式的一致代价搜索等价。[鲁汶大学课程](https://aivooriedereen.cs.kuleuven.be/aivooriedereen/en/heuristic-search) | A* 算法 --基于--> Dijkstra 算法 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0103 | correct |  | high | textbook | 教材 6.5 明示 Dijkstra 每次贪心选未确定顶点中暂定距离最小者。 | Dijkstra算法 --基于--> 贪心策略 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0104 | correct |  | high | textbook | 教材 6.4 中 Prim 每轮选已选与未选顶点之间最轻的边，正是切分定理的应用。 | Prim算法 --基于--> 切分定理 | 第6章 图 | 0 | textbook |
+| kg5678-0105 | correct |  | high | textbook | 教材 6.6 的工程关键路径以 AOE 网中活动的持续时间为边权计算。 | 关键路径 --基于--> AOE网 | 第6章 图 | 0 | textbook |
+| kg5678-0106 | correct |  | high | textbook | 教材 6.4 的 Kruskal 按权从小到大选取不成环的边来构造最小生成树。 | Kruskal算法 --实现--> 最小生成树 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0107 | correct |  | high | textbook | 教材 6.4 的 Prim 逐次扩张已选顶点集以构造最小生成树。 | Prim算法 --实现--> 最小生成树 | 第6章 图 | 0 | textbook |
+| kg5678-0108 | correct |  | high | textbook | 教材 6.3 中 DFS 首次发现顶点时的树边构成生成树，非连通时得到森林。 | 深度优先搜索 --实现--> DFS生成树 | 第6章 图 | 0 | textbook |
+| kg5678-0109 | correct |  | high | textbook | 教材 6.1 将完全图定义为任意两个不同顶点均相邻的一类图。 | 完全图 --属于--> 图 | 第6章 图 | 1 | note_or_mixed |
+| kg5678-0110 | correct |  | high | textbook | 教材 6.1 按边有无方向区分图，无向图属于图。 | 无向图 --属于--> 图 | 第6章 图 | 10 | note_or_mixed |
+| kg5678-0111 | correct |  | medium | textbook | 最小生成树本身是一种图，在输入原图中是包含所有顶点的极小连通子图。 | 最小生成树 --属于--> 图 | 第6章 图 | 3 | note_or_mixed |
+| kg5678-0113 | correct |  | high | textbook | 教材 6.1 将边有方向的图定义为有向图。 | 有向图 --属于--> 图 | 第6章 图 | 10 | note_or_mixed |
+| kg5678-0114 | correct |  | high | textbook | 教材 6.1 在无向图中定义连通图，有向情形另称强连通图。 | 连通图 --属于--> 无向图 | 第6章 图 | 1 | textbook |
+| kg5678-0116 | correct |  | high | textbook | 教材 6.5 用 Dijkstra 求非负边权条件下的单源最短路径。 | Dijkstra算法 --应用--> 最短路径 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0117 | correct |  | high | textbook | 教材 6.5 用 Floyd 求任意两点间的最短路径，允许负权边但要求没有负权环。 | Floyd算法 --应用--> 最短路径 | 第6章 图 | 0 | note_or_mixed |
+| kg5678-0120 | wrong | relation_type | high | unknown | 度刻画图中顶点关联边的数量，把属性写成对图的应用失当。 | 度 --应用--> 图 | 第6章 图 | 49 | note_or_mixed |
+| kg5678-0121 | correct |  | high | textbook | 教材 6.6 通过对 AOV 网做拓扑排序给出满足活动优先关系的线性序列。 | 拓扑排序 --应用--> AOV网 | 第6章 图 | 0 | textbook |
+| kg5678-0123 | correct |  | high | textbook | 按严格组成，教材 6.6 将关键路径上的边对应的活动称为关键活动。 | 关键活动 --组成部分--> 关键路径 | 第6章 图 | 2 | textbook |
+| kg5678-0127 | wrong | relation_type | high | unknown | 教材 7.3 将 AVL 定义为一种平衡的二叉排序树，此边应是子类关系。 | 二叉排序树 --依赖--> 平衡二叉树 | 第7章 查找 | 1 | note_or_mixed |
+| kg5678-0128 | wrong | endpoint | high | unknown | 教材 7.3 在查找语境中将平衡二叉树与 AVL 树用作同义名，不能互设先修。 | 平衡二叉树 --依赖--> AVL树 | 第7章 查找 | 0 | note_or_mixed |
+| kg5678-0134 | correct |  | medium | textbook | 教材 7.1 的查找表由记录组成，每条记录含标识该记录的关键字。 | 查找表 --包含--> 关键字 | 第7章 查找 | 3 | textbook / concept_contains |
+| kg5678-0135 | correct |  | high | textbook | 按主题包含，教材 5.5 的树存储方案含多种链式表示。 | 树的表示 --包含--> 树的链式存储 | 第7章 查找 | 0 | note_or_mixed / concept_contains |
+| kg5678-0137 | correct |  | high | textbook | 教材 7.3 将 B+ 树定义为 B 树的变体，保留多路平衡思想并另设叶链。 | B+树 --基于--> B树 | 第7章 查找 | 0 | textbook |
+| kg5678-0138 | uncertain | granularity | medium | unknown | 教材 7.2 的索引表能用折半或顺序查找定块，折半仅适用于一种实现。 | 分块查找 --基于--> 折半查找 | 第7章 查找 | 2 | note_or_mixed |
+| kg5678-0139 | correct |  | medium | note | 树的结构性质笔记支持 n 个结点的树有 n−1 条边，结合连通图的最少边数即可解释最小连通性。 | 最小连通性 --基于--> 树的边数性质 | 第7章 查找 | 0 | note_or_mixed |
+| kg5678-0140 | correct |  | high | textbook | 教材 7.1 将此处的查找定义为在查找表中定位给定关键字的记录。 | 查找 --基于--> 查找表 | 第7章 查找 | 4 | note_or_mixed |
+| kg5678-0141 | correct |  | high | textbook | 教材 7.3 将 AVL 树定义为自平衡二叉排序树，与 0143 存在同义端点。 | AVL树 --属于--> 二叉排序树 | 第7章 查找 | 0 | textbook |
+| kg5678-0142 | correct |  | high | textbook | 教材 7.1 将动态查找表列为允许查询并可插入删除的一类查找表。 | 动态查找表 --属于--> 查找表 | 第7章 查找 | 3 | textbook |
+| kg5678-0143 | correct |  | high | textbook | 当前查找语境下的平衡二叉树是 AVL 树，教材 7.3 明确其子类关系。 | 平衡二叉树 --属于--> 二叉排序树 | 第7章 查找 | 1 | note_or_mixed |
+| kg5678-0145 | correct |  | high | textbook | 教材 7.3 明列红黑树为用着色约束维持近似平衡的二叉排序树。 | 红黑树 --属于--> 二叉排序树 | 第7章 查找 | 4 | textbook |
+| kg5678-0146 | correct |  | high | textbook | 教材 7.1 按操作性质把静态查找表列为只查询的一类查找表。 | 静态查找表 --属于--> 查找表 | 第7章 查找 | 3 | textbook |
+| kg5678-0147 | correct |  | high | textbook | 教材 7.2 的顺序查找通过逐项比较来完成查找。 | 顺序查找 --属于--> 查找 | 第7章 查找 | 8 | note_or_mixed |
+| kg5678-0149 | correct |  | high | textbook | 教材 7.4 将再哈希法列入冲突处理方法。 | 再哈希法 --应用--> 哈希冲突 | 第7章 查找 | 0 | note_or_mixed |
+| kg5678-0151 | wrong | direction | high | note | 链地址法通过同义词链表处理冲突，应用关系应从方法指向冲突。 | 冲突 --应用--> 链地址法 | 第7章 查找 | 2 | note_or_mixed |
+| kg5678-0152 | correct |  | high | textbook | 教材 7.4 说明哈希表可按关键字计算地址，适用于快速定位记录。 | 哈希表 --应用--> 查找 | 第7章 查找 | 9 | note_or_mixed |
+| kg5678-0153 | uncertain | relation_type | medium | unknown | 教材 7.1 将平均查找长度用作效率指标，需确认“应用”是否涵盖指标评价。 | 平均查找长度 --应用--> 查找 | 第7章 查找 | 4 | note_or_mixed |
+| kg5678-0154 | correct |  | high | textbook | 教材 7.4 将公共溢出区法列入冲突处理方法。 | 建立公共溢出区 --应用--> 哈希冲突 | 第7章 查找 | 0 | note_or_mixed |
+| kg5678-0155 | correct |  | high | textbook | 教材 7.4 明示开放定址在冲突时按探测序列寻找下一个可用位置。 | 开放定址法 --应用--> 哈希冲突 | 第7章 查找 | 0 | note_or_mixed |
+| kg5678-0157 | correct |  | high | textbook | 教材 8.3 的快排划分选取枢轴，按与枢轴的比较分割序列。 | 划分 --使用--> 枢轴 | 第8章 排序 | 4 | textbook |
+| kg5678-0158 | correct |  | high | textbook | 教材 8.7 明示外部排序以多路归并逐趟合并外存归并段。 | 外部排序 --使用--> 多路归并 | 第8章 排序 | 5 | note_or_mixed |
+| kg5678-0159 | correct |  | medium | textbook | 教材 8.7 用最佳归并树安排外部多路归并的合并次序，以减少 I/O。 | 多路归并 --使用--> 最佳归并树 | 第8章 排序 | 1 | textbook |
+| kg5678-0160 | wrong | relation_type | high | unknown | 教材 8.7 区分生成初始段与归并已有段，置换选择排序用于前一阶段。 | 多路归并 --使用--> 置换—选择排序 | 第8章 排序 | 1 | textbook |
+| kg5678-0161 | correct |  | high | textbook | 教材 8.5 和 8.7 都说明败者树可加快多路归并中选最小项。 | 多路归并 --使用--> 败者树 | 第8章 排序 | 2 | textbook |
+| kg5678-0163 | correct |  | high | textbook | 教材 8.2 明示折半插入排序对有序前缀用折半查找确定插入位置。 | 折半插入排序 --使用--> 折半查找 | 第8章 排序 | 3 | note_or_mixed |
+| kg5678-0169 | correct |  | high | textbook | 本表的方向为先学项指向后学项，教材 8.2 确认二分定位是折半插入的步骤。 | 折半查找 --依赖--> 折半插入排序 | 第8章 排序 | 3 | note_or_mixed |
+| kg5678-0172 | correct |  | high | textbook | 按主题包含，教材 8.6 将 LSD 列为基数排序的一种方法。 | 基数排序 --包含--> 最低位优先法 | 第8章 排序 | 2 | textbook / concept_contains |
+| kg5678-0173 | correct |  | high | textbook | 按主题包含，教材 8.5 将二路归并作为归并排序的一种方式。 | 归并排序 --包含--> 二路归并 | 第8章 排序 | 1 | textbook / concept_contains |
+| kg5678-0175 | correct |  | high | textbook | 教材 8.6 说明基数排序通过按位分配与收集完成每一趟。 | 基数排序 --基于--> 分配—收集 | 第8章 排序 | 2 | textbook |
+| kg5678-0176 | correct |  | high | textbook | 教材 8.4 的堆排序建立并维护堆，再反复移出堆顶。 | 堆排序 --基于--> 堆 | 第8章 排序 | 16 | note_or_mixed |
+| kg5678-0177 | correct |  | high | textbook | 教材 8.2 的希尔排序在各增量子序列内做直接插入，再逐步缩小增量。 | 希尔排序 --基于--> 直接插入排序 | 第8章 排序 | 3 | textbook |
+| kg5678-0178 | correct |  | high | textbook | 教材 8.3 明示快排划分后递归处理两侧子序列，采用分治。 | 快速排序 --基于--> 分治 | 第8章 排序 | 2 | note_or_mixed |
+| kg5678-0179 | correct |  | high | textbook | 教材 8.2 显示折半插入沿用有序前缀的插入和移动，只改进定位方式。 | 折半插入排序 --基于--> 直接插入排序 | 第8章 排序 | 4 | textbook |
+| kg5678-0180 | wrong | direction | high | unknown | 教材 8.4 明确堆可以实现优先队列，实现方向应从堆指向优先队列。 | 优先队列 --实现--> 堆 | 第8章 排序 | 4 | textbook |
+| kg5678-0181 | correct |  | high | textbook | 教材 8.1 将交换排序列为内部排序的一类，8.3 给出实例。 | 交换排序 --属于--> 排序 | 第8章 排序 | 3 | note_or_mixed |
+| kg5678-0182 | correct |  | high | textbook | 教材 8.1 依数据是否全部在内存将排序分为内部排序和外部排序。 | 内部排序 --属于--> 排序 | 第8章 排序 | 4 | note_or_mixed |
+| kg5678-0185 | correct |  | high | textbook | 教材 8.4 将大顶堆定义为每个结点关键字不小于其孩子的一类堆。 | 大顶堆 --属于--> 堆 | 第8章 排序 | 2 | textbook |
+| kg5678-0190 | uncertain | granularity | medium | unknown | 堆排序可作 Introsort 的深递归回退，当前目标没有限定到混合快排。[原论文](https://onlinelibrary.wiley.com/doi/abs/10.1002/%28SICI%291097-024X%28199708%2927%3A8%3C983%3A%3AAID-SPE117%3E3.0.CO%3B2-%23) | 堆排序 --应用--> 快速排序 | 第8章 排序 | 7 | note_or_mixed |
+| kg5678-0191 | wrong | relation_type | high | unknown | 归并排序合并有序子表，基数排序按位分配与收集，标准算法之间没有此应用关系。 | 归并排序 --应用--> 基数排序 | 第8章 排序 | 7 | textbook |
+| kg5678-0192 | correct |  | high | textbook | 教材 8.2 明示直接插入排序可用作快排的小区间收尾，适用范围是这一优化。 | 插入排序 --应用--> 快速排序 | 第8章 排序 | 4 | note_or_mixed |
 
 ## 逐条详情
 
