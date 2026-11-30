@@ -1,8 +1,7 @@
 # STATUS — 项目当前状态
 ## Agent 架构硬化（2026-11-30，负责人：实施 AI Agent，分支 `fix/agent-architecture-hardening-20261130`）
-- [x] 超时与连接：后端 `PLANNING_AGENT_TIMEOUT_SECONDS=45`、协调者/专家 40 秒，均大于 Agent 模型默认 30 秒；Agent/backend 共用连接池与并发闸门，模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256`；新增结构化访问日志、请求体上限和 Agent CI。
-- [x] 契约与行为：13 个业务端点改用服务令牌 dependency 并覆盖全路由 401 测试；新增 `/ready`、`/version`、可配置 `--host`；JSON 解析统一到 `json_parse.py`，Schema 快照扩到 67 份并加漂移/跨服务一致性测试；`p4/runtime.py` 从 3,928 行降到约 1,669 行，检查点/BFS、练习、演示、诊断/计划/复习、学生卡、能力路由、确定性收尾分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`、`routing.py`、`finish.py`；新增 `tool_specs.py` 统一只读工具元数据，`POLICIES`/`ACTION_CATALOG`/助手 manifest/P4 `ToolDefinition` 从它派生；历史对话不再用当前正则复检，流式预览发布后不再自动重生成，上下文预算优先保留工具名。
-- [x] 审计与 CI：`prompt_sha256` 已写入 backend 规划/诊断/辅导/局部重规划审计和 `GoalAudit`，`safe_prompt_sha256` 只接受 64 位小写十六进制；CI 增加 backend 定向测试、ruff 硬错误、mypy 核心契约、Schema 快照和跨服务一致性。
+- [x] 超时、连接与审计：后端 `PLANNING_AGENT_TIMEOUT_SECONDS=45`、协调者/专家 40 秒，均大于 Agent 模型默认 30 秒；Agent/backend 共用连接池与并发闸门，模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256`；该指纹已写入 backend 规划/诊断/辅导/局部重规划审计和 `GoalAudit`，`safe_prompt_sha256` 只接受 64 位小写十六进制；新增结构化访问日志、请求体上限和 Agent CI。
+- [x] 契约与行为：13 个业务端点改用服务令牌 dependency 并覆盖全路由 401 测试；新增 `/ready`、`/version`、可配置 `--host`；JSON 解析统一到 `json_parse.py`，Schema 快照扩到 67 份并加漂移/跨服务一致性测试；`p4/runtime.py` 从 3,928 行降到约 1,669 行，检查点/BFS、练习、演示、诊断/计划/复习、学生卡、能力路由、确定性收尾分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`、`routing.py`、`finish.py`；新增 `tool_specs.py` 统一只读工具元数据，`POLICIES`/`ACTION_CATALOG`/助手 manifest/P4 `ToolDefinition` 从它派生；CI 增加 backend 定向测试、ruff、mypy、Schema 快照和跨服务一致性；历史对话不再用当前正则复检，流式预览发布后不再自动重生成，上下文预算优先保留工具名。
 - [x] 传输与限流：429/5xx 有界指数退避（支持 `Retry-After`，流式发布后不重试）；按学生分钟限流（默认 30，超限 429 + `Retry-After`）和 `PLANNING_AGENT_ENABLED` kill switch，`/metrics` 增加限流计数。
 - [ ] 未完成：`runtime.py` 仍约 1,669 行，核心循环 `_node_decide` 仍较长；只读工具元数据已三合一，但执行适配器仍按助手/P4 两条入口保留；真实模型回归、分层压测与生产部署未做；完整清单见[后续计划](plans/一人一课-Agent工程硬化后续计划-2026-11-30.md)。
 ## 主页与学习闭环页 UI 重排（2026-11-29，负责人：实施 AI Agent，分支 `feat/home-ui-refresh-20261129`）
