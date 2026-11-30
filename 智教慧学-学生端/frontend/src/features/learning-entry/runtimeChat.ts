@@ -165,6 +165,7 @@ function artifactText(snapshot: RuntimeTurnSnapshot): string {
 const toolLabels: Record<string, string> = {
   read_learning_evidence: '本人小节证据',
   read_visible_source: '可见教材',
+  read_fact_card: '教材事实卡',
   find_reference: '公开资料',
   find_exercise: '练习题型',
   demonstrate_method: '方法演示',

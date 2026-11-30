@@ -26,6 +26,14 @@ class RuntimeGovernanceTests(unittest.TestCase):
         self.assertNotIn("_context_budget", payload)
         self.assertFalse(payload["context_budget"]["trimmed"])
 
+    def test_fact_card_tool_is_visible_to_tutor_and_explain(self):
+        from app.services.teaching_runtime.capabilities import get_capability
+        from app.services.teaching_runtime.p4.strategies import STRATEGIES, available_actions
+
+        self.assertIn("read_fact_card", get_capability("tutor").tools)
+        self.assertIn("read_fact_card", {item["name"] for item in available_actions()})
+        self.assertIn("read_fact_card", STRATEGIES["explain"].allowed_tools)
+
     def test_fit_payload_trims_long_message(self):
         payload = fit_payload({"message": "数据" * 20000, "permissions": {}}, max_tokens=1000)
         self.assertTrue(payload["_context_budget"]["trimmed"])

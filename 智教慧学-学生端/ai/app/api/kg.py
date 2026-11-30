@@ -15,7 +15,7 @@ from app.account_scope import current_student
 from app.kg_pipeline.markdown_hygiene import sanitize_markdown_for_merge
 from app.kg_pipeline.models import PipelineResult
 from app.kg_pipeline.neighbors import extract_neighborhood
-from app.kg_pipeline.queries import GraphQueryError, get_full_graph, search_nodes
+from app.kg_pipeline.queries import GraphQueryError, get_fact_card, get_full_graph, search_nodes
 from app.ocr.schemas import TaskSubmitResponse
 
 logger = logging.getLogger(__name__)
@@ -152,6 +152,22 @@ async def search_graph_nodes(q: str, graph_name: str | None = None):
         return {"results": results}
     except GraphQueryError as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.get("/graph/fact-card")
+async def get_graph_fact_card(
+    concept: str = Query(min_length=1, max_length=120),
+    graph_name: str | None = None,
+):
+    """按规范概念名读取事实卡；只读，不写图，不替代教材原文。"""
+    try:
+        return await asyncio.get_event_loop().run_in_executor(
+            None, get_fact_card, concept, graph_name
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except GraphQueryError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
 
 
 @router.get("/graph/neighbors")

@@ -10,10 +10,13 @@ from __future__ import annotations
 import re
 from typing import Any, Literal, Protocol
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from app.core.account_scope import service_headers
 from app.core.config import settings
+from app.models.kg_graph import KgGraph
 from app.models.teaching_runtime import LearningTurn
 
 from app.schemas.learning_section import DiagnoseSectionRequest
@@ -213,6 +216,85 @@ class ExistingVisibleSourcePort:
             "version": source["version"],
             "content": content,
         }
+
+
+class FactCardInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    course_id: int = Field(ge=1)
+    concept: str = Field(min_length=1, max_length=120)
+
+
+class FactCardOutput(BaseModel):
+    """事实卡只读投影；没有事实卡时 found=false，不补造内容。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    found: bool
+    ambiguous: bool = False
+    concept: str
+    query_name: str = ""
+    node_id: str | None = None
+    uid: str | None = None
+    type: str = ""
+    primary_section_uid: str | None = None
+    graph_name: str = ""
+    cards: list[dict[str, Any]] = Field(default_factory=list)
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    review_status: str = "unreviewed"
+    suggestions: list[str] = Field(default_factory=list)
+    candidates: list[dict[str, Any]] = Field(default_factory=list)
+    message: str = ""
+
+
+class FactCardPort(Protocol):
+    async def read(self, ctx: ToolContext, args: FactCardInput) -> dict[str, Any]:
+        ...
+
+
+class ExistingFactCardPort:
+    """按课程绑定图读取事实卡；经 AI 只读接口，后端不复制图谱查询。"""
+
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: FactCardInput) -> dict[str, Any]:
+        course = await LearningRunService()._course(self._db, self._student, args.course_id)
+        graph = await self._db.get(KgGraph, course.kg_id)
+        if graph is None:
+            from fastapi import HTTPException
+
+            raise HTTPException(404, "课程图谱不存在或不可访问")
+        headers = service_headers()
+        headers.setdefault("X-Student-ID", str(self._student))
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=8.0) as client:
+                response = await client.get(
+                    f"{settings.AI_SERVICE_URL}/kg/graph/fact-card",
+                    params={"concept": args.concept, "graph_name": graph.graph_name},
+                    headers=headers,
+                )
+                response.raise_for_status()
+                return response.json()
+        except httpx.HTTPStatusError as exc:
+            from fastapi import HTTPException
+
+            if exc.response.status_code in (404, 422):
+                raise HTTPException(exc.response.status_code, "事实卡概念名不合法") from None
+            raise HTTPException(503, "图谱事实卡暂时不可读") from None
+        except (httpx.HTTPError, ValueError):
+            from fastapi import HTTPException
+
+            raise HTTPException(503, "图谱事实卡暂时不可读") from None
+
+
+class FactCardAdapter:
+    def __init__(self, port: FactCardPort):
+        self._port = port
+
+    async def __call__(self, args: FactCardInput, ctx: ToolContext) -> dict[str, Any]:
+        return await self._port.read(ctx, args)
 
 
 class ExampleOutput(BaseModel):
@@ -718,6 +800,20 @@ READ_VISIBLE_SOURCE = ToolDefinition(
     timeout_seconds=10.0,
 )
 
+READ_FACT_CARD = ToolDefinition(
+    name="read_fact_card",
+    version="1.0.0",
+    description="按课程规范概念名读取课程事实卡（前提、复杂度、步骤、不变量、常见错误）和逐字课程讲义证据；只读，不替代课程讲义原文，也不代表出版教材。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=FactCardInput,
+    output_model=FactCardOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=10.0,
+)
+
 LIST_RESUMABLE_RUNS = ToolDefinition(
     name="list_resumable_runs",
     version="1.0.0",
@@ -796,6 +892,7 @@ def build_readonly_executor(
     study_plan_port: Any | None = None,
     material_quote_adapter: ToolAdapter | None = None,
     open_review_adapter: ToolAdapter | None = None,
+    fact_card_port: FactCardPort | None = None,
 ) -> ToolExecutor:
     """P3 生产只读目录：所有动作共用同一执行器、授权和错误分型。"""
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
@@ -818,6 +915,8 @@ def build_readonly_executor(
         definitions[READ_REVIEW_DUE.name] = (READ_REVIEW_DUE, PortAdapter(review_port))
     if study_plan_port is not None:
         definitions[READ_STUDY_PLAN.name] = (READ_STUDY_PLAN, PortAdapter(study_plan_port))
+    if fact_card_port is not None:
+        definitions[READ_FACT_CARD.name] = (READ_FACT_CARD, FactCardAdapter(fact_card_port))
     if material_quote_adapter is not None:
         definitions[VERIFY_MATERIAL_QUOTES.name] = (VERIFY_MATERIAL_QUOTES, material_quote_adapter)
     if open_review_adapter is not None:

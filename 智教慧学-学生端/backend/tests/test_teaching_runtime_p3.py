@@ -219,7 +219,17 @@ class TeachingRuntimeP3Tests(unittest.IsolatedAsyncioTestCase):
             async def read(self, ctx, args):
                 return {"course_id": args.course_id, "runs": [{"id": "run-1"}]}
 
-        executor = build_readonly_executor(FakeEvidence(), FakeSource(), FakeRuns())
+        class FakeFact:
+            async def read(self, ctx, args):
+                return {
+                    "found": True, "concept": args.concept,
+                    "cards": [{"node": args.concept, "summary": "事实卡摘要"}],
+                    "evidence": [{"chunk_id": 201, "quote": "教材原文"}],
+                }
+
+        executor = build_readonly_executor(
+            FakeEvidence(), FakeSource(), FakeRuns(), fact_card_port=FakeFact(),
+        )
         ctx = ToolContext(student_id=101, course_id=10, section_uid="fixture:node")
         source = await executor.execute(ToolCall(
             tool_call_id="c-source", name="read_visible_source", version="1.0.0",
@@ -249,6 +259,19 @@ class TeachingRuntimeP3Tests(unittest.IsolatedAsyncioTestCase):
         ), ctx)
         self.assertFalse(denied.ok)
         self.assertEqual(denied.error.code.value, "FORBIDDEN_SCOPE")
+        fact = await executor.execute(ToolCall(
+            tool_call_id="c-fact", name="read_fact_card", version="1.0.0",
+            arguments={"course_id": 10, "concept": "快速排序"},
+        ), ctx)
+        self.assertTrue(fact.ok, fact.error)
+        self.assertEqual(fact.data["concept"], "快速排序")
+        self.assertEqual(fact.data["evidence"][0]["chunk_id"], 201)
+        guarded = await executor.execute(ToolCall(
+            tool_call_id="c-fact-guarded", name="read_fact_card", version="1.0.0",
+            arguments={"course_id": 10, "concept": "快速排序"},
+        ), ToolContext(student_id=101, course_id=10, independent_check_active=True))
+        self.assertFalse(guarded.ok)
+        self.assertEqual(guarded.error.code.value, "INDEPENDENT_CHECK_PROTECTED")
 
     async def test_snapshot_is_scoped_to_owner(self):
         runtime = await self.runtime()

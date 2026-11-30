@@ -1,27 +1,41 @@
-"""试点事实卡数据与解析回归。"""
+"""事实卡数据与解析回归。"""
 
 import json
 import sys
 from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.kg_pipeline.queries import parse_fact_cards
 
-DATA = Path(r"G:\数媒\智教慧学-学生端\docs\audits\kg-baseline-2026-11-29\fact-cards-pilot-2026-11-30.json")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DATA = REPO_ROOT / "docs/audits/kg-baseline-2026-11-29/fact-cards-core-2026-11-30.json"
+
+CORE_NODES = {
+    "Dijkstra算法", "KMP算法", "循环队列", "快速排序", "广度优先搜索",
+    "深度优先搜索", "Prim算法", "Kruskal算法", "拓扑排序", "哈希表",
+    "二叉排序树", "AVL树", "归并排序", "堆排序", "折半查找",
+}
 
 
-def test_pilot_fact_cards_schema():
+def test_core_fact_cards_schema():
     data = json.loads(DATA.read_text(encoding="utf-8"))
-    assert len(data["cards"]) == 5
+    assert len(data["cards"]) == 15
     names = {card["node"] for card in data["cards"]}
-    assert names == {"Dijkstra算法", "KMP算法", "循环队列", "快速排序", "广度优先搜索"}
+    assert names == CORE_NODES
     for card in data["cards"]:
         assert card["summary"]
         assert card["conditions"] and card["steps"] and card["common_errors"]
         assert card["complexity"]["time"] and card["complexity"]["space"]
-        assert card["evidence"] and card["evidence"][0]["chunk_id"]
-        assert len(card["evidence"][0]["quote"]) >= 10
+        assert card["review_status"] == "unreviewed"
+        assert card["evidence"], card["node"]
+        for evidence in card["evidence"]:
+            assert isinstance(evidence["chunk_id"], int)
+            assert len(evidence["quote"]) >= 10
 
 
 def test_parse_fact_cards_json_and_invalid():
@@ -29,3 +43,31 @@ def test_parse_fact_cards_json_and_invalid():
     assert parse_fact_cards(json.dumps(cards)) == cards
     assert parse_fact_cards("") == []
     assert parse_fact_cards("not json") == []
+
+
+@pytest.mark.asyncio
+async def test_fact_card_route_requires_service_token_and_returns_projection():
+    from app.config import settings
+    from app.main import app
+
+    payload = {
+        "found": True, "concept": "快速排序",
+        "cards": [{"summary": "分治划分"}],
+        "evidence": [{"chunk_id": 201, "quote": "教材原文", "span": [0, 4]}],
+    }
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        assert (await client.get(
+            "/kg/graph/fact-card", params={"concept": "快速排序"}
+        )).status_code == 403
+        headers = {"X-Service-Token": settings.SERVICE_TOKEN, "X-Student-ID": "101"}
+        with patch("app.api.kg.get_fact_card", return_value=payload) as read:
+            response = await client.get(
+                "/kg/graph/fact-card",
+                params={"concept": "快速排序", "graph_name": "fixture_graph"},
+                headers=headers,
+            )
+            assert response.status_code == 200
+            assert response.json()["evidence"][0]["chunk_id"] == 201
+            read.assert_called_once_with("快速排序", "fixture_graph")

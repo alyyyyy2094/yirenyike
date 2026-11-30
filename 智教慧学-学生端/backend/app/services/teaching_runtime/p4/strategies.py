@@ -29,7 +29,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
-        ("read_visible_source", "find_reference", "read_learning_evidence",
+        ("read_visible_source", "read_fact_card", "find_reference", "read_learning_evidence",
          "read_learning_history", "verify_material_quotes", "review_open_answer", "demonstrate_process"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
@@ -40,7 +40,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "contrast": StrategySpec(
         "contrast", "对照", ("respond", "tool", "expert", "propose", "finish"), True,
-        ("read_visible_source", "find_reference", "simulate_example", "compare_trace"), ("tutoring",),
+        ("read_visible_source", "read_fact_card", "find_reference", "simulate_example", "compare_trace"), ("tutoring",),
         "对照两种方法或两个条件，暴露差异。",
     ),
     "recalculate": StrategySpec(
@@ -50,7 +50,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
-        ("read_learning_evidence", "read_visible_source", "find_reference",
+        ("read_learning_evidence", "read_visible_source", "read_fact_card", "find_reference",
          "read_learning_history", "read_study_plan"), ("diagnosis", "planning"),
         "证据指向先修缺口时，先补先修而不是继续当前难点。",
     ),
@@ -99,6 +99,10 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
     "read_visible_source": {
         "description": "读取本人当前小节可见教材摘录。",
         "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
+    },
+    "read_fact_card": {
+        "description": "按课程规范概念名读取教材事实卡（前提/复杂度/步骤/不变量/常见错误）和逐字教材证据；只读，不替代教材原文。",
+        "arguments": '{"concept":"快速排序"}',
     },
     "find_reference": {
         "description": "按主题和可选小节查公开原站入口。引用可见教材正文请用 read_visible_source。",
@@ -157,7 +161,7 @@ def validate_strategy(decision: TeachingDecision, *, evidence_count: int) -> Non
         raise ValueError("未知教学策略")
     if decision.kind not in spec.allowed_kinds:
         raise ValueError(f"策略 {decision.strategy} 不允许动作 {decision.kind}")
-    evidence_tools = {"read_learning_evidence", "read_visible_source", "find_reference"}
+    evidence_tools = {"read_learning_evidence", "read_visible_source", "read_fact_card", "find_reference"}
     collecting = (decision.kind == "tool" and decision.action is not None
                   and decision.action.name in evidence_tools)
     if spec.requires_evidence and evidence_count <= 0 and not decision.evidence_refs and not collecting:
