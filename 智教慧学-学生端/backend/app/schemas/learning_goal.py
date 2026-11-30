@@ -281,6 +281,7 @@ class GoalAgentCallRecord(GoalBody):
     summary_ok: bool
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    prompt_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
 
 
 class GoalAgentResult(GoalBody):
@@ -297,6 +298,7 @@ class GoalAudit(GoalBody):
     guard: Literal["passed", "rejected"]
     fallback: Literal["none", "course_topic"] = "none"
     model: str | None = None
+    prompt_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
     inventory_ok: bool = False
     inventory: list[GoalSpan] = Field(default_factory=list)
     original_summary: GoalSummary | None = None

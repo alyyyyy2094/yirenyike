@@ -7,6 +7,7 @@ from app.models.learning_run import (LearningAgentDecision, LearningActivity, Le
 from app.schemas.learning_run import RunCommand
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.learning_catalog import digest
+from app.services.learning_planning_audit import safe_prompt_sha256
 from app.services.learning_topics import policy_for
 from app.services.learning_blockage import synced_wrong_pair, remediation_context
 from app.services import learning_agent_budget as budget
@@ -174,9 +175,13 @@ class LearningAgentDecisionService:
                         row.status = 'awaiting_confirmation' if proposal['status'] == 'proposed' else 'completed'
                     except (HTTPException, KeyError, ValueError, TypeError):
                         row.status, row.error_code = 'failed', 'LOCAL_PROPOSAL_UNAVAILABLE'
-                await budget.finish(db, run, 'local:' + row.id, row.status,
-                    {k:response['call_record'][k] for k in ('model', 'usage', 'context', 'prompt_tokens', 'completion_tokens')
-                        if k in response['call_record']} if isinstance(response, dict) and row.status in ('awaiting_confirmation', 'completed') else None)
+                record = None
+                if isinstance(response, dict) and row.status in ('awaiting_confirmation', 'completed'):
+                    record = {k:response['call_record'][k] for k in ('model', 'usage', 'context', 'prompt_tokens', 'completion_tokens')
+                              if k in response['call_record']}
+                    if prompt_sha256 := safe_prompt_sha256(response['call_record']):
+                        record['prompt_sha256'] = prompt_sha256
+                await budget.finish(db, run, 'local:' + row.id, row.status, record)
         row.finished_at = now()
         await db.commit()
 

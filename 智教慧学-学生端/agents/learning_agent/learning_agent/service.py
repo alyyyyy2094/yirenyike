@@ -27,6 +27,7 @@ from .llm_diagnosis import DiagnosisContext, DiagnosisModelInput, DiagnosisRun, 
 from .llm_planning import DeepSeekTransport, LlmPlanningAgent, ModelPlanningInput, ModelPlanningRun, SharedModelClient
 from .llm_tutoring import LlmTutoringAgent, TutoringContext, TutoringModelInput, TutoringRun
 from .local_replanning import LlmLocalReplanner, LocalReplanContext, LocalReplanInput, LocalReplanRun
+from .rate_limit import StudentRateLimiter
 from .role_registry import describe_service
 from .section_qa import LlmSectionQaAgent, SectionQaContext, SectionQaInput, SectionQaRun
 from .section_tutoring import (
@@ -115,8 +116,9 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
     app = FastAPI(title="学习 Agent 服务", lifespan=lifespan)
     app.state.legacy_plan_calls = deque(maxlen=100)
     app.state.metrics = {
-        "requests": Counter(), "duration_ms": Counter(), "duration_count": Counter(),
+        "requests": Counter(), "duration_ms": Counter(), "duration_count": Counter(), "rate_limited": 0,
     }
+    rate_limiter = StudentRateLimiter(settings.rate_limit_per_minute)
     planner = agent or LlmPlanningAgent(settings, shared_transport)
     generic_planner = GenericPlanningAgent(settings, shared_transport)
     diagnostician = diagnosis_agent or LlmDiagnosisAgent(settings, shared_transport)
@@ -137,6 +139,11 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
     def verify_student(expected: str, actual: str) -> None:
         if expected != actual:
             raise HTTPException(403, "可信委托与调用账号不一致")
+        if not settings.agent_enabled:
+            raise HTTPException(503, "Agent 已停用")
+        if not rate_limiter.allow(expected):
+            app.state.metrics["rate_limited"] += 1
+            raise HTTPException(429, "请求过于频繁，请稍后再试", headers={"Retry-After": "60"})
 
     @app.middleware("http")
     async def observe_request(request: Request, call_next):
@@ -274,11 +281,14 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
         # 只证明进程能响应；模型与鉴权配置状态给编排方做快速核对。
         return {"status": "ok", "model_configured": bool(settings.api_key.get_secret_value()),
                 "service_auth_configured": bool(token.get_secret_value()),
+                "agent_enabled": settings.agent_enabled,
                 "build": settings.build_id}
 
     @app.get("/ready")
     async def ready(_: None = Depends(require_service)):
-        """模型凭据与服务令牌都配置后才接收业务流量。"""
+        """模型凭据、服务令牌与 kill switch 都就绪后才接收业务流量。"""
+        if not settings.agent_enabled:
+            raise HTTPException(503, detail={"status": "not_ready", "agent": "disabled"})
         if not settings.api_key.get_secret_value():
             raise HTTPException(503, detail={"status": "not_ready", "model": "missing"})
         return {"status": "ready", "model": "configured", "build": settings.build_id}
@@ -296,6 +306,7 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
         for path, total in sorted(app.state.metrics["duration_ms"].items()):
             lines.append(f'learning_agent_request_duration_ms_sum{{path="{path}"}} {total}')
             lines.append(f'learning_agent_request_duration_ms_count{{path="{path}"}} {app.state.metrics["duration_count"][path]}')
+        lines.append(f'learning_agent_rate_limited_total {app.state.metrics["rate_limited"]}')
         return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
     @app.get("/capabilities")

@@ -260,7 +260,8 @@ class LearningGoalService:
                 constraints=summary.constraints, uncovered=summary.uncovered,
                 question=summary.question, search_terms=summary.search_terms,
                 audit=GoalAudit(request_id=request_id, guard="passed", fallback=fallback,
-                                model=result.call_record.model, inventory_ok=inventory_ok,
+                                model=result.call_record.model, prompt_sha256=result.call_record.prompt_sha256,
+                                inventory_ok=inventory_ok,
                                 inventory=inventory, original_summary=original,
                                 original_uncovered=original.uncovered,
                                 search_terms=summary.search_terms,
@@ -275,6 +276,7 @@ class LearningGoalService:
             return GoalUnderstanding(
                 request_id=request_id, status="clarify", object=original.object, question=original.question,
                 audit=GoalAudit(request_id=request_id, guard="passed", model=result.call_record.model,
+                                prompt_sha256=result.call_record.prompt_sha256,
                                 inventory_ok=inventory_ok, inventory=inventory, original_summary=original),
             )
         recall = plan.recall if plan is not None else GoalRecall(source="none", terms=final.search_terms)
@@ -285,7 +287,8 @@ class LearningGoalService:
             scope=plan.scope if plan else None, plan=plan,
             audit=GoalAudit(
                 request_id=request_id, guard="passed", fallback=fallback,
-                model=result.call_record.model, inventory_ok=inventory_ok,
+                model=result.call_record.model, prompt_sha256=result.call_record.prompt_sha256,
+                inventory_ok=inventory_ok,
                 inventory=[GoalSpan(**item) for item in full_inventory],
                 original_summary=original, original_uncovered=original.uncovered,
                 added=[GoalSpan(**item) for item in added],
@@ -459,6 +462,7 @@ class LearningGoalService:
 
     def _call_record(self, understanding: GoalUnderstanding) -> dict:
         return dict(model=understanding.audit.model,
+                    prompt_sha256=understanding.audit.prompt_sha256,
                     inventory_ok=understanding.audit.inventory_ok)
 
     async def _public_session(self, db, session: LearningGoalSession) -> GoalSession:

@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
+import random
 import ssl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -23,6 +25,8 @@ from .shared import (
     CallUsage, CompletionPolicy, Contract, Identifier, ProposalBasis, RoleRejected,
     TrustedContext, basis_from_input,
 )
+
+logger = logging.getLogger("learning_agent.model")
 
 
 class CandidateBrief(Contract):
@@ -192,57 +196,80 @@ class DeepSeekTransport:
                                   write=10.0, pool=5.0),
         ), True
 
+    # 只重试上游明确可恢复的状态；4xx 参数/鉴权错误重试没有意义。
+    _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+
+    def _retry_delay(self, attempt: int, response: httpx.Response | None = None) -> float:
+        if response is not None:
+            value = response.headers.get("Retry-After")
+            if value:
+                try:
+                    return min(max(float(value), 0.0), 10.0)
+                except ValueError:
+                    pass
+        return min(8.0, self.settings.retry_base_seconds * (2 ** attempt)) + random.uniform(0.0, 0.2)
+
     async def stream(self, messages: list[dict], *,
                      temperature: float | None = None,
                      max_tokens: int | None = None) -> AsyncIterator[Completion]:
         prompt_sha256 = _prompt_sha256(messages)
         client, owned = await self._client()
+        attempt = 0
         try:
             async with self._lease():
-                async with client.stream(
-                    "POST", self.settings.base_url.rstrip("/") + "/chat/completions",
-                    headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
-                    json={**self._request_body(messages, stream=True, temperature=temperature,
-                                               max_tokens=max_tokens),
-                          "stream_options": {"include_usage": True}},
-                    timeout=httpx.Timeout(connect=5.0, read=self.settings.timeout_seconds,
-                                          write=10.0, pool=5.0),
-                    follow_redirects=False,
-                ) as response:
-                    if response.status_code != 200:
-                        raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应")
-                    reason = None
-                    usage = {}
-                    length = 0
-                    async for line in response.aiter_lines():
-                        if not line.startswith("data:"):
+                while True:
+                    async with client.stream(
+                        "POST", self.settings.base_url.rstrip("/") + "/chat/completions",
+                        headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
+                        json={**self._request_body(messages, stream=True, temperature=temperature,
+                                                   max_tokens=max_tokens),
+                              "stream_options": {"include_usage": True}},
+                        timeout=httpx.Timeout(connect=5.0, read=self.settings.timeout_seconds,
+                                              write=10.0, pool=5.0),
+                        follow_redirects=False,
+                    ) as response:
+                        if response.status_code in self._RETRYABLE_STATUS and attempt < self.settings.max_retries:
+                            delay = self._retry_delay(attempt, response)
+                            logger.warning("model_stream_retry status=%s attempt=%s delay=%.2f",
+                                           response.status_code, attempt + 1, delay)
+                            await response.aread()
+                            await asyncio.sleep(delay)
+                            attempt += 1
                             continue
-                        value = line[5:].strip()
-                        if value == "[DONE]":
-                            if reason != "stop" or not length:
-                                raise RoleRejected("MODEL_INCOMPLETE", "模型结果未完整结束")
-                            yield Completion("", _token_count(usage.get("prompt_tokens")),
-                                             _token_count(usage.get("completion_tokens")), prompt_sha256)
-                            return
-                        if not value:
-                            continue
-                        frame = json.loads(value)
-                        if frame.get("error"):
-                            raise RoleRejected("MODEL_UNAVAILABLE", "模型流暂不可用")
-                        usage = frame.get("usage") or usage
-                        choices = frame.get("choices") or []
-                        if not choices:
-                            continue
-                        choice = choices[0]
-                        reason = choice.get("finish_reason") or reason
-                        delta = (choice.get("delta") or {}).get("content")
-                        if not isinstance(delta, str) or not delta:
-                            continue
-                        length += len(delta)
-                        if length > 80_000:
-                            raise RoleRejected("MODEL_RESPONSE_TOO_LARGE", "模型响应超过容量限制")
-                        yield Completion(delta, prompt_sha256=prompt_sha256)
-                    raise RoleRejected("MODEL_INCOMPLETE", "模型流提前结束")
+                        if response.status_code != 200:
+                            raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应")
+                        reason = None
+                        usage = {}
+                        length = 0
+                        async for line in response.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            value = line[5:].strip()
+                            if value == "[DONE]":
+                                if reason != "stop" or not length:
+                                    raise RoleRejected("MODEL_INCOMPLETE", "模型结果未完整结束")
+                                yield Completion("", _token_count(usage.get("prompt_tokens")),
+                                                 _token_count(usage.get("completion_tokens")), prompt_sha256)
+                                return
+                            if not value:
+                                continue
+                            frame = json.loads(value)
+                            if frame.get("error"):
+                                raise RoleRejected("MODEL_UNAVAILABLE", "模型流暂不可用")
+                            usage = frame.get("usage") or usage
+                            choices = frame.get("choices") or []
+                            if not choices:
+                                continue
+                            choice = choices[0]
+                            reason = choice.get("finish_reason") or reason
+                            delta = (choice.get("delta") or {}).get("content")
+                            if not isinstance(delta, str) or not delta:
+                                continue
+                            length += len(delta)
+                            if length > 80_000:
+                                raise RoleRejected("MODEL_RESPONSE_TOO_LARGE", "模型响应超过容量限制")
+                            yield Completion(delta, prompt_sha256=prompt_sha256)
+                        raise RoleRejected("MODEL_INCOMPLETE", "模型流提前结束")
         except httpx.TimeoutException:
             raise RoleRejected("MODEL_TIMEOUT", "模型请求超时") from None
         except httpx.HTTPError:
@@ -261,19 +288,29 @@ class DeepSeekTransport:
         prompt_sha256 = _prompt_sha256(messages)
         # 共享 provider 复用连接；测试或单次调用仍可注入 client。
         client, owned = await self._client()
+        attempt = 0
         try:
             async with self._lease():
-                response = await client.post(
-                    self.settings.base_url.rstrip("/") + "/chat/completions",
-                    headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
-                    json=self._request_body(messages, stream=False, temperature=temperature,
-                                            max_tokens=max_tokens),
-                    timeout=httpx.Timeout(connect=5.0, read=self.settings.timeout_seconds,
-                                          write=10.0, pool=5.0),
-                    follow_redirects=False,
-                )
-                if response.status_code != 200:
-                    raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应；未采纳任何安排")
+                while True:
+                    response = await client.post(
+                        self.settings.base_url.rstrip("/") + "/chat/completions",
+                        headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
+                        json=self._request_body(messages, stream=False, temperature=temperature,
+                                                max_tokens=max_tokens),
+                        timeout=httpx.Timeout(connect=5.0, read=self.settings.timeout_seconds,
+                                              write=10.0, pool=5.0),
+                        follow_redirects=False,
+                    )
+                    if response.status_code in self._RETRYABLE_STATUS and attempt < self.settings.max_retries:
+                        delay = self._retry_delay(attempt, response)
+                        logger.warning("model_request_retry status=%s attempt=%s delay=%.2f",
+                                       response.status_code, attempt + 1, delay)
+                        await asyncio.sleep(delay)
+                        attempt += 1
+                        continue
+                    if response.status_code != 200:
+                        raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应；未采纳任何安排")
+                    break
                 if len(response.content) > 1_000_000:
                     raise RoleRejected("MODEL_RESPONSE_TOO_LARGE", "模型响应超过容量限制")
                 data = response.json()

@@ -93,6 +93,34 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
                                        headers={**self.headers, "Content-Type": "application/json"})
         self.assertEqual(result.status_code, 413)
 
+    async def test_student_rate_limit_returns_429_with_retry_after(self):
+        settings = ModelSettings(api_key=SecretStr(""), rate_limit_per_minute=1)
+        app = create_app(settings, SecretStr("test-service"),
+                         LlmPlanningAgent(settings, DeepSeekTransport(settings, self.transport)))
+        body = {"student_id": "101", "role": "tutoring", "messages": ["hi"],
+                "tools": [], "observations": []}
+        headers = {"X-Service-Token": "test-service", "X-Student-ID": "101"}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            first = await client.post("/workspace/step", json=body, headers=headers)
+            second = await client.post("/workspace/step", json=body, headers=headers)
+        self.assertEqual(first.status_code, 503)
+        self.assertEqual(second.status_code, 429)
+        self.assertEqual(second.headers["retry-after"], "60")
+
+    async def test_kill_switch_rejects_business_routes(self):
+        settings = ModelSettings(api_key=SecretStr("test-key"), agent_enabled=False)
+        app = create_app(settings, SecretStr("test-service"),
+                         LlmPlanningAgent(settings, DeepSeekTransport(settings, self.transport)))
+        body = {"student_id": "101", "role": "tutoring", "messages": ["hi"],
+                "tools": [], "observations": []}
+        headers = {"X-Service-Token": "test-service", "X-Student-ID": "101"}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            result = await client.post("/workspace/step", json=body, headers=headers)
+            ready = await client.get("/ready", headers=headers)
+        self.assertEqual(result.status_code, 503)
+        self.assertIn("Agent 已停用", result.text)
+        self.assertEqual(ready.status_code, 503)
+
     async def test_capabilities_registry_is_service_protected_and_describes_roles(self):
         denied = await self.client.get("/capabilities")
         self.assertEqual(denied.status_code, 401)

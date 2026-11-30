@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from learning_agent.llm_planning import DeepSeekTransport, SharedModelClient
 from learning_agent.settings import ModelSettings
+from learning_agent.shared import RoleRejected
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
@@ -50,6 +51,64 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         second = await provider.get()
         self.assertIs(first, second)
         await provider.aclose()
+
+    async def test_retries_429_then_succeeds(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            if len(calls) == 1:
+                return httpx.Response(429, headers={"Retry-After": "0"})
+            return httpx.Response(200, json={
+                "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            })
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        settings = ModelSettings(api_key=SecretStr("test"), max_retries=1, retry_base_seconds=0.1)
+        try:
+            result = await DeepSeekTransport(settings, client).complete(
+                [{"role": "user", "content": "只输出 JSON"}])
+            self.assertEqual(result.content, "{}")
+            self.assertEqual(len(calls), 2)
+        finally:
+            await client.aclose()
+
+    async def test_retries_5xx_up_to_limit_and_then_fails(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(503)
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        settings = ModelSettings(api_key=SecretStr("test"), max_retries=2, retry_base_seconds=0.1)
+        try:
+            with self.assertRaises(RoleRejected) as caught:
+                await DeepSeekTransport(settings, client).complete(
+                    [{"role": "user", "content": "只输出 JSON"}])
+            self.assertEqual(caught.exception.code, "MODEL_HTTP_503")
+            self.assertEqual(len(calls), 3)
+        finally:
+            await client.aclose()
+
+    async def test_non_retryable_status_is_not_retried(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(400)
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        settings = ModelSettings(api_key=SecretStr("test"), max_retries=2, retry_base_seconds=0.1)
+        try:
+            with self.assertRaises(RoleRejected) as caught:
+                await DeepSeekTransport(settings, client).complete(
+                    [{"role": "user", "content": "只输出 JSON"}])
+            self.assertEqual(caught.exception.code, "MODEL_HTTP_400")
+            self.assertEqual(len(calls), 1)
+        finally:
+            await client.aclose()
 
 
 if __name__ == "__main__":

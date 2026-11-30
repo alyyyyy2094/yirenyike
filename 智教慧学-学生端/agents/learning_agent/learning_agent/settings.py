@@ -22,6 +22,12 @@ class ModelSettings(Contract):
     top_p: float | None = Field(default=None, ge=0, le=1)
     # 单个 Agent 进程同时向上游发起的模型请求上限；等待超时按 MODEL_BUSY 失败关闭。
     max_concurrency: int = Field(default=16, ge=1, le=128)
+    # 仅对 429/5xx 等可重试状态做有界指数退避；流式正文一旦发布不再重试。
+    max_retries: int = Field(default=2, ge=0, le=3)
+    retry_base_seconds: float = Field(default=0.5, ge=0.1, le=5)
+    # 进程内按学生分钟级限流；0 表示关闭。多实例部署时按实例计数。
+    rate_limit_per_minute: int = Field(default=30, ge=0, le=600)
+    agent_enabled: bool = True
     # 请求体上限只用于防御异常大载荷，正常教学上下文远低于该值。
     max_request_bytes: int = Field(default=512_000, ge=16_384, le=8_000_000)
     # 部署时写入构建标识，供 /version 与发布核对使用；不参与业务判断。
@@ -50,6 +56,11 @@ class ModelSettings(Contract):
             temperature=float(values.get("PLANNING_TEMPERATURE") or "0.2"),
             top_p=float(top_p) if top_p not in (None, "") else None,
             max_concurrency=int(values.get("PLANNING_MAX_CONCURRENCY") or "16"),
+            max_retries=int(values.get("PLANNING_MAX_RETRIES") or "2"),
+            retry_base_seconds=float(values.get("PLANNING_RETRY_BASE_SECONDS") or "0.5"),
+            rate_limit_per_minute=int(values.get("PLANNING_RATE_LIMIT_PER_MINUTE") or "30"),
+            agent_enabled=(values.get("PLANNING_AGENT_ENABLED") or "true").strip().lower()
+            not in {"0", "false", "no", "off"},
             max_request_bytes=int(values.get("PLANNING_MAX_REQUEST_BYTES") or "512000"),
             build_id=values.get("PLANNING_BUILD_ID") or "unknown",
         )

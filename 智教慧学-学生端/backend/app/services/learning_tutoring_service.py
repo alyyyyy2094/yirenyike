@@ -8,6 +8,7 @@ from app.models.learning_run import LearningTutoring, LearningActivity, Learning
 from app.schemas.learning_tutoring import TutoringContent, check_hint, check_tutoring_text
 from app.services.learning_catalog import digest
 from app.services.learning_options import normalize_options
+from app.services.learning_planning_audit import safe_prompt_sha256
 from app.services.learning_tutoring_guidance import guidance_choices
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
@@ -282,6 +283,8 @@ class LearningTutoringService:
             for key in ('prompt_tokens','completion_tokens'):
                 value = record.get(key)
                 row.call_record[key] = value if type(value) is int and value>=0 else None
+            if prompt_sha256 := safe_prompt_sha256(record):
+                row.call_record['prompt_sha256'] = prompt_sha256
             if (isinstance(response.get('error'), dict) and response.get('success') is False and
                 response['error'].get('code') == 'MODEL_TUTORING_INVALID' and used['model_requests']==1 and record.get('validation_failure') is not None):
                 from app.schemas.learning_tutoring import TutoringValidationFailure

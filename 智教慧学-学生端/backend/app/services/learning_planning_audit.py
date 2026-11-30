@@ -1,6 +1,15 @@
 """只投影已核对委托的调用字段，扩展失败审计不能携带原文或输入。"""
 import re
+
 from app.schemas.learning_planning import PlanningValidationFailure
+
+_PROMPT_SHA256 = re.compile(r"^[a-f0-9]{64}$")
+
+
+def safe_prompt_sha256(record) -> str | None:
+    """只接受 64 位小写十六进制提示指纹；其他值不进入审计。"""
+    value = record.get("prompt_sha256") if isinstance(record, dict) else None
+    return value if isinstance(value, str) and _PROMPT_SHA256.fullmatch(value) else None
 
 
 def planning_record(result, payload):
@@ -25,6 +34,8 @@ def planning_record(result, payload):
         if key in record:
             value = record[key]
             safe[key] = value if type(value) is int and value >= 0 else None
+    if prompt_sha256 := safe_prompt_sha256(record):
+        safe['prompt_sha256'] = prompt_sha256
     if valid_usage and record.get('cumulative_usage') == used:
         cumulative = record['cumulative_usage']
         if all(type(cumulative[k]) is int for k in used):

@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.2.0
+aiosqlite==0.22.1
+python-multipart==0.0.32

@@ -29,7 +29,7 @@ class LlmPlanningTests(unittest.IsolatedAsyncioTestCase):
         self.model_input, self.context = load_model_sample("normal")
         proposal = PlanningAgent().plan(self.model_input.planning_input, self.context)
         self.draft = proposal.model_dump(include=set(PlanDraft.model_fields))
-        self.settings = ModelSettings(api_key=SecretStr("test-only-secret"))
+        self.settings = ModelSettings(api_key=SecretStr("test-only-secret"), max_retries=0)
         self.requests = []
 
     async def run_model(self, content=None, status=200, finish="stop", response=None, error=None,
