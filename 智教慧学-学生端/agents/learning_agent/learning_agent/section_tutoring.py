@@ -16,6 +16,7 @@ from pydantic import Field, ValidationError, model_validator
 from .execution import ExecutionBudget
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
+from .model_runner import ModelCallSpec, ModelRunner
 from .settings import ModelSettings
 from .shared import CallBudget, CallUsage, Contract, Identifier, ProposalBasis, RoleRejected, TrustedContext, validate_basis
 
@@ -181,15 +182,13 @@ class LlmSectionTutoringAgent:
     async def tutor(self, request: SectionTutoringInput, context: SectionTutoringContext):
         budget = ExecutionBudget(context.trusted())
         decision = str(uuid4())
-        completion = proposal = error = validation_failure = None
+        completion = proposal = error = validation_failure = outcome = None
         try:
             validate_basis(request.based_on, context.trusted())
             if request.section_uid != context.section_uid:
                 raise RoleRejected('SECTION_TUTORING_CONTEXT_INVALID', '小节或委托依据不一致')
             if context.budget.model_requests != 1 or context.budget.tool_calls != 0:
                 raise RoleRejected('SECTION_TUTORING_BUDGET_INVALID', '一次小节辅导只允许一次模型请求')
-            if not self.settings.api_key.get_secret_value():
-                raise RoleRejected('MODEL_KEY_MISSING', '尚未配置模型凭据')
             aliases = {source.source_id: '资料' + str(index + 1) for index, source in enumerate(request.sources)}
             alias_to_source = {alias: source_id for source_id, alias in aliases.items()}
             schema = SectionTutoringDraft.model_json_schema()
@@ -214,11 +213,16 @@ class LlmSectionTutoringAgent:
                 conversation=[item.model_dump() for item in request.conversation],
                 output_schema=schema,
             )
-            budget.before_model(context.trusted())
-            completion = await (self.transport or DeepSeekTransport(self.settings)).complete([
-                dict(role='system', content=SYSTEM),
-                dict(role='user', content=json.dumps(payload, ensure_ascii=False)),
-            ])
+            outcome = await ModelRunner(self.settings, self.transport).call(
+                ModelCallSpec(messages=[
+                    dict(role='system', content=SYSTEM),
+                    dict(role='user', content=json.dumps(payload, ensure_ascii=False)),
+                ], decision_id=decision),
+                context=context.trusted(), budget=budget,
+            )
+            completion = outcome.completion
+            if outcome.error is not None:
+                raise RoleRejected(outcome.error.code, outcome.error.message)
             stage, rule, fields = 'json', 'invalid_json', ['$']
             try:
                 raw = parse_json_object(completion.content)
@@ -259,14 +263,16 @@ class LlmSectionTutoringAgent:
                 citation_source_ids=[alias_to_source[item] for item in citations],
                 based_on=request.based_on, section_uid=request.section_uid,
                 evidence_digest=context.evidence_digest, trace_id=context.trace_id,
-                decision_id=decision, model=self.settings.model, usage=budget.usage,
+                decision_id=decision, model=self.settings.model,
+                usage=outcome.cumulative_usage if outcome else budget.usage,
             )
         except RoleRejected as caught:
             error = ModelRunError(code=caught.code, message=caught.message)
+        usage = outcome.cumulative_usage if outcome else budget.usage
         return SectionTutoringRun(success=error is None, proposal=proposal, error=error, call_record=SectionTutoringCallRecord(
             model=self.settings.model, decision_id=decision, trace_id=context.trace_id,
             based_on=request.based_on, outcome=error.code if error else 'answered',
-            usage=budget.usage, cumulative_usage=budget.usage,
+            usage=usage, cumulative_usage=usage,
             validation_failure=validation_failure,
             prompt_tokens=completion.prompt_tokens if completion else None,
             completion_tokens=completion.completion_tokens if completion else None,

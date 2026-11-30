@@ -151,6 +151,8 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 
 `ExecutionBudget` 在请求前累计实际尝试次数，失败也占预算，可在同一可信委托的 HTTP 读取与多次模型调用间复用。调用记录同时含本次与累计次数、服务端报告的 token 数（未知为 null），不落业务库；跨进程持久预算和跨角色编排尚未实现。
 
+2026-12-01 起，`section_qa.py`、`section_tutoring.py`、`llm_diagnosis.py`、`llm_tutoring.py`、`generic_planning.py` 的 key 检查、预算扣减、transport 调用和 `RoleRejected → ModelRunError` 统一走 `model_runner.ModelRunner`；提示词、JSON 解析、领域校验、`validation_failure` 和记录 Schema 仍留在各能力类。`LlmPlanningAgent`、`GoalUnderstandingAgent`、`LlmLocalReplanner`、`LlmDrawingIntentAgent` 因共享预算、两阶段调用或 precheck 计数暂保留原路径。接口见[模型调用统一层](../../docs/interfaces/Agent模型调用统一层-2026-12-01.md)。
+
 ## 一个服务、三个角色、多个能力端点
 
 ```text
@@ -160,6 +162,7 @@ learning_agent/
 ├── planner.py               原规划导入的兼容入口
 ├── roles/planning.py        规划的固定规则实现和建议校验
 ├── llm_planning.py          DeepSeek 协议、独立模型契约及共用规则校验
+├── model_runner.py          模型请求统一层：key/预算/传输/错误事实
 ├── execution.py             可信委托内共用的实际请求预算
 ├── settings.py              显式模型配置，凭据隐藏
 ├── adapters/backend_http.py JWT 只读事实 HTTP 客户端

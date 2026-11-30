@@ -4,7 +4,7 @@
 >
 > 当前状态只维护在 [STATUS](STATUS.md)。本页只做导航，不复制进度、测试数或待办，避免多处漂移。
 
-Agent 架构硬化（超时、共享连接、鉴权依赖、`/ready` `/version` `/metrics`、67 份 Schema、P4 方法组拆分、提示指纹落审计、backend/ruff/mypy CI、429/5xx 退避与按学生限流）见[接口](interfaces/Agent架构硬化-2026-11-30.md)与[后续计划](plans/一人一课-Agent工程硬化后续计划-2026-11-30.md)；路由兜底改为 30 条可观测规则表并新增只读 `matched_rules`，见[接口](interfaces/Agent路由规则表-2026-11-30.md)与[验收](verification/Agent路由规则表验收-2026-11-30.md)；只读工具执行核心统一为 `ToolExecutor`，见[接口](interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](verification/Agent统一工具执行器验收-2026-11-30.md)；Agent 预算收尾与工作台接续见[计划](plans/一人一课-Agent预算收尾与工作台验收计划-2026-11-17.md)、[接口](interfaces/Agent预算收尾与工作台接续-2026-11-17.md)与[验收](verification/Agent预算收尾与工作台验收-2026-11-17.md)。
+Agent 架构硬化（超时、共享连接、鉴权依赖、`/ready` `/version` `/metrics`、67 份 Schema、P4 方法组拆分、提示指纹落审计、backend/ruff/mypy CI、429/5xx 退避与按学生限流）见[接口](interfaces/Agent架构硬化-2026-11-30.md)与[后续计划](plans/一人一课-Agent工程硬化后续计划-2026-11-30.md)；路由兜底改为 30 条可观测规则表并新增只读 `matched_rules`，见[接口](interfaces/Agent路由规则表-2026-11-30.md)与[验收](verification/Agent路由规则表验收-2026-11-30.md)；只读工具执行核心统一为 `ToolExecutor`，见[接口](interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](verification/Agent统一工具执行器验收-2026-11-30.md)；Agent 模型调用第一批 5/9 收敛到 `ModelRunner`，见[接口](interfaces/Agent模型调用统一层-2026-12-01.md)与[验收](verification/Agent模型调用统一层验收-2026-12-01.md)；Agent 预算收尾与工作台接续见[计划](plans/一人一课-Agent预算收尾与工作台验收计划-2026-11-17.md)、[接口](interfaces/Agent预算收尾与工作台接续-2026-11-17.md)与[验收](verification/Agent预算收尾与工作台验收-2026-11-17.md)。
 
 功能范围以需求文档为准，实现细节看技术文档，当前进度看 STATUS。验收和审计材料记录当时的环境与结果，不代表当前部署状态；历史设计中的“未实施”也不替代 STATUS 的最新进展。已移出当前任务板的 2026-11-20～11-22 流水见[STATUS 历史快照](engineering/STATUS历史快照-截至-2026-11-23.md)，2026-11-25 已完成流水见[截至 2026-11-26 快照](engineering/STATUS历史快照-截至-2026-11-26.md)。
 

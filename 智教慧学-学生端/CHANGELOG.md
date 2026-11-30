@@ -1,5 +1,7 @@
 # 更新日志
 
+- refactor（2026-12-01）：Agent 模型调用第一批 5/9 收敛到 `model_runner.ModelRunner`，SectionQa/SectionTutoring/Diagnosis/Tutoring/GenericPlanning 共用 key 检查、预算扣减、transport 调用和 `RoleRejected → ModelRunError`；提示词、JSON 解析、领域校验和记录 Schema 仍留在各能力类。见[接口](docs/interfaces/Agent模型调用统一层-2026-12-01.md)与[验收](docs/verification/Agent模型调用统一层验收-2026-12-01.md)。
+
 - refactor（2026-11-30）：只读工具执行核心统一为 `ToolExecutor`，助手/MCP 与 P3/P4 共用 Schema 校验、授权、超时、错误分型和输出校验；助手保留 `LearningTool` manifest 与入口适配器，P4 保留端口适配器和严格输出模型；新增 `access_checks` 和工具执行回归。见[接口](docs/interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](docs/verification/Agent统一工具执行器验收-2026-11-30.md)。
 
 - refactor（2026-11-30）：Agent `/route-capability` 的确定性兜底改为 30 条可观测 `ROUTE_RULES` 规则表，响应新增只读 `matched_rules` 并写入访问日志；原有教学语义、判分和正式写权限不变。见[接口](docs/interfaces/Agent路由规则表-2026-11-30.md)与[验收](docs/verification/Agent路由规则表验收-2026-11-30.md)。

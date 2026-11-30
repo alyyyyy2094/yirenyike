@@ -1,0 +1,136 @@
+"""统一模型调用层：预算、凭据、传输和错误事实。"""
+import unittest
+from dataclasses import replace
+
+from pydantic import SecretStr
+
+from learning_agent.execution import ExecutionBudget
+from learning_agent.llm_planning import Completion
+from learning_agent.llm_samples import load_model_sample
+from learning_agent.model_runner import ModelCallSpec, ModelRunner
+from learning_agent.settings import ModelSettings
+from learning_agent.shared import CallBudget, RoleRejected
+
+
+class FakeTransport:
+    def __init__(self, completion=None, error=None):
+        self.completion = completion or Completion(
+            content="{}", prompt_tokens=3, completion_tokens=2, prompt_sha256="abc")
+        self.error = error
+        self.calls = []
+        self.kwargs = []
+
+    async def complete(self, messages, **kwargs):
+        self.calls.append(messages)
+        self.kwargs.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return self.completion
+
+
+class ModelRunnerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        _, self.context = load_model_sample("normal")
+        self.settings = ModelSettings(api_key=SecretStr("test-only-secret"))
+
+    async def test_fresh_budget_counts_one_call_and_passes_tokens(self):
+        transport = FakeTransport()
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d1"),
+            context=self.context,
+        )
+        self.assertIsNone(outcome.error)
+        self.assertEqual(outcome.completion.prompt_tokens, 3)
+        self.assertEqual(outcome.usage.model_requests, 1)
+        self.assertEqual(outcome.cumulative_usage.model_requests, 1)
+        self.assertEqual(outcome.decision_id, "d1")
+        self.assertEqual(transport.calls[0], [{"role": "user", "content": "hi"}])
+        self.assertEqual(transport.kwargs[0], {})
+
+    async def test_shared_budget_returns_delta_and_cumulative(self):
+        transport = FakeTransport()
+        budget = ExecutionBudget(self.context)
+        budget.before_model(self.context)
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d2"),
+            context=self.context, budget=budget,
+        )
+        self.assertEqual(outcome.usage.model_requests, 1)
+        self.assertEqual(outcome.cumulative_usage.model_requests, 2)
+
+    async def test_missing_key_does_not_call_transport(self):
+        transport = FakeTransport()
+        outcome = await ModelRunner(ModelSettings(), transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d3"),
+            context=self.context,
+        )
+        self.assertEqual(outcome.error.code, "MODEL_KEY_MISSING")
+        self.assertEqual(outcome.usage.model_requests, 0)
+        self.assertEqual(transport.calls, [])
+
+    async def test_transport_error_counts_one_call(self):
+        transport = FakeTransport(error=RoleRejected("MODEL_TIMEOUT", "超时"))
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d4"),
+            context=self.context,
+        )
+        self.assertEqual(outcome.error.code, "MODEL_TIMEOUT")
+        self.assertEqual(outcome.usage.model_requests, 1)
+        self.assertEqual(outcome.cumulative_usage.model_requests, 1)
+
+    async def test_budget_exceeded_does_not_call_transport(self):
+        transport = FakeTransport()
+        context = replace(self.context, budget=CallBudget(model_requests=1, tool_calls=0))
+        budget = ExecutionBudget(context)
+        budget.before_model(context)
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d5"),
+            context=context, budget=budget,
+        )
+        self.assertEqual(outcome.error.code, "BUDGET_EXCEEDED")
+        self.assertEqual(outcome.usage.model_requests, 0)
+        self.assertEqual(outcome.cumulative_usage.model_requests, 1)
+        self.assertEqual(transport.calls, [])
+
+    async def test_context_mismatch_does_not_call_transport(self):
+        transport = FakeTransport()
+        budget = ExecutionBudget(replace(self.context, trace_id="other"))
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d6"),
+            context=self.context, budget=budget,
+        )
+        self.assertEqual(outcome.error.code, "BUDGET_CONTEXT_MISMATCH")
+        self.assertEqual(transport.calls, [])
+
+    async def test_optional_temperature_and_max_tokens_are_forwarded(self):
+        transport = FakeTransport()
+        await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d7",
+                          temperature=0.0, max_tokens=128),
+            context=self.context,
+        )
+        self.assertEqual(transport.kwargs[0], {"temperature": 0.0, "max_tokens": 128})
+
+    async def test_require_key_false_can_call_without_key(self):
+        transport = FakeTransport()
+        outcome = await ModelRunner(ModelSettings(), transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d8",
+                          require_key=False),
+            context=self.context,
+        )
+        self.assertIsNone(outcome.error)
+        self.assertEqual(outcome.usage.model_requests, 1)
+
+    async def test_zero_budget_context_is_rejected_by_before_model(self):
+        transport = FakeTransport()
+        context = replace(self.context, budget=CallBudget(model_requests=0, tool_calls=0))
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="d9"),
+            context=context,
+        )
+        self.assertEqual(outcome.error.code, "BUDGET_EXCEEDED")
+        self.assertEqual(transport.calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

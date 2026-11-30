@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 from .execution import ExecutionBudget
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
+from .model_runner import ModelCallSpec, ModelRunner
 from .settings import ModelSettings
 from .shared import Contract, Identifier, ProposalBasis, CallBudget, CallUsage, TrustedContext, RoleRejected, validate_basis
 
@@ -269,15 +270,13 @@ class LlmDiagnosisAgent:
     async def diagnose(self, request: DiagnosisModelInput, context: DiagnosisContext):
         budget = ExecutionBudget(context.trusted())
         decision = str(uuid4())
-        completion = proposal = error = None
+        completion = proposal = error = outcome = None
         try:
             validate_basis(request.based_on, context.trusted())
             if any(getattr(request, k) != getattr(context, k) for k in ('focus_evidence_id', 'evidence_digest', 'capability_id')):
                 raise RoleRejected('DIAGNOSIS_CONTEXT_INVALID', '证据或能力不属于本次委托')
             if context.budget.model_requests != 1 or context.budget.tool_calls != 0:
                 raise RoleRejected('DIAGNOSIS_BUDGET_INVALID', '诊断只允许一次模型请求且不调用工具')
-            if not self.settings.api_key.get_secret_value():
-                raise RoleRejected('MODEL_KEY_MISSING', '尚未配置模型凭据')
             aliases = {e.evidence_id: '证据' + str(i + 1) for i, e in enumerate(request.evidence)}
             reverse = {value:key for key, value in aliases.items()}
             allowed = [aliases[e.evidence_id] for e in request.evidence if not e.correct]
@@ -355,9 +354,16 @@ class LlmDiagnosisAgent:
                     '原因仍不确定与值得先补习核验可以同时成立，不必先确定原因才选择review或demonstrate。'
                     '结合已提交差异选择规则回顾、分步练习或继续采证；collect始终允许，依据不足时选collect。'
                     '如只有collect则如实选择证据不足。不能从选项确定真实思路或掌握程度。')
-            budget.before_model(context.trusted())
-            completion = await (self.transport or DeepSeekTransport(self.settings)).complete([
-                {'role': 'system', 'content': system}, {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}])
+            outcome = await ModelRunner(self.settings, self.transport).call(
+                ModelCallSpec(messages=[
+                    {'role': 'system', 'content': system},
+                    {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)},
+                ], decision_id=decision),
+                context=context.trusted(), budget=budget,
+            )
+            completion = outcome.completion
+            if outcome.error is not None:
+                raise RoleRejected(outcome.error.code, outcome.error.message)
             try:
                 decoded = parse_json_object(completion.content)
                 if choices:
@@ -381,12 +387,14 @@ class LlmDiagnosisAgent:
             validate_diagnostic_draft(request, draft)
             proposal = DiagnosisProposal(**draft.model_dump(), based_on=request.based_on, evidence_digest=request.evidence_digest,
                 focus_evidence_id=request.focus_evidence_id, capability_id=request.capability_id, trace_id=context.trace_id,
-                decision_id=decision, model=self.settings.model, usage=budget.usage)
+                decision_id=decision, model=self.settings.model,
+                usage=outcome.cumulative_usage if outcome else budget.usage)
         except RoleRejected as caught:
             error = ModelRunError(code=caught.code, message=caught.message)
+        usage = outcome.cumulative_usage if outcome else budget.usage
         return DiagnosisRun(success=error is None, proposal=proposal, error=error, call_record=DiagnosisCallRecord(
             model=self.settings.model, decision_id=decision, trace_id=context.trace_id, based_on=request.based_on,
-            outcome=error.code if error else proposal.status, usage=budget.usage, cumulative_usage=budget.usage,
+            outcome=error.code if error else proposal.status, usage=usage, cumulative_usage=usage,
             prompt_tokens=completion.prompt_tokens if completion else None,
             completion_tokens=completion.completion_tokens if completion else None,
             prompt_sha256=completion.prompt_sha256 if completion else None))
