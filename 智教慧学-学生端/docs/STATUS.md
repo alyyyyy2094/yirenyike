@@ -1,10 +1,10 @@
 # STATUS — 项目当前状态
 ## Agent 架构硬化（2026-11-30，负责人：实施 AI Agent，分支 `fix/agent-architecture-hardening-20261130`）
 - [x] 超时与连接：后端 `PLANNING_AGENT_TIMEOUT_SECONDS=45`、协调者/专家 40 秒，均大于 Agent 模型默认 30 秒；Agent/backend 共用连接池与并发闸门，模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256`；新增结构化访问日志、请求体上限和 Agent CI。
-- [x] 契约与行为：13 个业务端点改用服务令牌 dependency 并覆盖全路由 401 测试；新增 `/ready`、`/version`、可配置 `--host`；JSON 解析统一到 `json_parse.py`，Schema 快照扩到 67 份并加漂移/跨服务一致性测试；`p4/runtime.py` 从 3,928 行降到约 2,066 行，检查点/BFS、练习、演示、诊断/计划/复习、学生卡分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`；历史对话不再用当前正则复检，流式预览发布后不再自动重生成，上下文预算优先保留工具名。
+- [x] 契约与行为：13 个业务端点改用服务令牌 dependency 并覆盖全路由 401 测试；新增 `/ready`、`/version`、可配置 `--host`；JSON 解析统一到 `json_parse.py`，Schema 快照扩到 67 份并加漂移/跨服务一致性测试；`p4/runtime.py` 从 3,928 行降到约 1,669 行，检查点/BFS、练习、演示、诊断/计划/复习、学生卡、能力路由、确定性收尾分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`、`routing.py`、`finish.py`；新增 `tool_specs.py` 统一只读工具元数据，`POLICIES`/`ACTION_CATALOG`/助手 manifest/P4 `ToolDefinition` 从它派生；历史对话不再用当前正则复检，流式预览发布后不再自动重生成，上下文预算优先保留工具名。
 - [x] 审计与 CI：`prompt_sha256` 已写入 backend 规划/诊断/辅导/局部重规划审计和 `GoalAudit`，`safe_prompt_sha256` 只接受 64 位小写十六进制；CI 增加 backend 定向测试、ruff 硬错误、mypy 核心契约、Schema 快照和跨服务一致性。
 - [x] 传输与限流：429/5xx 有界指数退避（支持 `Retry-After`，流式发布后不重试）；按学生分钟限流（默认 30，超限 429 + `Retry-After`）和 `PLANNING_AGENT_ENABLED` kill switch，`/metrics` 增加限流计数。
-- [ ] 未完成：`runtime.py` 仍约 2,066 行，核心循环 `_node_decide` 仍较长；工具注册表仍是三套元数据，需单独 PR 收敛；真实模型回归、分层压测与生产部署未做；完整清单见[后续计划](plans/一人一课-Agent工程硬化后续计划-2026-11-30.md)。
+- [ ] 未完成：`runtime.py` 仍约 1,669 行，核心循环 `_node_decide` 仍较长；只读工具元数据已三合一，但执行适配器仍按助手/P4 两条入口保留；真实模型回归、分层压测与生产部署未做；完整清单见[后续计划](plans/一人一课-Agent工程硬化后续计划-2026-11-30.md)。
 ## 主页与学习闭环页 UI 重排（2026-11-29，负责人：实施 AI Agent，分支 `feat/home-ui-refresh-20261129`）
 - [x] 首页收敛为“Hero（今日任务 + 4 指标）+ 今日学习/学习节奏双栏 + 今日练习 + 我的课程 + 8 个快捷入口”；移除三列功能地图、重复统计横幅和“今日专注”独立卡，热力图改为紧凑可滚动，周报默认 3 项、其余折叠；学习主线卡标题改“今日学习”，重复课程名、同文“为什么”和重复到期计数不再展示，三个一跳入口保留在卡头。
 - [x] 今日复习/错题共性/卡点本统一为“概览条 + 单面板列表 + 行内操作”：复习自评收进分段控件、未来 7 天改侧栏柱形排期，35 项队列增加逾期分布、默认逾期最久分组、搜索和分段加载；错题页改“薄弱知识点/共性本”双标签和中文题型映射，88 个知识点场景新增 Top 8 集中度图、严重度分布、默认只看重点、搜索和分段加载；卡点本按知识点分组放在同一面板，新增搜索、集中时显示集中度图、分组加载和带 tooltip 的图标操作。见[验收](verification/复习错题卡点页UI重排验收-2026-11-29.md)。

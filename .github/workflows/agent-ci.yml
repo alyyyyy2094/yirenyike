@@ -78,6 +78,10 @@ jobs:
           agents/learning_agent/learning_agent
           agents/learning_agent/tests
           backend/app/services/teaching_runtime/p4
+          backend/app/services/tool_specs.py
+          backend/app/services/teaching_runtime/policy.py
+          backend/app/services/teaching_runtime/catalog.py
+          backend/app/services/learning_tool_registry.py
           backend/app/services/planning_client.py
           backend/tests/test_agent_contract_parity.py
           backend/tests/test_learning_tool_parity.py
@@ -91,6 +95,7 @@ jobs:
           agents/learning_agent/learning_agent/settings.py
           agents/learning_agent/learning_agent/shared.py
           agents/learning_agent/learning_agent/execution.py
+          backend/app/services/tool_specs.py
           backend/app/services/planning_client.py
           backend/app/services/teaching_runtime/context_budget.py
           backend/app/services/teaching_runtime/p4/common.py

@@ -10,13 +10,10 @@ from __future__ import annotations
 import re
 from typing import Any, Literal, Protocol
 
-import httpx
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.core.account_scope import service_headers
 from app.core.config import settings
-from app.models.kg_graph import KgGraph
 from app.models.teaching_runtime import LearningTurn
 
 from app.schemas.learning_section import DiagnoseSectionRequest
@@ -59,6 +56,7 @@ from app.services.teaching_runtime.contracts import (
     ToolScope,
 )
 from app.services.teaching_runtime.executor import ToolAdapter, ToolExecutor
+from app.services.tool_specs import TOOL_SPECS
 from app.services.learning_process_demo import ProcessDemo
 
 
@@ -216,85 +214,6 @@ class ExistingVisibleSourcePort:
             "version": source["version"],
             "content": content,
         }
-
-
-class FactCardInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    course_id: int = Field(ge=1)
-    concept: str = Field(min_length=1, max_length=120)
-
-
-class FactCardOutput(BaseModel):
-    """事实卡只读投影；没有事实卡时 found=false，不补造内容。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    found: bool
-    ambiguous: bool = False
-    concept: str
-    query_name: str = ""
-    node_id: str | None = None
-    uid: str | None = None
-    type: str = ""
-    primary_section_uid: str | None = None
-    graph_name: str = ""
-    cards: list[dict[str, Any]] = Field(default_factory=list)
-    evidence: list[dict[str, Any]] = Field(default_factory=list)
-    review_status: str = "unreviewed"
-    suggestions: list[str] = Field(default_factory=list)
-    candidates: list[dict[str, Any]] = Field(default_factory=list)
-    message: str = ""
-
-
-class FactCardPort(Protocol):
-    async def read(self, ctx: ToolContext, args: FactCardInput) -> dict[str, Any]:
-        ...
-
-
-class ExistingFactCardPort:
-    """按课程绑定图读取事实卡；经 AI 只读接口，后端不复制图谱查询。"""
-
-    def __init__(self, db: Any, student: int):
-        self._db = db
-        self._student = student
-
-    async def read(self, ctx: ToolContext, args: FactCardInput) -> dict[str, Any]:
-        course = await LearningRunService()._course(self._db, self._student, args.course_id)
-        graph = await self._db.get(KgGraph, course.kg_id)
-        if graph is None:
-            from fastapi import HTTPException
-
-            raise HTTPException(404, "课程图谱不存在或不可访问")
-        headers = service_headers()
-        headers.setdefault("X-Student-ID", str(self._student))
-        try:
-            async with httpx.AsyncClient(trust_env=False, timeout=8.0) as client:
-                response = await client.get(
-                    f"{settings.AI_SERVICE_URL}/kg/graph/fact-card",
-                    params={"concept": args.concept, "graph_name": graph.graph_name},
-                    headers=headers,
-                )
-                response.raise_for_status()
-                return response.json()
-        except httpx.HTTPStatusError as exc:
-            from fastapi import HTTPException
-
-            if exc.response.status_code in (404, 422):
-                raise HTTPException(exc.response.status_code, "事实卡概念名不合法") from None
-            raise HTTPException(503, "图谱事实卡暂时不可读") from None
-        except (httpx.HTTPError, ValueError):
-            from fastapi import HTTPException
-
-            raise HTTPException(503, "图谱事实卡暂时不可读") from None
-
-
-class FactCardAdapter:
-    def __init__(self, port: FactCardPort):
-        self._port = port
-
-    async def __call__(self, args: FactCardInput, ctx: ToolContext) -> dict[str, Any]:
-        return await self._port.read(ctx, args)
 
 
 class ExampleOutput(BaseModel):
@@ -659,220 +578,37 @@ class PortAdapter:
         return await self._port.read(ctx, args)
 
 
-FIND_REFERENCE = ToolDefinition(
-    name="find_reference",
-    version="1.0.0",
-    description="优先查数据结构资料目录，也可以在线发现教材和练习的原站入口。",
-    scope=ToolScope.PUBLIC_CATALOG,
-    input_model=FindReferenceInput,
-    output_model=FindReferenceOutput,
-    read_only=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=8.0,
-)
+def _tool_definition(name: str, input_model: type[BaseModel], output_model: type[BaseModel]) -> ToolDefinition:
+    spec = TOOL_SPECS[name]
+    return ToolDefinition(
+        name=name, version=spec.version, description=spec.catalog_description,
+        scope=ToolScope(spec.scope), input_model=input_model, output_model=output_model,
+        read_only=True,
+        requires_student=spec.scope == ToolScope.CURRENT_STUDENT_COURSE.value,
+        requires_course=spec.requires_course,
+        requires_personalization=spec.requires_personalization,
+        guard_policy=(GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK
+                      if spec.allow_during_independent_check
+                      else GuardPolicy.DENY_DURING_INDEPENDENT_CHECK),
+        timeout_seconds=spec.timeout_seconds,
+    )
 
-FIND_EXERCISE = ToolDefinition(
-    name="find_exercise",
-    version="1.0.0",
-    description="按小节和方法读取已核对来源的外部练习题型；只读。",
-    scope=ToolScope.PUBLIC_CATALOG,
-    input_model=ExerciseInput,
-    output_model=ExerciseOutput,
-    read_only=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=5.0,
-)
 
-SIMULATE_EXAMPLE = ToolDefinition(
-    name="simulate_example",
-    version="1.0.0",
-    description="确定性演算图、二叉树、栈、普通队列、循环队列、单链表、数组、哈夫曼和 KMP 匹配；只读、不计分。",
-    scope=ToolScope.PUBLIC_CATALOG,
-    input_model=ExampleInput,
-    output_model=ExampleOutput,
-    read_only=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=8.0,
-)
-
-DEMONSTRATE_METHOD = ToolDefinition(
-    name="demonstrate_method",
-    version="1.0.0",
-    description="按已登记的课程方法演示可复算的固定例子。",
-    scope=ToolScope.PUBLIC_CATALOG,
-    input_model=MethodInput,
-    output_model=MethodOutput,
-    read_only=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=8.0,
-)
-
-DEMONSTRATE_PROCESS = ToolDefinition(
-    name="demonstrate_process",
-    version="1.0.0",
-    description="将结构化算法步骤和状态渲染成可逐步浏览的生成示意。",
-    scope=ToolScope.PUBLIC_CATALOG,
-    input_model=ProcessDemo,
-    output_model=ProcessDemo,
-    read_only=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=3.0,
-)
-
-ANALYZE_QUANTITATIVE = ToolDefinition(
-    name="analyze_quantitative",
-    version="1.0.0",
-    description="精确复算算式、核对有限单变量有理式和定义域，或换算同一物理量的单位并统计观测值。",
-    scope=ToolScope.PUBLIC_CATALOG,
-    input_model=QuantitativeInput,
-    output_model=QuantitativeOutput,
-    read_only=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=5.0,
-)
-
-VERIFY_MATERIAL_QUOTES = ToolDefinition(
-    name="verify_material_quotes",
-    version="1.0.0",
-    description="逐字核对同会话附件摘录的引文，返回摘录行号和出现次数。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=MaterialQuoteInput,
-    output_model=MaterialQuoteOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=5.0,
-)
-
-REVIEW_OPEN_ANSWER = ToolDefinition(
-    name="review_open_answer",
-    version="1.0.0",
-    description="根据学生作答原话保存开放题的逐项反馈和待复核记录。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=OpenReviewInput,
-    output_model=OpenReviewOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=5.0,
-)
-
-COMPARE_TRACE = ToolDefinition(
-    name="compare_trace",
-    version="1.0.0",
-    description="按学生已记录的步号/队列/队列下标/栈/已访问核对 BFS、循环队列或二叉树中序；只核对已记录步骤，不补造过程。",
-    scope=ToolScope.PUBLIC_CATALOG,
-    input_model=TraceInput,
-    output_model=TraceCompareOutput,
-    read_only=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=8.0,
-)
-
-READ_LEARNING_EVIDENCE = ToolDefinition(
-    name="read_learning_evidence",
-    version="1.0.0",
-    description="读取本人指定课程小节的错答证据、卡点与学习进度；不返回题面或标准答案。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=LearningEvidenceInput,
-    output_model=LearningEvidenceOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    requires_personalization=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=10.0,
-)
-
-READ_VISIBLE_SOURCE = ToolDefinition(
-    name="read_visible_source",
-    version="1.0.0",
-    description="读取本人当前课程小节的可见教材摘录；不返回题面、答案或未授权资料。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=ReadVisibleSourceInput,
-    output_model=ReadVisibleSourceOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=10.0,
-)
-
-READ_FACT_CARD = ToolDefinition(
-    name="read_fact_card",
-    version="1.0.0",
-    description="按课程规范概念名读取课程事实卡（前提、复杂度、步骤、不变量、常见错误）和逐字课程讲义证据；只读，不替代课程讲义原文，也不代表出版教材。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=FactCardInput,
-    output_model=FactCardOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=10.0,
-)
-
-LIST_RESUMABLE_RUNS = ToolDefinition(
-    name="list_resumable_runs",
-    version="1.0.0",
-    description="查询本人课程可续接的任务；只读，不返回题目或答案。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=ResumableRunsInput,
-    output_model=ResumableRunsOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    requires_personalization=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=10.0,
-)
-
-READ_LEARNING_HISTORY = ToolDefinition(
-    name="read_learning_history",
-    version="1.0.0",
-    description="读取本人最近会话摘要、薄弱概念和教学备注；只读，不跨账号。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=LearningHistoryInput,
-    output_model=LearningHistoryOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    requires_personalization=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=10.0,
-)
-
-READ_REVIEW_DUE = ToolDefinition(
-    name="read_review_due",
-    version="1.0.0",
-    description="读取本人到期复习项；只读，复用现有 SM-2 队列，不建第二套队列。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=ReviewDueInput,
-    output_model=ReviewDueOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    requires_personalization=True,
-    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=10.0,
-)
-
-READ_STUDY_PLAN = ToolDefinition(
-    name="read_study_plan",
-    version="1.0.0",
-    description="读取本人当前学习路线草案/确认状态；只读，不创建任务。",
-    scope=ToolScope.CURRENT_STUDENT_COURSE,
-    input_model=StudyPlanInput,
-    output_model=StudyPlanOutput,
-    read_only=True,
-    requires_student=True,
-    requires_course=True,
-    requires_personalization=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=10.0,
-)
+FIND_REFERENCE = _tool_definition("find_reference", FindReferenceInput, FindReferenceOutput)
+FIND_EXERCISE = _tool_definition("find_exercise", ExerciseInput, ExerciseOutput)
+SIMULATE_EXAMPLE = _tool_definition("simulate_example", ExampleInput, ExampleOutput)
+DEMONSTRATE_METHOD = _tool_definition("demonstrate_method", MethodInput, MethodOutput)
+DEMONSTRATE_PROCESS = _tool_definition("demonstrate_process", ProcessDemo, ProcessDemo)
+ANALYZE_QUANTITATIVE = _tool_definition("analyze_quantitative", QuantitativeInput, QuantitativeOutput)
+VERIFY_MATERIAL_QUOTES = _tool_definition("verify_material_quotes", MaterialQuoteInput, MaterialQuoteOutput)
+REVIEW_OPEN_ANSWER = _tool_definition("review_open_answer", OpenReviewInput, OpenReviewOutput)
+COMPARE_TRACE = _tool_definition("compare_trace", TraceInput, TraceCompareOutput)
+READ_LEARNING_EVIDENCE = _tool_definition("read_learning_evidence", LearningEvidenceInput, LearningEvidenceOutput)
+READ_VISIBLE_SOURCE = _tool_definition("read_visible_source", ReadVisibleSourceInput, ReadVisibleSourceOutput)
+LIST_RESUMABLE_RUNS = _tool_definition("list_resumable_runs", ResumableRunsInput, ResumableRunsOutput)
+READ_LEARNING_HISTORY = _tool_definition("read_learning_history", LearningHistoryInput, LearningHistoryOutput)
+READ_REVIEW_DUE = _tool_definition("read_review_due", ReviewDueInput, ReviewDueOutput)
+READ_STUDY_PLAN = _tool_definition("read_study_plan", StudyPlanInput, StudyPlanOutput)
 
 
 def build_executor(evidence_port: LearningEvidencePort) -> ToolExecutor:
@@ -892,7 +628,6 @@ def build_readonly_executor(
     study_plan_port: Any | None = None,
     material_quote_adapter: ToolAdapter | None = None,
     open_review_adapter: ToolAdapter | None = None,
-    fact_card_port: FactCardPort | None = None,
 ) -> ToolExecutor:
     """P3 生产只读目录：所有动作共用同一执行器、授权和错误分型。"""
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
@@ -915,8 +650,6 @@ def build_readonly_executor(
         definitions[READ_REVIEW_DUE.name] = (READ_REVIEW_DUE, PortAdapter(review_port))
     if study_plan_port is not None:
         definitions[READ_STUDY_PLAN.name] = (READ_STUDY_PLAN, PortAdapter(study_plan_port))
-    if fact_card_port is not None:
-        definitions[READ_FACT_CARD.name] = (READ_FACT_CARD, FactCardAdapter(fact_card_port))
     if material_quote_adapter is not None:
         definitions[VERIFY_MATERIAL_QUOTES.name] = (VERIFY_MATERIAL_QUOTES, material_quote_adapter)
     if open_review_adapter is not None:

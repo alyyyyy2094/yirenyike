@@ -1,6 +1,6 @@
 # 学习 Agent 本地运行包
 
-**2026-11-30 架构硬化**：模型连接改为进程内共享连接池，避免每次调用重新 TLS 握手；新增并发闸门、请求体上限、结构化访问日志、`GET /ready`、`GET /version` 与受保护的 `GET /metrics`。后端委托超时统一大于 Agent 模型超时（默认 30 秒），修复“后端先放弃、模型仍在跑”的重复计费风险。模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256` 用于质量回归归因；backend 规划、诊断、辅导和局部重规划审计已保存该指纹。JSON 解析统一到 `json_parse.py`，历史对话不再用当前守卫复检。P4 检查点/BFS、练习、演示、诊断/计划/复习、学生卡方法分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`，`runtime.py` 从 3,928 行降到约 2,066 行。
+**2026-11-30 架构硬化**：模型连接改为进程内共享连接池，避免每次调用重新 TLS 握手；新增并发闸门、请求体上限、结构化访问日志、`GET /ready`、`GET /version` 与受保护的 `GET /metrics`。后端委托超时统一大于 Agent 模型超时（默认 30 秒），修复“后端先放弃、模型仍在跑”的重复计费风险。模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256` 用于质量回归归因；backend 规划、诊断、辅导和局部重规划审计已保存该指纹。JSON 解析统一到 `json_parse.py`，历史对话不再用当前守卫复检。P4 检查点/BFS、练习、演示、诊断/计划/复习、学生卡、能力路由、确定性收尾分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`、`routing.py`、`finish.py`，`runtime.py` 从 3,928 行降到约 1,669 行。backend 新增 `tool_specs.py` 作为只读工具唯一元数据表，策略、P4 动作清单、助手 manifest 和 P4 `ToolDefinition` 从它派生；执行适配器仍按助手/P4 两条入口保留。
 
 **传输与限流（2026-11-30）**：对 429/500/502/503/504 做有界指数退避（默认最多 2 次，支持 `Retry-After`；流式正文一旦发布不重试）；新增按学生分钟级滑动窗口限流和 `PLANNING_AGENT_ENABLED` kill switch。限流是进程内计数，多实例部署时按实例生效，不冒充全局配额。新增配置见下方“显式调用 DeepSeek”表。
 

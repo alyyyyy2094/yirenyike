@@ -163,18 +163,3 @@ class RolesMixin:
         return self._finish_with_artifact(state, text, "teaching_response",
                                           {"run_id": context.get("run_id"),
                                            "status": context.get("status")})
-
-
-    def _finish_with_artifact(self, state: RuntimeGraphState, text: str,
-                              artifact_type: str, data: dict[str, Any]) -> RuntimeGraphState:
-        artifact = {
-            "artifact_id": f"artifact-{uuid4().hex[:20]}", "type": artifact_type,
-            "version": "1.0.0", "status": "validated", "source_refs": [],
-            "dependency_refs": [], "data": data,
-        }
-        return {**state, "phase": "decided", "decision": {
-            "kind": "finish", "text": text, "artifact_type": artifact_type,
-            "artifact_status": "validated", "artifact": artifact,
-        }}
-
-

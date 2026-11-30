@@ -8,6 +8,7 @@ from app.services.teaching_runtime.catalog import (
 )
 from app.services.teaching_runtime.p4.strategies import ACTION_CATALOG, available_actions
 from app.services.teaching_runtime.policy import POLICIES, policy_for
+from app.services.tool_specs import TOOL_SPECS
 
 CATALOG_TOOLS = {item.name for item in (
     ANALYZE_QUANTITATIVE, COMPARE_TRACE, DEMONSTRATE_METHOD, DEMONSTRATE_PROCESS, FIND_EXERCISE,
@@ -43,3 +44,22 @@ def test_policy_catalog_has_no_unknown_read_only_names():
     for name, policy in POLICIES.items():
         if policy.read_only and not name.startswith(("formal:", "goal:", "run:", "practice:")):
             assert name in known, name
+
+
+def test_specs_are_the_single_metadata_source():
+    assert set(TOOL_SPECS) == CATALOG_TOOLS | {"resolve_learning_target"}
+    for name, spec in TOOL_SPECS.items():
+        policy = policy_for(name)
+        assert policy is not None, name
+        assert policy.allow_during_independent_check == spec.allow_during_independent_check, name
+        assert policy.requires_personalization == spec.requires_personalization, name
+        assert policy.requires_course == spec.requires_course, name
+        assert policy.requires_section == spec.requires_section, name
+        if name in REGISTRY:
+            assert "assistant" in spec.surfaces, name
+        if name in ACTION_CATALOG:
+            assert "p4" in spec.surfaces, name
+        if name in CATALOG_TOOLS:
+            assert spec.surfaces & {"p3", "p4"}, name
+        assert spec.scope in {"public_catalog", "current_student_course"}
+        assert spec.timeout_seconds > 0

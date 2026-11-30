@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.services.tool_specs import TOOL_SPECS
+
 
 @dataclass(frozen=True)
 class ActionPolicy:
@@ -20,75 +22,21 @@ class ActionPolicy:
     note: str = ""
 
 
+_READ_ONLY_POLICIES: dict[str, ActionPolicy] = {
+    name: ActionPolicy(
+        name=name, read_only=True,
+        allow_during_independent_check=spec.allow_during_independent_check,
+        requires_personalization=spec.requires_personalization,
+        requires_course=spec.requires_course,
+        requires_section=spec.requires_section,
+        formal_write=False,
+        note=spec.catalog_description,
+    )
+    for name, spec in TOOL_SPECS.items()
+}
+
 POLICIES: dict[str, ActionPolicy] = {
-    "read_learning_evidence": ActionPolicy(
-        "read_learning_evidence", True, True, True, True, True, False,
-        "只返回证据摘要，不含题面/选项/答案/解析。",
-    ),
-    "list_resumable_runs": ActionPolicy(
-        "list_resumable_runs", True, True, True, True, False, False,
-        "只返回可续接任务摘要。",
-    ),
-    "read_visible_source": ActionPolicy(
-        "read_visible_source", True, True, False, True, True, False,
-        "只返回本人可见教材摘录。",
-    ),
-    "read_learning_history": ActionPolicy(
-        "read_learning_history", True, True, True, True, False, False,
-        "只返回本人已授权会话摘要；不包含他人记录。",
-    ),
-    "read_review_due": ActionPolicy(
-        "read_review_due", True, False, True, True, False, False,
-        "独立验证期间不读取到期复习队列，避免夹带同类题。",
-    ),
-    "read_study_plan": ActionPolicy(
-        "read_study_plan", True, True, True, True, False, False,
-        "只读取本人学习路线草案/确认状态，不创建任务。",
-    ),
-    "compare_trace": ActionPolicy(
-        "compare_trace", True, False, False, False, False, False,
-        "独立验证期间可能直接核对当前题，默认拒绝。",
-    ),
-    "resolve_learning_target": ActionPolicy(
-        "resolve_learning_target", True, False, False, True, False, False,
-        "只核验已有资源与入口；独立验证期间不扩大可执行范围。",
-    ),
-    "find_reference": ActionPolicy(
-        "find_reference", True, True, False, False, False, False,
-        "只检索公开资料索引。",
-    ),
-    "read_fact_card": ActionPolicy(
-        "read_fact_card", True, False, False, True, False, False,
-        "事实卡含步骤和常见错误，独立验证期间可能泄露答案，默认拒绝。",
-    ),
-    "find_exercise": ActionPolicy(
-        "find_exercise", True, False, False, False, False, False,
-        "独立验证期间可能暴露同题或近似题，默认拒绝。",
-    ),
-    "simulate_example": ActionPolicy(
-        "simulate_example", True, False, False, False, False, False,
-        "独立验证期间可能直接算出当前题，默认拒绝。",
-    ),
-    "demonstrate_method": ActionPolicy(
-        "demonstrate_method", True, False, False, False, False, False,
-        "独立验证期间不展示可能相近的完整例题。",
-    ),
-    "demonstrate_process": ActionPolicy(
-        "demonstrate_process", True, False, False, False, False, False,
-        "生成的完整演示不用于独立验证。",
-    ),
-    "analyze_quantitative": ActionPolicy(
-        "analyze_quantitative", True, False, False, False, False, False,
-        "计算结果可直接给出数值，独立验证期间关闭。",
-    ),
-    "verify_material_quotes": ActionPolicy(
-        "verify_material_quotes", True, False, False, False, False, False,
-        "同会话本人材料取证，独立验证期间关闭。",
-    ),
-    "review_open_answer": ActionPolicy(
-        "review_open_answer", True, False, False, False, False, False,
-        "只给待复核反馈，独立验证期间关闭。",
-    ),
+    **_READ_ONLY_POLICIES,
     "formal:start": ActionPolicy(
         "formal:start", False, True, False, True, False, True,
         "从已确认路线启动下一步；只创建本人任务，不跳过确认。",

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from app.services.tool_specs import TOOL_SPECS
 from typing import Any
 
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
@@ -29,7 +30,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
-        ("read_visible_source", "read_fact_card", "find_reference", "read_learning_evidence",
+        ("read_visible_source", "find_reference", "read_learning_evidence",
          "read_learning_history", "verify_material_quotes", "review_open_answer", "demonstrate_process"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
@@ -40,7 +41,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "contrast": StrategySpec(
         "contrast", "对照", ("respond", "tool", "expert", "propose", "finish"), True,
-        ("read_visible_source", "read_fact_card", "find_reference", "simulate_example", "compare_trace"), ("tutoring",),
+        ("read_visible_source", "find_reference", "simulate_example", "compare_trace"), ("tutoring",),
         "对照两种方法或两个条件，暴露差异。",
     ),
     "recalculate": StrategySpec(
@@ -50,7 +51,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
-        ("read_learning_evidence", "read_visible_source", "read_fact_card", "find_reference",
+        ("read_learning_evidence", "read_visible_source", "find_reference",
          "read_learning_history", "read_study_plan"), ("diagnosis", "planning"),
         "证据指向先修缺口时，先补先修而不是继续当前难点。",
     ),
@@ -76,66 +77,8 @@ STRATEGIES: dict[str, StrategySpec] = {
 }
 
 ACTION_CATALOG: dict[str, dict[str, str]] = {
-    "demonstrate_process": {
-        "description": "当专用演算没有覆盖且学生要演示时，用 explain 策略生成算法过程。保留学生指定的算法变体和输入，未给输入可自选一个小例子并明确说明。给出初态、各关键操作和终态。每个状态列表可表达数组、队列、指针、边、集合或矩阵行，按算法选择，值全部用短字符串。只放展示数据，禁止 HTML、代码和外链。无法确定约定时具体追问。",
-        "arguments": '{"title":"具体算法和变体","example":"输入及约定","steps":[{"title":"初始化","detail":"本步做了什么","state":[{"label":"数组","items":["5","3","8"],"highlight":[0]}]},{"title":"下一步","detail":"解释为什么状态改变","state":[]}]}。2–12 步，每步至多 5 个状态列表，每个列表至多 14 项，位置从 0 开始。',
-    },
-    "review_open_answer": {
-        "description": "以学生的原话给概念、推理、证明、复杂度、程序或写作的逐项反馈，保存待复核记录。",
-        "arguments": '{"profile":"proof","response":"完整作答原话","findings":[{"criterion":"answer","quote":"逐字引文","suggestion":"具体修改建议"}]}。三项 ID 是 answer、evidence、limits。',
-    },
-    "verify_material_quotes": {
-        "description": "逐字核对同会话附件摘录中的引文，返回摘录行号与出现次数。",
-        "arguments": '{"quotes":["想引用的原句"]}',
-    },
-    "analyze_quantitative": {
-        "description": "复算数字、核对单变量有理式及定义域、统计同一物理量并按指定单位换算。",
-        "arguments": '{"expression":"(x^2-1)/(x-1)","comparison":"x+1","variable":"x","excluded":["1"]} 或 {"observations":["1.2","800"],"observation_units":["m","mm"],"unit":"m"}',
-    },
-    "read_learning_evidence": {
-        "description": "读取本人当前小节证据、错题和卡点；输出不含题面/选项/答案/解析。",
-        "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
-    },
-    "read_visible_source": {
-        "description": "读取本人当前小节可见教材摘录。",
-        "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
-    },
-    "read_fact_card": {
-        "description": "按课程规范概念名读取教材事实卡（前提/复杂度/步骤/不变量/常见错误）和逐字教材证据；只读，不替代教材原文。",
-        "arguments": '{"concept":"快速排序"}',
-    },
-    "find_reference": {
-        "description": "按主题和可选小节查公开原站入口。引用可见教材正文请用 read_visible_source。",
-        "arguments": '{"query":"中文 B+ 树","section_code":"7.3","online":"fallback","kind":"reading"}',
-    },
-    "find_exercise": {
-        "description": "查找已核对的题型和外部练习入口。外站题不计分。",
-        "arguments": '{"section_code":"6.3","method":"bfs"}',
-    },
-    "simulate_example": {
-        "description": "确定性演算 BFS、循环队列、哈夫曼、栈、快速排序划分、二叉树中序/先序对照、折半查找或最短路径；不判分。",
-        "arguments": '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"}；栈用 {"algorithm":"stack","stack_operations":["push:A","push:B","pop"]}；快排划分用 {"algorithm":"quick_partition","values":[5,3,8,4,2],"pivot_index":0,"partition_scheme":"pit"}；折半用 {"algorithm":"binary_search","values":[1,3,5,7,9,11],"target":7}；最短路径用 {"algorithm":"shortest_path","weighted_edges":[["A","B",2],["B","D",4]],"start":"A","target_vertex":"D","path_method":"dijkstra"}',
-    },
-    "compare_trace": {
-        "description": "按学生已记录的步号核对 BFS 队列（起点入队=第1步、每次扩展=下一步）、循环队列 front/rear/count 或二叉树中序 node/stack/visited；只核对已记录步骤。",
-        "arguments": '{"algorithm":"bfs","edges":[["A","B"],["A","C"]],"start":"A","checkpoints":[{"step":3,"queue":["D"]}]}；中序用 {"algorithm":"tree_inorder","root":"A","children":{"A":{"left":"B","right":"C"},"B":{"left":"D","right":null}},"checkpoints":[{"step":2,"node":"B","stack":["A","B"],"visited":[]}]}',
-    },
-    "list_resumable_runs": {
-        "description": "查询本人可续接任务。",
-        "arguments": '{}',
-    },
-    "read_learning_history": {
-        "description": "读取本人最近会话摘要、薄弱概念和教学备注；只读，不跨账号。",
-        "arguments": '{"course_id":"由服务端注入","limit":8}',
-    },
-    "read_review_due": {
-        "description": "读取本人到期复习项；复用现有 SM-2 队列。",
-        "arguments": '{"course_id":"由服务端注入","limit":10}',
-    },
-    "read_study_plan": {
-        "description": "读取本人当前学习路线草案/确认状态；只读，不创建任务。",
-        "arguments": '{"course_id":"由服务端注入"}',
-    },
+    name: {"description": spec.action_description, "arguments": spec.arguments}
+    for name, spec in TOOL_SPECS.items() if "p4" in spec.surfaces
 }
 
 EXPERT_CATALOG: dict[str, dict[str, object]] = {
@@ -161,7 +104,7 @@ def validate_strategy(decision: TeachingDecision, *, evidence_count: int) -> Non
         raise ValueError("未知教学策略")
     if decision.kind not in spec.allowed_kinds:
         raise ValueError(f"策略 {decision.strategy} 不允许动作 {decision.kind}")
-    evidence_tools = {"read_learning_evidence", "read_visible_source", "read_fact_card", "find_reference"}
+    evidence_tools = {"read_learning_evidence", "read_visible_source", "find_reference"}
     collecting = (decision.kind == "tool" and decision.action is not None
                   and decision.action.name in evidence_tools)
     if spec.requires_evidence and evidence_count <= 0 and not decision.evidence_refs and not collecting:

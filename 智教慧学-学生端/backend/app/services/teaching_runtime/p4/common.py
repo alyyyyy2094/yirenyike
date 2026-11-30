@@ -32,6 +32,27 @@ _EXERCISE_CARD_REQUEST = re.compile(
 )
 _EXERCISE_ONLINE = re.compile(r"网上|上网|在线|联网|外部|外站|站外|原站|原题|公开题")
 _TOPIC_SWITCH = re.compile(r"^(?:那[就，, ]*)?(?:换成|换到|改练|改成|换个知识点)")
+_PRACTICE_REQUEST = re.compile(r"考我|练习|预测|测验|测试|小测|我来答")
+_AFTER_ANSWER = re.compile(
+    r"(?:等我|我|等)?(?:答完|做完|回答后|作答后)[，、 ]*再?((?:讲|解释|说明)[^，,；;。！？\n]{0,160})"
+)
+_PLAN_WIDE_HINT = re.compile(
+    r"(?:全程|全都|所有步骤|每一步|从头到尾)[^，,；;。！？]{0,12}(?:" + _HINT_ONLY.pattern + r")"
+)
+_DRAW_ACTION = re.compile(r"画[^，,。！？；]{0,18}图|绘图|图示|演示.{0,10}(?:拓扑|关键路径)|(?:拓扑|关键路径).{0,10}演示")
+
+
+def legacy_wait_capability(wait_payload: dict[str, Any]) -> str:
+    """旧等待没有能力字段时的兼容分类；新等待一律显式存储能力。"""
+    stored = str(wait_payload.get("capability") or "").strip()
+    if stored in {"practice", "demo"}:
+        return stored
+    prompt = str(wait_payload.get("prompt") or "")
+    if re.search(r"练习|出题|作答|队列变化|访问顺序|下一次|判分", prompt):
+        return "practice"
+    if re.search(r"画|演示|演算|步骤", prompt):
+        return "demo"
+    return stored or "tutor"
 _NEXT_PRACTICE = re.compile(
     r"(?:(?:这|那)(?:一)?道题(?:目)?(?:不太好|不合适|太难了?|太简单了?)[，,。！! ]+)?"
     r"(?:那[就，, ]*)?(?:能不能|能否|能|可以|请|麻烦)?\s*(?:帮我|给我)?\s*"
