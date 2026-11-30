@@ -1,5 +1,9 @@
 # 更新日志
 
+- refactor（2026-11-30）：`p4/runtime.py` 从约 2,066 行降到约 1,669 行，能力路由/分发拆到 `p4/routing.py`，确定性收尾拆到 `p4/finish.py`；新增 `tool_specs.py` 统一只读工具元数据，`POLICIES`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 从同一张表派生，执行适配器仍按两条入口保留。
+
+- fix（2026-11-30）：Agent 架构硬化：后端委托超时统一大于模型超时；Agent/backend 共用连接池；服务鉴权改为 dependency 并覆盖全部路由；新增 `/ready`、`/version`、请求体上限和结构化访问日志；统一模型 JSON 解析，调用记录增加 `prompt_sha256`；Schema 快照扩到 67 份；`p4/runtime.py` 从 3,928 行降到约 2,066 行，拆出 coaching/practice/demo/roles/personalization 五个方法组，并补工具目录一致性测试；新增 Agent CI。见 [STATUS](docs/STATUS.md#agent-架构硬化2026-11-30负责人实施-ai-agent分支-fixagent-architecture-hardening-20261130)。
+
 - fix（2026-11-30）：按 AI 复核修正事实卡：折半查找“判定树是完全二叉树”改为“平衡二叉树”（n=6 反例），Dijkstra 补 chunk 158 复杂度证据，BST 补 chunk 190 平均复杂度；15 张卡证据来源统一标为项目讲义/基准语料，不再称出版教材原文。见[事实卡复核](docs/audits/事实卡复核-AI-2026-11-30.md)。
 
 - fix（2026-11-30）：引导教学 Agent 在具体概念问题中优先调用事实卡，限定只能逐字引用 `evidence.quote`、区分事实卡字段与教材原文并说明 `unreviewed`；修复运行时上下文消息裁剪回归。真实模型 15 概念评测 15/15 调用事实卡并引用 chunk，见[引用准确率](docs/audits/事实卡引用准确率-2026-11-30.md)。

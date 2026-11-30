@@ -2,7 +2,21 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
+from app.services.teaching_runtime.p4.preflight import (
+    bfs_drawing_check_from_message,
+    graph_algorithm_check_from_message,
+    shortest_path_check_from_message,
+)
+
+_GENERIC_PRACTICE = re.compile(r"带我做|带我学|来一道|做一道|练一道|出.*题|给.*题")
+_DATA_DECLARATION = re.compile(r"(?:数组|序列|容量|操作序列|目标值)\s*(?:是|为|[：:=]|\d)")
+_DRAW_REQUEST = re.compile(r"画.{0,8}图|绘图|图示|有向图|带权图|AOE\s*网", re.I)
+_QUICK_VARIANT = re.compile(r"双指针|交换法|哨兵划分|挖坑法|填坑法|\b(?:lomuto|hoare)\b|三路|three[ -]way", re.I)
+_QUICK_PIVOT = re.compile(r"(?:枢轴|基准)(?:的)?下标\s*(?:为|是|=|：|:)?\s*(\d+)")
+_QUICK_PIVOT_VALUE = re.compile(r"(?:枢轴|基准)(?:值)?\s*(?:为|是|=|：|:)\s*(-?\d+)")
+_REUSE_GRAPH = re.compile(r"(?:同一批|同一组|刚才|上一步|原来|原先)(?:的|那张|那个|这些)?(?:图|边|例子)|复用(?:刚才的)?(?:图|边)")
 _ACTION_BOUNDARY = re.compile(r"[，,；;。！？\n]\s*(?=再|然后|接着|最后|随后)")
 _HINT_ONLY = re.compile(
     r"(?:只|先|就)\s*(?:给|要)[^。！？]{0,8}提示|只\s*提示|不剧透|我先(?:回答|答)|我做你看|"
@@ -25,3 +39,38 @@ _NEXT_PRACTICE = re.compile(
     r"(?:再来|随机(?:来|出)?)(?:一)?道(?:题|练习)?)"
     r"(?:吗|吧|呢)?[。！!？?]*"
 )
+
+
+def drawing_from_wait_prompt(prompt: str) -> dict[str, Any] | None:
+    """等待问题里已经给出边表/起点时，同意后直接执行那张图。"""
+    text = f"{prompt} 画图"
+    bfs = bfs_drawing_check_from_message(text)
+    if bfs:
+        return {
+            "algorithm": "bfs",
+            "edges": [list(edge) for edge in bfs.edges],
+            "start": bfs.start,
+        }
+    graph = graph_algorithm_check_from_message(text)
+    if graph:
+        arguments: dict[str, Any] = {"algorithm": graph.algorithm}
+        if graph.weighted_edges is not None:
+            arguments["weighted_edges"] = [list(edge) for edge in graph.weighted_edges]
+        if graph.edges is not None:
+            arguments["edges"] = [list(edge) for edge in graph.edges]
+        if graph.start:
+            arguments["start"] = graph.start
+        if graph.algorithm == "dfs":
+            arguments["directed"] = graph.directed
+        return arguments
+    shortest = shortest_path_check_from_message(text)
+    if shortest:
+        return {
+            "algorithm": "shortest_path",
+            "weighted_edges": [list(edge) for edge in shortest.weighted_edges],
+            "start": shortest.start,
+            "target_vertex": shortest.target,
+            "path_method": "dijkstra",
+            "directed": shortest.directed,
+        }
+    return None

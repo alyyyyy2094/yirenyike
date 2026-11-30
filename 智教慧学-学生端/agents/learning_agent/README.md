@@ -1,6 +1,6 @@
 # 学习 Agent 本地运行包
 
-**2026-11-30 架构硬化**：模型连接改为进程内共享连接池，避免每次调用重新 TLS 握手；新增并发闸门、请求体上限、结构化访问日志、`GET /ready`、`GET /version` 与受保护的 `GET /metrics`。后端委托超时统一大于 Agent 模型超时（默认 30 秒），修复“后端先放弃、模型仍在跑”的重复计费风险。模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256` 用于质量回归归因。JSON 解析统一到 `json_parse.py`，历史对话不再用当前守卫复检。P4 检查点/BFS 带练方法拆到 `p4/coaching.py`。新增配置见下方“显式调用 DeepSeek”表。
+**2026-11-30 架构硬化**：模型连接改为进程内共享连接池，避免每次调用重新 TLS 握手；新增并发闸门、请求体上限、结构化访问日志、`GET /ready`、`GET /version` 与受保护的 `GET /metrics`。后端委托超时统一大于 Agent 模型超时（默认 30 秒），修复“后端先放弃、模型仍在跑”的重复计费风险。模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256` 用于质量回归归因。JSON 解析统一到 `json_parse.py`，历史对话不再用当前守卫复检。P4 检查点/BFS、练习、演示、诊断/计划/复习、学生卡方法分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`，`runtime.py` 从 3,928 行降到约 2,066 行。新增配置见下方“显式调用 DeepSeek”表。
 
 通用算法演示沿用 `/teaching/step`。当后端委托 `process_demo_request` 并提供唯一动作 `demonstrate_process` 时，Agent 提议简短的逐步状态或发起针对性澄清。后端验证步骤结构并以草稿展示，权限和判分仍由业务服务控制。见[工作台接口](../../docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md#2026-11-28-主动外部检索和通用算法过程)。
 
