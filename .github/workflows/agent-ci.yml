@@ -1,0 +1,44 @@
+name: Agent CI
+
+on:
+  push:
+    paths:
+      - "智教慧学-学生端/agents/learning_agent/**"
+      - "智教慧学-学生端/backend/app/services/teaching_runtime/**"
+      - "智教慧学-学生端/backend/app/services/planning_client.py"
+      - "智教慧学-学生端/docs/**"
+      - ".github/workflows/agent-ci.yml"
+  pull_request:
+    paths:
+      - "智教慧学-学生端/agents/learning_agent/**"
+      - "智教慧学-学生端/backend/app/services/teaching_runtime/**"
+      - "智教慧学-学生端/backend/app/services/planning_client.py"
+      - "智教慧学-学生端/docs/**"
+      - ".github/workflows/agent-ci.yml"
+
+jobs:
+  agent-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/agents/learning_agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+      - run: python -m unittest discover -s tests -v
+
+  docs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/check_docs.py

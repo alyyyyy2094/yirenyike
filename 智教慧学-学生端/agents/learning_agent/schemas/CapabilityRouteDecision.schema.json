@@ -1,0 +1,153 @@
+{
+  "$defs": {
+    "TeachingAction": {
+      "properties": {
+        "capability": {
+          "enum": [
+            "tutor",
+            "practice",
+            "demo",
+            "diagnose",
+            "plan",
+            "review",
+            "task"
+          ],
+          "title": "Capability",
+          "type": "string"
+        },
+        "instruction": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Instruction",
+          "type": "string"
+        },
+        "reuse_example": {
+          "default": false,
+          "title": "Reuse Example",
+          "type": "boolean"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "maxLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
+        },
+        "directed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Directed"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "pattern": "^[a-z0-9_]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "hints_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hints Only"
+        }
+      },
+      "required": [
+        "capability",
+        "instruction"
+      ],
+      "title": "TeachingAction",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "capability-route/1.0.0",
+      "default": "capability-route/1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "capability": {
+      "enum": [
+        "tutor",
+        "practice",
+        "demo",
+        "diagnose",
+        "plan",
+        "review",
+        "task"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "confidence": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "reason": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Reason",
+      "type": "string"
+    },
+    "needs_clarification": {
+      "default": false,
+      "title": "Needs Clarification",
+      "type": "boolean"
+    },
+    "clarification": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Clarification",
+      "type": "string"
+    },
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/TeachingAction"
+      },
+      "maxItems": 6,
+      "title": "Actions",
+      "type": "array"
+    },
+    "hints_only": {
+      "default": false,
+      "title": "Hints Only",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "capability",
+    "confidence"
+  ],
+  "title": "CapabilityRouteDecision",
+  "type": "object"
+}

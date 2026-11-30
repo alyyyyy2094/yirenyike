@@ -21,6 +21,9 @@ AGENT_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/teaching/step"),
     ("POST", "/route-capability"),
     ("GET", "/health"),
+    ("GET", "/ready"),
+    ("GET", "/version"),
+    ("GET", "/metrics"),
     ("GET", "/capabilities"),
     # 历史兼容入口；仍注册但标记 deprecated。
     ("POST", "/plan"),

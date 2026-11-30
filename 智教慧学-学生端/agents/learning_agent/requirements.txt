@@ -1,4 +1,7 @@
 agentarts-sdk==0.1.10
+fastapi==0.162.0
 httpx==0.28.1
+pydantic==2.14.2
 python-dotenv==1.2.4
 PyYAML==6.0.3
+uvicorn==0.54.0

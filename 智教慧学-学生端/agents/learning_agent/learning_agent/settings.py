@@ -16,7 +16,16 @@ class ModelSettings(Contract):
     model: Identifier = "deepseek-flash"
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(""), repr=False)
     timeout_seconds: float = Field(default=30.0, ge=1, le=60)
-    max_output_tokens: int = Field(default=2048, ge=256, le=8192)
+    max_output_tokens: int = Field(default=4096, ge=256, le=8192)
+    # 结构化决策默认低温度；讲解类调用可在单次请求里覆盖。
+    temperature: float = Field(default=0.2, ge=0, le=2)
+    top_p: float | None = Field(default=None, ge=0, le=1)
+    # 单个 Agent 进程同时向上游发起的模型请求上限；等待超时按 MODEL_BUSY 失败关闭。
+    max_concurrency: int = Field(default=16, ge=1, le=128)
+    # 请求体上限只用于防御异常大载荷，正常教学上下文远低于该值。
+    max_request_bytes: int = Field(default=512_000, ge=16_384, le=8_000_000)
+    # 部署时写入构建标识，供 /version 与发布核对使用；不参与业务判断。
+    build_id: str = Field(default="unknown", min_length=1, max_length=80)
 
     @model_validator(mode="after")
     def validate_url(self):
@@ -31,10 +40,16 @@ class ModelSettings(Contract):
     def from_environment(cls, env_file: Path | None = None):
         values = dict(dotenv_values(env_file, interpolate=False)) if env_file is not None else {}
         values.update(os.environ)
+        top_p = values.get("PLANNING_TOP_P")
         return cls(
             base_url=values.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com",
             model=values.get("DEEPSEEK_MODEL") or "deepseek-flash",
             api_key=SecretStr(values.get("DEEPSEEK_API_KEY") or ""),
             timeout_seconds=float(values.get("PLANNING_TIMEOUT_SECONDS") or "30"),
-            max_output_tokens=int(values.get("PLANNING_MAX_OUTPUT_TOKENS") or "2048"),
+            max_output_tokens=int(values.get("PLANNING_MAX_OUTPUT_TOKENS") or "4096"),
+            temperature=float(values.get("PLANNING_TEMPERATURE") or "0.2"),
+            top_p=float(top_p) if top_p not in (None, "") else None,
+            max_concurrency=int(values.get("PLANNING_MAX_CONCURRENCY") or "16"),
+            max_request_bytes=int(values.get("PLANNING_MAX_REQUEST_BYTES") or "512000"),
+            build_id=values.get("PLANNING_BUILD_ID") or "unknown",
         )

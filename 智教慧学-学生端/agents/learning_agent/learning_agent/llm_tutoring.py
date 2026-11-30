@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 from uuid import uuid4
 from pydantic import Field, ValidationError, model_validator
 from .execution import ExecutionBudget
-from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError, _unique_object
+from .json_parse import parse_json_object
+from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
 from .settings import ModelSettings
 from .shared import Contract, Identifier, ProposalBasis, CallBudget, CallUsage, TrustedContext, RoleRejected, validate_basis
 
@@ -107,12 +108,10 @@ class TutoringModelInput(Contract):
         for turn in self.conversation:
             if turn.answer_permission != self.answer_permission or (turn.reference_answer_included and self.answer_permission != 'reference_allowed'):
                 raise ValueError('追问前文不能升级答案权限')
-            check_tutoring_text(turn.text)
-            check_tutoring_text(turn.supplementary_text)
-            if self.answer_permission == 'hints_only':
-                check_hint(turn.text, self.source.options)
-                if turn.supplementary_text:
-                    raise ValueError('未提交题的前文不能包含补充解释')
+            # 前文是已保存、已审计的旧输出，不再用当前守卫重新判定；
+            # 否则规则升级会把历史会话整段判为非法，阻断续问。只校验本次新生成内容。
+            if self.answer_permission == 'hints_only' and turn.supplementary_text:
+                raise ValueError('未提交题的前文不能包含补充解释')
         if self.answer_permission == 'hints_only' and (self.supplementary_sources or self.knowledge_status != 'not_requested'):
             raise ValueError('未提交题不开放补充资料检索')
         extra_ids = [s.resource_id for s in self.supplementary_sources]
@@ -351,7 +350,7 @@ class LlmTutoringAgent:
                 dict(role='system',content=system),dict(role='user',content=json.dumps(payload,ensure_ascii=False))])
             stage, rule, fields = 'json', 'invalid_json', ['$']
             try:
-                raw = json.loads(completion.content,object_pairs_hook=_unique_object)
+                raw = parse_json_object(completion.content)
                 stage, rule = 'schema', 'invalid_schema'
                 if choices:
                     selection = (VerifiedExpansionSelection if verified else ExpandedSelection if supplements else GuidanceSelection).model_validate(raw)
@@ -419,4 +418,6 @@ class LlmTutoringAgent:
             model=self.settings.model,decision_id=decision,trace_id=context.trace_id,based_on=request.based_on,
             outcome=error.code if error else 'assistance',usage=budget.usage,cumulative_usage=budget.usage,
             validation_failure=validation_failure,
-            prompt_tokens=completion.prompt_tokens if completion else None,completion_tokens=completion.completion_tokens if completion else None))
+            prompt_tokens=completion.prompt_tokens if completion else None,
+            completion_tokens=completion.completion_tokens if completion else None,
+            prompt_sha256=completion.prompt_sha256 if completion else None))

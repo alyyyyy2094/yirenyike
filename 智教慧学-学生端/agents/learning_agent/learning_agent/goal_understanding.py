@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError, model_validator
 
+from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport, ModelRunError
 from .settings import ModelSettings
 from .shared import CallBudget, Contract, Identifier, RoleRejected
@@ -108,6 +110,7 @@ class GoalCallRecord(Contract):
     summary_ok: bool
     prompt_tokens: Annotated[int, Field(ge=0)] | None = None
     completion_tokens: Annotated[int, Field(ge=0)] | None = None
+    prompt_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
 
 
 class GoalUnderstandRun(Contract):
@@ -152,8 +155,7 @@ search_terms 不得写入条件、排除项、完成依据或新目标，也不�
 
 def parse_inventory(content: str, source_text: str):
     try:
-        raw = json.loads(content)
-        data = GoalInventory.model_validate(raw)
+        data = GoalInventory.model_validate(parse_json_object(content))
     except (ValueError, TypeError, ValidationError):
         return [], False
     spans, valid = [], True
@@ -167,7 +169,7 @@ def parse_inventory(content: str, source_text: str):
 
 def parse_summary(content: str, source_text: str):
     try:
-        summary = GoalSummaryDraft.model_validate_json(content)
+        summary = GoalSummaryDraft.model_validate(parse_json_object(content))
     except (ValueError, TypeError, ValidationError):
         raise RoleRejected("MODEL_GOAL_INVALID", "模型结果不符合目标摘要契约") from None
     if any(item.quote not in source_text for item in summary.constraints):
@@ -178,6 +180,25 @@ def parse_summary(content: str, source_text: str):
 def source_text(request: GoalUnderstandInput) -> str:
     """原始目标与已保存澄清回答共同构成引文来源；澄清问题不进入引文池。"""
     return "\n".join([request.text, *(item.answer for item in request.clarifications)])
+
+
+_CLEAR_TOPIC = re.compile(
+    r"栈|队列|链表|二叉树|树|图|排序|查找|哈希|并查集|堆|KMP|哈夫曼|"
+    r"BFS|DFS|Dijkstra|Prim|Kruskal|Floyd|拓扑|关键路径",
+    re.IGNORECASE,
+)
+_CLEAR_ACTION = re.compile(r"学|复习|练|讲|理解|过一遍|带我|刷|弄懂|搞懂")
+
+
+def needs_inventory(request: GoalUnderstandInput) -> bool:
+    """短且同时含课程对象和动作时跳过清单，直接生成摘要。
+
+    清单仍用于多条件、长句和澄清场景；这里只省掉明确目标的第一次往返。
+    """
+    if request.clarifications:
+        return True
+    text = request.text.strip()
+    return not (len(text) <= 60 and _CLEAR_TOPIC.search(text) and _CLEAR_ACTION.search(text))
 
 
 @dataclass(frozen=True)
@@ -191,7 +212,7 @@ class GoalUnderstandingAgent:
         inventory, inventory_ok = [], False
         summary = error = None
         requests = 0
-        prompt_tokens = completion_tokens = None
+        prompt_tokens = completion_tokens = prompt_sha256 = None
         try:
             if not self.settings.api_key.get_secret_value():
                 raise RoleRejected("MODEL_KEY_MISSING", "尚未配置模型凭据")
@@ -199,21 +220,22 @@ class GoalUnderstandingAgent:
                 raise RoleRejected("BUDGET_EXCEEDED", "目标理解需要两次模型请求")
             transport = self.transport or DeepSeekTransport(self.settings)
             source = source_text(request)
-            try:
-                inventory_completion = await transport.complete([
-                    {"role": "system", "content": INVENTORY_SYSTEM},
-                    {"role": "user", "content": json.dumps({
-                        "text": request.text,
-                        "clarifications": [item.model_dump() for item in request.clarifications],
-                        "output_schema": GoalInventory.model_json_schema(),
-                    }, ensure_ascii=False)},
-                ])
-                requests += 1
-                prompt_tokens = inventory_completion.prompt_tokens
-                completion_tokens = inventory_completion.completion_tokens
-                inventory, inventory_ok = parse_inventory(inventory_completion.content, source)
-            except (ValueError, TypeError, ValidationError):
-                inventory, inventory_ok = [], False
+            if needs_inventory(request):
+                try:
+                    inventory_completion = await transport.complete([
+                        {"role": "system", "content": INVENTORY_SYSTEM},
+                        {"role": "user", "content": json.dumps({
+                            "text": request.text,
+                            "clarifications": [item.model_dump() for item in request.clarifications],
+                            "output_schema": GoalInventory.model_json_schema(),
+                        }, ensure_ascii=False)},
+                    ])
+                    requests += 1
+                    prompt_tokens = inventory_completion.prompt_tokens
+                    completion_tokens = inventory_completion.completion_tokens
+                    inventory, inventory_ok = parse_inventory(inventory_completion.content, source)
+                except (ValueError, TypeError, ValidationError):
+                    inventory, inventory_ok = [], False
             summary_completion = await transport.complete([
                 {"role": "system", "content": SUMMARY_SYSTEM},
                 {"role": "user", "content": json.dumps({
@@ -227,6 +249,7 @@ class GoalUnderstandingAgent:
             requests += 1
             prompt_tokens = summary_completion.prompt_tokens
             completion_tokens = summary_completion.completion_tokens
+            prompt_sha256 = summary_completion.prompt_sha256
             summary = parse_summary(summary_completion.content, source)
         except RoleRejected as caught:
             error = ModelRunError(code=caught.code, message=caught.message)
@@ -239,6 +262,6 @@ class GoalUnderstandingAgent:
             call_record=GoalCallRecord(
                 model=model, trace_id=trace, model_requests=requests, inventory_ok=inventory_ok,
                 summary_ok=summary is not None, prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
+                completion_tokens=completion_tokens, prompt_sha256=prompt_sha256,
             ),
         )

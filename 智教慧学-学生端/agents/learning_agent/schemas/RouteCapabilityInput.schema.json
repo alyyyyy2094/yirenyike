@@ -1,0 +1,73 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "student_id": {
+      "pattern": "^[0-9]{1,20}$",
+      "title": "Student Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "capability-route/1.0.0",
+      "default": "capability-route/1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "course_id": {
+      "exclusiveMinimum": 0,
+      "title": "Course Id",
+      "type": "integer"
+    },
+    "message": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "current": {
+      "anyOf": [
+        {
+          "maxLength": 32,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current"
+    },
+    "has_task": {
+      "default": false,
+      "title": "Has Task",
+      "type": "boolean"
+    },
+    "history": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "History",
+      "type": "array"
+    },
+    "current_example": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Example"
+    }
+  },
+  "required": [
+    "student_id",
+    "course_id",
+    "message"
+  ],
+  "title": "RouteCapabilityInput",
+  "type": "object"
+}

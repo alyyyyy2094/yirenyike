@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "enum": [
+        "attempt",
+        "trace",
+        "sources",
+        "formal",
+        "clarify",
+        "finish",
+        "unsupported"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "args": {
+      "additionalProperties": true,
+      "title": "Args",
+      "type": "object"
+    },
+    "reply": {
+      "default": "",
+      "maxLength": 700,
+      "title": "Reply",
+      "type": "string"
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "title": "WorkspaceDecision",
+  "type": "object"
+}

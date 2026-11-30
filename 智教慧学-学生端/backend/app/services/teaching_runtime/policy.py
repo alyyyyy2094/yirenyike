@@ -33,6 +33,26 @@ POLICIES: dict[str, ActionPolicy] = {
         "read_visible_source", True, True, False, True, True, False,
         "只返回本人可见教材摘录。",
     ),
+    "read_learning_history": ActionPolicy(
+        "read_learning_history", True, True, True, True, False, False,
+        "只返回本人已授权会话摘要；不包含他人记录。",
+    ),
+    "read_review_due": ActionPolicy(
+        "read_review_due", True, False, True, True, False, False,
+        "独立验证期间不读取到期复习队列，避免夹带同类题。",
+    ),
+    "read_study_plan": ActionPolicy(
+        "read_study_plan", True, True, True, True, False, False,
+        "只读取本人学习路线草案/确认状态，不创建任务。",
+    ),
+    "compare_trace": ActionPolicy(
+        "compare_trace", True, False, False, False, False, False,
+        "独立验证期间可能直接核对当前题，默认拒绝。",
+    ),
+    "resolve_learning_target": ActionPolicy(
+        "resolve_learning_target", True, False, False, True, False, False,
+        "只核验已有资源与入口；独立验证期间不扩大可执行范围。",
+    ),
     "find_reference": ActionPolicy(
         "find_reference", True, True, False, False, False, False,
         "只检索公开资料索引。",

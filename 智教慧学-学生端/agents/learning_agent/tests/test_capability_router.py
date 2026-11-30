@@ -314,6 +314,16 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
                          ["bfs", "dfs", "quick_sort"])
         self.assertEqual([item["start"] for item in result["actions"]], [None, None, None])
 
+    def test_method_aliases_cover_course_names_and_keep_ambiguity(self):
+        from learning_agent.capability_router import normalize_method
+
+        self.assertEqual(normalize_method("堆排序"), "heap_sort")
+        self.assertEqual(normalize_method("迪杰斯特拉"), "dijkstra")
+        self.assertEqual(normalize_method("克鲁斯卡尔"), "kruskal")
+        # 宽泛说法不替学生选算法，交给后端按原话判断。
+        self.assertIsNone(normalize_method("最小生成树"))
+        self.assertIsNone(normalize_method("最短路径"))
+
     async def test_router_drops_invalid_action_without_failing_route(self):
         fake = AsyncMock()
         fake.complete.return_value = Completion(json.dumps({

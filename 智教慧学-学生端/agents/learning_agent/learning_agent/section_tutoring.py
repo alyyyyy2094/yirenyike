@@ -14,7 +14,8 @@ from uuid import uuid4
 from pydantic import Field, ValidationError, model_validator
 
 from .execution import ExecutionBudget
-from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError, _unique_object
+from .json_parse import parse_json_object
+from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
 from .settings import ModelSettings
 from .shared import CallBudget, CallUsage, Contract, Identifier, ProposalBasis, RoleRejected, TrustedContext, validate_basis
 
@@ -92,8 +93,7 @@ class SectionTutoringInput(Contract):
         if sum(len(turn.student_question) + len(turn.answer) + len(turn.focus) + len(turn.check_question)
                for turn in self.conversation) > 12000:
             raise ValueError('辅导前文超过长度上限')
-        for turn in self.conversation:
-            check_section_tutoring_text('\n'.join((turn.answer, turn.focus, turn.check_question)))
+        # 历史回答已经保存并审计；当前守卫只检查本次新输出，避免规则升级打断旧会话。
         return self
 
 
@@ -221,7 +221,7 @@ class LlmSectionTutoringAgent:
             ])
             stage, rule, fields = 'json', 'invalid_json', ['$']
             try:
-                raw = json.loads(completion.content, object_pairs_hook=_unique_object)
+                raw = parse_json_object(completion.content)
                 stage, rule = 'schema', 'invalid_schema'
                 draft = SectionTutoringDraft.model_validate(raw)
                 stage, rule, fields = 'citations', 'invalid_citations', ['citation_source_ids']
@@ -270,4 +270,5 @@ class LlmSectionTutoringAgent:
             validation_failure=validation_failure,
             prompt_tokens=completion.prompt_tokens if completion else None,
             completion_tokens=completion.completion_tokens if completion else None,
+            prompt_sha256=completion.prompt_sha256 if completion else None,
         ))

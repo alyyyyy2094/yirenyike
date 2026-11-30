@@ -91,7 +91,7 @@ class SectionTutoringAgentTests(unittest.IsolatedAsyncioTestCase):
                                   result.call_record.validation_failure.rule), (stage, rule))
                 self.transport.complete.assert_awaited_once()
 
-    def test_conversation_is_bounded_and_rechecked(self):
+    def test_conversation_is_bounded_but_history_is_trusted(self):
         raw = dict(self.raw)
         raw['conversation'] = [
             dict(student_question='问' * 1000, answer='答' * 3000, focus='重' * 300,
@@ -103,8 +103,9 @@ class SectionTutoringAgentTests(unittest.IsolatedAsyncioTestCase):
         raw = dict(self.raw)
         raw['conversation'] = [dict(student_question='继续', answer='你已经掌握了这一节。',
                                     focus='', check_question='')]
-        with self.assertRaises(ValidationError):
-            SectionTutoringInput.model_validate(raw)
+        # 历史回答已经保存并审计；当前守卫只检查本次新输出，避免规则升级打断旧会话。
+        validated = SectionTutoringInput.model_validate(raw)
+        self.assertEqual(validated.conversation[0].answer, '你已经掌握了这一节。')
 
 
 if __name__ == '__main__':

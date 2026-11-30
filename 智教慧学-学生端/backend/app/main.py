@@ -25,11 +25,20 @@ from app.core.config import settings
 from contextlib import asynccontextmanager, suppress
 import asyncio
 
+import httpx
+
+from app.services.planning_client import close_shared_http_client, set_shared_http_client
+
 
 @asynccontextmanager
 async def lifespan(app):
     from app.services.learning_agent_worker import consume_forever
     from app.services.teaching_runtime.p3.worker import start_recovery_task, stop_recovery_task
+    # Agent 委托共用连接池，避免每个请求重新建连；测试不启动 lifespan 时退回单次连接。
+    set_shared_http_client(httpx.AsyncClient(
+        trust_env=False, follow_redirects=False,
+        limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
+    ))
     task = asyncio.create_task(consume_forever())
     runtime_task = await start_recovery_task()
     try:
@@ -39,6 +48,7 @@ async def lifespan(app):
         with suppress(asyncio.CancelledError):
             await task
         await stop_recovery_task(runtime_task)
+        await close_shared_http_client()
 
 
 app = FastAPI(lifespan=lifespan, title="一人一课 Backend", version="0.1.0")

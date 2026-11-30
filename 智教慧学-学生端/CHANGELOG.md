@@ -6,6 +6,10 @@
 
 - feat（2026-11-30）：知识图谱事实卡由 5 张扩到 15 张，新增 DFS、Prim、Kruskal、拓扑排序、哈希表、二叉排序树、AVL 树、归并排序、堆排序、折半查找；15 条引文全部逐字回查课程讲义 chunk 并写 `span`/`chapter_path`。新增只读 AI 口 `GET /kg/graph/fact-card` 与 Agent 工具 `read_fact_card`，tutor/explain 可读、独立验证期间拒绝。见[事实卡核心集](docs/audits/事实卡核心集-2026-11-30.md)与[接口](docs/interfaces/知识图谱事实卡只读工具-2026-11-30.md)。
 
+- refactor（2026-11-30）：`p4/runtime.py` 从约 2,066 行降到约 1,669 行，能力路由/分发拆到 `p4/routing.py`，确定性收尾拆到 `p4/finish.py`；新增 `tool_specs.py` 统一只读工具元数据，`POLICIES`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 从同一张表派生，执行适配器仍按两条入口保留。
+
+- fix（2026-11-30）：Agent 架构硬化：后端委托超时统一大于模型超时；Agent/backend 共用连接池；服务鉴权改为 dependency 并覆盖全部路由；新增 `/ready`、`/version`、请求体上限和结构化访问日志；统一模型 JSON 解析，调用记录增加 `prompt_sha256`；Schema 快照扩到 67 份；拆分 `p4/coaching.py` 并补工具目录一致性测试；新增 Agent CI。见 [STATUS](docs/STATUS.md#agent-架构硬化2026-11-30负责人实施-ai-agent分支-fixagent-architecture-hardening-20261130)。
+
 - feat（2026-11-30）：新增 5 张试点事实卡（Dijkstra/KMP/循环队列/快速排序/BFS），写入 AGE 节点 `fact_cards`；含适用条件、复杂度、步骤、不变量、常见错误和教材证据。见[事实卡试点](docs/audits/事实卡试点-2026-11-30.md)。
 
 - feat（2026-11-30）：新增 23 条核心先修、26 条已有依赖补证据，并自动补 84 条语义边证据；最终图 800 边、49 依赖、语义边证据覆盖 133/190（70%）。新增节点先修三态 `prereq_status`：known 40 / unknown 220 / none 8。见[核心先修补边与证据](docs/audits/核心先修补边与证据-2026-11-30.md)。

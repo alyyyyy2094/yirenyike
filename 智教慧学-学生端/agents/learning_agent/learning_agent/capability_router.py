@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport
 from .prompts import prompt_system
 
@@ -27,15 +28,34 @@ class RouteCapabilityInput(BaseModel):
     current_example: dict | None = None
 
 
+# 中文写法映射到 backend 已有方法 ID；不确定的宽泛说法（最小生成树/最短路径）
+# 故意不映射，交给后端按原话或模型给出的明确方法判断，避免替学生选错算法。
 _METHOD_ALIASES = {
-    "广度优先": "bfs", "广度优先遍历": "bfs",
-    "深度优先": "dfs", "深度优先遍历": "dfs",
+    "广度优先": "bfs", "广度优先遍历": "bfs", "广度优先搜索": "bfs", "BFS": "bfs",
+    "深度优先": "dfs", "深度优先遍历": "dfs", "深度优先搜索": "dfs", "DFS": "dfs",
     "快速排序": "quick_sort", "快速划分": "quick_partition", "快排": "quick_partition",
-    "拓扑排序": "topological", "关键路径": "critical_path",
-    "最小生成树": "prim", "最短路径": "dijkstra",
-    "哈夫曼": "huffman", "哈夫曼编码": "huffman_code",
+    "拓扑排序": "topological",
+    "关键路径": "critical_path",
+    "迪杰斯特拉": "dijkstra", "Dijkstra": "dijkstra",
+    "弗洛伊德": "floyd", "Floyd": "floyd",
+    "普里姆": "prim", "Prim": "prim", "克鲁斯卡尔": "kruskal", "Kruskal": "kruskal",
+    "哈夫曼": "huffman_code", "哈夫曼编码": "huffman_code", "哈夫曼解码": "huffman_decode",
     "二分查找": "binary_search", "折半查找": "binary_search",
     "循环队列": "circular_queue",
+    "先序遍历": "preorder", "前序遍历": "preorder", "先序": "preorder", "前序": "preorder",
+    "中序遍历": "inorder", "中序": "inorder",
+    "后序遍历": "postorder", "后序": "postorder", "后根": "postorder",
+    "层次遍历": "levelorder", "层序遍历": "levelorder", "按层遍历": "levelorder",
+    "希尔排序": "shell_sort", "折半插入排序": "binary_insert", "堆排序": "heap_sort",
+    "归并排序": "merge_sort_full", "基数排序": "radix_sort_full",
+    "括号匹配": "bracket_match", "表达式求值": "expression_eval",
+    "链地址法": "hash_chain", "拉链法": "hash_chain", "二次探测": "hash_quadratic",
+    "双重散列": "hash_double", "再散列": "hash_rehash",
+    "线索二叉树": "threaded_inorder", "中序线索": "threaded_inorder",
+    "平衡二叉树": "avl_rotate", "AVL": "avl_rotate",
+    "B树": "btree_order", "B+树": "bplus_order", "败者树": "loser_tree",
+    "置换选择": "replacement_selection", "多路归并": "multiway_merge",
+    "三元组": "sparse_triple", "十字链表": "sparse_cross",
 }
 
 
@@ -343,18 +363,10 @@ async def decide_capability_route(settings, inputs: RouteCapabilityInput, transp
         {"role": "system", "content": prompt_system("router")},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ])
-    text = (raw.content or "").strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[1] if "\n" in text else text
-        if text.rstrip().endswith("```"):
-            text = text.rstrip()[:-3].rstrip()
     try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        start, end = text.find("{"), text.rfind("}")
-        if start < 0 or end <= start:
-            raise ValueError("路由模型没有返回 JSON") from None
-        data = json.loads(text[start:end + 1])
+        data = parse_json_object(raw.content or "")
+    except ValueError:
+        raise ValueError("路由模型没有返回 JSON") from None
     decision = _postprocess_route(CapabilityRouteDecision.model_validate(data), inputs)
     return {
         "capability": decision.capability,

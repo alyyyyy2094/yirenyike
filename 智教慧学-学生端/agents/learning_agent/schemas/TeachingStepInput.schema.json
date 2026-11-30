@@ -1,0 +1,146 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "student_id": {
+      "pattern": "^[0-9]{1,20}$",
+      "title": "Student Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "teaching-step/1.0.0",
+      "default": "teaching-step/1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "role": {
+      "const": "coordinator",
+      "default": "coordinator",
+      "title": "Role",
+      "type": "string"
+    },
+    "course_id": {
+      "exclusiveMinimum": 0,
+      "title": "Course Id",
+      "type": "integer"
+    },
+    "section_uid": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Section Uid"
+    },
+    "capability": {
+      "default": "tutor",
+      "enum": [
+        "tutor",
+        "practice",
+        "demo",
+        "diagnose",
+        "plan",
+        "review",
+        "task"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "capability_label": {
+      "default": "",
+      "maxLength": 40,
+      "title": "Capability Label",
+      "type": "string"
+    },
+    "message": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Message",
+      "type": "string"
+    },
+    "last_observation": {
+      "additionalProperties": true,
+      "title": "Last Observation",
+      "type": "object"
+    },
+    "teaching_state": {
+      "additionalProperties": true,
+      "title": "Teaching State",
+      "type": "object"
+    },
+    "available_actions": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "maxItems": 16,
+      "title": "Available Actions",
+      "type": "array"
+    },
+    "available_experts": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "maxItems": 8,
+      "title": "Available Experts",
+      "type": "array"
+    },
+    "budget": {
+      "additionalProperties": true,
+      "title": "Budget",
+      "type": "object"
+    },
+    "permissions": {
+      "additionalProperties": true,
+      "title": "Permissions",
+      "type": "object"
+    },
+    "personalization_context": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Personalization Context"
+    },
+    "teaching_policy": {
+      "additionalProperties": true,
+      "title": "Teaching Policy",
+      "type": "object"
+    },
+    "context_budget": {
+      "additionalProperties": true,
+      "title": "Context Budget",
+      "type": "object"
+    },
+    "repair_error": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Repair Error"
+    }
+  },
+  "required": [
+    "student_id",
+    "course_id"
+  ],
+  "title": "TeachingStepInput",
+  "type": "object"
+}

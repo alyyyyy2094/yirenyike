@@ -8,7 +8,8 @@ from uuid import uuid4
 from pydantic import Field, model_validator
 
 from .execution import ExecutionBudget
-from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError, _unique_object
+from .json_parse import parse_json_object
+from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
 from .settings import ModelSettings
 from .shared import Contract, Identifier, ProposalBasis, CallBudget, CallUsage, TrustedContext, RoleRejected, validate_basis
 
@@ -358,7 +359,7 @@ class LlmDiagnosisAgent:
             completion = await (self.transport or DeepSeekTransport(self.settings)).complete([
                 {'role': 'system', 'content': system}, {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}])
             try:
-                decoded = json.loads(completion.content, object_pairs_hook=_unique_object)
+                decoded = parse_json_object(completion.content)
                 if choices:
                     if not isinstance(decoded, dict) or set(decoded) != {'choice_id'} or not isinstance(decoded['choice_id'], str) or decoded['choice_id'] not in choices:
                         raise ValueError('必须只返回合法诊断方向')
@@ -386,4 +387,6 @@ class LlmDiagnosisAgent:
         return DiagnosisRun(success=error is None, proposal=proposal, error=error, call_record=DiagnosisCallRecord(
             model=self.settings.model, decision_id=decision, trace_id=context.trace_id, based_on=request.based_on,
             outcome=error.code if error else proposal.status, usage=budget.usage, cumulative_usage=budget.usage,
-            prompt_tokens=completion.prompt_tokens if completion else None, completion_tokens=completion.completion_tokens if completion else None))
+            prompt_tokens=completion.prompt_tokens if completion else None,
+            completion_tokens=completion.completion_tokens if completion else None,
+            prompt_sha256=completion.prompt_sha256 if completion else None))

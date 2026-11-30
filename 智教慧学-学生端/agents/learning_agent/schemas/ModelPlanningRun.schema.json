@@ -160,6 +160,19 @@
           ],
           "default": null,
           "title": "Completion Tokens"
+        },
+        "prompt_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Sha256"
         }
       },
       "required": [

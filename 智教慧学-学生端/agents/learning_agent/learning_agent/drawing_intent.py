@@ -12,7 +12,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError, model_validator
 
-from .llm_planning import DeepSeekTransport, ModelRunError, _unique_object
+from .json_parse import parse_json_object
+from .llm_planning import DeepSeekTransport, ModelRunError
 from .settings import ModelSettings
 from .shared import CallBudget, Contract, Identifier, RoleRejected
 
@@ -116,6 +117,7 @@ class DrawingCallRecord(Contract):
     model_requests: Annotated[int, Field(ge=0, le=1)]
     prompt_tokens: Annotated[int, Field(ge=0)] | None = None
     completion_tokens: Annotated[int, Field(ge=0)] | None = None
+    prompt_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
 
 
 class DrawingIntentRun(Contract):
@@ -156,7 +158,7 @@ class LlmDrawingIntentAgent:
 
     async def extract(self, request: DrawingIntentInput, context: DrawingIntentContext):
         model = self.settings.model
-        draft = error = None
+        completion = draft = error = None
         requests = 0
         prompt_tokens = completion_tokens = None
         try:
@@ -175,8 +177,7 @@ class LlmDrawingIntentAgent:
             prompt_tokens = completion.prompt_tokens
             completion_tokens = completion.completion_tokens
             try:
-                raw = json.loads(completion.content, object_pairs_hook=_unique_object)
-                draft = DrawingIntentDraft.model_validate(raw)
+                draft = DrawingIntentDraft.model_validate(parse_json_object(completion.content))
             except (ValueError, TypeError, ValidationError):
                 raise RoleRejected("MODEL_DRAWING_INVALID", "模型结果不符合绘图参数契约") from None
             if draft.status == "intent":
@@ -189,6 +190,7 @@ class LlmDrawingIntentAgent:
             error=error,
             call_record=DrawingCallRecord(
                 model=model, trace_id=context.trace_id, model_requests=requests,
+            prompt_sha256=completion.prompt_sha256 if completion else None,
                 prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
             ),
         )

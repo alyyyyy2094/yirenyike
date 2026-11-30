@@ -1,0 +1,437 @@
+{
+  "$defs": {
+    "ArtifactDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "source_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "dependency_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Dependency Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ArtifactDraft",
+      "type": "object"
+    },
+    "ConditionUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "constraint_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Constraint Id"
+        },
+        "old_value": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Value"
+        },
+        "new_value": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "New Value",
+          "type": "string"
+        },
+        "source_quote": {
+          "maxLength": 400,
+          "minLength": 1,
+          "title": "Source Quote",
+          "type": "string"
+        },
+        "scope": {
+          "default": "",
+          "maxLength": 160,
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "new_value",
+        "source_quote"
+      ],
+      "title": "ConditionUpdate",
+      "type": "object"
+    },
+    "ExpertSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "planning",
+            "diagnosis",
+            "tutoring"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "purpose": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        },
+        "input_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Input Refs",
+          "type": "array"
+        },
+        "question": {
+          "default": "",
+          "maxLength": 1000,
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "purpose"
+      ],
+      "title": "ExpertSelection",
+      "type": "object"
+    },
+    "HypothesisUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "hypothesis_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Hypothesis Id",
+          "type": "string"
+        },
+        "claim": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Claim"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "testing",
+            "supported",
+            "refuted",
+            "stale"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 240,
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hypothesis_id",
+        "status"
+      ],
+      "title": "HypothesisUpdate",
+      "type": "object"
+    },
+    "ToolAction": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ToolAction",
+      "type": "object"
+    },
+    "WaitDirective": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "clarification",
+          "enum": [
+            "learner_answer",
+            "clarification",
+            "approval"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "expected_fields": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Expected Fields",
+          "type": "array"
+        },
+        "binding": {
+          "additionalProperties": true,
+          "title": "Binding",
+          "type": "object"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/WaitOption"
+          },
+          "maxItems": 4,
+          "title": "Options",
+          "type": "array"
+        },
+        "allow_free_text": {
+          "default": true,
+          "title": "Allow Free Text",
+          "type": "boolean"
+        },
+        "free_text_label": {
+          "default": "以上都不合适，自己说",
+          "maxLength": 80,
+          "title": "Free Text Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt"
+      ],
+      "title": "WaitDirective",
+      "type": "object"
+    },
+    "WaitOption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Description",
+          "type": "string"
+        },
+        "recommended": {
+          "default": false,
+          "title": "Recommended",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "WaitOption",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "teaching-step/1.0.0",
+      "default": "teaching-step/1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "tool",
+        "expert",
+        "wait",
+        "respond",
+        "propose",
+        "finish",
+        "refuse"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "strategy": {
+      "enum": [
+        "clarify",
+        "explain",
+        "predict",
+        "contrast",
+        "recalculate",
+        "prerequisite",
+        "practice",
+        "reflect",
+        "verify",
+        "finish"
+      ],
+      "title": "Strategy",
+      "type": "string"
+    },
+    "rationale": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "hypothesis_updates": {
+      "items": {
+        "$ref": "#/$defs/HypothesisUpdate"
+      },
+      "maxItems": 3,
+      "title": "Hypothesis Updates",
+      "type": "array"
+    },
+    "condition_update": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConditionUpdate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "action": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ToolAction"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "expert": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExpertSelection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "wait": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaitDirective"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reply": {
+      "default": "",
+      "maxLength": 3000,
+      "title": "Reply",
+      "type": "string"
+    },
+    "artifact": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArtifactDraft"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "expected_observation": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Expected Observation",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "strategy"
+  ],
+  "title": "TeachingStepDecision",
+  "type": "object"
+}

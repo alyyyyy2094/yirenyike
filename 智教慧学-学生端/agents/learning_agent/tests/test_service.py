@@ -5,6 +5,7 @@ import unittest
 import httpx
 from pydantic import SecretStr
 
+from learning_agent.agent_contracts import AGENT_ROUTES
 from learning_agent.contracts import PlanDraft
 from learning_agent.drawing_intent import (
     DrawingCallRecord, DrawingIntentDraft, DrawingIntentRun,
@@ -60,6 +61,37 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, 1)
         self.assertNotIn("test-key", result.text)
         self.assertNotIn("test-service", result.text)
+
+    async def test_every_business_route_rejects_missing_service_token(self):
+        for method, path in AGENT_ROUTES:
+            if (method, path) in {("GET", "/health"), ("GET", "/version")}:
+                continue
+            result = await self.client.request(method, path, json={})
+            self.assertEqual(result.status_code, 401, f"{method} {path} -> {result.status_code}")
+
+    async def test_ready_and_version_are_separated(self):
+        denied = await self.client.get("/ready")
+        self.assertEqual(denied.status_code, 401)
+        ready = await self.client.get("/ready", headers=self.headers)
+        self.assertEqual(ready.status_code, 200, ready.text)
+        self.assertEqual(ready.json()["status"], "ready")
+        version = await self.client.get("/version")
+        self.assertEqual(version.status_code, 200)
+        self.assertEqual(version.json()["service"], "learning_agent")
+        denied_metrics = await self.client.get("/metrics")
+        self.assertEqual(denied_metrics.status_code, 401)
+        metrics = await self.client.get("/metrics", headers=self.headers)
+        self.assertEqual(metrics.status_code, 200)
+        self.assertIn("learning_agent_requests_total", metrics.text)
+
+    async def test_request_body_above_limit_is_rejected_before_model(self):
+        settings = ModelSettings(api_key=SecretStr("test-key"), max_request_bytes=16_384)
+        app = create_app(settings, SecretStr("test-service"),
+                         LlmPlanningAgent(settings, DeepSeekTransport(settings, self.transport)))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            result = await client.post("/workspace/step", content=b"x" * 20_000,
+                                       headers={**self.headers, "Content-Type": "application/json"})
+        self.assertEqual(result.status_code, 413)
 
     async def test_capabilities_registry_is_service_protected_and_describes_roles(self):
         denied = await self.client.get("/capabilities")
