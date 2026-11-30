@@ -30,7 +30,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
-        ("read_visible_source", "find_reference", "read_learning_evidence",
+        ("read_visible_source", "read_fact_card", "find_reference", "read_learning_evidence",
          "read_learning_history", "verify_material_quotes", "review_open_answer", "demonstrate_process"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
@@ -41,7 +41,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "contrast": StrategySpec(
         "contrast", "对照", ("respond", "tool", "expert", "propose", "finish"), True,
-        ("read_visible_source", "find_reference", "simulate_example", "compare_trace"), ("tutoring",),
+        ("read_visible_source", "read_fact_card", "find_reference", "simulate_example", "compare_trace"), ("tutoring",),
         "对照两种方法或两个条件，暴露差异。",
     ),
     "recalculate": StrategySpec(
@@ -51,7 +51,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
-        ("read_learning_evidence", "read_visible_source", "find_reference",
+        ("read_learning_evidence", "read_visible_source", "read_fact_card", "find_reference",
          "read_learning_history", "read_study_plan"), ("diagnosis", "planning"),
         "证据指向先修缺口时，先补先修而不是继续当前难点。",
     ),
@@ -104,7 +104,7 @@ def validate_strategy(decision: TeachingDecision, *, evidence_count: int) -> Non
         raise ValueError("未知教学策略")
     if decision.kind not in spec.allowed_kinds:
         raise ValueError(f"策略 {decision.strategy} 不允许动作 {decision.kind}")
-    evidence_tools = {"read_learning_evidence", "read_visible_source", "find_reference"}
+    evidence_tools = {"read_learning_evidence", "read_visible_source", "read_fact_card", "find_reference"}
     collecting = (decision.kind == "tool" and decision.action is not None
                   and decision.action.name in evidence_tools)
     if spec.requires_evidence and evidence_count <= 0 and not decision.evidence_refs and not collecting:

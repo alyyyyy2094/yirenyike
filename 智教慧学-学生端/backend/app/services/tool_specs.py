@@ -129,6 +129,14 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         action="读取本人当前小节可见教材摘录。",
         arguments='{"section_uid":"由服务端注入当前小节 UID"}',
     ),
+    "read_fact_card": _spec(
+        "read_fact_card",
+        "按课程规范概念名读取课程事实卡（前提、复杂度、步骤、不变量、常见错误）和逐字课程讲义证据；只读，不替代课程讲义原文，也不代表出版教材。",
+        "读取课程事实卡", scope=COURSE, allow=False, course=True, timeout=10.0,
+        surfaces=("p4", "p3"),
+        action="按课程规范概念名读取教材事实卡（前提/复杂度/步骤/不变量/常见错误）和逐字教材证据；只读，不替代教材原文。",
+        arguments='{"concept":"快速排序"}',
+    ),
     "list_resumable_runs": _spec(
         "list_resumable_runs",
         "查询本人课程可续接的任务；只读，不返回题目或答案。",
