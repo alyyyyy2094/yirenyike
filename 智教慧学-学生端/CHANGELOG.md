@@ -1,5 +1,7 @@
 # 更新日志
 
+- docs（2026-11-30）：新增学习记忆节点粒度与接入计划，确定以“检查点/微知识点”为最小粒度，按 `section_uid + method + detail_key` 挂载；按证据懒创建，Agent 只读消费，模型不直接写记忆。
+
 - refactor（2026-11-30）：`p4/runtime.py` 从约 2,066 行降到约 1,669 行，能力路由/分发拆到 `p4/routing.py`，确定性收尾拆到 `p4/finish.py`；新增 `tool_specs.py` 统一只读工具元数据（含 `read_fact_card`），`POLICIES`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 从同一张表派生，执行适配器仍按两条入口保留。
 
 - fix（2026-11-30）：Agent 工程硬化后续：`prompt_sha256` 写入规划/诊断/辅导/局部重规划审计和 `GoalAudit`；CI 增加 backend 定向测试、ruff、mypy、Schema 快照与跨服务一致性；模型请求对 429/5xx 做有界退避，新增按学生分钟限流、429 `Retry-After`、`PLANNING_AGENT_ENABLED` kill switch 和 `/metrics` 限流计数。见[后续计划](docs/plans/一人一课-Agent工程硬化后续计划-2026-11-30.md)。
