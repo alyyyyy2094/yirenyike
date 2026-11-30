@@ -1,4 +1,4 @@
-"""先修三态派生回归。"""
+"""先修三态派生回归：只有可信先修边才算 known。"""
 
 import sys
 from pathlib import Path
@@ -18,7 +18,11 @@ def test_known_unknown_none():
     ]
     edges = [
         ("root", "a", "包含"),
-        ("a", "b", "依赖"),
+        {
+            "source": "a", "target": "b", "relationship_name": "依赖",
+            "review_status": "reviewed", "confidence": "high",
+            "source_chunk_id": "12", "evidence_text": "栈是线性表的特例",
+        },
     ]
     status = derive_prerequisite_status(nodes, edges)
     assert status["base"] == "none"
@@ -28,6 +32,33 @@ def test_known_unknown_none():
     assert "root" not in status
 
 
+def test_draft_or_evidence_missing_does_not_unlock():
+    nodes = [
+        {"id": "a", "name": "A", "type": "Concept"},
+        {"id": "b", "name": "B", "type": "Concept"},
+    ]
+    # 只有 draft、没有证据：只能进待审队列，不能标 known。
+    assert derive_prerequisite_status(
+        nodes,
+        [{"source": "a", "target": "b", "relationship_name": "依赖",
+          "review_status": "draft", "source_chunk_id": "12",
+          "evidence_text": "原文"}],
+    )["b"] == "unknown"
+    # 已复核但无证据：仍不算可信先修。
+    assert derive_prerequisite_status(
+        nodes,
+        [{"source": "a", "target": "b", "relationship_name": "依赖",
+          "review_status": "reviewed", "confidence": "high"}],
+    )["b"] == "unknown"
+    # 已复核 + 证据 + 非低置信：才可信。
+    assert derive_prerequisite_status(
+        nodes,
+        [{"source": "a", "target": "b", "relationship_name": "依赖",
+          "review_status": "reviewed", "confidence": "medium",
+          "source_chunk_id": "12", "evidence_text": "原文"}],
+    )["b"] == "known"
+
+
 def test_expands_multi_relation_edges():
     nodes = [
         {"id": "a", "name": "A", "type": "Concept"},
@@ -35,6 +66,8 @@ def test_expands_multi_relation_edges():
     ]
     edges = [{
         "source": "a", "target": "b", "relationship_name": "包含",
+        "review_status": "reviewed", "confidence": "high",
+        "source_chunk_id": "12", "evidence_text": "原文",
         "relations": [
             {"relationship_name": "包含", "description": ""},
             {"relationship_name": "依赖", "description": ""},
