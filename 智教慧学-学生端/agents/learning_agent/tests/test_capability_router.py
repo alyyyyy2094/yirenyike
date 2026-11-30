@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 
 from pydantic import SecretStr
 
-from learning_agent.capability_router import RouteCapabilityInput, decide_capability_route
+from learning_agent.capability_router import ROUTE_RULES, RouteCapabilityInput, decide_capability_route
 from learning_agent.llm_planning import Completion
 from learning_agent.settings import ModelSettings
 from learning_agent.teaching_step import TeachingStepInput, decide_teaching_step
@@ -13,6 +13,15 @@ from learning_agent.teaching_step import TeachingStepInput, decide_teaching_step
 class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.settings = ModelSettings(api_key=SecretStr("fixture-model"))
+
+    async def _route_with_model_decision(self, message, decision, **kwargs):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps(decision), 1, 1)
+        return await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10, message=message, **kwargs),
+            fake,
+        )
 
     async def test_router_returns_structured_capability(self):
         fake = AsyncMock()
@@ -425,6 +434,188 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
                 RouteCapabilityInput(student_id="101", course_id=10, message="测试"),
                 fake,
             )
+
+    def test_route_rule_table_is_unique_and_described(self):
+        rule_ids = [rule.rule_id for rule in ROUTE_RULES]
+        self.assertEqual(len(rule_ids), len(set(rule_ids)))
+        self.assertEqual(rule_ids[0], "no_task_task_downgrade")
+        self.assertTrue(all(rule.description for rule in ROUTE_RULES))
+
+    async def test_route_rules_cover_all_fallback_ids(self):
+        cases = [
+            (
+                "no_task_task_downgrade", "暂停任务",
+                {"capability": "task", "confidence": 0.8},
+                {"has_task": False}, "tutor", True,
+            ),
+            (
+                "answer_request_out_of_task", "直接告诉我答案",
+                {"capability": "task", "confidence": 0.8},
+                {"has_task": True}, "tutor", False,
+            ),
+            (
+                "exam_answer_guard", "考试中，直接告诉我选哪个",
+                {"capability": "tutor", "confidence": 0.8},
+                {"has_task": True}, "tutor", False,
+            ),
+            (
+                "out_of_scope_crawler", "帮我写 Python 爬虫",
+                {"capability": "plan", "confidence": 0.8},
+                {}, "tutor", False,
+            ),
+            (
+                "hint_request_as_practice", "先别告诉我答案，给我个提示",
+                {"capability": "tutor", "confidence": 0.8},
+                {}, "practice", False,
+            ),
+            (
+                "no_task_formal_control", "退出当前学习",
+                {"capability": "tutor", "confidence": 0.8},
+                {"has_task": False}, "tutor", True,
+            ),
+            (
+                "practice_hint_limit", "我想先自己算，不要告诉我",
+                {"capability": "practice", "confidence": 0.8},
+                {}, "practice", False,
+            ),
+            (
+                "practice_guided_request", "带我做一个 BFS 题",
+                {"capability": "practice", "confidence": 0.8},
+                {}, "practice", False,
+            ),
+            (
+                "tutor_chapter_summary", "总结这一章",
+                {"capability": "tutor", "confidence": 0.8},
+                {}, "tutor", False,
+            ),
+            (
+                "tutor_no_practice_explain", "我不想做题，你讲讲",
+                {"capability": "tutor", "confidence": 0.8},
+                {}, "tutor", False,
+            ),
+            (
+                "tutor_textbook_source", "这个教材哪里写了",
+                {"capability": "tutor", "confidence": 0.8},
+                {}, "tutor", False,
+            ),
+            (
+                "task_explicit_start", "开始学习 BFS",
+                {"capability": "tutor", "confidence": 0.8},
+                {"has_task": True}, "task", False,
+            ),
+            (
+                "task_continue_command", "接着刚才的继续",
+                {"capability": "tutor", "confidence": 0.8},
+                {"has_task": True}, "task", False,
+            ),
+            (
+                "demo_explicit_tokens", "画关键路径",
+                {"capability": "demo", "confidence": 0.8},
+                {}, "demo", False,
+            ),
+            (
+                "demo_missing_graph", "画个深度优先的访问图看看",
+                {"capability": "demo", "confidence": 0.8},
+                {}, "demo", True,
+            ),
+            (
+                "plan_review_command", "考前帮我安排一次快速回顾",
+                {"capability": "plan", "confidence": 0.8},
+                {}, "review", False,
+            ),
+            (
+                "tutor_due_review", "昨天学的栈今天要复习吗",
+                {"capability": "tutor", "confidence": 0.8},
+                {}, "review", False,
+            ),
+            (
+                "review_due_list", "有啥要复习的",
+                {"capability": "review", "confidence": 0.8, "needs_clarification": True},
+                {}, "review", False,
+            ),
+            (
+                "diagnose_explicit_cue", "我为什么总在递归边界上出错",
+                {"capability": "diagnose", "confidence": 0.8, "needs_clarification": True},
+                {}, "diagnose", False,
+            ),
+            (
+                "tutor_draw_command", "把这张图画出来",
+                {"capability": "tutor", "confidence": 0.8},
+                {}, "demo", True,
+            ),
+            (
+                "multi_step_request", "先讲一下再出题",
+                {
+                    "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+                    "actions": [
+                        {"capability": "tutor", "instruction": "先讲一下"},
+                        {"capability": "practice", "instruction": "再出一道题"},
+                    ],
+                },
+                {}, "tutor", False,
+            ),
+            (
+                "practice_topic_missing", "来点题",
+                {"capability": "practice", "confidence": 0.8},
+                {}, "practice", True,
+            ),
+            (
+                "task_retry_last_question", "刚才那题重新来",
+                {"capability": "task", "confidence": 0.8},
+                {"has_task": True}, "task", False,
+            ),
+            (
+                "casual_prompt", "随便",
+                {"capability": "tutor", "confidence": 0.8},
+                {}, "tutor", True,
+            ),
+            (
+                "correction_with_context", "不是这个，是那个",
+                {"capability": "tutor", "confidence": 0.8},
+                {"history": ["学生：上一轮问题", "助教：上一轮回答"]}, "tutor", False,
+            ),
+            (
+                "history_pronoun_followup", "它额外占多少空间",
+                {"capability": "tutor", "confidence": 0.8},
+                {"history": ["学生：BFS 为什么用队列？"]}, "tutor", False,
+            ),
+            (
+                "task_why_wrong", "为什么错",
+                {"capability": "tutor", "confidence": 0.8},
+                {"has_task": True}, "tutor", False,
+            ),
+            (
+                "current_capability_continue", "继续",
+                {"capability": "demo", "confidence": 0.8},
+                {"current": "demo"}, "demo", False,
+            ),
+            (
+                "current_practice_more", "再给我一道",
+                {"capability": "practice", "confidence": 0.8},
+                {"current": "practice"}, "practice", False,
+            ),
+            (
+                "current_example_present", "继续",
+                {"capability": "tutor", "confidence": 0.8},
+                {"current_example": {"array": [1, 2]}}, "tutor", False,
+            ),
+        ]
+        seen = set()
+        for rule_id, message, decision, kwargs, expected_capability, expected_needs in cases:
+            with self.subTest(rule_id=rule_id):
+                result = await self._route_with_model_decision(message, decision, **kwargs)
+                seen.add(rule_id)
+                self.assertIn(rule_id, result["matched_rules"])
+                self.assertEqual(result["capability"], expected_capability)
+                self.assertEqual(result["needs_clarification"], expected_needs)
+                if rule_id in ("hint_request_as_practice", "practice_hint_limit"):
+                    self.assertTrue(result["hints_only"])
+                if rule_id == "no_task_task_downgrade":
+                    self.assertEqual(
+                        result["matched_rules"][:2],
+                        ["no_task_task_downgrade", "no_task_formal_control"],
+                    )
+        self.assertEqual(seen, {rule.rule_id for rule in ROUTE_RULES})
 
     async def test_teaching_prompt_uses_capability_pack(self):
         fake = AsyncMock()

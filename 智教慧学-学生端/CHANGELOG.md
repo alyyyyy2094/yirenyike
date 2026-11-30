@@ -1,5 +1,7 @@
 # 更新日志
 
+- refactor（2026-11-30）：Agent `/route-capability` 的确定性兜底改为 30 条可观测 `ROUTE_RULES` 规则表，响应新增只读 `matched_rules` 并写入访问日志；原有教学语义、判分和正式写权限不变。见[接口](docs/interfaces/Agent路由规则表-2026-11-30.md)与[验收](docs/verification/Agent路由规则表验收-2026-11-30.md)。
+
 - docs（2026-11-30）：新增学习记忆节点粒度与接入计划，确定以“检查点/微知识点”为最小粒度，按 `section_uid + method + detail_key` 挂载；按证据懒创建，Agent 只读消费，模型不直接写记忆。
 
 - refactor（2026-11-30）：`p4/runtime.py` 从约 2,066 行降到约 1,669 行，能力路由/分发拆到 `p4/routing.py`，确定性收尾拆到 `p4/finish.py`；新增 `tool_specs.py` 统一只读工具元数据（含 `read_fact_card`），`POLICIES`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 从同一张表派生，执行适配器仍按两条入口保留。

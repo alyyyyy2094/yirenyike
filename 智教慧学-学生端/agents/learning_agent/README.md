@@ -226,6 +226,8 @@ learning_agent/
 
 `POST /route-capability` 接收后端传入的本轮目标、可选的同会话历史和当前演算条件。输出可带按顺序执行的只读动作（最多六项）、针对当前题目的澄清问题和仅提示约束。动作的 `hints_only` 可省略或设为布尔值；只有明确全程仅提示或单动作时才使用根约束。答后讲解由后端绑定到对应作答，协调者的 `last_observation` 带当前步骤和来源用途。动作授权、输入校验及等待恢复由业务后端负责。路由契约更新需要后端与 Agent 协同部署。
 
+2026-11-30 起，模型输出后的确定性兜底集中为 `ROUTE_RULES` 有序规则表（30 条，规则 ID、触发条件和作用集中可审计）；响应新增只读 `matched_rules`，访问日志记录 `rule_ids`，不记录学生原话。规则只做安全兜底，不替代模型语义判断，也不进入判分、掌握度或正式写权限。接口见[路由规则表](../../docs/interfaces/Agent路由规则表-2026-11-30.md)。
+
 `/teaching/step` 入参新增可选 `personalization_context`（只读学生卡摘要）和 `teaching_policy`（支架上限建议：`recommended_strategy`、`hint_rung`、`max_hint_rung`、`fade_rule`）。Agent 只读；独立验证时 `max_hint_rung` 不超过 2，不得给完整解。缺省兼容旧请求。2026-11-26 补全后，后端在答对/答错/求助时自动更新 `hint_rung` 和 `last_take_up`，并把上下文预算元信息作为 `context_budget` 传入；学生卡压缩体新增 `last_reflection`（阶段、0～3 分、建议、下一步提示），Agent 只读，不得把反思当掌握度。合同 Schema 与 14 条路由统一由 `learning_agent/agent_contracts.py` 导出，测试比对 `service.py` 防漂移。接口见[学生卡与学习主线](../../docs/interfaces/学生卡与学习主线-2026-11-26.md)与[个性化教学补全](../../docs/interfaces/个性化教学补全-2026-11-26.md)。
 
 ## 教学回复流

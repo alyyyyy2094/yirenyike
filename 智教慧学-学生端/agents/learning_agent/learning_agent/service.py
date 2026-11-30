@@ -271,7 +271,13 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
         if not settings.api_key.get_secret_value():
             raise HTTPException(503, "模型尚未配置")
         try:
-            return await decide_capability_route(settings, payload, transport=shared_transport)
+            result = await decide_capability_route(settings, payload, transport=shared_transport)
+            logger.info(
+                "capability_route capability=%s course_id=%s rule_ids=%s",
+                result.get("capability"), payload.course_id,
+                ",".join(result.get("matched_rules") or []),
+            )
+            return result
         except (RoleRejected, ValueError):
             logger.exception("capability_route_failed")
             raise HTTPException(503, "能力路由模型暂不可用或未返回有效结果。") from None
