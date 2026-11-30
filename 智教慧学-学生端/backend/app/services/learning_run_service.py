@@ -1,4 +1,5 @@
 """确定性任务控制器：可信规划、事务采纳、首次曝光和可恢复的原账本写回。"""
+import logging
 from datetime import datetime, timedelta, timezone
 from copy import deepcopy
 import re
@@ -41,6 +42,8 @@ from app.services.learning_focus_guides import current_study_links, study_review
 from app.services.mastery_service import MasteryService
 from app.services.planning_client import PlanningClient
 from app.services.practice_service import PracticeService
+
+logger = logging.getLogger(__name__)
 
 # `plan` 仅作为历史尝试的兼容键保留；旧版计划已删除，不再有新写入。
 EFFECTS = ("mastery", "review", "plan", "profile", "task_progress")
@@ -1499,6 +1502,15 @@ class LearningRunService:
             await DailyService().invalidate_today(student, deferred)
             attempt.effects = {name: "success" for name in ("answer_saved", "grading", *EFFECTS)}
             attempt.status = "synced"
+            # 记忆节点是辅助证据：懒创建，失败只记日志，不回滚原判分与账本。
+            try:
+                async with db.begin_nested():
+                    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+                    await LearningMemoryLifecycleService().record_attempt_memory(
+                        db, student, run=run, activity=activity, resource=resource, attempt=attempt,
+                    )
+            except Exception:
+                logger.warning("学习记忆节点写入失败 attempt=%s", attempt.id, exc_info=True)
             if (attempt.correct is False and attempt.submitted_at
                     and (issue := checkpoint_issue(resource.content, attempt.answer))):
                 run.planning_input = {**(run.planning_input or {}), "checkpoint_feedback": {

@@ -44,6 +44,7 @@ from app.services.teaching_runtime.catalog import (
     ExistingFactCardPort,
     ExistingLearningEvidencePort,
     ExistingLearningHistoryPort,
+    ExistingLearningMemoryPort,
     ExistingResumableRunsPort,
     ExistingReviewDuePort,
     ExistingStudyPlanPort,
@@ -1585,9 +1586,13 @@ class TeachingRuntime:
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.INTERNAL.value, "message": "运行时缺少动作名"}}
         if name in {"read_learning_evidence", "read_visible_source", "read_fact_card",
-                    "list_resumable_runs", "read_learning_history", "read_review_due",
-                    "read_study_plan"}:
+                    "list_resumable_runs", "read_learning_history", "read_learning_memory",
+                    "read_review_due", "read_study_plan"}:
             arguments.setdefault("course_id", state["course_id"])
+        if name == "read_learning_memory":
+            task_section = str((state.get("task_context") or {}).get("section_uid") or "")
+            if task_section:
+                arguments.setdefault("section_uid", task_section)
         section_uid = arguments.get("section_uid")
         personalization = await self._personalization(state["student_id"], state["course_id"])
         independent_check = await self._independent_check(state["student_id"], state["course_id"], state=state)
@@ -1605,6 +1610,7 @@ class TeachingRuntime:
             ExistingVisibleSourcePort(self.db, state["student_id"]),
             ExistingResumableRunsPort(self.db, state["student_id"]),
             history_port=ExistingLearningHistoryPort(self.db, state["student_id"]),
+            memory_port=ExistingLearningMemoryPort(self.db, state["student_id"]),
             review_port=ExistingReviewDuePort(self.db, state["student_id"]),
             study_plan_port=ExistingStudyPlanPort(self.db, state["student_id"]),
             material_quote_adapter=MaterialQuoteAdapter(self.db, turn),
@@ -1829,6 +1835,14 @@ class TeachingRuntime:
                 f"薄弱概念 {len(profile.get('weak_concepts') or [])} 个；"
                 f"教学备注 {len(profile.get('teaching_notes') or [])} 条。"
             )
+        elif name == "read_learning_memory":
+            items = data.get("items") or []
+            anchor = data.get("anchor") or {}
+            if items:
+                text = (f"本人该检查点记忆 {len(items)} 条（匹配层级 {anchor.get('matched_level', 'none')}）；"
+                        "这些是学生个人教学记忆，不是教材证据或掌握度结论。")
+            else:
+                text = "本人该检查点暂无记录；无记录不代表学生不会，不据此推断掌握或缺口。"
         elif name == "read_review_due":
             text = f"本人到期复习项 {int(data.get('due') or len(data.get('items') or []))} 条。"
         elif name == "read_study_plan":

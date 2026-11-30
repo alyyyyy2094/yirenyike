@@ -64,28 +64,60 @@ class MemoryNodeCreate(BaseModel):
     claim: str = Field(min_length=1, max_length=2000)
     source_ref: str = Field(default="self", max_length=160)
     confidence: str = Field(default="low", pattern="^(low|medium|high)$")
+    anchor_level: str | None = Field(default=None, pattern="^(course|section|method|checkpoint|micro_topic|node)$")
+    section_uid: str | None = Field(default=None, max_length=160)
+    method: str | None = Field(default=None, max_length=40)
+    detail_key: str | None = Field(default=None, max_length=120)
+    node_uid: str | None = Field(default=None, max_length=160)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=20)
 
 
 class MemoryNodeSupersede(BaseModel):
     claim: str = Field(min_length=1, max_length=2000)
     confidence: str = Field(default="low", pattern="^(low|medium|high)$")
     source_ref: str = Field(default="correction", max_length=160)
+    evidence_refs: list[str] | None = Field(default=None, max_length=20)
+
+
+@router.get("/learning/memory-anchors")
+async def list_memory_anchors(user=Depends(get_current_user)):
+    """检查点记忆锚点注册表；只读，用于前端和工具对齐 detail_key。"""
+    from app.services.learning_memory_anchors import public_registry
+    return public_registry()
 
 
 @router.get("/learning/memory-nodes")
 async def list_memory_nodes(
     course_id: int = Query(gt=0, lt=2**63),
     status: str | None = Query(default=None, pattern="^(active|superseded|deleted)$"),
+    section_uid: str | None = Query(default=None, max_length=160),
+    method: str | None = Query(default=None, max_length=40),
+    detail_key: str | None = Query(default=None, max_length=120),
+    node_uid: str | None = Query(default=None, max_length=160),
+    anchor_level: str | None = Query(default=None, pattern="^(course|section|method|checkpoint|micro_topic|node)$"),
+    node_type: str | None = Query(default=None, pattern="^(evidence|fact|abstract)$"),
     limit: int = Query(default=50, ge=1, le=200),
     user=Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Trace Memory 生命周期节点；只读。"""
+    """Trace Memory 生命周期节点；只读。可按检查点坐标过滤。"""
     from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
     items = await LearningMemoryLifecycleService().list_nodes(
         db, user["id"], course_id, status=status, limit=limit,
+        section_uid=section_uid, method=method, detail_key=detail_key,
+        node_uid=node_uid, anchor_level=anchor_level, node_type=node_type,
     )
     return {"course_id": course_id, "items": items, "total": len(items)}
+
+
+async def _ensure_memory_section(db, course_id: int, section_uid: str | None) -> None:
+    """写入前核对小节归属；读路径不加载整图，避免高频工具调用变重。"""
+    if not section_uid:
+        return
+    from app.services.learning_workspace_sections import course_index
+    index = await course_index(db, course_id)
+    if not any(str(node.get("uid") or "") == section_uid for node in index.sections.values()):
+        raise HTTPException(status_code=422, detail="section_uid 不属于当前课程可见小节")
 
 
 @router.post("/learning/memory-nodes")
@@ -97,9 +129,13 @@ async def create_memory_node(
     """记录一条可纠正的记忆节点；不写掌握度、不改变判分。"""
     from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
     try:
+        await _ensure_memory_section(db, data.course_id, data.section_uid)
         return await LearningMemoryLifecycleService().create(
             db, user["id"], data.course_id, node_type=data.node_type,
             claim=data.claim, source_ref=data.source_ref, confidence=data.confidence,
+            anchor_level=data.anchor_level, section_uid=data.section_uid,
+            method=data.method, detail_key=data.detail_key, node_uid=data.node_uid,
+            evidence_refs=data.evidence_refs,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -118,9 +154,12 @@ async def supersede_memory_node(
         return await LearningMemoryLifecycleService().supersede(
             db, user["id"], node_id, claim=data.claim,
             confidence=data.confidence, source_ref=data.source_ref,
+            evidence_refs=data.evidence_refs,
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.delete("/learning/memory-nodes/{node_id}")

@@ -1,5 +1,9 @@
 # 更新日志
 
+- feat（2026-11-30）：学习记忆节点 P0/P1：迁移 057 增加检查点坐标与 active 结论唯一约束；新增 BFS/快排/循环队列/KMP 的 `detail_key` 注册表；快排等确定性作答同步后懒创建记忆（错答 evidence、独立通过 fact、受助通过只写 evidence）；新增只读 Agent 工具 `read_learning_memory` 和 `GET /api/learning/memory-anchors`，记忆查询按精确坐标→方法→小节→节点回退，无记录返回 `no_record=true`。迁移未在本机业务库执行。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)与[验收](docs/verification/学习记忆节点P0P1验收-2026-11-30.md)。
+
+- test（2026-11-30）：学习记忆 P0/P1 新增 10 个检查点/懒创建场景、工具注册与权限回归；迁移 057 在隔离 PostgreSQL 完成 `056→057→056→057` 升降级，`alembic heads=057`。
+
 - docs（2026-11-30）：新增学习记忆节点粒度与接入计划，确定以“检查点/微知识点”为最小粒度，按 `section_uid + method + detail_key` 挂载；按证据懒创建，Agent 只读消费，模型不直接写记忆。
 
 - refactor（2026-11-30）：`p4/runtime.py` 从约 2,066 行降到约 1,669 行，能力路由/分发拆到 `p4/routing.py`，确定性收尾拆到 `p4/finish.py`；新增 `tool_specs.py` 统一只读工具元数据（含 `read_fact_card`），`POLICIES`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 从同一张表派生，执行适配器仍按两条入口保留。
