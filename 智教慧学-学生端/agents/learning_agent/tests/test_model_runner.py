@@ -131,6 +131,94 @@ class ModelRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(outcome.error.code, "BUDGET_EXCEEDED")
         self.assertEqual(transport.calls, [])
 
+    async def test_precheck_before_success_counts_one(self):
+        transport = FakeTransport()
+        context = replace(self.context, budget=CallBudget(model_requests=1, tool_calls=0))
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p1",
+                          budget_mode="precheck", required_requests=1, required_tools=0,
+                          count="before"),
+            context=context,
+        )
+        self.assertIsNone(outcome.error)
+        self.assertEqual(outcome.usage.model_requests, 1)
+        self.assertEqual(outcome.cumulative_usage.model_requests, 1)
+
+    async def test_precheck_after_success_transport_error_counts_zero(self):
+        transport = FakeTransport(error=RoleRejected("MODEL_TIMEOUT", "超时"))
+        context = replace(self.context, budget=CallBudget(model_requests=1, tool_calls=0))
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p2",
+                          budget_mode="precheck", required_requests=1, required_tools=0,
+                          count="after_success"),
+            context=context,
+        )
+        self.assertEqual(outcome.error.code, "MODEL_TIMEOUT")
+        self.assertEqual(outcome.usage.model_requests, 0)
+
+    async def test_precheck_before_transport_error_counts_one(self):
+        transport = FakeTransport(error=RoleRejected("MODEL_TIMEOUT", "超时"))
+        context = replace(self.context, budget=CallBudget(model_requests=1, tool_calls=0))
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p3",
+                          budget_mode="precheck", required_requests=1, required_tools=0,
+                          count="before"),
+            context=context,
+        )
+        self.assertEqual(outcome.error.code, "MODEL_TIMEOUT")
+        self.assertEqual(outcome.usage.model_requests, 1)
+
+    async def test_precheck_budget_first_returns_budget_error_before_key(self):
+        transport = FakeTransport()
+        context = replace(self.context, budget=CallBudget(model_requests=2, tool_calls=0))
+        outcome = await ModelRunner(ModelSettings(), transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p4",
+                          budget_mode="precheck", required_requests=1, required_tools=0,
+                          budget_first=True, budget_error_code="LOCAL_BUDGET_INVALID"),
+            context=context,
+        )
+        self.assertEqual(outcome.error.code, "LOCAL_BUDGET_INVALID")
+        self.assertEqual(transport.calls, [])
+
+    async def test_precheck_key_first_returns_key_error(self):
+        transport = FakeTransport()
+        context = replace(self.context, budget=CallBudget(model_requests=2, tool_calls=0))
+        outcome = await ModelRunner(ModelSettings(), transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p5",
+                          budget_mode="precheck", required_requests=1, required_tools=0,
+                          budget_first=False, budget_error_code="DRAWING_BUDGET_INVALID"),
+            context=context,
+        )
+        self.assertEqual(outcome.error.code, "MODEL_KEY_MISSING")
+        self.assertEqual(transport.calls, [])
+
+    async def test_precheck_at_least_and_tool_requirement(self):
+        transport = FakeTransport()
+        context = replace(self.context, budget=CallBudget(model_requests=2, tool_calls=0))
+        outcome = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p6",
+                          budget_mode="precheck", required_requests=2, required_tools=0,
+                          at_least=True, count="after_success"),
+            context=context,
+        )
+        self.assertIsNone(outcome.error)
+        self.assertEqual(outcome.usage.model_requests, 1)
+
+        blocked = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p7",
+                          budget_mode="precheck", required_requests=2, required_tools=0,
+                          at_least=True, budget_error_code="CUSTOM_BUDGET"),
+            context=replace(self.context, budget=CallBudget(model_requests=1, tool_calls=0)),
+        )
+        self.assertEqual(blocked.error.code, "CUSTOM_BUDGET")
+
+        tool_mismatch = await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}], decision_id="p8",
+                          budget_mode="precheck", required_requests=1, required_tools=0),
+            context=replace(self.context, budget=CallBudget(model_requests=1, tool_calls=1)),
+        )
+        self.assertEqual(tool_mismatch.error.code, "BUDGET_EXCEEDED")
+
 
 if __name__ == "__main__":
     unittest.main()

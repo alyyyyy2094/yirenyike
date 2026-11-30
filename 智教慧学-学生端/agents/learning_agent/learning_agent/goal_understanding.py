@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import Field, ValidationError, model_validator
 
 from .json_parse import parse_json_object
+from .model_runner import ModelCallSpec, ModelRunner
 from .llm_planning import DeepSeekTransport, ModelRunError
 from .settings import ModelSettings
 from .shared import CallBudget, Contract, Identifier, RoleRejected
@@ -214,29 +215,30 @@ class GoalUnderstandingAgent:
         requests = 0
         prompt_tokens = completion_tokens = prompt_sha256 = None
         try:
-            if not self.settings.api_key.get_secret_value():
-                raise RoleRejected("MODEL_KEY_MISSING", "尚未配置模型凭据")
-            if context.budget.model_requests < 2:
-                raise RoleRejected("BUDGET_EXCEEDED", "目标理解需要两次模型请求")
-            transport = self.transport or DeepSeekTransport(self.settings)
             source = source_text(request)
+            runner = ModelRunner(self.settings, self.transport)
+            call_options = dict(
+                budget_mode="precheck", required_requests=2, at_least=True,
+                count="after_success", budget_error_code="BUDGET_EXCEEDED",
+                budget_error_message="目标理解需要两次模型请求",
+            )
             if needs_inventory(request):
-                try:
-                    inventory_completion = await transport.complete([
-                        {"role": "system", "content": INVENTORY_SYSTEM},
-                        {"role": "user", "content": json.dumps({
-                            "text": request.text,
-                            "clarifications": [item.model_dump() for item in request.clarifications],
-                            "output_schema": GoalInventory.model_json_schema(),
-                        }, ensure_ascii=False)},
-                    ])
-                    requests += 1
-                    prompt_tokens = inventory_completion.prompt_tokens
-                    completion_tokens = inventory_completion.completion_tokens
-                    inventory, inventory_ok = parse_inventory(inventory_completion.content, source)
-                except (ValueError, TypeError, ValidationError):
-                    inventory, inventory_ok = [], False
-            summary_completion = await transport.complete([
+                outcome = await runner.call(ModelCallSpec(messages=[
+                    {"role": "system", "content": INVENTORY_SYSTEM},
+                    {"role": "user", "content": json.dumps({
+                        "text": request.text,
+                        "clarifications": [item.model_dump() for item in request.clarifications],
+                        "output_schema": GoalInventory.model_json_schema(),
+                    }, ensure_ascii=False)},
+                ], decision_id="", **call_options), context=context)
+                if outcome.error is not None:
+                    raise RoleRejected(outcome.error.code, outcome.error.message)
+                inventory_completion = outcome.completion
+                requests += outcome.usage.model_requests
+                prompt_tokens = inventory_completion.prompt_tokens
+                completion_tokens = inventory_completion.completion_tokens
+                inventory, inventory_ok = parse_inventory(inventory_completion.content, source)
+            outcome = await runner.call(ModelCallSpec(messages=[
                 {"role": "system", "content": SUMMARY_SYSTEM},
                 {"role": "user", "content": json.dumps({
                     "text": request.text,
@@ -245,8 +247,11 @@ class GoalUnderstandingAgent:
                     "inventory_available": inventory_ok,
                     "output_schema": GoalSummaryDraft.model_json_schema(),
                 }, ensure_ascii=False)},
-            ])
-            requests += 1
+            ], decision_id="", **call_options), context=context)
+            if outcome.error is not None:
+                raise RoleRejected(outcome.error.code, outcome.error.message)
+            summary_completion = outcome.completion
+            requests += outcome.usage.model_requests
             prompt_tokens = summary_completion.prompt_tokens
             completion_tokens = summary_completion.completion_tokens
             prompt_sha256 = summary_completion.prompt_sha256

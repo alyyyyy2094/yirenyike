@@ -2,7 +2,7 @@
 ## Agent 硬化 P1：路由规则表与统一工具执行器（2026-11-30，负责人：实施 AI Agent，分支 `fix/agent-routing-rules-20261130`）
 - [x] `/route-capability` 的 30 条确定性兜底从 `if` 链改为 `ROUTE_RULES` 有序规则表；响应新增只读 `matched_rules`，访问日志记录 `rule_ids`，backend `parse_route` 兼容忽略。见[路由规则表](interfaces/Agent路由规则表-2026-11-30.md)与[验收](verification/Agent路由规则表验收-2026-11-30.md)。
 - [x] 助手/MCP 与 P3/P4 的只读工具执行核心统一到 `ToolExecutor`，共享 Schema 校验、授权、超时、错误分型和输出校验；新增 `access_checks` 和工具执行回归。验证：Agent 路由 32、Agent 全量 285、backend 定向 280 项/126 子测试、`compileall`、ruff 和文档自检通过。见[统一执行器](interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](verification/Agent统一工具执行器验收-2026-11-30.md)。
-- [x] Agent 模型调用第一批 5/9 收敛到 `ModelRunner`：SectionQa/SectionTutoring/Diagnosis/Tutoring/GenericPlanning 共用 key/预算/传输/错误事实；提示词、解析、领域校验和记录 Schema 保留。验证：Agent 全量 294 项、新增统一层 9 项、Schema 快照 67 份不变。见[模型调用统一层](interfaces/Agent模型调用统一层-2026-12-01.md)与[验收](verification/Agent模型调用统一层验收-2026-12-01.md)。
+- [x] Agent 9 个模型调用类全部收敛到 `ModelRunner`：fresh/shared `ExecutionBudget` 与 precheck 计数共存，key/预算/传输/错误事实统一；提示词、解析、领域校验和记录 Schema 保留。验证：Agent 全量 300 项、新增统一层 15 项、Schema 快照 67 份不变。见[模型调用统一层](interfaces/Agent模型调用统一层-2026-12-01.md)与[验收](verification/Agent模型调用统一层验收-2026-12-01.md)。
 - [ ] 未完成：剩余 4 个模型调用类、单一 `ToolDefinition`/单一输入 Schema、真实模型 60/120 回归、多模型、分层压测、`matched_rules` 落库/指标和生产部署。
 ## Agent 架构硬化（2026-11-30，负责人：实施 AI Agent，分支 `fix/agent-architecture-hardening-20261130`）
 - [x] 超时、连接与审计：后端 `PLANNING_AGENT_TIMEOUT_SECONDS=45`、协调者/专家 40 秒，均大于 Agent 模型默认 30 秒；Agent/backend 共用连接池与并发闸门，模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256`；该指纹已写入 backend 规划/诊断/辅导/局部重规划审计和 `GoalAudit`，`safe_prompt_sha256` 只接受 64 位小写十六进制；新增结构化访问日志、请求体上限和 Agent CI。

@@ -19,6 +19,7 @@ from pydantic import Field, ValidationError, model_validator
 from .contracts import PlanDraft, PlanningInput
 from .execution import ExecutionBudget
 from .json_parse import parse_json_object
+from .model_runner import ModelCallSpec, ModelRunner
 from .roles.planning import validate_draft, validate_input
 from .settings import ModelSettings
 from .shared import (
@@ -388,17 +389,20 @@ class LlmPlanningAgent:
                    budget: ExecutionBudget | None = None) -> ModelPlanningRun:
         budget = budget or ExecutionBudget(context)
         budget.check_context(context)
-        before = budget.usage
         decision_id = f"decision-{uuid4()}"
         completion = None
         proposal = None
         error = None
+        outcome = None
         try:
             messages = build_messages(model_input, context)
-            if not self.settings.api_key.get_secret_value():
-                raise RoleRejected("MODEL_KEY_MISSING", "请在本机配置 DEEPSEEK_API_KEY，无需发送给聊天")
-            budget.before_model(context)
-            completion = await (self.transport or DeepSeekTransport(self.settings)).complete(messages)
+            outcome = await ModelRunner(self.settings, self.transport).call(
+                ModelCallSpec(messages=messages, decision_id=decision_id),
+                context=context, budget=budget,
+            )
+            completion = outcome.completion
+            if outcome.error is not None:
+                raise RoleRejected(outcome.error.code, outcome.error.message)
             try:
                 draft = PlanDraft.model_validate(parse_json_object(completion.content))
             except (ValueError, ValidationError):
@@ -410,18 +414,17 @@ class LlmPlanningAgent:
                 **draft.model_dump(), model=self.settings.model, decision_id=decision_id,
                 trace_id=context.trace_id, based_on=basis_from_input(model_input.planning_input),
                 completion_policy=context.completion_policy,
-                usage=CallUsage(model_requests=budget.usage.model_requests - before.model_requests,
-                                tool_calls=budget.usage.tool_calls - before.tool_calls),
+                usage=outcome.usage if outcome else CallUsage(),
             )
         except RoleRejected as caught:
             error = ModelRunError(code=caught.code, message=caught.message)
-        usage = CallUsage(model_requests=budget.usage.model_requests - before.model_requests,
-                          tool_calls=budget.usage.tool_calls - before.tool_calls)
+        usage = outcome.usage if outcome else CallUsage()
+        cumulative = outcome.cumulative_usage if outcome else budget.usage
         record = ModelCallRecord(
             model=self.settings.model, decision_id=decision_id, trace_id=context.trace_id,
             based_on=ProposalBasis(**{name: getattr(context, name) for name in ProposalBasis.model_fields}),
             outcome=error.code if error else proposal.status,
-            usage=usage, cumulative_usage=budget.usage,
+            usage=usage, cumulative_usage=cumulative,
             prompt_tokens=completion.prompt_tokens if completion else None,
             completion_tokens=completion.completion_tokens if completion else None,
             prompt_sha256=completion.prompt_sha256 if completion else None,
