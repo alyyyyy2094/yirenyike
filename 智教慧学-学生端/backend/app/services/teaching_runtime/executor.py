@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
@@ -30,12 +30,24 @@ class ToolAdapter(Protocol):
         ...
 
 
+AccessCheck = Callable[
+    [ToolDefinition, dict[str, Any], ToolContext],
+    tuple[ErrorCode, ErrorCategory, str, str] | None,
+]
+
+
 class ToolExecutor:
-    def __init__(self, definitions: dict[str, tuple[ToolDefinition, ToolAdapter]]):
+    def __init__(
+        self,
+        definitions: dict[str, tuple[ToolDefinition, ToolAdapter]],
+        *,
+        access_checks: tuple[AccessCheck, ...] = (),
+    ):
         for name, (definition, _) in definitions.items():
             if definition.name != name:
                 raise ValueError(f"工具注册名不一致：{name} != {definition.name}")
         self._definitions = dict(definitions)
+        self._access_checks = access_checks
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -67,6 +79,10 @@ class ToolExecutor:
         denied = self._authorize(definition, args.model_dump(), ctx)
         if denied is not None:
             return self._failure(call, started, denied[0], denied[1], denied[2], scope=denied[3])
+        for check in self._access_checks:
+            denied = check(definition, args.model_dump(), ctx)
+            if denied is not None:
+                return self._failure(call, started, denied[0], denied[1], denied[2], scope=denied[3])
 
         try:
             raw = await asyncio.wait_for(adapter(args, ctx), timeout=definition.timeout_seconds)

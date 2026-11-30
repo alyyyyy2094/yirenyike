@@ -1,8 +1,8 @@
 # STATUS — 项目当前状态
-## Agent 路由规则表（2026-11-30，负责人：实施 AI Agent，分支 `fix/agent-routing-rules-20261130`）
-- [x] `/route-capability` 的 30 条确定性兜底从 `if` 链改为 `ROUTE_RULES` 有序规则表；规则 ID、触发条件和作用集中可审计，响应新增只读 `matched_rules`，访问日志记录 `rule_ids`；backend `parse_route` 继续兼容并忽略该字段。
-- [x] 验证：Agent 路由定向 32 项、Agent 全量 285 项、backend 跨服务契约 2 项、`compileall` 通过；新增规则 ID 覆盖测试，原有 30 项路由测试全部保留通过。见[接口](interfaces/Agent路由规则表-2026-11-30.md)与[验收](verification/Agent路由规则表验收-2026-11-30.md)。
-- [ ] 未完成：真实模型 60 条基线/120 条留出集回归、多模型、分层压测和生产部署；`matched_rules` 目前只随响应和访问日志可观测，未落库、未进 `/metrics`。
+## Agent 硬化 P1：路由规则表与统一工具执行器（2026-11-30，负责人：实施 AI Agent，分支 `fix/agent-routing-rules-20261130`）
+- [x] `/route-capability` 的 30 条确定性兜底从 `if` 链改为 `ROUTE_RULES` 有序规则表；响应新增只读 `matched_rules`，访问日志记录 `rule_ids`，backend `parse_route` 兼容忽略。见[路由规则表](interfaces/Agent路由规则表-2026-11-30.md)与[验收](verification/Agent路由规则表验收-2026-11-30.md)。
+- [x] 助手/MCP 与 P3/P4 的只读工具执行核心统一到 `ToolExecutor`，共享 Schema 校验、授权、超时、错误分型和输出校验；新增 `access_checks` 和工具执行回归。验证：Agent 路由 32、Agent 全量 285、backend 定向 280 项/126 子测试、`compileall`、ruff 和文档自检通过。见[统一执行器](interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](verification/Agent统一工具执行器验收-2026-11-30.md)。
+- [ ] 未完成：单一 `ToolDefinition`/单一输入 Schema、真实模型 60/120 回归、多模型、分层压测、`matched_rules` 落库/指标和生产部署。
 ## Agent 架构硬化（2026-11-30，负责人：实施 AI Agent，分支 `fix/agent-architecture-hardening-20261130`）
 - [x] 超时、连接与审计：后端 `PLANNING_AGENT_TIMEOUT_SECONDS=45`、协调者/专家 40 秒，均大于 Agent 模型默认 30 秒；Agent/backend 共用连接池与并发闸门，模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256`；该指纹已写入 backend 规划/诊断/辅导/局部重规划审计和 `GoalAudit`，`safe_prompt_sha256` 只接受 64 位小写十六进制；新增结构化访问日志、请求体上限和 Agent CI。
 - [x] 契约与行为：13 个业务端点改用服务令牌 dependency 并覆盖全路由 401 测试；新增 `/ready`、`/version`、可配置 `--host`；JSON 解析统一到 `json_parse.py`，Schema 快照扩到 67 份并加漂移/跨服务一致性测试；`p4/runtime.py` 从 3,928 行降到约 1,669 行，检查点/BFS、练习、演示、诊断/计划/复习、学生卡、能力路由、确定性收尾分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`、`routing.py`、`finish.py`；新增 `tool_specs.py` 统一只读工具元数据，`POLICIES`/`ACTION_CATALOG`/助手 manifest/P4 `ToolDefinition` 从它派生；CI 增加 backend 定向测试、ruff、mypy、Schema 快照和跨服务一致性；历史对话不再用当前正则复检，流式预览发布后不再自动重生成，上下文预算优先保留工具名。

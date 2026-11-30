@@ -1,5 +1,7 @@
 # 更新日志
 
+- refactor（2026-11-30）：只读工具执行核心统一为 `ToolExecutor`，助手/MCP 与 P3/P4 共用 Schema 校验、授权、超时、错误分型和输出校验；助手保留 `LearningTool` manifest 与入口适配器，P4 保留端口适配器和严格输出模型；新增 `access_checks` 和工具执行回归。见[接口](docs/interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](docs/verification/Agent统一工具执行器验收-2026-11-30.md)。
+
 - refactor（2026-11-30）：Agent `/route-capability` 的确定性兜底改为 30 条可观测 `ROUTE_RULES` 规则表，响应新增只读 `matched_rules` 并写入访问日志；原有教学语义、判分和正式写权限不变。见[接口](docs/interfaces/Agent路由规则表-2026-11-30.md)与[验收](docs/verification/Agent路由规则表验收-2026-11-30.md)。
 
 - docs（2026-11-30）：新增学习记忆节点粒度与接入计划，确定以“检查点/微知识点”为最小粒度，按 `section_uid + method + detail_key` 挂载；按证据懒创建，Agent 只读消费，模型不直接写记忆。
