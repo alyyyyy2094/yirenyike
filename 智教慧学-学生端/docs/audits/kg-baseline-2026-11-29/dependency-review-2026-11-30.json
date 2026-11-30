@@ -5,17 +5,17 @@
     "dependencies": 83,
     "premises": 3,
     "actions": {
-      "fix_relation": 35,
+      "fix_relation": 34,
       "fix_direction": 2,
-      "delete": 12,
+      "delete": 13,
       "uncertain": 13,
       "keep": 24
     },
     "by_relation": {
       "依赖": {
-        "fix_relation": 34,
+        "fix_relation": 33,
         "fix_direction": 2,
-        "delete": 12,
+        "delete": 13,
         "uncertain": 11,
         "keep": 24
       },
@@ -29,9 +29,9 @@
     },
     "by_source": {
       "种子规则": {
-        "fix_relation": 24,
+        "fix_relation": 23,
         "fix_direction": 0,
-        "delete": 5,
+        "delete": 6,
         "uncertain": 3,
         "keep": 21
       },
@@ -66,6 +66,8 @@
       "confidence": "low",
       "reason": "Prim 与 DFS 扩展思想相近，但非先修；如保留用 Prim 基于 DFS。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 1,
       "index_label": "D1"
     },
@@ -89,6 +91,8 @@
       "confidence": "high",
       "reason": "线性表是逻辑结构的具体化；反向用属于。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 2,
       "index_label": "D2"
     },
@@ -112,6 +116,8 @@
       "confidence": "medium",
       "reason": "FirstChild 指针是多指针域结构的应用。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 3,
       "index_label": "D3"
     },
@@ -135,6 +141,8 @@
       "confidence": "medium",
       "reason": "NextSibling 指针是多指针域结构的应用。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 4,
       "index_label": "D4"
     },
@@ -158,6 +166,8 @@
       "confidence": "medium",
       "reason": "统一结点结构基于多指针域结构设计；不是先修。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 5,
       "index_label": "D5"
     },
@@ -181,6 +191,8 @@
       "confidence": "high",
       "reason": "外部排序的多路归并基于归并排序；不是先修。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 6,
       "index_label": "D6"
     },
@@ -204,6 +216,8 @@
       "confidence": "high",
       "reason": "串是受限线性表。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 7,
       "index_label": "D7"
     },
@@ -227,6 +241,8 @@
       "confidence": "high",
       "reason": "广义表是线性表的推广。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 8,
       "index_label": "D8"
     },
@@ -250,31 +266,10 @@
       "confidence": "medium",
       "reason": "端点应为链栈：链栈使用链表；当前目标“栈”太宽。",
       "source": "种子规则",
+      "suggested_source": "链栈",
+      "suggested_target": "链表",
       "index": 9,
       "index_label": "D9"
-    },
-    {
-      "key": "链表|依赖|队列",
-      "source_id": "链表",
-      "source_name": "链表",
-      "source_type": "DataStructure",
-      "target_id": "队列",
-      "target_name": "队列",
-      "target_type": "DataStructure",
-      "relation": "依赖",
-      "description": "队列的链式存储实现（链队列）需要理解链表的结点结构和指针操作。",
-      "source_chapter": "第2章 线性表",
-      "target_chapter": "第3章 栈和队列",
-      "baseline_label": null,
-      "baseline_error_type": null,
-      "action": "fix_relation",
-      "suggested_relation": "使用",
-      "suggested_direction": "reverse",
-      "confidence": "medium",
-      "reason": "端点应为链队列：链队列使用链表；当前目标“队列”太宽。",
-      "source": "种子规则",
-      "index": 10,
-      "index_label": "D10"
     },
     {
       "key": "顺序表|依赖|栈",
@@ -296,8 +291,10 @@
       "confidence": "medium",
       "reason": "端点应为顺序栈：顺序栈使用顺序表；当前目标“栈”太宽。",
       "source": "种子规则",
-      "index": 11,
-      "index_label": "D11"
+      "suggested_source": "顺序栈",
+      "suggested_target": "顺序表",
+      "index": 10,
+      "index_label": "D10"
     },
     {
       "key": "顺序表|依赖|队列",
@@ -319,8 +316,10 @@
       "confidence": "medium",
       "reason": "端点应为顺序队列/循环队列：它们使用顺序表；当前目标“队列”太宽。",
       "source": "种子规则",
-      "index": 12,
-      "index_label": "D12"
+      "suggested_source": "循环队列",
+      "suggested_target": "顺序表",
+      "index": 11,
+      "index_label": "D11"
     },
     {
       "key": "顺序表|依赖|顺序查找",
@@ -342,8 +341,10 @@
       "confidence": "medium",
       "reason": "顺序查找使用顺序表；不是先修。",
       "source": "种子规则",
-      "index": 13,
-      "index_label": "D13"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 12,
+      "index_label": "D12"
     },
     {
       "key": "广度优先搜索|依赖|Dijkstra算法",
@@ -365,8 +366,10 @@
       "confidence": "medium",
       "reason": "Dijkstra 的逐层扩展思想受 BFS 启发，但非先修。",
       "source": "A预标",
-      "index": 14,
-      "index_label": "D14"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 13,
+      "index_label": "D13"
     },
     {
       "key": "广度优先搜索|依赖|Prim算法",
@@ -388,8 +391,10 @@
       "confidence": "high",
       "reason": "Prim 与 BFS 扩展思想相近，但非先修。",
       "source": "A预标",
-      "index": 15,
-      "index_label": "D15"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 14,
+      "index_label": "D14"
     },
     {
       "key": "广度优先搜索|依赖|拓扑排序",
@@ -411,8 +416,10 @@
       "confidence": "high",
       "reason": "Kahn 拓扑可用队列/BFS 思想，但非先修。",
       "source": "A预标",
-      "index": 16,
-      "index_label": "D16"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 15,
+      "index_label": "D15"
     },
     {
       "key": "栈|依赖|深度优先搜索",
@@ -434,8 +441,10 @@
       "confidence": "medium",
       "reason": "DFS 使用栈，不是先学栈才能理解 DFS；如保留反向用使用。",
       "source": "种子规则",
-      "index": 17,
-      "index_label": "D17"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 16,
+      "index_label": "D16"
     },
     {
       "key": "二叉树|依赖|二叉排序树",
@@ -457,8 +466,10 @@
       "confidence": "high",
       "reason": "二叉排序树是二叉树的特例。",
       "source": "种子规则",
-      "index": 18,
-      "index_label": "D18"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 17,
+      "index_label": "D17"
     },
     {
       "key": "二叉树|依赖|二叉树的高度",
@@ -480,8 +491,10 @@
       "confidence": "high",
       "reason": "高度是二叉树的属性，不是先修。",
       "source": "A预标",
-      "index": 19,
-      "index_label": "D19"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 18,
+      "index_label": "D18"
     },
     {
       "key": "二叉树|依赖|完全二叉树",
@@ -503,8 +516,10 @@
       "confidence": "high",
       "reason": "完全二叉树是二叉树的特例，应反向用属于。",
       "source": "A预标",
-      "index": 20,
-      "index_label": "D20"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 19,
+      "index_label": "D19"
     },
     {
       "key": "二叉树|依赖|完美二叉树",
@@ -526,8 +541,10 @@
       "confidence": "high",
       "reason": "完美二叉树是二叉树的特例/别称，应反向用属于。",
       "source": "种子规则",
-      "index": 21,
-      "index_label": "D21"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 20,
+      "index_label": "D20"
     },
     {
       "key": "二叉树|依赖|满二叉树",
@@ -549,8 +566,10 @@
       "confidence": "high",
       "reason": "满二叉树是二叉树的特例，应反向用属于。",
       "source": "A预标",
-      "index": 22,
-      "index_label": "D22"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 21,
+      "index_label": "D21"
     },
     {
       "key": "二叉树|依赖|结点的层次",
@@ -572,8 +591,10 @@
       "confidence": "high",
       "reason": "层次是二叉树的结构属性，不是先修。",
       "source": "A预标",
-      "index": 23,
-      "index_label": "D23"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 22,
+      "index_label": "D22"
     },
     {
       "key": "哈夫曼树|依赖|外部排序",
@@ -595,8 +616,10 @@
       "confidence": "high",
       "reason": "外部排序的最佳归并使用哈夫曼树；不是先修。",
       "source": "种子规则",
-      "index": 24,
-      "index_label": "D24"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 23,
+      "index_label": "D23"
     },
     {
       "key": "哈夫曼树|依赖|最佳归并树",
@@ -618,8 +641,10 @@
       "confidence": "high",
       "reason": "最佳归并树是哈夫曼树的应用。",
       "source": "种子规则",
-      "index": 25,
-      "index_label": "D25"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 24,
+      "index_label": "D24"
     },
     {
       "key": "并查集|依赖|最小生成树",
@@ -641,8 +666,10 @@
       "confidence": "high",
       "reason": "Kruskal 使用并查集；最小生成树概念不依赖它。",
       "source": "种子规则",
-      "index": 26,
-      "index_label": "D26"
+      "suggested_source": "Kruskal算法",
+      "suggested_target": "并查集",
+      "index": 25,
+      "index_label": "D25"
     },
     {
       "key": "树|依赖|图",
@@ -664,8 +691,10 @@
       "confidence": "high",
       "reason": "树是图的特例；应同向用属于。",
       "source": "种子规则",
-      "index": 27,
-      "index_label": "D27"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 26,
+      "index_label": "D26"
     },
     {
       "key": "图|依赖|十字链表",
@@ -687,8 +716,10 @@
       "confidence": "high",
       "reason": "十字链表是图的存储结构；图使用它，不是先修。",
       "source": "A预标",
-      "index": 28,
-      "index_label": "D28"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 27,
+      "index_label": "D27"
     },
     {
       "key": "邻接表|依赖|Kruskal算法",
@@ -710,8 +741,10 @@
       "confidence": "high",
       "reason": "Kruskal 可用边表/邻接表；不是先修。",
       "source": "A预标",
-      "index": 29,
-      "index_label": "D29"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 28,
+      "index_label": "D28"
     },
     {
       "key": "二叉排序树|依赖|平衡二叉树",
@@ -733,8 +766,10 @@
       "confidence": "high",
       "reason": "平衡二叉树是带平衡条件的二叉排序树；反向用属于。",
       "source": "A预标",
-      "index": 30,
-      "index_label": "D30"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 29,
+      "index_label": "D29"
     },
     {
       "key": "交换排序|依赖|快速排序",
@@ -756,8 +791,10 @@
       "confidence": "high",
       "reason": "快速排序属于交换排序。",
       "source": "种子规则",
-      "index": 31,
-      "index_label": "D31"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 30,
+      "index_label": "D30"
     },
     {
       "key": "内部排序|依赖|快速排序",
@@ -779,8 +816,10 @@
       "confidence": "high",
       "reason": "快速排序属于内部排序。",
       "source": "种子规则",
-      "index": 32,
-      "index_label": "D32"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 31,
+      "index_label": "D31"
     },
     {
       "key": "排序|依赖|归并排序",
@@ -802,8 +841,10 @@
       "confidence": "high",
       "reason": "归并排序是排序的具体算法。",
       "source": "种子规则",
-      "index": 33,
-      "index_label": "D33"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 32,
+      "index_label": "D32"
     },
     {
       "key": "排序|依赖|快速排序",
@@ -825,8 +866,10 @@
       "confidence": "high",
       "reason": "快速排序是排序的具体算法。",
       "source": "种子规则",
-      "index": 34,
-      "index_label": "D34"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 33,
+      "index_label": "D33"
     },
     {
       "key": "完全二叉树|依赖|二叉树节点",
@@ -848,8 +891,10 @@
       "confidence": "high",
       "reason": "先理解结点，再定义完全二叉树。",
       "source": "A预标",
-      "index": 35,
-      "index_label": "D35"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 34,
+      "index_label": "D34"
     },
     {
       "key": "满二叉树|依赖|二叉树节点",
@@ -871,8 +916,10 @@
       "confidence": "high",
       "reason": "先理解结点，再定义满二叉树。",
       "source": "A预标",
-      "index": 36,
-      "index_label": "D36"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 35,
+      "index_label": "D35"
     },
     {
       "key": "递归调用栈|依赖|单链表",
@@ -894,8 +941,10 @@
       "confidence": "high",
       "reason": "递归调用栈不是单链表的先修，最多是实现细节。",
       "source": "种子规则",
-      "index": 37,
-      "index_label": "D37"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 36,
+      "index_label": "D36"
     },
     {
       "key": "递归调用栈|依赖|双向链表",
@@ -917,8 +966,10 @@
       "confidence": "high",
       "reason": "递归调用栈不是双向链表的先修，最多是实现细节。",
       "source": "种子规则",
-      "index": 38,
-      "index_label": "D38"
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 37,
+      "index_label": "D37"
     },
     {
       "key": "递归调用栈|依赖|链式存储结构",
@@ -940,6 +991,33 @@
       "confidence": "high",
       "reason": "递归调用栈不是链式存储的先修，最多是实现细节。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
+      "index": 38,
+      "index_label": "D38"
+    },
+    {
+      "key": "链表|依赖|队列",
+      "source_id": "链表",
+      "source_name": "链表",
+      "source_type": "DataStructure",
+      "target_id": "队列",
+      "target_name": "队列",
+      "target_type": "DataStructure",
+      "relation": "依赖",
+      "description": "队列的链式存储实现（链队列）需要理解链表的结点结构和指针操作。",
+      "source_chapter": "第2章 线性表",
+      "target_chapter": "第3章 栈和队列",
+      "baseline_label": null,
+      "baseline_error_type": null,
+      "action": "delete",
+      "suggested_relation": null,
+      "suggested_direction": null,
+      "confidence": "medium",
+      "reason": "图中没有链队列节点；先删除旧边，避免用宽端点“队列→链表”凑关系，后续补链队列节点再建边。",
+      "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 39,
       "index_label": "D39"
     },
@@ -963,6 +1041,8 @@
       "confidence": "high",
       "reason": "同义端点（BFS=广度优先搜索），应合并别名。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 40,
       "index_label": "D40"
     },
@@ -986,6 +1066,8 @@
       "confidence": "high",
       "reason": "孩子表示法是一般树的存储方式；二叉树不是其先修，如需保留应改挂一般树。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 41,
       "index_label": "D41"
     },
@@ -1009,6 +1091,8 @@
       "confidence": "medium",
       "reason": "性质不依赖完全二叉树；只是部分性质适用。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 42,
       "index_label": "D42"
     },
@@ -1032,6 +1116,8 @@
       "confidence": "high",
       "reason": "教材中 AVL 树与平衡二叉树同义/实现，不能互设先修；应合并别名。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 43,
       "index_label": "D43"
     },
@@ -1055,6 +1141,8 @@
       "confidence": "medium",
       "reason": "性质不依赖满二叉树；满二叉树只是举例。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 44,
       "index_label": "D44"
     },
@@ -1078,6 +1166,8 @@
       "confidence": "high",
       "reason": "高度是通用度量，不依赖满二叉树。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 45,
       "index_label": "D45"
     },
@@ -1101,6 +1191,8 @@
       "confidence": "high",
       "reason": "Kruskal 用并查集判环，访问标记数组不是先修。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 46,
       "index_label": "D46"
     },
@@ -1124,6 +1216,8 @@
       "confidence": "high",
       "reason": "只是目标相似（提高查找效率），无先修关系。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 47,
       "index_label": "D47"
     },
@@ -1147,6 +1241,8 @@
       "confidence": "high",
       "reason": "教材章节承接不等于概念先修；排序不依赖查找。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 48,
       "index_label": "D48"
     },
@@ -1170,6 +1266,8 @@
       "confidence": "medium",
       "reason": "DFS 可导出拓扑序，但入度算法可独立学习；粒度/适用场景需确认。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 49,
       "index_label": "D49"
     },
@@ -1193,6 +1291,8 @@
       "confidence": "medium",
       "reason": "端点错位：完美二叉树是树类型，不是结点概念；需人工确认。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 50,
       "index_label": "D50"
     },
@@ -1216,6 +1316,8 @@
       "confidence": "medium",
       "reason": "无向图是无向 BFS 实例的前置，但通用 BFS 不限于无向图。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 51,
       "index_label": "D51"
     },
@@ -1239,6 +1341,8 @@
       "confidence": "medium",
       "reason": "无向图是无向 DFS 实例的前置，但通用 DFS 不限于无向图。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 52,
       "index_label": "D52"
     },
@@ -1262,6 +1366,8 @@
       "confidence": "medium",
       "reason": "有向图版十字链表成立，但当前端点描述偏稀疏矩阵，需核对同名节点。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 53,
       "index_label": "D53"
     },
@@ -1285,6 +1391,8 @@
       "confidence": "medium",
       "reason": "有向边语义对有向 BFS 有用，通用 BFS 的先修范围需说明。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 54,
       "index_label": "D54"
     },
@@ -1308,6 +1416,8 @@
       "confidence": "medium",
       "reason": "有向边语义对有向 DFS 有用，通用 DFS 的先修范围需说明。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 55,
       "index_label": "D55"
     },
@@ -1331,6 +1441,8 @@
       "confidence": "medium",
       "reason": "邻接矩阵支持一种 BFS 实现，但 BFS 亦可基于邻接表。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 56,
       "index_label": "D56"
     },
@@ -1354,6 +1466,8 @@
       "confidence": "medium",
       "reason": "邻接矩阵支持一种 DFS 实现，但 DFS 亦可基于邻接表。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 57,
       "index_label": "D57"
     },
@@ -1377,6 +1491,8 @@
       "confidence": "medium",
       "reason": "邻接表支持一种 BFS 实现，但 BFS 亦可基于邻接矩阵。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 58,
       "index_label": "D58"
     },
@@ -1400,6 +1516,8 @@
       "confidence": "medium",
       "reason": "邻接表支持一种 DFS 实现，但 DFS 亦可基于邻接矩阵。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 59,
       "index_label": "D59"
     },
@@ -1423,6 +1541,8 @@
       "confidence": "medium",
       "reason": "栈是操作受限的线性表，先学线性表成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 60,
       "index_label": "D60"
     },
@@ -1446,6 +1566,8 @@
       "confidence": "medium",
       "reason": "队列是操作受限的线性表，先学线性表成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 61,
       "index_label": "D61"
     },
@@ -1469,6 +1591,8 @@
       "confidence": "medium",
       "reason": "问题驱动统一结点结构，先理解问题成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 62,
       "index_label": "D62"
     },
@@ -1492,6 +1616,8 @@
       "confidence": "high",
       "reason": "链栈基于链表实现，先学链表成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 63,
       "index_label": "D63"
     },
@@ -1515,6 +1641,8 @@
       "confidence": "high",
       "reason": "顺序栈基于顺序表实现，先学顺序表成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 64,
       "index_label": "D64"
     },
@@ -1538,6 +1666,8 @@
       "confidence": "high",
       "reason": "树的递归定义与遍历需先掌握递归。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 65,
       "index_label": "D65"
     },
@@ -1561,6 +1691,8 @@
       "confidence": "high",
       "reason": "递归拆分是递归思想的应用，先学递归成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 66,
       "index_label": "D66"
     },
@@ -1584,6 +1716,8 @@
       "confidence": "high",
       "reason": "中序遍历以二叉树结构为前提，成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 67,
       "index_label": "D67"
     },
@@ -1607,6 +1741,8 @@
       "confidence": "high",
       "reason": "先序遍历以二叉树结构为前提，成立。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 68,
       "index_label": "D68"
     },
@@ -1630,6 +1766,8 @@
       "confidence": "high",
       "reason": "后序遍历以二叉树结构为前提，成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 69,
       "index_label": "D69"
     },
@@ -1653,6 +1791,8 @@
       "confidence": "high",
       "reason": "层次遍历以二叉树结构为前提，成立。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 70,
       "index_label": "D70"
     },
@@ -1676,6 +1816,8 @@
       "confidence": "high",
       "reason": "子孙结点通过子结点递归定义，先学子结点成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 71,
       "index_label": "D71"
     },
@@ -1699,6 +1841,8 @@
       "confidence": "high",
       "reason": "路径由父子边序列构成，先学子结点成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 72,
       "index_label": "D72"
     },
@@ -1722,6 +1866,8 @@
       "confidence": "high",
       "reason": "子孙结点基于树的层次定义，先学树成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 73,
       "index_label": "D73"
     },
@@ -1745,6 +1891,8 @@
       "confidence": "high",
       "reason": "最小连通性是树的定义性质，先学树成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 74,
       "index_label": "D74"
     },
@@ -1768,6 +1916,8 @@
       "confidence": "high",
       "reason": "树形查找依赖树概念，先学树成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 75,
       "index_label": "D75"
     },
@@ -1791,6 +1941,8 @@
       "confidence": "high",
       "reason": "性质由树定义推导，先学树成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 76,
       "index_label": "D76"
     },
@@ -1814,6 +1966,8 @@
       "confidence": "high",
       "reason": "祖先结点基于树的层次定义，先学树成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 77,
       "index_label": "D77"
     },
@@ -1837,6 +1991,8 @@
       "confidence": "high",
       "reason": "路径基于树中结点连接定义，先学树成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 78,
       "index_label": "D78"
     },
@@ -1860,6 +2016,8 @@
       "confidence": "high",
       "reason": "祖先结点通过父结点递归定义，先学父结点成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 79,
       "index_label": "D79"
     },
@@ -1883,6 +2041,8 @@
       "confidence": "high",
       "reason": "路径由父子边序列构成，先学父结点成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 80,
       "index_label": "D80"
     },
@@ -1906,6 +2066,8 @@
       "confidence": "high",
       "reason": "折半插入排序使用折半查找定位，先学折半查找成立。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 81,
       "index_label": "D81"
     },
@@ -1929,6 +2091,8 @@
       "confidence": "medium",
       "reason": "折半插入排序在有序前缀上折半定位，先理解有序数组成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 82,
       "index_label": "D82"
     },
@@ -1952,6 +2116,8 @@
       "confidence": "high",
       "reason": "快速排序采用分治，先理解分治成立。",
       "source": "种子规则",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 83,
       "index_label": "D83"
     }
@@ -1977,6 +2143,8 @@
       "confidence": "high",
       "reason": "满二叉树是完全二叉树的特例，应同向用属于。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 1,
       "index_label": "P1"
     },
@@ -2000,6 +2168,8 @@
       "confidence": "medium",
       "reason": "粒度太粗：多种性质合并成一条先修。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 2,
       "index_label": "P2"
     },
@@ -2023,6 +2193,8 @@
       "confidence": "medium",
       "reason": "粒度太粗：多种性质合并成一条先修。",
       "source": "A预标",
+      "suggested_source": null,
+      "suggested_target": null,
       "index": 3,
       "index_label": "P3"
     }

@@ -1,6 +1,6 @@
 # 知识图谱边基线数据包（2026-11-29）
 
-> 类型：审计附件 | 状态：AI 预标完成，待人工复核 | 创建：2026-11-29 | 更新：2026-11-30 | 负责人：项目维护者
+> 类型：审计附件 | 状态：AI 预标完成；依赖边批已执行，待复核残留 uncertain | 创建：2026-11-29 | 更新：2026-11-30 | 负责人：项目维护者
 > 关联：[基线抽样说明](../知识图谱边基线抽样-2026-11-29.md) · [修复计划](../../plans/一人一课-知识图谱可信地基修复计划-2026-11-29.md) · [标注指南](labeling-guide.md)
 > 边界：只读抽样与标注材料；不修改图谱、业务表或教学账本。
 
@@ -13,8 +13,11 @@
 | `sample-with-evidence.csv` | 样本 + 教材切片命中 + 笔记章节重叠 |
 | `annotator-A.md` | AI 预标 A（124 条已填；待人工复核） |
 | `result-annotator-A.md` | AI 预标结果：总体/按关系/错误类型/下一步（不是真人基线） |
-| `dependency-overrides-2026-11-30.json` | 86 条依赖/前提的种子判定表（供校验器使用） |
-| `dependency-review-2026-11-30.json` | 校验器输出的全量机器清单 |
+| `dependency-overrides-2026-11-30.json` | 依赖/前提的种子判定表（供校验器使用） |
+| `dependency-review-2026-11-30.json` | 校验器输出的执行前全量机器清单 |
+| `dependency-review-after-2026-11-30.json` | 执行后复验：37 依赖 + 2 前提，0 fix/delete，13 uncertain |
+| `dependency-fix-log-2026-11-30.json` | 依赖边修复执行日志（逐条旧边/新边/删除创建数） |
+| [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | `pilot-30.csv` | 30 条 pilot，覆盖 9 类关系、4 章 |
 | `pilot-annotator-A.md` / `pilot-annotator-B.md` | pilot 人工空白表（本轮未使用） |
 | `pilot-ai-A.csv` / `pilot-ai-B.csv` | 两路独立 AI 预标（非真人） |

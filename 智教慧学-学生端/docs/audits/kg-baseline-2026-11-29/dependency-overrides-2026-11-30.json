@@ -229,7 +229,9 @@
     "suggested_direction": "reverse",
     "confidence": "medium",
     "source": "种子规则",
-    "reason": "端点应为顺序栈：顺序栈使用顺序表；当前目标“栈”太宽。"
+    "reason": "端点应为顺序栈：顺序栈使用顺序表；当前目标“栈”太宽。",
+    "suggested_source": "顺序栈",
+    "suggested_target": "顺序表"
   },
   "顺序表|依赖|队列": {
     "action": "fix_relation",
@@ -237,7 +239,9 @@
     "suggested_direction": "reverse",
     "confidence": "medium",
     "source": "种子规则",
-    "reason": "端点应为顺序队列/循环队列：它们使用顺序表；当前目标“队列”太宽。"
+    "reason": "端点应为顺序队列/循环队列：它们使用顺序表；当前目标“队列”太宽。",
+    "suggested_source": "循环队列",
+    "suggested_target": "顺序表"
   },
   "顺序表|依赖|顺序栈": {
     "action": "keep",
@@ -253,15 +257,17 @@
     "suggested_direction": "reverse",
     "confidence": "medium",
     "source": "种子规则",
-    "reason": "端点应为链栈：链栈使用链表；当前目标“栈”太宽。"
+    "reason": "端点应为链栈：链栈使用链表；当前目标“栈”太宽。",
+    "suggested_source": "链栈",
+    "suggested_target": "链表"
   },
   "链表|依赖|队列": {
-    "action": "fix_relation",
-    "suggested_relation": "使用",
-    "suggested_direction": "reverse",
+    "action": "delete",
+    "suggested_relation": "",
+    "suggested_direction": "",
     "confidence": "medium",
     "source": "种子规则",
-    "reason": "端点应为链队列：链队列使用链表；当前目标“队列”太宽。"
+    "reason": "图中没有链队列节点；先删除旧边，避免用宽端点“队列→链表”凑关系，后续补链队列节点再建边。"
   },
   "链表|依赖|链栈": {
     "action": "keep",
@@ -333,7 +339,9 @@
     "suggested_direction": "reverse",
     "confidence": "high",
     "source": "种子规则",
-    "reason": "Kruskal 使用并查集；最小生成树概念不依赖它。"
+    "reason": "Kruskal 使用并查集；最小生成树概念不依赖它。",
+    "suggested_source": "Kruskal算法",
+    "suggested_target": "并查集"
   },
   "无向图|依赖|深度优先搜索": {
     "action": "uncertain",
@@ -686,5 +694,21 @@
     "confidence": "high",
     "source": "种子规则",
     "reason": "外部排序的最佳归并使用哈夫曼树；不是先修。"
+  },
+  "二叉树节点|依赖|完全二叉树": {
+    "action": "keep",
+    "suggested_relation": "",
+    "suggested_direction": "",
+    "confidence": "high",
+    "source": "修复后复核",
+    "reason": "结点是先于完全二叉树定义的基础概念；原方向反了，反转后成立。"
+  },
+  "二叉树节点|依赖|满二叉树": {
+    "action": "keep",
+    "suggested_relation": "",
+    "suggested_direction": "",
+    "confidence": "high",
+    "source": "修复后复核",
+    "reason": "结点是先于满二叉树定义的基础概念；原方向反了，反转后成立。"
   }
 }

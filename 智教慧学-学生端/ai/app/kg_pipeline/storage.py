@@ -473,6 +473,44 @@ class AgeStorage:
         finally:
             conn.close()
 
+    def delete_edge_relation(
+        self, source_id: str, target_id: str, relationship_name: str
+    ) -> int:
+        """只删除指定关系名的边，返回删除条数。
+
+        同一对端点可能同时有“包含/依赖”等多条关系；迁移和人工裁决不得用
+        ``delete_edge`` 一次删光。当前 AGE 存量图多为一条 AGE 边一个关系，
+        本方法按 ``relationship_name`` 精确删除。
+        """
+        conn = self._get_conn()
+        try:
+            with conn.cursor() as cur:
+                from app.kg_pipeline.queries import _strip_agtype
+
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "WHERE r.relationship_name = $rel RETURN count(r)",
+                    "cnt agtype",
+                    {"src": source_id, "dst": target_id, "rel": relationship_name},
+                )
+                row = cur.fetchone()
+                count = int(_strip_agtype(row[0])) if row else 0
+                if count:
+                    execute_cypher(
+                        cur, self._graph_name,
+                        "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                        "WHERE r.relationship_name = $rel DELETE r",
+                        "r agtype",
+                        {"src": source_id, "dst": target_id, "rel": relationship_name},
+                    )
+                return count
+        except psycopg.Error as e:
+            logger.error(f"AGE delete_edge_relation failed: {e}")
+            raise AgeConnectionError(f"AGE delete_edge_relation failed: {e}") from e
+        finally:
+            conn.close()
+
     def delete_edge(self, source_id: str, target_id: str) -> tuple[str, str]:
         """删除边，返回 (source_id, target_id)"""
         conn = self._get_conn()

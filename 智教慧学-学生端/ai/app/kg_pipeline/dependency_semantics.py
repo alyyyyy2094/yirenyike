@@ -59,6 +59,9 @@ class DependencyVerdict:
     confidence: str = "medium"
     reason: str = ""
     source: str = "通用规则"
+    # 端点也需修正时使用（如“链表→栈”实际应挂“链栈→链表”）。
+    suggested_source: str | None = None
+    suggested_target: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -232,6 +235,8 @@ def classify_dependency(
             confidence=str(override.get("confidence") or "medium"),
             reason=str(override.get("reason") or ""),
             source=str(override.get("source") or "种子规则"),
+            suggested_source=override.get("suggested_source") or None,
+            suggested_target=override.get("suggested_target") or None,
         )
     if baseline and baseline.get("label"):
         return _from_baseline(baseline)
@@ -349,10 +354,16 @@ def _action_text(row: dict[str, Any]) -> str:
     label = ACTION_LABELS.get(row["action"], row["action"])
     if row["action"] == "fix_relation":
         relation = row.get("suggested_relation") or "?"
-        direction = {"reverse": "反向", "same": "同向", "manual": "方向待定"}.get(
-            row.get("suggested_direction") or "", ""
-        )
-        return f"改关系：{relation}" + (f"（{direction}）" if direction else "")
+        direction = row.get("suggested_direction") or ""
+        source = row.get("source_name") or ""
+        target = row.get("target_name") or ""
+        if direction == "reverse":
+            source, target = target, source
+        source = row.get("suggested_source") or source
+        target = row.get("suggested_target") or target
+        if source and target:
+            return f"改关系：{source} --{relation}--> {target}"
+        return f"改关系：{relation}"
     if row["action"] == "fix_direction":
         return "反方向"
     return label
@@ -367,10 +378,11 @@ def render_markdown(report: dict[str, Any]) -> str:
         "> 类型：审计附件 | 状态：机器初筛，待人工确认 | 创建：2026-11-30 | 更新：2026-11-30 | 负责人：项目维护者",
         "> 关联：[基线抽样说明](知识图谱边基线抽样-2026-11-29.md) · [AI 预标结果](kg-baseline-2026-11-29/result-annotator-A.md) · [修复计划](../plans/一人一课-知识图谱可信地基修复计划-2026-11-29.md)",
         "> 边界：只读校验，不改图。A 预标与种子规则都不是真人真值；`keep` 也不是教材逐句核对，最终以人工复核为准。",
+        "> 执行状态：本清单是执行前初筛；执行结果见[修复执行记录](依赖边修复执行记录-2026-11-30.md)。",
         "",
         "## 1. 怎么用",
         "",
-        "1. 先看 83 条 `依赖` 主表；需要动作的依赖共 48 条（34 改关系 + 2 反方向 + 12 删除）。",
+        "1. 先看 83 条 `依赖` 主表；需要动作的依赖共 48 条（33 改关系 + 2 反方向 + 13 删除）。",
         "2. `uncertain` 不要自动解锁，保留 `unknown`；需要人工看端点和适用场景。",
         "3. 3 条 `前提` 单列在最后；它们样本里全部是 uncertain/wrong，不要当硬先修。",
         "4. 本清单是机器初筛；改图前必须逐条确认，尤其 `fix_relation` 的方向。",
