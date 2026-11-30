@@ -111,13 +111,16 @@ class AgeStorage:
                         "SET n.name = $name, n.type = $ntype, "
                         "n.description = $desc, n.uid = $uid, "
                         "n.primary_section_uid = $psuid, n.chapter_kind = $ckind, "
-                        "n.prereq_status = $prereq_status",
+                        "n.prereq_status = $prereq_status, n.fact_cards = $fact_cards",
                         "n agtype",
                         {"id": node_id, "name": name, "ntype": ntype,
                          "desc": desc, "uid": node_uid,
                          "psuid": _s(attrs.get("primary_section_uid")),
                          "ckind": _s(attrs.get("chapter_kind")),
-                         "prereq_status": _s(attrs.get("prereq_status"))},
+                         "prereq_status": _s(attrs.get("prereq_status")),
+                         "fact_cards": json.dumps(
+                             attrs.get("fact_cards") or [], ensure_ascii=False
+                         )},
                     )
 
                 for src, dst, attrs in graph.edges(data=True):

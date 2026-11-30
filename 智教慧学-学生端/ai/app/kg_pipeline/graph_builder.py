@@ -93,6 +93,7 @@ class GraphBuilder:
                     primary_section_uid=node.primary_section_uid,
                     chapter_kind=node.chapter_kind,
                     prereq_status=node.prereq_status,
+                    fact_cards=node.fact_cards,
                     # 稳定节点 UID（改善项 6/7 的地基）：节点首次入图时生成，合并/重建保持身份
                     uid=str(uuid.uuid4()),
                 )

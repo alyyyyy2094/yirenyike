@@ -92,6 +92,7 @@ class KGNode(BaseModel):
     primary_section_uid: Optional[str] = None
     chapter_kind: Optional[str] = None
     prereq_status: Optional[str] = None
+    fact_cards: Optional[list[dict]] = None
 
     def __init__(self, **data):
         if not data.get("name"):

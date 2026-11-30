@@ -31,9 +31,10 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, "
-                "n.primary_section_uid, n.chapter_kind, n.prereq_status",
+                "n.primary_section_uid, n.chapter_kind, n.prereq_status, n.fact_cards",
                 "id agtype, name agtype, type agtype, description agtype, uid agtype, "
-                "primary_section_uid agtype, chapter_kind agtype, prereq_status agtype",
+                "primary_section_uid agtype, chapter_kind agtype, prereq_status agtype, "
+                "fact_cards agtype",
             )
             rows = cur.fetchall()
 
@@ -42,7 +43,8 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             nodes = []
             type_counter: dict[str, int] = {}
             for row in rows:
-                nid, name, ntype, desc, uid, primary_section_uid, chapter_kind, prereq_status = row
+                (nid, name, ntype, desc, uid, primary_section_uid, chapter_kind,
+                 prereq_status, fact_cards_raw) = row
                 nid = _strip_agtype(nid)
                 if nid in seen_ids:
                     continue
@@ -59,6 +61,7 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
                     "primary_section_uid": _strip_agtype(primary_section_uid) or None,
                     "chapter_kind": _strip_agtype(chapter_kind) or None,
                     "prereq_status": _strip_agtype(prereq_status) or None,
+                    "fact_cards": parse_fact_cards(fact_cards_raw),
                 })
                 t = ntype or "Concept"
                 type_counter[t] = type_counter.get(t, 0) + 1
@@ -237,6 +240,20 @@ def list_nodes(graph_name: Optional[str] = None) -> list[dict]:
         })
     results.sort(key=lambda node: (node["id"], node["name"]))
     return results
+
+
+def parse_fact_cards(value) -> list[dict]:
+    """解析节点 ``fact_cards`` JSON 字符串；空/非法值返回空列表。"""
+    text = _strip_agtype(value)
+    if not text:
+        return []
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return []
+    if isinstance(data, dict):
+        return [data]
+    return [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
 
 
 def _strip_agtype(value) -> str:
