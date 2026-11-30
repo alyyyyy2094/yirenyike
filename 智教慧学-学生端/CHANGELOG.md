@@ -2,7 +2,9 @@
 
 - feat（2026-11-30）：学习记忆节点 P0/P1：迁移 057 增加检查点坐标与 active 结论唯一约束；新增 BFS/快排/循环队列/KMP 的 `detail_key` 注册表；快排等确定性作答同步后懒创建记忆（错答 evidence、独立通过 fact、受助通过只写 evidence）；新增只读 Agent 工具 `read_learning_memory` 和 `GET /api/learning/memory-anchors`，记忆查询按精确坐标→方法→小节→节点回退，无记录返回 `no_record=true`。迁移未在本机业务库执行。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)与[验收](docs/verification/学习记忆节点P0P1验收-2026-11-30.md)。
 
-- test（2026-11-30）：学习记忆 P0/P1 新增 10 个检查点/懒创建场景、工具注册与权限回归；迁移 057 在隔离 PostgreSQL 完成 `056→057→056→057` 升降级，`alembic heads=057`。
+- feat（2026-11-30）：学习档案“细节记忆”P2：新增只读覆盖率 `GET /api/learning/memory-coverage`；`/student/evidence` 学习记忆标签支持覆盖率、搜索、按方法/状态筛选、按方法分组、查看证据、fact/abstract 纠正/替代和两步软删除；evidence 只可删除，空态不推断“不会”。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)与[验收](docs/verification/学习记忆细节记忆视图验收-2026-11-30.md)。
+
+- test（2026-11-30）：学习记忆 P0/P1 新增 10 个检查点/懒创建场景、工具注册与权限回归；迁移 057 在隔离 PostgreSQL 完成 `056→057→056→057` 升降级，`alembic heads=057`。P2 新增覆盖率聚合测试和前端细节记忆模型测试。
 
 - docs（2026-11-30）：新增学习记忆节点粒度与接入计划，确定以“检查点/微知识点”为最小粒度，按 `section_uid + method + detail_key` 挂载；按证据懒创建，Agent 只读消费，模型不直接写记忆。
 

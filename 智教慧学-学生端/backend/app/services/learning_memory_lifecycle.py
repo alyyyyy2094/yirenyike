@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.learning_run import LearningMemoryNode
 from app.services.learning_checkpoint_coaching import (
@@ -16,10 +16,13 @@ from app.services.learning_checkpoint_coaching import (
     checkpoint_method,
 )
 from app.services.learning_memory_anchors import (
+    ANCHORS,
     PILOT_METHODS,
+    REGISTRY_VERSION,
     detail_key_for_content,
     detail_key_for_skill,
     get_anchor,
+    method_label,
     normalize_method,
 )
 
@@ -187,6 +190,72 @@ class LearningMemoryLifecycleService:
             },
             "items": items,
             "boundary": _BOUNDARY,
+        }
+
+    async def coverage(self, db, student: int, course_id: int) -> dict:
+        """按已登记检查点统计有效记忆覆盖率；只读，不推断未记录=不会。"""
+        rows = (await db.execute(select(
+            LearningMemoryNode.method,
+            LearningMemoryNode.detail_key,
+            func.count().label("active_count"),
+            func.max(LearningMemoryNode.updated_at).label("last_updated"),
+        ).where(
+            LearningMemoryNode.stu_id == student,
+            LearningMemoryNode.course_id == course_id,
+            LearningMemoryNode.status == "active",
+            LearningMemoryNode.detail_key.is_not(None),
+        ).group_by(LearningMemoryNode.method, LearningMemoryNode.detail_key))).all()
+        counts = {
+            (normalize_method(row.method), row.detail_key): (
+                int(row.active_count or 0), row.last_updated,
+            )
+            for row in rows
+        }
+        buckets = {
+            method: {
+                "method": method, "label": method_label(method),
+                "registered": 0, "covered": 0, "active": 0,
+            }
+            for method in PILOT_METHODS
+        }
+        items = []
+        covered = 0
+        active_nodes = 0
+        for spec in ANCHORS:
+            active_count, last_updated = counts.get((spec.method, spec.detail_key), (0, None))
+            is_covered = active_count > 0
+            covered += 1 if is_covered else 0
+            active_nodes += active_count
+            bucket = buckets.setdefault(spec.method, {
+                "method": spec.method, "label": method_label(spec.method),
+                "registered": 0, "covered": 0, "active": 0,
+            })
+            bucket["registered"] += 1
+            bucket["covered"] += 1 if is_covered else 0
+            bucket["active"] += active_count
+            items.append({
+                "detail_key": spec.detail_key,
+                "label": spec.label,
+                "method": spec.method,
+                "section_code": spec.section_code,
+                "covered": is_covered,
+                "active_count": active_count,
+                "last_updated": (
+                    last_updated.isoformat() if hasattr(last_updated, "isoformat")
+                    else (str(last_updated) if last_updated else None)
+                ),
+            })
+        registered = len(ANCHORS)
+        return {
+            "course_id": course_id,
+            "registry_version": REGISTRY_VERSION,
+            "registered": registered,
+            "covered": covered,
+            "ratio": round(covered / registered, 4) if registered else 0.0,
+            "active_nodes": active_nodes,
+            "by_method": [buckets[method] for method in PILOT_METHODS if method in buckets],
+            "items": items,
+            "boundary": "覆盖率只统计已登记检查点；没有记录不代表学生不会，记忆不是掌握度结论。",
         }
 
     async def create(self, db, student: int, course_id: int, *, node_type: str,

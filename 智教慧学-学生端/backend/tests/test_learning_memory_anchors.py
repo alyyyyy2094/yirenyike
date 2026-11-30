@@ -174,6 +174,36 @@ class LearningMemoryAnchorTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(missing["found"])
             self.assertIn("不是教材证据", missing["boundary"])
 
+    async def test_coverage_counts_registered_and_active_checkpoints(self):
+        async with self.sessions() as db:
+            await self._fact(db)
+            await self.service.create(
+                db, 101, 10, node_type="evidence", claim="BFS 队列状态偏差",
+                source_ref="attempt:bfs-1", confidence="medium",
+                section_uid="u-6.3", method="bfs", detail_key="bfs.queue_state",
+            )
+            deleted = await self.service.create(
+                db, 101, 10, node_type="evidence", claim="KMP 临时证据",
+                source_ref="attempt:kmp-1", confidence="low",
+                section_uid="u-4.1", method="kmp_next", detail_key="kmp.next_array",
+            )
+            await self.service.delete(db, 101, deleted["id"])
+            coverage = await self.service.coverage(db, 101, 10)
+            self.assertEqual(coverage["registered"], len(ANCHORS))
+            self.assertEqual(coverage["covered"], 2)
+            self.assertEqual(coverage["active_nodes"], 2)
+            self.assertEqual(coverage["ratio"], round(2 / len(ANCHORS), 4))
+            quick = next(item for item in coverage["items"]
+                         if item["detail_key"] == "quick_partition.full_trace")
+            self.assertTrue(quick["covered"])
+            kmp = next(item for item in coverage["items"]
+                       if item["detail_key"] == "kmp.next_array")
+            self.assertFalse(kmp["covered"])
+            methods = {item["method"]: item for item in coverage["by_method"]}
+            self.assertEqual(methods["bfs"]["covered"], 1)
+            self.assertEqual(methods["bfs"]["label"], "BFS")
+            self.assertEqual(methods["kmp_next"]["active"], 0)
+
     async def test_cross_student_isolation(self):
         async with self.sessions() as db:
             fact = await self._fact(db)

@@ -18,6 +18,13 @@ _METHOD_ALIASES = {
     "quicksort": "quick_partition",
 }
 
+METHOD_LABELS = {
+    "bfs": "BFS",
+    "quick_partition": "快速排序",
+    "circular_queue": "循环队列",
+    "kmp_next": "KMP",
+}
+
 
 @dataclass(frozen=True)
 class MemoryAnchorSpec:
@@ -116,6 +123,10 @@ def normalize_method(method: str | None) -> str | None:
     if not value:
         return None
     return _METHOD_ALIASES.get(value, value)
+
+
+def method_label(method: str | None) -> str:
+    return METHOD_LABELS.get(normalize_method(method) or "", str(method or "未登记方法"))
 
 
 def get_anchor(detail_key: str | None, method: str | None = None) -> MemoryAnchorSpec | None:

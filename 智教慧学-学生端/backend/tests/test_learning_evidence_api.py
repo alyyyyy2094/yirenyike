@@ -77,6 +77,19 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
         self.assertEqual(kwargs["method"], "quick_partition")
         self.assertEqual(kwargs["detail_key"], "quick_partition.full_trace")
 
+    def test_memory_coverage_is_forwarded(self):
+        service = AsyncMock()
+        service.coverage = AsyncMock(return_value={
+            "course_id": 1, "registered": 11, "covered": 2, "ratio": 0.1818,
+            "active_nodes": 3, "by_method": [], "items": [], "boundary": "",
+        })
+        with patch("app.services.learning_memory_lifecycle.LearningMemoryLifecycleService",
+                   return_value=service):
+            response = self.client.get("/api/learning/memory-coverage?course_id=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["covered"], 2)
+        service.coverage.assert_awaited_once()
+
     def test_memory_node_create_rejects_unknown_section(self):
         from types import SimpleNamespace
 

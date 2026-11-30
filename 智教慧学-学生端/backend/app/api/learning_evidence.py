@@ -86,6 +86,17 @@ async def list_memory_anchors(user=Depends(get_current_user)):
     return public_registry()
 
 
+@router.get("/learning/memory-coverage")
+async def learning_memory_coverage(
+    course_id: int = Query(gt=0, lt=2**63),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """已登记检查点的有效记忆覆盖率；只读，不推断未记录为不会。"""
+    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+    return await LearningMemoryLifecycleService().coverage(db, user["id"], course_id)
+
+
 @router.get("/learning/memory-nodes")
 async def list_memory_nodes(
     course_id: int = Query(gt=0, lt=2**63),

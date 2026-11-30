@@ -633,6 +633,81 @@ export interface LearningMemory {
   boundary: string
 }
 
+export interface MemoryAnchor {
+  detail_key: string
+  label: string
+  method: string
+  section_code: string
+  micro_topic_id: string
+  description: string
+}
+
+export interface MemoryAnchorRegistry {
+  version: string
+  note: string
+  items: MemoryAnchor[]
+}
+
+export type MemoryNodeType = 'evidence' | 'fact' | 'abstract'
+export type MemoryNodeStatus = 'active' | 'superseded' | 'deleted'
+export type MemoryConfidence = 'low' | 'medium' | 'high'
+
+export interface LearningMemoryNode {
+  id: string
+  node_type: MemoryNodeType
+  claim: string
+  source_ref: string
+  confidence: MemoryConfidence
+  anchor_level: string
+  section_uid: string | null
+  method: string | null
+  detail_key: string | null
+  node_uid: string | null
+  evidence_refs: string[]
+  valid_from: string | null
+  valid_to: string | null
+  status: MemoryNodeStatus
+  supersedes_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LearningMemoryNodeList {
+  course_id: number
+  items: LearningMemoryNode[]
+  total: number
+}
+
+export interface MemoryCoverageItem {
+  detail_key: string
+  label: string
+  method: string
+  section_code: string
+  covered: boolean
+  active_count: number
+  last_updated: string | null
+}
+
+export interface MemoryCoverageMethod {
+  method: string
+  label: string
+  registered: number
+  covered: number
+  active: number
+}
+
+export interface LearningMemoryCoverage {
+  course_id: number
+  registry_version: string
+  registered: number
+  covered: number
+  ratio: number
+  active_nodes: number
+  by_method: MemoryCoverageMethod[]
+  items: MemoryCoverageItem[]
+  boundary: string
+}
+
 export interface GoalContract {
   schema_version: string
   goal_id: string
@@ -734,6 +809,30 @@ export const studyPlanApi = {
     `/learning/study-plans/${planId}/end`, {}, { timeout: 30000 }),
   learningMemory: (courseId: number, limit = 20) => request.get<LearningMemory>(
     '/learning/learning-memory', { params: { course_id: courseId, limit }, timeout: 30000 }),
+  memoryAnchors: () => request.get<MemoryAnchorRegistry>('/learning/memory-anchors', { timeout: 30000 }),
+  memoryNodes: (courseId: number, params: {
+    status?: MemoryNodeStatus
+    section_uid?: string
+    method?: string
+    detail_key?: string
+    node_uid?: string
+    anchor_level?: string
+    node_type?: MemoryNodeType
+    limit?: number
+  } = {}) => request.get<LearningMemoryNodeList>('/learning/memory-nodes', {
+    params: { course_id: courseId, ...params }, timeout: 30000,
+  }),
+  memoryCoverage: (courseId: number) => request.get<LearningMemoryCoverage>(
+    '/learning/memory-coverage', { params: { course_id: courseId }, timeout: 30000 }),
+  supersedeMemoryNode: (nodeId: string, body: {
+    claim: string
+    confidence: MemoryConfidence
+    source_ref?: string
+    evidence_refs?: string[]
+  }) => request.post<LearningMemoryNode>(
+    `/learning/memory-nodes/${encodeURIComponent(nodeId)}/supersede`, body, { timeout: 30000 }),
+  deleteMemoryNode: (nodeId: string) => request.delete<LearningMemoryNode>(
+    `/learning/memory-nodes/${encodeURIComponent(nodeId)}`, { timeout: 30000 }),
   currentContract: (courseId: number) => request.get<GoalContractView>(
     '/learning/goals/contracts/current', { params: { course_id: courseId }, timeout: 30000 }),
   routeProposal: (goalId: string, version: number) => request.post<GoalRoute>(
