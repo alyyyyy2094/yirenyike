@@ -11,6 +11,7 @@ from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
 from app.api import learning_methods
 from app.api import learning_evidence
+from app.api import learning_memory_maintenance
 from app.api import learning_personalization
 from app.api import learning_examples
 from app.api import study_plan
@@ -89,6 +90,7 @@ app.include_router(learning_assistant.cloud_router, prefix="/api/learning", tags
 app.include_router(learning_mcp.router, prefix="/api/learning", tags=["学习工具"])
 app.include_router(learning_methods.router, prefix="/api", tags=["方法演示"])
 app.include_router(learning_evidence.router, prefix="/api", tags=["学情证据 P7"])
+app.include_router(learning_memory_maintenance.router, prefix="/api", tags=["学习记忆维护"])
 app.include_router(learning_personalization.router, prefix="/api", tags=["个性化学习"])
 app.include_router(learning_examples.router, prefix="/api", tags=["随机示例与可视化输入"])
 app.include_router(practice.router, prefix="/api/practice", tags=["题目练习"], dependencies=protected)
