@@ -10,7 +10,7 @@ import httpx
 from learning_agent.llm_samples import load_model_sample
 from learning_agent.llm_planning import Completion
 from learning_agent.generic_planning import (GenericModelInput, GenericContext, GenericDraft, GenericPlanningAgent, validate_draft)
-from learning_agent.dispatch import route_event
+from learning_agent.dispatch import RESERVED_EVENTS, ROUTES, WIRED_EVENTS, route_event
 from learning_agent.settings import ModelSettings
 from learning_agent.shared import RoleRejected
 from learning_agent.service import create_app
@@ -175,3 +175,8 @@ class GenericTests(unittest.IsolatedAsyncioTestCase):
         active=replace(context,activity_id="activity:current")
         self.assertEqual(route_event("help_requested",active,activity_id="activity:current").status,"ready")
         self.assertEqual(route_event("verification_failed",active,activity_id="activity:current").status,"ready")
+
+    def test_dispatch_routes_are_wired_or_reserved(self):
+        self.assertEqual(set(ROUTES), WIRED_EVENTS | RESERVED_EVENTS)
+        self.assertTrue(WIRED_EVENTS.isdisjoint(RESERVED_EVENTS))
+        self.assertEqual(WIRED_EVENTS, {"diagnosis_requested", "goal_confirmed", "help_requested"})

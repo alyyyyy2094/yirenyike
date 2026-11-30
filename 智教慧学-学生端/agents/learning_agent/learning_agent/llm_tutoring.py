@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 from pydantic import Field, ValidationError, model_validator
 from .execution import ExecutionBudget
+from .dispatch import route_event
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
 from .model_runner import ModelCallSpec, ModelRunner
@@ -46,7 +47,8 @@ class TutoringContext(ProposalBasis):
     budget: CallBudget
 
     def trusted(self):
-        return TrustedContext(**{k:getattr(self,k) for k in ProposalBasis.model_fields}, trace_id=self.trace_id, budget=self.budget)
+        return TrustedContext(**{k:getattr(self,k) for k in ProposalBasis.model_fields}, trace_id=self.trace_id,
+                               activity_id=self.activity_id, budget=self.budget)
 
 
 class GuidanceChoice(Contract):
@@ -288,6 +290,7 @@ class LlmTutoringAgent:
             keys = ('activity_id','target_id','target_kind','answer_permission','evidence_digest')
             if any(getattr(request,k) != getattr(context,k) for k in keys):
                 raise RoleRejected('TUTORING_CONTEXT_INVALID', '辅导目标或权限与可信委托不符')
+            route_event('help_requested', context.trusted(), activity_id=request.activity_id)
             if context.budget.model_requests != 1 or context.budget.tool_calls != 0:
                 raise RoleRejected('TUTORING_BUDGET_INVALID', '一次辅导只允许一次模型请求')
             resources = [request.source, *request.materials]
@@ -348,7 +351,7 @@ class LlmTutoringAgent:
                 ModelCallSpec(messages=[
                     dict(role='system', content=system),
                     dict(role='user', content=json.dumps(payload, ensure_ascii=False)),
-                ], decision_id=decision),
+                ], decision_id=decision, role="tutoring"),
                 context=context.trusted(), budget=budget,
             )
             completion = outcome.completion

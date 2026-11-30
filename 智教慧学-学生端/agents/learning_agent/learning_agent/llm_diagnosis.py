@@ -8,6 +8,7 @@ from uuid import uuid4
 from pydantic import Field, model_validator
 
 from .execution import ExecutionBudget
+from .dispatch import route_event
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
 from .model_runner import ModelCallSpec, ModelRunner
@@ -273,6 +274,7 @@ class LlmDiagnosisAgent:
         completion = proposal = error = outcome = None
         try:
             validate_basis(request.based_on, context.trusted())
+            route_event('diagnosis_requested', context.trusted())
             if any(getattr(request, k) != getattr(context, k) for k in ('focus_evidence_id', 'evidence_digest', 'capability_id')):
                 raise RoleRejected('DIAGNOSIS_CONTEXT_INVALID', '证据或能力不属于本次委托')
             if context.budget.model_requests != 1 or context.budget.tool_calls != 0:
@@ -358,7 +360,7 @@ class LlmDiagnosisAgent:
                 ModelCallSpec(messages=[
                     {'role': 'system', 'content': system},
                     {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)},
-                ], decision_id=decision),
+                ], decision_id=decision, role="diagnosis"),
                 context=context.trusted(), budget=budget,
             )
             completion = outcome.completion
