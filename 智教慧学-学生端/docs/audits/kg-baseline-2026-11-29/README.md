@@ -20,6 +20,10 @@
 | `dependency-uncertain-fix-log-2026-11-30.json` | 13 条裁决执行日志 |
 | `dependency-review-after-uncertain-2026-11-30.json` | 第二批复验：26 依赖 + 0 前提，0 uncertain |
 | `kg-integrity-after-contract-2026-11-30.json` | 边合同回填后的结构审计 |
+| `core-prerequisites-2026-11-30.json` | 23 条核心先修补边 + 26 条已有依赖证据 |
+| `core-prerequisites-apply-2026-11-30.json` | 核心先修/证据执行日志 |
+| `dependency-review-after-core-2026-11-30.json` | 补边后语义清单：49 依赖全部 keep |
+| `kg-integrity-after-core-2026-11-30.json` | 补边后结构审计：800 边、49 依赖、49/190 证据 |
 | `dependency-fix-log-2026-11-30.json` | 依赖边修复执行日志（逐条旧边/新边/删除创建数） |
 | [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | `pilot-30.csv` | 30 条 pilot，覆盖 9 类关系、4 章 |

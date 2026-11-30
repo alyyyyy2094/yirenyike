@@ -7,6 +7,9 @@
 - feat（2026-11-29）：重排主页 UI：合并问候、今日任务与统计为 Hero 指标条，学习主线与学习节奏双栏展示，今日练习合并每日一题和薄弱点，课程卡与快捷入口去重收敛；移除三列功能地图和重复文案，兼容深/浅色与 360～1440px 窄屏。`vue-tsc`、37 文件/297 项测试与生产构建通过。见[验收](docs/verification/主页UI重排验收-2026-11-29.md)。
 - feat（2026-11-30）：新增依赖边语义校验器，确定性规则 + 课程覆盖表输出 `fix_relation/fix_direction/delete/uncertain/keep`；全量 83 条 `依赖` + 3 条 `前提` 初筛为 35 改关系、2 反方向、12 删除、13 待确认、24 保留。只读，未改图。见[清单](docs/audits/依赖边校验清单-2026-11-30.md)。
 - feat（2026-11-30）：完成 13 条 uncertain 裁决（6 删除、7 改关系）与边合同 v2 字段回填；最终图 777 边、26 依赖、0 前提、0 uncertain；`edge_uid`/`confidence`/`review_status`/`layer`/`relation_version` 777 条全覆盖，但出处/证据仍为 0。见[执行记录](docs/audits/依赖边修复执行记录-2026-11-30.md)。
+- feat（2026-11-30）：新增 23 条核心先修、给 26 条已有依赖补教材/笔记证据；最终图 800 边、49 依赖、0 前提、0 uncertain；语义边证据覆盖 49/190（25.8%），零前置 228/268。见[核心先修补边与证据](docs/audits/核心先修补边与证据-2026-11-30.md)。
+
+- feat（2026-11-30）：完成 13 条 uncertain 裁决（6 删除、7 改关系）与边合同 v2 字段回填；第二批后图 777 边、26 依赖、0 前提、0 uncertain；`edge_uid`/`confidence`/`review_status`/`layer`/`relation_version` 全覆盖。见[执行记录](docs/audits/依赖边修复执行记录-2026-11-30.md)。
 
 - feat（2026-11-30）：新增依赖边语义校验器，确定性规则 + 课程覆盖表输出 `fix_relation/fix_direction/delete/uncertain/keep`；全量 83 条 `依赖` + 3 条 `前提` 初筛为 34 改关系、2 反方向、13 删除、13 待确认、24 保留。见[清单](docs/audits/依赖边校验清单-2026-11-30.md)。
 
