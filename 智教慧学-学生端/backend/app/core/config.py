@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str
     AI_SERVICE_TOKEN: str  # 必须与 ai/app/config.py 中的 SERVICE_TOKEN 一致
     PLANNING_AGENT_URL: str = "http://127.0.0.1:8081"
+    # 必须大于 Agent 内部模型超时（默认 30 秒），否则后端会先放弃并重试。
+    PLANNING_AGENT_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=180)
+    PLANNING_AGENT_CONNECT_TIMEOUT_SECONDS: float = Field(default=5.0, ge=0.5, le=30)
 
     # 兼容历史配置与任务快照；2026-11-18 起不再据此限制学习交互次数。
     LEARNING_AGENT_TOTAL_LIMIT: int = Field(default=24, ge=1, le=200)
@@ -74,8 +77,9 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_TOOL_CALLS: int = Field(default=4, ge=0, le=10)
     TEACHING_RUNTIME_STEP_LIMIT: int = Field(default=5, ge=1, le=12)
     TEACHING_RUNTIME_TURN_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=300)
-    TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
-    TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
+    # 协调者/专家超时必须大于 Agent 模型超时（默认 30 秒），避免提前断开后重复计费。
+    TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS: int = Field(default=40, ge=5, le=180)
+    TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS: int = Field(default=40, ge=5, le=180)
     # 协调者上下文预算（估算 token）；超限时按字段优先级裁剪，不阻断教学。
     TEACHING_RUNTIME_CONTEXT_TOKENS: int = Field(default=12000, ge=2000, le=60000)
     TEACHING_RUNTIME_TEACHING_STATE_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)

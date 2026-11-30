@@ -1,0 +1,8 @@
+# CI 只安装运行 Agent 服务与测试所需的依赖；agentarts-sdk 用于 test_runtime 的 SDK 样例。
+agentarts-sdk==0.1.10
+fastapi==0.162.0
+httpx==0.28.1
+pydantic==2.14.2
+python-dotenv==1.2.4
+PyYAML==6.0.3
+uvicorn==0.54.0

@@ -179,8 +179,9 @@ class RoleContractTests(unittest.TestCase):
             ("POST", "/plan"), ("POST", "/v2/plan"), ("POST", "/diagnose"),
             ("POST", "/tutor"), ("POST", "/replan-local"), ("POST", "/understand-goal"),
             ("POST", "/ask-section"), ("POST", "/tutor-section"), ("POST", "/extract-drawing-intent"),
-            ("POST", "/teaching/step"),
-            ("GET", "/health"), ("GET", "/capabilities"), ("POST", "/choose-learning-tool"),
+            ("POST", "/teaching/step"), ("POST", "/route-capability"), ("POST", "/workspace/step"),
+            ("GET", "/health"), ("GET", "/ready"), ("GET", "/version"), ("GET", "/metrics"),
+            ("GET", "/capabilities"), ("POST", "/choose-learning-tool"),
         }
         self.assertEqual(registered, expected)
         self.assertEqual(len(registered), len(describe_capabilities()) + len(SERVICE_ENDPOINTS))

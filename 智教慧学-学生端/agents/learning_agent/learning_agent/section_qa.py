@@ -12,7 +12,8 @@ from uuid import uuid4
 from pydantic import Field, ValidationError, model_validator
 
 from .execution import ExecutionBudget
-from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError, _unique_object
+from .json_parse import parse_json_object
+from .llm_planning import DeepSeekTransport, ModelCallRecord, ModelRunError
 from .settings import ModelSettings
 from .shared import CallBudget, CallUsage, Contract, Identifier, ProposalBasis, RoleRejected, TrustedContext, validate_basis
 
@@ -166,7 +167,7 @@ class LlmSectionQaAgent:
             ])
             stage, rule, fields = 'json', 'invalid_json', ['$']
             try:
-                raw = json.loads(completion.content, object_pairs_hook=_unique_object)
+                raw = parse_json_object(completion.content)
                 stage, rule = 'schema', 'invalid_schema'
                 draft = SectionQaDraft.model_validate(raw)
                 stage, rule, fields = 'citations', 'invalid_citations', ['citation_source_ids']
@@ -209,4 +210,5 @@ class LlmSectionQaAgent:
             validation_failure=validation_failure,
             prompt_tokens=completion.prompt_tokens if completion else None,
             completion_tokens=completion.completion_tokens if completion else None,
+            prompt_sha256=completion.prompt_sha256 if completion else None,
         ))

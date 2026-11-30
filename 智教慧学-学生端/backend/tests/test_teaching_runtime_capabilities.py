@@ -1591,7 +1591,7 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
                       options={**old.options, old.answer: expected}, explanation=f"划分结果为 {expected}。")
         runtime = await self.runtime(FakeRouter("practice"))
         chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
-        with patch("app.services.teaching_runtime.p4.runtime.by_section", return_value={**rows, "8.3": (old,)}):
+        with patch("app.services.teaching_runtime.p4.practice.by_section", return_value={**rows, "8.3": (old,)}):
             first = await self.chat_turn(runtime, chat, "quick-old", "出一道 8.3 的题")
             self.assertEqual(first.wait.binding["question_id"], old.question_id)
             resumed = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(

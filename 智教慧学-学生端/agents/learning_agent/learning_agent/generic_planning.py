@@ -9,7 +9,8 @@ from pydantic import Field, ValidationError, model_validator
 
 from .contracts import PlanningInput, PlanDraft
 from .execution import ExecutionBudget
-from .llm_planning import CandidateBrief, DeepSeekTransport, ModelCallRecord, ModelRunError, _unique_object
+from .json_parse import parse_json_object
+from .llm_planning import CandidateBrief, DeepSeekTransport, ModelCallRecord, ModelRunError
 from .settings import ModelSettings
 from .dispatch import route_event
 from .planning_validation import PlanningValidationFailure, FAILURE_STAGES
@@ -194,7 +195,7 @@ class GenericPlanningAgent:
             completion = await (self.transport or DeepSeekTransport(self.settings)).complete([
                 {"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}])
             try:
-                raw = json.loads(completion.content, object_pairs_hook=_unique_object)
+                raw = parse_json_object(completion.content)
                 stage = 'schema'
                 draft = GenericDraft.model_validate(raw)
             except ValueError as caught:
@@ -221,4 +222,6 @@ class GenericPlanningAgent:
             based_on=ProposalBasis(**{k: getattr(context, k) for k in ProposalBasis.model_fields}),
             outcome=error.code if error else proposal.status, usage=budget.usage, cumulative_usage=budget.usage,
             validation_failure=validation_failure,
-            prompt_tokens=completion.prompt_tokens if completion else None, completion_tokens=completion.completion_tokens if completion else None))
+            prompt_tokens=completion.prompt_tokens if completion else None,
+            completion_tokens=completion.completion_tokens if completion else None,
+            prompt_sha256=completion.prompt_sha256 if completion else None))

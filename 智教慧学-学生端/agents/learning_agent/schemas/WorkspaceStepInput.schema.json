@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "student_id": {
+      "pattern": "^[0-9]{1,20}$",
+      "title": "Student Id",
+      "type": "string"
+    },
+    "role": {
+      "enum": [
+        "tutoring",
+        "diagnosis"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "messages": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Messages",
+      "type": "array"
+    },
+    "tools": {
+      "items": {
+        "enum": [
+          "attempt",
+          "trace",
+          "sources",
+          "formal"
+        ],
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "Tools",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "maxItems": 3,
+      "title": "Observations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "student_id",
+    "role",
+    "messages",
+    "tools",
+    "observations"
+  ],
+  "title": "WorkspaceStepInput",
+  "type": "object"
+}

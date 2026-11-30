@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError, model_validator
 
+from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport
 from .shared import Contract, Identifier
 
@@ -86,7 +87,7 @@ class ToolDecisionAgent:
                 {"role": "system", "content": prompt + "\nfinalize_only=true 表示预算已进入收尾，只能 finish，不得再调用工具。保留已有核验动作，并明确尚缺哪些证据；不能声称已完成正式学习。"},
                 {"role": "user", "content": json.dumps(value, ensure_ascii=False)},
             ])
-            decision = ToolDecision.model_validate(json.loads(completion.content))
+            decision = ToolDecision.model_validate(parse_json_object(completion.content))
             if payload.context.finalize_only and decision.kind != "finish":
                 raise RoleRejected("FINALIZATION_REQUIRED", "本轮只允许整理已有结果，未执行新工具")
             allowed = {tool["name"] for tool in payload.tools}
@@ -95,7 +96,9 @@ class ToolDecisionAgent:
             if decision.kind == "finish" and decision.action_id not in (None, *(a["id"] for a in payload.actions)):
                 raise RoleRejected("UNKNOWN_ACTION", "模型选择了未经核验的动作")
             return dict(success=True, decision=decision.model_dump(mode="json"),
-                        usage=dict(model_requests=1, prompt_tokens=completion.prompt_tokens, completion_tokens=completion.completion_tokens))
+                        usage=dict(model_requests=1, prompt_tokens=completion.prompt_tokens,
+                                   completion_tokens=completion.completion_tokens,
+                                   prompt_sha256=completion.prompt_sha256))
         except (ValidationError, ValueError, TypeError):
             return dict(success=False, error=dict(code="MODEL_OUTPUT_INVALID", message="模型工具选择格式错误"))
         except RoleRejected as error:

@@ -1,85 +1,106 @@
 """向受服务令牌保护的独立 Agent 发可信委托；模型凭据留在 Agent 环境。"""
 import json
 from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import HTTPException
 from app.core.config import settings
 
 
+_shared_client: httpx.AsyncClient | None = None
+
+
+def set_shared_http_client(client: httpx.AsyncClient | None) -> None:
+    """由应用 lifespan 注入进程级连接池；测试不注入时退回单次连接。"""
+    global _shared_client
+    _shared_client = client
+
+
+async def close_shared_http_client() -> None:
+    global _shared_client
+    client, _shared_client = _shared_client, None
+    if client is not None:
+        await client.aclose()
+
+
+@asynccontextmanager
+async def _client_scope():
+    if _shared_client is not None:
+        yield _shared_client
+        return
+    async with httpx.AsyncClient(
+        trust_env=False, follow_redirects=False,
+        limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    ) as client:
+        yield client
+
+
+def _timeout(read_seconds: float) -> httpx.Timeout:
+    return httpx.Timeout(connect=settings.PLANNING_AGENT_CONNECT_TIMEOUT_SECONDS,
+                         read=read_seconds, write=10.0, pool=5.0)
+
+
 class PlanningClient:
-    async def choose_learning_tool(self, payload):
+    async def _post(self, path: str, payload: dict, *, student, timeout: float,
+                    max_bytes: int, label: str) -> dict:
         if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, "工具编排 Agent 尚未配置")
+            raise HTTPException(503, f"{label}尚未配置")
+        headers = {"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)}
         try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=35) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + "/choose-learning-tool",
-                    json=payload, headers={"X-Service-Token": settings.AI_SERVICE_TOKEN,
-                        "X-Student-ID": payload["context"]["student_id"]})
+            async with _client_scope() as client:
+                response = await client.post(
+                    settings.PLANNING_AGENT_URL.rstrip("/") + path, json=payload,
+                    headers=headers, timeout=_timeout(timeout))
                 if response.status_code in (401, 403):
-                    raise HTTPException(response.status_code, "工具编排 Agent 委托鉴权失败，已停止本次建议")
-                if response.status_code != 200 or len(response.content) > 100_000:
+                    raise HTTPException(response.status_code, "Agent 委托鉴权失败，已停止本次建议")
+                if response.status_code != 200 or len(response.content) > max_bytes:
                     raise ValueError("响应不可用")
                 return response.json()
+        except HTTPException:
+            raise
         except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, "工具编排 Agent 连接失败或响应异常，未采纳任何业务操作") from None
+            raise HTTPException(503, f"{label}连接失败或响应异常，未采纳任何业务操作") from None
+
+    async def choose_learning_tool(self, payload):
+        return await self._post(
+            "/choose-learning-tool", payload, student=payload["context"]["student_id"],
+            timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=100_000,
+            label="工具编排 Agent")
 
     async def workspace_step(self, student: int, payload: dict) -> dict:
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, "副驾 Agent 尚未配置")
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=12) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + "/workspace/step",
-                    json={**payload, "student_id": str(student)},
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)})
-                if response.status_code != 200 or len(response.content) > 30_000:
-                    raise ValueError
-                result = response.json()
-                if not isinstance(result, dict) or not isinstance(result.get("decision"), dict):
-                    raise ValueError
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, "副驾模型暂不可用；正式学习仍可继续。") from None
+        result = await self._post(
+            "/workspace/step", {**payload, "student_id": str(student)}, student=student,
+            timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=30_000,
+            label="副驾 Agent")
+        if not isinstance(result, dict) or not isinstance(result.get("decision"), dict):
+            raise HTTPException(503, "副驾模型暂不可用；正式学习仍可继续。")
+        return result
 
     async def route_capability(self, student: int, payload: dict) -> dict:
         """能力路由：一次轻量模型调用，只返回能力 ID/置信度。"""
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, "能力路由 Agent 尚未配置")
-        try:
-            async with httpx.AsyncClient(
-                trust_env=False, follow_redirects=False,
-                timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
-            ) as client:
-                response = await client.post(
-                    settings.PLANNING_AGENT_URL.rstrip("/") + "/route-capability",
-                    json={**payload, "student_id": str(student)},
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)},
-                )
-                if response.status_code != 200 or len(response.content) > 20_000:
-                    raise ValueError
-                result = response.json()
-                if not isinstance(result, dict) or "capability" not in result:
-                    raise ValueError
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, "能力路由暂不可用") from None
+        result = await self._post(
+            "/route-capability", {**payload, "student_id": str(student)}, student=student,
+            timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS, max_bytes=20_000,
+            label="能力路由 Agent")
+        if not isinstance(result, dict) or "capability" not in result:
+            raise HTTPException(503, "能力路由暂不可用")
+        return result
 
     async def teaching_step(self, student: int, payload: dict, *,
                             on_chunk: Callable[[str], Awaitable[None]] | None = None) -> dict:
         """P4 协调者单步决策；只返回结构化建议，不提交业务命令。"""
         if not settings.PLANNING_AGENT_URL:
             raise HTTPException(503, "教学协调者尚未配置")
+        headers = {"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)}
+        if on_chunk:
+            headers["Accept"] = "application/x-ndjson"
         try:
-            async with httpx.AsyncClient(
-                trust_env=False, follow_redirects=False,
-                timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
-            ) as client:
-                headers = {"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)}
-                if on_chunk:
-                    headers["Accept"] = "application/x-ndjson"
+            async with _client_scope() as client:
                 async with client.stream(
                     "POST", settings.PLANNING_AGENT_URL.rstrip("/") + "/teaching/step",
                     json={**payload, "student_id": str(student)}, headers=headers,
+                    timeout=_timeout(settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS),
                 ) as response:
                     if response.status_code != 200:
                         raise HTTPException(response.status_code, "教学协调者暂不可用")
@@ -120,130 +141,68 @@ class PlanningClient:
         raise ValueError("教学协调者未返回最终决策")
 
     async def replan_local(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, '局部规划未配置')
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=45) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/')+'/replan-local', json=payload,
-                    headers={'X-Service-Token': settings.AI_SERVICE_TOKEN, 'X-Student-ID': payload['context']['student_id']})
-                if response.status_code != 200 or len(response.content) > 100_000:
-                    raise ValueError('局部规划响应不可用')
-                return response.json()
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, '局部规划暂不可用') from None
+        return await self._post(
+            "/replan-local", payload, student=payload["context"]["student_id"],
+            timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=100_000,
+            label="局部规划")
 
     async def tutor(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503,'辅导 Agent 尚未配置')
-        try:
-            async with httpx.AsyncClient(trust_env=False,follow_redirects=False,timeout=45) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/')+'/tutor',json=payload,
-                    headers={'X-Service-Token':settings.AI_SERVICE_TOKEN,'X-Student-ID':payload['context']['student_id']})
-                if response.status_code != 200 or len(response.content)>100_000:
-                    raise ValueError('辅导响应不可用')
-                result = response.json()
-                if not isinstance(result,dict) or type(result.get('success')) is not bool:
-                    raise ValueError('辅导响应格式错误')
-                return result
-        except (httpx.HTTPError,ValueError,TypeError):
-            raise HTTPException(503,'辅导服务暂不可用') from None
+        result = await self._post(
+            "/tutor", payload, student=payload["context"]["student_id"],
+            timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=100_000,
+            label="辅导 Agent")
+        if not isinstance(result, dict) or type(result.get("success")) is not bool:
+            raise HTTPException(503, "辅导服务暂不可用")
+        return result
 
     async def understand_goal(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, '目标理解 Agent 尚未配置')
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=90) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/') + '/understand-goal', json=payload,
-                    headers={'X-Service-Token': settings.AI_SERVICE_TOKEN,
-                             'X-Student-ID': payload['context']['student_id']})
-                if response.status_code != 200 or len(response.content) > 400_000:
-                    raise ValueError('目标理解响应不可用')
-                result = response.json()
-                if not isinstance(result, dict) or type(result.get('success')) is not bool:
-                    raise ValueError('目标理解响应格式错误')
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, '目标理解服务暂不可用') from None
+        result = await self._post(
+            "/understand-goal", payload, student=payload["context"]["student_id"],
+            timeout=90, max_bytes=400_000, label="目标理解 Agent")
+        if not isinstance(result, dict) or type(result.get("success")) is not bool:
+            raise HTTPException(503, "目标理解服务暂不可用")
+        return result
 
     async def ask_section(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, '小节问答 Agent 尚未配置')
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/') + '/ask-section', json=payload,
-                    headers={'X-Service-Token': settings.AI_SERVICE_TOKEN,
-                             'X-Student-ID': payload['context']['student_id']})
-                if response.status_code != 200 or len(response.content) > 100_000:
-                    raise ValueError('小节问答响应不可用')
-                result = response.json()
-                if not isinstance(result, dict) or type(result.get('success')) is not bool:
-                    raise ValueError('小节问答响应格式错误')
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, '小节问答服务暂不可用') from None
+        result = await self._post(
+            "/ask-section", payload, student=payload["context"]["student_id"],
+            timeout=60, max_bytes=100_000, label="小节问答 Agent")
+        if not isinstance(result, dict) or type(result.get("success")) is not bool:
+            raise HTTPException(503, "小节问答服务暂不可用")
+        return result
 
     async def tutor_section(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, '小节辅导 Agent 尚未配置')
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/') + '/tutor-section', json=payload,
-                    headers={'X-Service-Token': settings.AI_SERVICE_TOKEN,
-                             'X-Student-ID': payload['context']['student_id']})
-                if response.status_code != 200 or len(response.content) > 100_000:
-                    raise ValueError('小节辅导响应不可用')
-                result = response.json()
-                if not isinstance(result, dict) or type(result.get('success')) is not bool:
-                    raise ValueError('小节辅导响应格式错误')
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, '小节辅导服务暂不可用') from None
+        result = await self._post(
+            "/tutor-section", payload, student=payload["context"]["student_id"],
+            timeout=60, max_bytes=100_000, label="小节辅导 Agent")
+        if not isinstance(result, dict) or type(result.get("success")) is not bool:
+            raise HTTPException(503, "小节辅导服务暂不可用")
+        return result
 
     async def extract_drawing_intent(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, '绘图助手尚未配置')
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=45) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/') + '/extract-drawing-intent',
-                    json=payload, headers={'X-Service-Token': settings.AI_SERVICE_TOKEN,
-                                           'X-Student-ID': payload['context']['student_id']})
-                if response.status_code != 200 or len(response.content) > 100_000:
-                    raise ValueError('绘图提取响应不可用')
-                result = response.json()
-                if not isinstance(result, dict) or type(result.get('success')) is not bool:
-                    raise ValueError('绘图提取响应格式错误')
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, '绘图助手暂不可用') from None
+        result = await self._post(
+            "/extract-drawing-intent", payload, student=payload["context"]["student_id"],
+            timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=100_000,
+            label="绘图助手")
+        if not isinstance(result, dict) or type(result.get("success")) is not bool:
+            raise HTTPException(503, "绘图助手暂不可用")
+        return result
 
     async def diagnose(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, '诊断 Agent 尚未配置')
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=45) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/') + '/diagnose', json=payload,
-                    headers={'X-Service-Token': settings.AI_SERVICE_TOKEN, 'X-Student-ID': payload['context']['student_id']})
-                if response.status_code != 200 or len(response.content) > 500_000:
-                    raise ValueError('诊断响应不可用')
-                result = response.json()
-                if not isinstance(result, dict) or type(result.get('success')) is not bool:
-                    raise ValueError('诊断响应格式错误')
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, '诊断服务暂不可用') from None
+        result = await self._post(
+            "/diagnose", payload, student=payload["context"]["student_id"],
+            timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=500_000,
+            label="诊断 Agent")
+        if not isinstance(result, dict) or type(result.get("success")) is not bool:
+            raise HTTPException(503, "诊断服务暂不可用")
+        return result
 
     async def plan(self, payload):
-        if not settings.PLANNING_AGENT_URL:
-            raise HTTPException(503, "规划 Agent 尚未配置")
-        try:
-            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=45) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + ("/v2/plan" if payload["model_input"]["schema_version"] == "learning-planning-model.v0.2" else "/plan"), json=payload,
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": payload["context"]["student_id"]})
-                if response.status_code != 200 or len(response.content) > 2_000_000:
-                    raise ValueError("规划响应不可用")
-                result = response.json()
-                if not isinstance(result, dict) or type(result.get("success")) is not bool:
-                    raise ValueError("规划响应格式错误")
-                return result
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, "规划服务暂不可用，任务已保存，可稍后重新规划") from None
+        result = await self._post(
+            "/v2/plan" if payload["model_input"]["schema_version"] == "learning-planning-model.v0.2" else "/plan",
+            payload, student=payload["context"]["student_id"],
+            timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=2_000_000,
+            label="规划 Agent")
+        if not isinstance(result, dict) or type(result.get("success")) is not bool:
+            raise HTTPException(503, "规划服务暂不可用，任务已保存，可稍后重新规划")
+        return result

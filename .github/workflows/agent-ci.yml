@@ -1,0 +1,113 @@
+name: Agent CI
+
+on:
+  push:
+    paths:
+      - "智教慧学-学生端/agents/learning_agent/**"
+      - "智教慧学-学生端/backend/**"
+      - "智教慧学-学生端/docs/**"
+      - ".github/workflows/agent-ci.yml"
+  pull_request:
+    paths:
+      - "智教慧学-学生端/agents/learning_agent/**"
+      - "智教慧学-学生端/backend/**"
+      - "智教慧学-学生端/docs/**"
+      - ".github/workflows/agent-ci.yml"
+
+jobs:
+  agent-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/agents/learning_agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+      - run: python -m unittest discover -s tests -v
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+      - run: >-
+          python -m pytest -q
+          tests/test_teaching_runtime_p4.py
+          tests/test_teaching_runtime_capabilities.py
+          tests/test_teaching_runtime_api.py
+          tests/test_teaching_runtime_p5.py
+          tests/test_learning_assistant.py
+          tests/test_learning_agent_decisions.py
+          tests/test_learning_diagnosis.py
+          tests/test_learning_tutoring.py
+          tests/test_learning_tutoring_failure.py
+          tests/test_learning_goal_understanding.py
+          tests/test_learning_goal_session.py
+          tests/test_learning_prompt_audit.py
+          tests/test_agent_contract_parity.py
+          tests/test_learning_tool_parity.py
+          tests/test_planning_client.py
+          tests/test_teaching_runtime_context_budget.py
+
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6 mypy==2.4.1
+      - name: Ruff hard errors
+        run: >-
+          python -m ruff check --select E9,F63,F7,F82
+          agents/learning_agent/learning_agent
+          agents/learning_agent/tests
+          backend/app/services/teaching_runtime/p4
+          backend/app/services/tool_specs.py
+          backend/app/services/teaching_runtime/policy.py
+          backend/app/services/teaching_runtime/catalog.py
+          backend/app/services/learning_tool_registry.py
+          backend/app/services/planning_client.py
+          backend/tests/test_agent_contract_parity.py
+          backend/tests/test_learning_tool_parity.py
+          backend/tests/test_planning_client.py
+          backend/tests/test_teaching_runtime_context_budget.py
+          backend/tests/test_learning_prompt_audit.py
+      - name: Mypy core contracts
+        run: >-
+          python -m mypy --ignore-missing-imports --follow-imports=skip
+          agents/learning_agent/learning_agent/json_parse.py
+          agents/learning_agent/learning_agent/settings.py
+          agents/learning_agent/learning_agent/shared.py
+          agents/learning_agent/learning_agent/execution.py
+          backend/app/services/tool_specs.py
+          backend/app/services/planning_client.py
+          backend/app/services/teaching_runtime/context_budget.py
+          backend/app/services/teaching_runtime/p4/common.py
+
+  docs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/check_docs.py

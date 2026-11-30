@@ -39,6 +39,10 @@ def export_schemas(destination: Path) -> None:
         DrawingCallRecord, DrawingIntentContext, DrawingIntentDraft, DrawingIntentInput, DrawingIntentRun,
         DrawingTarget,
     )
+    from .agent_contracts import (
+        CapabilityRouteDecision, RouteCapabilityInput, TeachingStepDecision, TeachingStepInput,
+        WorkspaceDecision, WorkspaceStepInput,
+    )
     destination.mkdir(parents=True, exist_ok=True)
     for model in (ToolDecision, ToolDecisionContext, ToolDecisionRequest, LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
                   ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun,
@@ -53,7 +57,9 @@ def export_schemas(destination: Path) -> None:
                   GoalSpan, GoalConstraint, GoalInventory, GoalSummaryDraft,
                   GoalClarification, GoalUnderstandInput, GoalUnderstandContext, GoalCallRecord, GoalUnderstandRun,
                   DrawingTarget, DrawingIntentDraft, DrawingIntentInput, DrawingIntentContext,
-                  DrawingCallRecord, DrawingIntentRun):
+                  DrawingCallRecord, DrawingIntentRun,
+                  TeachingStepInput, TeachingStepDecision, RouteCapabilityInput, CapabilityRouteDecision,
+                  WorkspaceStepInput, WorkspaceDecision):
         (destination / f"{model.__name__}.schema.json").write_text(
             json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )

@@ -13,6 +13,7 @@ from app.services.learning_run_service import LearningRunService
 from app.services.learning_target_service import LearningTargetService
 from app.services.learning_tool_service import TOOLS
 from app.services.teaching_runtime.policy import allows_during_independent_check
+from app.services.tool_specs import TOOL_SPECS
 
 
 async def resolve_learning_target(args, db, student):
@@ -54,13 +55,16 @@ class LearningTool:
                                output="structuredContent 或显式工具错误；不授予业务写权限"))
 
 
+def _learning_tool(name: str, schema: type, execute: object) -> LearningTool:
+    spec = TOOL_SPECS[name]
+    return LearningTool(name, spec.assistant_description or spec.catalog_description,
+                        schema, execute, spec.scope, spec.purpose)
+
+
 REGISTRY = {
-    **{name: LearningTool(name, desc, schema, run, "public_catalog", "查来源或不计分演算")
-       for name, (desc, schema, run) in TOOLS.items()},
-    **{name: LearningTool(name, desc, schema, run, "current_student_course", "读取本人证据，不注入标准答案")
-       for name, (desc, schema, run) in INTERNAL_TOOLS.items()},
-    "resolve_learning_target": LearningTool("resolve_learning_target", "核验学习目标的已有资源与可执行范围；不创建任务。",
-        ResolveTarget, resolve_learning_target, "current_student_course", "提供经服务端核验的任务入口"),
+    **{name: _learning_tool(name, schema, run) for name, (_desc, schema, run) in TOOLS.items()},
+    **{name: _learning_tool(name, schema, run) for name, (_desc, schema, run) in INTERNAL_TOOLS.items()},
+    "resolve_learning_target": _learning_tool("resolve_learning_target", ResolveTarget, resolve_learning_target),
 }
 
 

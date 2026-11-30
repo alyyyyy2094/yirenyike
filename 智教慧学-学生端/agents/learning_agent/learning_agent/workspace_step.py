@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport
 
 
@@ -67,6 +68,6 @@ async def decide_workspace_step(settings, inputs: WorkspaceStepInput, transport=
         {"role": "user", "content": data},
     ])
     return {
-        "decision": WorkspaceDecision.model_validate_json(result.content).model_dump(),
+        "decision": WorkspaceDecision.model_validate(parse_json_object(result.content)).model_dump(),
         "prompt_tokens": result.prompt_tokens, "completion_tokens": result.completion_tokens,
     }

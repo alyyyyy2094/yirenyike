@@ -11,6 +11,7 @@ from app.schemas.learning_diagnosis import DiagnosisContent
 from app.schemas.learning_run import RunCommand
 from app.services.learning_catalog import digest
 from app.services.learning_options import normalize_options
+from app.services.learning_planning_audit import safe_prompt_sha256
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
 from app.services.learning_diagnosis_guidance import diagnosis_choices
@@ -225,6 +226,8 @@ class LearningDiagnosisService:
                     for key in ('prompt_tokens', 'completion_tokens'):
                         value = record.get(key)
                         row.call_record[key] = value if type(value) is int and value >= 0 else None
+                    if prompt_sha256 := safe_prompt_sha256(record):
+                        row.call_record['prompt_sha256'] = prompt_sha256
         row.finished_at = now()
         from app.services.learning_agent_budget import finish
         await finish(db, run, "diagnosis:" + row.id, row.status, row.call_record)

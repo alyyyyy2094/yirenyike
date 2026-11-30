@@ -1,5 +1,9 @@
 # 学习 Agent 本地运行包
 
+**2026-11-30 架构硬化**：模型连接改为进程内共享连接池，避免每次调用重新 TLS 握手；新增并发闸门、请求体上限、结构化访问日志、`GET /ready`、`GET /version` 与受保护的 `GET /metrics`。后端委托超时统一大于 Agent 模型超时（默认 30 秒），修复“后端先放弃、模型仍在跑”的重复计费风险。模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256` 用于质量回归归因；backend 规划、诊断、辅导和局部重规划审计已保存该指纹。JSON 解析统一到 `json_parse.py`，历史对话不再用当前守卫复检。P4 检查点/BFS、练习、演示、诊断/计划/复习、学生卡、能力路由、确定性收尾分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`、`routing.py`、`finish.py`，`runtime.py` 从 3,928 行降到约 1,669 行。backend 新增 `tool_specs.py` 作为只读工具唯一元数据表，策略、P4 动作清单、助手 manifest 和 P4 `ToolDefinition` 从它派生；执行适配器仍按助手/P4 两条入口保留。
+
+**传输与限流（2026-11-30）**：对 429/500/502/503/504 做有界指数退避（默认最多 2 次，支持 `Retry-After`；流式正文一旦发布不重试）；新增按学生分钟级滑动窗口限流和 `PLANNING_AGENT_ENABLED` kill switch。限流是进程内计数，多实例部署时按实例生效，不冒充全局配额。新增配置见下方“显式调用 DeepSeek”表。
+
 通用算法演示沿用 `/teaching/step`。当后端委托 `process_demo_request` 并提供唯一动作 `demonstrate_process` 时，Agent 提议简短的逐步状态或发起针对性澄清。后端验证步骤结构并以草稿展示，权限和判分仍由业务服务控制。见[工作台接口](../../docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md#2026-11-28-主动外部检索和通用算法过程)。
 
 `/route-capability` 在能确定方法的单动作中也可填写既有的 `actions[].method`。提示词要求保留学生提供的结点、方向、边权、数组及目标值。服务端按已知方法核对并优先使用学生原话，Agent 的方法候选只用于工具调用。
@@ -68,7 +72,7 @@ BFS 绘图意图（2026-11-15）：8081 新增受保护 `POST /extract-drawing-i
 
 **2026-11-03 通用框架增量**：8081 新增受保护 `/v2/plan`，后端提供专题策略及最小本人事实，中序遍历与栈的入栈出栈顺序已共用真实模型/采纳/执行服务。新增四份 Generic Schema，旧 11 份与 SDK 8080 样例兼容。详见[通用框架接口](../../docs/interfaces/Agent通用框架与双专题-2026-11-03.md)和[验收](../../docs/verification/Agent通用框架与双专题验收-2026-11-03.md)。模型 HTTPS 始终保持证书校验。
 
-真实服务在本目录运行 `python -B -m learning_agent.service --env-file E:\agentarts\config\planning.env --port 8081`。配置中的 `PLANNING_SERVICE_TOKEN` 必须与后端 `AI_SERVICE_TOKEN` 一致；它与 DeepSeek Key 均只留工程外。`GET /health` 仅返回配置存在与否；`POST /plan` 校验 `X-Service-Token` 与可信委托的 `X-Student-ID`，禁止浏览器直连。
+真实服务在本目录运行 `python -B -m learning_agent.service --env-file E:\agentarts\config\planning.env --port 8081`。配置中的 `PLANNING_SERVICE_TOKEN` 必须与后端 `AI_SERVICE_TOKEN` 一致；它与 DeepSeek Key 均只留工程外。`GET /health` 只证明进程能响应并返回配置存在性；`GET /ready` 受服务令牌保护，模型凭据缺失时返回 503；`GET /version` 返回构建标识，`GET /metrics` 返回进程内请求数/延迟文本指标。所有业务端点校验 `X-Service-Token` 与可信委托的 `X-Student-ID`，禁止浏览器直连。`--host`/`PLANNING_AGENT_HOST` 可改绑定地址，容器部署时用 `0.0.0.0`。
 
 本地样例与契约检查不需要 API Key、华为云 AK/SK、数据库或 Redis；显式 `llm-sample` 命令可调用 DeepSeek，需模型 Key。使用 `agentarts-sdk==0.1.10`，开发解释器位于 `E:\agentarts\.venv\Scripts\python.exe`。
 
@@ -128,8 +132,18 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | DEEPSEEK_API_KEY | 仅本地保存的模型凭据，必需 |
 | DEEPSEEK_BASE_URL | `https://api.deepseek.com` |
 | DEEPSEEK_MODEL | `deepseek-flash` |
-| PLANNING_TIMEOUT_SECONDS | 30，允许 1～60 秒 |
-| PLANNING_MAX_OUTPUT_TOKENS | 2048，允许 256～8192 |
+| PLANNING_TIMEOUT_SECONDS | 30，允许 1～60 秒；后端委托超时必须更大 |
+| PLANNING_MAX_OUTPUT_TOKENS | 4096，允许 256～8192；讲解类可单次覆盖 |
+| PLANNING_TEMPERATURE | 0.2，允许 0～2；路由/工具选择单次可降到 0 |
+| PLANNING_TOP_P | 空（使用供应商默认），允许 0～1 |
+| PLANNING_MAX_CONCURRENCY | 16，允许 1～128；进程内同时向上游发起的请求上限 |
+| PLANNING_MAX_RETRIES | 2，允许 0～3；仅重试 429/5xx，流式正文发布后不重试 |
+| PLANNING_RETRY_BASE_SECONDS | 0.5，允许 0.1～5；指数退避基数，支持 `Retry-After` |
+| PLANNING_RATE_LIMIT_PER_MINUTE | 30，允许 0～600；0 关闭按学生分钟限流 |
+| PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |
+| PLANNING_MAX_REQUEST_BYTES | 512000，允许 16384～8000000 |
+| PLANNING_BUILD_ID | unknown；部署时写入构建标识，供 `/version` 核对 |
+| PLANNING_AGENT_HOST | 127.0.0.1；`main()` 的绑定地址，容器部署时改成 `0.0.0.0` |
 
 配置由 `settings.py` 管理，进程环境变量优先于显式文件；不自动搜索业务 `.env`。2026-11-03 核对[官方模型表](https://api-docs.deepseek.com/)，用户指定 V4.1 Flash 对应 API 标识 `deepseek-flash`。使用 [JSON 模式](https://api-docs.deepseek.com/guides/json_mode/)并[关闭思考模式](https://api-docs.deepseek.com/guides/thinking_mode/)；超时、非成功状态、截断、空内容、格式/规则不符都会失败，不自动重试或退回固定样例。
 
@@ -199,7 +213,7 @@ learning_agent/
 
 局部规划仍只允许learn/practice；提示词及双端校验拒绝把补习练习称作“做/充当/算作独立验证”的已观察错误，原完成策略保持冻结。这类有限文本守卫不能证明所有理由都正确，真实模型建议仍需复核。
 
-`schemas/` 当前共 47 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+`schemas/` 当前共 67 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图、教学协调者/能力路由/工作台副驾合同及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成；`tests/test_schema_snapshot.py` 会阻止仓库快照漂移。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `local_replanning.py` 的 `LlmLocalReplanner` 只消费后端提供的已提交证据摘要、冻结策略、原活动锚点和合法候选，输出 `LocalDraft`（proposed/no_change/needs_resources）。最多选择两个 learn/practice，不生成试题或独立验证，不降低通过要求；校验总时间、版本和身份。`/replan-local` 与其他真实接口使用相同服务令牌/学生委托检查，缺 Key 零调用，非法输出不修补重发。完整 JSON 外壳与字段见关联接口。
 

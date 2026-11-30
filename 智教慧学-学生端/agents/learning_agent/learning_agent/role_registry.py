@@ -60,6 +60,16 @@ CAPABILITY_DEFINITIONS = (
         "P4 协调者单步决策：按教学状态选择工具/专家/等待/回复；不执行工具、不写账本。",
     ),
     CapabilityDefinition(
+        "planning.route_capability", "planning", "POST", "/route-capability", "current",
+        "RouteCapabilityInput", "CapabilityRouteDecision",
+        "把本轮消息收敛为一个能力 ID 和有序只读动作；不执行动作、不创建任务。",
+    ),
+    CapabilityDefinition(
+        "tutoring.workspace_step", "tutoring", "POST", "/workspace/step", "specialized",
+        "WorkspaceStepInput", "WorkspaceDecision",
+        "工作台副驾单步选择读取/演算/追问/收尾；工具执行和配额在后端。",
+    ),
+    CapabilityDefinition(
         "planning.local_replan", "planning", "POST", "/replan-local", "fallback",
         "LocalReplanInput", "LocalReplanRun",
         "受阻后的局部补练建议，属于 planning fallback，不是独立角色。",
@@ -97,7 +107,10 @@ CAPABILITY_DEFINITIONS = (
 )
 
 SERVICE_ENDPOINTS = (
-    {"method": "GET", "endpoint": "/health", "status": "ops", "note": "仅返回配置存在与否，不含凭据。"},
+    {"method": "GET", "endpoint": "/health", "status": "ops", "note": "只证明进程能响应，并返回配置存在性与构建标识。"},
+    {"method": "GET", "endpoint": "/ready", "status": "ops", "note": "受服务令牌保护的就绪检查：模型凭据缺失时返回 503。"},
+    {"method": "GET", "endpoint": "/version", "status": "ops", "note": "公开的构建标识，用于发布核对。"},
+    {"method": "GET", "endpoint": "/metrics", "status": "ops", "note": "受服务令牌保护的进程内请求/延迟指标。"},
     {"method": "GET", "endpoint": "/capabilities", "status": "ops", "note": "受服务令牌保护的角色—能力—端点注册表。"},
 )
 

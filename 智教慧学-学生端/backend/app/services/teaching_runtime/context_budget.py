@@ -33,12 +33,9 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
         return estimate_tokens(str(data))
 
     if estimate() > max_tokens:
-        optional = ("personalization_context", "available_experts", "available_actions")
-        for key in optional:
-            if estimate() <= max_tokens:
-                break
-            if data.pop(key, None):
-                dropped.append(key)
+        # 个人化上下文最先让位；工具清单是模型可行动的前提，不能整块静默删掉。
+        if data.pop("personalization_context", None):
+            dropped.append("personalization_context")
         if estimate() > max_tokens and isinstance(data.get("teaching_policy"), dict):
             policy = data["teaching_policy"]
             protected = ("answer_policy", "max_hint_rung", "hint_rung", "scaffold_level", "recommended_strategy")
@@ -51,6 +48,25 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
             data["teaching_state"] = {key: snapshot[key] for key in required if key in snapshot}
             if data["teaching_state"] != snapshot:
                 dropped.append("teaching_state.history")
+        # 仍超限时只压缩工具说明，保留工具名和参数键，避免模型“看不到工具”只能收尾。
+        if estimate() > max_tokens and isinstance(data.get("available_actions"), list):
+            actions = []
+            for item in data["available_actions"]:
+                if not isinstance(item, dict):
+                    continue
+                actions.append({key: item[key] for key in ("name", "description", "arguments") if key in item})
+            data["available_actions"] = [
+                {**item, "description": str(item.get("description", ""))[:120]}
+                for item in actions
+            ]
+            dropped.append("available_actions.details")
+        if estimate() > max_tokens and isinstance(data.get("available_experts"), list):
+            data["available_experts"] = [
+                {**item, "description": str(item.get("description", ""))[:120]}
+                if isinstance(item, dict) else item
+                for item in data["available_experts"]
+            ]
+            dropped.append("available_experts.details")
         # 可选上下文都已丢弃仍超预算时，最后才裁剪本轮题面，保留开头和结尾。
         if estimate() > max_tokens and isinstance(data.get("message"), str):
             trimmed = trim_text(data["message"], max(200, max_tokens // 4))

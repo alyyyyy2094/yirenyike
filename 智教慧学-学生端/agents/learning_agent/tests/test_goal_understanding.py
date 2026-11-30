@@ -124,11 +124,12 @@ class GoalUnderstandingTests(unittest.IsolatedAsyncioTestCase):
         summary = {"status": "clarify", "object": "栈", "action": "学习",
                    "constraints": [{"text": "先学定义", "quote": "先学定义"}],
                    "uncovered": ["先学定义"], "question": "你是要学定义还是练顺序。"}
-        transport = FakeTransport([json.dumps({"spans": []}, ensure_ascii=False),
-                                   json.dumps(summary, ensure_ascii=False)])
+        # “学习栈”是短且明确的课程目标，走快速路径，只调用一次摘要模型。
+        transport = FakeTransport([json.dumps(summary, ensure_ascii=False)])
         run = await GoalUnderstandingAgent(self.settings, transport).understand(
             GoalUnderstandInput(text="学习栈"), self.context)
         self.assertTrue(run.success, run)
+        self.assertEqual(run.call_record.model_requests, 1)
         self.assertEqual(run.summary.status, "clarify")
         self.assertTrue(run.summary.question.endswith("？"))
         self.assertNotIn("。？", run.summary.question)
