@@ -2,7 +2,8 @@
 
 执行统一走 `teaching_runtime.executor.ToolExecutor` 核心；助手和 P4 仍各自
 提供输入 Schema 与适配器，但不再各自维护工具名称、权限、超时和错误分型。
-`policy`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 都从这里派生。
+`policy`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 都从这里派生；
+`tool_registry.py` 提供三者的唯一聚合索引。
 """
 from __future__ import annotations
 

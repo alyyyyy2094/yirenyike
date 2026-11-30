@@ -1,5 +1,7 @@
 # 更新日志
 
+- refactor（2026-12-01）：新增 `backend/app/services/tool_registry.py` 作为只读工具的唯一聚合索引，统一引用 `TOOL_SPECS`、`POLICIES`、助手 `REGISTRY` 和 P4 `ToolDefinition`；执行适配器和输入 Schema 仍按入口保留。见[接口](docs/interfaces/Agent工具注册表索引-2026-12-01.md)与[验收](docs/verification/Agent工具注册表索引验收-2026-12-01.md)。
+
 - refactor（2026-12-01）：`dispatch.ROUTES` 接入 planning/diagnosis/tutoring 三个入口，拆出已接/保留事件并用测试锁定；新增旧 `/plan`、旧角色契约和 `adapters/` 的退场评估，未删除任何兼容端点或模块。见[评估](docs/engineering/Agent旧契约退场评估-2026-12-01.md)。
 
 - feat（2026-12-01）：`/route-capability` 增加进程内短 TTL 路由缓存，默认关闭；键排除 student_id，命中返回 `cache_hit=true` 且 token=0，`/metrics` 增加 hit/miss。见[接口](docs/interfaces/Agent路由缓存-2026-12-01.md)与[验收](docs/verification/Agent路由缓存验收-2026-12-01.md)。

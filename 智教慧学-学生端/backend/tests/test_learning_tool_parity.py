@@ -8,6 +8,7 @@ from app.services.teaching_runtime.catalog import (
 )
 from app.services.teaching_runtime.p4.strategies import ACTION_CATALOG, available_actions
 from app.services.teaching_runtime.policy import POLICIES, policy_for
+from app.services.tool_registry import REGISTRATIONS, names_for
 from app.services.tool_specs import TOOL_SPECS
 
 CATALOG_TOOLS = {item.name for item in (
@@ -44,6 +45,17 @@ def test_policy_catalog_has_no_unknown_read_only_names():
     for name, policy in POLICIES.items():
         if policy.read_only and not name.startswith(("formal:", "goal:", "run:", "practice:")):
             assert name in known, name
+
+
+def test_single_registry_index_covers_specs_and_surfaces():
+    assert set(REGISTRATIONS) == set(TOOL_SPECS)
+    assert names_for("assistant") == tuple(sorted(REGISTRY))
+    assert names_for("p4") == tuple(sorted(CATALOG_TOOLS))
+    for name, item in REGISTRATIONS.items():
+        assert item.spec is TOOL_SPECS[name]
+        assert item.policy is POLICIES[name]
+        assert ("assistant" in item.surfaces) == ("assistant" in item.spec.surfaces)
+        assert ("p4" in item.surfaces) == bool(item.spec.surfaces & {"p4", "p3"})
 
 
 def test_specs_are_the_single_metadata_source():
