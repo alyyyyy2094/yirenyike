@@ -59,7 +59,7 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
         keys = {item["detail_key"] for item in response.json()["items"]}
         self.assertIn("quick_partition.full_trace", keys)
         self.assertIn("bfs.queue_state", keys)
-        self.assertEqual(response.json()["version"], "2026-11-30.v1")
+        self.assertEqual(response.json()["version"], "2026-12-01.v2")
 
     def test_memory_nodes_filters_are_forwarded(self):
         service = AsyncMock()

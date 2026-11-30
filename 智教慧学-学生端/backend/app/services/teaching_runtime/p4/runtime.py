@@ -196,6 +196,26 @@ def _defer_goal_scope(message: str, section_name: str) -> bool:
     return not core or core not in message
 
 
+def memory_observation(data: dict, fallback: str, limit: int = 1200) -> dict:
+    """把记忆工具结果压缩成协调者可见的断言；无记录也不推断学生不会。"""
+    items = [item for item in (data.get("items") or []) if isinstance(item, dict)][:8]
+    claims = "；".join(
+        f"{item.get('node_type') or '记录'}：{item.get('claim') or ''}"
+        for item in items if item.get("claim")
+    )
+    return {
+        "summary": claims[:limit] or str(fallback or "")[:limit],
+        "found": bool(data.get("found")),
+        "no_record": bool(data.get("no_record")),
+        "anchor": data.get("anchor") or {},
+        "memory_items": [{
+            key: item.get(key) for key in
+            ("id", "node_type", "claim", "confidence", "status", "evidence_refs")
+        } for item in items],
+        "boundary": data.get("boundary"),
+    }
+
+
 class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, PersonalizationMixin,
                         RoutingMixin, FinishMixin, TeachingRuntime):
     runtime_version = "p4"
@@ -1511,6 +1531,12 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             "status": data.get("status"),
             "artifact_id": (state.get("artifact") or {}).get("artifact_id"),
         }
+        if name == "read_learning_memory":
+            # 记忆工具只返回学生本人断言；必须把 claim 交给协调者，
+            # 否则模型只看到“有 1 条记录”却无法按记录调整讲法。
+            state["last_observation"].update(
+                memory_observation(data, summary, summary_limit)
+            )
         if artifact := state.get("artifact"):
             artifacts = state.get("artifacts") or []
             if all(item["artifact_id"] != artifact["artifact_id"] for item in artifacts):

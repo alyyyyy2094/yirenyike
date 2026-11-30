@@ -98,7 +98,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/weakness-contests', desc: '本人弱点异议历史；只读', status: 'live' },
   { method: 'PATCH', path: '/learning/weakness-contests/{contest_id}', desc: '处理弱点异议状态；证据仍由原验证/复习账本决定', status: 'live' },
   { method: 'GET', path: '/learning/memory-anchors', desc: 'BFS/快排/循环队列/KMP 的检查点 detail_key 注册表；只读', status: 'live' },
-  { method: 'GET', path: '/learning/memory-coverage', desc: '按已登记检查点统计本人课程的有效记忆覆盖率；只读', status: 'live' },
+  { method: 'GET', path: '/learning/memory-coverage', desc: '按 58 个已登记检查点统计本人课程的有效记忆覆盖率；只读', status: 'live' },
   { method: 'GET', path: '/learning/memory-nodes', desc: 'Trace Memory 生命周期节点（证据/事实/抽象、时效、替代和删除）；支持 section_uid/method/detail_key/node_uid 过滤；只读', status: 'live' },
   { method: 'POST', path: '/learning/memory-nodes', desc: '按检查点记录可纠正的记忆节点；不写掌握度、不改判分', status: 'live' },
   { method: 'POST', path: '/learning/memory-nodes/{node_id}/supersede', desc: '用新断言替代旧记忆节点，旧节点保留时效', status: 'live' },
