@@ -5,6 +5,7 @@ import json
 
 from app.kg_pipeline.age_client import execute_cypher
 from app.kg_pipeline.dependency_audit import PREREQ_RELATIONS
+from app.kg_pipeline.edge_relations import relations_of
 from app.kg_pipeline.pruning import normalize_name
 from app.kg_pipeline.queries import GraphQueryError, _strip_agtype
 from app.kg_pipeline.storage import AgeStorage
@@ -68,9 +69,21 @@ def get_skill_context(graph_name, target_uid, node_uid):
                 execute_cypher(cur, graph_name, 'MATCH (n:Entity) RETURN n.id, n.name, n.type, n.uid',
                                'id agtype, name agtype, type agtype, uid agtype')
                 nodes = cur.fetchall()
-                execute_cypher(cur, graph_name, 'MATCH (a:Entity)-[r:RELATION]->(b:Entity) RETURN a.id, b.id, r.relationship_name',
-                               'source agtype, target agtype, rel agtype')
-                return build_skill_context(nodes, cur.fetchall(), target_uid, node_uid)
+                execute_cypher(
+                    cur, graph_name,
+                    'MATCH (a:Entity)-[r:RELATION]->(b:Entity) '
+                    'RETURN a.id, b.id, r.relationship_name, r.relations',
+                    'source agtype, target agtype, rel agtype, relations agtype',
+                )
+                expanded = []
+                for row in cur.fetchall():
+                    source, destination, relation, raw_relations = map(_strip_agtype, row)
+                    for item in relations_of({
+                        "relationship_name": relation,
+                        "relations": raw_relations,
+                    }):
+                        expanded.append((source, destination, item["relationship_name"]))
+                return build_skill_context(nodes, expanded, target_uid, node_uid)
         finally:
             conn.close()
     except SkillContextError:

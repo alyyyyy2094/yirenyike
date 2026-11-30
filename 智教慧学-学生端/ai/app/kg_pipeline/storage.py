@@ -8,6 +8,7 @@ AGE 图数据模型：
     - Properties: relationship_name (str), description (str)
 """
 
+import json
 import logging
 import uuid
 from typing import Optional
@@ -17,6 +18,8 @@ import psycopg
 
 from app.config import settings
 from app.kg_pipeline.age_client import connect_age, execute_cypher
+from app.kg_pipeline.edge_contract import contract_fields
+from app.kg_pipeline.edge_relations import relations_json, relations_of
 
 logger = logging.getLogger(__name__)
 
@@ -106,22 +109,68 @@ class AgeStorage:
                         cur, self._graph_name,
                         "MERGE (n:Entity {id: $id}) "
                         "SET n.name = $name, n.type = $ntype, "
-                        "n.description = $desc, n.uid = $uid",
+                        "n.description = $desc, n.uid = $uid, "
+                        "n.primary_section_uid = $psuid, n.chapter_kind = $ckind, "
+                        "n.prereq_status = $prereq_status, n.fact_cards = $fact_cards",
                         "n agtype",
                         {"id": node_id, "name": name, "ntype": ntype,
-                         "desc": desc, "uid": node_uid},
+                         "desc": desc, "uid": node_uid,
+                         "psuid": _s(attrs.get("primary_section_uid")),
+                         "ckind": _s(attrs.get("chapter_kind")),
+                         "prereq_status": _s(attrs.get("prereq_status")),
+                         "fact_cards": json.dumps(
+                             attrs.get("fact_cards") or [], ensure_ascii=False
+                         )},
                     )
 
                 for src, dst, attrs in graph.edges(data=True):
                     rel_name = _s(attrs.get("relationship_name", "related_to"))
                     desc = _s(attrs.get("description", ""))
+                    # 同一对端点可能有多关系；relations 为 JSON 字符串，
+                    # 读口展开为多条边。主关系字段保持旧消费方兼容。
+                    relations = relations_of(attrs)
+                    payload = []
+                    for relation in relations:
+                        payload.append({
+                            **relation,
+                            **contract_fields(
+                                graph_name=self._graph_name,
+                                source=src,
+                                target=dst,
+                                relation=relation["relationship_name"],
+                                source_chunk_index=attrs.get("source_chunk_index"),
+                                source_chunk_id=relation.get("source_chunk_id") or attrs.get("source_chunk_id"),
+                                evidence_text=relation.get("evidence_text") or attrs.get("evidence_text"),
+                                evidence_span=relation.get("evidence_span") or attrs.get("evidence_span"),
+                                confidence=relation.get("confidence") or attrs.get("confidence"),
+                                review_status=relation.get("review_status") or attrs.get("review_status"),
+                                layer=relation.get("layer") or attrs.get("layer"),
+                                relation_version=relation.get("relation_version") or attrs.get("relation_version"),
+                                edge_uid=relation.get("edge_uid") or attrs.get("edge_uid"),
+                            ),
+                        })
+                    primary = payload[0]
+                    rel_json = json.dumps(payload, ensure_ascii=False)
                     execute_cypher(
                         cur, self._graph_name,
                         "MATCH (a:Entity {id: $src}) "
                         "MATCH (b:Entity {id: $dst}) "
-                        "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc}]->(b)",
+                        "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc, "
+                        "relations: $relations, edge_uid: $edge_uid, source_chunk_id: $chunk_id, "
+                        "evidence_text: $evidence_text, evidence_span: $evidence_span, "
+                        "confidence: $confidence, review_status: $review_status, layer: $layer, "
+                        "relation_version: $relation_version}]->(b)",
                         "r agtype",
-                        {"src": src, "dst": dst, "rel": rel_name, "desc": desc},
+                        {"src": src, "dst": dst, "rel": rel_name, "desc": desc,
+                         "relations": rel_json,
+                         "edge_uid": primary["edge_uid"],
+                         "chunk_id": primary["source_chunk_id"],
+                         "evidence_text": primary["evidence_text"],
+                         "evidence_span": primary["evidence_span"],
+                         "confidence": primary["confidence"],
+                         "review_status": primary["review_status"],
+                         "layer": primary["layer"],
+                         "relation_version": primary["relation_version"]},
                     )
                     edge_count += 1
 
@@ -299,7 +348,15 @@ class AgeStorage:
 
     def create_edge(self, source_id: str, target_id: str,
                     relationship_name: str = "related_to",
-                    description: str = "") -> dict:
+                    description: str = "", *,
+                    evidence_text: str = "",
+                    source_chunk_id: str = "",
+                    evidence_span: str = "",
+                    confidence: str | None = None,
+                    review_status: str | None = None,
+                    layer: str | None = None,
+                    relation_version: str | None = None,
+                    edge_uid: str | None = None) -> dict:
         """创建边，返回 {source_node_id, target_node_id, relationship_name, description}
 
         如果 source 或 target 节点不存在，抛出 AgeConnectionError。
@@ -312,27 +369,59 @@ class AgeStorage:
                 execute_cypher(
                     cur, self._graph_name,
                     "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
-                    "RETURN count(r)",
+                    "WHERE r.relationship_name = $rel RETURN count(r)",
                     "cnt agtype",
-                    {"src": source_id, "dst": target_id},
+                    {"src": source_id, "dst": target_id, "rel": relationship_name},
                 )
                 row = cur.fetchone()
                 from app.kg_pipeline.queries import _strip_agtype
                 existing = int(_strip_agtype(row[0])) if row else 0
                 if existing > 0:
                     raise AgeConnectionError(
-                        f"Edge from '{source_id}' to '{target_id}' already exists"
+                        f"Edge from '{source_id}' to '{target_id}' with relation "
+                        f"'{relationship_name}' already exists"
                     )
 
+                contract = contract_fields(
+                    graph_name=self._graph_name,
+                    source=source_id,
+                    target=target_id,
+                    relation=relationship_name,
+                    source_chunk_id=source_chunk_id,
+                    evidence_text=evidence_text,
+                    evidence_span=evidence_span,
+                    confidence=confidence,
+                    review_status=review_status,
+                    layer=layer,
+                    relation_version=relation_version,
+                    edge_uid=edge_uid,
+                )
                 execute_cypher(
                     cur, self._graph_name,
                     "MATCH (a:Entity {id: $src}) "
                     "MATCH (b:Entity {id: $dst}) "
-                    "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc}]->(b) "
+                    "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc, "
+                    "relations: $relations, edge_uid: $edge_uid, source_chunk_id: $chunk_id, "
+                    "evidence_text: $evidence_text, evidence_span: $evidence_span, "
+                    "confidence: $confidence, review_status: $review_status, layer: $layer, "
+                    "relation_version: $relation_version}]->(b) "
                     "RETURN a.id, b.id, r.relationship_name, r.description",
                     "src agtype, tgt agtype, rel agtype, rel_desc agtype",
                     {"src": source_id, "dst": target_id,
-                     "rel": relationship_name, "desc": description},
+                     "rel": relationship_name, "desc": description,
+                     "relations": json.dumps([{
+                         "relationship_name": relationship_name,
+                         "description": description,
+                         **contract,
+                     }], ensure_ascii=False),
+                     "edge_uid": contract["edge_uid"],
+                     "chunk_id": contract["source_chunk_id"],
+                     "evidence_text": contract["evidence_text"],
+                     "evidence_span": contract["evidence_span"],
+                     "confidence": contract["confidence"],
+                     "review_status": contract["review_status"],
+                     "layer": contract["layer"],
+                     "relation_version": contract["relation_version"]},
                 )
                 row = cur.fetchone()
                 if row is None:
@@ -353,17 +442,59 @@ class AgeStorage:
             conn.close()
 
     def update_edge(self, source_id: str, target_id: str, **fields) -> dict:
-        """更新边属性（relationship_name/description），返回更新后的完整属性"""
-        allowed = {"relationship_name", "description"}
+        """更新边属性（relationship_name/description），返回更新后的完整属性。
+
+        修改主关系名/描述时同步维护 ``relations`` 列表，避免读口展开出旧关系。
+        """
+        allowed = {"relationship_name", "description", "relations"}
         updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if not updates:
             return self._get_edge(source_id, target_id)
 
-        # 键来自 allowed 白名单，值全部走协议参数
-        set_clauses = ", ".join(f"r.{key} = ${key}" for key in updates)
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
+                from app.kg_pipeline.queries import _strip_agtype
+
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "RETURN r.relationship_name, r.description, r.relations",
+                    "rel agtype, rel_desc agtype, relations agtype",
+                    {"src": source_id, "dst": target_id},
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise AgeConnectionError(
+                        f"Edge from '{source_id}' to '{target_id}' not found for update"
+                    )
+                current_rel = _strip_agtype(row[0])
+                current_desc = _strip_agtype(row[1])
+                current_relations = relations_of({
+                    "relationship_name": current_rel,
+                    "description": current_desc,
+                    "relations": _strip_agtype(row[2]),
+                })
+
+                # 未显式传 relations 时，改主关系名/描述只替换对应条目，保留其他关系。
+                if "relations" not in updates:
+                    new_rel = str(updates.get("relationship_name", current_rel) or current_rel)
+                    new_desc = str(updates.get("description", current_desc) or "")
+                    rebuilt = []
+                    for item in current_relations:
+                        if item["relationship_name"] == current_rel:
+                            rebuilt.append({
+                                **item,
+                                "relationship_name": new_rel,
+                                "description": new_desc,
+                            })
+                        else:
+                            rebuilt.append(item)
+                    updates["relations"] = relations_json({"relations": rebuilt})
+                elif not isinstance(updates["relations"], str):
+                    updates["relations"] = relations_json({"relations": updates["relations"]})
+
+                set_clauses = ", ".join(f"r.{key} = ${key}" for key in updates)
                 execute_cypher(
                     cur, self._graph_name,
                     f"MATCH (a:Entity {{id: $src}})-[r:RELATION]->(b:Entity {{id: $dst}}) "
@@ -377,7 +508,6 @@ class AgeStorage:
                     raise AgeConnectionError(
                         f"Edge from '{source_id}' to '{target_id}' not found for update"
                     )
-                from app.kg_pipeline.queries import _strip_agtype
                 return {
                     "source_node_id": _strip_agtype(row[0]),
                     "target_node_id": _strip_agtype(row[1]),
@@ -387,6 +517,79 @@ class AgeStorage:
         except psycopg.Error as e:
             logger.error(f"AGE update_edge failed: {e}")
             raise AgeConnectionError(f"AGE update_edge failed: {e}") from e
+        finally:
+            conn.close()
+
+    def update_edge_contract(
+        self, source_id: str, target_id: str, relationship_name: str, **fields
+    ) -> dict:
+        """更新指定关系的合同字段，并同步 ``relations`` JSON。
+
+        允许字段：evidence_text/source_chunk_id/evidence_span/confidence/
+        review_status/layer/relation_version/edge_uid。
+        """
+        allowed = {
+            "evidence_text", "source_chunk_id", "evidence_span", "confidence",
+            "review_status", "layer", "relation_version", "edge_uid",
+        }
+        updates = {key: value for key, value in fields.items() if key in allowed and value is not None}
+        if not updates:
+            return self._get_edge(source_id, target_id)
+
+        conn = self._get_conn()
+        try:
+            with conn.cursor() as cur:
+                from app.kg_pipeline.queries import _strip_agtype
+
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "WHERE r.relationship_name = $rel "
+                    "RETURN r.relationship_name, r.description, r.relations",
+                    "rel agtype, rel_desc agtype, relations agtype",
+                    {"src": source_id, "dst": target_id, "rel": relationship_name},
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise AgeConnectionError(
+                        f"Edge '{source_id}' -[{relationship_name}]-> '{target_id}' not found"
+                    )
+                primary = _strip_agtype(row[0])
+                relations = relations_of({
+                    "relationship_name": primary,
+                    "description": _strip_agtype(row[1]),
+                    "relations": _strip_agtype(row[2]),
+                })
+                for relation in relations:
+                    if relation["relationship_name"] == relationship_name:
+                        relation.update(updates)
+                        break
+                set_clauses = ["r.relations = $relations"]
+                params = {
+                    "src": source_id, "dst": target_id, "rel": relationship_name,
+                    "relations": json.dumps(relations, ensure_ascii=False),
+                }
+                if relationship_name == primary:
+                    for index, (key, value) in enumerate(updates.items()):
+                        set_clauses.append(f"r.{key} = $v{index}")
+                        params[f"v{index}"] = value
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "WHERE r.relationship_name = $rel "
+                    f"SET {', '.join(set_clauses)}",
+                    "r agtype",
+                    params,
+                )
+                return {
+                    "source_node_id": source_id,
+                    "target_node_id": target_id,
+                    "relationship_name": relationship_name,
+                    **updates,
+                }
+        except psycopg.Error as e:
+            logger.error(f"AGE update_edge_contract failed: {e}")
+            raise AgeConnectionError(f"AGE update_edge_contract failed: {e}") from e
         finally:
             conn.close()
 
@@ -414,6 +617,44 @@ class AgeStorage:
                     "relationship_name": _strip_agtype(row[2]),
                     "description": _strip_agtype(row[3]),
                 }
+        finally:
+            conn.close()
+
+    def delete_edge_relation(
+        self, source_id: str, target_id: str, relationship_name: str
+    ) -> int:
+        """只删除指定关系名的边，返回删除条数。
+
+        同一对端点可能同时有“包含/依赖”等多条关系；迁移和人工裁决不得用
+        ``delete_edge`` 一次删光。当前 AGE 存量图多为一条 AGE 边一个关系，
+        本方法按 ``relationship_name`` 精确删除。
+        """
+        conn = self._get_conn()
+        try:
+            with conn.cursor() as cur:
+                from app.kg_pipeline.queries import _strip_agtype
+
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "WHERE r.relationship_name = $rel RETURN count(r)",
+                    "cnt agtype",
+                    {"src": source_id, "dst": target_id, "rel": relationship_name},
+                )
+                row = cur.fetchone()
+                count = int(_strip_agtype(row[0])) if row else 0
+                if count:
+                    execute_cypher(
+                        cur, self._graph_name,
+                        "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                        "WHERE r.relationship_name = $rel DELETE r",
+                        "r agtype",
+                        {"src": source_id, "dst": target_id, "rel": relationship_name},
+                    )
+                return count
+        except psycopg.Error as e:
+            logger.error(f"AGE delete_edge_relation failed: {e}")
+            raise AgeConnectionError(f"AGE delete_edge_relation failed: {e}") from e
         finally:
             conn.close()
 

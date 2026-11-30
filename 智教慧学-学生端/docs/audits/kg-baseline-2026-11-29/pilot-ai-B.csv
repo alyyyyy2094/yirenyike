@@ -1,0 +1,31 @@
+edge_id,label,error_type,confidence,source_basis,note
+kg5678-0011,wrong,relation_type,high,textbook,高度是二叉树自身的度量属性而非后学知识，与源同层，关系词应为"具有/性质"。
+kg5678-0012,correct,,medium,textbook,先序遍历定义在二叉树上，须先掌握二叉树结构与结点概念，方向符合"源先学"约定；但也可读作包含/操作关系。
+kg5678-0014,wrong,relation_type,medium,textbook,孩子表示法是"树"的存储结构之一，二叉树多用二叉链表，目标不是源的后学依赖且目标描述混入"退化为链表"疑似张冠李戴。
+kg5678-0024,correct,,medium,unknown,结点与度数是理解 n0=n2+1 等性质的前置概念，方向合理；但无教材明确出处且系统标记先修章序异常需复核。
+kg5678-0025,wrong,relation_type,high,textbook,满二叉树与完全二叉树是并列的两种特殊形态互不构成先修，教材定义也未以满二叉树为前提。
+kg5678-0030,correct,,medium,unknown,属主题包含（二叉树这一主题涵盖其遍历），指南允许判正确；但非严格整体—部分且无出处。
+kg5678-0032,correct,,high,unknown,先序/中序/后序遍历是二叉树遍历的具体方法，属严格包含。
+kg5678-0043,uncertain,relation_type,medium,unknown,性质是对二叉树定义的刻画，"基于"方向尚可但关系词偏弱，二者更像属性—对象而非方法—原理且无教材出处。
+kg5678-0076,correct,,high,note,Johnson 算法先用 Bellman-Ford 求势函数再重赋权确为使用关系；依据仅见用户笔记"Johnson 全源最短路"。
+kg5678-0080,correct,,medium,textbook,图的基本概念是学习十字链表等存储结构的前提，方向符合"源先学"约定；粒度偏粗且目标描述混有稀疏矩阵用法。
+kg5678-0106,correct,,medium,unknown,算法构造出最小生成树，"实现"在此取求得/构造之意方向成立但用词偏松，无教材原句支撑。
+kg5678-0107,correct,,medium,unknown,Prim 加点法同样构造最小生成树，"实现"属宽松用法方向正确但缺教材原句。
+kg5678-0109,correct,,high,textbook,完全图按边数密度是图的一种特例，符合"子类属于"判据，教材 6.1 有定义。
+kg5678-0110,correct,,high,textbook,无向图是图按边是否有向划分出的子类，属于关系明确。
+kg5678-0111,uncertain,relation_type,medium,textbook,最小生成树是带权连通图的极小连通子图属派生结构而非"图的分类子类"，是否算属于存争议。
+kg5678-0123,correct,,high,textbook,关键路径由关键活动组成，属严格整体—部分关系，教材 6.6 明确。
+kg5678-0137,correct,,high,unknown,B+ 树是在 B 树基础上改进的变体，基于关系成立；但教材该章只讲 B- 树无出处可引。
+kg5678-0138,uncertain,relation_type,medium,unknown,分块查找仅在索引表上可选用折半查找，核心是索引加块内顺序查找，说"基于"依据不足；教材片段只讲折半查找未提分块。
+kg5678-0139,wrong,direction,medium,note,N−1 条边是"极小连通"的推论方向应反过来，二者更像等价刻画不宜作单向前修。
+kg5678-0141,correct,,high,unknown,AVL 树是带平衡条件的二叉排序树，属其子类，方向与关系词均成立。
+kg5678-0149,correct,,medium,note,再哈希法是解决哈希冲突的方法之一，"方法→问题"方向成立；目标若是"冲突处理"更准确且出处为笔记。
+kg5678-0151,wrong,direction,high,textbook,方向反了，应是链地址法用于处理冲突，教材 7.4 亦按"冲突→处理方法"组织叙述。
+kg5678-0152,correct,,medium,textbook,哈希表是支持快速查找的查找表实现，"结构→应用场景"方向成立，但"实现/支持"比"应用"更贴切。
+kg5678-0157,correct,,high,textbook,一趟划分以枢轴为基准交替移动 low/high 指针，教材 8.3 明确。
+kg5678-0158,correct,,high,textbook,外部排序的基本方法是多路归并，教材 8.7 明确。
+kg5678-0159,correct,,medium,textbook,最佳归并树用哈夫曼思想安排多路归并的归并顺序以减小 I/O，方向成立但"使用"略宽。
+kg5678-0169,correct,,medium,textbook,折半插入排序用折半查找确定插入位置，折半查找（第7章）为前置，符合"源先学"约定但字面易读反。
+kg5678-0172,correct,,high,textbook,最低位优先法是基数排序的具体实现方式，教材 8.6 明确。
+kg5678-0180,wrong,direction,high,textbook,方向反了，应是堆实现优先队列，教材只说完全二叉树是优先队列的结构基础。
+kg5678-0181,correct,,high,textbook,交换排序是排序算法的一大类，属子类属于关系，教材 8.3 明确。

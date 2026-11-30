@@ -42,6 +42,12 @@ class TestKGExtractionPrompt:
                     "基于", "组成部分", "前提", "应用"):
             assert rel in prompt
 
+    def test_edge_evidence_optional(self):
+        """边合同 v2：有原文依据时输出 evidence，不得编造"""
+        prompt = self._prompt()
+        assert "evidence" in prompt
+        assert "NEVER invent evidence" in prompt
+
     def test_dependency_edge_semantics(self):
         """「依赖/前提」= 先修时序语义约束（2026-10-12 数据体检治理：禁止涵盖冒充依赖/同域互指成环/并列概念互指）"""
         prompt = self._prompt()

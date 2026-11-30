@@ -88,6 +88,11 @@ class KGNode(BaseModel):
     type: EntityType
     description: str = ""
     source_chunk_index: Optional[int] = None
+    # 章节归属派生字段（新图落库时写入；存量图由读口现算，见 primary_section.py）
+    primary_section_uid: Optional[str] = None
+    chapter_kind: Optional[str] = None
+    prereq_status: Optional[str] = None
+    fact_cards: Optional[list[dict]] = None
 
     def __init__(self, **data):
         if not data.get("name"):
@@ -96,11 +101,23 @@ class KGNode(BaseModel):
 
 
 class KGEdge(BaseModel):
-    """知识图谱边 — 对应 AGE 中的一条 Edge"""
+    """知识图谱边 — 对应 AGE 中的一条 Edge。
+
+    合同字段在抽取/建图/落库链路上补齐；旧抽取器未提供时保持空/unknown/draft。
+    """
     source_node_id: str
     target_node_id: str
     relationship_name: str
     description: Optional[str] = None
+    edge_uid: Optional[str] = None
+    source_chunk_index: Optional[int] = None
+    source_chunk_id: Optional[str] = None
+    evidence_text: Optional[str] = None
+    evidence_span: Optional[str] = None
+    confidence: Optional[str] = None
+    review_status: Optional[str] = None
+    layer: Optional[str] = None
+    relation_version: Optional[str] = None
 
 
 class KnowledgeGraph3D(BaseModel):

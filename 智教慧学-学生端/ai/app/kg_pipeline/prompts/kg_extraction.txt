@@ -58,6 +58,7 @@ A reasonable number of core knowledge points for the text fragment you are proce
 5. Keep relationship directions semantically correct.
 6. Remove duplicate edges and self-loops.
 7. description is optional; if present, keep it to a short phrase.
+8. If the source text explicitly supports the relationship, include a short verbatim quote (<= 80 characters) in "evidence"; if not, omit it. NEVER invent evidence.
 
 ## Output Format
 Respond with a valid JSON object containing "nodes" and "edges" arrays:
@@ -75,7 +76,8 @@ Respond with a valid JSON object containing "nodes" and "edges" arrays:
         "source_node_id": "源实体名称",
         "target_node_id": "目标实体名称",
         "relationship_name": "关系名",
-        "description": "关系描述（可选）"
+        "description": "关系描述（可选）",
+        "evidence": "教材原文短句（可选，不得编造）"
     }
   ]
 }

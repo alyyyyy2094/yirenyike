@@ -1,0 +1,50 @@
+# 知识图谱边基线数据包（2026-11-29）
+
+> 类型：审计附件 | 状态：AI 预标完成；依赖边两批与边合同 v2 回填已执行，证据回填待续 | 创建：2026-11-29 | 更新：2026-11-30 | 负责人：项目维护者
+> 关联：[基线抽样说明](../知识图谱边基线抽样-2026-11-29.md) · [修复计划](../../plans/一人一课-知识图谱可信地基修复计划-2026-11-29.md) · [标注指南](labeling-guide.md)
+> 边界：只读抽样与标注材料；不修改图谱、业务表或教学账本。
+
+## 文件
+
+| 文件 | 用途 |
+|---|---|
+| `frame.csv` | 第 5～8 章概念—概念边抽样框，192 条 |
+| `sample.csv` | 按关系分层的 124 条样本 |
+| `sample-with-evidence.csv` | 样本 + 教材切片命中 + 笔记章节重叠 |
+| `annotator-A.md` | AI 预标 A（124 条已填；待人工复核） |
+| `result-annotator-A.md` | AI 预标结果：总体/按关系/错误类型/下一步（不是真人基线） |
+| `dependency-overrides-2026-11-30.json` | 依赖/前提的种子判定表（供校验器使用） |
+| `dependency-review-2026-11-30.json` | 校验器输出的执行前全量机器清单 |
+| `dependency-review-after-2026-11-30.json` | 第一批复验：37 依赖 + 2 前提，0 fix/delete，13 uncertain |
+| `dependency-uncertain-decisions-2026-11-30.json` | 13 条 uncertain 的最终人工裁决 |
+| `dependency-uncertain-fix-log-2026-11-30.json` | 13 条裁决执行日志 |
+| `dependency-review-after-uncertain-2026-11-30.json` | 第二批复验：26 依赖 + 0 前提，0 uncertain |
+| `kg-integrity-after-contract-2026-11-30.json` | 边合同回填后的结构审计 |
+| `core-prerequisites-2026-11-30.json` | 23 条核心先修补边 + 26 条已有依赖证据 |
+| `core-prerequisites-apply-2026-11-30.json` | 核心先修/证据执行日志 |
+| `dependency-review-after-core-2026-11-30.json` | 补边后语义清单：49 依赖全部 keep |
+| `kg-integrity-after-core-2026-11-30.json` | 补边后结构审计：800 边、49 依赖、49/190 证据 |
+| `semantic-evidence-backfill-2026-11-30.json` | 自动补 84 条语义边证据的逐条窗口 |
+| `kg-integrity-after-evidence-2026-11-30.json` | 补证据后结构审计：133/190 证据、三态 known 40/unknown 220/none 8 |
+| `fact-cards-pilot-2026-11-30.json` | 5 个核心概念的事实卡数据 |
+| `fact-cards-apply-2026-11-30.json` | 事实卡写入 AGE 的执行日志 |
+| `dependency-fix-log-2026-11-30.json` | 依赖边修复执行日志（逐条旧边/新边/删除创建数） |
+| [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
+| `pilot-30.csv` | 30 条 pilot，覆盖 9 类关系、4 章 |
+| `pilot-annotator-A.md` / `pilot-annotator-B.md` | pilot 人工空白表（本轮未使用） |
+| `pilot-ai-A.csv` / `pilot-ai-B.csv` | 两路独立 AI 预标（非真人） |
+| `pilot-result.md` | AI 双评一致率、混淆矩阵与逐条理由 |
+| `summary.json` | 机读汇总：快照、分布、证据覆盖、pilot 结果 |
+
+## 怎么用
+
+1. 先读[基线抽样说明](../知识图谱边基线抽样-2026-11-29.md)与[标注指南](labeling-guide.md)。
+2. 当前 `annotator-A.md` 标记为 AI 预标完成、待人工复核；预标统计只用于排修边优先级，不是真人基线。
+3. 人工复核优先看 30 条 `依赖`、15 条 `uncertain`、30 条 `wrong`（去重后约 60～70 条），不必从 124 条重头看。
+4. 复核确认后再计算正确/错误/不确定分布；AI 预标不能替代人工结论。
+
+## 复现边界
+
+- 图快照：`kg_ds_textbook_f1504950`，读取日期 2026-11-29。
+- 随机种子：20261129。
+- 若图后续变更，需重新抽样并记录新快照。

@@ -7,6 +7,7 @@
 4. LLM 知识点抽取（注入章节上下文）
 5. GraphBuilder（合并章节节点 + 知识点自动挂载）
 6. 跨章节依赖抽取（LLM，可选）
+6.5 章节归属派生（只读内存图，写 primary_section_uid/chapter_kind）
 7. AGE Storage + pgvector 切片入库
 
 """
@@ -25,6 +26,9 @@ from app.kg_pipeline.chunking import MarkdownChunker
 from app.kg_pipeline.chapter_builder import ChapterBuilder
 from app.kg_pipeline.extraction import KGExtractor, LlmExtractionError
 from app.kg_pipeline.graph_builder import GraphBuilder
+from app.kg_pipeline.edge_contract import contract_for_kgedge
+from app.kg_pipeline.prerequisite_status import apply_prerequisite_status
+from app.kg_pipeline.primary_section import apply_primary_sections
 from app.kg_pipeline.cross_chapter import CrossChapterExtractor
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
 from app.engines.rag.ingestion import DocIngestion
@@ -214,6 +218,7 @@ class KGPipeline:
             chunk_graphs=chunk_graphs,
             chapter_graph=chapter_graph,
             chunks=chunks,
+            graph_name=self.storage._graph_name,
         )
         logger.info(f"[KG] Merged graph: {graph.number_of_nodes()} nodes, {graph.number_of_edges()} edges")
         await self._report_progress("merge", 1, 1)
@@ -222,21 +227,35 @@ class KGPipeline:
             logger.info("[KG] Phase 5: Cross-chapter dependency extraction")
             cross_edges = await self.cross_chapter_extractor.extract(graph)
             if cross_edges:
+                from app.kg_pipeline.edge_relations import add_edge_relation
+
+                added = 0
                 for edge in cross_edges:
-                    # 添加跨章节边到图
+                    # 添加跨章节边到图；同一对端点已有包含/其他关系时追加，不覆盖。
                     if edge.source_node_id in graph and edge.target_node_id in graph:
-                        key = (edge.source_node_id, edge.target_node_id)
-                        if not graph.has_edge(*key):
-                            graph.add_edge(
-                                edge.source_node_id,
-                                edge.target_node_id,
-                                relationship_name=edge.relationship_name,
-                                description=edge.description,
-                            )
-                logger.info(f"[KG] Added {len(cross_edges)} cross-chapter dependency edges")
+                        if add_edge_relation(
+                            graph,
+                            edge.source_node_id,
+                            edge.target_node_id,
+                            edge.relationship_name,
+                            edge.description,
+                            contract_for_kgedge(edge, self.storage._graph_name),
+                        ):
+                            added += 1
+                logger.info(f"[KG] Added {added} cross-chapter dependency relations")
         else:
             logger.info("[KG] Phase 5: Cross-chapter extraction disabled, skipping")
-        # Step 6: AGE Storage
+        # Step 6.5: 章节归属派生（只读内存图；新图落库时写入字段，存量图读口现算）
+        derived = apply_primary_sections(graph)
+        anchored = sum(1 for info in derived.values() if info.get("primary_section_uid"))
+        logger.info(f"[KG] Derived primary section for {anchored}/{len(derived)} nodes")
+        prereq_status = apply_prerequisite_status(graph)
+        status_counts = {
+            value: sum(1 for item in prereq_status.values() if item == value)
+            for value in ("known", "unknown", "none")
+        }
+        logger.info(f"[KG] Derived prerequisite status: {status_counts}")
+        # Step 7: AGE Storage
         if append_target:
             return await self._plan_append(graph, chunks, failed_chunks, kg_graph_id=kg_graph_id)
         logger.info("[KG] Phase 6: AGE Storage")
@@ -248,7 +267,7 @@ class KGPipeline:
             logger.info(f"[KG] Removed {len(self_loops)} self-loop edges before storage")
         edge_count = await self._write_to_age(graph)
         logger.info(f"[KG] Written {edge_count} edges to AGE")
-        # Step 7: pgvector Ingestion（失败不中断构建）
+        # Step 7b: pgvector Ingestion（失败不中断构建）
         logger.info("[KG] Phase 7: pgvector ingestion")
         try:
             entities_per_chunk: dict[int, list[str]] = {}

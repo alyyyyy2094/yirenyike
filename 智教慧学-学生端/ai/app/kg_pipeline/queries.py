@@ -5,6 +5,9 @@ import json
 from typing import Any, Optional
 
 from app.kg_pipeline.age_client import execute_cypher
+from app.kg_pipeline.edge_relations import relations_of
+from app.kg_pipeline.prerequisite_status import derive_prerequisite_status
+from app.kg_pipeline.primary_section import derive_primary_sections
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
 
 logger = logging.getLogger(__name__)
@@ -27,8 +30,11 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
         with conn.cursor() as cur:
             execute_cypher(
                 cur, storage._graph_name,
-                "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid",
-                "id agtype, name agtype, type agtype, description agtype, uid agtype",
+                "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, "
+                "n.primary_section_uid, n.chapter_kind, n.prereq_status, n.fact_cards",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype, "
+                "primary_section_uid agtype, chapter_kind agtype, prereq_status agtype, "
+                "fact_cards agtype",
             )
             rows = cur.fetchall()
 
@@ -37,7 +43,8 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             nodes = []
             type_counter: dict[str, int] = {}
             for row in rows:
-                nid, name, ntype, desc, uid = row
+                (nid, name, ntype, desc, uid, primary_section_uid, chapter_kind,
+                 prereq_status, fact_cards_raw) = row
                 nid = _strip_agtype(nid)
                 if nid in seen_ids:
                     continue
@@ -50,6 +57,11 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
                     "description": desc or "", "degree": 0,
                     # 稳定节点 UID（存量图可能尚未回填，为 None）
                     "uid": _strip_agtype(uid) or None,
+                    # 归属字段：新图已落库；存量图下面用 edges 现算补齐
+                    "primary_section_uid": _strip_agtype(primary_section_uid) or None,
+                    "chapter_kind": _strip_agtype(chapter_kind) or None,
+                    "prereq_status": _strip_agtype(prereq_status) or None,
+                    "fact_cards": parse_fact_cards(fact_cards_raw),
                 })
                 t = ntype or "Concept"
                 type_counter[t] = type_counter.get(t, 0) + 1
@@ -57,34 +69,82 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                "RETURN a.id, b.id, r.relationship_name, r.description",
-                "source agtype, target agtype, rel agtype, rel_desc agtype",
+                "RETURN a.id, b.id, r.relationship_name, r.description, r.relations, "
+                "r.edge_uid, r.source_chunk_id, r.evidence_text, r.evidence_span, "
+                "r.confidence, r.review_status, r.layer, r.relation_version",
+                "source agtype, target agtype, rel agtype, rel_desc agtype, relations agtype, "
+                "edge_uid agtype, chunk_id agtype, evidence_text agtype, evidence_span agtype, "
+                "confidence agtype, review_status agtype, layer agtype, relation_version agtype",
             )
             edge_rows = cur.fetchall()
 
-            # 按 (source, target) 去重
-            seen_edges: set[tuple[str, str]] = set()
+            # 同一对端点可能有多关系（relations JSON）。读口按
+            # (source, target, relationship_name) 展开，旧消费方按关系名过滤仍可用；
+            # 每条边同时带 relations 数组，便于审计/前端识别冲突。
+            seen_edges: set[tuple[str, str, str]] = set()
+            seen_pairs: set[tuple[str, str]] = set()
             edges = []
             degree_counter: dict[str, int] = {}
             for row in edge_rows:
-                src, tgt, rel, rel_desc = row
+                (src, tgt, rel, rel_desc, rels_raw, edge_uid, chunk_id,
+                 evidence_text, evidence_span, confidence, review_status,
+                 layer, relation_version) = row
                 src = _strip_agtype(src)
                 tgt = _strip_agtype(tgt)
-                edge_key = (src, tgt)
-                if edge_key in seen_edges:
-                    continue
-                seen_edges.add(edge_key)
                 rel = _strip_agtype(rel)
                 rel_desc = _strip_agtype(rel_desc)
-                edges.append({
-                    "source": src, "target": tgt,
-                    "relationship_name": rel or "related_to",
-                    "description": rel_desc or "",
+                edge_contract = {
+                    "edge_uid": _strip_agtype(edge_uid) or None,
+                    "source_chunk_id": _strip_agtype(chunk_id) or None,
+                    "evidence_text": _strip_agtype(evidence_text) or None,
+                    "evidence_span": _strip_agtype(evidence_span) or None,
+                    "confidence": _strip_agtype(confidence) or None,
+                    "review_status": _strip_agtype(review_status) or None,
+                    "layer": _strip_agtype(layer) or None,
+                    "relation_version": _strip_agtype(relation_version) or None,
+                }
+                relations = relations_of({
+                    "relationship_name": rel,
+                    "description": rel_desc,
+                    "relations": _strip_agtype(rels_raw),
+                    **edge_contract,
                 })
-                degree_counter[src] = degree_counter.get(src, 0) + 1
-                degree_counter[tgt] = degree_counter.get(tgt, 0) + 1
+                for relation in relations:
+                    edge_key = (src, tgt, relation["relationship_name"])
+                    if edge_key in seen_edges:
+                        continue
+                    seen_edges.add(edge_key)
+                    edges.append({
+                        **edge_contract,
+                        **relation,
+                        "source": src, "target": tgt,
+                        "relationship_name": relation["relationship_name"],
+                        "description": relation["description"] or "",
+                        "relations": relations,
+                    })
+                pair = (src, tgt)
+                if pair not in seen_pairs:
+                    seen_pairs.add(pair)
+                    degree_counter[src] = degree_counter.get(src, 0) + 1
+                    degree_counter[tgt] = degree_counter.get(tgt, 0) + 1
             for node in nodes:
                 node["degree"] = degree_counter.get(node["id"], 0)
+
+            # 存量图没有 primary_section_uid 时，用同一套只读派生补齐；
+            # 新图已落库的显式归属由 derive 优先保留。
+            derived = derive_primary_sections(nodes, edges)
+            for node in nodes:
+                info = derived.get(node["id"], {})
+                node["primary_section_uid"] = info.get("primary_section_uid")
+                node["primary_section_name"] = info.get("primary_section_name")
+                node["primary_chapter_uid"] = info.get("primary_chapter_uid")
+                node["primary_chapter_name"] = info.get("primary_chapter_name")
+                if node["type"] == "Chapter":
+                    node["chapter_kind"] = node.get("chapter_kind") or info.get("chapter_kind")
+            prereq_status = derive_prerequisite_status(nodes, edges)
+            for node in nodes:
+                if node["type"] != "Chapter":
+                    node["prereq_status"] = node.get("prereq_status") or prereq_status.get(node["id"], "unknown")
     except Exception as e:
         logger.error(f"Graph query failed: {e}")
         raise GraphQueryError(str(e)) from e
@@ -92,6 +152,7 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
         conn.close()
     return {"nodes": nodes, "edges": edges,
             "stats": {"total_nodes": len(nodes), "total_edges": len(edges),
+                      "total_edge_pairs": len(seen_pairs),
                       "node_types": type_counter}}
 
 
@@ -179,6 +240,20 @@ def list_nodes(graph_name: Optional[str] = None) -> list[dict]:
         })
     results.sort(key=lambda node: (node["id"], node["name"]))
     return results
+
+
+def parse_fact_cards(value) -> list[dict]:
+    """解析节点 ``fact_cards`` JSON 字符串；空/非法值返回空列表。"""
+    text = _strip_agtype(value)
+    if not text:
+        return []
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return []
+    if isinstance(data, dict):
+        return [data]
+    return [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
 
 
 def _strip_agtype(value) -> str:

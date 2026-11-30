@@ -16,6 +16,12 @@ from typing import Dict, Set, Tuple
 import networkx as nx
 
 from app.kg_pipeline.age_client import execute_cypher
+from app.kg_pipeline.edge_contract import contract_fields
+from app.kg_pipeline.edge_relations import (
+    merge_relation_lists,
+    relations_json,
+    relations_of,
+)
 from app.kg_pipeline.storage import AgeStorage
 
 logger = logging.getLogger(__name__)
@@ -107,6 +113,7 @@ def snapshot_existing(storage: AgeStorage) -> dict:
         {
             "node_info": {id: {"name", "type", "description", "uid", "aliases"}},
             "edge_keys": {(src, dst, relationship_name), ...},
+            "pair_relations": {(src, dst): [{"relationship_name", "description"}, ...]},
         }
     """
     from app.kg_pipeline.queries import _strip_agtype
@@ -116,8 +123,10 @@ def snapshot_existing(storage: AgeStorage) -> dict:
         with conn.cursor() as cur:
             execute_cypher(
                 cur, storage._graph_name,
-                "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, n.aliases",
-                "id agtype, name agtype, type agtype, dsc agtype, uid agtype, aliases agtype",
+                "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, n.aliases, "
+                "n.primary_section_uid, n.chapter_kind, n.prereq_status",
+                "id agtype, name agtype, type agtype, dsc agtype, uid agtype, aliases agtype, "
+                "primary_section_uid agtype, chapter_kind agtype, prereq_status agtype",
             )
             node_info: Dict[str, dict] = {}
             for row in cur.fetchall():
@@ -133,20 +142,54 @@ def snapshot_existing(storage: AgeStorage) -> dict:
                     "description": _strip_agtype(row[3]) or "",
                     "uid": _strip_agtype(row[4]) or None,
                     "aliases": aliases if isinstance(aliases, list) else [],
+                    "primary_section_uid": _strip_agtype(row[6]) or None,
+                    "chapter_kind": _strip_agtype(row[7]) or None,
+                    "prereq_status": _strip_agtype(row[8]) or None,
                 }
             execute_cypher(
                 cur, storage._graph_name,
-                "MATCH (a:Entity)-[r:RELATION]->(b:Entity) RETURN a.id, b.id, r.relationship_name",
-                "src agtype, tgt agtype, rel agtype",
+                "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
+                "RETURN a.id, b.id, r.relationship_name, r.relations, "
+                "r.edge_uid, r.source_chunk_id, r.evidence_text, r.evidence_span, "
+                "r.confidence, r.review_status, r.layer, r.relation_version",
+                "src agtype, tgt agtype, rel agtype, relations agtype, "
+                "edge_uid agtype, chunk_id agtype, evidence_text agtype, evidence_span agtype, "
+                "confidence agtype, review_status agtype, layer agtype, relation_version agtype",
             )
             edge_keys: Set[Tuple[str, str, str]] = set()
+            pair_relations: Dict[Tuple[str, str], list] = {}
             for row in cur.fetchall():
-                edge_keys.add((
-                    _strip_agtype(row[0]),
-                    _strip_agtype(row[1]),
-                    _strip_agtype(row[2]) or "related_to",
-                ))
-            return {"node_info": node_info, "edge_keys": edge_keys}
+                src = _strip_agtype(row[0])
+                dst = _strip_agtype(row[1])
+                rel = _strip_agtype(row[2]) or "related_to"
+                base_contract = {
+                    "edge_uid": _strip_agtype(row[4]) or None,
+                    "source_chunk_id": _strip_agtype(row[5]) or None,
+                    "evidence_text": _strip_agtype(row[6]) or None,
+                    "evidence_span": _strip_agtype(row[7]) or None,
+                    "confidence": _strip_agtype(row[8]) or None,
+                    "review_status": _strip_agtype(row[9]) or None,
+                    "layer": _strip_agtype(row[10]) or None,
+                    "relation_version": _strip_agtype(row[11]) or None,
+                }
+                relations = [
+                    {**base_contract, **relation}
+                    for relation in relations_of({
+                        "relationship_name": rel,
+                        "relations": _strip_agtype(row[3]),
+                        **base_contract,
+                    })
+                ]
+                for relation in relations:
+                    edge_keys.add((src, dst, relation["relationship_name"]))
+                pair_relations[(src, dst)] = merge_relation_lists(
+                    pair_relations.get((src, dst), []), relations
+                )
+            return {
+                "node_info": node_info,
+                "edge_keys": edge_keys,
+                "pair_relations": pair_relations,
+            }
     finally:
         conn.close()
 
@@ -323,10 +366,11 @@ def compute_append_plan(graph: nx.DiGraph, snapshot: dict, suggest: bool = True)
 
     new_edges = skipped_edges = 0
     for src, dst, attrs in graph.edges(data=True):
-        if (src, dst, attrs.get("relationship_name", "related_to")) in edge_keys:
-            skipped_edges += 1
-        else:
-            new_edges += 1
+        for relation in relations_of(attrs):
+            if (src, dst, relation["relationship_name"]) in edge_keys:
+                skipped_edges += 1
+            else:
+                new_edges += 1
 
     return {
         "new_nodes": new_nodes,
@@ -377,6 +421,9 @@ def write_append(
     """
     node_info: dict = snapshot.get("node_info", {})
     edge_keys: set = set(snapshot.get("edge_keys", set()))
+    pair_relations: Dict[Tuple[str, str], list] = {
+        pair: list(relations) for pair, relations in snapshot.get("pair_relations", {}).items()
+    }
     fused_map = fused_descriptions or {}
     combined: Dict[str, str] = {**resolve_alias_hits(graph, snapshot), **(alias_map or {})}
     # 合并前的基准节点集合：跨章收编拦截的判定基准（节点循环会往 node_info 里加新节点）
@@ -425,8 +472,14 @@ def write_append(
                     final_name = old.get("name") or name
                     final_type = old.get("type") or ntype
                     final_uid = old.get("uid") or node_uid
+                    final_psuid = old.get("primary_section_uid") or attrs.get("primary_section_uid") or ""
+                    final_ckind = old.get("chapter_kind") or attrs.get("chapter_kind") or ""
+                    final_prereq = old.get("prereq_status") or attrs.get("prereq_status") or ""
                     node_info[effective_id]["description"] = final_desc
                     node_info[effective_id]["uid"] = final_uid
+                    node_info[effective_id]["primary_section_uid"] = final_psuid or None
+                    node_info[effective_id]["chapter_kind"] = final_ckind or None
+                    node_info[effective_id]["prereq_status"] = final_prereq or None
                     if effective_id != node_id:
                         alias_writeback.setdefault(effective_id, [])
                         if name not in alias_writeback[effective_id]:
@@ -435,9 +488,15 @@ def write_append(
                     created += 1
                     final_name, final_type, final_desc = name, ntype, desc
                     final_uid = attrs.get("uid") or node_uid
+                    final_psuid = attrs.get("primary_section_uid") or ""
+                    final_ckind = attrs.get("chapter_kind") or ""
+                    final_prereq = attrs.get("prereq_status") or ""
                     node_info[effective_id] = {
                         "name": final_name, "type": final_type,
                         "description": final_desc, "uid": final_uid,
+                        "primary_section_uid": final_psuid or None,
+                        "chapter_kind": final_ckind or None,
+                        "prereq_status": final_prereq or None,
                     }
                     if final_type == "Chapter":
                         created_chapter_ids.append(effective_id)
@@ -446,11 +505,14 @@ def write_append(
                     cur, storage._graph_name,
                     "MERGE (n:Entity {id: $id}) "
                     "SET n.name = $name, n.type = $ntype, "
-                    "n.description = $desc, n.uid = $uid",
+                    "n.description = $desc, n.uid = $uid, "
+                    "n.primary_section_uid = $psuid, n.chapter_kind = $ckind, "
+                    "n.prereq_status = $prereq_status",
                     "n agtype",
                     {"id": effective_id, "name": final_name or "",
                      "ntype": final_type or "", "desc": final_desc or "",
-                     "uid": final_uid or ""},
+                     "uid": final_uid or "", "psuid": final_psuid or "",
+                     "ckind": final_ckind or "", "prereq_status": final_prereq or ""},
                 )
 
             # 别名回写：裁决/命中的别名追加到基准节点 n.aliases（JSON 字符串，读取时解析），
@@ -480,45 +542,98 @@ def write_append(
                 # 别名重定向：边的端点先换算到基准图规范节点，再判重
                 src = combined.get(src, src)
                 dst = combined.get(dst, dst)
-                rel_name = attrs.get("relationship_name", "related_to")
-                desc = attrs.get("description", "")
+                relations = relations_of(attrs)
                 if src == dst:
                     # 自环边会破坏前端章节层级与掌握度层级建树（递归爆栈），
                     # 主建图路径在 pipeline 写库前剔除，追加合并路径在此处同规格兜底
-                    logger.warning(f"[KG] Append write: skipped self-loop edge {src} -[{rel_name}]-> {dst}")
-                    edges_skipped += 1
+                    logger.warning(f"[KG] Append write: skipped self-loop edge {src} -> {dst}")
+                    edges_skipped += len(relations)
                     continue
-                # 跨章收编拦截（2026-10-09，题库章节污染治理）：笔记章节对基准图
-                # 已有节点的"包含"边会把已有知识点收编进笔记章节子树——该知识点在
-                # 基准章节树中本有归属，收编会让题库/复习路径按章子树并集归属时
-                # 跨章同现（实测：笔记"二叉树的退化"收编第2章"链表"，链表题混进
-                # 树章模块）。规则：章节树的"包含"边只由基准建图与章节挂载维护，
-                # 笔记对已有知识点用"使用/应用"等引用语义边不受限；新知识点不受限。
-                if (
-                    rel_name == "包含"
-                    and dst in baseline_node_ids
-                    and node_info.get(src, {}).get("type") == "Chapter"
-                ):
-                    logger.info(
-                        f"[KG] Append write: blocked chapter annexation edge "
-                        f"{src} -[包含]-> {dst}（已有节点不被笔记章节收编）"
+                existing = pair_relations.get((src, dst), [])
+                existing_names = {item["relationship_name"] for item in existing}
+                incoming = []
+                for relation in relations:
+                    rel_name = relation["relationship_name"]
+                    relation = {
+                        **relation,
+                        **contract_fields(
+                            graph_name=storage._graph_name,
+                            source=src,
+                            target=dst,
+                            relation=rel_name,
+                            source_chunk_id=relation.get("source_chunk_id"),
+                            evidence_text=relation.get("evidence_text"),
+                            evidence_span=relation.get("evidence_span"),
+                            confidence=relation.get("confidence"),
+                            review_status=relation.get("review_status"),
+                            layer=relation.get("layer"),
+                            relation_version=relation.get("relation_version"),
+                            edge_uid=relation.get("edge_uid"),
+                        ),
+                    }
+                    # 跨章收编拦截（2026-10-09，题库章节污染治理）：笔记章节对基准图
+                    # 已有节点的"包含"边会把已有知识点收编进笔记章节子树——该知识点在
+                    # 基准章节树中本有归属，收编会让题库/复习路径按章子树并集归属时
+                    # 跨章同现（实测：笔记"二叉树的退化"收编第2章"链表"，链表题混进
+                    # 树章模块）。规则：章节树的"包含"边只由基准建图与章节挂载维护，
+                    # 笔记对已有知识点用"使用/应用"等引用语义边不受限；新知识点不受限。
+                    if (
+                        rel_name == "包含"
+                        and dst in baseline_node_ids
+                        and node_info.get(src, {}).get("type") == "Chapter"
+                    ):
+                        logger.info(
+                            f"[KG] Append write: blocked chapter annexation edge "
+                            f"{src} -[包含]-> {dst}（已有节点不被笔记章节收编）"
+                        )
+                        annexation_blocked += 1
+                        continue
+                    if rel_name in existing_names:
+                        continue
+                    incoming.append(relation)
+                if not incoming:
+                    edges_skipped += len(relations)
+                    continue
+                merged_relations = merge_relation_lists(existing, incoming)
+                if existing:
+                    # 端点已有边：只补关系，不改主关系，避免旧消费方行为漂移。
+                    execute_cypher(
+                        cur, storage._graph_name,
+                        "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                        "SET r.relations = $relations",
+                        "r agtype",
+                        {"src": src, "dst": dst,
+                         "relations": relations_json({"relations": merged_relations})},
                     )
-                    annexation_blocked += 1
-                    continue
-                key = (src, dst, rel_name)
-                if key in edge_keys:
-                    edges_skipped += 1
-                    continue
-                edge_keys.add(key)
-                execute_cypher(
-                    cur, storage._graph_name,
-                    "MATCH (a:Entity {id: $src}) "
-                    "MATCH (b:Entity {id: $dst}) "
-                    "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc}]->(b)",
-                    "r agtype",
-                    {"src": src, "dst": dst, "rel": rel_name, "desc": desc or ""},
-                )
-                edges_created += 1
+                else:
+                    primary = merged_relations[0]
+                    execute_cypher(
+                        cur, storage._graph_name,
+                        "MATCH (a:Entity {id: $src}) "
+                        "MATCH (b:Entity {id: $dst}) "
+                        "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc, "
+                        "relations: $relations, edge_uid: $edge_uid, source_chunk_id: $chunk_id, "
+                        "evidence_text: $evidence_text, evidence_span: $evidence_span, "
+                        "confidence: $confidence, review_status: $review_status, layer: $layer, "
+                        "relation_version: $relation_version}]->(b)",
+                        "r agtype",
+                        {"src": src, "dst": dst,
+                         "rel": primary["relationship_name"],
+                         "desc": primary["description"] or "",
+                         "relations": relations_json({"relations": merged_relations}),
+                         "edge_uid": primary.get("edge_uid") or "",
+                         "chunk_id": primary.get("source_chunk_id") or "",
+                         "evidence_text": primary.get("evidence_text") or "",
+                         "evidence_span": primary.get("evidence_span") or "",
+                         "confidence": primary.get("confidence") or "unknown",
+                         "review_status": primary.get("review_status") or "draft",
+                         "layer": primary.get("layer") or "",
+                         "relation_version": primary.get("relation_version") or "1"},
+                    )
+                for relation in incoming:
+                    edge_keys.add((src, dst, relation["relationship_name"]))
+                pair_relations[(src, dst)] = merged_relations
+                edges_created += len(incoming)
 
             # 层级兜底：笔记自带章节树与基准章节不同名时，其根因同名合并丢失
             # Chapter 身份或本就无父，会浮为顶层章、与基准结构脱节。

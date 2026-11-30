@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.kg_pipeline.age_client import connect_age, execute_cypher  # noqa: E402
 from app.kg_pipeline.dependency_audit import (  # noqa: E402
     HUB_TOP_FRACTION, audit_dependency_graph)
+from app.kg_pipeline.edge_relations import relations_of  # noqa: E402
 from app.kg_pipeline.queries import _strip_agtype  # noqa: E402
 from app.kg_pipeline.storage import AgeStorage  # noqa: E402
 
@@ -63,9 +64,14 @@ def load_graph(cur, graph_name: str):
     edges: list[tuple[str, str, str]] = []
     for row in _rows(cur, graph_name,
                      "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                     "RETURN a.id, b.id, r.relationship_name",
-                     "src agtype, dst agtype, rel agtype"):
-        edges.append((_strip_agtype(row[0]), _strip_agtype(row[1]), _strip_agtype(row[2])))
+                     "RETURN a.id, b.id, r.relationship_name, r.relations",
+                     "src agtype, dst agtype, rel agtype, relations agtype"):
+        source, destination, relation, raw_relations = map(_strip_agtype, row)
+        for item in relations_of({
+            "relationship_name": relation,
+            "relations": raw_relations,
+        }):
+            edges.append((source, destination, item["relationship_name"]))
     chapter_of: dict[str, list[str]] = {}
     for row in _rows(cur, graph_name,
                      "MATCH (c:Entity)-[:RELATION {relationship_name:'包含'}]->(k:Entity) "

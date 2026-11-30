@@ -1,0 +1,373 @@
+{
+  "graph_name": null,
+  "graph": {
+    "nodes": 362,
+    "edges": 777,
+    "node_types": {
+      "Algorithm": 81,
+      "Chapter": 94,
+      "Concept": 103,
+      "DataStructure": 74,
+      "Principle": 9,
+      "Technology": 1
+    },
+    "relations": {
+      "使用": 53,
+      "依赖": 26,
+      "包含": 534,
+      "基于": 30,
+      "实现": 15,
+      "属于": 74,
+      "应用": 43,
+      "组成部分": 2
+    }
+  },
+  "edge_contract": {
+    "confidence": 777,
+    "evidence": 0,
+    "evidence_text": 0,
+    "source_chunk": 0,
+    "source_chunk_id": 0,
+    "source_span": 0,
+    "review_status": 777,
+    "layer": 777,
+    "version": 0,
+    "relation_version": 777,
+    "empty_description": 14,
+    "semantic_edges": 167,
+    "semantic_with_evidence": 0,
+    "semantic_evidence_coverage": 0.0
+  },
+  "edge_identity": {
+    "raw_edges": 777,
+    "relation_instances": 777,
+    "multi_relation_pairs": 0,
+    "multi_relation_examples": [],
+    "exact_duplicate_instances": 0
+  },
+  "chapters": {
+    "chapter_nodes": 94,
+    "kinds": {
+      "canonical": 55,
+      "note": 4,
+      "root": 1,
+      "section": 30,
+      "unattached": 4
+    },
+    "noncanonical_nodes": 38,
+    "concepts_with_anchors": 265,
+    "multi_anchor_concepts": 64,
+    "multi_anchor_examples": [
+      {
+        "name": "线性表",
+        "chapters": [
+          "2.1 线性表的定义与基本运算",
+          "2.8 线性表的应用：有序表合并",
+          "数据结构",
+          "第2章 线性表",
+          "第3章 栈和队列",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "二叉树",
+        "chapters": [
+          "5.2 二叉树的定义、性质与存储",
+          "二叉树常见术语",
+          "初始化二叉树",
+          "常见二叉树类型",
+          "第5章 树和二叉树"
+        ]
+      },
+      {
+        "name": "队列",
+        "chapters": [
+          "3.3 队列的定义与实现",
+          "3.4 栈与队列的比较",
+          "3.5 队列与栈的综合应用",
+          "层序遍历的锯齿形变体",
+          "第3章 栈和队列"
+        ]
+      },
+      {
+        "name": "图",
+        "chapters": [
+          "6.1 图的定义与基本术语",
+          "数据结构",
+          "第6章 图",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "堆排序",
+        "chapters": [
+          "8.4 选择排序",
+          "8.8 排序算法总结与选型",
+          "堆排序的建堆细节",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "广度优先搜索",
+        "chapters": [
+          "3.5 队列与栈的综合应用",
+          "6.3 图的遍历",
+          "层序遍历的锯齿形变体",
+          "第6章 图"
+        ]
+      },
+      {
+        "name": "归并排序",
+        "chapters": [
+          "2.8 线性表的应用：有序表合并",
+          "8.5 归并排序",
+          "8.8 排序算法总结与选型",
+          "第8章 排序"
+        ]
+      },
+      {
+        "name": "快速排序",
+        "chapters": [
+          "1.5 空间复杂度",
+          "8.3 交换排序",
+          "8.8 排序算法总结与选型",
+          "快速排序的优化技巧"
+        ]
+      },
+      {
+        "name": "折半查找",
+        "chapters": [
+          "7.2 线性表上的查找",
+          "8.2 插入排序",
+          "第7章 查找",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "栈",
+        "chapters": [
+          "3.1 栈的定义与实现",
+          "3.4 栈与队列的比较",
+          "3.5 队列与栈的综合应用",
+          "第3章 栈和队列"
+        ]
+      }
+    ],
+    "concepts_without_primary": 11,
+    "concepts_without_primary_examples": [
+      "查找与排序",
+      "栈和队列",
+      "父节点",
+      "三路快排",
+      "自底向上建堆",
+      "小顶堆",
+      "前驱结点",
+      "锯齿形层序遍历",
+      "子树",
+      "下沉调整"
+    ],
+    "direction_anomalies": 8,
+    "direction_anomaly_examples": [
+      {
+        "source": "完美二叉树",
+        "target": "完全二叉树",
+        "relation": "属于",
+        "source_name": "完美二叉树",
+        "target_name": "完全二叉树",
+        "kind": "章节点指向概念"
+      },
+      {
+        "source": "完美二叉树",
+        "target": "二叉树",
+        "relation": "属于",
+        "source_name": "完美二叉树",
+        "target_name": "二叉树",
+        "kind": "章节点指向概念"
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树常见术语",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "二叉树常见术语",
+        "kind": "概念指向章节点"
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树基本操作",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "二叉树基本操作",
+        "kind": "概念指向章节点"
+      },
+      {
+        "source": "二叉树",
+        "target": "常见二叉树类型",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "常见二叉树类型",
+        "kind": "概念指向章节点"
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树的退化",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "二叉树的退化",
+        "kind": "概念指向章节点"
+      },
+      {
+        "source": "完美二叉树",
+        "target": "二叉树退化",
+        "relation": "属于",
+        "source_name": "完美二叉树",
+        "target_name": "二叉树退化",
+        "kind": "章节点指向概念"
+      },
+      {
+        "source": "完全二叉树",
+        "target": "完美二叉树",
+        "relation": "包含",
+        "source_name": "完全二叉树",
+        "target_name": "完美二叉树",
+        "kind": "概念指向章节点"
+      }
+    ]
+  },
+  "prerequisites": {
+    "edges": 26,
+    "targets": 21,
+    "sources": 13,
+    "zero_prereq_nodes": 247,
+    "knowledge_points": 268,
+    "zero_prereq_ratio": 0.9216,
+    "targets_with_one_prereq": 17,
+    "official_cycles": 0,
+    "official_suspicious_reverse": 0,
+    "official_same_chapter": 6,
+    "hubs_without_prereq": 31,
+    "heuristic_reverse": 1,
+    "heuristic_reverse_examples": [
+      {
+        "source": "分治",
+        "target": "快速排序",
+        "source_name": "分治",
+        "target_name": "快速排序",
+        "source_chapter": "第8章 排序",
+        "target_chapter": "第1章 绪论"
+      }
+    ],
+    "taxonomy_like": 8,
+    "taxonomy_like_examples": [
+      {
+        "source": "二叉树",
+        "target": "后序遍历",
+        "source_name": "二叉树",
+        "target_name": "后序遍历",
+        "description": "后序遍历是对二叉树进行遍历的一种方式，必须先理解二叉树的结构才能理解后序遍历的过程。"
+      },
+      {
+        "source": "线性表",
+        "target": "栈",
+        "source_name": "线性表",
+        "target_name": "栈",
+        "description": "栈是一种操作受限的线性表，学习栈需要先理解线性表的基本概念和操作。"
+      },
+      {
+        "source": "线性表",
+        "target": "队列",
+        "source_name": "线性表",
+        "target_name": "队列",
+        "description": "队列是一种操作受限的线性表，学习队列需要先理解线性表的基本概念和操作。"
+      },
+      {
+        "source": "二叉树",
+        "target": "先序遍历",
+        "source_name": "二叉树",
+        "target_name": "先序遍历",
+        "description": "先序遍历是对二叉树进行遍历的一种方式，必须先理解二叉树的结构才能理解先序遍历的过程。"
+      },
+      {
+        "source": "二叉树",
+        "target": "中序遍历",
+        "source_name": "二叉树",
+        "target_name": "中序遍历",
+        "description": "中序遍历是对二叉树进行遍历的一种方式，必须先理解二叉树的结构才能理解中序遍历的过程。"
+      },
+      {
+        "source": "二叉树",
+        "target": "层次遍历",
+        "source_name": "二叉树",
+        "target_name": "层次遍历",
+        "description": "层次遍历是对二叉树进行遍历的一种方式，必须先理解二叉树的结构才能理解层次遍历的过程。"
+      },
+      {
+        "source": "顺序表",
+        "target": "顺序栈",
+        "source_name": "顺序表",
+        "target_name": "顺序栈",
+        "description": "顺序栈是基于顺序表实现的栈结构，理解顺序表是学习顺序栈的前提。"
+      },
+      {
+        "source": "链表",
+        "target": "链栈",
+        "source_name": "链表",
+        "target_name": "链栈",
+        "description": "链栈是基于链表实现的栈结构，理解链表是学习链栈的前提。"
+      }
+    ]
+  },
+  "fine_grained": {
+    "有 O(...)": 27,
+    "提复杂度": 4,
+    "提容量/队满/队空": 2,
+    "提边界/条件": 9,
+    "提步骤/顺序": 23,
+    "提适用/场景": 9,
+    "empty_description": 0,
+    "nodes": 268
+  },
+  "duplicates": {
+    "exact_groups": 0,
+    "normalized_groups": 0,
+    "normalized_examples": []
+  },
+  "findings": [
+    {
+      "severity": "high",
+      "area": "边合同",
+      "summary": "语义边证据覆盖率 0%",
+      "detail": "0/167 条语义边带证据字段"
+    },
+    {
+      "severity": "medium",
+      "area": "章节归属",
+      "summary": "38 个非规范章节节点",
+      "detail": "全图另有 64 个概念有多个直接章锚点"
+    },
+    {
+      "severity": "high",
+      "area": "章节归属",
+      "summary": "8 条包含/属于方向异常",
+      "detail": "概念指向章节点或章节点指向概念，需人工裁决"
+    },
+    {
+      "severity": "high",
+      "area": "先修",
+      "summary": "启发式发现 1 条跨规范章反向边",
+      "detail": "官方 min>max 规则可能被多锚点掩盖；需逐条人工裁决"
+    },
+    {
+      "severity": "medium",
+      "area": "先修",
+      "summary": "8 条依赖边描述像分类/组成",
+      "detail": "分类/特例事实应改为属于/包含，不应作为先修"
+    },
+    {
+      "severity": "high",
+      "area": "先修",
+      "summary": "247/268 个知识点零前置",
+      "detail": "零前置应区分 unknown 与 none，不能直接当成可学"
+    }
+  ]
+}
