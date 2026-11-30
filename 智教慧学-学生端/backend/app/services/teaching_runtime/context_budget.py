@@ -51,6 +51,12 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
             data["teaching_state"] = {key: snapshot[key] for key in required if key in snapshot}
             if data["teaching_state"] != snapshot:
                 dropped.append("teaching_state.history")
+        # 可选上下文都已丢弃仍超预算时，最后才裁剪本轮题面，保留开头和结尾。
+        if estimate() > max_tokens and isinstance(data.get("message"), str):
+            trimmed = trim_text(data["message"], max(200, max_tokens // 4))
+            if trimmed != data["message"]:
+                data["message"] = trimmed
+                dropped.append("message")
     actual = estimate()
     data["_context_budget"] = {"estimated_tokens": actual, "max_tokens": max_tokens,
                                "trimmed": actual > max_tokens or bool(dropped),
