@@ -24,6 +24,8 @@
 | `core-prerequisites-apply-2026-11-30.json` | 核心先修/证据执行日志 |
 | `dependency-review-after-core-2026-11-30.json` | 补边后语义清单：49 依赖全部 keep |
 | `kg-integrity-after-core-2026-11-30.json` | 补边后结构审计：800 边、49 依赖、49/190 证据 |
+| `semantic-evidence-backfill-2026-11-30.json` | 自动补 84 条语义边证据的逐条窗口 |
+| `kg-integrity-after-evidence-2026-11-30.json` | 补证据后结构审计：133/190 证据、三态 known 40/unknown 220/none 8 |
 | `dependency-fix-log-2026-11-30.json` | 依赖边修复执行日志（逐条旧边/新边/删除创建数） |
 | [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | `pilot-30.csv` | 30 条 pilot，覆盖 9 类关系、4 章 |

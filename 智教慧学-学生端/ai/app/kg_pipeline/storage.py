@@ -110,12 +110,14 @@ class AgeStorage:
                         "MERGE (n:Entity {id: $id}) "
                         "SET n.name = $name, n.type = $ntype, "
                         "n.description = $desc, n.uid = $uid, "
-                        "n.primary_section_uid = $psuid, n.chapter_kind = $ckind",
+                        "n.primary_section_uid = $psuid, n.chapter_kind = $ckind, "
+                        "n.prereq_status = $prereq_status",
                         "n agtype",
                         {"id": node_id, "name": name, "ntype": ntype,
                          "desc": desc, "uid": node_uid,
                          "psuid": _s(attrs.get("primary_section_uid")),
-                         "ckind": _s(attrs.get("chapter_kind"))},
+                         "ckind": _s(attrs.get("chapter_kind")),
+                         "prereq_status": _s(attrs.get("prereq_status"))},
                     )
 
                 for src, dst, attrs in graph.edges(data=True):

@@ -12,6 +12,7 @@ from typing import Any, Iterable
 
 from app.kg_pipeline.dependency_audit import PREREQ_RELATIONS, audit_dependency_graph
 from app.kg_pipeline.edge_relations import expand_edges, relations_of
+from app.kg_pipeline.prerequisite_status import derive_prerequisite_status
 from app.kg_pipeline.primary_section import chapter_order, derive_primary_sections
 from app.kg_pipeline.pruning import normalize_name
 
@@ -239,6 +240,11 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
                 "target_name": _name(node_map, edge["target"]),
                 "description": edge.get("description") or "",
             })
+    prereq_status = derive_prerequisite_status(node_map, expanded)
+    status_counts = {
+        status: sum(1 for nid in non_chapter_ids if prereq_status.get(nid) == status)
+        for status in ("known", "unknown", "none")
+    }
     prerequisites = {
         "edges": len(dep_edges),
         "targets": len(dep_targets),
@@ -246,6 +252,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         "zero_prereq_nodes": len(zero_prereq),
         "knowledge_points": len(non_chapter_ids),
         "zero_prereq_ratio": _ratio(len(zero_prereq), len(non_chapter_ids)),
+        "status_counts": status_counts,
         "targets_with_one_prereq": sum(
             1 for count in collections.Counter(edge["target"] for edge in dep_edges).values()
             if count == 1
@@ -337,7 +344,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
             "severity": "high",
             "area": "先修",
             "summary": f"{prerequisites['zero_prereq_nodes']}/{prerequisites['knowledge_points']} 个知识点零前置",
-            "detail": "零前置应区分 unknown 与 none，不能直接当成可学",
+            "detail": f"三态：known {status_counts['known']} / unknown {status_counts['unknown']} / none {status_counts['none']}；unknown 不能直接当可学",
         })
     for label, count in fine.items():
         if label in {"nodes", "empty_description"}:

@@ -27,6 +27,7 @@ from app.kg_pipeline.chapter_builder import ChapterBuilder
 from app.kg_pipeline.extraction import KGExtractor, LlmExtractionError
 from app.kg_pipeline.graph_builder import GraphBuilder
 from app.kg_pipeline.edge_contract import contract_for_kgedge
+from app.kg_pipeline.prerequisite_status import apply_prerequisite_status
 from app.kg_pipeline.primary_section import apply_primary_sections
 from app.kg_pipeline.cross_chapter import CrossChapterExtractor
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
@@ -248,6 +249,12 @@ class KGPipeline:
         derived = apply_primary_sections(graph)
         anchored = sum(1 for info in derived.values() if info.get("primary_section_uid"))
         logger.info(f"[KG] Derived primary section for {anchored}/{len(derived)} nodes")
+        prereq_status = apply_prerequisite_status(graph)
+        status_counts = {
+            value: sum(1 for item in prereq_status.values() if item == value)
+            for value in ("known", "unknown", "none")
+        }
+        logger.info(f"[KG] Derived prerequisite status: {status_counts}")
         # Step 7: AGE Storage
         if append_target:
             return await self._plan_append(graph, chunks, failed_chunks, kg_graph_id=kg_graph_id)

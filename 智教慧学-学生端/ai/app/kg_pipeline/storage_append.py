@@ -124,9 +124,9 @@ def snapshot_existing(storage: AgeStorage) -> dict:
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, n.aliases, "
-                "n.primary_section_uid, n.chapter_kind",
+                "n.primary_section_uid, n.chapter_kind, n.prereq_status",
                 "id agtype, name agtype, type agtype, dsc agtype, uid agtype, aliases agtype, "
-                "primary_section_uid agtype, chapter_kind agtype",
+                "primary_section_uid agtype, chapter_kind agtype, prereq_status agtype",
             )
             node_info: Dict[str, dict] = {}
             for row in cur.fetchall():
@@ -144,6 +144,7 @@ def snapshot_existing(storage: AgeStorage) -> dict:
                     "aliases": aliases if isinstance(aliases, list) else [],
                     "primary_section_uid": _strip_agtype(row[6]) or None,
                     "chapter_kind": _strip_agtype(row[7]) or None,
+                    "prereq_status": _strip_agtype(row[8]) or None,
                 }
             execute_cypher(
                 cur, storage._graph_name,
@@ -473,10 +474,12 @@ def write_append(
                     final_uid = old.get("uid") or node_uid
                     final_psuid = old.get("primary_section_uid") or attrs.get("primary_section_uid") or ""
                     final_ckind = old.get("chapter_kind") or attrs.get("chapter_kind") or ""
+                    final_prereq = old.get("prereq_status") or attrs.get("prereq_status") or ""
                     node_info[effective_id]["description"] = final_desc
                     node_info[effective_id]["uid"] = final_uid
                     node_info[effective_id]["primary_section_uid"] = final_psuid or None
                     node_info[effective_id]["chapter_kind"] = final_ckind or None
+                    node_info[effective_id]["prereq_status"] = final_prereq or None
                     if effective_id != node_id:
                         alias_writeback.setdefault(effective_id, [])
                         if name not in alias_writeback[effective_id]:
@@ -487,11 +490,13 @@ def write_append(
                     final_uid = attrs.get("uid") or node_uid
                     final_psuid = attrs.get("primary_section_uid") or ""
                     final_ckind = attrs.get("chapter_kind") or ""
+                    final_prereq = attrs.get("prereq_status") or ""
                     node_info[effective_id] = {
                         "name": final_name, "type": final_type,
                         "description": final_desc, "uid": final_uid,
                         "primary_section_uid": final_psuid or None,
                         "chapter_kind": final_ckind or None,
+                        "prereq_status": final_prereq or None,
                     }
                     if final_type == "Chapter":
                         created_chapter_ids.append(effective_id)
@@ -501,12 +506,13 @@ def write_append(
                     "MERGE (n:Entity {id: $id}) "
                     "SET n.name = $name, n.type = $ntype, "
                     "n.description = $desc, n.uid = $uid, "
-                    "n.primary_section_uid = $psuid, n.chapter_kind = $ckind",
+                    "n.primary_section_uid = $psuid, n.chapter_kind = $ckind, "
+                    "n.prereq_status = $prereq_status",
                     "n agtype",
                     {"id": effective_id, "name": final_name or "",
                      "ntype": final_type or "", "desc": final_desc or "",
                      "uid": final_uid or "", "psuid": final_psuid or "",
-                     "ckind": final_ckind or ""},
+                     "ckind": final_ckind or "", "prereq_status": final_prereq or ""},
                 )
 
             # 别名回写：裁决/命中的别名追加到基准节点 n.aliases（JSON 字符串，读取时解析），

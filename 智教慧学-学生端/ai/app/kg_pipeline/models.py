@@ -91,6 +91,7 @@ class KGNode(BaseModel):
     # 章节归属派生字段（新图落库时写入；存量图由读口现算，见 primary_section.py）
     primary_section_uid: Optional[str] = None
     chapter_kind: Optional[str] = None
+    prereq_status: Optional[str] = None
 
     def __init__(self, **data):
         if not data.get("name"):
