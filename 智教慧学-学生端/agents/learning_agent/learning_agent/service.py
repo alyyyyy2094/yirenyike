@@ -27,6 +27,7 @@ from .llm_diagnosis import DiagnosisContext, DiagnosisModelInput, DiagnosisRun, 
 from .llm_planning import DeepSeekTransport, LlmPlanningAgent, ModelPlanningInput, ModelPlanningRun, SharedModelClient
 from .llm_tutoring import LlmTutoringAgent, TutoringContext, TutoringModelInput, TutoringRun
 from .local_replanning import LlmLocalReplanner, LocalReplanContext, LocalReplanInput, LocalReplanRun
+from .metrics import record_route, render_metrics
 from .rate_limit import StudentRateLimiter
 from .role_registry import describe_service
 from .section_qa import LlmSectionQaAgent, SectionQaContext, SectionQaInput, SectionQaRun
@@ -272,6 +273,7 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
             raise HTTPException(503, "模型尚未配置")
         try:
             result = await decide_capability_route(settings, payload, transport=shared_transport)
+            record_route(str(result.get("capability") or ""), list(result.get("matched_rules") or []))
             logger.info(
                 "capability_route capability=%s course_id=%s rule_ids=%s",
                 result.get("capability"), payload.course_id,
@@ -313,6 +315,7 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
             lines.append(f'learning_agent_request_duration_ms_sum{{path="{path}"}} {total}')
             lines.append(f'learning_agent_request_duration_ms_count{{path="{path}"}} {app.state.metrics["duration_count"][path]}')
         lines.append(f'learning_agent_rate_limited_total {app.state.metrics["rate_limited"]}')
+        lines.extend(render_metrics())
         return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
     @app.get("/capabilities")

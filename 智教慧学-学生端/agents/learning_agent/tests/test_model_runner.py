@@ -7,6 +7,7 @@ from pydantic import SecretStr
 from learning_agent.execution import ExecutionBudget
 from learning_agent.llm_planning import Completion
 from learning_agent.llm_samples import load_model_sample
+from learning_agent.metrics import record_route, render_metrics, reset_metrics
 from learning_agent.model_runner import ModelCallSpec, ModelRunner
 from learning_agent.settings import ModelSettings
 from learning_agent.shared import CallBudget, RoleRejected
@@ -30,6 +31,7 @@ class FakeTransport:
 
 class ModelRunnerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        reset_metrics()
         _, self.context = load_model_sample("normal")
         self.settings = ModelSettings(api_key=SecretStr("test-only-secret"))
 
@@ -218,6 +220,28 @@ class ModelRunnerTests(unittest.IsolatedAsyncioTestCase):
             context=replace(self.context, budget=CallBudget(model_requests=1, tool_calls=1)),
         )
         self.assertEqual(tool_mismatch.error.code, "BUDGET_EXCEEDED")
+
+    async def test_model_metrics_render_role_status_and_tokens(self):
+        transport = FakeTransport()
+        await ModelRunner(self.settings, transport).call(
+            ModelCallSpec(messages=[{"role": "user", "content": "hi"}],
+                          decision_id="m1", role="section_qa"),
+            context=self.context,
+        )
+        lines = render_metrics()
+        self.assertIn(
+            'learning_agent_model_calls_total{role="section_qa",budget_mode="execution",status="ok"} 1',
+            lines,
+        )
+        self.assertIn('learning_agent_model_tokens_total{role="section_qa",kind="prompt"} 3', lines)
+        self.assertIn('learning_agent_model_tokens_total{role="section_qa",kind="completion"} 2', lines)
+
+    def test_route_metrics_render_capability_and_rule_ids(self):
+        record_route("practice", ["practice_guided_request", "current_example_present"])
+        lines = render_metrics()
+        self.assertIn('learning_agent_capability_routes_total{capability="practice"} 1', lines)
+        self.assertIn('learning_agent_route_rules_total{rule_id="practice_guided_request"} 1', lines)
+        self.assertIn('learning_agent_route_rules_total{rule_id="current_example_present"} 1', lines)
 
 
 if __name__ == "__main__":

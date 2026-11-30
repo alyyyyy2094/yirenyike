@@ -11,8 +11,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 from .execution import ExecutionBudget
+from .metrics import record_model_call
 from .settings import ModelSettings
-from .shared import CallUsage, RoleRejected, TrustedContext
+from .shared import CallUsage, RoleRejected
 
 if TYPE_CHECKING:
     from .llm_planning import Completion, DeepSeekTransport, ModelRunError
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 class ModelCallSpec:
     messages: list[dict[str, Any]]
     decision_id: str
+    role: str = "unknown"
     require_key: bool = True
     temperature: float | None = None
     max_tokens: int | None = None
@@ -80,6 +82,7 @@ class ModelRunner:
         active = budget or ExecutionBudget(context)
         before = active.usage
         if spec.require_key and not self.settings.api_key.get_secret_value():
+            record_model_call(spec.role, "execution", "MODEL_KEY_MISSING")
             return ModelCallOutcome(
                 completion=None,
                 error=ModelRunError(code="MODEL_KEY_MISSING", message=spec.key_error_message),
@@ -91,6 +94,7 @@ class ModelRunner:
             active.before_model(context)
             completion = await self._complete(spec, DeepSeekTransport)
         except RoleRejected as caught:
+            record_model_call(spec.role, "execution", caught.code)
             return ModelCallOutcome(
                 completion=None,
                 error=ModelRunError(code=caught.code, message=caught.message),
@@ -98,6 +102,10 @@ class ModelRunner:
                 cumulative_usage=active.usage,
                 decision_id=spec.decision_id,
             )
+        record_model_call(
+            spec.role, "execution", "ok",
+            prompt_tokens=completion.prompt_tokens, completion_tokens=completion.completion_tokens,
+        )
         return ModelCallOutcome(
             completion=completion,
             error=None,
@@ -110,6 +118,7 @@ class ModelRunner:
         from .llm_planning import DeepSeekTransport
 
         def budget_error() -> ModelCallOutcome:
+            record_model_call(spec.role, "precheck", spec.budget_error_code)
             return ModelCallOutcome(
                 completion=None,
                 error=error_cls(code=spec.budget_error_code, message=spec.budget_error_message),
@@ -119,6 +128,7 @@ class ModelRunner:
             )
 
         def key_error() -> ModelCallOutcome:
+            record_model_call(spec.role, "precheck", "MODEL_KEY_MISSING")
             return ModelCallOutcome(
                 completion=None,
                 error=error_cls(code="MODEL_KEY_MISSING", message=spec.key_error_message),
@@ -154,6 +164,7 @@ class ModelRunner:
         try:
             completion = await self._complete(spec, DeepSeekTransport)
         except RoleRejected as caught:
+            record_model_call(spec.role, "precheck", caught.code)
             return ModelCallOutcome(
                 completion=None,
                 error=error_cls(code=caught.code, message=caught.message),
@@ -161,6 +172,10 @@ class ModelRunner:
                 cumulative_usage=counted,
                 decision_id=spec.decision_id,
             )
+        record_model_call(
+            spec.role, "precheck", "ok",
+            prompt_tokens=completion.prompt_tokens, completion_tokens=completion.completion_tokens,
+        )
         usage = CallUsage(model_requests=1, tool_calls=0) if spec.count == "after_success" else counted
         return ModelCallOutcome(
             completion=completion,
