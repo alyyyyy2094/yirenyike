@@ -245,6 +245,9 @@ class KGExtractor:
                     target_node_id=e["target_node_id"],
                     relationship_name=e["relationship_name"],
                     description=e.get("description"),
+                    source_chunk_index=chunk.chunk_index,
+                    evidence_text=e.get("evidence") or e.get("evidence_text"),
+                    evidence_span=e.get("evidence_span"),
                 )
                 for e in data.get("edges", [])
                 if e.get("source_node_id") and e.get("target_node_id")

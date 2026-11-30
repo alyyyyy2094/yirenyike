@@ -10,6 +10,7 @@ from typing import Optional
 import networkx as nx
 
 from app.config import settings
+from app.kg_pipeline.edge_contract import contract_fields, contract_for_kgedge
 from app.kg_pipeline.edge_relations import add_edge_relation
 from app.kg_pipeline.models import (
     DocumentChunk,
@@ -36,6 +37,7 @@ class GraphBuilder:
         chunk_graphs: list[KnowledgeGraph3D],
         chapter_graph: Optional[KnowledgeGraph3D] = None,
         chunks: Optional[list[DocumentChunk]] = None,
+        graph_name: str = "",
     ) -> nx.DiGraph:
         """合并多个 KnowledgeGraph3D 片段为统一图
 
@@ -52,15 +54,15 @@ class GraphBuilder:
 
         # 1. 先添加章节节点和边
         if chapter_graph:
-            self._add_knowledge_graph(G, chapter_graph)
+            self._add_knowledge_graph(G, chapter_graph, graph_name)
 
         # 2. 再添加知识点节点和边
         for kg in chunk_graphs:
-            self._add_knowledge_graph(G, kg)
+            self._add_knowledge_graph(G, kg, graph_name)
 
         # 3. 自动挂载：为每个知识点添加"所属章节叶节点 → 知识点"的包含边
         if chunks:
-            self._auto_mount_chapters(G, chunk_graphs, chunks)
+            self._auto_mount_chapters(G, chunk_graphs, chunks, graph_name)
 
         # 4. 全局剪枝：孤立节点剔除、关系词表兜底、规模上限
         before_prune = G.number_of_nodes()
@@ -71,7 +73,7 @@ class GraphBuilder:
 
         return G
 
-    def _add_knowledge_graph(self, G: nx.DiGraph, kg: KnowledgeGraph3D) -> None:
+    def _add_knowledge_graph(self, G: nx.DiGraph, kg: KnowledgeGraph3D, graph_name: str = "") -> None:
         """将一个 KnowledgeGraph3D 的节点和边添加到图中"""
         for node in kg.nodes:
             if node.id in G:
@@ -110,6 +112,7 @@ class GraphBuilder:
                 edge.target_node_id,
                 edge.relationship_name,
                 edge.description,
+                contract_for_kgedge(edge, graph_name),
             )
 
     def _auto_mount_chapters(
@@ -117,6 +120,7 @@ class GraphBuilder:
         G: nx.DiGraph,
         chunk_graphs: list[KnowledgeGraph3D],
         chunks: list[DocumentChunk],
+        graph_name: str = "",
     ) -> None:
         """为知识点自动添加"所属章节叶节点 → 知识点"的包含边
 
@@ -167,4 +171,14 @@ class GraphBuilder:
                     node.id,
                     "包含",
                     f"{leaf_chapter}包含{node.name or node.id}",
+                    contract_fields(
+                        graph_name=graph_name,
+                        source=leaf_chapter,
+                        target=node.id,
+                        relation="包含",
+                        source_chunk_index=source_index,
+                        confidence="high",
+                        review_status="derived",
+                        layer="structure",
+                    ),
                 )

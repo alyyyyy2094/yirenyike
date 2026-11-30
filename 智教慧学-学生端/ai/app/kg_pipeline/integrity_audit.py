@@ -25,6 +25,7 @@ CONTRACT_FIELDS = (
     "review_status",
     "layer",
     "version",
+    "relation_version",
 )
 SEMANTIC_RELATIONS = {"依赖", "前提", "使用", "实现", "应用", "基于"}
 NOTE_KINDS = {"note", "section", "unattached"}

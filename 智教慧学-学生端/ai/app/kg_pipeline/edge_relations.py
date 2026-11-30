@@ -90,24 +90,29 @@ def add_edge_relation(
     target: str,
     relationship_name: str,
     description: Any = "",
+    contract: dict[str, Any] | None = None,
 ) -> bool:
     """向 ``nx.DiGraph`` 添加/合并一条关系。
 
     同一对端点已存在时只追加关系，不覆盖主关系；返回是否新增了关系。
     主关系保持先到者，保证既有消费方（按 ``relationship_name`` 过滤）行为稳定。
+    ``contract`` 为边合同 v2 字段（edge_uid/evidence/confidence/...）。
     """
     name = _text(relationship_name).strip()
     if not name:
         return False
     desc = _text(description)
+    extra = dict(contract or {})
 
     if not graph.has_edge(source, target):
+        entry = relation_entry(name, desc, **extra)
         graph.add_edge(
             source,
             target,
             relationship_name=name,
             description=desc,
-            relations=[relation_entry(name, desc)],
+            relations=[entry],
+            **extra,
         )
         return True
 
@@ -115,19 +120,29 @@ def add_edge_relation(
     relations = relations_of(attrs)
     for item in relations:
         if item["relationship_name"] == name:
+            changed = False
             if not item["description"] and desc:
                 item["description"] = desc
+                changed = True
+            for key, value in extra.items():
+                if not item.get(key) and value:
+                    item[key] = value
+                    changed = True
+            if changed:
                 attrs[RELATIONS_KEY] = relations
                 if _text(attrs.get("relationship_name")).strip() == name and not _text(attrs.get("description")):
                     attrs["description"] = desc
             return False
 
-    relations.append(relation_entry(name, desc))
+    entry = relation_entry(name, desc, **extra)
+    relations.append(entry)
     attrs[RELATIONS_KEY] = relations
     # 旧边没有主关系字段时，用首项补齐；已有主关系不改变。
     if not _text(attrs.get("relationship_name")).strip():
         attrs["relationship_name"] = relations[0]["relationship_name"]
         attrs["description"] = relations[0]["description"]
+    for key, value in extra.items():
+        attrs.setdefault(key, value)
     return True
 
 

@@ -8,6 +8,7 @@ AGE 图数据模型：
     - Properties: relationship_name (str), description (str)
 """
 
+import json
 import logging
 import uuid
 from typing import Optional
@@ -17,6 +18,7 @@ import psycopg
 
 from app.config import settings
 from app.kg_pipeline.age_client import connect_age, execute_cypher
+from app.kg_pipeline.edge_contract import contract_fields
 from app.kg_pipeline.edge_relations import relations_json, relations_of
 
 logger = logging.getLogger(__name__)
@@ -121,16 +123,49 @@ class AgeStorage:
                     desc = _s(attrs.get("description", ""))
                     # 同一对端点可能有多关系；relations 为 JSON 字符串，
                     # 读口展开为多条边。主关系字段保持旧消费方兼容。
-                    rel_json = relations_json(attrs)
+                    relations = relations_of(attrs)
+                    payload = []
+                    for relation in relations:
+                        payload.append({
+                            **relation,
+                            **contract_fields(
+                                graph_name=self._graph_name,
+                                source=src,
+                                target=dst,
+                                relation=relation["relationship_name"],
+                                source_chunk_index=attrs.get("source_chunk_index"),
+                                source_chunk_id=relation.get("source_chunk_id") or attrs.get("source_chunk_id"),
+                                evidence_text=relation.get("evidence_text") or attrs.get("evidence_text"),
+                                evidence_span=relation.get("evidence_span") or attrs.get("evidence_span"),
+                                confidence=relation.get("confidence") or attrs.get("confidence"),
+                                review_status=relation.get("review_status") or attrs.get("review_status"),
+                                layer=relation.get("layer") or attrs.get("layer"),
+                                relation_version=relation.get("relation_version") or attrs.get("relation_version"),
+                                edge_uid=relation.get("edge_uid") or attrs.get("edge_uid"),
+                            ),
+                        })
+                    primary = payload[0]
+                    rel_json = json.dumps(payload, ensure_ascii=False)
                     execute_cypher(
                         cur, self._graph_name,
                         "MATCH (a:Entity {id: $src}) "
                         "MATCH (b:Entity {id: $dst}) "
                         "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc, "
-                        "relations: $relations}]->(b)",
+                        "relations: $relations, edge_uid: $edge_uid, source_chunk_id: $chunk_id, "
+                        "evidence_text: $evidence_text, evidence_span: $evidence_span, "
+                        "confidence: $confidence, review_status: $review_status, layer: $layer, "
+                        "relation_version: $relation_version}]->(b)",
                         "r agtype",
                         {"src": src, "dst": dst, "rel": rel_name, "desc": desc,
-                         "relations": rel_json},
+                         "relations": rel_json,
+                         "edge_uid": primary["edge_uid"],
+                         "chunk_id": primary["source_chunk_id"],
+                         "evidence_text": primary["evidence_text"],
+                         "evidence_span": primary["evidence_span"],
+                         "confidence": primary["confidence"],
+                         "review_status": primary["review_status"],
+                         "layer": primary["layer"],
+                         "relation_version": primary["relation_version"]},
                     )
                     edge_count += 1
 
@@ -334,20 +369,38 @@ class AgeStorage:
                         f"'{relationship_name}' already exists"
                     )
 
+                contract = contract_fields(
+                    graph_name=self._graph_name,
+                    source=source_id,
+                    target=target_id,
+                    relation=relationship_name,
+                )
                 execute_cypher(
                     cur, self._graph_name,
                     "MATCH (a:Entity {id: $src}) "
                     "MATCH (b:Entity {id: $dst}) "
                     "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc, "
-                    "relations: $relations}]->(b) "
+                    "relations: $relations, edge_uid: $edge_uid, source_chunk_id: $chunk_id, "
+                    "evidence_text: $evidence_text, evidence_span: $evidence_span, "
+                    "confidence: $confidence, review_status: $review_status, layer: $layer, "
+                    "relation_version: $relation_version}]->(b) "
                     "RETURN a.id, b.id, r.relationship_name, r.description",
                     "src agtype, tgt agtype, rel agtype, rel_desc agtype",
                     {"src": source_id, "dst": target_id,
                      "rel": relationship_name, "desc": description,
-                     "relations": relations_json({
+                     "relations": json.dumps([{
                          "relationship_name": relationship_name,
                          "description": description,
-                     })},
+                         **contract,
+                     }], ensure_ascii=False),
+                     "edge_uid": contract["edge_uid"],
+                     "chunk_id": contract["source_chunk_id"],
+                     "evidence_text": contract["evidence_text"],
+                     "evidence_span": contract["evidence_span"],
+                     "confidence": contract["confidence"],
+                     "review_status": contract["review_status"],
+                     "layer": contract["layer"],
+                     "relation_version": contract["relation_version"]},
                 )
                 row = cur.fetchone()
                 if row is None:

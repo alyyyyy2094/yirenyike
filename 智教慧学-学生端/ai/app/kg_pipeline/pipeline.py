@@ -26,6 +26,7 @@ from app.kg_pipeline.chunking import MarkdownChunker
 from app.kg_pipeline.chapter_builder import ChapterBuilder
 from app.kg_pipeline.extraction import KGExtractor, LlmExtractionError
 from app.kg_pipeline.graph_builder import GraphBuilder
+from app.kg_pipeline.edge_contract import contract_for_kgedge
 from app.kg_pipeline.primary_section import apply_primary_sections
 from app.kg_pipeline.cross_chapter import CrossChapterExtractor
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
@@ -216,6 +217,7 @@ class KGPipeline:
             chunk_graphs=chunk_graphs,
             chapter_graph=chapter_graph,
             chunks=chunks,
+            graph_name=self.storage._graph_name,
         )
         logger.info(f"[KG] Merged graph: {graph.number_of_nodes()} nodes, {graph.number_of_edges()} edges")
         await self._report_progress("merge", 1, 1)
@@ -236,6 +238,7 @@ class KGPipeline:
                             edge.target_node_id,
                             edge.relationship_name,
                             edge.description,
+                            contract_for_kgedge(edge, self.storage._graph_name),
                         ):
                             added += 1
                 logger.info(f"[KG] Added {added} cross-chapter dependency relations")

@@ -64,8 +64,12 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                "RETURN a.id, b.id, r.relationship_name, r.description, r.relations",
-                "source agtype, target agtype, rel agtype, rel_desc agtype, relations agtype",
+                "RETURN a.id, b.id, r.relationship_name, r.description, r.relations, "
+                "r.edge_uid, r.source_chunk_id, r.evidence_text, r.evidence_span, "
+                "r.confidence, r.review_status, r.layer, r.relation_version",
+                "source agtype, target agtype, rel agtype, rel_desc agtype, relations agtype, "
+                "edge_uid agtype, chunk_id agtype, evidence_text agtype, evidence_span agtype, "
+                "confidence agtype, review_status agtype, layer agtype, relation_version agtype",
             )
             edge_rows = cur.fetchall()
 
@@ -77,15 +81,28 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             edges = []
             degree_counter: dict[str, int] = {}
             for row in edge_rows:
-                src, tgt, rel, rel_desc, rels_raw = row
+                (src, tgt, rel, rel_desc, rels_raw, edge_uid, chunk_id,
+                 evidence_text, evidence_span, confidence, review_status,
+                 layer, relation_version) = row
                 src = _strip_agtype(src)
                 tgt = _strip_agtype(tgt)
                 rel = _strip_agtype(rel)
                 rel_desc = _strip_agtype(rel_desc)
+                edge_contract = {
+                    "edge_uid": _strip_agtype(edge_uid) or None,
+                    "source_chunk_id": _strip_agtype(chunk_id) or None,
+                    "evidence_text": _strip_agtype(evidence_text) or None,
+                    "evidence_span": _strip_agtype(evidence_span) or None,
+                    "confidence": _strip_agtype(confidence) or None,
+                    "review_status": _strip_agtype(review_status) or None,
+                    "layer": _strip_agtype(layer) or None,
+                    "relation_version": _strip_agtype(relation_version) or None,
+                }
                 relations = relations_of({
                     "relationship_name": rel,
                     "description": rel_desc,
                     "relations": _strip_agtype(rels_raw),
+                    **edge_contract,
                 })
                 for relation in relations:
                     edge_key = (src, tgt, relation["relationship_name"])
@@ -93,6 +110,8 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
                         continue
                     seen_edges.add(edge_key)
                     edges.append({
+                        **edge_contract,
+                        **relation,
                         "source": src, "target": tgt,
                         "relationship_name": relation["relationship_name"],
                         "description": relation["description"] or "",

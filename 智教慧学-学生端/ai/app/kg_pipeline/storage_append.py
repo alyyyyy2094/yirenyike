@@ -16,6 +16,7 @@ from typing import Dict, Set, Tuple
 import networkx as nx
 
 from app.kg_pipeline.age_client import execute_cypher
+from app.kg_pipeline.edge_contract import contract_fields
 from app.kg_pipeline.edge_relations import (
     merge_relation_lists,
     relations_json,
@@ -147,8 +148,12 @@ def snapshot_existing(storage: AgeStorage) -> dict:
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                "RETURN a.id, b.id, r.relationship_name, r.relations",
-                "src agtype, tgt agtype, rel agtype, relations agtype",
+                "RETURN a.id, b.id, r.relationship_name, r.relations, "
+                "r.edge_uid, r.source_chunk_id, r.evidence_text, r.evidence_span, "
+                "r.confidence, r.review_status, r.layer, r.relation_version",
+                "src agtype, tgt agtype, rel agtype, relations agtype, "
+                "edge_uid agtype, chunk_id agtype, evidence_text agtype, evidence_span agtype, "
+                "confidence agtype, review_status agtype, layer agtype, relation_version agtype",
             )
             edge_keys: Set[Tuple[str, str, str]] = set()
             pair_relations: Dict[Tuple[str, str], list] = {}
@@ -156,10 +161,24 @@ def snapshot_existing(storage: AgeStorage) -> dict:
                 src = _strip_agtype(row[0])
                 dst = _strip_agtype(row[1])
                 rel = _strip_agtype(row[2]) or "related_to"
-                relations = relations_of({
-                    "relationship_name": rel,
-                    "relations": _strip_agtype(row[3]),
-                })
+                base_contract = {
+                    "edge_uid": _strip_agtype(row[4]) or None,
+                    "source_chunk_id": _strip_agtype(row[5]) or None,
+                    "evidence_text": _strip_agtype(row[6]) or None,
+                    "evidence_span": _strip_agtype(row[7]) or None,
+                    "confidence": _strip_agtype(row[8]) or None,
+                    "review_status": _strip_agtype(row[9]) or None,
+                    "layer": _strip_agtype(row[10]) or None,
+                    "relation_version": _strip_agtype(row[11]) or None,
+                }
+                relations = [
+                    {**base_contract, **relation}
+                    for relation in relations_of({
+                        "relationship_name": rel,
+                        "relations": _strip_agtype(row[3]),
+                        **base_contract,
+                    })
+                ]
                 for relation in relations:
                     edge_keys.add((src, dst, relation["relationship_name"]))
                 pair_relations[(src, dst)] = merge_relation_lists(
@@ -529,6 +548,23 @@ def write_append(
                 incoming = []
                 for relation in relations:
                     rel_name = relation["relationship_name"]
+                    relation = {
+                        **relation,
+                        **contract_fields(
+                            graph_name=storage._graph_name,
+                            source=src,
+                            target=dst,
+                            relation=rel_name,
+                            source_chunk_id=relation.get("source_chunk_id"),
+                            evidence_text=relation.get("evidence_text"),
+                            evidence_span=relation.get("evidence_span"),
+                            confidence=relation.get("confidence"),
+                            review_status=relation.get("review_status"),
+                            layer=relation.get("layer"),
+                            relation_version=relation.get("relation_version"),
+                            edge_uid=relation.get("edge_uid"),
+                        ),
+                    }
                     # 跨章收编拦截（2026-10-09，题库章节污染治理）：笔记章节对基准图
                     # 已有节点的"包含"边会把已有知识点收编进笔记章节子树——该知识点在
                     # 基准章节树中本有归属，收编会让题库/复习路径按章子树并集归属时
@@ -570,12 +606,23 @@ def write_append(
                         "MATCH (a:Entity {id: $src}) "
                         "MATCH (b:Entity {id: $dst}) "
                         "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc, "
-                        "relations: $relations}]->(b)",
+                        "relations: $relations, edge_uid: $edge_uid, source_chunk_id: $chunk_id, "
+                        "evidence_text: $evidence_text, evidence_span: $evidence_span, "
+                        "confidence: $confidence, review_status: $review_status, layer: $layer, "
+                        "relation_version: $relation_version}]->(b)",
                         "r agtype",
                         {"src": src, "dst": dst,
                          "rel": primary["relationship_name"],
                          "desc": primary["description"] or "",
-                         "relations": relations_json({"relations": merged_relations})},
+                         "relations": relations_json({"relations": merged_relations}),
+                         "edge_uid": primary.get("edge_uid") or "",
+                         "chunk_id": primary.get("source_chunk_id") or "",
+                         "evidence_text": primary.get("evidence_text") or "",
+                         "evidence_span": primary.get("evidence_span") or "",
+                         "confidence": primary.get("confidence") or "unknown",
+                         "review_status": primary.get("review_status") or "draft",
+                         "layer": primary.get("layer") or "",
+                         "relation_version": primary.get("relation_version") or "1"},
                     )
                 for relation in incoming:
                     edge_keys.add((src, dst, relation["relationship_name"]))

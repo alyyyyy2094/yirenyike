@@ -131,6 +131,15 @@ def filter_chunk_graph(kg: KnowledgeGraph3D) -> KnowledgeGraph3D:
             target_node_id=tgt,
             relationship_name=rel,
             description=(e.description or "").strip() or None,
+            edge_uid=e.edge_uid,
+            source_chunk_index=e.source_chunk_index,
+            source_chunk_id=e.source_chunk_id,
+            evidence_text=e.evidence_text,
+            evidence_span=e.evidence_span,
+            confidence=e.confidence,
+            review_status=e.review_status,
+            layer=e.layer,
+            relation_version=e.relation_version,
         ))
 
     return KnowledgeGraph3D(nodes=new_nodes, edges=new_edges)
