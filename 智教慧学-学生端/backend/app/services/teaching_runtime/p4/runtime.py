@@ -3793,13 +3793,14 @@ class P4TeachingRuntime(TeachingRuntime):
             if arguments.get("mode", "demonstrate") == "demonstrate" and state.get("artifact"):
                 state["artifact"]["data"]["parameters"] = interactive.public_parameters(arguments)
         summary = str(state.get("text") or "")
+        summary_limit = 2600 if name == "read_fact_card" else 1200
         if name == "read_visible_source":
             summary = wrap_untrusted("visible_excerpt", summary, ref=str(data.get("chunk_id") or ""), limit=900)
         task = state.get("task_context") or {}
         run_id = str(task.get("run_id") or "") or None
         section_uid = str(task.get("section_uid") or data.get("section_uid") or "") or None
         ref = f"tool:{name}:{section_uid or 'course'}:{state.get('steps', 0)}"
-        add_evidence(teaching, kind=name, ref=ref, summary=summary[:1200], data={
+        add_evidence(teaching, kind=name, ref=ref, summary=summary[:summary_limit], data={
             key: value for key, value in data.items()
             if key in {
                 "section_uid", "section_name", "status", "source_count", "step_count",
@@ -3831,7 +3832,7 @@ class P4TeachingRuntime(TeachingRuntime):
                 )
         state["teaching"] = dump_state(teaching)
         state["last_observation"] = {
-            "kind": "tool", "name": name, "ok": True, "summary": summary[:1200],
+            "kind": "tool", "name": name, "ok": True, "summary": summary[:summary_limit],
             "arguments": arguments,
             "algorithm": data.get("algorithm"),
             "status": data.get("status"),

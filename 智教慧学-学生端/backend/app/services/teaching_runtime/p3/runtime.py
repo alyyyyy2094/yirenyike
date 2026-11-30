@@ -1799,11 +1799,25 @@ class TeachingRuntime:
             else:
                 card = cards[0]
                 complexity = card.get("complexity") or {}
+                evidence = data.get("evidence") or []
+                evidence_text = "\n".join(
+                    f"[教材 chunk {item.get('chunk_id')}] {str(item.get('quote') or '')[:300]}"
+                    for item in evidence[:3]
+                ) or "无逐字证据"
+                def _clip(items, limit: int) -> str:
+                    values = [str(item)[:80] for item in (items or [])[:limit]]
+                    return "；".join(values) or "无"
                 text = (
                     f"{concept} 事实卡（{data.get('review_status') or 'unreviewed'}）："
                     f"{card.get('summary', '')}\n"
+                    f"【教材原文，仅以下 quote 可逐字引用】\n{evidence_text}\n"
+                    f"【事实卡字段，不是教材原文】\n"
+                    f"条件：{_clip(card.get('conditions'), 3)}\n"
+                    f"步骤：{_clip(card.get('steps'), 4)}\n"
+                    f"不变量：{_clip(card.get('invariants'), 3)}\n"
+                    f"常见错误：{_clip(card.get('common_errors'), 3)}\n"
                     f"时间：{complexity.get('time', '')}；空间：{complexity.get('space', '')}\n"
-                    f"教材证据 {len(data.get('evidence') or [])} 条；引用时须同时核对教材原文。"
+                    "引用时须同时给出 chunk_id 和原文；只能引用 quote 中实际出现的文字，不得把事实卡字段标成教材原文。"
                 )
         elif name == "list_resumable_runs":
             text = f"本人可续接任务 {len(data.get('runs') or [])} 条。"
