@@ -47,6 +47,7 @@ class Settings(BaseSettings):
 
     # 兼容历史配置与任务快照；2026-11-18 起不再据此限制学习交互次数。
     LEARNING_AGENT_TOTAL_LIMIT: int = Field(default=24, ge=1, le=200)
+    LEARNING_AGENT_DAILY_MODEL_LIMIT: int = Field(default=0, ge=0, le=10000)
     LEARNING_AGENT_PLANNING_LIMIT: int = Field(default=4, ge=1, le=50)
     LEARNING_AGENT_DIAGNOSIS_LIMIT: int = Field(default=4, ge=1, le=50)
     LEARNING_AGENT_TUTORING_LIMIT: int = Field(default=16, ge=1, le=100)

@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.models.learning_run import LearningAgentCall, LearningDiagnosis, LearningTutoring
 
 LEGACY_POLICY = dict(total=12, planning=4, diagnosis=4, tutoring=8,
@@ -62,6 +62,18 @@ async def reserve(db, run, role, key, source='manual'):
     existing = next((c for c in calls if c.call_key == key), None)
     if existing:
         raise HTTPException(409, '这次模型请求已预留，发送状态未知时不能重发')
+    from app.core.config import settings
+    daily_limit = settings.LEARNING_AGENT_DAILY_MODEL_LIMIT
+    if daily_limit > 0:
+        # 0 表示保持历史 unlimited；大于 0 时按学生 UTC 日累计预留数做硬上限。
+        day_start = datetime.now(timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+        used = await db.scalar(select(func.count(LearningAgentCall.id)).where(
+            LearningAgentCall.stu_id == run.stu_id,
+            LearningAgentCall.started_at >= day_start,
+        ))
+        if (used or 0) >= daily_limit:
+            raise HTTPException(429, '今日 Agent 模型调用额度已用完')
     row = LearningAgentCall(id=str(uuid4()), stu_id=run.stu_id, run_id=run.id,
         role=role, call_key=key, source=source, status='reserved',
         started_at=datetime.now(timezone.utc).replace(tzinfo=None))
