@@ -13,6 +13,8 @@
 | `sample-with-evidence.csv` | 样本 + 教材切片命中 + 笔记章节重叠 |
 | `annotator-A.md` | AI 预标 A（124 条已填；待人工复核） |
 | `result-annotator-A.md` | AI 预标结果：总体/按关系/错误类型/下一步（不是真人基线） |
+| `dependency-overrides-2026-11-30.json` | 86 条依赖/前提的种子判定表（供校验器使用） |
+| `dependency-review-2026-11-30.json` | 校验器输出的全量机器清单 |
 | `pilot-30.csv` | 30 条 pilot，覆盖 9 类关系、4 章 |
 | `pilot-annotator-A.md` / `pilot-annotator-B.md` | pilot 人工空白表（本轮未使用） |
 | `pilot-ai-A.csv` / `pilot-ai-B.csv` | 两路独立 AI 预标（非真人） |
