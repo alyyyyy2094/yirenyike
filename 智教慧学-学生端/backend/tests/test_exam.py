@@ -267,7 +267,7 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
         self.session.add_all(rows)
         # 学生 7：栈已掌握（degree 5，答过）→ ROI 底；哈夫曼薄弱（degree 0，答过）；树遍历没做过题
         self.session.add(StudentKnowledgeMastery(
-            stu_id=7, course_id=9, kg_node_name="栈", kg_degree=5, answered_count=2, correct_count=2, kg_id=12))
+            stu_id=7, course_id=9, kg_node_name="栈", kg_degree=5, answered_count=4, correct_count=4, kg_id=12))
         self.session.add(StudentKnowledgeMastery(
             stu_id=7, course_id=9, kg_node_name="哈夫曼树", kg_degree=0, answered_count=1, correct_count=0, kg_id=12))
         self.session.commit()

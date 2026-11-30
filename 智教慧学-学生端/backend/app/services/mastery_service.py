@@ -78,6 +78,50 @@ def _apply_decay(degree: float, last_answered_at: datetime | None, now: datetime
     return round(floor + (x - floor) * r, 4)
 
 
+# 掌握度置信封顶（P1，2026-12-01）：样本少时不允许直接顶满。
+# 归一化建议 {1:0.5, 2:0.8, 3:0.9, >=4:1.0} ×5 = {1:2.5, 2:4.0, 3:4.5, >=4:5.0}。
+# 只影响读取/展示/解锁，不回写 student_knowledge_mastery 历史账本。
+CONFIDENCE_CAP_BY_ANSWERS = {0: 0.0, 1: 2.5, 2: 4.0, 3: 4.5}
+FULL_CONFIDENCE_ANSWERS = 4
+UNLOCK_BAR = 3.5  # 0~5 分制下的 0.7 线，与技能树 UNLOCK_BAR 同线
+UNLOCK_CONFIDENCE = frozenset({"medium", "high"})
+
+
+def confidence_cap(answered_count: int | None) -> float:
+    """本样本量下允许展示的最高掌握度（0~5）；>=4 次才允许满 5 分。"""
+    n = max(0, int(answered_count or 0))
+    if n >= FULL_CONFIDENCE_ANSWERS:
+        return 5.0
+    return CONFIDENCE_CAP_BY_ANSWERS.get(n, 5.0)
+
+
+def effective_degree(
+    degree: float | None,
+    answered_count: int | None,
+    last_answered_at: datetime | None = None,
+    now: datetime | None = None,
+) -> float:
+    """读取层的有效掌握度：先时间衰减，再按作答次数封顶。
+
+    这是展示/解锁口径，不改变账本原值；写入层仍用 ``_apply_decay`` 的衰减值加权。
+    """
+    x = _apply_decay(float(degree or 0.0), last_answered_at, now or _utcnow())
+    return round(min(max(x, 0.0), confidence_cap(answered_count)), 4)
+
+
+def unlock_eligible(
+    degree: float | None,
+    answered_count: int | None,
+    last_answered_at: datetime | None = None,
+    now: datetime | None = None,
+) -> bool:
+    """解锁是否达标：有效掌握 ≥0.7 且置信至少 medium（≥3 次作答）。"""
+    return (
+        effective_degree(degree, answered_count, last_answered_at, now) >= UNLOCK_BAR
+        and confidence_of(answered_count) in UNLOCK_CONFIDENCE
+    )
+
+
 class MasteryIdentityConflictError(ValueError):
     """同名账本已有另一图或明确不同UID，禁止改挂并混算历史。"""
 
@@ -268,8 +312,10 @@ class MasteryService:
         rows = result.scalars().all()
         now = _utcnow()
         masteries = {
-            row.kg_node_name: round(_apply_decay(float(row.kg_degree or 0.0),
-                                                 getattr(row, "last_answered_at", None), now) / 5, 2)
+            row.kg_node_name: round(effective_degree(
+                row.kg_degree, row.answered_count,
+                getattr(row, "last_answered_at", None), now,
+            ) / 5, 2)
             for row in rows
         }
         answered_counts = {row.kg_node_name: int(row.answered_count or 0) for row in rows}
@@ -438,11 +484,14 @@ class MasteryService:
             and (not m.kg_node_uid or not nodes_by_name[m.kg_node_name][0].get("uid")
                  or m.kg_node_uid == nodes_by_name[m.kg_node_name][0]["uid"])]
         now = _utcnow()
-        degree_map = {m.kg_node_name: _apply_decay(float(m.kg_degree or 0.0),
-                                                   getattr(m, "last_answered_at", None), now)
-                      for m in mastery_rows}
+        degree_map = {m.kg_node_name: effective_degree(
+            m.kg_degree, m.answered_count, getattr(m, "last_answered_at", None), now,
+        ) for m in mastery_rows}
         answered_map = {m.kg_node_name: int(m.answered_count or 0) for m in mastery_rows}
         correct_map = {m.kg_node_name: int(m.correct_count or 0) for m in mastery_rows}
+        confidence_map = {
+            m.kg_node_name: confidence_of(m.answered_count) for m in mastery_rows
+        }
 
         hierarchy = self._parse_hierarchy(data)
         chapters = [
@@ -453,6 +502,7 @@ class MasteryService:
                 degree_map,
                 answered_map,
                 correct_map,
+                confidence_map,
             )
             for chapter in hierarchy["top_level_chapters"]
         ]
@@ -462,7 +512,9 @@ class MasteryService:
         assigned_names = {unit["name"] for unit in units}
         # 无章、知识点下的包含边或纯章节环都可能使真实知识点不在章树中。
         # 仍读取原账本并计入课程，不伪造章/包含边，不给同名或UID冲突借掌握度。
-        unassigned = [self._knowledge_point_node(name, degree_map, answered_map, correct_map)
+        unassigned = [self._knowledge_point_node(
+            name, degree_map, answered_map, correct_map, confidence_map,
+        )
             for name, nodes in nodes_by_name.items()
             if name and len(nodes) == 1 and nodes[0].get("type") != "Chapter"
             and name not in assigned_names]
@@ -487,6 +539,7 @@ class MasteryService:
         degree_map: dict[str, float],
         answered_map: dict[str, int],
         correct_map: dict[str, int],
+        confidence_map: dict[str, str] | None = None,
         on_path: frozenset = frozenset(),
     ) -> dict[str, Any]:
         chapter_id = chapter["id"]
@@ -504,13 +557,16 @@ class MasteryService:
                 degree_map,
                 answered_map,
                 correct_map,
+                confidence_map,
                 on_path=on_path | {chapter_id},
             )
             for section in section_nodes
         ]
 
         kp_nodes = [
-            self._knowledge_point_node(kp.get("name", ""), degree_map, answered_map, correct_map)
+            self._knowledge_point_node(
+                kp.get("name", ""), degree_map, answered_map, correct_map, confidence_map,
+            )
             for kp in direct_kps
         ]
 
@@ -523,6 +579,7 @@ class MasteryService:
                     degree_map,
                     answered_map,
                     correct_map,
+                    confidence_map,
                     is_virtual=True,
                 )
             )
@@ -559,6 +616,7 @@ class MasteryService:
         degree_map: dict[str, float],
         answered_map: dict[str, int],
         correct_map: dict[str, int],
+        confidence_map: dict[str, str] | None = None,
         is_virtual: bool = False,
     ) -> dict[str, Any]:
         node = {
@@ -566,6 +624,7 @@ class MasteryService:
             "degree": degree_map.get(name, 0.0),
             "answered_count": answered_map.get(name, 0),
             "correct_count": correct_map.get(name, 0),
+            "confidence": (confidence_map or {}).get(name, "none"),
         }
         if is_virtual:
             node["is_virtual"] = True

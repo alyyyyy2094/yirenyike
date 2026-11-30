@@ -40,7 +40,7 @@ class RecommendQuestionTests(unittest.IsolatedAsyncioTestCase):
 
     def add_mastery(self, student: int, node: str, degree: float):
         self.session.add(StudentKnowledgeMastery(
-            stu_id=student, course_id=9, kg_node_name=node, kg_degree=degree, answered_count=1,
+            stu_id=student, course_id=9, kg_node_name=node, kg_degree=degree, answered_count=4,
         ))
 
     async def pick_n(self, student: int, n: int) -> list[int]:
