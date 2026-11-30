@@ -1,5 +1,9 @@
 # 更新日志
 
+- feat（2026-12-01）：学习记忆 P3 质量治理：新增只读审计服务与 `tools/audit_learning_memory.py`，输出结构问题、弱点/复习/策略交叉核对、保留候选和人工抽检 CSV；新增 `tools/cleanup_learning_memory.py`，默认 dry-run，`--apply --yes` 才软删除过期/超量 evidence、物理清理过期已删除节点，不自动清理 active fact/abstract。默认 evidence 保留 365 天、每检查点最多 20 条、已删除节点 90 天。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)与[验收](docs/verification/学习记忆质量治理验收-2026-12-01.md)。
+
+- test（2026-12-01）：学习记忆 P3 新增质量审计/清理 6 项单测；用 3 条临时记忆验证审计包、交叉核对、抽检 CSV、清理 dry-run/apply；用迁移前备份还原隔离库完成 `056→057→056→057` 回滚演练，演练后删库，业务库未降级。
+
 - feat（2026-11-30）：学习记忆节点 P0/P1：迁移 057 增加检查点坐标与 active 结论唯一约束；新增 BFS/快排/循环队列/KMP 的 `detail_key` 注册表；快排等确定性作答同步后懒创建记忆（错答 evidence、独立通过 fact、受助通过只写 evidence）；新增只读 Agent 工具 `read_learning_memory` 和 `GET /api/learning/memory-anchors`，记忆查询按精确坐标→方法→小节→节点回退，无记录返回 `no_record=true`。迁移未在本机业务库执行。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)与[验收](docs/verification/学习记忆节点P0P1验收-2026-11-30.md)。
 
 - feat（2026-11-30）：学习档案“细节记忆”P2：新增只读覆盖率 `GET /api/learning/memory-coverage`；`/student/evidence` 学习记忆标签支持覆盖率、搜索、按方法/状态筛选、按方法分组、查看证据、fact/abstract 纠正/替代和两步软删除；evidence 只可删除，空态不推断“不会”。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)与[验收](docs/verification/学习记忆细节记忆视图验收-2026-11-30.md)。
