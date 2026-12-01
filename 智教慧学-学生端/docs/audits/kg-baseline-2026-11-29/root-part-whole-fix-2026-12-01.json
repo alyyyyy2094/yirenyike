@@ -1,0 +1,12 @@
+[
+  {
+    "source": "数据结构",
+    "target": "逻辑结构",
+    "relation": "组成部分",
+    "decision": "fix_relation",
+    "new_relation": "包含",
+    "confidence": "high",
+    "reason": "数据结构是课程根章，逻辑结构是它讨论的主题之一；用章→主题的 包含 表示，避免 Chapter 作为 组成部分 的端点。方向不变，不删边。",
+    "reviewer": "AI 子 Agent 结构复核，不是真人基线"
+  }
+]

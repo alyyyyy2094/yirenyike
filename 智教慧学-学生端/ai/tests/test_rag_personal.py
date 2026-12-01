@@ -99,6 +99,7 @@ def test_fusion_applies_personal_factor_and_reorders(monkeypatch):
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
+    monkeypatch.setattr(settings, "RAG_HUB_PENALTY_ALPHA", 0.0)
     monkeypatch.setattr(settings, "RAG_PERSONAL_ALPHA", 0.3)
 
     pipeline = RagPipeline(pg_dsn="postgresql://invalid")
@@ -127,6 +128,7 @@ def test_fusion_without_profile_unchanged(monkeypatch):
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
+    monkeypatch.setattr(settings, "RAG_HUB_PENALTY_ALPHA", 0.0)
     monkeypatch.setattr(settings, "RAG_PERSONAL_ALPHA", 0.3)
 
     pipeline = RagPipeline(pg_dsn="postgresql://invalid")

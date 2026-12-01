@@ -1,0 +1,113 @@
+[
+  {
+    "source": "二叉树的性质",
+    "target": "二叉树节点",
+    "relation": "基于",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 113,
+    "evidence_quote": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+    "confidence": "high",
+    "reason": "教材逐字给出二叉树结点分类与 n₀=n₂+1 的推导，支持‘性质基于结点分类’。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "二叉树的性质",
+    "target": "二叉树",
+    "relation": "基于",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 113,
+    "evidence_quote": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+    "confidence": "high",
+    "reason": "该性质直接以二叉树结点数和边数关系为推导基础。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "二叉树的性质",
+    "target": "结点的层次",
+    "relation": "基于",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 113,
+    "evidence_quote": "1. 第 i 层至多有 2^(i−1) 个结点（i ≥ 1）；",
+    "confidence": "high",
+    "reason": "层次性质直接使用结点层次编号。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "深度优先搜索",
+    "target": "DFS生成树",
+    "relation": "实现",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 150,
+    "evidence_quote": "DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。",
+    "confidence": "high",
+    "reason": "教材逐字说明 DFS 过程生成 DFS 生成树/森林。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "KMP算法",
+    "target": "串",
+    "relation": "应用",
+    "decision": "fix_target",
+    "new_target": "模式匹配",
+    "evidence_chunk_id": 89,
+    "evidence_quote": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题：",
+    "confidence": "high",
+    "reason": "KMP 直接应用的对象是模式匹配，不是整个‘串’结构；改挂更具体的模式匹配节点，并保留教材逐字句。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "森林转换为二叉树",
+    "target": "树转换为二叉树",
+    "relation": "基于",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 127,
+    "evidence_quote": "**森林转二叉树**：把各棵树分别转换后，第二棵树作为第一棵的右子树依次连接。",
+    "confidence": "high",
+    "reason": "森林转换以单树转换为前提，教材逐字给出步骤。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "二叉树退化",
+    "target": "链表",
+    "relation": "实现",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 319,
+    "evidence_quote": "- **斜二叉树（Skewed Binary Tree）**：每个结点都只有左孩子（或都只有右孩子），形态退化为线性结构，等价于一个链表。",
+    "confidence": "high",
+    "reason": "教材逐字说明退化形态等价于链表。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "再哈希法",
+    "target": "哈希冲突",
+    "relation": "应用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 188,
+    "evidence_quote": "3. 再哈希法与公共溢出区法。",
+    "confidence": "medium",
+    "reason": "教材把再哈希法列为冲突处理方法；只证明归类，不证明具体步骤。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "建立公共溢出区",
+    "target": "哈希冲突",
+    "relation": "应用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 188,
+    "evidence_quote": "3. 再哈希法与公共溢出区法。",
+    "confidence": "medium",
+    "reason": "教材把公共溢出区法列为冲突处理方法；只证明归类，不证明具体步骤。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  },
+  {
+    "source": "线索二叉树",
+    "target": "246387a5-26b9-4996-a470-0103cc13f8d3",
+    "relation": "使用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 123,
+    "evidence_quote": "加上**头结点**后线索链表可以双向遍历。",
+    "confidence": "high",
+    "reason": "教材逐字说明头结点在线索链表中的作用。",
+    "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+  }
+]

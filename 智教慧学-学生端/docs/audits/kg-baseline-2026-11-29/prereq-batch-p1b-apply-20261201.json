@@ -1,0 +1,149 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "items": [
+    {
+      "source": "顺序表",
+      "target": "顺序栈",
+      "relationship_name": "依赖",
+      "description": "先理解顺序表的数组存储，再学用数组和 top 指针实现的顺序栈。",
+      "source_chunk_id": "63",
+      "evidence_text": "1. **顺序栈**：用数组存放元素，top 指示栈顶位置。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明顺序栈用数组实现。"
+    },
+    {
+      "source": "链表",
+      "target": "链栈",
+      "relationship_name": "依赖",
+      "description": "先理解链表的结点与指针，再学所有操作在表头进行的链栈。",
+      "source_chunk_id": "63",
+      "evidence_text": "3. **链栈**：用链式存储实现，规定所有操作在表头进行（头插法进栈），不存在栈满上溢问题。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明链栈用链式存储实现。"
+    },
+    {
+      "source": "顺序表",
+      "target": "循环队列",
+      "relationship_name": "依赖",
+      "description": "先理解数组实现的顺序队列与假溢出，再学用取模首尾相接的循环队列。",
+      "source_chunk_id": "72",
+      "evidence_text": "**顺序队列与假溢出**：用数组实现的队列，出队在队头进行。随着多次入队出队，rear 越过数组末端而 front 之前还有空位，却无法继续入队——这种**假溢出**现象的解决方法是构造循环队列。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明循环队列是顺序队列假溢出的解决方法。"
+    },
+    {
+      "source": "查找",
+      "target": "顺序查找",
+      "relationship_name": "依赖",
+      "description": "先理解查找表与 ASL，再学从头到尾逐个比较的顺序查找。",
+      "source_chunk_id": "173",
+      "evidence_text": "**顺序查找**：从头到尾（或反向）逐个比较，适用于顺序存储和链式存储、表是否有序均可。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出顺序查找定义。"
+    },
+    {
+      "source": "查找",
+      "target": "分块查找",
+      "relationship_name": "依赖",
+      "description": "先理解查找表与 ASL，再学块间有序、索引表定块的分块查找。",
+      "source_chunk_id": "176",
+      "evidence_text": "**分块查找**（索引顺序查找）：将表分成若干块，块内无序、**块间有序**（前一块最大值小于后一块最小值），另建索引表记录各块最大关键字和起始位置。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出分块查找定义。"
+    },
+    {
+      "source": "选择排序",
+      "target": "堆排序",
+      "relationship_name": "依赖",
+      "description": "先理解选择排序的每趟选最值，再学用完全二叉树堆实现的堆排序。",
+      "source_chunk_id": "203",
+      "evidence_text": "**堆排序**：利用**堆**这一完全二叉树结构的排序。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材把堆排序放在选择排序一节，并说明其利用堆结构。"
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉链表",
+      "relationship_name": "依赖",
+      "description": "先理解二叉树的结点与左右孩子关系，再学每个结点含数据域和左右指针的二叉链表。",
+      "source_chunk_id": "113",
+      "evidence_text": "**链式存储（二叉链表）**：每个结点含数据域、左孩子指针 lchild、右孩子指针 rchild；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出二叉链表结点结构。"
+    },
+    {
+      "source": "树",
+      "target": "双亲表示法",
+      "relationship_name": "依赖",
+      "description": "先理解树的双亲/孩子关系，再学用数组存双亲位置的双亲表示法。",
+      "source_chunk_id": "125",
+      "evidence_text": "1. **双亲表示法**：数组元素含数据域和双亲位置域，找双亲 O(1)，找孩子需遍历；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出双亲表示法定义。"
+    },
+    {
+      "source": "树",
+      "target": "孩子表示法",
+      "relationship_name": "依赖",
+      "description": "先理解树的孩子关系，再学把孩子链成单链表的孩子表示法。",
+      "source_chunk_id": "125",
+      "evidence_text": "2. **孩子表示法**：每个结点将其孩子链成单链表（孩子链表），或与双亲表示结合为孩子双亲表示法；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出孩子表示法定义。"
+    },
+    {
+      "source": "树",
+      "target": "孩子兄弟表示法",
+      "relationship_name": "依赖",
+      "description": "先理解树的孩子与兄弟关系，再学 firstchild/nextsibling 两指针的孩子兄弟表示法。",
+      "source_chunk_id": "125",
+      "evidence_text": "3. **孩子兄弟表示法**：每个结点两个指针，firstchild 指向第一个孩子、nextsibling 指向下一个兄弟。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出孩子兄弟表示法定义。"
+    },
+    {
+      "source": "图",
+      "target": "十字链表",
+      "relationship_name": "依赖",
+      "description": "先理解有向图的出度/入度，再学行链与列链交叉的十字链表。",
+      "source_chunk_id": "147",
+      "evidence_text": "有向图可用**十字链表**（行链与列链交叉，出度入度都易求）",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明十字链表用于有向图。"
+    },
+    {
+      "source": "图",
+      "target": "邻接多重表",
+      "relationship_name": "依赖",
+      "description": "先理解无向图的边，再学每条边只存一个结点的邻接多重表。",
+      "source_chunk_id": "147",
+      "evidence_text": "无向图可用**邻接多重表**（每条边只存一个结点，便于对边的操作）。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明邻接多重表用于无向图。"
+    },
+    {
+      "source": "顺序表",
+      "target": "折半查找",
+      "relationship_name": "依赖",
+      "description": "先理解顺序存储与有序表，再学只适用于有序顺序表的折半查找。",
+      "source_chunk_id": "174",
+      "evidence_text": "**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出折半查找的存储前提。"
+    }
+  ]
+}

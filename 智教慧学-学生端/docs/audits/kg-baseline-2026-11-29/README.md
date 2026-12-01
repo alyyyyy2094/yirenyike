@@ -1,6 +1,6 @@
 # 知识图谱边基线数据包（2026-11-29）
 
-> 类型：审计附件 | 状态：AI 子 Agent 完成 124 条复核/裁决；84 条证据复核、结构异常修复执行、边合同 v2 与 20 张事实卡已写入；真人/教师审校仍未完成 | 创建：2026-11-29 | 更新：2026-12-01 | 负责人：项目维护者
+> 类型：审计附件 | 状态：AI 子 Agent 完成 124 条复核/裁决；84 条证据复核、结构异常修复、边合同 v2 分层与 27 张事实卡已写入；真人/教师审校仍未完成 | 创建：2026-11-29 | 更新：2026-12-01 | 负责人：项目维护者
 > 关联：[基线抽样说明](../知识图谱边基线抽样-2026-11-29.md) · [修复计划](../../plans/一人一课-知识图谱可信地基修复计划-2026-11-29.md) · [标注指南](labeling-guide.md)
 > 边界：只读抽样与标注材料；不修改图谱、业务表或教学账本。
 
@@ -39,6 +39,19 @@
 | `kg-integrity-after-p0-final-2026-12-01.json` | P0 执行后的最终只读审计：362 节点 / 778 边 |
 | `primary-section-final-2026-12-01.json` | `primary_section_uid`/`chapter_kind` 回填结果（343/362 有主归属） |
 | `dependency-fix-log-2026-11-30.json` | 依赖边修复执行日志（逐条旧边/新边/删除创建数） |
+| `node-types-p1-2026-12-01.json` / `node-type-migration-apply-20261201.json` | P1 历史 Chapter 概念节点类型迁移决策与执行日志 |
+| `edge-evidence-p1-2026-12-01.json` / `edge-evidence-p1-apply-20261201.json` | P1 10 条语义边补证据/改目标决策与执行日志 |
+| `prereq-batch-p1-2026-12-01.json` / `prereq-batch-p1-apply-20261201.json` | P1 12 条核心先修补边决策与执行日志 |
+| `primary-overrides-p1-2026-12-01.json` / `primary-overrides-p1-apply-20261201.json` | P1 5 个知识点主归属修正决策与执行日志 |
+| `edge-layer-migration-apply-20261201.json` | P1 778 条边 backbone/fact/pedagogy 分层迁移日志 |
+| `fact-cards-p1-2026-12-01.json` / `fact-cards-p1-2026-12-01-apply.json` | 新增 7 张事实卡（哈夫曼树/线索二叉树/邻接表/希尔排序/基数排序/关键路径/并查集），合计 27 张 |
+| `kg-integrity-after-p1-2026-12-01.json` / `.md` | P1 后的最终只读审计：362 节点 / 790 边 |
+| `rag-hub-eval-gain0-20261201.*` / `rag-hub-eval-gain03-20261201.*` | 27 概念事实卡弱标签的 RAG 度增益/枢纽惩罚评估 |
+| `prereq-batch-p1b-2026-12-01.json` / `prereq-batch-p1b-apply-20261201.json` | P1 追加 13 条核心先修决策与执行日志 |
+| `edge-relation-fix-p1b-2026-12-01.json` / `edge-relation-fix-p1b-apply-20261201.json` | 2 条无直接证据旧关系改挂（拓扑排序→队列、Dijkstra→堆） |
+| `primary-overrides-p1b-2026-12-01.json` / `primary-overrides-p1b-apply-20261201.json` | 十字链表主归属修正（4.2→6.2） |
+| `rag-hub-eval-p1b-20261201.*` | 枢纽惩罚 + 10/20/40% 删边降级评估 |
+| `kg-integrity-after-p1b-2026-12-01.json` / `.md` | P1 追加批次后的最终只读审计：362 节点 / 803 边 |
 | [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | [依赖边证据抽检](../依赖边证据抽检-AI复核-2026-11-30.md) | AI 抽检 20 条自动证据、84 条初筛与 57 条空证据清单 |
 | [事实卡复核](../事实卡复核-AI-2026-11-30.md) | 15 张事实卡逐张 AI 复核（pass 11/fix 4） |

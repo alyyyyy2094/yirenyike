@@ -18,19 +18,27 @@ def test_contract_defaults_and_layer():
     structure = contract_fields(
         graph_name="g", source="章", target="知识点", relation="包含",
     )
-    assert structure["layer"] == "structure"
+    assert structure["layer"] == "backbone"
     assert structure["confidence"] == "high"
     assert structure["review_status"] == "derived"
-    assert structure["relation_version"] == "1"
+    assert structure["relation_version"] == "2"
 
     dependency = contract_fields(
         graph_name="g", source="A", target="B", relation="依赖",
         evidence_text="教材原句", source_chunk_index=12,
     )
-    assert dependency["layer"] == "prerequisite"
+    assert dependency["layer"] == "pedagogy"
     assert dependency["source_chunk_id"] == "12"
     assert dependency["evidence_text"] == "教材原句"
     assert dependency["review_status"] == "draft"
+
+    fact = contract_fields(
+        graph_name="g", source="A", target="B", relation="依赖",
+        evidence_text="教材原句", source_chunk_id="12",
+        confidence="high", review_status="reviewed",
+    )
+    assert fact["layer"] == "fact"
+    assert fact["confidence"] == "high"
 
 
 def test_edge_uid_is_stable_and_relation_specific():
@@ -57,4 +65,5 @@ def test_contract_for_kgedge_preserves_fields():
     assert contract["evidence_text"] == "原文"
     assert contract["confidence"] == "medium"
     assert contract["review_status"] == "reviewed"
-    assert contract["layer"] == layer_for("使用")
+    assert contract["layer"] == "fact"
+    assert layer_for("使用") == "pedagogy"

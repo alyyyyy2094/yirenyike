@@ -39,6 +39,7 @@ def test_fusion_queries_each_chunk_own_graph(monkeypatch):
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
+    monkeypatch.setattr(settings, "RAG_HUB_PENALTY_ALPHA", 0.0)
 
     pipeline = RagPipeline(pg_dsn="postgresql://invalid")
     candidates = [
@@ -64,6 +65,7 @@ def test_fusion_graph_absent_degrades_that_chunk_only(monkeypatch):
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
+    monkeypatch.setattr(settings, "RAG_HUB_PENALTY_ALPHA", 0.0)
 
     pipeline = RagPipeline(pg_dsn="postgresql://invalid")
     candidates = [
@@ -78,6 +80,28 @@ def test_fusion_graph_absent_degrades_that_chunk_only(monkeypatch):
     assert fused[0].chunk_id == 1
 
 
+def test_fusion_hub_penalty_reduces_degree_advantage(monkeypatch):
+    """枢纽惩罚：同余弦时高度实体仍略靠前，但分差小于纯增益。"""
+    async def fake_age(self, entities_by_graph):
+        return {10: {"entity_degrees": {"旧图核心": 10, "新图低度": 1}, "max_degree": 10}}
+
+    monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
+    monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.0)
+    monkeypatch.setattr(settings, "RAG_HUB_PENALTY_ALPHA", 0.1)
+
+    pipeline = RagPipeline(pg_dsn="postgresql://invalid")
+    candidates = [
+        _chunk(1, 0.5, ["旧图核心"], 10),
+        _chunk(2, 0.5, ["新图低度"], 10),
+    ]
+    fused = asyncio.run(pipeline._graph_fusion(candidates))
+
+    by_id = {c.chunk_id: c for c in fused}
+    assert by_id[1].fused_score == pytest.approx(0.5 * 0.9)
+    assert by_id[2].fused_score == pytest.approx(0.5 * (1 - 0.1 * (math.log(2) / math.log(11))))
+    assert by_id[1].fused_score < by_id[2].fused_score
+
+
 def test_fusion_chunks_without_graph_id_skip_age(monkeypatch):
     """无图身份的切片不触发图查询，个人因子仍生效（冷启动纪律）"""
     called = []
@@ -88,6 +112,7 @@ def test_fusion_chunks_without_graph_id_skip_age(monkeypatch):
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
+    monkeypatch.setattr(settings, "RAG_HUB_PENALTY_ALPHA", 0.0)
     monkeypatch.setattr(settings, "RAG_PERSONAL_ALPHA", 0.3)
 
     pipeline = RagPipeline(pg_dsn="postgresql://invalid")
@@ -106,6 +131,7 @@ def test_fusion_age_failure_degrades_all_to_cosine(monkeypatch):
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
+    monkeypatch.setattr(settings, "RAG_HUB_PENALTY_ALPHA", 0.0)
 
     pipeline = RagPipeline(pg_dsn="postgresql://invalid")
     candidates = [_chunk(1, 0.9, ["链表"], 10), _chunk(2, 0.7, ["哈希"], 10)]

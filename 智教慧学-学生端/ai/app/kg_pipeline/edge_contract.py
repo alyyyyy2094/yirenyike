@@ -6,9 +6,17 @@
 - ``confidence`` / ``review_status``：置信度与复核状态；
 - ``layer`` / ``relation_version``：关系层与合同版本。
 
-存量图由 ``scripts/backfill_edge_contract.py`` 回填；新图在
+分层口径（2026-12-01 起，v2）：
+
+- ``backbone``：章节骨架与主题组成（包含/属于/组成部分），程序派生；
+- ``fact``：有教材原文证据且已复核的语义/先修边；
+- ``pedagogy``：教学判断、类比或尚未找到逐字证据的语义/先修边；
+- ``personal`` / ``learner``：个人资料与学习者证据，不写入共享 base 图。
+
+存量图由 ``scripts/backfill_edge_contract.py`` 回填，旧图分层由
+``scripts/migrate_edge_layers.py`` 一次性迁移；新图在
 ``GraphBuilder``/``AgeStorage`` 写入时补齐。没有证据的语义边保留
-``draft``，不因“字段存在”被当成已审。
+``pedagogy + draft``，不因“字段存在”被当成已审，也不能当硬约束。
 """
 
 from __future__ import annotations
@@ -17,22 +25,38 @@ import uuid
 from typing import Any
 
 LAYER_BY_RELATION = {
-    "包含": "structure",
-    "属于": "structure",
-    "组成部分": "structure",
-    "依赖": "prerequisite",
-    "前提": "prerequisite",
-    "使用": "semantic",
-    "实现": "semantic",
-    "应用": "semantic",
-    "基于": "semantic",
+    "包含": "backbone",
+    "属于": "backbone",
+    "组成部分": "backbone",
+    "依赖": "pedagogy",
+    "前提": "pedagogy",
+    "使用": "pedagogy",
+    "实现": "pedagogy",
+    "应用": "pedagogy",
+    "基于": "pedagogy",
 }
 
-CONTRACT_VERSION = "1"
+TRUSTED_REVIEW_STATUSES = frozenset({"reviewed", "approved"})
+CONTRACT_VERSION = "2"
 
 
-def layer_for(relation: str | None) -> str:
-    return LAYER_BY_RELATION.get((relation or "").strip(), "unknown")
+def layer_for(
+    relation: str | None,
+    *,
+    evidence: str | None = None,
+    review_status: str | None = None,
+) -> str:
+    """返回关系层；语义/先修边只有“证据 + 已复核”才升为 fact。
+
+    ``backbone`` 由结构关系唯一决定；语义/先修边默认落 ``pedagogy``，
+    避免把模型抽取或课程规则直接冒充教材事实。
+    """
+    base = LAYER_BY_RELATION.get((relation or "").strip(), "unknown")
+    if base != "pedagogy":
+        return base
+    if str(evidence or "").strip() and str(review_status or "").strip() in TRUSTED_REVIEW_STATUSES:
+        return "fact"
+    return "pedagogy"
 
 
 def make_edge_uid(graph_name: str, source: str, target: str, relation: str) -> str:
@@ -57,20 +81,30 @@ def contract_fields(
     relation_version: str | None = None,
     edge_uid: str | None = None,
 ) -> dict[str, str]:
-    layer_value = layer or layer_for(relation)
     chunk_value = source_chunk_id
     if not chunk_value and source_chunk_index is not None:
         chunk_value = str(source_chunk_index)
-    # 结构边由标题链/规则生成，默认高置信；语义/先修边没有证据时保持 unknown+draft。
-    default_confidence = "high" if layer_value == "structure" else "unknown"
-    default_review = "derived" if layer_value == "structure" else "draft"
+    evidence_value = (evidence_text or "").strip()
+    # 结构边由标题链/规则生成，默认高置信；语义/先修边没有被复核的证据时
+    # 只能落 pedagogy，不能自动升 fact。
+    base_layer = layer_for(relation)
+    default_review = "derived" if base_layer == "backbone" else "draft"
+    review_value = (review_status or default_review).strip()
+    layer_value = layer or layer_for(
+        relation,
+        evidence=evidence_value or chunk_value,
+        review_status=review_value,
+    )
+    default_confidence = "high" if layer_value == "backbone" else (
+        "medium" if layer_value == "fact" else "unknown"
+    )
     return {
         "edge_uid": edge_uid or make_edge_uid(graph_name, source, target, relation),
         "source_chunk_id": (chunk_value or "").strip(),
-        "evidence_text": (evidence_text or "").strip(),
+        "evidence_text": evidence_value,
         "evidence_span": (evidence_span or "").strip(),
         "confidence": (confidence or default_confidence).strip(),
-        "review_status": (review_status or default_review).strip(),
+        "review_status": review_value,
         "layer": layer_value,
         "relation_version": (relation_version or CONTRACT_VERSION).strip(),
     }

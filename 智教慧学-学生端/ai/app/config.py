@@ -121,9 +121,13 @@ class Settings(BaseSettings):
     RAG_VECTOR_TOP_K: int = 30
     RAG_FUSION_TOP_K: int = 15
     RAG_RERANKER_TOP_K: int = 5
-    # 图信号融合增益系数：score = cosine × (1 + α × degree_factor)
-    # α=0 时退化为纯余弦排序；增益式避免新并入笔记（低度实体）被系统性沉底
-    RAG_FUSION_ALPHA: float = 0.3
+    # 图信号融合增益系数：score = cosine × (1 + α × degree_factor − β × hub_factor)
+    # 2026-12-01 27 概念事实卡评估：α=0.3 的度增益把核心证据挤出前列，
+    # 默认关闭增益；仍保留参数供其他课程/查询集复评。
+    RAG_FUSION_ALPHA: float = 0.0
+    # 枢纽惩罚系数：β>0 时降低高度实体的排序优势；默认 0.1 为温和惩罚，
+    # 评估中不损失 hit@3/hit@5，只小幅降低 top-5 平均度因子。
+    RAG_HUB_PENALTY_ALPHA: float = 0.1
     # 个人相关度系数（个性化方向三 3.2 薄弱加权检索）：
     # 融合分再乘个人因子——薄弱(≤0.8) 1 + α×(1−掌握度) 前移、已掌握(>0.8) 阻尼 0.7 后移；
     # α=0 或无画像/无命中实体时因子恒 1，行为与未加权完全一致（冷启动纪律）

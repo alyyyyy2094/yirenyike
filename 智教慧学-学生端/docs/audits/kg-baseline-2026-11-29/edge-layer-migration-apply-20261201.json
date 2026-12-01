@@ -1,0 +1,8579 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "before": {
+    "prerequisite": 40,
+    "semantic": 133,
+    "structure": 607
+  },
+  "after": {
+    "backbone": 610,
+    "fact": 86,
+    "pedagogy": 84
+  },
+  "edge_count": 778,
+  "edges": [
+    {
+      "source": "数据结构",
+      "target": "第6章 图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "线性表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉搜索树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第1章 绪论",
+      "target": "1.4 时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树的性质",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.2 逻辑结构与存储结构",
+      "target": "线性结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.3 算法及其特性",
+      "target": "确定性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.4 时间复杂度",
+      "target": "最好时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.5 空间复杂度",
+      "target": "原地工作",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.2 顺序表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.7 顺序表与链表的比较",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.1 线性表的定义与基本运算",
+      "target": "顺序表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.1 线性表的定义与基本运算",
+      "target": "删除",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.2 顺序表",
+      "target": "顺序表按值查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.3 单链表",
+      "target": "单链表插入删除运算",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.5 循环链表",
+      "target": "循环双链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.7 顺序表与链表的比较",
+      "target": "链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.8 线性表的应用：有序表合并",
+      "target": "有序表合并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "3.3 队列的定义与实现",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.1 栈的定义与实现",
+      "target": "共享栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.2 栈的应用",
+      "target": "递归",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.3 队列的定义与实现",
+      "target": "双端队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.4 栈与队列的比较",
+      "target": "先进先出",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.5 队列与栈的综合应用",
+      "target": "递归与非递归转换",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第4章 串、数组和广义表",
+      "target": "串",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.1 串",
+      "target": "串",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.2 数组与特殊矩阵的压缩存储",
+      "target": "对称矩阵",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.3 广义表",
+      "target": "广义表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.3 广义表",
+      "target": "头尾链表表示法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "5.4 线索二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.1 树的定义与基本术语",
+      "target": "结点的度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.2 二叉树的定义、性质与存储",
+      "target": "完全二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.3 二叉树的遍历",
+      "target": "先序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.4 线索二叉树",
+      "target": "中序线索二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.5 树、森林与二叉树的转换",
+      "target": "树转换为二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.6 哈夫曼树与哈夫曼编码",
+      "target": "哈夫曼编码",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.7 并查集",
+      "target": "按秩合并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "6.3 图的遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "深度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.1 图的定义与基本术语",
+      "target": "无向图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.1 图的定义与基本术语",
+      "target": "生成树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "串的存储结构",
+      "target": "串",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.3 图的遍历",
+      "target": "访问标记数组",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.4 最小生成树",
+      "target": "Kruskal算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.5 最短路径",
+      "target": "松弛操作",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.6 拓扑排序与关键路径",
+      "target": "关键路径",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "7.3 树形结构的查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "折半查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.1 查找的基本概念",
+      "target": "查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.2 线性表上的查找",
+      "target": "折半查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.3 树形结构的查找",
+      "target": "二叉排序树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.4 哈希表",
+      "target": "哈希表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.4 哈希表",
+      "target": "链地址法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.2 插入排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.7 外部排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "选择排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.1 排序的基本概念",
+      "target": "外部排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.2 插入排序",
+      "target": "哨兵",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.3 交换排序",
+      "target": "枢轴",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.4 选择排序",
+      "target": "大顶堆",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.5 归并排序",
+      "target": "败者树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.7 外部排序",
+      "target": "外部排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.8 排序算法总结与选型",
+      "target": "快速排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "线性表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "KMP算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "串",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "哈夫曼树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "外部排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "插入",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "结点的度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "完美二叉树",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "访问标记数组",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "3.3 队列的定义与实现",
+      "target": "循环队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.3 队列的定义与实现",
+      "target": "链式队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.3 队列的定义与实现",
+      "target": "假溢出",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.4 栈与队列的比较",
+      "target": "栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结点的层次与树的深度",
+      "target": "性质一：第 $i$ 层最多结点数",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "算法",
+      "target": "健壮性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "时间复杂度",
+      "target": "最好时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "原地工作",
+      "target": "空间复杂度",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "头插法建表",
+      "target": "单链表",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "3.4 栈与队列的比较",
+      "target": "队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.4 栈与队列的比较",
+      "target": "后进先出",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.5 队列与栈的综合应用",
+      "target": "队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.5 队列与栈的综合应用",
+      "target": "栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.5 队列与栈的综合应用",
+      "target": "广度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.5 队列与栈的综合应用",
+      "target": "深度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "链式存储结构",
+      "target": "单链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "结点的层次",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "顺序表",
+      "target": "顺序表插入运算",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "第1章 绪论",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "第2章 线性表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "第3章 栈和队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "第4章 串、数组和广义表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "第5章 树和二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "第7章 查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "第8章 排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "结语：数据结构的知识脉络",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "双链表",
+      "target": "双链表插入",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "队列",
+      "target": "线性表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "数据元素",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "查找与排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第1章 绪论",
+      "target": "1.1 数据结构的基本概念",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "顺序栈",
+      "target": "栈",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "广义表",
+      "target": "原子",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的遍历",
+      "target": "二叉树",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "第1章 绪论",
+      "target": "1.2 逻辑结构与存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第1章 绪论",
+      "target": "1.3 算法及其特性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第1章 绪论",
+      "target": "1.5 空间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.1 数据结构的基本概念",
+      "target": "数据",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.1 数据结构的基本概念",
+      "target": "数据元素",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.1 数据结构的基本概念",
+      "target": "数据项",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.1 数据结构的基本概念",
+      "target": "逻辑结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "完全二叉树",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈夫曼算法",
+      "target": "哈夫曼树",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "1.2 逻辑结构与存储结构",
+      "target": "逻辑结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Kruskal算法",
+      "target": "并查集",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "1.2 逻辑结构与存储结构",
+      "target": "存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.2 逻辑结构与存储结构",
+      "target": "树形结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.2 逻辑结构与存储结构",
+      "target": "图形结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.3 算法及其特性",
+      "target": "算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "先序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "有向图",
+      "target": "图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.3 算法及其特性",
+      "target": "有穷性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.3 算法及其特性",
+      "target": "可行性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.3 算法及其特性",
+      "target": "健壮性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.4 时间复杂度",
+      "target": "时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.4 时间复杂度",
+      "target": "渐近时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.4 时间复杂度",
+      "target": "最坏时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.4 时间复杂度",
+      "target": "平均时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.5 空间复杂度",
+      "target": "空间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "完全图",
+      "target": "图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "图的遍历",
+      "target": "深度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.5 空间复杂度",
+      "target": "递归调用栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.5 空间复杂度",
+      "target": "深度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "1.5 空间复杂度",
+      "target": "快速排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.1 线性表的定义与基本运算",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.3 单链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.4 双链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.5 循环链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "关键活动",
+      "target": "关键路径",
+      "relation": "组成部分",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "顺序查找",
+      "target": "查找",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.6 静态链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "2.8 线性表的应用：有序表合并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "线性表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "顺序存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "链式存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "单链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第2章 线性表",
+      "target": "双向链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "快速排序",
+      "target": "内部排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "动态查找表",
+      "target": "查找表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "插入排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.1 线性表的定义与基本运算",
+      "target": "线性表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.1 线性表的定义与基本运算",
+      "target": "链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.1 线性表的定义与基本运算",
+      "target": "按值查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.1 线性表的定义与基本运算",
+      "target": "插入",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "快速排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "外部排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "栈和队列",
+      "target": "线性表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.2 顺序表",
+      "target": "顺序表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.2 顺序表",
+      "target": "随机存取",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "初始化二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "中序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "初始化二叉树",
+      "target": "指针",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "插入与删除节点",
+      "target": "二叉树节点删除",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "常见二叉树类型",
+      "target": "完美二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "常见二叉树类型",
+      "target": "满二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "完美二叉树",
+      "target": "完全二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "完美二叉树",
+      "target": "满二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的退化",
+      "target": "二叉树退化",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.2 顺序表",
+      "target": "顺序表插入运算",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.2 顺序表",
+      "target": "顺序表删除运算",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.3 单链表",
+      "target": "单链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.3 单链表",
+      "target": "头结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.3 单链表",
+      "target": "头插法建表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.3 单链表",
+      "target": "尾插法建表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.4 双链表",
+      "target": "双链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.4 双链表",
+      "target": "双链表插入",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.4 双链表",
+      "target": "双链表删除",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "父节点",
+      "target": "子树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "节点的度",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "满二叉树",
+      "target": "完美二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "常见二叉树类型",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "快速排序的优化技巧",
+      "target": "三路快排",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "堆排序的建堆细节",
+      "target": "小顶堆",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Morris 遍历",
+      "target": "线索二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "遍历专题笔记",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "图的最短路径补充",
+      "target": "Floyd算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "A* 启发式搜索",
+      "target": "可采纳性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Johnson 全源最短路",
+      "target": "全源最短路径",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.5 循环链表",
+      "target": "循环单链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.5 循环链表",
+      "target": "尾指针",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.6 静态链表",
+      "target": "静态链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.6 静态链表",
+      "target": "游标",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Bellman-Ford算法",
+      "target": "最短路径",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "Johnson 算法",
+      "target": "Dijkstra 算法",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "哈希冲突处理笔记",
+      "target": "开放定址法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "一致性哈希",
+      "target": "哈希环",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "布隆过滤器",
+      "target": "计数型布隆过滤器",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "计数型布隆过滤器",
+      "target": "布隆过滤器",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.7 顺序表与链表的比较",
+      "target": "顺序表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.7 顺序表与链表的比较",
+      "target": "随机存取",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.7 顺序表与链表的比较",
+      "target": "顺序存取",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "246387a5-26b9-4996-a470-0103cc13f8d3",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树与非树",
+      "target": "树的判定",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "叶结点、父结点、子结点与兄弟结点",
+      "target": "父结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "路径、路径长度与祖先/子孙",
+      "target": "路径长度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "空树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "邻接矩阵",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "树的判定",
+      "target": "树",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "2.7 顺序表与链表的比较",
+      "target": "存储密度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.8 线性表的应用：有序表合并",
+      "target": "线性表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "最小连通性",
+      "target": "树的边数性质",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "7.3 树形结构的查找",
+      "target": "树的结构性质",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的表示：能否用数组实现",
+      "target": "树的链式存储",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "统一结点结构的空间代价",
+      "target": "统一结点结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "儿子-兄弟表示法实例",
+      "target": "FirstChild指针",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "一般树",
+      "target": "儿子-兄弟表示法",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "链地址法",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "2.8 线性表的应用：有序表合并",
+      "target": "归并排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "3.1 栈的定义与实现",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "3.2 栈的应用",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "3.4 栈与队列的比较",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "3.5 队列与栈的综合应用",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的表示",
+      "target": "树的链式存储",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "儿子-兄弟表示法",
+      "target": "儿子-兄弟表示法实例",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "顺序表",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "第3章 栈和队列",
+      "target": "线性表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.1 栈的定义与实现",
+      "target": "栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.1 栈的定义与实现",
+      "target": "后进先出",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.1 栈的定义与实现",
+      "target": "顺序栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.1 栈的定义与实现",
+      "target": "链栈",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.2 栈的应用",
+      "target": "括号匹配",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.2 栈的应用",
+      "target": "表达式求值",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.2 栈的应用",
+      "target": "中缀转后缀",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.2 栈的应用",
+      "target": "数制转换",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.3 队列的定义与实现",
+      "target": "队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第4章 串、数组和广义表",
+      "target": "4.1 串",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第4章 串、数组和广义表",
+      "target": "4.2 数组与特殊矩阵的压缩存储",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第4章 串、数组和广义表",
+      "target": "4.3 广义表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第4章 串、数组和广义表",
+      "target": "数组",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第4章 串、数组和广义表",
+      "target": "广义表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第4章 串、数组和广义表",
+      "target": "模式匹配",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.1 串",
+      "target": "子串",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.1 串",
+      "target": "串的存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.1 串",
+      "target": "模式匹配",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.1 串",
+      "target": "KMP算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.2 数组与特殊矩阵的压缩存储",
+      "target": "数组",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.2 数组与特殊矩阵的压缩存储",
+      "target": "稀疏矩阵",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.2 数组与特殊矩阵的压缩存储",
+      "target": "三元组表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.2 数组与特殊矩阵的压缩存储",
+      "target": "十字链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.3 广义表",
+      "target": "原子",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.3 广义表",
+      "target": "子表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.3 广义表",
+      "target": "取表头",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "4.3 广义表",
+      "target": "取表尾",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "5.1 树的定义与基本术语",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "5.2 二叉树的定义、性质与存储",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "5.3 二叉树的遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "5.5 树、森林与二叉树的转换",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "5.6 哈夫曼树与哈夫曼编码",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "5.7 并查集",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "树的遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "二叉树的性质",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.1 树的定义与基本术语",
+      "target": "树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.1 树的定义与基本术语",
+      "target": "树的深度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.1 树的定义与基本术语",
+      "target": "森林",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.1 树的定义与基本术语",
+      "target": "树的性质",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.2 二叉树的定义、性质与存储",
+      "target": "二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.2 二叉树的定义、性质与存储",
+      "target": "满二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.2 二叉树的定义、性质与存储",
+      "target": "二叉链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.2 二叉树的定义、性质与存储",
+      "target": "顺序存储",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.3 二叉树的遍历",
+      "target": "二叉树遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.3 二叉树的遍历",
+      "target": "中序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.3 二叉树的遍历",
+      "target": "后序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.3 二叉树的遍历",
+      "target": "层次遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.4 线索二叉树",
+      "target": "线索二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.4 线索二叉树",
+      "target": "线索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.5 树、森林与二叉树的转换",
+      "target": "双亲表示法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.5 树、森林与二叉树的转换",
+      "target": "孩子表示法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.5 树、森林与二叉树的转换",
+      "target": "孩子兄弟表示法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.5 树、森林与二叉树的转换",
+      "target": "森林转换为二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.6 哈夫曼树与哈夫曼编码",
+      "target": "哈夫曼树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.6 哈夫曼树与哈夫曼编码",
+      "target": "哈夫曼算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.6 哈夫曼树与哈夫曼编码",
+      "target": "前缀码",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.6 哈夫曼树与哈夫曼编码",
+      "target": "带权路径长度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.7 并查集",
+      "target": "并查集",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.7 并查集",
+      "target": "路径压缩",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.7 并查集",
+      "target": "Kruskal算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "6.1 图的定义与基本术语",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "6.2 图的存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "6.4 最小生成树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "6.5 最短路径",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "6.6 拓扑排序与关键路径",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "广度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "最小生成树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第6章 图",
+      "target": "最短路径",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.1 图的定义与基本术语",
+      "target": "图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.1 图的定义与基本术语",
+      "target": "有向图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.1 图的定义与基本术语",
+      "target": "度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.1 图的定义与基本术语",
+      "target": "完全图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.1 图的定义与基本术语",
+      "target": "连通图",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.2 图的存储结构",
+      "target": "邻接矩阵",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.2 图的存储结构",
+      "target": "邻接表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.2 图的存储结构",
+      "target": "十字链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.2 图的存储结构",
+      "target": "邻接多重表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.2 图的存储结构",
+      "target": "逆邻接表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.3 图的遍历",
+      "target": "图的遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.3 图的遍历",
+      "target": "深度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.3 图的遍历",
+      "target": "广度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.3 图的遍历",
+      "target": "DFS生成树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.4 最小生成树",
+      "target": "最小生成树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.4 最小生成树",
+      "target": "切分定理",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.4 最小生成树",
+      "target": "Prim算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.4 最小生成树",
+      "target": "并查集",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.5 最短路径",
+      "target": "Dijkstra算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.5 最短路径",
+      "target": "Floyd算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.5 最短路径",
+      "target": "BFS",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.5 最短路径",
+      "target": "贪心策略",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.6 拓扑排序与关键路径",
+      "target": "AOV网",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.6 拓扑排序与关键路径",
+      "target": "拓扑排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.6 拓扑排序与关键路径",
+      "target": "AOE网",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.6 拓扑排序与关键路径",
+      "target": "关键活动",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "7.1 查找的基本概念",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "7.2 线性表上的查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "7.4 哈希表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "7.5 查找结构小结",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "顺序查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "二叉排序树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第7章 查找",
+      "target": "哈希表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.1 查找的基本概念",
+      "target": "查找表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.1 查找的基本概念",
+      "target": "关键字",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.1 查找的基本概念",
+      "target": "平均查找长度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.1 查找的基本概念",
+      "target": "静态查找表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.1 查找的基本概念",
+      "target": "动态查找表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.2 线性表上的查找",
+      "target": "顺序查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.2 线性表上的查找",
+      "target": "分块查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.2 线性表上的查找",
+      "target": "判定树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.2 线性表上的查找",
+      "target": "哨兵",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.3 树形结构的查找",
+      "target": "平衡二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.3 树形结构的查找",
+      "target": "红黑树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.3 树形结构的查找",
+      "target": "B树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.3 树形结构的查找",
+      "target": "B+树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.4 哈希表",
+      "target": "散列函数",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.4 哈希表",
+      "target": "除留余数法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.4 哈希表",
+      "target": "冲突",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.4 哈希表",
+      "target": "开放定址法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.5 查找结构小结",
+      "target": "有序数组",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.5 查找结构小结",
+      "target": "二叉排序树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.5 查找结构小结",
+      "target": "AVL树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.5 查找结构小结",
+      "target": "B+树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "7.5 查找结构小结",
+      "target": "哈希表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.1 排序的基本概念",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.3 交换排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.4 选择排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.5 归并排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈夫曼树",
+      "target": "树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.6 基数排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "8.8 排序算法总结与选型",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "插入排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "交换排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第8章 排序",
+      "target": "归并排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.1 排序的基本概念",
+      "target": "排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.1 排序的基本概念",
+      "target": "稳定排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.1 排序的基本概念",
+      "target": "内部排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.2 插入排序",
+      "target": "直接插入排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.2 插入排序",
+      "target": "折半插入排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.2 插入排序",
+      "target": "希尔排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.2 插入排序",
+      "target": "折半查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.3 交换排序",
+      "target": "冒泡排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.3 交换排序",
+      "target": "快速排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.3 交换排序",
+      "target": "分治",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.3 交换排序",
+      "target": "划分",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.4 选择排序",
+      "target": "简单选择排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.4 选择排序",
+      "target": "堆排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.4 选择排序",
+      "target": "堆",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.4 选择排序",
+      "target": "优先队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.5 归并排序",
+      "target": "归并排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.5 归并排序",
+      "target": "二路归并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.5 归并排序",
+      "target": "多路归并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.6 基数排序",
+      "target": "基数排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.6 基数排序",
+      "target": "最低位优先法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.6 基数排序",
+      "target": "分配—收集",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.7 外部排序",
+      "target": "多路归并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.7 外部排序",
+      "target": "败者树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.7 外部排序",
+      "target": "置换—选择排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.7 外部排序",
+      "target": "最佳归并树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.8 排序算法总结与选型",
+      "target": "堆排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.8 排序算法总结与选型",
+      "target": "归并排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.8 排序算法总结与选型",
+      "target": "基数排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "8.8 排序算法总结与选型",
+      "target": "直接插入排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "栈和队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "折半查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "堆排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结语：数据结构的知识脉络",
+      "target": "Kruskal算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "顺序存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "链式存储结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "按值查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "删除",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "树的深度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树节点",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "查找与排序",
+      "target": "线性表",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "二叉树的高度",
+      "target": "二叉树的性质",
+      "relation": "属于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据元素",
+      "target": "数据项",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "逻辑结构",
+      "target": "线性结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "逻辑结构",
+      "target": "树形结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "逻辑结构",
+      "target": "图形结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结点的层次与树的深度",
+      "target": "性质二：深度为 $k$ 的最大结点总数",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "算法",
+      "target": "有穷性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "算法",
+      "target": "确定性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "算法",
+      "target": "可行性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "3.3 队列的定义与实现",
+      "target": "性质三的证明（边的角度）",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "完美二叉树",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "时间复杂度",
+      "target": "渐近时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "时间复杂度",
+      "target": "最坏时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "时间复杂度",
+      "target": "平均时间复杂度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "二叉树节点",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "DFS生成树",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "快速排序",
+      "target": "分治",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "图",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "链式存储结构",
+      "target": "双向链表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "单链表",
+      "target": "头结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "结点的层次",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "顺序表",
+      "target": "顺序表删除运算",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "顺序表",
+      "target": "顺序表按值查找",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "顺序表",
+      "target": "存储密度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "链表",
+      "target": "存储密度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "单链表插入删除运算",
+      "target": "单链表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "逻辑结构",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "双链表",
+      "target": "双链表删除",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "静态链表",
+      "target": "游标",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "外部排序",
+      "target": "哈夫曼树",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "KMP算法",
+      "target": "模式匹配",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "归并排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "归并排序",
+      "target": "二路归并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "归并排序",
+      "target": "多路归并",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "共享栈",
+      "target": "栈",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "链栈",
+      "target": "栈",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "队列",
+      "target": "先进先出",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "FirstChild指针",
+      "target": "多指针域结构",
+      "relation": "组成部分",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "栈",
+      "target": "线性表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "表达式求值",
+      "target": "中缀转后缀",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "循环队列",
+      "target": "队列",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "链式队列",
+      "target": "队列",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "双端队列",
+      "target": "队列",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "串",
+      "target": "线性表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "广义表",
+      "target": "子表",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "子串",
+      "target": "串",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "递归与非递归转换",
+      "target": "栈",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "模式匹配",
+      "target": "串",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "KMP算法",
+      "target": "串",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "对称矩阵",
+      "target": "数组",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "二叉树",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "森林",
+      "target": "树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的性质",
+      "target": "树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "取表头",
+      "target": "广义表",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "头尾链表表示法",
+      "target": "广义表",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "满二叉树",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "中序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "后序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "层次遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线索二叉树",
+      "target": "线索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "中序线索二叉树",
+      "target": "线索二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "森林转换为二叉树",
+      "target": "树转换为二叉树",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "顺序存储",
+      "target": "完全二叉树",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "哈夫曼编码",
+      "target": "前缀码",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "最小生成树",
+      "target": "图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "最短路径",
+      "target": "图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "无向图",
+      "target": "图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "子树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Kruskal算法",
+      "target": "最小生成树",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "外部排序",
+      "target": "归并排序",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "并查集",
+      "target": "按秩合并",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "连通图",
+      "target": "无向图",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Kruskal算法",
+      "target": "邻接表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "图的遍历",
+      "target": "广度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Floyd算法",
+      "target": "松弛操作",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "广义表",
+      "target": "线性表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Dijkstra算法",
+      "target": "松弛操作",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "Dijkstra算法",
+      "target": "贪心策略",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "Prim算法",
+      "target": "最小生成树",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "快速排序",
+      "target": "交换排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "折半查找",
+      "target": "查找",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希表",
+      "target": "冲突",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "查找表",
+      "target": "关键字",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "静态查找表",
+      "target": "查找表",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "链栈",
+      "target": "链表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉排序树",
+      "target": "查找",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "平衡二叉树",
+      "target": "二叉排序树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "红黑树",
+      "target": "二叉排序树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "散列函数",
+      "target": "除留余数法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "AVL树",
+      "target": "二叉排序树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "交换排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "选择排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "稳定排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "B+树",
+      "target": "B树",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "内部排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "堆排序",
+      "target": "排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "大顶堆",
+      "target": "堆",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "折半插入排序",
+      "target": "折半查找",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "划分",
+      "target": "枢轴",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "外部排序",
+      "target": "多路归并",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "基数排序",
+      "target": "最低位优先法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树常见术语",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树基本操作",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "常见二叉树类型",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树的退化",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "父节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "多路归并",
+      "target": "败者树",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "基数排序",
+      "target": "分配—收集",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "二叉树常见术语",
+      "target": "根节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树常见术语",
+      "target": "叶节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树常见术语",
+      "target": "节点的度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树常见术语",
+      "target": "二叉树的高度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "插入与删除节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "二叉树遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "先序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "后序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "层序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "初始化二叉树",
+      "target": "二叉树节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "初始化二叉树",
+      "target": "二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "插入与删除节点",
+      "target": "二叉树节点插入",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "插入与删除节点",
+      "target": "指针",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "插入与删除节点",
+      "target": "二叉树节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "插入与删除节点",
+      "target": "二叉树插入节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "插入与删除节点",
+      "target": "二叉树删除节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "常见二叉树类型",
+      "target": "完全二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "常见二叉树类型",
+      "target": "完满二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "常见二叉树类型",
+      "target": "平衡二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "常见二叉树类型",
+      "target": "二叉搜索树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "完美二叉树",
+      "target": "叶节点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "完美二叉树",
+      "target": "节点度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "平衡二叉树",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的退化",
+      "target": "完美二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树节点",
+      "target": "父节点",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树节点",
+      "target": "满二叉树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树节点",
+      "target": "指针",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "根节点",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "叶节点",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的高度",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "层序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "满二叉树",
+      "target": "完全二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树插入节点",
+      "target": "二叉树节点",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "二叉树删除节点",
+      "target": "二叉树节点",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "二叉搜索树",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树退化",
+      "target": "链表",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "二叉树常见术语",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "二叉树基本操作",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "二叉树的退化",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "我的排序笔记",
+      "target": "快速排序的优化技巧",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "我的排序笔记",
+      "target": "堆排序的建堆细节",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "快速排序的优化技巧",
+      "target": "插入排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "快速排序的优化技巧",
+      "target": "快速排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "堆排序的建堆细节",
+      "target": "堆排序",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "堆排序的建堆细节",
+      "target": "自底向上建堆",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "堆排序的建堆细节",
+      "target": "下沉调整",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "三路快排",
+      "target": "快速排序",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "我的排序笔记",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "遍历专题笔记",
+      "target": "Morris 遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "遍历专题笔记",
+      "target": "层序遍历的锯齿形变体",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Morris 遍历",
+      "target": "前驱结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "锯齿形层序遍历",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "广度优先搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "双端队列",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "锯齿形层序遍历",
+      "target": "广度优先搜索",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "锯齿形层序遍历",
+      "target": "队列",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "自底向上建堆",
+      "target": "下沉调整",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "锯齿形层序遍历",
+      "target": "双端队列",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "图的最短路径补充",
+      "target": "A* 启发式搜索",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "图的最短路径补充",
+      "target": "Johnson 全源最短路",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "图的最短路径补充",
+      "target": "最短路径",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "图的最短路径补充",
+      "target": "Dijkstra算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "图的最短路径补充",
+      "target": "Bellman-Ford算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "A* 启发式搜索",
+      "target": "A* 算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "A* 启发式搜索",
+      "target": "启发式函数",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "A* 启发式搜索",
+      "target": "Dijkstra 算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Johnson 全源最短路",
+      "target": "Johnson 算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Johnson 全源最短路",
+      "target": "Bellman-Ford 算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Johnson 全源最短路",
+      "target": "Dijkstra 算法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Dijkstra算法",
+      "target": "广度优先搜索",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "A* 算法",
+      "target": "Dijkstra 算法",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "A* 算法",
+      "target": "启发式函数",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "Johnson 算法",
+      "target": "全源最短路径",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "Johnson 算法",
+      "target": "Bellman-Ford 算法",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "6.5 最短路径",
+      "target": "图的最短路径补充",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希冲突处理笔记",
+      "target": "一致性哈希",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希冲突处理笔记",
+      "target": "布隆过滤器",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "Floyd算法",
+      "target": "最短路径",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "哈希冲突处理笔记",
+      "target": "哈希冲突",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希冲突处理笔记",
+      "target": "链地址法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希冲突处理笔记",
+      "target": "再哈希法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希冲突处理笔记",
+      "target": "建立公共溢出区",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "一致性哈希",
+      "target": "普通取模哈希",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "布隆过滤器",
+      "target": "位数组",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "布隆过滤器",
+      "target": "散列函数",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "布隆过滤器",
+      "target": "缓存穿透防护",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "再哈希法",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "建立公共溢出区",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "7.4 哈希表",
+      "target": "哈希冲突处理笔记",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希冲突",
+      "target": "链地址法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "哈希冲突",
+      "target": "红黑树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "连通分量",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线索二叉树",
+      "target": "246387a5-26b9-4996-a470-0103cc13f8d3",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "5.1 树的定义与基本术语",
+      "target": "空树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.1 树的定义与基本术语",
+      "target": "根结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "子树的划分示例",
+      "target": "递归拆分",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的结构性质",
+      "target": "树的边数性质",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的结构性质",
+      "target": "最小连通性",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结点的度与树的度",
+      "target": "树的度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "叶结点、父结点、子结点与兄弟结点",
+      "target": "叶结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "叶结点、父结点、子结点与兄弟结点",
+      "target": "子结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "叶结点、父结点、子结点与兄弟结点",
+      "target": "兄弟结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "路径、路径长度与祖先/子孙",
+      "target": "路径",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "路径、路径长度与祖先/子孙",
+      "target": "祖先结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "路径、路径长度与祖先/子孙",
+      "target": "子孙结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结点的层次与树的深度",
+      "target": "结点的层次",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "根结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "子树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "子树",
+      "target": "树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "拓扑排序",
+      "target": "广度优先搜索",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "树的边数性质",
+      "target": "树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "子孙结点",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "最小连通性",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "祖先结点",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "递归",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "最小连通性",
+      "target": "树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "路径",
+      "target": "路径长度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "子树的划分示例",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "树与非树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "结点的度与树的度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "叶结点、父结点、子结点与兄弟结点",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "6.6 拓扑排序与关键路径",
+      "target": "路径、路径长度与祖先/子孙",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "结点的层次与树的深度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "父结点",
+      "target": "祖先结点",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树的表示：能否用数组实现",
+      "target": "树的顺序存储",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的表示：能否用数组实现",
+      "target": "树的表示",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "链表实现：多指针域结构",
+      "target": "多指针域结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "链表实现：多指针域结构",
+      "target": "结点结构不一致问题",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "统一结点结构的空间代价",
+      "target": "空间浪费",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "儿子-兄弟表示法",
+      "target": "FirstChild指针",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "儿子-兄弟表示法",
+      "target": "NextSibling指针",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "儿子-兄弟表示法实例",
+      "target": "NextSibling指针",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "旋转 45° 得到二叉树",
+      "target": "儿子-兄弟表示法",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "旋转 45° 得到二叉树",
+      "target": "一般树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树的核心地位",
+      "target": "一般树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉排序树",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的表示",
+      "target": "树的顺序存储",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "多指针域结构",
+      "target": "结点结构不一致问题",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "二叉树",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "树的结构性质",
+      "target": "树的表示：能否用数组实现",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "2.3 单链表",
+      "target": "链表实现：多指针域结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "结点的层次与树的深度",
+      "target": "统一结点结构的空间代价",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "5.5 树、森林与二叉树的转换",
+      "target": "旋转 45° 得到二叉树",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树基本操作",
+      "target": "二叉树的核心地位",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树的高度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "第5章 树和二叉树",
+      "target": "儿子-兄弟表示法实例",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "线性表",
+      "target": "链表",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "二叉树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "满二叉树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "查找",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "完全二叉树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "线索二叉树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "哈夫曼树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉排序树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉排序树",
+      "target": "平衡二叉树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "图",
+      "target": "图的遍历",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "图的遍历",
+      "target": "深度优先搜索",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "排序",
+      "target": "快速排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "图",
+      "target": "最小生成树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "图",
+      "target": "最短路径",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "图",
+      "target": "拓扑排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "查找",
+      "target": "二叉排序树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "查找",
+      "target": "哈希表",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "排序",
+      "target": "插入排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "排序",
+      "target": "选择排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "排序",
+      "target": "归并排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "排序",
+      "target": "基数排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "排序",
+      "target": "外部排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "结点结构不一致问题",
+      "target": "统一结点结构",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "递归",
+      "target": "树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "递归",
+      "target": "递归拆分",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树节点",
+      "target": "完全二叉树",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "子结点",
+      "target": "子孙结点",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "子结点",
+      "target": "路径",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "树的边数性质",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "顺序查找",
+      "target": "顺序表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "树",
+      "target": "路径",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "父结点",
+      "target": "路径",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "折半查找",
+      "target": "折半插入排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "有序数组",
+      "target": "折半插入排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "分治",
+      "target": "快速排序",
+      "relation": "依赖",
+      "before": [
+        "prerequisite"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "查找与排序",
+      "target": "树",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "链表",
+      "target": "线性表",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "有序表合并",
+      "target": "线性表",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "递归",
+      "target": "表达式求值",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "队列",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "稀疏矩阵",
+      "target": "十字链表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "图",
+      "target": "十字链表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "孩子兄弟表示法",
+      "target": "树转换为二叉树",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "折半查找",
+      "target": "判定树",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "哈希表",
+      "target": "散列函数",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "希尔排序",
+      "target": "直接插入排序",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "数据结构",
+      "target": "逻辑结构",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "邻接矩阵",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "查找与排序",
+      "target": "图",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "递归调用栈",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "栈",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "快速排序",
+      "target": "递归调用栈",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "快速排序",
+      "target": "划分",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "递归拆分",
+      "target": "子树",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "顺序表",
+      "target": "线性表",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "尾插法建表",
+      "target": "单链表",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "循环单链表",
+      "target": "尾指针",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "循环双链表",
+      "target": "循环单链表",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "归并排序",
+      "target": "有序表合并",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "栈",
+      "target": "后进先出",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "循环队列",
+      "target": "假溢出",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "图",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "访问标记数组",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "二叉链表",
+      "target": "二叉树",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "稀疏矩阵",
+      "target": "三元组表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "取表尾",
+      "target": "广义表",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "Dijkstra算法",
+      "target": "最短路径",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树节点删除",
+      "target": "二叉树节点",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "二叉树节点插入",
+      "target": "二叉树节点",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "关键路径",
+      "target": "AOE网",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "开放定址法",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "循环队列",
+      "target": "顺序表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "并查集",
+      "target": "路径压缩",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "查找",
+      "target": "查找表",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "顺序查找",
+      "target": "哨兵",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "哈希表",
+      "target": "查找",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "分块查找",
+      "target": "折半查找",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "直接插入排序",
+      "target": "哨兵",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "折半插入排序",
+      "target": "直接插入排序",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "多路归并",
+      "target": "最佳归并树",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "有向图",
+      "target": "十字链表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "邻接表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "pedagogy"
+      ]
+    },
+    {
+      "source": "NextSibling指针",
+      "target": "多指针域结构",
+      "relation": "组成部分",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "二叉树",
+      "target": "一般树",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "儿子-兄弟表示法",
+      "target": "二叉树",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "堆",
+      "target": "优先队列",
+      "relation": "实现",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "哈夫曼树",
+      "target": "带权路径长度",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "哈夫曼编码",
+      "target": "哈夫曼树",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "图",
+      "target": "度",
+      "relation": "包含",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "堆排序",
+      "target": "堆",
+      "relation": "基于",
+      "before": [
+        "semantic",
+        "semantic"
+      ],
+      "after": [
+        "fact",
+        "fact"
+      ]
+    },
+    {
+      "source": "堆排序",
+      "target": "堆",
+      "relation": "使用",
+      "before": [
+        "semantic",
+        "semantic"
+      ],
+      "after": [
+        "fact",
+        "fact"
+      ]
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "邻接表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "开放定址法",
+      "target": "冲突",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "置换—选择排序",
+      "target": "多路归并",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "链地址法",
+      "target": "冲突",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "Prim算法",
+      "target": "切分定理",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "堆排序",
+      "target": "自底向上建堆",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "拓扑排序",
+      "target": "AOV网",
+      "relation": "应用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "最佳归并树",
+      "target": "哈夫曼树",
+      "relation": "基于",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    },
+    {
+      "source": "中序遍历",
+      "target": "二叉树遍历",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "先序遍历",
+      "target": "二叉树遍历",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "后序遍历",
+      "target": "二叉树遍历",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "层次遍历",
+      "target": "二叉树遍历",
+      "relation": "属于",
+      "before": [
+        "structure"
+      ],
+      "after": [
+        "backbone"
+      ]
+    },
+    {
+      "source": "顺序栈",
+      "target": "顺序表",
+      "relation": "使用",
+      "before": [
+        "semantic"
+      ],
+      "after": [
+        "fact"
+      ]
+    }
+  ]
+}

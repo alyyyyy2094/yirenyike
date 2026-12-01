@@ -1,0 +1,28 @@
+[
+  {
+    "source": "拓扑排序",
+    "target": "广度优先搜索",
+    "relation": "基于",
+    "decision": "fix_relation",
+    "new_relation": "使用",
+    "new_target": "队列",
+    "evidence_chunk_id": 165,
+    "evidence_quote": "拓扑序列一般**不唯一**；用栈或队列保存入度为 0 的顶点实现时间复杂度 O(n + e)。",
+    "confidence": "high",
+    "reason": "拓扑排序的 Kahn 实现使用栈/队列保存入度为 0 的顶点，不是‘基于 BFS’；改挂更具体的 使用 队列，避免把遍历策略当先修。",
+    "reviewer": "AI 子 Agent 语义复核，不是真人基线"
+  },
+  {
+    "source": "Dijkstra算法",
+    "target": "广度优先搜索",
+    "relation": "基于",
+    "decision": "fix_relation",
+    "new_relation": "使用",
+    "new_target": "堆",
+    "evidence_chunk_id": 158,
+    "evidence_quote": "朴素实现 O(n²)，优先队列（堆）优化后 O((n + e) log₂n)。",
+    "confidence": "high",
+    "reason": "Dijkstra 的优先队列优化使用堆；教材没有‘Dijkstra 基于 BFS’的直接句，改挂有逐字证据的 使用 堆。",
+    "reviewer": "AI 子 Agent 语义复核，不是真人基线"
+  }
+]

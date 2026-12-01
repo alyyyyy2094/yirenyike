@@ -15,7 +15,11 @@ from app.kg_pipeline.edge_relations import expand_edges, relations_of
 from app.kg_pipeline.prerequisite_status import derive_prerequisite_status
 from app.kg_pipeline.primary_section import chapter_order, derive_primary_sections
 from app.kg_pipeline.pruning import normalize_name
-from app.kg_pipeline.relation_specs import CORE_CONTRACT_FIELDS, audit_relation_contract
+from app.kg_pipeline.relation_specs import (
+    CORE_CONTRACT_FIELDS,
+    audit_relation_contract,
+    is_backbone_chapter,
+)
 
 CONTRACT_FIELDS = (
     "confidence",
@@ -90,6 +94,9 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         nid for nid, node in node_map.items()
         if str(node.get("type") or "") == "Chapter"
     }
+    backbone_chapter_ids = {
+        nid for nid in chapter_ids if is_backbone_chapter(node_map[nid])
+    }
     non_chapter_ids = [nid for nid in node_map if nid not in chapter_ids]
 
     node_types = collections.Counter(
@@ -119,6 +126,25 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     )
     contract["semantic_evidence_coverage"] = _ratio(
         contract["semantic_with_evidence"], len(semantic)
+    )
+    layers = collections.Counter(str(edge.get("layer") or "unknown") for edge in expanded)
+    contract["layers"] = dict(sorted(layers.items()))
+    contract["fact_layer_edges"] = layers.get("fact", 0)
+    contract["pedagogy_layer_edges"] = layers.get("pedagogy", 0)
+    contract["backbone_layer_edges"] = layers.get("backbone", 0)
+    fact_semantic = [edge for edge in semantic if str(edge.get("layer") or "") == "fact"]
+    contract["semantic_fact_edges"] = len(fact_semantic)
+    contract["semantic_pedagogy_edges"] = sum(
+        1 for edge in semantic if str(edge.get("layer") or "") == "pedagogy"
+    )
+    contract["semantic_fact_evidence_coverage"] = _ratio(
+        sum(
+            1 for edge in fact_semantic
+            if edge.get("evidence") not in (None, "")
+            or edge.get("evidence_text") not in (None, "")
+            or edge.get("source_chunk_id") not in (None, "")
+        ),
+        len(fact_semantic),
     )
     contract["core_complete"] = sum(
         1 for edge in raw_edges
@@ -191,10 +217,10 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     )
     anchors: dict[str, set[str]] = collections.defaultdict(set)
     for edge in expanded:
-        if edge["relationship_name"] == "包含" and edge["source"] in chapter_ids and edge["target"] not in chapter_ids:
+        if edge["relationship_name"] == "包含" and edge["source"] in backbone_chapter_ids and edge["target"] not in chapter_ids:
             anchors[edge["target"]].add(edge["source"])
     multi_anchor = {
-        nid: sorted(chapter_ids & values)
+        nid: sorted(backbone_chapter_ids & values)
         for nid, values in anchors.items() if len(values) > 1
     }
     no_primary = [
@@ -205,20 +231,21 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     for edge in expanded:
         source, target = edge["source"], edge["target"]
         relation = edge["relationship_name"]
-        if relation in {"包含", "组成部分"} and source not in chapter_ids and target in chapter_ids:
+        if relation in {"包含", "组成部分"} and source not in chapter_ids and target in backbone_chapter_ids:
             direction_anomalies.append({
                 "source": source, "target": target, "relation": relation,
                 "source_name": _name(node_map, source), "target_name": _name(node_map, target),
-                "kind": "概念指向章节点",
+                "kind": "概念指向规范章/根章",
             })
-        if relation == "属于" and source in chapter_ids and target not in chapter_ids:
+        if relation == "属于" and source in backbone_chapter_ids and target not in chapter_ids:
             direction_anomalies.append({
                 "source": source, "target": target, "relation": relation,
                 "source_name": _name(node_map, source), "target_name": _name(node_map, target),
-                "kind": "章节点指向概念",
+                "kind": "规范章/根章指向概念",
             })
     chapters = {
         "chapter_nodes": len(chapter_ids),
+        "backbone_chapter_nodes": len(backbone_chapter_ids),
         "kinds": dict(sorted(chapter_kinds.items())),
         "noncanonical_nodes": sum(chapter_kinds.get(kind, 0) for kind in NOTE_KINDS),
         "concepts_with_anchors": len(anchors),
@@ -329,12 +356,25 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     }
 
     findings: list[dict[str, Any]] = []
-    if contract["semantic_edges"] and contract["semantic_evidence_coverage"] < 1:
+    if contract["semantic_fact_edges"] and contract["semantic_fact_evidence_coverage"] < 1:
         findings.append({
             "severity": "high",
             "area": "边合同",
-            "summary": f"语义边证据覆盖率 {contract['semantic_evidence_coverage']:.0%}",
-            "detail": f"{contract['semantic_with_evidence']}/{contract['semantic_edges']} 条语义边带证据字段",
+            "summary": f"事实层语义边证据覆盖率 {contract['semantic_fact_evidence_coverage']:.0%}",
+            "detail": f"{contract['semantic_fact_edges']} 条 fact 边必须有逐字证据",
+        })
+    if contract["semantic_pedagogy_edges"]:
+        findings.append({
+            "severity": "medium",
+            "area": "边合同",
+            "summary": (
+                f"{contract['semantic_pedagogy_edges']} 条语义边只有教学判断层（pedagogy）"
+            ),
+            "detail": (
+                f"全图语义边证据 {contract['semantic_with_evidence']}/"
+                f"{contract['semantic_edges']}；pedagogy 边不得当事实或硬约束，"
+                "待教材直接句或人工复核后再升 fact"
+            ),
         })
     if relation_contract["unknown_relations"]:
         findings.append({
@@ -369,10 +409,10 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         })
     if identity["multi_relation_pairs"]:
         findings.append({
-            "severity": "high",
+            "severity": "medium",
             "area": "边身份",
-            "summary": f"{identity['multi_relation_pairs']} 对端点多关系被一条边承载",
-            "detail": "需确认读口和消费方是否展开 relations；否则会只看到主关系",
+            "summary": f"{identity['multi_relation_pairs']} 对端点多关系由 relations 承载",
+            "detail": "读口已按关系展开；未使用 expand_edges 的旧消费方仍只能看到主关系",
         })
     if chapters["noncanonical_nodes"]:
         findings.append({
@@ -478,6 +518,10 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- 规模：{graph['nodes']} 节点 / {graph['edges']} 边（展开关系 {identity['relation_instances']} 条）",
         f"- 语义边证据覆盖率：{contract['semantic_evidence_coverage']:.0%}"
         f"（{contract['semantic_with_evidence']}/{contract['semantic_edges']}）",
+        f"- 分层：backbone {contract['backbone_layer_edges']} / "
+        f"fact {contract['fact_layer_edges']} / pedagogy {contract['pedagogy_layer_edges']}",
+        f"- 事实层语义边：{contract['semantic_fact_edges']} 条；"
+        f"教学判断层语义边：{contract['semantic_pedagogy_edges']} 条",
         f"- 边合同核心字段完整度：{contract['core_completeness']:.0%}"
         f"（{contract['core_complete']}/{identity['raw_edges']}）",
         f"- 多关系端点：{identity['multi_relation_pairs']} 对；重复关系实例：{identity['exact_duplicate_instances']}",
@@ -494,7 +538,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         "## 章节归属",
         "",
-        f"- 章节节点：{chapters['chapter_nodes']}（{chapters['kinds']}）",
+        f"- 章节节点：{chapters['chapter_nodes']}（骨架 {chapters['backbone_chapter_nodes']}；"
+        f"{chapters['kinds']}）",
         f"- 非规范章节：{chapters['noncanonical_nodes']}；多锚点概念：{chapters['multi_anchor_concepts']}"
         f" / {chapters['concepts_with_anchors']}",
         f"- 无主归属概念：{chapters['concepts_without_primary']}；方向异常：{chapters['direction_anomalies']}",

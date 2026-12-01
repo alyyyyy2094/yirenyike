@@ -1,0 +1,488 @@
+{
+  "cases": 27,
+  "limit": 30,
+  "graph_id": 6,
+  "fusion_alpha": 0.0,
+  "hub_penalty_alpha": 0.1,
+  "summary": {
+    "0.0": {
+      "cases": 27,
+      "hit@1": 8,
+      "hit@3": 19,
+      "hit@5": 19,
+      "mrr": 0.4796,
+      "mean_top5_degree_factor": 0.5711,
+      "mean_top5_cosine": 0.6113,
+      "median_gold_rank": 2
+    },
+    "0.1": {
+      "cases": 27,
+      "hit@1": 8,
+      "hit@3": 19,
+      "hit@5": 19,
+      "mrr": 0.4792,
+      "mean_top5_degree_factor": 0.5597,
+      "mean_top5_cosine": 0.6108,
+      "median_gold_rank": 2
+    },
+    "0.2": {
+      "cases": 27,
+      "hit@1": 9,
+      "hit@3": 18,
+      "hit@5": 19,
+      "mrr": 0.4955,
+      "mean_top5_degree_factor": 0.5498,
+      "mean_top5_cosine": 0.61,
+      "median_gold_rank": 2
+    },
+    "0.3": {
+      "cases": 27,
+      "hit@1": 9,
+      "hit@3": 17,
+      "hit@5": 19,
+      "mrr": 0.4976,
+      "mean_top5_degree_factor": 0.5446,
+      "mean_top5_cosine": 0.6092,
+      "median_gold_rank": 2
+    },
+    "0.5": {
+      "cases": 27,
+      "hit@1": 9,
+      "hit@3": 16,
+      "hit@5": 18,
+      "mrr": 0.487,
+      "mean_top5_degree_factor": 0.5281,
+      "mean_top5_cosine": 0.6045,
+      "median_gold_rank": 2
+    }
+  },
+  "degradation": {
+    "0.0": {
+      "cases": 27,
+      "hit@1": 8,
+      "hit@3": 19,
+      "hit@5": 19,
+      "mrr": 0.4792,
+      "mean_top5_degree_factor": 0.5597,
+      "mean_top5_cosine": 0.6108,
+      "median_gold_rank": 2,
+      "kept_edges": 803,
+      "total_edges": 803
+    },
+    "0.1": {
+      "cases": 27,
+      "hit@1": 8,
+      "hit@3": 19,
+      "hit@5": 19,
+      "mrr": 0.4792,
+      "mean_top5_degree_factor": 0.5491,
+      "mean_top5_cosine": 0.6108,
+      "median_gold_rank": 2,
+      "kept_edges": 734,
+      "total_edges": 803
+    },
+    "0.2": {
+      "cases": 27,
+      "hit@1": 8,
+      "hit@3": 19,
+      "hit@5": 19,
+      "mrr": 0.4793,
+      "mean_top5_degree_factor": 0.5426,
+      "mean_top5_cosine": 0.6108,
+      "median_gold_rank": 2,
+      "kept_edges": 646,
+      "total_edges": 803
+    },
+    "0.4": {
+      "cases": 27,
+      "hit@1": 8,
+      "hit@3": 19,
+      "hit@5": 19,
+      "mrr": 0.4803,
+      "mean_top5_degree_factor": 0.5082,
+      "mean_top5_cosine": 0.6108,
+      "median_gold_rank": 2,
+      "kept_edges": 480,
+      "total_edges": 803
+    }
+  },
+  "cases_detail": [
+    {
+      "concept": "Dijkstra算法",
+      "gold": [
+        157,
+        158,
+        159
+      ],
+      "top_ids": [
+        16,
+        15,
+        17,
+        14,
+        120
+      ]
+    },
+    {
+      "concept": "KMP算法",
+      "gold": [
+        89
+      ],
+      "top_ids": [
+        16,
+        15,
+        89,
+        17,
+        14
+      ]
+    },
+    {
+      "concept": "循环队列",
+      "gold": [
+        74
+      ],
+      "top_ids": [
+        72,
+        74,
+        73,
+        81,
+        82
+      ]
+    },
+    {
+      "concept": "快速排序",
+      "gold": [
+        201
+      ],
+      "top_ids": [
+        216,
+        194,
+        217,
+        193,
+        196
+      ]
+    },
+    {
+      "concept": "广度优先搜索",
+      "gold": [
+        151
+      ],
+      "top_ids": [
+        37,
+        80,
+        55,
+        82,
+        191
+      ]
+    },
+    {
+      "concept": "深度优先搜索",
+      "gold": [
+        150
+      ],
+      "top_ids": [
+        82,
+        80,
+        81,
+        116,
+        37
+      ]
+    },
+    {
+      "concept": "Prim算法",
+      "gold": [
+        155
+      ],
+      "top_ids": [
+        16,
+        15,
+        69,
+        17,
+        27
+      ]
+    },
+    {
+      "concept": "Kruskal算法",
+      "gold": [
+        154,
+        156
+      ],
+      "top_ids": [
+        16,
+        17,
+        15,
+        14,
+        120
+      ]
+    },
+    {
+      "concept": "拓扑排序",
+      "gold": [
+        164
+      ],
+      "top_ids": [
+        161,
+        166,
+        164,
+        162,
+        217
+      ]
+    },
+    {
+      "concept": "哈希表",
+      "gold": [
+        186,
+        189
+      ],
+      "top_ids": [
+        184,
+        185,
+        186,
+        189,
+        188
+      ]
+    },
+    {
+      "concept": "二叉排序树",
+      "gold": [
+        178,
+        179,
+        190
+      ],
+      "top_ids": [
+        177,
+        178,
+        107,
+        108,
+        123
+      ]
+    },
+    {
+      "concept": "AVL树",
+      "gold": [
+        180
+      ],
+      "top_ids": [
+        181,
+        182,
+        191,
+        190,
+        120
+      ]
+    },
+    {
+      "concept": "归并排序",
+      "gold": [
+        208
+      ],
+      "top_ids": [
+        207,
+        208,
+        213,
+        217,
+        212
+      ]
+    },
+    {
+      "concept": "堆排序",
+      "gold": [
+        203,
+        205
+      ],
+      "top_ids": [
+        206,
+        217,
+        203,
+        194,
+        193
+      ]
+    },
+    {
+      "concept": "折半查找",
+      "gold": [
+        175
+      ],
+      "top_ids": [
+        175,
+        176,
+        171,
+        172,
+        190
+      ]
+    },
+    {
+      "concept": "顺序表",
+      "gold": [
+        32,
+        34,
+        37
+      ],
+      "top_ids": [
+        37,
+        195,
+        43,
+        173,
+        174
+      ]
+    },
+    {
+      "concept": "单链表",
+      "gold": [
+        39,
+        41,
+        44
+      ],
+      "top_ids": [
+        42,
+        38,
+        44,
+        39,
+        46
+      ]
+    },
+    {
+      "concept": "栈",
+      "gold": [
+        61,
+        63,
+        64
+      ],
+      "top_ids": [
+        62,
+        63,
+        61,
+        80,
+        60
+      ]
+    },
+    {
+      "concept": "队列",
+      "gold": [
+        71,
+        72,
+        75
+      ],
+      "top_ids": [
+        81,
+        72,
+        73,
+        74,
+        71
+      ]
+    },
+    {
+      "concept": "二叉树遍历",
+      "gold": [
+        115,
+        117,
+        119
+      ],
+      "top_ids": [
+        114,
+        115,
+        123,
+        107,
+        108
+      ]
+    },
+    {
+      "concept": "哈夫曼树",
+      "gold": [
+        130,
+        133,
+        134
+      ],
+      "top_ids": [
+        130,
+        132,
+        129,
+        133,
+        134
+      ]
+    },
+    {
+      "concept": "线索二叉树",
+      "gold": [
+        122,
+        123
+      ],
+      "top_ids": [
+        123,
+        122,
+        121,
+        114,
+        101
+      ]
+    },
+    {
+      "concept": "邻接表",
+      "gold": [
+        145,
+        146
+      ],
+      "top_ids": [
+        147,
+        38,
+        32,
+        150,
+        44
+      ]
+    },
+    {
+      "concept": "希尔排序",
+      "gold": [
+        198,
+        214
+      ],
+      "top_ids": [
+        198,
+        216,
+        192,
+        217,
+        214
+      ]
+    },
+    {
+      "concept": "基数排序",
+      "gold": [
+        210,
+        211
+      ],
+      "top_ids": [
+        210,
+        209,
+        194,
+        211,
+        216
+      ]
+    },
+    {
+      "concept": "关键路径",
+      "gold": [
+        166,
+        167
+      ],
+      "top_ids": [
+        167,
+        43,
+        161,
+        82,
+        166
+      ]
+    },
+    {
+      "concept": "并查集",
+      "gold": [
+        135,
+        136,
+        137
+      ],
+      "top_ids": [
+        135,
+        136,
+        191,
+        190,
+        171
+      ]
+    }
+  ]
+}
