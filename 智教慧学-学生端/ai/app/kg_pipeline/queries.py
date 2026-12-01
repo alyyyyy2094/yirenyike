@@ -32,10 +32,10 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, "
-                "n.primary_section_uid, n.chapter_kind, n.prereq_status, n.fact_cards",
+                "n.primary_section_uid, n.chapter_kind, n.node_role, n.prereq_status, n.fact_cards",
                 "id agtype, name agtype, type agtype, description agtype, uid agtype, "
-                "primary_section_uid agtype, chapter_kind agtype, prereq_status agtype, "
-                "fact_cards agtype",
+                "primary_section_uid agtype, chapter_kind agtype, node_role agtype, "
+                "prereq_status agtype, fact_cards agtype",
             )
             rows = cur.fetchall()
 
@@ -45,7 +45,7 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             type_counter: dict[str, int] = {}
             for row in rows:
                 (nid, name, ntype, desc, uid, primary_section_uid, chapter_kind,
-                 prereq_status, fact_cards_raw) = row
+                 node_role, prereq_status, fact_cards_raw) = row
                 nid = _strip_agtype(nid)
                 if nid in seen_ids:
                     continue
@@ -61,6 +61,7 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
                     # 归属字段：新图已落库；存量图下面用 edges 现算补齐
                     "primary_section_uid": _strip_agtype(primary_section_uid) or None,
                     "chapter_kind": _strip_agtype(chapter_kind) or None,
+                    "node_role": _strip_agtype(node_role) or None,
                     "prereq_status": _strip_agtype(prereq_status) or None,
                     "fact_cards": parse_fact_cards(fact_cards_raw),
                 })

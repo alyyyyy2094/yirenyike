@@ -232,12 +232,13 @@
     "edges": 87,
     "targets": 72,
     "sources": 30,
-    "zero_prereq_nodes": 230,
-    "knowledge_points": 302,
-    "zero_prereq_ratio": 0.7616,
+    "zero_prereq_nodes": 204,
+    "knowledge_points": 276,
+    "section_role_nodes": 26,
+    "zero_prereq_ratio": 0.7391,
     "status_counts": {
       "known": 72,
-      "unknown": 222,
+      "unknown": 196,
       "none": 8
     },
     "targets_with_one_prereq": 60,
@@ -255,10 +256,10 @@
     "提复杂度": 4,
     "提容量/队满/队空": 2,
     "提边界/条件": 9,
-    "提步骤/顺序": 25,
+    "提步骤/顺序": 24,
     "提适用/场景": 9,
     "empty_description": 0,
-    "nodes": 302
+    "nodes": 276
   },
   "duplicates": {
     "exact_groups": 0,
@@ -275,8 +276,8 @@
     {
       "severity": "high",
       "area": "先修",
-      "summary": "230/302 个知识点零前置",
-      "detail": "三态：known 72 / unknown 222 / none 8；unknown 不能直接当可学"
+      "summary": "204/276 个知识点零前置",
+      "detail": "三态：known 72 / unknown 196 / none 8；unknown 不能直接当可学"
     }
   ]
 }

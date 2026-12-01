@@ -98,6 +98,10 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         nid for nid in chapter_ids if is_backbone_chapter(node_map[nid])
     }
     non_chapter_ids = [nid for nid in node_map if nid not in chapter_ids]
+    knowledge_point_ids = [
+        nid for nid in non_chapter_ids
+        if str(node_map[nid].get("node_role") or "") not in {"section", "note"}
+    ]
 
     node_types = collections.Counter(
         str(node.get("type") or "Unknown") for node in node_map.values()
@@ -277,7 +281,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     dep_edges = [edge for edge in expanded if edge["relationship_name"] in PREREQ_RELATIONS]
     dep_targets = {edge["target"] for edge in dep_edges}
     dep_sources = {edge["source"] for edge in dep_edges}
-    zero_prereq = [nid for nid in non_chapter_ids if nid not in dep_targets]
+    zero_prereq = [nid for nid in knowledge_point_ids if nid not in dep_targets]
     official = audit_dependency_graph(
         {nid: {"name": _name(node_map, nid), "type": str(node.get("type") or "")}
          for nid, node in node_map.items()},
@@ -308,7 +312,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
             })
     prereq_status = derive_prerequisite_status(node_map, expanded)
     status_counts = {
-        status: sum(1 for nid in non_chapter_ids if prereq_status.get(nid) == status)
+        status: sum(1 for nid in knowledge_point_ids if prereq_status.get(nid) == status)
         for status in ("known", "unknown", "none")
     }
     prerequisites = {
@@ -316,8 +320,9 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         "targets": len(dep_targets),
         "sources": len(dep_sources),
         "zero_prereq_nodes": len(zero_prereq),
-        "knowledge_points": len(non_chapter_ids),
-        "zero_prereq_ratio": _ratio(len(zero_prereq), len(non_chapter_ids)),
+        "knowledge_points": len(knowledge_point_ids),
+        "section_role_nodes": len(non_chapter_ids) - len(knowledge_point_ids),
+        "zero_prereq_ratio": _ratio(len(zero_prereq), len(knowledge_point_ids)),
         "status_counts": status_counts,
         "targets_with_one_prereq": sum(
             1 for count in collections.Counter(edge["target"] for edge in dep_edges).values()
@@ -337,14 +342,14 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     fine = {}
     for label, check in FINE_CHECKS.items():
         fine[label] = sum(
-            1 for nid in non_chapter_ids
+            1 for nid in knowledge_point_ids
             if check(str(node_map[nid].get("description") or ""))
         )
     fine["empty_description"] = sum(
-        1 for nid in non_chapter_ids
+        1 for nid in knowledge_point_ids
         if not str(node_map[nid].get("description") or "").strip()
     )
-    fine["nodes"] = len(non_chapter_ids)
+    fine["nodes"] = len(knowledge_point_ids)
 
     # 重名
     exact_names: dict[str, list[str]] = collections.defaultdict(list)
@@ -555,7 +560,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         f"- 依赖/前提边：{prerequisites['edges']}；覆盖目标：{prerequisites['targets']}",
         f"- 零前置：{prerequisites['zero_prereq_nodes']}/{prerequisites['knowledge_points']}"
-        f"（{prerequisites['zero_prereq_ratio']:.0%}）",
+        f"（{prerequisites['zero_prereq_ratio']:.0%}）；"
+        f"section/note 角色排除 {prerequisites.get('section_role_nodes', 0)} 个",
         f"- 官方体检：环 {prerequisites['official_cycles']}；跨章反向 "
         f"{prerequisites['official_suspicious_reverse']}；同章/未挂接 {prerequisites['official_same_chapter']}",
         f"- 启发式反向：{prerequisites['heuristic_reverse']}；分类伪装先修：{prerequisites['taxonomy_like']}",
