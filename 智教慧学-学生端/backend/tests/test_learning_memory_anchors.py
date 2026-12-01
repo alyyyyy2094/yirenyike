@@ -14,7 +14,7 @@ from app.services.learning_checkpoint_coaching import adapt_quick_partition_prac
 from app.services.learning_example_algorithms import quick_partition_trace
 from app.services.learning_memory_anchors import (
     ANCHORS,
-    PILOT_METHODS,
+    REGISTERED_METHODS,
     detail_key_for_skill,
     get_anchor,
 )
@@ -71,12 +71,18 @@ class LearningMemoryAnchorTests(unittest.IsolatedAsyncioTestCase):
             evidence_refs=["attempt:a1"],
         )
 
-    async def test_registry_covers_pilot_methods_and_rejects_unknown(self):
-        self.assertEqual({item.method for item in ANCHORS}, set(PILOT_METHODS))
+    async def test_registry_covers_registered_methods_and_rejects_unknown(self):
+        self.assertEqual({item.method for item in ANCHORS}, set(REGISTERED_METHODS))
+        self.assertGreaterEqual(len(REGISTERED_METHODS), 40)
         self.assertIsNotNone(get_anchor("quick_partition.full_trace"))
         self.assertIsNone(get_anchor("not.registered"))
         self.assertEqual(detail_key_for_skill("kmp", "next"), "kmp.next_array")
         self.assertEqual(detail_key_for_skill("bfs", "queue"), "bfs.queue_state")
+        self.assertEqual(detail_key_for_skill("prim", "edge:2"), "prim.selected_edges")
+        self.assertEqual(detail_key_for_skill("preorder", "seq:2"), "preorder.visit_order")
+        self.assertEqual(detail_key_for_skill("hash_chain", "chain"), "hash_chain.result")
+        from app.services.learning_section_rules import METHOD_RULES
+        self.assertFalse(set(METHOD_RULES) - set(REGISTERED_METHODS))
 
     async def test_create_requires_registered_checkpoint_coordinates(self):
         async with self.sessions() as db:
@@ -257,6 +263,33 @@ class LearningMemoryAnchorTests(unittest.IsolatedAsyncioTestCase):
                 db, 101, 10, node_type="fact", section_uid="u-8.3",
             )
             self.assertEqual(len(facts), 1)
+
+    async def test_non_pilot_registered_method_writes_method_result_fact(self):
+        content = {
+            "source": {
+                "kind": "verified_variant", "rule_version": "v1",
+                "rule_id": "section.8.5.merge_sort.v1",
+                "instance": {"method": "merge_sort_full", "mode": "final",
+                             "result": [1, 2, 3, 4]},
+            },
+        }
+        run = SimpleNamespace(
+            id="run-merge", course_id=10, node_uid="node-merge",
+            planning_input={"general_method": "merge_sort_full",
+                            "target": {"section_uid": "u-8.5"}},
+        )
+        async with self.sessions() as db:
+            result = await self.service.record_attempt_memory(
+                db, 101, run=run,
+                activity=SimpleNamespace(id="act-merge", mode="independent_check"),
+                resource=SimpleNamespace(content=content),
+                attempt=self._attempt(attempt_id="attempt-merge", correct=True,
+                                      answer="1 2 3 4"),
+            )
+            self.assertIsNotNone(result)
+            self.assertEqual(result["node_type"], "fact")
+            self.assertEqual(result["method"], "merge_sort_full")
+            self.assertEqual(result["detail_key"], "merge_sort_full.pass_sequence")
 
     async def test_record_skips_without_section_uid(self):
         async with self.sessions() as db:

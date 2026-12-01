@@ -4,21 +4,14 @@
 - POST /api/internal/daily/refresh：ai 定时任务预热入口，共享服务令牌校验，
   非学生 token，不暴露任何学生数据。
 """
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, verify_service_token
 from app.services.daily_service import DailyService
 
 router = APIRouter()
-
-
-async def verify_service_token(x_service_token: str = Header(default="")):
-    """服务间认证：与 ai 侧 SERVICE_TOKEN 共享密钥（backend → ai 同款反向）"""
-    if x_service_token != settings.SERVICE_TOKEN:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="无效的服务令牌")
 
 
 @router.get("/daily/today")

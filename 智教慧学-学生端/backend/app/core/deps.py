@@ -1,12 +1,20 @@
 """FastAPI 公共依赖注入"""
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.services.auth_service import AuthService
 
 security_scheme_strict = HTTPBearer()
+
+
+async def verify_service_token(x_service_token: str = Header(default="")) -> None:
+    """服务间认证：与 AI/Agent 共享的 SERVICE_TOKEN。"""
+    if x_service_token != settings.SERVICE_TOKEN:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="无效的服务令牌")
 
 
 async def get_current_user(

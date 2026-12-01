@@ -17,13 +17,15 @@ from app.services.learning_checkpoint_coaching import (
 )
 from app.services.learning_memory_anchors import (
     ANCHORS,
-    PILOT_METHODS,
+    REGISTERED_METHODS,
     REGISTRY_VERSION,
+    default_detail_key,
     detail_key_for_content,
     detail_key_for_skill,
     get_anchor,
     method_label,
     normalize_method,
+    resolve_memory_method,
 )
 
 _ANCHOR_LEVELS = ("course", "section", "method", "checkpoint", "micro_topic", "node")
@@ -216,7 +218,7 @@ class LearningMemoryLifecycleService:
                 "method": method, "label": method_label(method),
                 "registered": 0, "covered": 0, "active": 0,
             }
-            for method in PILOT_METHODS
+            for method in REGISTERED_METHODS
         }
         items = []
         covered = 0
@@ -253,7 +255,7 @@ class LearningMemoryLifecycleService:
             "covered": covered,
             "ratio": round(covered / registered, 4) if registered else 0.0,
             "active_nodes": active_nodes,
-            "by_method": [buckets[method] for method in PILOT_METHODS if method in buckets],
+            "by_method": [buckets[method] for method in REGISTERED_METHODS if method in buckets],
             "items": items,
             "boundary": "覆盖率只统计已登记检查点；没有记录不代表学生不会，记忆不是掌握度结论。",
         }
@@ -353,11 +355,12 @@ class LearningMemoryLifecycleService:
         if attempt.correct is None:
             return None
         content = resource.content or {}
-        method = normalize_method(
+        method = resolve_memory_method(
+            content,
             (getattr(run, "planning_input", None) or {}).get("general_method")
-            or checkpoint_method(content)
+            or checkpoint_method(content),
         )
-        if method not in PILOT_METHODS:
+        if method not in REGISTERED_METHODS:
             return None
         section_uid = _run_section_uid(run)
         if not section_uid:
@@ -373,6 +376,7 @@ class LearningMemoryLifecycleService:
             if issue is not None:
                 detail_key = detail_key_for_skill(method, issue.skill)
             detail_key = detail_key or detail_key_for_content(content, method=method)
+            detail_key = detail_key or default_detail_key(method)
             if not detail_key:
                 return None
             spec = get_anchor(detail_key, method)
