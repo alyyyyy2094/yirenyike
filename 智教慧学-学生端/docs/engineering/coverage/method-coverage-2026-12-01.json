@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 24,
+    "trace_ready": 27,
     "visual_only": 13,
-    "rule_only": 7,
+    "rule_only": 4,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 31,
+    "examples": 34,
     "section_examples": 4,
-    "diagnostic_rules": 31,
-    "micro_topics": 26,
-    "graph_links": 29,
+    "diagnostic_rules": 34,
+    "micro_topics": 29,
+    "graph_links": 32,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 31,
-    "micro_topics": 26,
+    "diagnostic_rules": 34,
+    "micro_topics": 29,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -44,7 +44,10 @@
       "shell_sort.gap",
       "binary_insert.position",
       "btree_insert.split",
-      "bplus_insert.split"
+      "bplus_insert.split",
+      "preorder.order",
+      "postorder.order",
+      "levelorder.order"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -232,17 +235,35 @@
       "label": "先序遍历",
       "capability_id": "section.5.3",
       "section_code": "5.3",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.5.3.preorder.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-preorder-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "tree-preorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.5.3.preorder.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "preorder.order"
+      ],
+      "micro_topic_ids": [
+        "preorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "preorder.order",
+          "node_uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df",
+          "node_name": "先序遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -284,17 +305,35 @@
       "label": "后序遍历",
       "capability_id": "section.5.3",
       "section_code": "5.3",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.5.3.postorder.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-postorder-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "tree-postorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.5.3.postorder.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "postorder.order"
+      ],
+      "micro_topic_ids": [
+        "postorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "postorder.order",
+          "node_uid": "db80a1dd-caab-4920-ba4a-71e021803c07",
+          "node_name": "后序遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -302,17 +341,35 @@
       "label": "层次遍历",
       "capability_id": "section.5.3",
       "section_code": "5.3",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.5.3.levelorder.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-levelorder-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "tree-levelorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.5.3.levelorder.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "levelorder.order"
+      ],
+      "micro_topic_ids": [
+        "levelorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "levelorder.order",
+          "node_uid": "280fab0b-79c9-4ff1-9379-94ffe3a425c4",
+          "node_name": "层次遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1440,9 +1497,6 @@
   "gaps": {
     "no_trace": [
       "floyd_each",
-      "preorder",
-      "postorder",
-      "levelorder",
       "bracket_match",
       "binary_number",
       "expression_eval",

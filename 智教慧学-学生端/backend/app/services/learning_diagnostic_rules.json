@@ -1223,6 +1223,135 @@
           "refutation": "在同一棵树上独立把中位关键字上移。"
         }
       ]
+    },
+    {
+      "id": "preorder.order",
+      "topic": "method:preorder",
+      "form": "scenario_state",
+      "label": "先序遍历根左右",
+      "hypothesis": "preorder.left_first",
+      "claim": "先访问左子树再访问根，把先序写成了中序",
+      "probe": "换一棵左子树非空的树，只问根是不是第一个。",
+      "hint": "先序先访问根，再递归左子树，最后右子树。",
+      "convention": "按教材先序：根、左子树、右子树。",
+      "observable": "填写整棵树的先序访问序列。",
+      "support": "根不是序列第一个，或序列与中序相同。",
+      "refutation": "在同一棵树上独立写出根在前的先序序列。",
+      "candidates": [
+        {
+          "id": "preorder.left_first",
+          "claim": "先访问左子树再访问根",
+          "probe": "只问根是不是第一个访问。",
+          "next_form": "scenario_state",
+          "next_field": "遍历序列",
+          "support": "根前面还有左子树节点。",
+          "refutation": "在同一棵树上独立把根放在首位。"
+        },
+        {
+          "id": "preorder.skip_right",
+          "claim": "访问完左子树后漏掉右子树",
+          "probe": "只问序列最后几个节点。",
+          "next_form": "scenario_operation",
+          "next_field": "遍历节点",
+          "support": "序列长度不足或右子树节点没有出现。",
+          "refutation": "在同一棵树上独立写出包含右子树的完整序列。"
+        },
+        {
+          "id": "preorder.confuse_inorder",
+          "claim": "把先序和中序混为一谈",
+          "probe": "只问根和左子树谁先。",
+          "next_form": "scenario_fault",
+          "next_field": "遍历序列",
+          "support": "序列与中序完全一致。",
+          "refutation": "在同一棵树上独立区分根先与左先。"
+        }
+      ]
+    },
+    {
+      "id": "postorder.order",
+      "topic": "method:postorder",
+      "form": "scenario_state",
+      "label": "后序遍历左右根",
+      "hypothesis": "postorder.root_first",
+      "claim": "根提前访问，把后序写成了先序",
+      "probe": "换一棵左子树非空的树，只问根是不是最后一个。",
+      "hint": "后序先左子树，再右子树，最后根。",
+      "convention": "按教材后序：左子树、右子树、根。",
+      "observable": "填写整棵树的后序访问序列。",
+      "support": "根不是序列最后一个，或序列与先序相同。",
+      "refutation": "在同一棵树上独立写出根在最后的后序序列。",
+      "candidates": [
+        {
+          "id": "postorder.root_first",
+          "claim": "根提前访问，把后序写成先序",
+          "probe": "只问根是不是最后一个。",
+          "next_form": "scenario_state",
+          "next_field": "遍历序列",
+          "support": "根出现在序列首位或中间。",
+          "refutation": "在同一棵树上独立把根放在最后。"
+        },
+        {
+          "id": "postorder.swap_children",
+          "claim": "先右子树再左子树",
+          "probe": "只问左子树最后一个节点和右子树第一个节点。",
+          "next_form": "scenario_operation",
+          "next_field": "遍历节点",
+          "support": "左、右子树的相对顺序与题目约定相反。",
+          "refutation": "在同一棵树上独立按左右根的顺序写。"
+        },
+        {
+          "id": "postorder.skip_root",
+          "claim": "写完左右子树后漏掉根",
+          "probe": "只问序列最后一个节点。",
+          "next_form": "scenario_fault",
+          "next_field": "遍历序列",
+          "support": "序列最后一个不是根，长度少一。",
+          "refutation": "在同一棵树上独立补上根。"
+        }
+      ]
+    },
+    {
+      "id": "levelorder.order",
+      "topic": "method:levelorder",
+      "form": "scenario_state",
+      "label": "层次遍历队列",
+      "hypothesis": "levelorder.use_stack",
+      "claim": "用栈代替队列，遍历退化成深度优先",
+      "probe": "换一棵有分叉的树，只问第二层节点的先后。",
+      "hint": "层次遍历用队列，按层从左到右。",
+      "convention": "按教材层次遍历：队列保存待访问节点，按层从左到右。",
+      "observable": "填写整棵树的层次遍历序列。",
+      "support": "序列先走完一条分支再回来，不是逐层展开。",
+      "refutation": "在同一棵树上独立用队列写出逐层序列。",
+      "candidates": [
+        {
+          "id": "levelorder.use_stack",
+          "claim": "用栈而不是队列，退化成深度优先",
+          "probe": "只问第二层两个节点的先后。",
+          "next_form": "scenario_state",
+          "next_field": "遍历序列",
+          "support": "第二层只出现一个分支，另一分支被推迟到更深层。",
+          "refutation": "在同一棵树上独立用队列逐层展开。"
+        },
+        {
+          "id": "levelorder.reverse",
+          "claim": "同一层从右到左访问",
+          "probe": "只问同一层左右两个节点的先后。",
+          "next_form": "scenario_operation",
+          "next_field": "遍历节点",
+          "support": "同层节点顺序与题面约定的左到右相反。",
+          "refutation": "在同一棵树上独立按左到右写出同层顺序。"
+        },
+        {
+          "id": "levelorder.duplicate",
+          "claim": "入队时没有标记，节点重复出现",
+          "probe": "只问序列长度和某个节点出现次数。",
+          "next_form": "scenario_fault",
+          "next_field": "遍历序列",
+          "support": "序列长度大于节点数或某节点重复。",
+          "refutation": "在同一棵树上独立保证每个节点只出现一次。"
+        }
+      ]
     }
   ]
 }

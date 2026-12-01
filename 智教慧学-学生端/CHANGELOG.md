@@ -1,5 +1,8 @@
 # 更新日志
 
+- feat（2026-12-02）：B 层新增先序、后序、层次遍历 3 个方法：`tree_traversal` 增加 `tree_variant` 和层次遍历输出，新增 3 个示例，支持 `operation/state/fault`；`trace_ready` 24→27，预置示例 31→34。同步新增 3 组诊断规则、3 个微知识点和 3 条图谱关联，当前 29 个微知识点 / 34 条规则 / 32 条关联，27 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：树遍历/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **130 项、331 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 32 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 27 个、剩余 20 个方法级行没有可编辑轨迹。
 - feat（2026-12-02）：B 层新增 B 树、B+ 树真实插入与分裂轨迹：新增 `learning_tree_insert.py` 和 `btree_insert`/`bplus_insert` 演算，区分 B 树中位提升与 B+ 树叶层复制分隔键；2 个示例支持 `operation/state/fault/order`，`trace_ready` 22→24，预置示例 29→31。同步新增 2 组诊断规则、2 个微知识点和 2 条图谱关联，当前 26 个微知识点 / 31 条规则 / 29 条关联，24 个 `trace_ready` 方法全部有诊断和关联。
 - test（2026-12-02）：B 树/B+ 树/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **129 项、322 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 29 条全部 `ok`。
 - docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 24 个、剩余 23 个方法级行没有可编辑轨迹。

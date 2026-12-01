@@ -132,6 +132,7 @@ _AVL_ALGORITHMS = {"avl_rotate"}
 _DOUBLY_ALGORITHMS = {"doubly_linked"}
 _INSERT_SORT_ALGORITHMS = {"shell_sort", "binary_insert"}
 _BTREE_ALGORITHMS = {"btree_insert", "bplus_insert"}
+_TREE_VARIANTS = {"preorder", "inorder", "postorder", "levelorder"}
 
 
 _BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
@@ -259,6 +260,8 @@ def exercise(base: dict, form: str) -> dict:
                 result["candidate_id"] = candidate
             return result
     if form == "order":
+        if arguments.algorithm == "tree_traversal" and arguments.tree_variant in _TREE_VARIANTS:
+            raise ValueError("这个算例只核对指定遍历序列，不做步骤排序。")
         candidates = [(index, frame["text"]) for index, frame in enumerate(steps, 1) if frame.get("text")]
         selected = list(dict.fromkeys(label for _, label in candidates))[:4]
         if len(selected) < 3:
@@ -305,6 +308,41 @@ def exercise(base: dict, form: str) -> dict:
                       "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
             return {"prompt": prompt, "expected": expected, "alternative": wrong,
                     "field": "距离表", "form": form}
+    if arguments.algorithm == "tree_traversal" and arguments.tree_variant in _TREE_VARIANTS:
+        sequence = list(case.get(arguments.tree_variant) or ())
+        if form == "order":
+            raise ValueError("这个算例只核对指定遍历序列，不做步骤排序。")
+        if form == "operation":
+            index = max(1, (len(sequence) + 1) // 2)
+            return {
+                "prompt": f"{description}\n{arguments.tree_variant} 遍历的第 {index} 个节点是什么？",
+                "expected": [str(sequence[index - 1])], "field": "遍历节点", "form": form,
+                "choices": [{"id": f"node-{position}", "label": node}
+                            for position, node in enumerate(sequence, 1)],
+            }
+        if form in ("state", "fault"):
+            expected = _tokens(sequence)
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n按{arguments.tree_variant}遍历顺序填写完整序列。",
+                    "expected": expected, "field": "遍历序列", "form": form,
+                }
+            wrong = list(expected)
+            for left in range(len(wrong)):
+                for right in range(left + 1, len(wrong)):
+                    if wrong[left] != wrong[right]:
+                        wrong[left], wrong[right] = wrong[right], wrong[left]
+                        break
+                else:
+                    continue
+                break
+            else:
+                wrong[0] = "0" if wrong[0] != "0" else "1"
+            return {
+                "prompt": (f"{description}\n有人记录的{arguments.tree_variant}遍历序列为 "
+                           f"{'、'.join(wrong)}。请纠正。"),
+                "expected": expected, "alternative": wrong, "field": "遍历序列", "form": form,
+            }
     if arguments.algorithm in _BTREE_ALGORITHMS and steps:
         if form == "operation":
             split_steps = [(index, frame) for index, frame in enumerate(steps, 1) if frame["splits"]]

@@ -101,6 +101,9 @@ def request(message: str) -> tuple[str, tuple[str, ...], bool] | None:
 
 def exercise_topic(scope: dict[str, str], message: str) -> str:
     topics, aliases, _ = course_registry()
+    variant = scope.get("tree_variant", "")
+    if variant in {"preorder", "postorder", "levelorder"}:
+        return f"method:{variant}"
     method, section = scope.get("method", ""), scope.get("section_code", "")
     text = _text(message)
     # 完整登记名优先，避免把「拓扑排序与关键路径」压成单一方法。

@@ -61,6 +61,12 @@ def fake_graph():
          "uid": "06e5792a-6ab6-4f9b-84c6-fb00e9691183", "primary_section_uid": "7.3 树形结构的查找"},
         {"id": "bplus", "name": "B+树", "type": "DataStructure",
          "uid": "b3d63a36-1e2b-41a0-81da-db21ddca7503", "primary_section_uid": "7.3 树形结构的查找"},
+        {"id": "preorder", "name": "先序遍历", "type": "Algorithm",
+         "uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df", "primary_section_uid": "5.3 二叉树的遍历"},
+        {"id": "postorder", "name": "后序遍历", "type": "Algorithm",
+         "uid": "db80a1dd-caab-4920-ba4a-71e021803c07", "primary_section_uid": "5.3 二叉树的遍历"},
+        {"id": "levelorder", "name": "层次遍历", "type": "Algorithm",
+         "uid": "280fab0b-79c9-4ff1-9379-94ffe3a425c4", "primary_section_uid": "5.3 二叉树的遍历"},
     ], "edges": []}
 
 

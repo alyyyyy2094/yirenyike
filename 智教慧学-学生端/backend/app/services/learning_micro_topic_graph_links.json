@@ -294,6 +294,36 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；B+ 树插入分裂"
+    },
+    {
+      "micro_topic_id": "preorder.order",
+      "node_uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df",
+      "node_name": "先序遍历",
+      "section_code": "5.3",
+      "section_uid": "section.5.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；先序遍历"
+    },
+    {
+      "micro_topic_id": "postorder.order",
+      "node_uid": "db80a1dd-caab-4920-ba4a-71e021803c07",
+      "node_name": "后序遍历",
+      "section_code": "5.3",
+      "section_uid": "section.5.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；后序遍历"
+    },
+    {
+      "micro_topic_id": "levelorder.order",
+      "node_uid": "280fab0b-79c9-4ff1-9379-94ffe3a425c4",
+      "node_name": "层次遍历",
+      "section_code": "5.3",
+      "section_uid": "section.5.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；层次遍历"
     }
   ]
 }

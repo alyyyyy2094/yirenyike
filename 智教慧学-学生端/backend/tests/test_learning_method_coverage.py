@@ -191,5 +191,26 @@ class BTreePracticeTests(unittest.TestCase):
                 self.assertNotEqual(fault["expected"], fault["alternative"])
 
 
+class TreeTraversalPracticeTests(unittest.TestCase):
+    def test_variant_examples_has_three_forms(self):
+        expects = {
+            "tree-preorder-01": ["A", "B", "D", "C"],
+            "tree-postorder-01": ["D", "B", "C", "A"],
+            "tree-levelorder-01": ["A", "B", "C", "D"],
+        }
+        for example_id, sequence in expects.items():
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), ["operation", "state", "fault"])
+                operation = exercise(base, "operation")
+                self.assertEqual(operation["field"], "遍历节点")
+                self.assertIn(operation["expected"][0], sequence)
+                state = exercise(base, "state")
+                self.assertEqual(state["expected"], sequence)
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()

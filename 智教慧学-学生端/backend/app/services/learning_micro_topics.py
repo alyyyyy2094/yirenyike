@@ -430,6 +430,48 @@ MICRO_TOPICS: tuple[MicroTopic, ...] = (
             {"id": "bplus_insert.internal_keep", "claim": "内部结点分裂时把中位关键字同时留在子结点"},
         ),
     ),
+    MicroTopic(
+        id="preorder.order",
+        label="先序遍历根左右",
+        section_code="5.3",
+        section_name="5.3 二叉树的遍历",
+        capability_id="section.5.3",
+        method="preorder",
+        description="先访问根，再递归左子树，最后右子树。",
+        misconceptions=(
+            {"id": "preorder.left_first", "claim": "先访问左子树再访问根"},
+            {"id": "preorder.skip_right", "claim": "访问完左子树后漏掉右子树"},
+            {"id": "preorder.confuse_inorder", "claim": "把先序和中序混为一谈"},
+        ),
+    ),
+    MicroTopic(
+        id="postorder.order",
+        label="后序遍历左右根",
+        section_code="5.3",
+        section_name="5.3 二叉树的遍历",
+        capability_id="section.5.3",
+        method="postorder",
+        description="先左子树，再右子树，最后根。",
+        misconceptions=(
+            {"id": "postorder.root_first", "claim": "根提前访问，把后序写成先序"},
+            {"id": "postorder.swap_children", "claim": "先右子树再左子树"},
+            {"id": "postorder.skip_root", "claim": "写完左右子树后漏掉根"},
+        ),
+    ),
+    MicroTopic(
+        id="levelorder.order",
+        label="层次遍历队列",
+        section_code="5.3",
+        section_name="5.3 二叉树的遍历",
+        capability_id="section.5.3",
+        method="levelorder",
+        description="用队列保存待访问节点，按层从左到右。",
+        misconceptions=(
+            {"id": "levelorder.use_stack", "claim": "用栈而不是队列，退化成深度优先"},
+            {"id": "levelorder.reverse", "claim": "同一层从右到左访问"},
+            {"id": "levelorder.duplicate", "claim": "入队时没有标记，节点重复出现"},
+        ),
+    ),
 )
 
 MICRO_TOPIC_BY_ID = {item.id: item for item in MICRO_TOPICS}

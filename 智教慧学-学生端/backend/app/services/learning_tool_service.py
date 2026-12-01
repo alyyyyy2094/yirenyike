@@ -89,6 +89,7 @@ class ExampleInput(ToolInput):
     directed: bool = True
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
     hash_method: Literal["chain", "quadratic", "double", "rehash"] | None = None
+    tree_variant: Literal["preorder", "inorder", "postorder", "levelorder"] | None = None
     operations: list[int | str | None] | None = Field(default=None, max_length=12)
     stack_operations: list[str] | None = Field(default=None, max_length=12)
     list_values: list[Annotated[str, StringConstraints(min_length=1, max_length=120)]] | None = Field(
@@ -489,15 +490,25 @@ def simulate_example(args: ExampleInput) -> dict:
             raise ValueError("先序/中序对照需要根节点与明确的左右孩子关系。")
         children = {name: (pair.left, pair.right) for name, pair in args.children.items()}
         data = tree_traversal_sequences(args.root, children)
+        levelorder: list[str] = []
+        queue = [args.root]
+        while queue:
+            node = queue.pop(0)
+            levelorder.append(node)
+            for child in children.get(node, (None, None)):
+                if child is not None:
+                    queue.append(child)
         return {
             "algorithm": args.algorithm,
-            "description": f"根节点 {args.root}；先序为根-左-右，中序为左-根-右。",
+            "description": f"根节点 {args.root}；先序、中序、后序和层次遍历。",
             **data,
+            "levelorder": levelorder,
             "diagram": tree_diagram_from_children(args.root, children),
             "steps": [
                 {"text": "先序：" + "、".join(data["preorder"])},
                 {"text": "中序：" + "、".join(data["inorder"])},
                 {"text": "后序：" + "、".join(data["postorder"])},
+                {"text": "层次：" + "、".join(levelorder)},
             ],
         }
     if args.algorithm == "binary_search":
