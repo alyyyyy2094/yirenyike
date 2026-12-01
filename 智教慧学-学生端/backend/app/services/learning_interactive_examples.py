@@ -111,6 +111,8 @@ _STATE_FIELDS = {
     "merge_sort_full": ("values", "数组"),
     "radix_sort_full": ("values", "数组"),
     "hash_trace": ("slots", "哈希表"),
+    "avl_rotate": ("values", "中序序列"),
+    "doubly_linked": ("order", "链表顺序"),
 }
 
 _QUEUE_SKILLS = {
@@ -122,6 +124,8 @@ _QUEUE_SKILLS = {
 _PRACTICE_FORMS = ("operation", "state", "fault", "order")
 _SORT_ALGORITHMS = {"heap_sort", "merge_sort_full", "radix_sort_full"}
 _HASH_ALGORITHMS = {"hash_trace"}
+_AVL_ALGORITHMS = {"avl_rotate"}
+_DOUBLY_ALGORITHMS = {"doubly_linked"}
 
 
 _BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
@@ -295,6 +299,77 @@ def exercise(base: dict, form: str) -> dict:
                       "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
             return {"prompt": prompt, "expected": expected, "alternative": wrong,
                     "field": "距离表", "form": form}
+    if arguments.algorithm in _DOUBLY_ALGORITHMS and steps:
+        if form == "operation":
+            pointers = [frame["pointer"] for frame in steps if frame.get("pointer") != "完成"]
+            index = max(1, len(pointers) // 2 + 1)
+            frame = steps[index - 1]
+            return {
+                "prompt": f"{description}\n第 {index} 步应更新哪个指针？",
+                "expected": [str(frame["pointer"])], "field": "指针更新", "form": form,
+                "choices": [{"id": f"pointer-{position}", "label": pointer}
+                            for position, pointer in enumerate(pointers, 1)],
+            }
+        if form in ("state", "fault") and steps:
+            frame = steps[-1]
+            expected = _tokens(frame["order"])
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n操作完成后，按从前到后的顺序填写链表。",
+                    "expected": expected, "field": "链表顺序", "form": form,
+                }
+            wrong = list(expected)
+            for left in range(len(wrong)):
+                for right in range(left + 1, len(wrong)):
+                    if wrong[left] != wrong[right]:
+                        wrong[left], wrong[right] = wrong[right], wrong[left]
+                        break
+                else:
+                    continue
+                break
+            else:
+                wrong[0] = "X" if wrong[0] != "X" else "Y"
+            return {
+                "prompt": (f"{description}\n有人记录的链表顺序为 {'↔'.join(wrong)}。"
+                           "请按从前到后纠正。"),
+                "expected": expected, "alternative": wrong, "field": "链表顺序", "form": form,
+            }
+    if arguments.algorithm in _AVL_ALGORITHMS and steps:
+        if form == "operation":
+            index = max(1, len(steps) // 2)
+            frame = steps[index - 1]
+            return {
+                "prompt": f"{description}\n第 {index} 次插入触发了哪种旋转？",
+                "expected": [str(frame.get("rotation_label") or "无")], "field": "旋转类型", "form": form,
+                "choices": [{"id": "LL", "label": "LL"}, {"id": "RR", "label": "RR"},
+                            {"id": "LR", "label": "LR"}, {"id": "RL", "label": "RL"},
+                            {"id": "none", "label": "无"}],
+            }
+        if form in ("state", "fault") and steps:
+            index = len(steps) // 2 if form == "state" else len(steps)
+            frame = steps[index - 1]
+            expected = _tokens(frame["values"])
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n第 {index} 次插入后的中序序列是什么？",
+                    "expected": expected, "field": "中序序列", "form": form,
+                }
+            wrong = list(expected)
+            for left in range(len(wrong)):
+                for right in range(left + 1, len(wrong)):
+                    if wrong[left] != wrong[right]:
+                        wrong[left], wrong[right] = wrong[right], wrong[left]
+                        break
+                else:
+                    continue
+                break
+            else:
+                wrong[0] = "0" if wrong[0] != "0" else "1"
+            return {
+                "prompt": (f"{description}\n有人在第 {index} 次插入后记录的中序序列为 "
+                           f"{'、'.join(wrong)}。请纠正。"),
+                "expected": expected, "alternative": wrong, "field": "中序序列", "form": form,
+            }
     if arguments.algorithm in _HASH_ALGORITHMS and steps:
         if form == "operation":
             index = max(1, len(steps) // 2)

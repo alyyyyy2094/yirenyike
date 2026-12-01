@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 16,
-    "visual_only": 16,
-    "rule_only": 12,
+    "trace_ready": 20,
+    "visual_only": 15,
+    "rule_only": 9,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 23,
+    "examples": 27,
     "section_examples": 4,
-    "diagnostic_rules": 23,
-    "micro_topics": 18,
-    "graph_links": 21,
+    "diagnostic_rules": 27,
+    "micro_topics": 22,
+    "graph_links": 25,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 23,
-    "micro_topics": 18,
+    "diagnostic_rules": 27,
+    "micro_topics": 22,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -36,7 +36,11 @@
       "hash_chain.collision",
       "hash_quadratic.path",
       "hash_double.step",
-      "hash_rehash.resize"
+      "hash_rehash.resize",
+      "avl_rotate.balance",
+      "doubly_insert.pointers",
+      "doubly_delete.pointers",
+      "doubly_links.pointers"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -975,17 +979,36 @@
       "label": "AVL 旋转",
       "capability_id": "section.7.3",
       "section_code": "7.3",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 avl-rotate-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "avl-rotate-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "rotation",
       "verification_rule": "section.7.3.avl_rotate.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "avl_rotate.balance"
+      ],
+      "micro_topic_ids": [
+        "avl_rotate.balance"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "avl_rotate.balance",
+          "node_uid": "76fad29e-d4af-4f46-819b-dcbd39472211",
+          "node_name": "平衡二叉树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1117,17 +1140,36 @@
       "label": "双链表插入指针",
       "capability_id": "section.2.4",
       "section_code": "2.4",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.2.4.doubly_insert.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 doubly-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "doubly-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.2.4.doubly_insert.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "doubly_insert.pointers"
+      ],
+      "micro_topic_ids": [
+        "doubly_insert.pointers"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "doubly_insert.pointers",
+          "node_uid": "0e61025e-4b56-4ce0-b0e4-f4b86198d6a5",
+          "node_name": "双链表插入",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1135,17 +1177,36 @@
       "label": "双链表删除指针",
       "capability_id": "section.2.4",
       "section_code": "2.4",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.2.4.doubly_delete.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 doubly-delete-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "doubly-delete-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.2.4.doubly_delete.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "doubly_delete.pointers"
+      ],
+      "micro_topic_ids": [
+        "doubly_delete.pointers"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "doubly_delete.pointers",
+          "node_uid": "1d6a6b2e-c6b4-42f6-82b1-606262a6e1f0",
+          "node_name": "双链表删除",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1153,17 +1214,36 @@
       "label": "双链表插入和删除指针",
       "capability_id": "section.2.4",
       "section_code": "2.4",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.2.4.doubly_links.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 doubly-links-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "doubly-links-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.2.4.doubly_links.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "doubly_links.pointers"
+      ],
+      "micro_topic_ids": [
+        "doubly_links.pointers"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "doubly_links.pointers",
+          "node_uid": "ef73eafb-7bf0-40ae-9cc2-aa61269efa9f",
+          "node_name": "双链表",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1299,15 +1379,11 @@
       "threaded_inorder",
       "postorder_iterative",
       "huffman_optimality",
-      "avl_rotate",
       "btree_order",
       "bplus_order",
       "multiway_merge",
       "replacement_selection",
       "loser_tree",
-      "doubly_insert",
-      "doubly_delete",
-      "doubly_links",
       "tree.forest.traversal",
       "graph.bfs.unweighted_shortest_path"
     ],

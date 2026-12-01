@@ -879,6 +879,178 @@
           "refutation": "在同一组关键字上独立保留全部旧关键字。"
         }
       ]
+    },
+    {
+      "id": "avl_rotate.balance",
+      "topic": "method:avl_rotate",
+      "form": "scenario_operation",
+      "label": "AVL 旋转类型与平衡",
+      "hypothesis": "avl_rotate.wrong_type",
+      "claim": "旋转类型判错，把 LL/RR 与 LR/RL 混用",
+      "probe": "换一个插入后失衡的 AVL，只问应做哪种旋转。",
+      "hint": "先找最小失衡子树，再看新节点落在内侧还是外侧。",
+      "convention": "按教材 AVL：最小失衡子树上，外侧用单旋 LL/RR，内侧用双旋 LR/RL。",
+      "observable": "回答某次插入触发的旋转类型，或填写旋转后的中序序列。",
+      "support": "旋转类型与最小失衡子树的方向不符，旋转后中序或父子关系仍不平衡。",
+      "refutation": "在同一插入序列上独立找出最小失衡子树并选出旋转类型。",
+      "candidates": [
+        {
+          "id": "avl_rotate.wrong_type",
+          "claim": "把单旋和双旋的类型判错",
+          "probe": "只问新节点落在最小失衡子树的哪一侧。",
+          "next_form": "scenario_operation",
+          "next_field": "旋转类型",
+          "support": "插入在左子树的右侧却选了 LL，或相反。",
+          "refutation": "在同一插入序列上独立判断内外侧并选旋转。"
+        },
+        {
+          "id": "avl_rotate.value_only",
+          "claim": "只交换了结点值，没有改父子指针",
+          "probe": "只问旋转后根和左右孩子分别是谁。",
+          "next_form": "scenario_state",
+          "next_field": "中序序列",
+          "support": "中序序列正确但树形仍偏高，或父子关系与旋转结果不符。",
+          "refutation": "在同一棵树上独立写出旋转后的父子关系。"
+        },
+        {
+          "id": "avl_rotate.no_height",
+          "claim": "旋转后没有更新高度/平衡因子",
+          "probe": "只问下一次插入前根的高度。",
+          "next_form": "scenario_fault",
+          "next_field": "中序序列",
+          "support": "下一次插入明明未失衡却继续旋转，或该转时没转。",
+          "refutation": "在同一插入序列上独立更新高度后再判断。"
+        }
+      ]
+    },
+    {
+      "id": "doubly_insert.pointers",
+      "topic": "method:doubly_insert",
+      "form": "scenario_operation",
+      "label": "双链表插入指针",
+      "hypothesis": "doubly_insert.one_direction",
+      "claim": "只改了 next 指针，没有同步改 prev 指针",
+      "probe": "只问插入后新结点和前驱、后继之间的四条指针。",
+      "hint": "新结点要同时接上前驱和后继，后继的 prev 也要改。",
+      "convention": "按教材双链表插入：先接新结点的 next/prev，再改前驱的 next 和后继的 prev。",
+      "observable": "回答某一步应更新哪个指针，或填写操作后的链表顺序。",
+      "support": "只更新了 next 方向，反向遍历时断链或跳过新结点。",
+      "refutation": "在同一链表上独立写出 next 和 prev 两个方向的更新。",
+      "candidates": [
+        {
+          "id": "doubly_insert.one_direction",
+          "claim": "只改 next，没有同步改 prev",
+          "probe": "只问后继结点的 prev 应指向谁。",
+          "next_form": "scenario_operation",
+          "next_field": "指针更新",
+          "support": "后继的 prev 仍指向旧前驱或为空。",
+          "refutation": "在同一链表上独立写出两个方向的指针。"
+        },
+        {
+          "id": "doubly_insert.order",
+          "claim": "先改后继的 prev，导致旧链提前断开",
+          "probe": "只问第一步应先更新哪个指针。",
+          "next_form": "scenario_fault",
+          "next_field": "链表顺序",
+          "support": "更新顺序导致找不到旧后继，链表少一个结点。",
+          "refutation": "在同一链表上独立按安全顺序更新四条指针。"
+        },
+        {
+          "id": "doubly_insert.tail",
+          "claim": "在表尾插入时仍去改不存在的后继",
+          "probe": "只问在最后一个结点后插入时新结点的 next 是什么。",
+          "next_form": "scenario_state",
+          "next_field": "链表顺序",
+          "support": "把表尾插入当成中间插入，出现空指针访问。",
+          "refutation": "在同一链表上独立处理表尾的 NULL 后继。"
+        }
+      ]
+    },
+    {
+      "id": "doubly_delete.pointers",
+      "topic": "method:doubly_delete",
+      "form": "scenario_operation",
+      "label": "双链表删除指针",
+      "hypothesis": "doubly_delete.one_direction",
+      "claim": "只改前驱的 next，没有改后继的 prev",
+      "probe": "只问删除后后继的 prev 应指向谁。",
+      "hint": "删除要同时跨过被删结点，next 和 prev 两个方向都要接上。",
+      "convention": "按教材双链表删除：前驱.next = 后继，后继.prev = 前驱，再释放被删结点。",
+      "observable": "回答某一步应更新哪个指针，或填写操作后的链表顺序。",
+      "support": "后继的 prev 仍指向被删结点，反向遍历回到已删结点。",
+      "refutation": "在同一链表上独立写出两个方向的删除更新。",
+      "candidates": [
+        {
+          "id": "doubly_delete.one_direction",
+          "claim": "只改 next，没有同步改 prev",
+          "probe": "只问后继的 prev 应指向谁。",
+          "next_form": "scenario_operation",
+          "next_field": "指针更新",
+          "support": "后继的 prev 仍指向被删结点。",
+          "refutation": "在同一链表上独立写出两个方向的删除更新。"
+        },
+        {
+          "id": "doubly_delete.wrong_node",
+          "claim": "删除的是前驱或后继，不是目标结点",
+          "probe": "只问删除后链表少了哪个结点。",
+          "next_form": "scenario_fault",
+          "next_field": "链表顺序",
+          "support": "链表缺少的结点不是题目指定的目标。",
+          "refutation": "在同一链表上独立定位目标结点再删除。"
+        },
+        {
+          "id": "doubly_delete.no_release",
+          "claim": "删除后没有把被删结点的指针置空/释放",
+          "probe": "只问被删结点的 next/prev 最终状态。",
+          "next_form": "scenario_state",
+          "next_field": "链表顺序",
+          "support": "被删结点仍能沿旧指针回到链表。",
+          "refutation": "在同一链表上独立完成断链和释放。"
+        }
+      ]
+    },
+    {
+      "id": "doubly_links.pointers",
+      "topic": "method:doubly_links",
+      "form": "scenario_state",
+      "label": "双链表插入删除综合指针",
+      "hypothesis": "doubly_links.boundary",
+      "claim": "只处理中间结点，表头/表尾边界仍按中间逻辑更新",
+      "probe": "换一个在表头或表尾插入/删除的例子，只问最终链表顺序。",
+      "hint": "先判断目标是否有前驱和后继，再决定要改几条指针。",
+      "convention": "按教材双链表：中间结点改四条指针，表头/表尾少一条边界指针。",
+      "observable": "填写操作后的链表顺序，或回答某一步的指针更新。",
+      "support": "表头/表尾操作后链表多一个空结点、少一个结点或顺序反转。",
+      "refutation": "在同一链表上独立处理边界并写出最终顺序。",
+      "candidates": [
+        {
+          "id": "doubly_links.boundary",
+          "claim": "表头/表尾边界仍按中间结点更新",
+          "probe": "只问表尾插入后新结点的 next。",
+          "next_form": "scenario_operation",
+          "next_field": "指针更新",
+          "support": "表尾新结点的 next 指向不存在的结点，或表头 prev 未置空。",
+          "refutation": "在同一链表上独立处理边界指针。"
+        },
+        {
+          "id": "doubly_links.order",
+          "claim": "插入和删除的更新顺序混用，提前断链",
+          "probe": "只问第一步应先保存哪个指针。",
+          "next_form": "scenario_fault",
+          "next_field": "链表顺序",
+          "support": "更新顺序导致找不到后继或前驱。",
+          "refutation": "在同一链表上独立按安全顺序更新。"
+        },
+        {
+          "id": "doubly_links.length",
+          "claim": "操作后链表长度与预期不符",
+          "probe": "只问操作前后链表长度。",
+          "next_form": "scenario_state",
+          "next_field": "链表顺序",
+          "support": "插入后长度没有加一，或删除后没有减一。",
+          "refutation": "在同一链表上独立核对操作前后长度。"
+        }
+      ]
     }
   ]
 }

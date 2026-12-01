@@ -318,6 +318,62 @@ MICRO_TOPICS: tuple[MicroTopic, ...] = (
             {"id": "hash_rehash.lose_keys", "claim": "只重插了部分旧关键字"},
         ),
     ),
+    MicroTopic(
+        id="avl_rotate.balance",
+        label="AVL 旋转类型与平衡",
+        section_code="7.3",
+        section_name="7.3 树形结构的查找",
+        capability_id="section.7.3",
+        method="avl_rotate",
+        description="找最小失衡子树，外侧单旋、内侧双旋，并更新高度。",
+        misconceptions=(
+            {"id": "avl_rotate.wrong_type", "claim": "把单旋和双旋的类型判错"},
+            {"id": "avl_rotate.value_only", "claim": "只交换了结点值，没有改父子指针"},
+            {"id": "avl_rotate.no_height", "claim": "旋转后没有更新高度/平衡因子"},
+        ),
+    ),
+    MicroTopic(
+        id="doubly_insert.pointers",
+        label="双链表插入指针",
+        section_code="2.4",
+        section_name="2.4 双链表",
+        capability_id="section.2.4",
+        method="doubly_insert",
+        description="新结点同时接上前驱和后继，后继的 prev 也要更新。",
+        misconceptions=(
+            {"id": "doubly_insert.one_direction", "claim": "只改 next，没有同步改 prev"},
+            {"id": "doubly_insert.order", "claim": "先改后继的 prev，导致旧链提前断开"},
+            {"id": "doubly_insert.tail", "claim": "表尾插入仍去改不存在的后继"},
+        ),
+    ),
+    MicroTopic(
+        id="doubly_delete.pointers",
+        label="双链表删除指针",
+        section_code="2.4",
+        section_name="2.4 双链表",
+        capability_id="section.2.4",
+        method="doubly_delete",
+        description="前驱 next 指向后继，后继 prev 指向前驱，再释放被删结点。",
+        misconceptions=(
+            {"id": "doubly_delete.one_direction", "claim": "只改 next，没有同步改 prev"},
+            {"id": "doubly_delete.wrong_node", "claim": "删除的是前驱或后继，不是目标结点"},
+            {"id": "doubly_delete.no_release", "claim": "删除后没有把被删结点的指针置空/释放"},
+        ),
+    ),
+    MicroTopic(
+        id="doubly_links.pointers",
+        label="双链表插入删除综合指针",
+        section_code="2.4",
+        section_name="2.4 双链表",
+        capability_id="section.2.4",
+        method="doubly_links",
+        description="中间结点改四条指针，表头/表尾按边界少改一条。",
+        misconceptions=(
+            {"id": "doubly_links.boundary", "claim": "表头/表尾边界仍按中间结点更新"},
+            {"id": "doubly_links.order", "claim": "插入和删除的更新顺序混用，提前断链"},
+            {"id": "doubly_links.length", "claim": "操作后链表长度与预期不符"},
+        ),
+    ),
 )
 
 MICRO_TOPIC_BY_ID = {item.id: item for item in MICRO_TOPICS}

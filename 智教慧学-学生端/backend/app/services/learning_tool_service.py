@@ -27,6 +27,7 @@ from app.services.learning_graph_drawing import (
     topological_trace,
 )
 from app.services.learning_method_support import (
+    avl_steps,
     double_hash_probe,
     heap_sort_steps,
     merge_steps,
@@ -69,6 +70,8 @@ class ExampleInput(ToolInput):
         "stack", "queue", "linked_list", "kmp_next", "quick_partition", "binary_search", "shortest_path",
         "dfs", "prim", "topological", "critical_path", "heap_sort", "merge_sort_full", "radix_sort_full",
         "hash_trace",
+        "avl_rotate",
+        "doubly_linked",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -86,6 +89,9 @@ class ExampleInput(ToolInput):
     list_values: list[Annotated[str, StringConstraints(min_length=1, max_length=120)]] | None = Field(
         default=None, min_length=1, max_length=12,
     )
+    doubly_operation: Literal["insert_after", "delete"] | None = None
+    doubly_target: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
+    doubly_new_value: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
     text: str | None = Field(default=None, min_length=1, max_length=80)
     pattern: str | None = Field(default=None, min_length=1, max_length=80)
     values: list[Annotated[int, Field(strict=True, ge=-99, le=99)]] | None = Field(default=None, min_length=2, max_length=12)
@@ -221,6 +227,72 @@ def simulate_example(args: ExampleInput) -> dict:
         expected = "空" if top is None else top
         correct = prediction in {"空", "空栈", "栈空"} if top is None else prediction == expected
         return {**base, "feedback": {"correct": correct, "expected": expected}, "steps": steps}
+    if args.algorithm == "doubly_linked":
+        if not args.list_values or args.doubly_operation is None or not args.doubly_target:
+            raise ValueError("双向链表演算需要 list_values、doubly_operation 和 doubly_target。")
+        nodes = list(args.list_values)
+        target = args.doubly_target
+        if target not in nodes:
+            raise ValueError("目标节点不在链表中。")
+        index = nodes.index(target)
+        updates = []
+        if args.doubly_operation == "insert_after":
+            new_value = args.doubly_new_value
+            if not new_value:
+                raise ValueError("插入操作需要 doubly_new_value。")
+            if new_value in nodes:
+                raise ValueError("插入值已经在链表中。")
+            following = nodes[index + 1] if index + 1 < len(nodes) else None
+            updates = [f"{target}.next={new_value}", f"{new_value}.prev={target}"]
+            if following is not None:
+                updates += [f"{new_value}.next={following}", f"{following}.prev={new_value}"]
+            else:
+                updates.append(f"{new_value}.next=NULL")
+            after = [*nodes[:index + 1], new_value, *nodes[index + 1:]]
+            action = f"在 {target} 后插入 {new_value}"
+        else:
+            if len(nodes) < 2:
+                raise ValueError("删除节点后链表不能为空。")
+            previous = nodes[index - 1] if index > 0 else None
+            following = nodes[index + 1] if index + 1 < len(nodes) else None
+            if previous is not None and following is not None:
+                updates = [f"{previous}.next={following}", f"{following}.prev={previous}"]
+            elif previous is not None:
+                updates = [f"{previous}.next=NULL"]
+            else:
+                updates = [f"{following}.prev=NULL"]
+            after = [item for item in nodes if item != target]
+            action = f"删除 {target}"
+        steps = []
+        for order, pointer in enumerate(updates, 1):
+            steps.append({
+                "pointer": pointer, "order": list(nodes), "text": f"第 {order} 步更新：{pointer}",
+            })
+        steps.append({
+            "pointer": "完成", "order": after,
+            "text": f"{action} 完成，当前链表：{'↔'.join(after)}。",
+        })
+        return {
+            "algorithm": args.algorithm,
+            "description": f"双向链表 {'↔'.join(nodes)}，{action}，注意 next 和 prev 都要更新。",
+            "steps": steps,
+        }
+    if args.algorithm == "avl_rotate":
+        if args.values is None:
+            raise ValueError("AVL 演算需要 values 插入序列。")
+        raw = avl_steps(args.values)
+        steps = []
+        for index, frame in enumerate(raw, 1):
+            rotations = "、".join(frame["rotations"]) or "无"
+            values = "、".join(map(str, frame["values"]))
+            text = (f"插入 {frame['inserted']}：触发 {rotations} 旋转，中序 {values}。"
+                    if frame["rotations"] else f"插入 {frame['inserted']}：无需旋转，中序 {values}。")
+            steps.append({**frame, "rotation_label": rotations, "text": text})
+        return {
+            "algorithm": args.algorithm,
+            "description": f"AVL 树依次插入 {args.values}，每次插入后检查平衡并旋转。",
+            "steps": steps,
+        }
     if args.algorithm == "hash_trace":
         if args.hash_method is None or args.capacity is None or args.values is None:
             raise ValueError("哈希表演算需要 hash_method、capacity 和 values。")

@@ -126,5 +126,33 @@ class HashPracticeTests(unittest.TestCase):
                 self.assertEqual(len(order["expected"]), 3)
 
 
+class TreeAndLinkedListPracticeTests(unittest.TestCase):
+    def test_avl_example_has_four_forms(self):
+        example = get_example("avl-rotate-01")
+        base = public_parameters(dict(example.arguments))
+        self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+        operation = exercise(base, "operation")
+        self.assertEqual(operation["field"], "旋转类型")
+        self.assertIn(operation["expected"][0], {"LL", "RR", "LR", "RL", "无"})
+        state = exercise(base, "state")
+        self.assertEqual(state["field"], "中序序列")
+        fault = exercise(base, "fault")
+        self.assertNotEqual(fault["expected"], fault["alternative"])
+
+    def test_doubly_linked_examples_have_four_forms(self):
+        for example_id in ("doubly-insert-01", "doubly-delete-01", "doubly-links-01"):
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+                operation = exercise(base, "operation")
+                self.assertEqual(operation["field"], "指针更新")
+                self.assertTrue(operation["expected"][0])
+                state = exercise(base, "state")
+                self.assertIn("A", state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()

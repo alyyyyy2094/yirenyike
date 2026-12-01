@@ -45,6 +45,14 @@ def fake_graph():
          "uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768", "primary_section_uid": "7.4 哈希表"},
         {"id": "rehash", "name": "再哈希法", "type": "Algorithm",
          "uid": "91a195c7-835d-4383-9a76-9f09d4df8428", "primary_section_uid": "7.4 哈希表"},
+        {"id": "balanced", "name": "平衡二叉树", "type": "DataStructure",
+         "uid": "76fad29e-d4af-4f46-819b-dcbd39472211", "primary_section_uid": "7.3 树形结构的查找"},
+        {"id": "dinsert", "name": "双链表插入", "type": "Algorithm",
+         "uid": "0e61025e-4b56-4ce0-b0e4-f4b86198d6a5", "primary_section_uid": "2.4 双链表"},
+        {"id": "ddelete", "name": "双链表删除", "type": "Algorithm",
+         "uid": "1d6a6b2e-c6b4-42f6-82b1-606262a6e1f0", "primary_section_uid": "2.4 双链表"},
+        {"id": "dlist", "name": "双链表", "type": "DataStructure",
+         "uid": "ef73eafb-7bf0-40ae-9cc2-aa61269efa9f", "primary_section_uid": "2.4 双链表"},
     ], "edges": []}
 
 

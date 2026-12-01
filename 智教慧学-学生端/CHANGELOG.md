@@ -1,5 +1,8 @@
 # 更新日志
 
+- feat（2026-12-02）：B 层新增 AVL 旋转、双链表插入、双链表删除、双链表综合指针 4 个方法：新增 `avl_rotate` 和 `doubly_linked` 演算，4 个示例均支持 `operation/state/fault/order`；`trace_ready` 16→20，预置示例 23→27。同步新增 4 组诊断规则、4 个微知识点和 4 条图谱关联，当前 22 个微知识点 / 27 条规则 / 25 条关联，20 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：AVL/双链表/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **127 项、310 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 25 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 20 个、剩余 27 个方法级行没有可编辑轨迹。
 - feat（2026-12-02）：B 层新增链地址法、二次探测、双重散列、再散列 4 个哈希方法：新增 `hash_trace` 演算和 4 个示例，支持 `operation/state/fault/order`；`trace_ready` 12→16，预置示例 19→23。同步新增 4 组诊断规则、4 个微知识点和 4 条图谱关联，当前 18 个微知识点 / 23 条规则 / 21 条关联，16 个 `trace_ready` 方法全部有诊断和关联。
 - test（2026-12-02）：哈希算例/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **125 项、299 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 21 条全部 `ok`。
 - docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 16 个、剩余 31 个方法级行没有可编辑轨迹。

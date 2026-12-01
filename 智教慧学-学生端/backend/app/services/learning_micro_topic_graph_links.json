@@ -214,6 +214,46 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；再散列使用新的散列函数/表长"
+    },
+    {
+      "micro_topic_id": "avl_rotate.balance",
+      "node_uid": "76fad29e-d4af-4f46-819b-dcbd39472211",
+      "node_name": "平衡二叉树",
+      "section_code": "7.3",
+      "section_uid": "section.7.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；AVL 旋转属于平衡二叉树"
+    },
+    {
+      "micro_topic_id": "doubly_insert.pointers",
+      "node_uid": "0e61025e-4b56-4ce0-b0e4-f4b86198d6a5",
+      "node_name": "双链表插入",
+      "section_code": "2.4",
+      "section_uid": "section.2.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=2.4 双链表"
+    },
+    {
+      "micro_topic_id": "doubly_delete.pointers",
+      "node_uid": "1d6a6b2e-c6b4-42f6-82b1-606262a6e1f0",
+      "node_name": "双链表删除",
+      "section_code": "2.4",
+      "section_uid": "section.2.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=2.4 双链表"
+    },
+    {
+      "micro_topic_id": "doubly_links.pointers",
+      "node_uid": "ef73eafb-7bf0-40ae-9cc2-aa61269efa9f",
+      "node_name": "双链表",
+      "section_code": "2.4",
+      "section_uid": "section.2.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=2.4 双链表"
     }
   ]
 }
