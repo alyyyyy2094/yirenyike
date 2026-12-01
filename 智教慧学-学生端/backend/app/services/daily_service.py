@@ -96,7 +96,7 @@ class DailyService:
             nodes_by_course[cid] = nodes
 
         # 分课程掌握与薄弱 Top5（只算有作答记录的节点；P2：先过时间衰减，按衰减值取最弱）
-        from app.services.mastery_service import _apply_decay
+        from app.services.mastery_service import effective_degree
         now = _utcnow()
         mastery_rows = (await db.scalars(
             select(StudentKnowledgeMastery).where(
@@ -113,7 +113,10 @@ class DailyService:
                 continue
             if row.kg_node_uid and nodes[0].get("uid") and row.kg_node_uid != nodes[0]["uid"]:
                 continue
-            degree = _apply_decay(float(row.kg_degree or 0), getattr(row, "last_answered_at", None), now)
+            degree = effective_degree(
+                row.kg_degree, row.answered_count,
+                getattr(row, "last_answered_at", None), now,
+            )
             sum_by_course.setdefault(row.course_id, []).append(degree)
             collected.setdefault(row.course_id, []).append((degree, row.kg_node_name))
         weak_by_course: dict[int, list[dict]] = {}

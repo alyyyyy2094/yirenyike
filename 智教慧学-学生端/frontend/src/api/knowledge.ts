@@ -9,6 +9,8 @@ export interface GraphNode {
   degree: number
   /** 当前学生掌握度 0~1；null/undefined = 未学过（无做题记录），与 0 分（学过全错）区分 */
   mastery?: number | null
+  /** 掌握度证据量分档（with_mastery=true 合入）；技能树解锁还要求至少 medium */
+  mastery_confidence?: 'none' | 'low' | 'medium' | 'high' | null
   /** 技能树模式注入的展示标记（非接口字段）：前置未掌握锁定，前端灰显 + 🔒 */
   locked?: boolean
   /** 技能树视图（M2）注入的展示标记（非接口字段）：知识点所属顶层章（名字上色点 + hover 章名） */

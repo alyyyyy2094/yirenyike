@@ -1,0 +1,1510 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "decisions": [
+    {
+      "index": 0,
+      "source": "查找与排序",
+      "target": "树",
+      "relation": "应用",
+      "source_name": "查找与排序",
+      "target_name": "树",
+      "decision": "keep",
+      "evidence_chunk_id": "219",
+      "evidence_quote": "查找与排序是作用于一切结构的核心算法",
+      "confidence": "medium",
+      "reason": "原文“查找与排序是作用于一切结构的核心算法”，树是结构之一；方法→对象的应用方向成立。"
+    },
+    {
+      "index": 1,
+      "source": "深度优先搜索",
+      "target": "访问标记数组",
+      "relation": "使用",
+      "source_name": "深度优先搜索",
+      "target_name": "访问标记数组",
+      "decision": "keep",
+      "evidence_chunk_id": "150",
+      "evidence_quote": "遍历需设**访问标记数组**防止重复访问",
+      "confidence": "medium",
+      "reason": "“遍历需设访问标记数组防止重复访问”紧接 DFS 定义，图遍历包含 DFS；使用关系成立。"
+    },
+    {
+      "index": 2,
+      "source": "链表",
+      "target": "线性表",
+      "relation": "实现",
+      "source_name": "链表",
+      "target_name": "线性表",
+      "decision": "keep",
+      "evidence_chunk_id": "39",
+      "evidence_quote": "通过每个结点的指针域指示其后继结点，从而表示线性表的逻辑关系",
+      "confidence": "high",
+      "reason": "单链表用指针域表示线性表的逻辑关系，链式存储是线性表的实现方式；关系与方向成立。"
+    },
+    {
+      "index": 3,
+      "source": "头插法建表",
+      "target": "单链表",
+      "relation": "应用",
+      "source_name": "头插法建表",
+      "target_name": "单链表",
+      "decision": "keep",
+      "evidence_chunk_id": "42",
+      "evidence_quote": "**头插法建表**：新结点始终插在头结点之后",
+      "confidence": "high",
+      "reason": "“建立单链表有两种常用方式：头插法建表……”；方法→对象的应用成立。"
+    },
+    {
+      "index": 4,
+      "source": "有序表合并",
+      "target": "线性表",
+      "relation": "应用",
+      "source_name": "有序表合并",
+      "target_name": "线性表",
+      "decision": "keep",
+      "evidence_chunk_id": "57",
+      "evidence_quote": "线性表的应用：有序表合并",
+      "confidence": "high",
+      "reason": "小节标题即“线性表的应用：有序表合并”，直接支持应用关系。"
+    },
+    {
+      "index": 5,
+      "source": "归并排序",
+      "target": "基数排序",
+      "relation": "应用",
+      "source_name": "归并排序",
+      "target_name": "基数排序",
+      "decision": "delete",
+      "evidence_chunk_id": "349",
+      "evidence_quote": "I. 希尔排序 II. 归并排序 III. 快速排序 IV.堆排序 V. 基数排序",
+      "confidence": "high",
+      "reason": "ch349 是真题“不稳定排序”选项列表，归并排序与基数排序仅并列，无 source→target 关系。"
+    },
+    {
+      "index": 6,
+      "source": "递归",
+      "target": "表达式求值",
+      "relation": "应用",
+      "source_name": "递归",
+      "target_name": "表达式求值",
+      "decision": "uncertain",
+      "evidence_chunk_id": "79",
+      "evidence_quote": "典型应用 | 括号匹配、表达式求值、递归、DFS",
+      "confidence": "low",
+      "reason": "ch79 只是栈应用表把“表达式求值”与“递归”并列，未说递归用于表达式求值；ch67/68 也只分别讲二者，候选无直接原文。"
+    },
+    {
+      "index": 7,
+      "source": "广度优先搜索",
+      "target": "队列",
+      "relation": "使用",
+      "source_name": "广度优先搜索",
+      "target_name": "队列",
+      "decision": "keep",
+      "evidence_chunk_id": "81",
+      "evidence_quote": "对树或图按层推进访问时依赖队列保存待访问元素",
+      "confidence": "high",
+      "reason": "“对树或图按层推进访问时依赖队列保存待访问元素”，BFS 使用队列明确。"
+    },
+    {
+      "index": 8,
+      "source": "稀疏矩阵",
+      "target": "十字链表",
+      "relation": "使用",
+      "source_name": "稀疏矩阵",
+      "target_name": "十字链表",
+      "decision": "keep",
+      "evidence_chunk_id": "95",
+      "evidence_quote": "2. **十字链表**：每个非零元素结点含行、列、值及同行的后继指针和同列的后继指针",
+      "confidence": "high",
+      "reason": "“稀疏矩阵……压缩存储方法有两种……2.十字链表”，使用关系成立。"
+    },
+    {
+      "index": 9,
+      "source": "树的遍历",
+      "target": "二叉树",
+      "relation": "应用",
+      "source_name": "树的遍历",
+      "target_name": "二叉树",
+      "decision": "keep",
+      "evidence_chunk_id": "334",
+      "evidence_quote": "遍历是二叉树最主要的操作",
+      "confidence": "medium",
+      "reason": "“遍历是二叉树最主要的操作”，树的遍历用于二叉树；方向、关系成立（表述略宽）。"
+    },
+    {
+      "index": 10,
+      "source": "图",
+      "target": "十字链表",
+      "relation": "使用",
+      "source_name": "图",
+      "target_name": "十字链表",
+      "decision": "keep",
+      "evidence_chunk_id": "147",
+      "evidence_quote": "有向图可用**十字链表**",
+      "confidence": "medium",
+      "reason": "原文“有向图可用十字链表”；图（含有向图）以十字链表为存储结构，使用成立（源略泛）。"
+    },
+    {
+      "index": 11,
+      "source": "孩子兄弟表示法",
+      "target": "树转换为二叉树",
+      "relation": "实现",
+      "source_name": "孩子兄弟表示法",
+      "target_name": "树转换为二叉树",
+      "decision": "keep",
+      "evidence_chunk_id": "126",
+      "evidence_quote": "该表示法本质就是**把树转换为二叉树**的二叉链表",
+      "confidence": "medium",
+      "reason": "“该表示法本质就是把树转换为二叉树的二叉链表”，表示法实现该转换。"
+    },
+    {
+      "index": 12,
+      "source": "哈夫曼算法",
+      "target": "哈夫曼树",
+      "relation": "实现",
+      "source_name": "哈夫曼算法",
+      "target_name": "哈夫曼树",
+      "decision": "keep",
+      "evidence_chunk_id": "132",
+      "evidence_quote": "重复直至森林只剩一棵树，即为哈夫曼树",
+      "confidence": "high",
+      "reason": "“构造算法（哈夫曼算法）……重复直至……即为哈夫曼树”，算法实现目标结构。"
+    },
+    {
+      "index": 13,
+      "source": "折半查找",
+      "target": "判定树",
+      "relation": "使用",
+      "source_name": "折半查找",
+      "target_name": "判定树",
+      "decision": "keep",
+      "evidence_chunk_id": "175",
+      "evidence_quote": "查找过程构成一棵**判定树**：n 个元素的折半查找判定树是一棵平衡二叉树",
+      "confidence": "medium",
+      "reason": "“查找过程构成一棵判定树”，判定树与折半查找直接对应；“使用”略宽但方向成立。"
+    },
+    {
+      "index": 14,
+      "source": "哈希表",
+      "target": "散列函数",
+      "relation": "使用",
+      "source_name": "哈希表",
+      "target_name": "散列函数",
+      "decision": "keep",
+      "evidence_chunk_id": "186",
+      "evidence_quote": "通过**散列函数** H(k) 直接计算存储地址",
+      "confidence": "high",
+      "reason": "“通过散列函数 H(k) 直接计算存储地址”，哈希表使用散列函数明确。"
+    },
+    {
+      "index": 15,
+      "source": "冲突",
+      "target": "开放定址法",
+      "relation": "应用",
+      "source_name": "冲突",
+      "target_name": "开放定址法",
+      "decision": "fix_direction",
+      "evidence_chunk_id": "188",
+      "evidence_quote": "**开放定址法**：冲突时按探测序列寻找下一空位",
+      "confidence": "high",
+      "reason": "原文“冲突处理方法：1.开放定址法……”，方法是开放定址法、问题是冲突；方向应为方法→问题。",
+      "new_source": "开放定址法",
+      "new_target": "冲突"
+    },
+    {
+      "index": 16,
+      "source": "希尔排序",
+      "target": "直接插入排序",
+      "relation": "基于",
+      "source_name": "希尔排序",
+      "target_name": "直接插入排序",
+      "decision": "uncertain",
+      "evidence_chunk_id": "216",
+      "evidence_quote": "| 希尔排序 | 约 O(n^1.3) | O(n²) | O(n) | O(1) | 不稳定 |",
+      "confidence": "medium",
+      "reason": "候选仅 ch214-216 复杂度/选型表，希尔与直接插入只是并列行；“基于”无直接原文，ch198 正文不在候选内。"
+    },
+    {
+      "index": 17,
+      "source": "堆排序",
+      "target": "快速排序",
+      "relation": "应用",
+      "source_name": "堆排序",
+      "target_name": "快速排序",
+      "decision": "delete",
+      "evidence_chunk_id": "349",
+      "evidence_quote": "I. 希尔排序 II. 归并排序 III. 快速排序 IV.堆排序 V. 基数排序",
+      "confidence": "high",
+      "reason": "ch349 是真题不稳定排序选项/快排题干，堆排序与快速排序仅并列，无应用关系。"
+    },
+    {
+      "index": 18,
+      "source": "多路归并",
+      "target": "置换—选择排序",
+      "relation": "使用",
+      "source_name": "多路归并",
+      "target_name": "置换—选择排序",
+      "decision": "fix_direction",
+      "evidence_chunk_id": "213",
+      "evidence_quote": "用**置换—选择排序**生成平均长度两倍于内存容量的初始归并段",
+      "confidence": "medium",
+      "reason": "ch213 主语是外部排序，“用置换—选择排序生成初始归并段”；应改为 外部排序→置换—选择排序（非严格反转，是主语修正）。",
+      "new_source": "外部排序",
+      "new_target": "置换—选择排序"
+    },
+    {
+      "index": 19,
+      "source": "堆排序",
+      "target": "小顶堆",
+      "relation": "使用",
+      "source_name": "堆排序",
+      "target_name": "小顶堆",
+      "decision": "fix_target",
+      "evidence_chunk_id": "204",
+      "evidence_quote": "**堆排序**：利用**堆**这一完全二叉树结构的排序",
+      "confidence": "high",
+      "reason": "ch204 只说“堆排序利用堆”，小顶堆仅作大顶堆的反义括注；升序堆排序用大顶堆，target 应改为“堆”。",
+      "new_target": "堆"
+    },
+    {
+      "index": 20,
+      "source": "广度优先搜索",
+      "target": "邻接矩阵",
+      "relation": "使用",
+      "source_name": "广度优先搜索",
+      "target_name": "邻接矩阵",
+      "decision": "uncertain",
+      "evidence_chunk_id": "150",
+      "evidence_quote": "邻接矩阵实现 O(n²)",
+      "confidence": "medium",
+      "reason": "ch150 的“邻接矩阵实现 O(n²)”位于 DFS 段，主语不是 BFS；候选无 BFS 用邻接矩阵的直接句。"
+    },
+    {
+      "index": 21,
+      "source": "深度优先搜索",
+      "target": "邻接矩阵",
+      "relation": "使用",
+      "source_name": "深度优先搜索",
+      "target_name": "邻接矩阵",
+      "decision": "keep",
+      "evidence_chunk_id": "150",
+      "evidence_quote": "邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)",
+      "confidence": "high",
+      "reason": "同段“邻接表实现复杂度 O(n+e)，邻接矩阵实现 O(n²)”直接描述 DFS 的两种存储实现。"
+    },
+    {
+      "index": 22,
+      "source": "树的判定",
+      "target": "树",
+      "relation": "应用",
+      "source_name": "树的判定",
+      "target_name": "树",
+      "decision": "keep",
+      "evidence_chunk_id": "265",
+      "evidence_quote": "由此得到树的判定要点",
+      "confidence": "high",
+      "reason": "“由此得到树的判定要点”，判定方法用于树，应用方向成立。"
+    },
+    {
+      "index": 23,
+      "source": "广度优先搜索",
+      "target": "邻接表",
+      "relation": "使用",
+      "source_name": "广度优先搜索",
+      "target_name": "邻接表",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": "151",
+      "evidence_quote": "实现依赖**队列**，复杂度同为邻接表 O(n + e)、矩阵 O(n²)",
+      "confidence": "high",
+      "reason": "当前引句在 DFS 段；ch151 明确“实现依赖队列，复杂度同为邻接表 O(n+e)”，直接支持 BFS 使用邻接表。"
+    },
+    {
+      "index": 24,
+      "source": "一般树",
+      "target": "儿子-兄弟表示法",
+      "relation": "使用",
+      "source_name": "一般树",
+      "target_name": "儿子-兄弟表示法",
+      "decision": "keep",
+      "evidence_chunk_id": "308",
+      "evidence_quote": "因此一般树都可以用儿子-兄弟表示法，转化为二叉树的链表形式来实现",
+      "confidence": "high",
+      "reason": "“一般树都可以用儿子-兄弟表示法……”，使用关系直接。"
+    },
+    {
+      "index": 25,
+      "source": "查找与排序",
+      "target": "线性表",
+      "relation": "应用",
+      "source_name": "查找与排序",
+      "target_name": "线性表",
+      "decision": "keep",
+      "evidence_chunk_id": "2",
+      "evidence_quote": "最后学习作用于这些结构之上的查找与排序算法",
+      "confidence": "medium",
+      "reason": "“最后学习作用于这些结构之上的查找与排序算法”，线性表属于这些结构；应用成立（表述宽）。"
+    },
+    {
+      "index": 26,
+      "source": "查找与排序",
+      "target": "图",
+      "relation": "应用",
+      "source_name": "查找与排序",
+      "target_name": "图",
+      "decision": "keep",
+      "evidence_chunk_id": "219",
+      "evidence_quote": "查找与排序是作用于一切结构的核心算法",
+      "confidence": "medium",
+      "reason": "同句“作用于一切结构”，图是结构之一；应用成立（表述宽）。"
+    },
+    {
+      "index": 27,
+      "source": "深度优先搜索",
+      "target": "递归调用栈",
+      "relation": "使用",
+      "source_name": "深度优先搜索",
+      "target_name": "递归调用栈",
+      "decision": "keep",
+      "evidence_chunk_id": "82",
+      "evidence_quote": "深度优先搜索依赖栈（或递归调用栈）",
+      "confidence": "high",
+      "reason": "“深度优先搜索依赖栈（或递归调用栈）”，使用关系明确。"
+    },
+    {
+      "index": 28,
+      "source": "深度优先搜索",
+      "target": "栈",
+      "relation": "使用",
+      "source_name": "深度优先搜索",
+      "target_name": "栈",
+      "decision": "keep",
+      "evidence_chunk_id": "82",
+      "evidence_quote": "深度优先搜索依赖栈（或递归调用栈）",
+      "confidence": "high",
+      "reason": "同句“深度优先搜索依赖栈”；另有 ch150“非递归实现使用栈”。"
+    },
+    {
+      "index": 29,
+      "source": "深度优先搜索",
+      "target": "图",
+      "relation": "应用",
+      "source_name": "深度优先搜索",
+      "target_name": "图",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": "149",
+      "evidence_quote": "从某顶点出发访问图中所有顶点且各访问一次",
+      "confidence": "medium",
+      "reason": "当前 ch82 只提 DFS 依赖栈，未提图；ch149 图遍历小节“从某顶点出发访问图中所有顶点”直接支持 DFS 用于图。"
+    },
+    {
+      "index": 30,
+      "source": "快速排序",
+      "target": "递归调用栈",
+      "relation": "使用",
+      "source_name": "快速排序",
+      "target_name": "递归调用栈",
+      "decision": "keep",
+      "evidence_chunk_id": "27",
+      "evidence_quote": "快速排序的平均空间复杂度为 O(log₂n)",
+      "confidence": "medium",
+      "reason": "“递归算法的空间开销要计入递归调用栈……快速排序的平均空间复杂度为 O(log₂n)”，可支持快排使用递归栈。"
+    },
+    {
+      "index": 31,
+      "source": "快速排序",
+      "target": "分治",
+      "relation": "基于",
+      "source_name": "快速排序",
+      "target_name": "分治",
+      "decision": "keep",
+      "evidence_chunk_id": "201",
+      "evidence_quote": "**快速排序**：基于**分治**的分划交换排序",
+      "confidence": "high",
+      "reason": "“快速排序：基于分治的分划交换排序”，直接支持基于。"
+    },
+    {
+      "index": 32,
+      "source": "快速排序",
+      "target": "划分",
+      "relation": "使用",
+      "source_name": "快速排序",
+      "target_name": "划分",
+      "decision": "keep",
+      "evidence_chunk_id": "350",
+      "evidence_quote": "使用快速排序算法对数据进行升序排序，若经过一次划分后得到的数据序列是",
+      "confidence": "medium",
+      "reason": "真题题干“使用快速排序……经过一次划分”直接支持使用划分；来源为真题，强度弱于教材正文。"
+    },
+    {
+      "index": 33,
+      "source": "顺序表",
+      "target": "线性表",
+      "relation": "实现",
+      "source_name": "顺序表",
+      "target_name": "线性表",
+      "decision": "keep",
+      "evidence_chunk_id": "31",
+      "evidence_quote": "线性表的顺序存储实现称为**顺序表**",
+      "confidence": "high",
+      "reason": "“线性表的顺序存储实现称为顺序表”，直接支持实现。"
+    },
+    {
+      "index": 34,
+      "source": "顺序表",
+      "target": "随机存取",
+      "relation": "实现",
+      "source_name": "顺序表",
+      "target_name": "随机存取",
+      "decision": "delete",
+      "evidence_chunk_id": "34",
+      "evidence_quote": "因此顺序表具有**随机存取**的特性",
+      "confidence": "medium",
+      "reason": "ch34“顺序表具有随机存取的特性”是属性，不是“实现”；词表无属性关系，按审计口径不硬塞包含/属于。"
+    },
+    {
+      "index": 35,
+      "source": "链表",
+      "target": "顺序存取",
+      "relation": "实现",
+      "source_name": "链表",
+      "target_name": "顺序存取",
+      "decision": "delete",
+      "evidence_chunk_id": "55",
+      "evidence_quote": "存取方式 | 随机存取，O(1) | 顺序存取，O(n)",
+      "confidence": "medium",
+      "reason": "ch55 比较表“顺序存取，O(n)”是链表的存取特性，不是“实现”；词表无属性关系。"
+    },
+    {
+      "index": 36,
+      "source": "尾插法建表",
+      "target": "单链表",
+      "relation": "应用",
+      "source_name": "尾插法建表",
+      "target_name": "单链表",
+      "decision": "keep",
+      "evidence_chunk_id": "43",
+      "evidence_quote": "**尾插法建表**：新结点始终插在表尾",
+      "confidence": "high",
+      "reason": "“尾插法建表：新结点始终插在表尾”，用于建立单链表，应用成立。"
+    },
+    {
+      "index": 37,
+      "source": "外部排序",
+      "target": "哈夫曼树",
+      "relation": "应用",
+      "source_name": "外部排序",
+      "target_name": "哈夫曼树",
+      "decision": "fix_relation",
+      "evidence_chunk_id": "219",
+      "evidence_quote": "外部排序依赖归并与哈夫曼树",
+      "confidence": "high",
+      "reason": "“外部排序依赖归并与哈夫曼树”是依托关系而非应用；改“基于”更贴切。",
+      "new_relation": "基于"
+    },
+    {
+      "index": 38,
+      "source": "循环单链表",
+      "target": "尾指针",
+      "relation": "使用",
+      "source_name": "循环单链表",
+      "target_name": "尾指针",
+      "decision": "keep",
+      "evidence_chunk_id": "49",
+      "evidence_quote": "若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点",
+      "confidence": "medium",
+      "reason": "“若设尾指针（不设头指针），则用 O(1) 时间……”，循环单链表采用尾指针的用法明确。"
+    },
+    {
+      "index": 39,
+      "source": "循环双链表",
+      "target": "循环单链表",
+      "relation": "基于",
+      "source_name": "循环双链表",
+      "target_name": "循环单链表",
+      "decision": "keep",
+      "evidence_chunk_id": "49",
+      "evidence_quote": "**循环双链表**在此基础上令头结点的 prior 指向尾结点",
+      "confidence": "high",
+      "reason": "“循环双链表在此基础上……”，基于循环单链表成立。"
+    },
+    {
+      "index": 40,
+      "source": "归并排序",
+      "target": "有序表合并",
+      "relation": "基于",
+      "source_name": "归并排序",
+      "target_name": "有序表合并",
+      "decision": "keep",
+      "evidence_chunk_id": "208",
+      "evidence_quote": "**归并排序**：基于分治与\"两个有序表合并\"",
+      "confidence": "high",
+      "reason": "“归并排序：基于分治与两个有序表合并”，直接支持。"
+    },
+    {
+      "index": 41,
+      "source": "栈",
+      "target": "后进先出",
+      "relation": "基于",
+      "source_name": "栈",
+      "target_name": "后进先出",
+      "decision": "keep",
+      "evidence_chunk_id": "79",
+      "evidence_quote": "操作原则 | 后进先出 LIFO",
+      "confidence": "medium",
+      "reason": "比较表“操作原则：后进先出 LIFO”，栈以后进先出为原则；基于可接受（略宽）。"
+    },
+    {
+      "index": 42,
+      "source": "队列",
+      "target": "先进先出",
+      "relation": "基于",
+      "source_name": "队列",
+      "target_name": "先进先出",
+      "decision": "keep",
+      "evidence_chunk_id": "79",
+      "evidence_quote": "操作原则 | 后进先出 LIFO | 先进先出 FIFO",
+      "confidence": "medium",
+      "reason": "比较表“操作原则：先进先出 FIFO”，队列以先进先出为原则；基于可接受（略宽）。"
+    },
+    {
+      "index": 43,
+      "source": "循环队列",
+      "target": "假溢出",
+      "relation": "应用",
+      "source_name": "循环队列",
+      "target_name": "假溢出",
+      "decision": "keep",
+      "evidence_chunk_id": "72",
+      "evidence_quote": "这种**假溢出**现象的解决方法是构造循环队列",
+      "confidence": "high",
+      "reason": "“假溢出……的解决方法是构造循环队列”，方法→问题方向成立。"
+    },
+    {
+      "index": 44,
+      "source": "广度优先搜索",
+      "target": "图",
+      "relation": "应用",
+      "source_name": "广度优先搜索",
+      "target_name": "图",
+      "decision": "keep",
+      "evidence_chunk_id": "82",
+      "evidence_quote": "对树或图按层推进访问时依赖队列保存待访问元素",
+      "confidence": "medium",
+      "reason": "“对树或图按层推进访问……”，BFS 用于图，应用成立。"
+    },
+    {
+      "index": 45,
+      "source": "广度优先搜索",
+      "target": "访问标记数组",
+      "relation": "使用",
+      "source_name": "广度优先搜索",
+      "target_name": "访问标记数组",
+      "decision": "keep",
+      "evidence_chunk_id": "150",
+      "evidence_quote": "遍历需设**访问标记数组**防止重复访问",
+      "confidence": "medium",
+      "reason": "同段“遍历需设访问标记数组”，BFS 属图遍历；使用成立（句为遍历通述）。"
+    },
+    {
+      "index": 46,
+      "source": "递归与非递归转换",
+      "target": "栈",
+      "relation": "使用",
+      "source_name": "递归与非递归转换",
+      "target_name": "栈",
+      "decision": "keep",
+      "evidence_chunk_id": "83",
+      "evidence_quote": "凡是可以用递归描述的算法大多可以用栈改写为非递归版本",
+      "confidence": "high",
+      "reason": "“凡是可以用递归描述的算法大多可以用栈改写为非递归版本”，直接支持。"
+    },
+    {
+      "index": 47,
+      "source": "模式匹配",
+      "target": "串",
+      "relation": "应用",
+      "source_name": "模式匹配",
+      "target_name": "串",
+      "decision": "keep",
+      "evidence_chunk_id": "89",
+      "evidence_quote": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题",
+      "confidence": "high",
+      "reason": "“模式匹配……是串最重要的算法问题”，方法→对象成立。"
+    },
+    {
+      "index": 48,
+      "source": "稀疏矩阵",
+      "target": "三元组表",
+      "relation": "使用",
+      "source_name": "稀疏矩阵",
+      "target_name": "三元组表",
+      "decision": "keep",
+      "evidence_chunk_id": "340",
+      "evidence_quote": "若采用三元组表存储结构存储稀疏矩阵 M",
+      "confidence": "medium",
+      "reason": "真题“若采用三元组表存储结构存储稀疏矩阵 M”直接支持；来源为真题，强度较弱。"
+    },
+    {
+      "index": 49,
+      "source": "取表头",
+      "target": "广义表",
+      "relation": "应用",
+      "source_name": "取表头",
+      "target_name": "广义表",
+      "decision": "keep",
+      "evidence_chunk_id": "98",
+      "evidence_quote": "**取表头** getHead(LS)：取出 LS 的第一个元素",
+      "confidence": "medium",
+      "reason": "“取表头 getHead(LS)……”为广义表基本运算，操作→对象成立。"
+    },
+    {
+      "index": 50,
+      "source": "取表尾",
+      "target": "广义表",
+      "relation": "应用",
+      "source_name": "取表尾",
+      "target_name": "广义表",
+      "decision": "keep",
+      "evidence_chunk_id": "100",
+      "evidence_quote": "**取表尾** getTail(LS)：取出除表头外其余元素组成的表",
+      "confidence": "medium",
+      "reason": "“取表尾 getTail(LS)……”为广义表基本运算，操作→对象成立。"
+    },
+    {
+      "index": 51,
+      "source": "头尾链表表示法",
+      "target": "广义表",
+      "relation": "实现",
+      "source_name": "头尾链表表示法",
+      "target_name": "广义表",
+      "decision": "keep",
+      "evidence_chunk_id": "100",
+      "evidence_quote": "广义表的存储常用**头尾链表表示法**",
+      "confidence": "high",
+      "reason": "“广义表的存储常用头尾链表表示法”，直接支持实现。"
+    },
+    {
+      "index": 52,
+      "source": "二叉链表",
+      "target": "二叉树",
+      "relation": "应用",
+      "source_name": "二叉链表",
+      "target_name": "二叉树",
+      "decision": "fix_relation",
+      "evidence_chunk_id": "113",
+      "evidence_quote": "**链式存储（二叉链表）**：每个结点含数据域、左孩子指针 lchild、右孩子指针 rchild",
+      "confidence": "high",
+      "reason": "“链式存储（二叉链表）”是二叉树的存储实现，不是应用；改“实现”。",
+      "new_relation": "实现"
+    },
+    {
+      "index": 53,
+      "source": "统一结点结构",
+      "target": "多指针域结构",
+      "relation": "基于",
+      "source_name": "统一结点结构",
+      "target_name": "多指针域结构",
+      "decision": "delete",
+      "evidence_chunk_id": "290",
+      "evidence_quote": "统一结点结构的空间代价",
+      "confidence": "high",
+      "reason": "ch289/290 均为视频目录，“多指针域结构”与“统一结点结构”只是相邻标题，无基于关系。"
+    },
+    {
+      "index": 54,
+      "source": "顺序存储",
+      "target": "完全二叉树",
+      "relation": "应用",
+      "source_name": "顺序存储",
+      "target_name": "完全二叉树",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": "112",
+      "evidence_quote": "**顺序存储**用数组按完全二叉树编号存放元素，适合完全二叉树",
+      "confidence": "high",
+      "reason": "当前 ch175 前句讲折半查找的顺序存储、后句讲判定树，属共现；ch112 明确“顺序存储用数组按完全二叉树编号……适合完全二叉树”。"
+    },
+    {
+      "index": 55,
+      "source": "哈夫曼树",
+      "target": "带权路径长度",
+      "relation": "使用",
+      "source_name": "哈夫曼树",
+      "target_name": "带权路径长度",
+      "decision": "fix_relation",
+      "evidence_chunk_id": "131",
+      "evidence_quote": "**哈夫曼树**（Huffman 树，最优二叉树）是 n 个带权叶子结点构成的所有二叉树中 WPL 最小的二叉树",
+      "confidence": "high",
+      "reason": "哈夫曼树以 WPL 最小为定义/判据，WPL 是度量而非被使用的结构；改“基于”。",
+      "new_relation": "基于"
+    },
+    {
+      "index": 56,
+      "source": "哈夫曼编码",
+      "target": "哈夫曼树",
+      "relation": "基于",
+      "source_name": "哈夫曼编码",
+      "target_name": "哈夫曼树",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": "133",
+      "evidence_quote": "**哈夫曼编码**是哈夫曼树在数据压缩中的应用",
+      "confidence": "high",
+      "reason": "当前 ch130 只定义哈夫曼树，未提哈夫曼编码；ch133 明确“哈夫曼编码是哈夫曼树在数据压缩中的应用”。"
+    },
+    {
+      "index": 57,
+      "source": "并查集",
+      "target": "路径压缩",
+      "relation": "使用",
+      "source_name": "并查集",
+      "target_name": "路径压缩",
+      "decision": "keep",
+      "evidence_chunk_id": "137",
+      "evidence_quote": "两个关键优化：**路径压缩**（Find 过程中把沿途结点直接指向根）",
+      "confidence": "high",
+      "reason": "“两个关键优化：路径压缩……”，并查集使用路径压缩明确。"
+    },
+    {
+      "index": 58,
+      "source": "度",
+      "target": "图",
+      "relation": "应用",
+      "source_name": "度",
+      "target_name": "图",
+      "decision": "fix_relation",
+      "evidence_chunk_id": "142",
+      "evidence_quote": "**度**：与顶点相关联的边的数目",
+      "confidence": "high",
+      "reason": "原句 ch219 无“度”，仅单字误匹配“数据结构/深度”；ch142/143 把“度”定义为图的基本术语，应为“图 包含 度”。",
+      "new_relation": "包含",
+      "new_source": "图",
+      "new_target": "度"
+    },
+    {
+      "index": 59,
+      "source": "外部排序",
+      "target": "归并排序",
+      "relation": "基于",
+      "source_name": "外部排序",
+      "target_name": "归并排序",
+      "decision": "uncertain",
+      "evidence_chunk_id": "208",
+      "evidence_quote": "适合外部排序与要求稳定排序的大规模数据",
+      "confidence": "medium",
+      "reason": "ch208 只说归并排序“适合外部排序”，未说外部排序基于归并排序；候选 216/217 仅选型句。"
+    },
+    {
+      "index": 60,
+      "source": "查找",
+      "target": "查找表",
+      "relation": "基于",
+      "source_name": "查找",
+      "target_name": "查找表",
+      "decision": "keep",
+      "evidence_chunk_id": "170",
+      "evidence_quote": "**查找**是在查找表中确定是否存在关键字等于给定值的元素",
+      "confidence": "medium",
+      "reason": "“查找是在查找表中确定是否存在……”，查找基于查找表；教材口径可接受（略宽）。"
+    },
+    {
+      "index": 61,
+      "source": "顺序查找",
+      "target": "哨兵",
+      "relation": "使用",
+      "source_name": "顺序查找",
+      "target_name": "哨兵",
+      "decision": "keep",
+      "evidence_chunk_id": "174",
+      "evidence_quote": "设置**哨兵**（把待查关键字放在表头/表尾）可省去每次的越界判断",
+      "confidence": "high",
+      "reason": "“设置哨兵……可省去每次的越界判断”紧接顺序查找，直接支持。"
+    },
+    {
+      "index": 62,
+      "source": "二叉排序树",
+      "target": "查找",
+      "relation": "应用",
+      "source_name": "二叉排序树",
+      "target_name": "查找",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": "178",
+      "evidence_quote": "**查找**：与根比较，小往左大往右，路径长度即比较次数",
+      "confidence": "high",
+      "reason": "当前 ch181 讲 AVL/红黑树，未支持 BST 用于查找；ch178 的“查找：与根比较……”直接支持。"
+    },
+    {
+      "index": 63,
+      "source": "哈希表",
+      "target": "查找",
+      "relation": "应用",
+      "source_name": "哈希表",
+      "target_name": "查找",
+      "decision": "keep",
+      "evidence_chunk_id": "186",
+      "evidence_quote": "通过**散列函数** H(k) 直接计算存储地址，查找时不经比较（或极少比较）直接定位",
+      "confidence": "high",
+      "reason": "“通过散列函数……查找时……直接定位”，哈希表用于查找，应用成立。"
+    },
+    {
+      "index": 64,
+      "source": "平均查找长度",
+      "target": "查找",
+      "relation": "应用",
+      "source_name": "平均查找长度",
+      "target_name": "查找",
+      "decision": "delete",
+      "evidence_chunk_id": "171",
+      "evidence_quote": "衡量查找效率的核心指标是**平均查找长度（ASL, Average Search Length）**",
+      "confidence": "medium",
+      "reason": "ch171 明示 ASL 是“衡量查找效率的核心指标”，是度量而非应用；词表无度量关系。"
+    },
+    {
+      "index": 65,
+      "source": "分块查找",
+      "target": "折半查找",
+      "relation": "基于",
+      "source_name": "分块查找",
+      "target_name": "折半查找",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": "176",
+      "evidence_quote": "查找时先在索引表折半（或顺序）定块，再在块内顺序查找",
+      "confidence": "medium",
+      "reason": "ch175 只分别介绍折半与分块；ch176“先在索引表折半（或顺序）定块”直接支持（折半为可选实现）。"
+    },
+    {
+      "index": 66,
+      "source": "冲突",
+      "target": "链地址法",
+      "relation": "应用",
+      "source_name": "冲突",
+      "target_name": "链地址法",
+      "decision": "fix_direction",
+      "evidence_chunk_id": "188",
+      "evidence_quote": "**链地址法**：同义词链成单链表挂在同一散列地址上",
+      "confidence": "high",
+      "reason": "同段“冲突处理方法……2.链地址法：同义词链……”，应由方法指向冲突。",
+      "new_source": "链地址法",
+      "new_target": "冲突"
+    },
+    {
+      "index": 67,
+      "source": "外部排序",
+      "target": "多路归并",
+      "relation": "使用",
+      "source_name": "外部排序",
+      "target_name": "多路归并",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": "213",
+      "evidence_quote": "存于外存的排序为**外部排序**，基本方法是**多路归并**",
+      "confidence": "high",
+      "reason": "当前 ch208 只说归并排序适合外部排序；ch213“基本方法是多路归并”直接支持。"
+    },
+    {
+      "index": 68,
+      "source": "直接插入排序",
+      "target": "哨兵",
+      "relation": "使用",
+      "source_name": "直接插入排序",
+      "target_name": "哨兵",
+      "decision": "keep",
+      "evidence_chunk_id": "196",
+      "evidence_quote": "实现时用哨兵暂存待插记录并防止越界",
+      "confidence": "high",
+      "reason": "“实现时用哨兵暂存待插记录并防止越界”，直接插入排序使用哨兵明确。"
+    },
+    {
+      "index": 69,
+      "source": "折半插入排序",
+      "target": "折半查找",
+      "relation": "使用",
+      "source_name": "折半插入排序",
+      "target_name": "折半查找",
+      "decision": "keep",
+      "evidence_chunk_id": "198",
+      "evidence_quote": "**折半插入排序**：插入位置用折半查找确定",
+      "confidence": "high",
+      "reason": "“折半插入排序：插入位置用折半查找确定”，直接支持。"
+    },
+    {
+      "index": 70,
+      "source": "折半插入排序",
+      "target": "直接插入排序",
+      "relation": "基于",
+      "source_name": "折半插入排序",
+      "target_name": "直接插入排序",
+      "decision": "keep",
+      "evidence_chunk_id": "196",
+      "evidence_quote": "**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**",
+      "confidence": "medium",
+      "reason": "同段“折半插入排序：插入位置用折半查找确定……移动次数不变”，沿用直接插入的插入与移动，基于成立（教材未直说“基于”）。"
+    }
+  ],
+  "touched_pairs": [
+    "二叉排序树|查找",
+    "二叉链表|二叉树",
+    "冲突|开放定址法",
+    "冲突|链地址法",
+    "分块查找|折半查找",
+    "哈夫曼树|带权路径长度",
+    "哈夫曼编码|哈夫曼树",
+    "图|度",
+    "堆排序|堆",
+    "堆排序|小顶堆",
+    "堆排序|快速排序",
+    "外部排序|哈夫曼树",
+    "外部排序|多路归并",
+    "多路归并|置换—选择排序",
+    "平均查找长度|查找",
+    "广度优先搜索|邻接表",
+    "度|图",
+    "开放定址法|冲突",
+    "归并排序|基数排序",
+    "深度优先搜索|图",
+    "统一结点结构|多指针域结构",
+    "置换—选择排序|多路归并",
+    "链地址法|冲突",
+    "链表|顺序存取",
+    "顺序存储|完全二叉树",
+    "顺序表|随机存取"
+  ],
+  "before": {
+    "归并排序|基数排序": [
+      {
+        "relationship_name": "应用",
+        "description": "要求稳定时选用",
+        "edge_uid": "868efa4e-0dcb-56d0-a6e1-7e254d93fd64",
+        "source_chunk_id": "349",
+        "evidence_text": "10.下列排序算法中，不稳定的是 0I. 希尔排序 II. 归并排序 III. 快速排序 IV.堆排序 V. 基数排序A. I、II B. II、V C. I、III、IV D. III、IV、V11.使用快速排序算法对数据进行升序排序，若经过一次划分后得到的数据序列是 68, 11,",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "深度优先搜索|图": [
+      {
+        "relationship_name": "应用",
+        "description": "用于图的遍历",
+        "edge_uid": "67a50512-5374-51f2-a0ce-daf312814c6d",
+        "source_chunk_id": "82",
+        "evidence_text": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "顺序表|随机存取": [
+      {
+        "relationship_name": "实现",
+        "description": "顺序表支持随机存取",
+        "edge_uid": "547faac4-decf-52cd-916d-18f5352158c8",
+        "source_chunk_id": "34",
+        "evidence_text": "元素的地址为 **LOC(aᵢ) = LOC(a₁) + (i − 1) × d**，因此顺序表具有**随机存取**的特性，按位序访问元素的时间复杂度为 O(1)。**插入运算**：在第 i 个位置插入新元素，需要将第 n 至第 i 个元素依次后移一位。等概率下平均移动元素次数为",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "外部排序|哈夫曼树": [
+      {
+        "relationship_name": "应用",
+        "description": "（方向修正）依赖哈夫曼树",
+        "edge_uid": "dc41ef0f-f2d7-52ed-b2c5-0b680c711ce8",
+        "source_chunk_id": "219",
+        "evidence_text": "线性表，其上发展出 KMP 这类高效匹配算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，外部排序依赖归并与哈夫曼树——各章知识相互支撑，共同构成程序设计的数据基础。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "顺序存储|完全二叉树": [
+      {
+        "relationship_name": "应用",
+        "description": "顺序存储适合完全二叉树",
+        "edge_uid": "c29a4173-0ed4-5d95-9703-dd4cf554d933",
+        "source_chunk_id": "175",
+        "evidence_text": "键字放在表头/表尾）可省去每次的越界判断。**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。每次与中间元素比较：相等则成功，小则在左半区继续，大则在右半区继续。查找过程构成一棵**判定树**：n 个元素的折半查找判定树是完全二叉树形态，失败结点共 n + 1 个。等概率下 ASL ≈ log₂(n + 1) − 1，时间复杂度 **O(log₂n)**。折半查找的要点：mid = ⌊(low +",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "度|图": [
+      {
+        "relationship_name": "应用",
+        "description": "度是图的基本术语",
+        "edge_uid": "6fd5b61d-f683-5975-acf5-493c64a93493",
+        "source_chunk_id": "219",
+        "evidence_text": "P 这类高效匹配算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "二叉排序树|查找": [
+      {
+        "relationship_name": "应用",
+        "description": "用于实现动态查找",
+        "edge_uid": "3cd4ad62-3583-5023-8e64-1eb60aa09680",
+        "source_chunk_id": "181",
+        "evidence_text": "AVL 树的高度稳定在 O(log₂n)，查找、插入、删除均为 O(log₂n)；删除可能引起多次旋转。**红黑树**（扩展）：一种近似平衡的二叉排序树，通过\"结点着红或黑 + 五条性质（根黑、红结点孩子必黑、任一结点到叶子的每条路径黑高相同等）\"保证最长路径不超过最短路径的两倍。红黑树的插入删除通过变色与旋转维持性质，",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "平均查找长度|查找": [
+      {
+        "relationship_name": "应用",
+        "description": "衡量查找效率的指标",
+        "edge_uid": "18df8e6b-147c-5160-88d7-3a8e5857f53a",
+        "source_chunk_id": "348",
+        "evidence_text": "突。若将关键字序列2022, 12, 25 依次插入HT中，然后删除关键字 25，则HT中查找失败的平均查找长度为 oA. 1 B. 1.6 C. 1.8 D. 2.210.下列排序算法中，不稳定的是 0I. 希尔排序 II. 归并排序 III. 快速排序 IV.堆排序 V. 基数",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "冲突|链地址法": [
+      {
+        "relationship_name": "应用",
+        "description": "链地址法用于处理冲突",
+        "edge_uid": "e31e9402-22ac-5718-98f5-f5db1bafa93a",
+        "source_chunk_id": "188",
+        "evidence_text": "不同的关键字可能得到同一地址，即发生**冲突**，这些关键字互为**同义词**。冲突处理方法：1. **开放定址法**：冲突时按探测序列寻找下一空位。**线性探测法** dᵢ = i 依次后探，实现简单但会造成**堆积（聚集）**——非同义词争夺同一探测序列；**平方探测法** dᵢ = 1², −1², 2², −2²…可减轻堆积；还有双散列法（用第二个散列函数计算步长）。开放定址法下删除元素只能做**标记**，不能物理删除，否则会截断探测链； 2. **链地址法**：同义",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "外部排序|多路归并": [
+      {
+        "relationship_name": "使用",
+        "description": "外部排序基本方法",
+        "edge_uid": "4369b6c7-2056-5279-bfee-3dd427477dcb",
+        "source_chunk_id": "208",
+        "evidence_text": "og₂n)**，性能极其稳定；缺点是需要 **O(n)** 的辅助数组；**稳定**；适合外部排序与要求稳定排序的大规模数据。多路归并（k 路）可配合败者树减少比较次数。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "堆排序|快速排序": [
+      {
+        "relationship_name": "应用",
+        "description": "n较大且随机时可选",
+        "edge_uid": "86b867de-c746-56fc-b21e-1d13dbe6afd7",
+        "source_chunk_id": "349",
+        "evidence_text": "10.下列排序算法中，不稳定的是 0I. 希尔排序 II. 归并排序 III. 快速排序 IV.堆排序 V. 基数排序A. I、II B. II、V C. I、III、IV D. III、IV、V11.使用快速排序算法对数据进行升序排序，若经过一次划分后得到的数据序列是",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "冲突|开放定址法": [
+      {
+        "relationship_name": "应用",
+        "description": "开放定址法用于处理冲突",
+        "edge_uid": "03a575b9-4f83-5c52-8671-11bfb8d306f3",
+        "source_chunk_id": "188",
+        "evidence_text": "不同的关键字可能得到同一地址，即发生**冲突**，这些关键字互为**同义词**。冲突处理方法：1. **开放定址法**：冲突时按探测序列寻找下一空位。**线性探测法** dᵢ = i 依次后探，实现简单但会造成**堆积（聚集）**——非同义词争夺同一探测序列；**平方探测法** dᵢ",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "多路归并|置换—选择排序": [
+      {
+        "relationship_name": "使用",
+        "description": "用置换—选择排序生成初始归并段",
+        "edge_uid": "a46f02cd-5850-51c9-aad3-e47ac56d5d71",
+        "source_chunk_id": "213",
+        "evidence_text": "### 8.7 外部排序数据量超出内存、存于外存的排序为**外部排序**，基本方法是**多路归并**：先生成初始归并段（内部排序内存能容纳的部分），再对归并段做多趟 k 路归并。减少外存读写次数的优化：用**败者树**实现高效的 k 路归并（k 路选最小只需 O(log₂k) 次比较）；用**置换—选择排序**生成平均长度两倍于内存容量的初始归并段；用**最佳归并树**（哈夫曼思想安排归并顺序）使 I/O 总量最小。外部排序的性能瓶颈在磁盘 I/O，其次才是比较与移动。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "堆排序|小顶堆": [
+      {
+        "relationship_name": "使用",
+        "description": "求前K大元素维护K大小小顶堆",
+        "edge_uid": "8a1885a4-75a7-5afa-add8-f8ba258d215d",
+        "source_chunk_id": "204",
+        "evidence_text": "；记录移动最多 3(n−1) 次，少于冒泡；**不稳定**（交换可能跨越相同关键字）。**堆排序**：利用**堆**这一完全二叉树结构的排序。**大顶堆**满足每个结点关键字 ≥ 其孩子关键字（小顶堆反之），由完全二叉树的编号性质，用数组即可表示堆（i 的孩子为 2i、2i+1）。算法两阶段：1. **建初堆**：从最后一个非叶结点（⌊n/2⌋）开始，自底向上对每个结",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "广度优先搜索|邻接表": [
+      {
+        "relationship_name": "使用",
+        "description": "广度优先搜索通常基于邻接表来高效遍历节点的所有邻接点，因此学习广度优先搜索前需要理解邻接表。",
+        "edge_uid": "5d6868af-c2d9-56d9-8532-1df9e9a04c83",
+        "source_chunk_id": "150",
+        "evidence_text": "遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "链表|顺序存取": [
+      {
+        "relationship_name": "实现",
+        "description": "链表采用顺序存取",
+        "edge_uid": "7065357a-e638-5054-9e43-85dd45222948",
+        "source_chunk_id": "55",
+        "evidence_text": "| 比较项 | 顺序表 | 链表 | | --- | --- | --- | | 存取方式 | 随机存取，O(1) | 顺序存取，O(n) | | 插入/删除 | 需移动大量元素，O(n) | 定位后 O(1) | | 空间 | 静态分配，需预估容量，存储密度 1 | 动态分配，附加指针域，存储密",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "二叉链表|二叉树": [
+      {
+        "relationship_name": "应用",
+        "description": "二叉链表是二叉树的链式存储结构",
+        "edge_uid": "c8a3ee1f-919e-53eb-84dd-f78ae4e8f969",
+        "source_chunk_id": "127",
+        "evidence_text": "该表示法本质就是**把树转换为二叉树**的二叉链表，是三者中最常用的一种。**树 ↔ 二叉树转换**：树转二叉树用\"左孩子、右兄弟\"规则——加线（兄弟之间连线）、抹线（每个结点只保留与第一个孩子的连线）、旋转整理。转换后",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "统一结点结构|多指针域结构": [
+      {
+        "relationship_name": "基于",
+        "description": "统一结点结构是在多指针域结构的基础上，为所有结点采用相同指针域配置的一种设计方式，因此必须先理解多指针域结构才能理解统一结点结构。",
+        "edge_uid": "5dd44e07-b4f1-583a-af3e-8ed11b380b18",
+        "source_chunk_id": "290",
+        "evidence_text": "## 目录- [树的表示：能否用数组实现](#树的表示能否用数组实现) - [链表实现：多指针域结构](#链表实现多指针域结构) - [统一结点结构的空间代价](#统一结点结构的空间代价) - [儿子-兄弟表示法](#儿子-兄弟表示法) - [儿子-兄弟表示法实例](#儿子-兄弟表示法实例) - [旋转 45° 得到",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "哈夫曼树|带权路径长度": [
+      {
+        "relationship_name": "使用",
+        "description": "以WPL衡量最优性",
+        "edge_uid": "5623c901-e7b2-580c-86ae-e9e9c9641121",
+        "source_chunk_id": "131",
+        "evidence_text": "结点的**带权路径长度** = 结点到根的路径长度 × 结点权值；**树的带权路径长度（WPL）**是树中所有叶子结点带权路径长度之和。**哈夫曼树**（Huffman 树，最优二叉树）是 n 个带权叶子结点构成的所有二叉树中 WPL 最小的二叉树。**构造算法（哈夫曼算法）**：1. 将 n 个带权结点作为 n 棵",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "哈夫曼编码|哈夫曼树": [
+      {
+        "relationship_name": "基于",
+        "description": "以哈夫曼树生成编码",
+        "edge_uid": "f81fa534-db0e-5367-aca5-2c50f2cd9e93",
+        "source_chunk_id": "130",
+        "evidence_text": "### 5.6 哈夫曼树与哈夫曼编码**路径**是树中从一个结点到另一个结点之间的分支序列，路径上的分支数为**路径长度**；从根到结点的路径长度为该结点的**层次数减 1**。结点的**带权路径长度**",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "分块查找|折半查找": [
+      {
+        "relationship_name": "基于",
+        "description": "索引表可用折半查找定块",
+        "edge_uid": "fe89fe30-9164-54ac-9c09-7270fc8d8ed7",
+        "source_chunk_id": "175",
+        "evidence_text": "改进：设置**哨兵**（把待查关键字放在表头/表尾）可省去每次的越界判断。**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。每次与中间元素比较：相等则成功，小则在左半区继续，大则在右半区继续。查找过程构成一棵**判定树**：n 个元素的折半查找判定树是完全二叉树形态，失败结点共 n + 1 个。等概率下 ASL ≈ log₂(n + 1) − 1，时间复杂度 **O(log₂n)**。折半查找的要点：mid = ⌊(low + high) / 2⌋；区间收缩规则",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "堆排序|堆": [
+      {
+        "relationship_name": "基于",
+        "description": "利用堆结构进行排序",
+        "edge_uid": "26dfaeba-7746-55c9-86fe-44a4cde23653",
+        "source_chunk_id": "204",
+        "evidence_text": "**堆排序**：利用**堆**这一完全二叉树结构的排序。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ]
+  },
+  "after": {
+    "归并排序|基数排序": [],
+    "深度优先搜索|图": [
+      {
+        "relationship_name": "应用",
+        "description": "用于图的遍历",
+        "edge_uid": "67a50512-5374-51f2-a0ce-daf312814c6d",
+        "source_chunk_id": "149",
+        "evidence_text": "从某顶点出发访问图中所有顶点且各访问一次",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "顺序表|随机存取": [],
+    "外部排序|哈夫曼树": [
+      {
+        "relationship_name": "基于",
+        "description": "（方向修正）依赖哈夫曼树",
+        "edge_uid": "dc41ef0f-f2d7-52ed-b2c5-0b680c711ce8",
+        "source_chunk_id": "219",
+        "evidence_text": "外部排序依赖归并与哈夫曼树",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "顺序存储|完全二叉树": [
+      {
+        "relationship_name": "应用",
+        "description": "顺序存储适合完全二叉树",
+        "edge_uid": "c29a4173-0ed4-5d95-9703-dd4cf554d933",
+        "source_chunk_id": "112",
+        "evidence_text": "**顺序存储**用数组按完全二叉树编号存放元素，适合完全二叉树",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "度|图": [],
+    "二叉排序树|查找": [
+      {
+        "relationship_name": "应用",
+        "description": "用于实现动态查找",
+        "edge_uid": "3cd4ad62-3583-5023-8e64-1eb60aa09680",
+        "source_chunk_id": "178",
+        "evidence_text": "**查找**：与根比较，小往左大往右，路径长度即比较次数",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "平均查找长度|查找": [],
+    "冲突|链地址法": [],
+    "外部排序|多路归并": [
+      {
+        "relationship_name": "使用",
+        "description": "外部排序基本方法",
+        "edge_uid": "4369b6c7-2056-5279-bfee-3dd427477dcb",
+        "source_chunk_id": "213",
+        "evidence_text": "存于外存的排序为**外部排序**，基本方法是**多路归并**",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "堆排序|快速排序": [],
+    "冲突|开放定址法": [],
+    "多路归并|置换—选择排序": [],
+    "堆排序|小顶堆": [],
+    "广度优先搜索|邻接表": [
+      {
+        "relationship_name": "使用",
+        "description": "广度优先搜索通常基于邻接表来高效遍历节点的所有邻接点，因此学习广度优先搜索前需要理解邻接表。",
+        "edge_uid": "5d6868af-c2d9-56d9-8532-1df9e9a04c83",
+        "source_chunk_id": "151",
+        "evidence_text": "实现依赖**队列**，复杂度同为邻接表 O(n + e)、矩阵 O(n²)",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "链表|顺序存取": [],
+    "二叉链表|二叉树": [
+      {
+        "relationship_name": "实现",
+        "description": "二叉链表是二叉树的链式存储结构",
+        "edge_uid": "c8a3ee1f-919e-53eb-84dd-f78ae4e8f969",
+        "source_chunk_id": "113",
+        "evidence_text": "**链式存储（二叉链表）**：每个结点含数据域、左孩子指针 lchild、右孩子指针 rchild",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "统一结点结构|多指针域结构": [],
+    "哈夫曼树|带权路径长度": [
+      {
+        "relationship_name": "基于",
+        "description": "以WPL衡量最优性",
+        "edge_uid": "5623c901-e7b2-580c-86ae-e9e9c9641121",
+        "source_chunk_id": "131",
+        "evidence_text": "**哈夫曼树**（Huffman 树，最优二叉树）是 n 个带权叶子结点构成的所有二叉树中 WPL 最小的二叉树",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "哈夫曼编码|哈夫曼树": [
+      {
+        "relationship_name": "基于",
+        "description": "以哈夫曼树生成编码",
+        "edge_uid": "f81fa534-db0e-5367-aca5-2c50f2cd9e93",
+        "source_chunk_id": "133",
+        "evidence_text": "**哈夫曼编码**是哈夫曼树在数据压缩中的应用",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "分块查找|折半查找": [
+      {
+        "relationship_name": "基于",
+        "description": "索引表可用折半查找定块",
+        "edge_uid": "fe89fe30-9164-54ac-9c09-7270fc8d8ed7",
+        "source_chunk_id": "176",
+        "evidence_text": "查找时先在索引表折半（或顺序）定块，再在块内顺序查找",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      }
+    ],
+    "堆排序|堆": [
+      {
+        "relationship_name": "基于",
+        "description": "利用堆结构进行排序",
+        "edge_uid": "26dfaeba-7746-55c9-86fe-44a4cde23653",
+        "source_chunk_id": "204",
+        "evidence_text": "**堆排序**：利用**堆**这一完全二叉树结构的排序。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "semantic",
+        "relation_version": "1"
+      },
+      {
+        "relationship_name": "使用",
+        "description": "求前K大元素维护K大小小顶堆",
+        "source_chunk_id": "204",
+        "evidence_text": "**堆排序**：利用**堆**这一完全二叉树结构的排序",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "relation_version": "1",
+        "edge_uid": ""
+      }
+    ],
+    "开放定址法|冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "开放定址法用于处理冲突",
+        "source_chunk_id": "188",
+        "evidence_text": "**开放定址法**：冲突时按探测序列寻找下一空位",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "relation_version": "1",
+        "edge_uid": ""
+      }
+    ],
+    "置换—选择排序|多路归并": [
+      {
+        "relationship_name": "使用",
+        "description": "用置换—选择排序生成初始归并段",
+        "source_chunk_id": "213",
+        "evidence_text": "用**置换—选择排序**生成平均长度两倍于内存容量的初始归并段",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "relation_version": "1",
+        "edge_uid": ""
+      }
+    ],
+    "图|度": [
+      {
+        "relationship_name": "包含",
+        "description": "度是图的基本术语",
+        "source_chunk_id": "142",
+        "evidence_text": "**度**：与顶点相关联的边的数目",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "relation_version": "1",
+        "edge_uid": ""
+      }
+    ],
+    "链地址法|冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "链地址法用于处理冲突",
+        "source_chunk_id": "188",
+        "evidence_text": "**链地址法**：同义词链成单链表挂在同一散列地址上",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "relation_version": "1",
+        "edge_uid": ""
+      }
+    ]
+  }
+}

@@ -42,7 +42,7 @@ class RecommendationService:
         )).outerjoin(latest, latest.c.question_id == Question.question_id).where(
             Question.course_id == course_id, graph_filter,
         ))).all()
-        from app.services.mastery_service import _apply_decay, _utcnow
+        from app.services.mastery_service import _utcnow, effective_degree
         now = _utcnow()
         candidates = []
         wrong_by_node = Counter()
@@ -55,7 +55,9 @@ class RecommendationService:
             if wrong and q.kg_node_name:
                 wrong_by_node[q.kg_node_name] += 1
             candidates.append({"question": q,
-                               "mastery": round(_apply_decay(float(degree), last, now) / 5, 2) if degree is not None else None,
+                               "mastery": round(effective_degree(
+                                   degree, count, last, now,
+                               ) / 5, 2) if degree is not None else None,
                                "count": int(count or 0), "seen": graded, "wrong": wrong})
 
         def empty(status, code, reason):

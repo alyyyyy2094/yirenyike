@@ -1,9 +1,10 @@
 """先修状态三态：known / unknown / none。
 
-- known：图中有至少一条指向它的 `依赖/前提` 边；
+- known：图中至少有一条**可信**的 `依赖/前提` 边指向它（reviewed + 证据 + 非低置信）；
 - none：明确的基础概念，不需要先修（如数据结构、逻辑结构、算法）；
 - unknown：没有可信前置记录，不代表可以直接学。
 
+``draft``/空证据的先修边只进待审队列，不把目标标成 known，也不用于自动解锁。
 只读派生；新图可在内存图落库前写 `prereq_status`，存量图由读口现算。
 """
 
@@ -13,6 +14,7 @@ from typing import Any, Iterable
 
 from app.kg_pipeline.dependency_audit import PREREQ_RELATIONS
 from app.kg_pipeline.edge_relations import expand_edges
+from app.kg_pipeline.relation_specs import is_trusted_prerequisite_edge
 
 FOUNDATIONAL_NAMES = {
     "数据结构",
@@ -38,7 +40,12 @@ def _node_map(nodes: Any) -> dict[str, dict[str, Any]]:
     }
 
 
-def derive_prerequisite_status(nodes: Any, edges: Iterable[Any]) -> dict[str, str]:
+def derive_prerequisite_status(
+    nodes: Any,
+    edges: Iterable[Any],
+    *,
+    trusted_only: bool = True,
+) -> dict[str, str]:
     node_map = _node_map(nodes)
     edge_list = []
     for edge in edges or []:
@@ -53,6 +60,7 @@ def derive_prerequisite_status(nodes: Any, edges: Iterable[Any]) -> dict[str, st
     incoming = {
         edge["target"] for edge in expand_edges(edge_list)
         if edge.get("relationship_name") in PREREQ_RELATIONS
+        and (not trusted_only or is_trusted_prerequisite_edge(edge))
     }
     result: dict[str, str] = {}
     for nid, node in node_map.items():

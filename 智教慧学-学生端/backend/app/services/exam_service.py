@@ -365,7 +365,7 @@ class ExamService:
         )
 
         # 名字仍是关联主键，图与UID只核对身份，不跨图/课程挑较高掌握度。
-        from app.services.mastery_service import _apply_decay, _utcnow
+        from app.services.mastery_service import _utcnow, effective_degree
         now = _utcnow()
         mastery_map = {}
         for gid in sorted({p.kg_graph_id for p in papers}):
@@ -378,7 +378,10 @@ class ExamService:
             ).where(StudentKnowledgeMastery.answered_count > 0))).scalars()
             for row in rows:
                 mastery_map[(gid, row.kg_node_name)] = (
-                    round(_apply_decay(float(row.kg_degree), getattr(row, "last_answered_at", None), now) / 5, 2),
+                    round(effective_degree(
+                        row.kg_degree, row.answered_count,
+                        getattr(row, "last_answered_at", None), now,
+                    ) / 5, 2),
                     row.kg_node_uid)
 
         items = []

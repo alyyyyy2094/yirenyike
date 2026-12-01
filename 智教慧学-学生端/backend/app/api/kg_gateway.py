@@ -249,7 +249,7 @@ async def get_build_status(task_id: str, request: Request):
                     # + 依赖边体检（2026-10-12 立项，ai 侧共享体检核产出，失败时无此键安静跳过）
                     quality_keys = ("chunks", "failed_chunks", "nodes", "edges",
                                     "pruned_nodes", "isolated_removed", "chapter_coverage",
-                                    "elapsed_seconds", "dependency_audit")
+                                    "elapsed_seconds", "dependency_audit", "integrity_audit")
                     quality_report = {k: result_data[k] for k in quality_keys if result_data.get(k) is not None}
                     if quality_report:
                         await kg_service.save_quality_report(kg_graph_id, quality_report, db)
@@ -345,6 +345,28 @@ def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
     for point in hierarchy.get("unassigned_knowledge_points", []):
         flat[point.get("name", "")] = (round(float(point.get("degree") or 0.0) / 5, 2)
             if int(point.get("answered_count") or 0) > 0 else None)
+    return flat
+
+
+def _flatten_hierarchy_confidence(hierarchy: dict) -> dict[str, str | None]:
+    """把 MasteryService 层级树摊平为 节点名 → 证据量分档（none/low/medium/high）。
+
+    只有知识点带有效置信；章节/小节是按子级聚合的展示值，不用于解锁，
+    因此不返回置信度。图接口用它给技能树解锁门禁提供第二道条件。
+    """
+    flat: dict[str, str | None] = {}
+
+    def _walk(node: dict) -> None:
+        flat[node.get("name", "")] = None
+        for section in node.get("sections", []):
+            _walk(section)
+        for kp in node.get("knowledge_points", []):
+            flat[kp.get("name", "")] = kp.get("confidence") or "none"
+
+    for chapter in hierarchy.get("chapters", []):
+        _walk(chapter)
+    for point in hierarchy.get("unassigned_knowledge_points", []):
+        flat[point.get("name", "")] = point.get("confidence") or "none"
     return flat
 
 
@@ -512,7 +534,8 @@ async def get_graph_data(
 
     with_mastery=true（方向一：图谱按掌握度染色）时，在代理返回的基础上按节点名
     合入当前学生的掌握度：复用 MasteryService 层级聚合（知识点=直查值，
-    章/节=子级平均），图未绑定课程或层级构建失败时安静降级为原样返回（冷启动纪律）。
+    章/节=子级平均），并附 ``mastery_confidence``（none/low/medium/high）供技能树
+    解锁门禁使用；图未绑定课程或层级构建失败时安静降级为原样返回（冷启动纪律）。
 
     with_states=true（图谱节点多状态角标）时合入本人未解决卡点数 stuck_open、
     活跃错题共性数 mistake_active、到期复习数 review_due（仅 >0 才挂，只读聚合）。
@@ -549,8 +572,11 @@ async def get_graph_data(
         return data
 
     mastery_map = _flatten_hierarchy_mastery(hierarchy)
+    confidence_map = _flatten_hierarchy_confidence(hierarchy)
     for node in data.get("nodes", []):
-        node["mastery"] = mastery_map.get(node.get("name", ""))
+        name = node.get("name", "")
+        node["mastery"] = mastery_map.get(name)
+        node["mastery_confidence"] = confidence_map.get(name)
     return data
 
 

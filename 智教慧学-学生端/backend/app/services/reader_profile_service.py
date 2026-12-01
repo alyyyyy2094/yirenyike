@@ -3,7 +3,7 @@ from sqlalchemy import select
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning import StudentKnowledgeMastery
-from app.services.mastery_service import _apply_decay, _utcnow
+from app.services.mastery_service import _utcnow, confidence_of, effective_degree
 
 
 class ReaderProfileService:
@@ -23,9 +23,12 @@ class ReaderProfileService:
         profile = {}
         for graph_name, row in rows:
             profile.setdefault(graph_name, {})[row.kg_node_name] = {
-                # 与图谱染色/掌握度层级同口径：P2 时间衰减在读取层实时生效
-                "mastery": round(_apply_decay(float(row.kg_degree or 0),
-                                              getattr(row, "last_answered_at", None), now) / 5, 2),
+                # 与图谱染色/掌握度层级同口径：时间衰减 + 置信封顶都在读取层实时生效
+                "mastery": round(effective_degree(
+                    row.kg_degree, row.answered_count,
+                    getattr(row, "last_answered_at", None), now,
+                ) / 5, 2),
+                "confidence": confidence_of(row.answered_count),
                 "answered_count": int(row.answered_count),
                 "uid": row.kg_node_uid,
             }

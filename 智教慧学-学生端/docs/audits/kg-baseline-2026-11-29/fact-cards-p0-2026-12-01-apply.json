@@ -1,0 +1,27 @@
+[
+  {
+    "node": "顺序表",
+    "node_id": "顺序表",
+    "cards": 1
+  },
+  {
+    "node": "单链表",
+    "node_id": "单链表",
+    "cards": 1
+  },
+  {
+    "node": "栈",
+    "node_id": "栈",
+    "cards": 1
+  },
+  {
+    "node": "队列",
+    "node_id": "队列",
+    "cards": 1
+  },
+  {
+    "node": "二叉树遍历",
+    "node_id": "二叉树遍历",
+    "cards": 1
+  }
+]

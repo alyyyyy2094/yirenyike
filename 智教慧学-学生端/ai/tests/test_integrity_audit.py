@@ -73,5 +73,32 @@ def test_markdown_contains_sections():
     report = audit_integrity(*_graph())
     markdown = render_markdown(report)
     assert "# 图谱完整性审计" in markdown
+    assert "## 关系合同" in markdown
     assert "## 先修" in markdown
     assert "## 发现" in markdown
+
+
+def test_pipeline_integrity_audit_reads_networkx_graph():
+    """建图流水线与离线脚本共用同一审计核，报告含关系合同。"""
+    import networkx as nx
+
+    from app.kg_pipeline.pipeline import KGPipeline
+
+    graph = nx.DiGraph()
+    graph.add_node("ch1", name="第1章 绪论", type="Chapter")
+    graph.add_node("a", name="A", type="Concept")
+    graph.add_node("b", name="B", type="Concept")
+    graph.add_edge("ch1", "a", relationship_name="包含",
+                   relations=[{"relationship_name": "包含", "description": ""}])
+    graph.add_edge("a", "b", relationship_name="依赖",
+                   relations=[{"relationship_name": "依赖", "description": ""}],
+                   review_status="reviewed", confidence="high",
+                   source_chunk_id="12", evidence_text="原文")
+    report = KGPipeline._integrity_audit(graph)
+    assert report is not None
+    assert report["relation_contract"]["relations"] == {"依赖": 1, "包含": 1}
+    assert report["relation_contract"]["prerequisite_gate"]["trusted"] == 1
+
+    from app.kg_pipeline.models import PipelineResult
+
+    assert "integrity_audit" in PipelineResult.model_fields

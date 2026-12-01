@@ -1,0 +1,1138 @@
+{
+  "graph_name": null,
+  "graph": {
+    "nodes": 362,
+    "edges": 778,
+    "node_types": {
+      "Algorithm": 81,
+      "Chapter": 94,
+      "Concept": 103,
+      "DataStructure": 74,
+      "Principle": 9,
+      "Technology": 1
+    },
+    "relations": {
+      "使用": 52,
+      "依赖": 40,
+      "包含": 532,
+      "基于": 30,
+      "实现": 13,
+      "属于": 74,
+      "应用": 33,
+      "组成部分": 4
+    }
+  },
+  "edge_contract": {
+    "confidence": 778,
+    "evidence": 0,
+    "evidence_text": 148,
+    "source_chunk": 0,
+    "source_chunk_id": 148,
+    "source_span": 0,
+    "review_status": 778,
+    "layer": 778,
+    "version": 0,
+    "relation_version": 778,
+    "empty_description": 14,
+    "semantic_edges": 168,
+    "semantic_with_evidence": 141,
+    "semantic_evidence_coverage": 0.8393,
+    "core_complete": 778,
+    "core_completeness": 1.0
+  },
+  "relation_contract": {
+    "spec_version": "1",
+    "spec_count": 9,
+    "relations": {
+      "使用": 52,
+      "依赖": 40,
+      "包含": 532,
+      "基于": 30,
+      "实现": 13,
+      "属于": 74,
+      "应用": 33,
+      "组成部分": 4
+    },
+    "unknown_relations": {},
+    "violations": [
+      {
+        "code": "direction_target_chapter",
+        "severity": "high",
+        "relation": "应用",
+        "source": "二叉树的性质",
+        "target": "完美二叉树",
+        "source_name": "二叉树的性质",
+        "target_name": "完美二叉树",
+        "message": "应用 不应指向章节点（方法 → 问题/场景）"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "应用",
+        "source": "二叉树的性质",
+        "target": "完美二叉树",
+        "source_name": "二叉树的性质",
+        "target_name": "完美二叉树",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "二叉树的性质",
+        "target": "结点的层次",
+        "source_name": "二叉树的性质",
+        "target_name": "结点的层次",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "direction_source_chapter",
+        "severity": "high",
+        "relation": "组成部分",
+        "source": "数据结构",
+        "target": "逻辑结构",
+        "source_name": "数据结构",
+        "target_name": "逻辑结构",
+        "message": "组成部分 不应从章节点出发（部分 → 整体）"
+      },
+      {
+        "code": "direction_source_chapter",
+        "severity": "high",
+        "relation": "属于",
+        "source": "完美二叉树",
+        "target": "完全二叉树",
+        "source_name": "完美二叉树",
+        "target_name": "完全二叉树",
+        "message": "属于 不应从章节点出发（概念 → 分类/上位概念）"
+      },
+      {
+        "code": "direction_target_chapter",
+        "severity": "high",
+        "relation": "属于",
+        "source": "满二叉树",
+        "target": "完美二叉树",
+        "source_name": "满二叉树",
+        "target_name": "完美二叉树",
+        "message": "属于 不应指向章节点（概念 → 分类/上位概念）"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "应用",
+        "source": "Bellman-Ford算法",
+        "target": "最短路径",
+        "source_name": "Bellman-Ford算法",
+        "target_name": "最短路径",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "Johnson 算法",
+        "target": "Dijkstra 算法",
+        "source_name": "Johnson 算法",
+        "target_name": "Dijkstra 算法",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "direction_target_chapter",
+        "severity": "high",
+        "relation": "属于",
+        "source": "计数型布隆过滤器",
+        "target": "布隆过滤器",
+        "source_name": "计数型布隆过滤器",
+        "target_name": "布隆过滤器",
+        "message": "属于 不应指向章节点（概念 → 分类/上位概念）"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "最小连通性",
+        "target": "树的边数性质",
+        "source_name": "最小连通性",
+        "target_name": "树的边数性质",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "direction_target_chapter",
+        "severity": "high",
+        "relation": "使用",
+        "source": "一般树",
+        "target": "儿子-兄弟表示法",
+        "source_name": "一般树",
+        "target_name": "儿子-兄弟表示法",
+        "message": "使用 不应指向章节点（方法/算法 → 被使用的结构或操作）"
+      },
+      {
+        "code": "direction_source_chapter",
+        "severity": "high",
+        "relation": "属于",
+        "source": "完美二叉树",
+        "target": "二叉树",
+        "source_name": "完美二叉树",
+        "target_name": "二叉树",
+        "message": "属于 不应从章节点出发（概念 → 分类/上位概念）"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "二叉树的性质",
+        "target": "二叉树节点",
+        "source_name": "二叉树的性质",
+        "target_name": "二叉树节点",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "实现",
+        "source": "深度优先搜索",
+        "target": "DFS生成树",
+        "source_name": "深度优先搜索",
+        "target_name": "DFS生成树",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "应用",
+        "source": "KMP算法",
+        "target": "串",
+        "source_name": "KMP算法",
+        "target_name": "串",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "二叉树的性质",
+        "target": "二叉树",
+        "source_name": "二叉树的性质",
+        "target_name": "二叉树",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "森林转换为二叉树",
+        "target": "树转换为二叉树",
+        "source_name": "森林转换为二叉树",
+        "target_name": "树转换为二叉树",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "Kruskal算法",
+        "target": "邻接表",
+        "source_name": "Kruskal算法",
+        "target_name": "邻接表",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "Floyd算法",
+        "target": "松弛操作",
+        "source_name": "Floyd算法",
+        "target_name": "松弛操作",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "二叉树插入节点",
+        "target": "二叉树节点",
+        "source_name": "二叉树插入节点",
+        "target_name": "二叉树节点",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "二叉树删除节点",
+        "target": "二叉树节点",
+        "source_name": "二叉树删除节点",
+        "target_name": "二叉树节点",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "实现",
+        "source": "二叉树退化",
+        "target": "链表",
+        "source_name": "二叉树退化",
+        "target_name": "链表",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "锯齿形层序遍历",
+        "target": "广度优先搜索",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "广度优先搜索",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "锯齿形层序遍历",
+        "target": "队列",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "队列",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "锯齿形层序遍历",
+        "target": "双端队列",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "双端队列",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "Dijkstra算法",
+        "target": "广度优先搜索",
+        "source_name": "Dijkstra算法",
+        "target_name": "广度优先搜索",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "A* 算法",
+        "target": "Dijkstra 算法",
+        "source_name": "A* 算法",
+        "target_name": "Dijkstra 算法",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "A* 算法",
+        "target": "启发式函数",
+        "source_name": "A* 算法",
+        "target_name": "启发式函数",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "应用",
+        "source": "Johnson 算法",
+        "target": "全源最短路径",
+        "source_name": "Johnson 算法",
+        "target_name": "全源最短路径",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "Johnson 算法",
+        "target": "Bellman-Ford 算法",
+        "source_name": "Johnson 算法",
+        "target_name": "Bellman-Ford 算法",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "应用",
+        "source": "再哈希法",
+        "target": "哈希冲突",
+        "source_name": "再哈希法",
+        "target_name": "哈希冲突",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "应用",
+        "source": "建立公共溢出区",
+        "target": "哈希冲突",
+        "source_name": "建立公共溢出区",
+        "target_name": "哈希冲突",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "使用",
+        "source": "线索二叉树",
+        "target": "246387a5-26b9-4996-a470-0103cc13f8d3",
+        "source_name": "线索二叉树",
+        "target_name": "头结点·线索二叉树",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "semantic_missing_evidence",
+        "severity": "high",
+        "relation": "基于",
+        "source": "拓扑排序",
+        "target": "广度优先搜索",
+        "source_name": "拓扑排序",
+        "target_name": "广度优先搜索",
+        "message": "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实"
+      },
+      {
+        "code": "direction_source_chapter",
+        "severity": "high",
+        "relation": "实现",
+        "source": "儿子-兄弟表示法",
+        "target": "二叉树",
+        "source_name": "儿子-兄弟表示法",
+        "target_name": "二叉树",
+        "message": "实现 不应从章节点出发（实现者 → 被实现的概念/结构）"
+      }
+    ],
+    "violation_count": 35,
+    "by_code": {
+      "direction_source_chapter": 4,
+      "direction_target_chapter": 4,
+      "semantic_missing_evidence": 27
+    },
+    "by_severity": {
+      "high": 35,
+      "medium": 0,
+      "low": 0
+    },
+    "review_queue": [
+      {
+        "source": "A* 算法",
+        "target": "启发式函数",
+        "relation": "使用",
+        "source_name": "A* 算法",
+        "target_name": "启发式函数",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "Floyd算法",
+        "target": "松弛操作",
+        "relation": "使用",
+        "source_name": "Floyd算法",
+        "target_name": "松弛操作",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "Johnson 算法",
+        "target": "Bellman-Ford 算法",
+        "relation": "使用",
+        "source_name": "Johnson 算法",
+        "target_name": "Bellman-Ford 算法",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "Johnson 算法",
+        "target": "Dijkstra 算法",
+        "relation": "使用",
+        "source_name": "Johnson 算法",
+        "target_name": "Dijkstra 算法",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "Kruskal算法",
+        "target": "邻接表",
+        "relation": "使用",
+        "source_name": "Kruskal算法",
+        "target_name": "邻接表",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "一般树",
+        "target": "儿子-兄弟表示法",
+        "relation": "使用",
+        "source_name": "一般树",
+        "target_name": "儿子-兄弟表示法",
+        "codes": [
+          "direction_target_chapter"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "二叉树删除节点",
+        "target": "二叉树节点",
+        "relation": "使用",
+        "source_name": "二叉树删除节点",
+        "target_name": "二叉树节点",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "二叉树插入节点",
+        "target": "二叉树节点",
+        "relation": "使用",
+        "source_name": "二叉树插入节点",
+        "target_name": "二叉树节点",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "线索二叉树",
+        "target": "246387a5-26b9-4996-a470-0103cc13f8d3",
+        "relation": "使用",
+        "source_name": "线索二叉树",
+        "target_name": "头结点·线索二叉树",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "锯齿形层序遍历",
+        "target": "双端队列",
+        "relation": "使用",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "双端队列",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "锯齿形层序遍历",
+        "target": "队列",
+        "relation": "使用",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "队列",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "A* 算法",
+        "target": "Dijkstra 算法",
+        "relation": "基于",
+        "source_name": "A* 算法",
+        "target_name": "Dijkstra 算法",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "Dijkstra算法",
+        "target": "广度优先搜索",
+        "relation": "基于",
+        "source_name": "Dijkstra算法",
+        "target_name": "广度优先搜索",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "二叉树的性质",
+        "target": "二叉树",
+        "relation": "基于",
+        "source_name": "二叉树的性质",
+        "target_name": "二叉树",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "二叉树的性质",
+        "target": "二叉树节点",
+        "relation": "基于",
+        "source_name": "二叉树的性质",
+        "target_name": "二叉树节点",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "二叉树的性质",
+        "target": "结点的层次",
+        "relation": "基于",
+        "source_name": "二叉树的性质",
+        "target_name": "结点的层次",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "拓扑排序",
+        "target": "广度优先搜索",
+        "relation": "基于",
+        "source_name": "拓扑排序",
+        "target_name": "广度优先搜索",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "最小连通性",
+        "target": "树的边数性质",
+        "relation": "基于",
+        "source_name": "最小连通性",
+        "target_name": "树的边数性质",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "森林转换为二叉树",
+        "target": "树转换为二叉树",
+        "relation": "基于",
+        "source_name": "森林转换为二叉树",
+        "target_name": "树转换为二叉树",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "锯齿形层序遍历",
+        "target": "广度优先搜索",
+        "relation": "基于",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "广度优先搜索",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "二叉树退化",
+        "target": "链表",
+        "relation": "实现",
+        "source_name": "二叉树退化",
+        "target_name": "链表",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "儿子-兄弟表示法",
+        "target": "二叉树",
+        "relation": "实现",
+        "source_name": "儿子-兄弟表示法",
+        "target_name": "二叉树",
+        "codes": [
+          "direction_source_chapter"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "深度优先搜索",
+        "target": "DFS生成树",
+        "relation": "实现",
+        "source_name": "深度优先搜索",
+        "target_name": "DFS生成树",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "完美二叉树",
+        "target": "二叉树",
+        "relation": "属于",
+        "source_name": "完美二叉树",
+        "target_name": "二叉树",
+        "codes": [
+          "direction_source_chapter"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "完美二叉树",
+        "target": "完全二叉树",
+        "relation": "属于",
+        "source_name": "完美二叉树",
+        "target_name": "完全二叉树",
+        "codes": [
+          "direction_source_chapter"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "满二叉树",
+        "target": "完美二叉树",
+        "relation": "属于",
+        "source_name": "满二叉树",
+        "target_name": "完美二叉树",
+        "codes": [
+          "direction_target_chapter"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "计数型布隆过滤器",
+        "target": "布隆过滤器",
+        "relation": "属于",
+        "source_name": "计数型布隆过滤器",
+        "target_name": "布隆过滤器",
+        "codes": [
+          "direction_target_chapter"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "Bellman-Ford算法",
+        "target": "最短路径",
+        "relation": "应用",
+        "source_name": "Bellman-Ford算法",
+        "target_name": "最短路径",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "Johnson 算法",
+        "target": "全源最短路径",
+        "relation": "应用",
+        "source_name": "Johnson 算法",
+        "target_name": "全源最短路径",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "KMP算法",
+        "target": "串",
+        "relation": "应用",
+        "source_name": "KMP算法",
+        "target_name": "串",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "二叉树的性质",
+        "target": "完美二叉树",
+        "relation": "应用",
+        "source_name": "二叉树的性质",
+        "target_name": "完美二叉树",
+        "codes": [
+          "direction_target_chapter",
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "再哈希法",
+        "target": "哈希冲突",
+        "relation": "应用",
+        "source_name": "再哈希法",
+        "target_name": "哈希冲突",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "建立公共溢出区",
+        "target": "哈希冲突",
+        "relation": "应用",
+        "source_name": "建立公共溢出区",
+        "target_name": "哈希冲突",
+        "codes": [
+          "semantic_missing_evidence"
+        ],
+        "severity": "high"
+      },
+      {
+        "source": "数据结构",
+        "target": "逻辑结构",
+        "relation": "组成部分",
+        "source_name": "数据结构",
+        "target_name": "逻辑结构",
+        "codes": [
+          "direction_source_chapter"
+        ],
+        "severity": "high"
+      }
+    ],
+    "review_queue_count": 34,
+    "contract": {
+      "edges": 778,
+      "complete": 778,
+      "missing": 0,
+      "completeness": 1.0,
+      "missing_fields": {}
+    },
+    "prerequisite_gate": {
+      "edges": 40,
+      "trusted": 40,
+      "untrusted": 0,
+      "trusted_ratio": 1.0
+    }
+  },
+  "edge_identity": {
+    "raw_edges": 778,
+    "relation_instances": 778,
+    "multi_relation_pairs": 2,
+    "multi_relation_examples": [
+      {
+        "source": "图的遍历",
+        "target": "深度优先搜索",
+        "source_name": "图的遍历",
+        "target_name": "深度优先搜索",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "堆排序",
+        "target": "堆",
+        "source_name": "堆排序",
+        "target_name": "堆",
+        "relations": [
+          "使用",
+          "基于"
+        ]
+      }
+    ],
+    "exact_duplicate_instances": 0,
+    "orphan_nodes": 0,
+    "orphan_examples": [],
+    "reverse_pair_count": 0,
+    "reverse_pair_examples": []
+  },
+  "chapters": {
+    "chapter_nodes": 94,
+    "kinds": {
+      "canonical": 55,
+      "note": 4,
+      "root": 1,
+      "section": 30,
+      "unattached": 4
+    },
+    "noncanonical_nodes": 38,
+    "concepts_with_anchors": 265,
+    "multi_anchor_concepts": 64,
+    "multi_anchor_examples": [
+      {
+        "name": "线性表",
+        "chapters": [
+          "2.1 线性表的定义与基本运算",
+          "2.8 线性表的应用：有序表合并",
+          "数据结构",
+          "第2章 线性表",
+          "第3章 栈和队列",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "队列",
+        "chapters": [
+          "3.3 队列的定义与实现",
+          "3.4 栈与队列的比较",
+          "3.5 队列与栈的综合应用",
+          "层序遍历的锯齿形变体",
+          "第3章 栈和队列"
+        ]
+      },
+      {
+        "name": "图",
+        "chapters": [
+          "6.1 图的定义与基本术语",
+          "数据结构",
+          "第6章 图",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "堆排序",
+        "chapters": [
+          "8.4 选择排序",
+          "8.8 排序算法总结与选型",
+          "堆排序的建堆细节",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "广度优先搜索",
+        "chapters": [
+          "3.5 队列与栈的综合应用",
+          "6.3 图的遍历",
+          "层序遍历的锯齿形变体",
+          "第6章 图"
+        ]
+      },
+      {
+        "name": "归并排序",
+        "chapters": [
+          "2.8 线性表的应用：有序表合并",
+          "8.5 归并排序",
+          "8.8 排序算法总结与选型",
+          "第8章 排序"
+        ]
+      },
+      {
+        "name": "快速排序",
+        "chapters": [
+          "1.5 空间复杂度",
+          "8.3 交换排序",
+          "8.8 排序算法总结与选型",
+          "快速排序的优化技巧"
+        ]
+      },
+      {
+        "name": "折半查找",
+        "chapters": [
+          "7.2 线性表上的查找",
+          "8.2 插入排序",
+          "第7章 查找",
+          "结语：数据结构的知识脉络"
+        ]
+      },
+      {
+        "name": "栈",
+        "chapters": [
+          "3.1 栈的定义与实现",
+          "3.4 栈与队列的比较",
+          "3.5 队列与栈的综合应用",
+          "第3章 栈和队列"
+        ]
+      },
+      {
+        "name": "树",
+        "chapters": [
+          "5.1 树的定义与基本术语",
+          "数据结构",
+          "第5章 树和二叉树",
+          "结语：数据结构的知识脉络"
+        ]
+      }
+    ],
+    "concepts_without_primary": 11,
+    "concepts_without_primary_examples": [
+      "父节点",
+      "查找与排序",
+      "栈和队列",
+      "三路快排",
+      "自底向上建堆",
+      "小顶堆",
+      "前驱结点",
+      "子树",
+      "下沉调整",
+      "连通分量"
+    ],
+    "direction_anomalies": 6,
+    "direction_anomaly_examples": [
+      {
+        "source": "完美二叉树",
+        "target": "完全二叉树",
+        "relation": "属于",
+        "source_name": "完美二叉树",
+        "target_name": "完全二叉树",
+        "kind": "章节点指向概念"
+      },
+      {
+        "source": "完美二叉树",
+        "target": "二叉树",
+        "relation": "属于",
+        "source_name": "完美二叉树",
+        "target_name": "二叉树",
+        "kind": "章节点指向概念"
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树常见术语",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "二叉树常见术语",
+        "kind": "概念指向章节点"
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树基本操作",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "二叉树基本操作",
+        "kind": "概念指向章节点"
+      },
+      {
+        "source": "二叉树",
+        "target": "常见二叉树类型",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "常见二叉树类型",
+        "kind": "概念指向章节点"
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树的退化",
+        "relation": "包含",
+        "source_name": "二叉树",
+        "target_name": "二叉树的退化",
+        "kind": "概念指向章节点"
+      }
+    ]
+  },
+  "prerequisites": {
+    "edges": 40,
+    "targets": 31,
+    "sources": 16,
+    "zero_prereq_nodes": 237,
+    "knowledge_points": 268,
+    "zero_prereq_ratio": 0.8843,
+    "status_counts": {
+      "known": 31,
+      "unknown": 229,
+      "none": 8
+    },
+    "targets_with_one_prereq": 23,
+    "official_cycles": 0,
+    "official_suspicious_reverse": 0,
+    "official_same_chapter": 19,
+    "hubs_without_prereq": 22,
+    "heuristic_reverse": 5,
+    "heuristic_reverse_examples": [
+      {
+        "source": "二叉排序树",
+        "target": "平衡二叉树",
+        "source_name": "二叉排序树",
+        "target_name": "平衡二叉树",
+        "source_chapter": "第7章 查找",
+        "target_chapter": "第5章 树和二叉树"
+      },
+      {
+        "source": "图的遍历",
+        "target": "深度优先搜索",
+        "source_name": "图的遍历",
+        "target_name": "深度优先搜索",
+        "source_chapter": "第6章 图",
+        "target_chapter": "第1章 绪论"
+      },
+      {
+        "source": "排序",
+        "target": "快速排序",
+        "source_name": "排序",
+        "target_name": "快速排序",
+        "source_chapter": "第8章 排序",
+        "target_chapter": "第1章 绪论"
+      },
+      {
+        "source": "排序",
+        "target": "归并排序",
+        "source_name": "排序",
+        "target_name": "归并排序",
+        "source_chapter": "第8章 排序",
+        "target_chapter": "第2章 线性表"
+      },
+      {
+        "source": "分治",
+        "target": "快速排序",
+        "source_name": "分治",
+        "target_name": "快速排序",
+        "source_chapter": "第8章 排序",
+        "target_chapter": "第1章 绪论"
+      }
+    ],
+    "taxonomy_like": 0,
+    "taxonomy_like_examples": []
+  },
+  "fine_grained": {
+    "有 O(...)": 27,
+    "提复杂度": 4,
+    "提容量/队满/队空": 2,
+    "提边界/条件": 9,
+    "提步骤/顺序": 23,
+    "提适用/场景": 9,
+    "empty_description": 0,
+    "nodes": 268
+  },
+  "duplicates": {
+    "exact_groups": 0,
+    "normalized_groups": 0,
+    "normalized_examples": []
+  },
+  "findings": [
+    {
+      "severity": "high",
+      "area": "边合同",
+      "summary": "语义边证据覆盖率 84%",
+      "detail": "141/168 条语义边带证据字段"
+    },
+    {
+      "severity": "high",
+      "area": "关系合同",
+      "summary": "35 条关系违反 domain/range/方向/证据要求",
+      "detail": "见 relation_contract.review_queue；结构错误先修，语义判断仍待人工复核"
+    },
+    {
+      "severity": "high",
+      "area": "边身份",
+      "summary": "2 对端点多关系被一条边承载",
+      "detail": "需确认读口和消费方是否展开 relations；否则会只看到主关系"
+    },
+    {
+      "severity": "medium",
+      "area": "章节归属",
+      "summary": "38 个非规范章节节点",
+      "detail": "全图另有 64 个概念有多个直接章锚点"
+    },
+    {
+      "severity": "high",
+      "area": "章节归属",
+      "summary": "6 条包含/属于方向异常",
+      "detail": "概念指向章节点或章节点指向概念，需人工裁决"
+    },
+    {
+      "severity": "high",
+      "area": "先修",
+      "summary": "启发式发现 5 条跨规范章反向边",
+      "detail": "官方 min>max 规则可能被多锚点掩盖；需逐条人工裁决"
+    },
+    {
+      "severity": "high",
+      "area": "先修",
+      "summary": "237/268 个知识点零前置",
+      "detail": "三态：known 31 / unknown 229 / none 8；unknown 不能直接当可学"
+    }
+  ]
+}

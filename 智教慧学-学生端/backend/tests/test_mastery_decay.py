@@ -56,10 +56,10 @@ class DecayPathTests(unittest.IsolatedAsyncioTestCase):
         self.session.close()
         self.engine.dispose()
 
-    def seed(self, degree=5, days_ago=30):
+    def seed(self, degree=5, days_ago=30, answered_count=1):
         self.session.add(StudentKnowledgeMastery(
             stu_id=1, course_id=1, kg_node_name='栈', kg_id=7, kg_node_uid='u1',
-            kg_degree=degree, answered_count=1, correct_count=1,
+            kg_degree=degree, answered_count=answered_count, correct_count=1,
             last_answered_at=_utcnow() - timedelta(days=days_ago)))
         self.session.commit()
 
@@ -81,15 +81,21 @@ class DecayPathTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row.kg_degree, round((4.0 * 1 + 5.0) / 2, 2))  # 4.5
 
     async def test_batch_read_shows_decayed_value(self):
-        self.seed(degree=5, days_ago=30)
+        self.seed(degree=5, days_ago=30, answered_count=4)
         data = await self.service.get_mastery_batch(1, 1, ['栈'], self.db)
         self.assertEqual(data['masteries']['栈'], round(3.25 / 5, 2))  # 0.65
-        self.assertEqual(data['node_states']['栈']['answered_count'], 1)
+        self.assertEqual(data['node_states']['栈']['answered_count'], 4)
+
+    async def test_batch_read_applies_confidence_cap(self):
+        self.seed(degree=5, days_ago=0, answered_count=1)
+        data = await self.service.get_mastery_batch(1, 1, ['栈'], self.db)
+        self.assertEqual(data['masteries']['栈'], 0.5)  # 1 次作答封顶 2.5/5
+        self.assertEqual(data['node_states']['栈']['confidence'], 'low')
 
     async def test_no_anchor_row_not_decayed(self):
         self.session.add(StudentKnowledgeMastery(
             stu_id=1, course_id=1, kg_node_name='队列', kg_id=7,
-            kg_degree=5, answered_count=1, correct_count=1, last_answered_at=None))
+            kg_degree=5, answered_count=4, correct_count=4, last_answered_at=None))
         self.session.commit()
         data = await self.service.get_mastery_batch(1, 1, ['队列'], self.db)
         self.assertEqual(data['masteries']['队列'], 1.0)

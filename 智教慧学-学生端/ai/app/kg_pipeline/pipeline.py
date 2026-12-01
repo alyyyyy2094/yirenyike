@@ -304,6 +304,7 @@ class KGPipeline:
             chapter_coverage=self._chapter_coverage(graph),
             elapsed_seconds=round(elapsed, 1),
             dependency_audit=self._dependency_audit(graph),
+            integrity_audit=self._integrity_audit(graph),
         )
 
     @staticmethod
@@ -336,6 +337,28 @@ class KGPipeline:
             }
         except Exception as e:  # 体检失败不阻断构建（报告缺失即降级明牌）
             logger.warning(f"[KG] dependency audit failed (non-blocking): {e}")
+            return None
+
+    @staticmethod
+    def _integrity_audit(graph: nx.DiGraph) -> Optional[dict]:
+        """完整性/关系合同审计（2026-12-01）：并入 quality_report，失败不阻断构建。
+
+        与 ``scripts/audit_kg_integrity.py`` 共用 ``audit_integrity``；报告只读，
+        不修改内存图，也不替代人工语义复核。
+        """
+        try:
+            from app.kg_pipeline.integrity_audit import audit_integrity
+            nodes = [
+                {"id": nid, **dict(attrs)}
+                for nid, attrs in graph.nodes(data=True)
+            ]
+            edges = [
+                {"source": source, "target": target, **dict(attrs)}
+                for source, target, attrs in graph.edges(data=True)
+            ]
+            return audit_integrity(nodes, edges)
+        except Exception as e:  # 审计失败不阻断构建（报告缺失即降级明牌）
+            logger.warning(f"[KG] integrity audit failed (non-blocking): {e}")
             return None
 
     @staticmethod

@@ -75,7 +75,8 @@ class ProfileSqlTests(unittest.IsolatedAsyncioTestCase):
                 service = ReaderProfileService()
                 self.assertEqual(await service.build(7, [], db), {})
                 self.assertEqual(await service.build(7, [12], db),
-                    {"g": {"栈": {"mastery": 0.0, "answered_count": 1, "uid": None}}})
+                    {"g": {"栈": {"mastery": 0.0, "confidence": "low",
+                                  "answered_count": 1, "uid": None}}})
                 self.assertEqual((await service.build(8, [12], db))["g"]["栈"]["mastery"], 1)
                 self.assertEqual(await service.build(99, [12], db), {})
         finally:
@@ -93,7 +94,7 @@ class ProfileSqlTests(unittest.IsolatedAsyncioTestCase):
                     Course(course_id=9, course_name="数据结构", kg_id=12)])
                 # 30 天前答对（难度无关，直接给 5.0）→ P2 衰减到 3.25 → 归一 0.65
                 session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="栈", kg_id=12,
-                    kg_degree=5, answered_count=1, correct_count=1,
+                    kg_degree=5, answered_count=4, correct_count=4,
                     last_answered_at=_utcnow() - timedelta(days=30)))
                 session.commit()
                 db = SimpleNamespace(execute=AsyncMock(side_effect=session.execute))

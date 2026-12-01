@@ -24,7 +24,7 @@ GRAPH = {'nodes': [{'id': 'c', 'name': '数据结构', 'type': 'Chapter'},
 class HierarchyIdentityTests(unittest.IsolatedAsyncioTestCase):
     async def test_unassigned_and_nonchapter_contains_keep_mastery_and_unique_course_weight(self):
         self.session.add(Mastery(stu_id=7, course_id=9, kg_id=1, kg_node_name='连通分量',
-                                 kg_node_uid='component', kg_degree=5, answered_count=1))
+                                 kg_node_uid='component', kg_degree=5, answered_count=4))
         self.session.commit()
         for layout in ('no_parent', 'knowledge_parent', 'chapter_cycle', 'chapter_attached'):
             with self.subTest(layout=layout):
@@ -53,7 +53,7 @@ class HierarchyIdentityTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(fields=fields):
                 self.session.query(Mastery).delete()
                 self.session.add(Mastery(**{**dict(stu_id=7, course_id=9, kg_id=1,
-                    kg_node_name='连通分量', kg_node_uid='component', kg_degree=5, answered_count=1), **fields}))
+                    kg_node_name='连通分量', kg_node_uid='component', kg_degree=5, answered_count=4), **fields}))
                 self.session.commit()
                 result = await MasteryService().get_mastery_hierarchy(7, 9, self.db, graph_data=graph)
                 self.assertEqual(_flatten_hierarchy_mastery(result).get('连通分量'), expected)
