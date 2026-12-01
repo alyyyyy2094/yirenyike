@@ -1,0 +1,108 @@
+name: Agent Nightly
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  load-smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/agents/learning_agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+      - name: Start Agent without model
+        run: |
+          printf 'PLANNING_SERVICE_TOKEN=nightly-token\nPLANNING_AGENT_ENABLED=true\n' > /tmp/planning.env
+          python -m learning_agent.service --env-file /tmp/planning.env --host 127.0.0.1 --port 8081 &
+          echo $! > /tmp/agent.pid
+          python - <<'PY'
+          import time
+          import urllib.request
+
+          for _ in range(30):
+              try:
+                  urllib.request.urlopen("http://127.0.0.1:8081/health", timeout=1)
+                  break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("agent not ready")
+          PY
+      - name: Load smoke
+        run: python tools/load_test_service.py --requests 200 --concurrency 20 --fail-on-error
+      - name: Stop Agent
+        if: always()
+        run: kill "$(cat /tmp/agent.pid)" || true
+
+  real-model-smoke:
+    # 默认不跑真实模型；仓库变量 ENABLE_REAL_MODEL_NIGHTLY=true 时才在夜间/手动触发。
+    if: vars.ENABLE_REAL_MODEL_NIGHTLY == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/agents/learning_agent
+    env:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+      - name: Start Agent with real model
+        run: |
+          test -n "$DEEPSEEK_API_KEY" || { echo "DEEPSEEK_API_KEY secret is missing"; exit 1; }
+          cat > /tmp/planning.env <<EOF
+          DEEPSEEK_API_KEY=$DEEPSEEK_API_KEY
+          PLANNING_SERVICE_TOKEN=nightly-token
+          PLANNING_RATE_LIMIT_PER_MINUTE=0
+          EOF
+          python -m learning_agent.service --env-file /tmp/planning.env --host 127.0.0.1 --port 8081 &
+          echo $! > /tmp/agent.pid
+          python - <<'PY'
+          import time
+          import urllib.request
+
+          for _ in range(30):
+              try:
+                  urllib.request.urlopen("http://127.0.0.1:8081/health", timeout=1)
+                  break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("agent not ready")
+          PY
+      - name: One capability route
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+
+          payload = json.load(open("tools/fixtures/route_practice.json", encoding="utf-8"))
+          request = urllib.request.Request(
+              "http://127.0.0.1:8081/route-capability",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "X-Service-Token": "nightly-token",
+                  "X-Student-ID": payload["student_id"],
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=60) as response:
+              body = json.load(response)
+          assert body.get("capability"), body
+          print(json.dumps(body, ensure_ascii=False))
+          PY
+      - name: Stop Agent
+        if: always()
+        run: kill "$(cat /tmp/agent.pid)" || true
