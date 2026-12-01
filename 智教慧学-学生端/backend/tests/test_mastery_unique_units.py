@@ -60,7 +60,7 @@ class UniqueCourseSqlTests(unittest.IsolatedAsyncioTestCase):
                 session.add(KgGraph(id=7,graph_name='scope',original_filename='原创'))
                 session.add(Course(course_id=1,course_name='数据结构',kg_id=7))
                 session.add(StudentKnowledgeMastery(stu_id=1,course_id=1,kg_id=7,
-                    kg_node_name='栈',kg_node_uid='stack',kg_degree=5,answered_count=1))
+                    kg_node_name='栈',kg_node_uid='stack',kg_degree=5,answered_count=4))
                 session.commit()
                 db=SimpleNamespace(execute=AsyncMock(side_effect=session.execute))
                 nodes=[{'id':name,'name':name,'type':'Chapter'} for name in ('a','b')]+[

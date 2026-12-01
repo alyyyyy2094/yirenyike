@@ -122,6 +122,8 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
                         "relationship_name": relation["relationship_name"],
                         "description": relation["description"] or "",
                         "relations": relations,
+                        # 读口当前返回完整 relations/证据；字段先补契约，消费方可按需截断
+                        "truncated": False,
                     })
                 pair = (src, tgt)
                 if pair not in seen_pairs:

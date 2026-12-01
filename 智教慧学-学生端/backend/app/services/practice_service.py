@@ -930,8 +930,11 @@ class PracticeService:
         )
         # P2：掌握度先过时间衰减；SQL 侧只取数据、Python 侧按"薄弱权重×随机"取最大
         # （纯 Python 加权跨 SQLite/PostgreSQL 语义一致，不依赖各库随机/数学函数）
-        from app.services.mastery_service import _apply_decay, _utcnow
-        query = select(Question, StudentKnowledgeMastery.kg_degree, StudentKnowledgeMastery.last_answered_at)
+        from app.services.mastery_service import _utcnow, effective_degree
+        query = select(
+            Question, StudentKnowledgeMastery.kg_degree,
+            StudentKnowledgeMastery.answered_count, StudentKnowledgeMastery.last_answered_at,
+        )
         if allowed_question_ids is not None:
             query = query.where(Question.question_id.in_(allowed_question_ids))
         rows = (await db.execute(
@@ -963,9 +966,10 @@ class PracticeService:
         )).all()
         now = _utcnow()
         question, best_weight = None, -1.0
-        for row, degree, last in rows:
+        for row, degree, answered, last in rows:
             # 无记录按中值 0.5 参与，冷启动退化随机；权重×随机取最大，薄弱节点关联题优先
-            norm = _apply_decay(float(degree), last, now) / 5.0 if degree is not None else 0.5
+            norm = (effective_degree(degree, answered, last, now) / 5.0
+                    if degree is not None else 0.5)
             weight = (1.0 - norm) * random.random()
             if weight > best_weight:
                 question, best_weight = row, weight

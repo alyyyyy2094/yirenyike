@@ -440,10 +440,13 @@ class CourseDataIndex:
 
     def evidence_for(self, section: dict, capability, section_runs: list[RunSnapshot]):
         nodes = _node_names(section, capability)
+        from app.services.mastery_service import effective_degree
+
         mastery_rows = [row for name in nodes for row in self.mastery.get(name, [])]
         answered = sum(row[0] for row in mastery_rows)
         correct = sum(row[1] for row in mastery_rows)
-        degree = sum(row[2] for row in mastery_rows) / len(mastery_rows) if mastery_rows else 0.0
+        degree = (sum(effective_degree(row[2], row[0]) for row in mastery_rows)
+                  / len(mastery_rows) if mastery_rows else 0.0)
         wrong = sum(self.wrong.get(name, 0) for name in nodes)
         stuck = sum(self.stuck.get(name, 0) for name in nodes)
         mistakes = sum(self.mistakes.get(name, 0) for name in nodes)
@@ -660,9 +663,14 @@ async def _evidence(db, student: int, course, section: dict, capability,
         StudentKnowledgeMastery.course_id == course.course_id,
         StudentKnowledgeMastery.kg_node_name.in_(nodes),
     ))).scalars().all()
+    from app.services.mastery_service import effective_degree
+
     answered = sum(int(row.answered_count or 0) for row in mastery_rows)
     correct = sum(int(row.correct_count or 0) for row in mastery_rows)
-    degree = sum(float(row.kg_degree or 0) for row in mastery_rows) / len(mastery_rows) if mastery_rows else 0.0
+    degree = (sum(effective_degree(row.kg_degree, row.answered_count,
+                                   getattr(row, "last_answered_at", None))
+                  for row in mastery_rows) / len(mastery_rows)
+              if mastery_rows else 0.0)
     wrong = await db.scalar(select(func.count()).select_from(ExerciseRecord).where(
         ExerciseRecord.stu_id == student, ExerciseRecord.course_id == course.course_id,
         ExerciseRecord.kg_node_name.in_(nodes), ExerciseRecord.do_isTrue.is_(False),

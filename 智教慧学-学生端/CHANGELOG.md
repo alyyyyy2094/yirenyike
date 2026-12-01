@@ -21,6 +21,13 @@
 - chore（2026-11-30）：本机业务库备份后从 `056` 升到 `057`（`_dbbackup/learning-memory-057-20261130/chuma-pre057-20261130.dump`），`:8006` 重启后 `/ready` 返回 057；演示学生 66 页面走查细节记忆 4/11 覆盖率、证据展开、纠正/替代、状态筛选和两步删除，走查后清理 5 条演示记忆。
 
 - test（2026-11-30）：学习记忆 P0/P1 新增 10 个检查点/懒创建场景、工具注册与权限回归；迁移 057 在隔离 PostgreSQL 完成 `056→057→056→057` 升降级，`alembic heads=057`。P2 新增覆盖率聚合测试和前端细节记忆模型测试。
+- feat（2026-12-01）：知识图谱 P0 执行：AI 子 Agent 完成 124 条基线复核/裁决（final 76 correct / 33 wrong / 15 uncertain，非真人基线）；修正 84 条自动证据与 25 条空证据、24 条结构异常，图 800→778 边，语义证据 141/168（83.9%），分类伪装 8→0、反向 2→0、方向异常 8→6；全量写边改为先清后写 `MERGE`，`primary_section_uid` 回填 343/362；事实卡 15→20。见[P0-A](docs/audits/P0-A基线子Agent复核-2026-12-01.md)、[P0-B](docs/audits/P0-B证据与结构修复执行-2026-12-01.md)、[P0-C](docs/audits/P0-C事实卡扩展与复核-2026-12-01.md)。
+
+- feat（2026-12-01）：知识图谱关系合同与完整性审计：新增 `relation_specs.py`（9 条关系的方向/端点/先修/证据合同）和 `is_trusted_prerequisite_edge`；`integrity_audit` 增加关系合同、反向对、孤立点、边合同完整度；建图结果写入 `kg_graphs.quality_report.integrity_audit`；先修 `known` 收紧为 `reviewed + 证据 + 非低置信`，`draft` 不自动解锁。见[接口](docs/interfaces/知识图谱关系合同与完整性审计-2026-12-01.md)与[验收](docs/verification/知识图谱可信地基工程验收-2026-12-01.md)。
+
+- feat（2026-12-01）：掌握度读取置信封顶：1 次作答≤0.5、2 次≤0.8、3 次≤0.9、4 次起才可满 5 分；`/learning/mastery/batch`、`/kg/graph/data?with_mastery=true`、课程学情/章节证据/洞察/考试 ROI/每日一题/推荐/读者画像/练习抽题统一使用有效掌握度；图数据新增 `mastery_confidence`，技能树解锁要求 medium+。不回写历史账本。
+
+- test（2026-12-01）：AI 新增关系合同/先修门禁/建图审计/P0 复核脚本回归，rebase 后全量 464 项通过；后端新增置信封顶测试并调整掌握度/每日/考试/画像/推荐测试，定向 229 项通过；后端全量 rebase 前 1589 passed/6 既有失败（`SessionAdapter.scalar`，已在 origin/main 复现，与本次无关）；前端 38 文件/302 项与 `vue-tsc` 通过；文档自检 462 篇通过。
 
 - docs（2026-11-30）：新增学习记忆节点粒度与接入计划，确定以“检查点/微知识点”为最小粒度，按 `section_uid + method + detail_key` 挂载；按证据懒创建，Agent 只读消费，模型不直接写记忆。
 

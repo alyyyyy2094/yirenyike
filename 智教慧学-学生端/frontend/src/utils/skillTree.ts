@@ -1,8 +1,10 @@
 /**
  * 技能树闯关地图状态机（纯函数零副作用）—— docs/plans/一人一课-技能树-依赖解锁闯关地图.md
  *
- * 口径（立项拍板 2026-10-11）：
+ * 口径（立项拍板 2026-10-11，2026-12-01 补置信门禁）：
  * - 解锁线与掌握度染色绿档同线（≥0.7），不发明第二套阈值；
+ * - 解锁还要求置信至少 medium（后端已按作答次数封顶：1 次≤0.5、2 次≤0.8、
+ *   3 次≤0.9、4 次起才可满 5 分）——一次答对不再直接显示"已掌握"；
  * - "依赖/前提"边方向：source=前置 → target=依赖方（与写入端 prompt、前置链路点亮同口径）；
  * - 锁定只作用于未学节点（mastery==null）——进行中/已掌握不被锁（已在学不堵死）；
  * - 环防御宁松勿紧：前置环上的节点一律不锁（假锁定会堵死学习路径，环内可先练）；
@@ -12,7 +14,12 @@
 import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
 
 export const UNLOCK_BAR = 0.7
+export const UNLOCK_CONFIDENCE = new Set(['medium', 'high'])
 export const PREREQ_RELATIONS = new Set(['依赖', '前提'])
+
+function confidenceReady(node: GraphNode | undefined): boolean {
+  return !!node && !!node.mastery_confidence && UNLOCK_CONFIDENCE.has(node.mastery_confidence)
+}
 
 export type SkillNodeState = 'locked' | 'unlocked' | 'learning' | 'mastered'
 
@@ -71,7 +78,7 @@ export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<
     const m = node.mastery
     let state: SkillNodeState
     const missing: string[] = []
-    if (m != null && m >= UNLOCK_BAR) {
+    if (m != null && m >= UNLOCK_BAR && confidenceReady(node)) {
       state = 'mastered'
     } else if (m != null) {
       state = 'learning'
@@ -81,7 +88,9 @@ export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<
         // 同章前置不参与锁定（章内先后由教材顺序保证）
         if (myChapter && mainChapters.get(pid) === myChapter) continue
         const p = nodeById.get(pid)
-        if (!p || p.mastery == null || p.mastery < UNLOCK_BAR) missing.push(p?.name || pid)
+        if (!p || p.mastery == null || p.mastery < UNLOCK_BAR || !confidenceReady(p)) {
+          missing.push(p?.name || pid)
+        }
       }
       if (missing.length && !cyclic.has(node.id)) state = 'locked'
       else state = 'unlocked'

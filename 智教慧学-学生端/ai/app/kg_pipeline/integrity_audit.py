@@ -15,6 +15,7 @@ from app.kg_pipeline.edge_relations import expand_edges, relations_of
 from app.kg_pipeline.prerequisite_status import derive_prerequisite_status
 from app.kg_pipeline.primary_section import chapter_order, derive_primary_sections
 from app.kg_pipeline.pruning import normalize_name
+from app.kg_pipeline.relation_specs import CORE_CONTRACT_FIELDS, audit_relation_contract
 
 CONTRACT_FIELDS = (
     "confidence",
@@ -84,6 +85,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     node_map = _node_map(nodes)
     raw_edges = _edge_list(edges)
     expanded = expand_edges(raw_edges)
+    relation_contract = audit_relation_contract(node_map, raw_edges)
     chapter_ids = {
         nid for nid, node in node_map.items()
         if str(node.get("type") or "") == "Chapter"
@@ -118,6 +120,11 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     contract["semantic_evidence_coverage"] = _ratio(
         contract["semantic_with_evidence"], len(semantic)
     )
+    contract["core_complete"] = sum(
+        1 for edge in raw_edges
+        if all(str(edge.get(field) or "").strip() for field in CORE_CONTRACT_FIELDS)
+    )
+    contract["core_completeness"] = _ratio(contract["core_complete"], len(raw_edges))
 
     # 多关系 / 重复
     pair_relations: dict[tuple[str, str], set[str]] = collections.defaultdict(set)
@@ -140,6 +147,27 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         (edge["source"], edge["target"], edge["relationship_name"])
         for edge in expanded
     })
+    degrees: collections.Counter[str] = collections.Counter()
+    triple_set = set()
+    for edge in expanded:
+        degrees[edge["source"]] += 1
+        degrees[edge["target"]] += 1
+        triple_set.add((edge["source"], edge["target"], edge["relationship_name"]))
+    orphan_nodes = [nid for nid in node_map if degrees.get(nid, 0) == 0]
+    reverse_pairs = []
+    seen_reverse: set[tuple[str, str, str]] = set()
+    for edge in expanded:
+        key = (edge["source"], edge["target"], edge["relationship_name"])
+        reverse = (edge["target"], edge["source"], edge["relationship_name"])
+        if reverse not in triple_set or key in seen_reverse:
+            continue
+        seen_reverse.add(reverse)
+        reverse_pairs.append({
+            "source": edge["source"], "target": edge["target"],
+            "relation": edge["relationship_name"],
+            "source_name": _name(node_map, edge["source"]),
+            "target_name": _name(node_map, edge["target"]),
+        })
     identity = {
         "raw_edges": len(raw_edges),
         "relation_instances": len(expanded),
@@ -149,6 +177,10 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
             key=lambda item: (item["source_name"], item["target_name"]),
         )[:10],
         "exact_duplicate_instances": exact_duplicates,
+        "orphan_nodes": len(orphan_nodes),
+        "orphan_examples": [_name(node_map, nid) for nid in orphan_nodes[:10]],
+        "reverse_pair_count": len(reverse_pairs),
+        "reverse_pair_examples": reverse_pairs[:10],
     }
 
     # 章节归属
@@ -304,6 +336,37 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
             "summary": f"语义边证据覆盖率 {contract['semantic_evidence_coverage']:.0%}",
             "detail": f"{contract['semantic_with_evidence']}/{contract['semantic_edges']} 条语义边带证据字段",
         })
+    if relation_contract["unknown_relations"]:
+        findings.append({
+            "severity": "medium",
+            "area": "关系合同",
+            "summary": f"{len(relation_contract['unknown_relations'])} 种关系没有 spec",
+            "detail": "未登记关系不能参与先修/诊断硬约束，需补 spec 或改关系",
+        })
+    relation_high = int(relation_contract["by_severity"].get("high", 0))
+    if relation_high:
+        findings.append({
+            "severity": "high",
+            "area": "关系合同",
+            "summary": f"{relation_high} 条关系违反 domain/range/方向/证据要求",
+            "detail": "见 relation_contract.review_queue；结构错误先修，语义判断仍待人工复核",
+        })
+    if relation_contract["contract"]["completeness"] < 1:
+        findings.append({
+            "severity": "high",
+            "area": "边合同",
+            "summary": f"边合同核心字段完整度 {relation_contract['contract']['completeness']:.0%}",
+            "detail": f"缺字段：{relation_contract['contract']['missing_fields']}",
+        })
+    if relation_contract["prerequisite_gate"]["untrusted"]:
+        findings.append({
+            "severity": "high",
+            "area": "先修",
+            "summary": (
+                f"{relation_contract['prerequisite_gate']['untrusted']} 条先修边未通过可信门禁"
+            ),
+            "detail": "reviewed + 证据 + 非低置信才算 known；draft 不得自动解锁",
+        })
     if identity["multi_relation_pairs"]:
         findings.append({
             "severity": "high",
@@ -324,6 +387,20 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
             "area": "章节归属",
             "summary": f"{chapters['direction_anomalies']} 条包含/属于方向异常",
             "detail": "概念指向章节点或章节点指向概念，需人工裁决",
+        })
+    if identity["reverse_pair_count"]:
+        findings.append({
+            "severity": "high",
+            "area": "关系合同",
+            "summary": f"{identity['reverse_pair_count']} 组同关系正反双向边",
+            "detail": "方向合同只允许一个方向；先修双向边会形成假环或假解锁",
+        })
+    if identity["orphan_nodes"]:
+        findings.append({
+            "severity": "medium",
+            "area": "图谱结构",
+            "summary": f"{identity['orphan_nodes']} 个孤立节点",
+            "detail": "无任何关系边的节点不进图检索/路径，也不参与先修",
         })
     if prerequisites["heuristic_reverse"]:
         findings.append({
@@ -373,6 +450,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
             "relations": dict(sorted(relation_counts.items())),
         },
         "edge_contract": contract,
+        "relation_contract": relation_contract,
         "edge_identity": identity,
         "chapters": chapters,
         "prerequisites": prerequisites,
@@ -386,6 +464,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     """把审计报告渲染为便于粘贴/归档的 Markdown。"""
     graph = report["graph"]
     contract = report["edge_contract"]
+    relation = report["relation_contract"]
     identity = report["edge_identity"]
     chapters = report["chapters"]
     prerequisites = report["prerequisites"]
@@ -399,7 +478,19 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- 规模：{graph['nodes']} 节点 / {graph['edges']} 边（展开关系 {identity['relation_instances']} 条）",
         f"- 语义边证据覆盖率：{contract['semantic_evidence_coverage']:.0%}"
         f"（{contract['semantic_with_evidence']}/{contract['semantic_edges']}）",
+        f"- 边合同核心字段完整度：{contract['core_completeness']:.0%}"
+        f"（{contract['core_complete']}/{identity['raw_edges']}）",
         f"- 多关系端点：{identity['multi_relation_pairs']} 对；重复关系实例：{identity['exact_duplicate_instances']}",
+        f"- 孤立节点：{identity['orphan_nodes']}；同关系正反双向：{identity['reverse_pair_count']}",
+        "",
+        "## 关系合同",
+        "",
+        f"- spec 版本：{relation['spec_version']}；已登记 spec：{relation['spec_count']}"
+        f"；本图关系：{len(relation['relations']) - len(relation['unknown_relations'])}",
+        f"- 违规：高 {relation['by_severity'].get('high', 0)} / 中 {relation['by_severity'].get('medium', 0)}"
+        f" / 低 {relation['by_severity'].get('low', 0)}",
+        f"- 待审边：{relation['review_queue_count']}；先修门禁："
+        f"{relation['prerequisite_gate']['trusted']}/{relation['prerequisite_gate']['edges']} 可信",
         "",
         "## 章节归属",
         "",

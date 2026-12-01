@@ -178,3 +178,6 @@ class PipelineResult(BaseModel):
     # 结构化报告 dict（A 跨章零前置枢纽 / B 前置环 / C1 方向可疑 / C2 同章计数 / D 分布），
     # backend 落 kg_graphs.quality_report.audit；体检失败安静降级为 None 不阻断构建
     dependency_audit: Optional[dict] = None
+    # 完整性/关系合同审计（2026-12-01）：边合同、关系 spec、先修门禁、归属、重名、
+    # 孤立点与反向对；与 audit_kg_integrity.py 同一实现，失败安静降级为 None
+    integrity_audit: Optional[dict] = None

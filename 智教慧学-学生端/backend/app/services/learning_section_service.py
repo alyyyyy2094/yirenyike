@@ -170,10 +170,15 @@ async def _mastery_for(db, student: int, course, names: list[str]) -> dict[str, 
         StudentKnowledgeMastery.course_id == course.course_id,
         StudentKnowledgeMastery.kg_node_name.in_(names),
     ))).scalars().all()
+    from app.services.mastery_service import _utcnow, effective_degree
+    now = _utcnow()
     result = {}
     for row in rows:
         result[row.kg_node_name] = (
-            float(row.kg_degree or 0),
+            effective_degree(
+                row.kg_degree, row.answered_count,
+                getattr(row, "last_answered_at", None), now,
+            ),
             int(row.answered_count or 0),
         )
     return result

@@ -151,15 +151,27 @@ class AgeStorage:
                         })
                     primary = payload[0]
                     rel_json = json.dumps(payload, ensure_ascii=False)
+                    # 全量建图也必须幂等：同一对端点只保留一条 RELATION，
+                    # 全部关系放在 relations JSON 中；重复写入只更新属性，不新增边。
+                    # AGE 对“MERGE + SET 带参数”存在静默不写属性的问题，拆成
+                    # MERGE 建边 + MATCH/SET 更新两步，已用真实 AGE 临时图验证。
                     execute_cypher(
                         cur, self._graph_name,
                         "MATCH (a:Entity {id: $src}) "
                         "MATCH (b:Entity {id: $dst}) "
-                        "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc, "
-                        "relations: $relations, edge_uid: $edge_uid, source_chunk_id: $chunk_id, "
-                        "evidence_text: $evidence_text, evidence_span: $evidence_span, "
-                        "confidence: $confidence, review_status: $review_status, layer: $layer, "
-                        "relation_version: $relation_version}]->(b)",
+                        "MERGE (a)-[r:RELATION]->(b)",
+                        "r agtype",
+                        {"src": src, "dst": dst},
+                    )
+                    execute_cypher(
+                        cur, self._graph_name,
+                        "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                        "SET r.relationship_name = $rel, r.description = $desc, "
+                        "r.relations = $relations, r.edge_uid = $edge_uid, "
+                        "r.source_chunk_id = $chunk_id, r.evidence_text = $evidence_text, "
+                        "r.evidence_span = $evidence_span, r.confidence = $confidence, "
+                        "r.review_status = $review_status, r.layer = $layer, "
+                        "r.relation_version = $relation_version",
                         "r agtype",
                         {"src": src, "dst": dst, "rel": rel_name, "desc": desc,
                          "relations": rel_json,

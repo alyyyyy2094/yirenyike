@@ -80,7 +80,7 @@ class CoverageService:
                 count_map[q.kg_node_name] = count_map.get(q.kg_node_name, 0) + 1
 
         # 掌握度（缺口优先级排序用）：0~5 度归一 0~1，P2 时间衰减在读取层实时生效
-        from app.services.mastery_service import _apply_decay, _utcnow
+        from app.services.mastery_service import _utcnow, effective_degree
         now = _utcnow()
         mastery_rows = (await db.scalars(
             select(StudentKnowledgeMastery).where(
@@ -89,8 +89,10 @@ class CoverageService:
             )
         )).all()
         mastery_map = {
-            m.kg_node_name: round(_apply_decay(float(m.kg_degree or 0.0),
-                                               getattr(m, "last_answered_at", None), now) / 5, 2)
+            m.kg_node_name: round(effective_degree(
+                m.kg_degree, m.answered_count,
+                getattr(m, "last_answered_at", None), now,
+            ) / 5, 2)
             for m in mastery_rows
             if m.answered_count > 0 and matches(m, course, nodes)
         }

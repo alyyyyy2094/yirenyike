@@ -14,20 +14,25 @@ from app.kg_pipeline.queries import parse_fact_cards
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA = REPO_ROOT / "docs/audits/kg-baseline-2026-11-29/fact-cards-core-2026-11-30.json"
+P0_DATA = REPO_ROOT / "docs/audits/kg-baseline-2026-11-29/fact-cards-p0-2026-12-01.json"
 
 CORE_NODES = {
     "Dijkstra算法", "KMP算法", "循环队列", "快速排序", "广度优先搜索",
     "深度优先搜索", "Prim算法", "Kruskal算法", "拓扑排序", "哈希表",
     "二叉排序树", "AVL树", "归并排序", "堆排序", "折半查找",
 }
+P0_NODES = {"顺序表", "单链表", "栈", "队列", "二叉树遍历"}
 
 
 def test_core_fact_cards_schema():
-    data = json.loads(DATA.read_text(encoding="utf-8"))
-    assert len(data["cards"]) == 15
-    names = {card["node"] for card in data["cards"]}
-    assert names == CORE_NODES
-    for card in data["cards"]:
+    cards = []
+    for path in (DATA, P0_DATA):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        cards.extend(data["cards"])
+    assert len(cards) == 20
+    names = {card["node"] for card in cards}
+    assert names == CORE_NODES | P0_NODES
+    for card in cards:
         assert card["summary"]
         assert card["conditions"] and card["steps"] and card["common_errors"]
         assert card["complexity"]["time"] and card["complexity"]["space"]

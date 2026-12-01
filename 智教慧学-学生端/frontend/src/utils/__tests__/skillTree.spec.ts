@@ -15,8 +15,9 @@ import {
 } from '../skillTree'
 import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
 
-function node(id: string, name: string, mastery: number | null, type = 'Concept'): GraphNode {
-  return { id, name, type, description: '', degree: 1, mastery }
+function node(id: string, name: string, mastery: number | null, type = 'Concept',
+              confidence: GraphNode['mastery_confidence'] = mastery == null ? null : 'high'): GraphNode {
+  return { id, name, type, description: '', degree: 1, mastery, mastery_confidence: confidence }
 }
 
 function edge(source: string, target: string, rel = '依赖'): GraphEdge {
@@ -94,6 +95,22 @@ describe('computeSkillStates', () => {
     const states = computeSkillStates(nodes, edges)
     expect(stateOf(states, 'b')).toBe('locked')
     expect(stateOf(states, 'b2')).toBe('unlocked')
+  })
+
+  it('置信不足（low）不进入已掌握，也不解锁后继；medium 才解锁', () => {
+    const nodes = [
+      ch(node('a', '低置信前置', 0.8, 'Concept', 'low'), '第1章 绪论'),
+      ch(node('b', '后继', null), '第2章 线性表'),
+      ch(node('c', '中置信前置', 0.8, 'Concept', 'medium'), '第1章 绪论'),
+      ch(node('d', '后继2', null), '第2章 线性表'),
+    ]
+    const edges = [edge('a', 'b'), edge('c', 'd')]
+    const states = computeSkillStates(nodes, edges)
+    expect(stateOf(states, 'a')).toBe('learning') // 0.8 但只有 low，不算已掌握
+    expect(stateOf(states, 'b')).toBe('locked')
+    expect(states.get('b')!.missing).toEqual(['低置信前置'])
+    expect(stateOf(states, 'c')).toBe('mastered')
+    expect(stateOf(states, 'd')).toBe('unlocked')
   })
 
   it('进行中/已掌握不被锁（锁定只作用于未学节点）', () => {

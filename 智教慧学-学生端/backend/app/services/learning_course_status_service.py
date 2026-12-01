@@ -287,13 +287,16 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
                       runs: list[RunSnapshot], captured_at: datetime,
                       window_days: int) -> tuple[SectionEvidence, EvidenceFlags, float]:
     """把节点级来源聚合为单节证据；同一记录只按自身主键计一次。"""
+    from app.services.mastery_service import effective_degree
+
     nodes = _node_names(section, capability)
     mastery_rows = [row for name in nodes for row in rows.mastery.get(name, [])]
     records = [row for name in nodes for row in rows.records.get(name, [])]
     graded = [row for row in records if row[3] is not None]
     answered = sum(row[0] for row in mastery_rows) or len(graded)
     correct = sum(row[1] for row in mastery_rows) if mastery_rows else sum(1 for row in graded if row[3] is True)
-    degree = round(sum(row[2] for row in mastery_rows) / len(mastery_rows), 2) if mastery_rows else 0.0
+    degree = (round(sum(effective_degree(row[2], row[0], row[3]) for row in mastery_rows)
+                    / len(mastery_rows), 2) if mastery_rows else 0.0)
     band, label = _mastery_band(degree, bool(mastery_rows))
 
     recent_cut = _naive(captured_at) - timedelta(days=window_days)
@@ -320,7 +323,8 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         n_answered = sum(row[0] for row in node_mastery) or len(node_records)
         n_correct = (sum(row[1] for row in node_mastery) if node_mastery
                      else sum(1 for row in node_records if row[3] is True))
-        n_degree = (round(sum(row[2] for row in node_mastery) / len(node_mastery), 2)
+        n_degree = (round(sum(effective_degree(row[2], row[0], row[3])
+                              for row in node_mastery) / len(node_mastery), 2)
                     if node_mastery else 0.0)
         n_band, n_label = _mastery_band(n_degree, bool(node_mastery))
         n_last = _max_dt([

@@ -65,7 +65,8 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
                 db = SimpleNamespace(execute=AsyncMock(side_effect=session.execute))
                 service = MasteryService()
                 self.assertEqual((await service.get_mastery_batch(7, 9, None, db))["masteries"], {"栈": 0})
-                self.assertEqual((await service.get_mastery_batch(8, 9, None, db))["masteries"], {"栈": 1})
+                # 3 次作答封顶 4.5/5 = 0.9，不再直接显示满掌握
+                self.assertEqual((await service.get_mastery_batch(8, 9, None, db))["masteries"], {"栈": 0.9})
                 self.assertEqual((await service.get_mastery_batch(7, 9, [], db))["masteries"], {})
                 self.assertEqual((await service.get_mastery_batch(7, 9, ["不存在"], db))["masteries"], {})
         finally:
@@ -140,7 +141,7 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         course_result, graph_result, mastery_result = MagicMock(), MagicMock(), MagicMock()
         course_result.scalar_one_or_none.return_value = SimpleNamespace(course_name="数据结构", kg_id=12)
         graph_result.scalar_one_or_none.return_value = SimpleNamespace(graph_name="kg_data_structure")
-        mastery_result.scalars.return_value.all.return_value = [row(degree=5, count=1)]
+        mastery_result.scalars.return_value.all.return_value = [row(degree=5, count=4)]
         db = database([])
         db.execute.side_effect = [course_result, mastery_result, graph_result]
         service = MasteryService()
