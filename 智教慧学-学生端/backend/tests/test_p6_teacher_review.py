@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from app.services.learning_reviewed_questions import catalog
+from tools.export_p6_review_packet import build_rows as build_review_rows
 from tools.export_p6_review_sample import SAMPLE_SECTIONS, build_rows
 from tools.record_p6_teacher_review import build_ledger, load_csv
 
@@ -26,6 +27,12 @@ class P6TeacherReviewTests(unittest.TestCase):
         self.assertEqual(len(rows), 24)
         self.assertEqual({row["section_code"] for row in rows}, set(SAMPLE_SECTIONS))
         self.assertTrue(all(row["decision"] == "" for row in rows))
+
+    def test_review_packet_reads_prerequisites_from_requirement_view(self):
+        rows = build_review_rows()
+        self.assertEqual(len(rows), 47)
+        self.assertTrue(any(row["prerequisites"] for row in rows))
+        self.assertIn("2.1", next(row for row in rows if row["section_code"] == "3.3")["prerequisites"])
 
     def test_valid_csv_builds_ledger_without_signing_code(self):
         path = self._csv([{

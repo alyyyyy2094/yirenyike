@@ -1,0 +1,54 @@
+{
+  "schema_version": "workbench-release-audit/1.0.0",
+  "engineering": {
+    "passed": true,
+    "release_ready": false,
+    "errors": [],
+    "matrix": {
+      "sections": 47,
+      "dimensions": 10,
+      "ready_cells": 219,
+      "partial_cells": 221,
+      "missing_cells": 0,
+      "review_cells": 15,
+      "na_cells": 15,
+      "gaps": 221,
+      "review_queue": 15
+    },
+    "external": {
+      "sections": 47,
+      "ready": 44,
+      "partial": 3,
+      "missing": 0,
+      "teaching_ready": 2,
+      "zero_approved_sections": 45,
+      "sources": 59,
+      "projected_sources": 59,
+      "unprojected_sources": [],
+      "approved": 2,
+      "link_only": 57,
+      "unreviewed": 0,
+      "gap_counts": {
+        "没有已登记的练习入口": 3,
+        "发布者只有 1 个": 2
+      },
+      "license_gap_counts": {
+        "没有明确允许站内带练/改编的外部练习": 45,
+        "来源目前仅 link_only": 45
+      }
+    },
+    "subjects": [
+      "mathematics",
+      "natural_science",
+      "humanities",
+      "language"
+    ]
+  },
+  "external_boundaries": [
+    "独立教师/真人审校尚未签字；当前审校为 AI 子 Agent 或项目负责人确认。",
+    "真人试学、隔日保持、迁移测验和教学增益未验证。",
+    "真实手机、Safari/Firefox、弱网和触屏手势未验证。",
+    "目标生产主机/LB/TLS、多主机滚动发布、容量和真实模型费用未验证。",
+    "自组模拟考、费曼检验和 Judge 复核层未实施。"
+  ]
+}
