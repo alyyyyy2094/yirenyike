@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 12,
-    "visual_only": 20,
+    "trace_ready": 16,
+    "visual_only": 16,
     "rule_only": 12,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 19,
+    "examples": 23,
     "section_examples": 4,
-    "diagnostic_rules": 19,
-    "micro_topics": 14,
-    "graph_links": 17,
+    "diagnostic_rules": 23,
+    "micro_topics": 18,
+    "graph_links": 21,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 19,
-    "micro_topics": 14,
+    "diagnostic_rules": 23,
+    "micro_topics": 18,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -32,7 +32,11 @@
       "huffman_code.prefix",
       "heap_sort.sift",
       "merge_sort.pass",
-      "radix_sort.digit"
+      "radix_sort.digit",
+      "hash_chain.collision",
+      "hash_quadratic.path",
+      "hash_double.step",
+      "hash_rehash.resize"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -551,17 +555,36 @@
       "label": "链地址法散列",
       "capability_id": "section.7.4",
       "section_code": "7.4",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-chain-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-chain-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.7.4.hash_chain.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "hash_chain.collision"
+      ],
+      "micro_topic_ids": [
+        "hash_chain.collision"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_chain.collision",
+          "node_uid": "0eec289a-f8a0-4358-81ff-7babd4de14ac",
+          "node_name": "链地址法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -569,17 +592,36 @@
       "label": "二次探测散列",
       "capability_id": "section.7.4",
       "section_code": "7.4",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-quadratic-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-quadratic-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.7.4.hash_quadratic.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "hash_quadratic.path"
+      ],
+      "micro_topic_ids": [
+        "hash_quadratic.path"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_quadratic.path",
+          "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+          "node_name": "开放定址法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -587,17 +629,36 @@
       "label": "双重散列",
       "capability_id": "section.7.4",
       "section_code": "7.4",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-double-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-double-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.7.4.hash_double.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "hash_double.step"
+      ],
+      "micro_topic_ids": [
+        "hash_double.step"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_double.step",
+          "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+          "node_name": "开放定址法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -605,17 +666,36 @@
       "label": "再散列",
       "capability_id": "section.7.4",
       "section_code": "7.4",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-rehash-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-rehash-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.7.4.hash_rehash.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "hash_rehash.resize"
+      ],
+      "micro_topic_ids": [
+        "hash_rehash.resize"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_rehash.resize",
+          "node_uid": "91a195c7-835d-4383-9a76-9f09d4df8428",
+          "node_name": "再哈希法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1210,10 +1290,6 @@
       "expression_eval",
       "number_base_out",
       "number_base_in",
-      "hash_chain",
-      "hash_quadratic",
-      "hash_double",
-      "hash_rehash",
       "inorder_iterative",
       "preorder_iterative",
       "huffman_decode",

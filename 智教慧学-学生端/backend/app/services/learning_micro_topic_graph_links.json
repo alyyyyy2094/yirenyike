@@ -174,6 +174,46 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；primary_section_uid=8.6 基数排序"
+    },
+    {
+      "micro_topic_id": "hash_chain.collision",
+      "node_uid": "0eec289a-f8a0-4358-81ff-7babd4de14ac",
+      "node_name": "链地址法",
+      "section_code": "7.4",
+      "section_uid": "section.7.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=7.4 哈希表"
+    },
+    {
+      "micro_topic_id": "hash_quadratic.path",
+      "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+      "node_name": "开放定址法",
+      "section_code": "7.4",
+      "section_uid": "section.7.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；二次探测属于开放定址法"
+    },
+    {
+      "micro_topic_id": "hash_double.step",
+      "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+      "node_name": "开放定址法",
+      "section_code": "7.4",
+      "section_uid": "section.7.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；双重散列属于开放定址法"
+    },
+    {
+      "micro_topic_id": "hash_rehash.resize",
+      "node_uid": "91a195c7-835d-4383-9a76-9f09d4df8428",
+      "node_name": "再哈希法",
+      "section_code": "7.4",
+      "section_uid": "section.7.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；再散列使用新的散列函数/表长"
     }
   ]
 }

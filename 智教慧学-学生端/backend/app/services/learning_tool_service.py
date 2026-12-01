@@ -26,7 +26,14 @@ from app.services.learning_graph_drawing import (
     prim_trace,
     topological_trace,
 )
-from app.services.learning_method_support import heap_sort_steps, merge_steps, radix_steps
+from app.services.learning_method_support import (
+    double_hash_probe,
+    heap_sort_steps,
+    merge_steps,
+    quadratic_probe,
+    radix_steps,
+    rehash_probe,
+)
 from app.services.learning_reference_search import search_references
 from app.services.learning_trace_evidence import TreeChildren, inorder_trace
 
@@ -61,6 +68,7 @@ class ExampleInput(ToolInput):
         "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
         "stack", "queue", "linked_list", "kmp_next", "quick_partition", "binary_search", "shortest_path",
         "dfs", "prim", "topological", "critical_path", "heap_sort", "merge_sort_full", "radix_sort_full",
+        "hash_trace",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -72,6 +80,7 @@ class ExampleInput(ToolInput):
     path_method: Literal["dijkstra", "floyd", "bfs"] = "dijkstra"
     directed: bool = True
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
+    hash_method: Literal["chain", "quadratic", "double", "rehash"] | None = None
     operations: list[int | str | None] | None = Field(default=None, max_length=12)
     stack_operations: list[str] | None = Field(default=None, max_length=12)
     list_values: list[Annotated[str, StringConstraints(min_length=1, max_length=120)]] | None = Field(
@@ -212,6 +221,55 @@ def simulate_example(args: ExampleInput) -> dict:
         expected = "空" if top is None else top
         correct = prediction in {"空", "空栈", "栈空"} if top is None else prediction == expected
         return {**base, "feedback": {"correct": correct, "expected": expected}, "steps": steps}
+    if args.algorithm == "hash_trace":
+        if args.hash_method is None or args.capacity is None or args.values is None:
+            raise ValueError("哈希表演算需要 hash_method、capacity 和 values。")
+        capacity, keys = args.capacity, args.values
+        if args.hash_method == "chain":
+            buckets = [[] for _ in range(capacity)]
+            steps = []
+            for key in keys:
+                index = key % capacity
+                buckets[index].insert(0, str(key))
+                slots = ["→".join(bucket) or "空" for bucket in buckets]
+                steps.append({
+                    "key": key, "index": index, "slots": slots,
+                    "text": f"插入 {key}：{key} mod {capacity} = {index}，头插到该槽。",
+                })
+            description = f"链地址法，表长 {capacity}，依次插入 {keys}，同槽使用头插。"
+        elif args.hash_method in {"quadratic", "double"}:
+            paths = (quadratic_probe if args.hash_method == "quadratic" else double_hash_probe)(capacity, keys)
+            occupied = {}
+            steps = []
+            for key, path in zip(keys, paths):
+                index = path[-1]
+                occupied[index] = key
+                slots = [str(occupied[i]) if i in occupied else "空" for i in range(capacity)]
+                if args.hash_method == "quadratic":
+                    text = (f"插入 {key}：从 {key % capacity} 开始二次探测，路径 "
+                            f"{'→'.join(map(str, path))}，写入下标 {index}。")
+                else:
+                    step = 1 + key % (capacity - 1)
+                    text = (f"插入 {key}：首址 {key % capacity}，步长 {step}，路径 "
+                            f"{'→'.join(map(str, path))}，写入下标 {index}。")
+                steps.append({"key": key, "index": index, "path": path, "slots": slots, "text": text})
+            label = "二次探测" if args.hash_method == "quadratic" else "双重散列"
+            description = f"{label}，表长 {capacity}，依次插入 {keys}，空槽写「空」。"
+        else:
+            new_size, paths = rehash_probe(capacity, keys)
+            occupied = {}
+            steps = []
+            for key, path in zip(keys, paths):
+                index = path[-1]
+                occupied[index] = key
+                slots = [str(occupied[i]) if i in occupied else "空" for i in range(new_size)]
+                steps.append({
+                    "key": key, "index": index, "path": path, "new_size": new_size, "slots": slots,
+                    "text": f"扩容到 {new_size}：重新插入 {key}，线性探测路径 "
+                            f"{'→'.join(map(str, path))}，写入下标 {index}。",
+                })
+            description = f"再散列，原表长 {capacity}，扩容到 {new_size} 后重新插入 {keys}。"
+        return {"algorithm": args.algorithm, "description": description, "steps": steps}
     if args.algorithm in {"heap_sort", "merge_sort_full", "radix_sort_full"}:
         if args.values is None:
             raise ValueError("排序演算需要 values 数组，长度 2～12。")

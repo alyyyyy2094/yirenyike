@@ -109,5 +109,22 @@ class SortPracticeTests(unittest.TestCase):
                 self.assertTrue(operation["expected"])
 
 
+class HashPracticeTests(unittest.TestCase):
+    def test_hash_examples_have_four_forms(self):
+        for example_id in ("hash-chain-01", "hash-quadratic-01", "hash-double-01", "hash-rehash-01"):
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+                operation = exercise(base, "operation")
+                self.assertEqual(operation["field"], "写入下标")
+                state = exercise(base, "state")
+                self.assertTrue(state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+                order = exercise(base, "order")
+                self.assertEqual(len(order["expected"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

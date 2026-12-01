@@ -707,6 +707,178 @@
           "refutation": "在同一数组上独立写出该数的当前位数字。"
         }
       ]
+    },
+    {
+      "id": "hash_chain.collision",
+      "topic": "method:hash_chain",
+      "form": "scenario_state",
+      "label": "链地址法同槽冲突",
+      "hypothesis": "hash_chain.overwrite_slot",
+      "claim": "同槽新关键字覆盖了原有链，而不是头插或尾插到链上",
+      "probe": "换一组同槽关键字，只核对同槽链上的元素个数。",
+      "hint": "先算每个关键字的槽号，再把同槽关键字串成一条链。",
+      "convention": "按教材链地址法：槽号 = key mod 表长，同槽用链表保存，头插时新元素在链首。",
+      "observable": "按槽位顺序填写哈希表，同槽多个关键字用箭头连接。",
+      "support": "同槽只剩最后一个关键字，或链上元素个数少于实际插入数。",
+      "refutation": "在同一组关键字上独立写出完整同槽链。",
+      "candidates": [
+        {
+          "id": "hash_chain.overwrite_slot",
+          "claim": "同槽新关键字覆盖了原有链",
+          "probe": "只问同槽链上的元素个数。",
+          "next_form": "scenario_fault",
+          "next_field": "哈希表",
+          "support": "同槽链只剩最后一个插入的关键字。",
+          "refutation": "在同一组关键字上独立保留全部同槽元素。"
+        },
+        {
+          "id": "hash_chain.no_mod",
+          "claim": "槽号没有对表长取模",
+          "probe": "只问一个大于表长的关键字应放在哪个槽。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "关键字被放到大于等于表长的下标。",
+          "refutation": "在同一组关键字上独立算出取模后的槽号。"
+        },
+        {
+          "id": "hash_chain.tail_order",
+          "claim": "同槽插入顺序与题面约定相反",
+          "probe": "只问同槽链首是哪个关键字。",
+          "next_form": "scenario_state",
+          "next_field": "哈希表",
+          "support": "链首是最早插入的关键字，而题面要求头插。",
+          "refutation": "在同一组关键字上独立按头插写出链。"
+        }
+      ]
+    },
+    {
+      "id": "hash_quadratic.path",
+      "topic": "method:hash_quadratic",
+      "form": "scenario_state",
+      "label": "二次探测找空槽",
+      "hypothesis": "hash_quadratic.linear",
+      "claim": "把二次探测当成了线性探测，每次只加 1",
+      "probe": "选一个首址被占的关键字，只问第二步探测的下标。",
+      "hint": "第 k 次探测的位置是首址加 k² 再对表长取模。",
+      "convention": "按教材二次探测：d_i = (h(key) + i²) mod 表长，i 从 0 开始。",
+      "observable": "按槽位顺序填写哈希表，或回答某个关键字写入的下标。",
+      "support": "探测路径是首址、首址+1、首址+2，而不是首址、首址+1、首址+4。",
+      "refutation": "在同一组关键字上独立写出带平方项的探测路径。",
+      "candidates": [
+        {
+          "id": "hash_quadratic.linear",
+          "claim": "把二次探测当成了线性探测",
+          "probe": "只问首址冲突后的第二个探测位置。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "探测路径按 +1 递增，没有出现 +4。",
+          "refutation": "在同一组关键字上独立写出 +1、+4 的路径。"
+        },
+        {
+          "id": "hash_quadratic.repeat_same",
+          "claim": "每次都从首址重新开始，没有累加平方项",
+          "probe": "只问连续冲突三次后的下标。",
+          "next_form": "scenario_fault",
+          "next_field": "哈希表",
+          "support": "多次探测得到同一个下标。",
+          "refutation": "在同一组关键字上独立写出三个不同的探测下标。"
+        },
+        {
+          "id": "hash_quadratic.overwrite",
+          "claim": "撞到已占槽时直接覆盖",
+          "probe": "只问已占槽里的原关键字是否还在。",
+          "next_form": "scenario_state",
+          "next_field": "哈希表",
+          "support": "已占槽的原关键字被新关键字替换。",
+          "refutation": "在同一组关键字上独立保留原关键字并继续探测。"
+        }
+      ]
+    },
+    {
+      "id": "hash_double.step",
+      "topic": "method:hash_double",
+      "form": "scenario_state",
+      "label": "双重散列步长",
+      "hypothesis": "hash_double.step_one",
+      "claim": "第二散列固定成 1，实际退化成线性探测",
+      "probe": "选一个首址冲突的关键字，只问第二步的下标差。",
+      "hint": "第二散列决定步长，步长通常与表长互质。",
+      "convention": "按教材双重散列：d_i = (h1(key) + i·h2(key)) mod 表长。",
+      "observable": "按槽位顺序填写哈希表，或回答某个关键字写入的下标。",
+      "support": "所有冲突都按 +1 移动，步长没有随关键字变化。",
+      "refutation": "在同一组关键字上独立算出不同的第二散列步长。",
+      "candidates": [
+        {
+          "id": "hash_double.step_one",
+          "claim": "第二散列固定成 1",
+          "probe": "只问两个不同关键字冲突后的步长。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "两个关键字的探测步长都为 1。",
+          "refutation": "在同一组关键字上独立得到不同的步长。"
+        },
+        {
+          "id": "hash_double.zero_step",
+          "claim": "第二散列算出 0，探测原地打转",
+          "probe": "只问某个关键字的第二散列值。",
+          "next_form": "scenario_fault",
+          "next_field": "哈希表",
+          "support": "冲突后下标不变，或始终停在首址。",
+          "refutation": "在同一组关键字上独立得到非零步长。"
+        },
+        {
+          "id": "hash_double.overwrite",
+          "claim": "撞到已占槽时直接覆盖",
+          "probe": "只问已占槽的原关键字是否还在。",
+          "next_form": "scenario_state",
+          "next_field": "哈希表",
+          "support": "已占槽的原关键字被新关键字替换。",
+          "refutation": "在同一组关键字上独立保留原关键字并继续探测。"
+        }
+      ]
+    },
+    {
+      "id": "hash_rehash.resize",
+      "topic": "method:hash_rehash",
+      "form": "scenario_state",
+      "label": "再散列扩容与重插",
+      "hypothesis": "hash_rehash.old_capacity",
+      "claim": "扩容后仍按旧表长计算槽号",
+      "probe": "只问扩容后的新表长度和某个关键字的新下标。",
+      "hint": "扩容后所有旧关键字都要按新表长重新计算槽号。",
+      "convention": "按教材再散列：表满或负载因子超限时扩到更大的质数表长，旧关键字全部重插。",
+      "observable": "填写新表长度或某个关键字重插后的下标。",
+      "support": "新表长度仍等于旧表长，或关键字下标仍按旧表长计算。",
+      "refutation": "在同一组关键字上独立按新表长重算全部下标。",
+      "candidates": [
+        {
+          "id": "hash_rehash.old_capacity",
+          "claim": "扩容后仍按旧表长计算槽号",
+          "probe": "只问一个关键字在新表中的下标。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "新下标与按旧表长计算的结果一致。",
+          "refutation": "在同一组关键字上独立按新表长计算。"
+        },
+        {
+          "id": "hash_rehash.non_prime",
+          "claim": "新表长没有取质数",
+          "probe": "只问扩容后的新表长度。",
+          "next_form": "scenario_fault",
+          "next_field": "新表长度",
+          "support": "新表长是合数，冲突明显增多。",
+          "refutation": "在同一组关键字上独立选出大于旧表长的质数。"
+        },
+        {
+          "id": "hash_rehash.lose_keys",
+          "claim": "只重插了部分旧关键字",
+          "probe": "只问新表中旧关键字的个数。",
+          "next_form": "scenario_state",
+          "next_field": "新表长度",
+          "support": "新表缺少旧关键字，个数少于原表。",
+          "refutation": "在同一组关键字上独立保留全部旧关键字。"
+        }
+      ]
     }
   ]
 }

@@ -39,6 +39,12 @@ def fake_graph():
          "uid": "f7826309-06f1-495c-becf-6a44c4f3ce92", "primary_section_uid": "8.5 归并排序"},
         {"id": "radix", "name": "基数排序", "type": "Algorithm",
          "uid": "c64798cd-d4c1-4211-a852-72350ec2c439", "primary_section_uid": "8.6 基数排序"},
+        {"id": "chain", "name": "链地址法", "type": "Algorithm",
+         "uid": "0eec289a-f8a0-4358-81ff-7babd4de14ac", "primary_section_uid": "7.4 哈希表"},
+        {"id": "open", "name": "开放定址法", "type": "Algorithm",
+         "uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768", "primary_section_uid": "7.4 哈希表"},
+        {"id": "rehash", "name": "再哈希法", "type": "Algorithm",
+         "uid": "91a195c7-835d-4383-9a76-9f09d4df8428", "primary_section_uid": "7.4 哈希表"},
     ], "edges": []}
 
 

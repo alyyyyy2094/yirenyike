@@ -262,6 +262,62 @@ MICRO_TOPICS: tuple[MicroTopic, ...] = (
             {"id": "radix_sort.wrong_digit", "claim": "取错了当前位的数字"},
         ),
     ),
+    MicroTopic(
+        id="hash_chain.collision",
+        label="链地址法同槽冲突",
+        section_code="7.4",
+        section_name="7.4 哈希表",
+        capability_id="section.7.4",
+        method="hash_chain",
+        description="同槽关键字用链保存，头插时新元素在链首，不能覆盖原链。",
+        misconceptions=(
+            {"id": "hash_chain.overwrite_slot", "claim": "同槽新关键字覆盖了原有链"},
+            {"id": "hash_chain.no_mod", "claim": "槽号没有对表长取模"},
+            {"id": "hash_chain.tail_order", "claim": "同槽插入顺序与题面约定相反"},
+        ),
+    ),
+    MicroTopic(
+        id="hash_quadratic.path",
+        label="二次探测找空槽",
+        section_code="7.4",
+        section_name="7.4 哈希表",
+        capability_id="section.7.4",
+        method="hash_quadratic",
+        description="探测位置按首址加 k² 再对表长取模，撞到已占槽不能覆盖。",
+        misconceptions=(
+            {"id": "hash_quadratic.linear", "claim": "把二次探测当成了线性探测"},
+            {"id": "hash_quadratic.repeat_same", "claim": "每次从首址重新开始，没有累加平方项"},
+            {"id": "hash_quadratic.overwrite", "claim": "撞到已占槽时直接覆盖"},
+        ),
+    ),
+    MicroTopic(
+        id="hash_double.step",
+        label="双重散列步长",
+        section_code="7.4",
+        section_name="7.4 哈希表",
+        capability_id="section.7.4",
+        method="hash_double",
+        description="第二散列决定步长，步长应随关键字变化并与表长互质。",
+        misconceptions=(
+            {"id": "hash_double.step_one", "claim": "第二散列固定成 1"},
+            {"id": "hash_double.zero_step", "claim": "第二散列算出 0，探测原地打转"},
+            {"id": "hash_double.overwrite", "claim": "撞到已占槽时直接覆盖"},
+        ),
+    ),
+    MicroTopic(
+        id="hash_rehash.resize",
+        label="再散列扩容与重插",
+        section_code="7.4",
+        section_name="7.4 哈希表",
+        capability_id="section.7.4",
+        method="hash_rehash",
+        description="扩容到更大的质数表长后，旧关键字全部按新表长重插。",
+        misconceptions=(
+            {"id": "hash_rehash.old_capacity", "claim": "扩容后仍按旧表长计算槽号"},
+            {"id": "hash_rehash.non_prime", "claim": "新表长没有取质数"},
+            {"id": "hash_rehash.lose_keys", "claim": "只重插了部分旧关键字"},
+        ),
+    ),
 )
 
 MICRO_TOPIC_BY_ID = {item.id: item for item in MICRO_TOPICS}

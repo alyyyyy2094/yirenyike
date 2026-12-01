@@ -110,6 +110,7 @@ _STATE_FIELDS = {
     "heap_sort": ("values", "数组"),
     "merge_sort_full": ("values", "数组"),
     "radix_sort_full": ("values", "数组"),
+    "hash_trace": ("slots", "哈希表"),
 }
 
 _QUEUE_SKILLS = {
@@ -120,6 +121,7 @@ _QUEUE_SKILLS = {
 }
 _PRACTICE_FORMS = ("operation", "state", "fault", "order")
 _SORT_ALGORITHMS = {"heap_sort", "merge_sort_full", "radix_sort_full"}
+_HASH_ALGORITHMS = {"hash_trace"}
 
 
 _BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
@@ -293,6 +295,55 @@ def exercise(base: dict, form: str) -> dict:
                       "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
             return {"prompt": prompt, "expected": expected, "alternative": wrong,
                     "field": "距离表", "form": form}
+    if arguments.algorithm in _HASH_ALGORITHMS and steps:
+        if form == "operation":
+            index = max(1, len(steps) // 2)
+            frame = steps[index - 1]
+            prompt = f"第 {index} 个关键字 {frame['key']} 写入哪个下标？"
+            return {
+                "prompt": f"{description}\n{prompt}", "expected": [str(frame["index"])],
+                "field": "写入下标", "form": form,
+                "choices": [{"id": f"slot-{position}", "label": str(position)}
+                            for position in range(len(frame.get("slots") or ()))],
+            }
+        if form == "state":
+            frame = steps[-1]
+            if arguments.hash_method == "rehash":
+                return {
+                    "prompt": f"{description}\n扩容后的新表长度是多少？",
+                    "expected": [str(frame["new_size"])], "field": "新表长度", "form": form,
+                }
+            return {
+                "prompt": (f"{description}\n按槽位顺序填写当前哈希表，"
+                           "空槽写「空」，同槽多个关键字用箭头连接。"),
+                "expected": _tokens(frame["slots"]), "field": "哈希表", "form": form,
+            }
+        if form == "fault":
+            frame = steps[-1]
+            if arguments.hash_method == "rehash":
+                wrong = str(int(frame["new_size"]) + 1)
+                return {
+                    "prompt": (f"{description}\n有人记录扩容后的新表长度为 {wrong}。请纠正。"),
+                    "expected": [str(frame["new_size"])], "alternative": [wrong],
+                    "field": "新表长度", "form": form,
+                }
+            expected = _tokens(frame["slots"])
+            wrong = list(expected)
+            for left in range(len(wrong)):
+                for right in range(left + 1, len(wrong)):
+                    if wrong[left] != wrong[right]:
+                        wrong[left], wrong[right] = wrong[right], wrong[left]
+                        break
+                else:
+                    continue
+                break
+            else:
+                wrong[0] = "空" if wrong[0] != "空" else "0"
+            return {
+                "prompt": (f"{description}\n有人记录的哈希表槽位为 {'、'.join(wrong)}。"
+                           "请按槽位顺序纠正，空槽写「空」。"),
+                "expected": expected, "alternative": wrong, "field": "哈希表", "form": form,
+            }
     if arguments.algorithm in _SORT_ALGORITHMS and steps:
         if form == "operation":
             index = max(1, len(steps) // 2)
