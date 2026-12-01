@@ -1,0 +1,653 @@
+{
+  "graph_name": null,
+  "graph": {
+    "nodes": 362,
+    "edges": 803,
+    "node_types": {
+      "Algorithm": 81,
+      "Chapter": 90,
+      "Concept": 107,
+      "DataStructure": 74,
+      "Principle": 9,
+      "Technology": 1
+    },
+    "relations": {
+      "使用": 54,
+      "依赖": 65,
+      "包含": 533,
+      "基于": 28,
+      "实现": 13,
+      "属于": 74,
+      "应用": 33,
+      "组成部分": 3
+    }
+  },
+  "edge_contract": {
+    "confidence": 803,
+    "evidence": 0,
+    "evidence_text": 185,
+    "source_chunk": 0,
+    "source_chunk_id": 185,
+    "source_span": 0,
+    "review_status": 803,
+    "layer": 803,
+    "version": 0,
+    "relation_version": 803,
+    "empty_description": 14,
+    "semantic_edges": 193,
+    "semantic_with_evidence": 178,
+    "semantic_evidence_coverage": 0.9223,
+    "layers": {
+      "backbone": 610,
+      "fact": 112,
+      "pedagogy": 81
+    },
+    "fact_layer_edges": 112,
+    "pedagogy_layer_edges": 81,
+    "backbone_layer_edges": 610,
+    "semantic_fact_edges": 112,
+    "semantic_pedagogy_edges": 81,
+    "semantic_fact_evidence_coverage": 1.0,
+    "core_complete": 803,
+    "core_completeness": 1.0
+  },
+  "relation_contract": {
+    "spec_version": "2",
+    "spec_count": 9,
+    "relations": {
+      "使用": 54,
+      "依赖": 65,
+      "包含": 533,
+      "基于": 28,
+      "实现": 13,
+      "属于": 74,
+      "应用": 33,
+      "组成部分": 3
+    },
+    "unknown_relations": {},
+    "violations": [
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "应用",
+        "source": "二叉树的性质",
+        "target": "完美二叉树",
+        "source_name": "二叉树的性质",
+        "target_name": "完美二叉树",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "应用",
+        "source": "Bellman-Ford算法",
+        "target": "最短路径",
+        "source_name": "Bellman-Ford算法",
+        "target_name": "最短路径",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "Johnson 算法",
+        "target": "Dijkstra 算法",
+        "source_name": "Johnson 算法",
+        "target_name": "Dijkstra 算法",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "基于",
+        "source": "最小连通性",
+        "target": "树的边数性质",
+        "source_name": "最小连通性",
+        "target_name": "树的边数性质",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "Kruskal算法",
+        "target": "邻接表",
+        "source_name": "Kruskal算法",
+        "target_name": "邻接表",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "Floyd算法",
+        "target": "松弛操作",
+        "source_name": "Floyd算法",
+        "target_name": "松弛操作",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "二叉树插入节点",
+        "target": "二叉树节点",
+        "source_name": "二叉树插入节点",
+        "target_name": "二叉树节点",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "二叉树删除节点",
+        "target": "二叉树节点",
+        "source_name": "二叉树删除节点",
+        "target_name": "二叉树节点",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "基于",
+        "source": "锯齿形层序遍历",
+        "target": "广度优先搜索",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "广度优先搜索",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "锯齿形层序遍历",
+        "target": "队列",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "队列",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "基于",
+        "source": "A* 算法",
+        "target": "Dijkstra 算法",
+        "source_name": "A* 算法",
+        "target_name": "Dijkstra 算法",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "A* 算法",
+        "target": "启发式函数",
+        "source_name": "A* 算法",
+        "target_name": "启发式函数",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "应用",
+        "source": "Johnson 算法",
+        "target": "全源最短路径",
+        "source_name": "Johnson 算法",
+        "target_name": "全源最短路径",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "Johnson 算法",
+        "target": "Bellman-Ford 算法",
+        "source_name": "Johnson 算法",
+        "target_name": "Bellman-Ford 算法",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      },
+      {
+        "code": "pedagogy_only",
+        "severity": "medium",
+        "relation": "使用",
+        "source": "锯齿形层序遍历",
+        "target": "双端队列",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "双端队列",
+        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
+      }
+    ],
+    "violation_count": 15,
+    "by_code": {
+      "pedagogy_only": 15
+    },
+    "by_severity": {
+      "high": 0,
+      "medium": 15,
+      "low": 0
+    },
+    "review_queue": [
+      {
+        "source": "A* 算法",
+        "target": "启发式函数",
+        "relation": "使用",
+        "source_name": "A* 算法",
+        "target_name": "启发式函数",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "Floyd算法",
+        "target": "松弛操作",
+        "relation": "使用",
+        "source_name": "Floyd算法",
+        "target_name": "松弛操作",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "Johnson 算法",
+        "target": "Bellman-Ford 算法",
+        "relation": "使用",
+        "source_name": "Johnson 算法",
+        "target_name": "Bellman-Ford 算法",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "Johnson 算法",
+        "target": "Dijkstra 算法",
+        "relation": "使用",
+        "source_name": "Johnson 算法",
+        "target_name": "Dijkstra 算法",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "Kruskal算法",
+        "target": "邻接表",
+        "relation": "使用",
+        "source_name": "Kruskal算法",
+        "target_name": "邻接表",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "二叉树删除节点",
+        "target": "二叉树节点",
+        "relation": "使用",
+        "source_name": "二叉树删除节点",
+        "target_name": "二叉树节点",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "二叉树插入节点",
+        "target": "二叉树节点",
+        "relation": "使用",
+        "source_name": "二叉树插入节点",
+        "target_name": "二叉树节点",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "锯齿形层序遍历",
+        "target": "双端队列",
+        "relation": "使用",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "双端队列",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "锯齿形层序遍历",
+        "target": "队列",
+        "relation": "使用",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "队列",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "A* 算法",
+        "target": "Dijkstra 算法",
+        "relation": "基于",
+        "source_name": "A* 算法",
+        "target_name": "Dijkstra 算法",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "最小连通性",
+        "target": "树的边数性质",
+        "relation": "基于",
+        "source_name": "最小连通性",
+        "target_name": "树的边数性质",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "锯齿形层序遍历",
+        "target": "广度优先搜索",
+        "relation": "基于",
+        "source_name": "锯齿形层序遍历",
+        "target_name": "广度优先搜索",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "Bellman-Ford算法",
+        "target": "最短路径",
+        "relation": "应用",
+        "source_name": "Bellman-Ford算法",
+        "target_name": "最短路径",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "Johnson 算法",
+        "target": "全源最短路径",
+        "relation": "应用",
+        "source_name": "Johnson 算法",
+        "target_name": "全源最短路径",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      },
+      {
+        "source": "二叉树的性质",
+        "target": "完美二叉树",
+        "relation": "应用",
+        "source_name": "二叉树的性质",
+        "target_name": "完美二叉树",
+        "codes": [
+          "pedagogy_only"
+        ],
+        "severity": "medium"
+      }
+    ],
+    "review_queue_count": 15,
+    "contract": {
+      "edges": 803,
+      "complete": 803,
+      "missing": 0,
+      "completeness": 1.0,
+      "missing_fields": {}
+    },
+    "prerequisite_gate": {
+      "edges": 65,
+      "trusted": 65,
+      "untrusted": 0,
+      "trusted_ratio": 1.0
+    }
+  },
+  "edge_identity": {
+    "raw_edges": 803,
+    "relation_instances": 803,
+    "multi_relation_pairs": 5,
+    "multi_relation_examples": [
+      {
+        "source": "KMP算法",
+        "target": "模式匹配",
+        "source_name": "KMP算法",
+        "target_name": "模式匹配",
+        "relations": [
+          "实现",
+          "应用"
+        ]
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树遍历",
+        "source_name": "二叉树",
+        "target_name": "二叉树遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "图",
+        "target": "十字链表",
+        "source_name": "图",
+        "target_name": "十字链表",
+        "relations": [
+          "使用",
+          "依赖"
+        ]
+      },
+      {
+        "source": "图的遍历",
+        "target": "深度优先搜索",
+        "source_name": "图的遍历",
+        "target_name": "深度优先搜索",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "堆排序",
+        "target": "堆",
+        "source_name": "堆排序",
+        "target_name": "堆",
+        "relations": [
+          "使用",
+          "基于"
+        ]
+      }
+    ],
+    "exact_duplicate_instances": 0,
+    "orphan_nodes": 0,
+    "orphan_examples": [],
+    "reverse_pair_count": 0,
+    "reverse_pair_examples": []
+  },
+  "chapters": {
+    "chapter_nodes": 90,
+    "backbone_chapter_nodes": 56,
+    "kinds": {
+      "canonical": 55,
+      "note": 4,
+      "root": 1,
+      "section": 26,
+      "unattached": 4
+    },
+    "noncanonical_nodes": 34,
+    "concepts_with_anchors": 205,
+    "multi_anchor_concepts": 39,
+    "multi_anchor_examples": [
+      {
+        "name": "线性表",
+        "chapters": [
+          "2.1 线性表的定义与基本运算",
+          "2.8 线性表的应用：有序表合并",
+          "数据结构",
+          "第2章 线性表",
+          "第3章 栈和队列"
+        ]
+      },
+      {
+        "name": "归并排序",
+        "chapters": [
+          "2.8 线性表的应用：有序表合并",
+          "8.5 归并排序",
+          "8.8 排序算法总结与选型",
+          "第8章 排序"
+        ]
+      },
+      {
+        "name": "栈",
+        "chapters": [
+          "3.1 栈的定义与实现",
+          "3.4 栈与队列的比较",
+          "3.5 队列与栈的综合应用",
+          "第3章 栈和队列"
+        ]
+      },
+      {
+        "name": "深度优先搜索",
+        "chapters": [
+          "1.5 空间复杂度",
+          "3.5 队列与栈的综合应用",
+          "6.3 图的遍历",
+          "第6章 图"
+        ]
+      },
+      {
+        "name": "队列",
+        "chapters": [
+          "3.3 队列的定义与实现",
+          "3.4 栈与队列的比较",
+          "3.5 队列与栈的综合应用",
+          "第3章 栈和队列"
+        ]
+      },
+      {
+        "name": "二叉排序树",
+        "chapters": [
+          "7.3 树形结构的查找",
+          "7.5 查找结构小结",
+          "第7章 查找"
+        ]
+      },
+      {
+        "name": "哈希表",
+        "chapters": [
+          "7.4 哈希表",
+          "7.5 查找结构小结",
+          "第7章 查找"
+        ]
+      },
+      {
+        "name": "图",
+        "chapters": [
+          "6.1 图的定义与基本术语",
+          "数据结构",
+          "第6章 图"
+        ]
+      },
+      {
+        "name": "广度优先搜索",
+        "chapters": [
+          "3.5 队列与栈的综合应用",
+          "6.3 图的遍历",
+          "第6章 图"
+        ]
+      },
+      {
+        "name": "快速排序",
+        "chapters": [
+          "1.5 空间复杂度",
+          "8.3 交换排序",
+          "8.8 排序算法总结与选型"
+        ]
+      }
+    ],
+    "concepts_without_primary": 11,
+    "concepts_without_primary_examples": [
+      "父节点",
+      "查找与排序",
+      "栈和队列",
+      "三路快排",
+      "自底向上建堆",
+      "小顶堆",
+      "前驱结点",
+      "子树",
+      "下沉调整",
+      "连通分量"
+    ],
+    "direction_anomalies": 0,
+    "direction_anomaly_examples": []
+  },
+  "prerequisites": {
+    "edges": 65,
+    "targets": 53,
+    "sources": 23,
+    "zero_prereq_nodes": 219,
+    "knowledge_points": 272,
+    "zero_prereq_ratio": 0.8051,
+    "status_counts": {
+      "known": 53,
+      "unknown": 211,
+      "none": 8
+    },
+    "targets_with_one_prereq": 42,
+    "official_cycles": 0,
+    "official_suspicious_reverse": 0,
+    "official_same_chapter": 34,
+    "hubs_without_prereq": 15,
+    "heuristic_reverse": 0,
+    "heuristic_reverse_examples": [],
+    "taxonomy_like": 0,
+    "taxonomy_like_examples": []
+  },
+  "fine_grained": {
+    "有 O(...)": 27,
+    "提复杂度": 4,
+    "提容量/队满/队空": 2,
+    "提边界/条件": 9,
+    "提步骤/顺序": 23,
+    "提适用/场景": 9,
+    "empty_description": 0,
+    "nodes": 272
+  },
+  "duplicates": {
+    "exact_groups": 0,
+    "normalized_groups": 0,
+    "normalized_examples": []
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "area": "边合同",
+      "summary": "81 条语义边只有教学判断层（pedagogy）",
+      "detail": "全图语义边证据 178/193；pedagogy 边不得当事实或硬约束，待教材直接句或人工复核后再升 fact"
+    },
+    {
+      "severity": "medium",
+      "area": "边身份",
+      "summary": "5 对端点多关系由 relations 承载",
+      "detail": "读口已按关系展开；未使用 expand_edges 的旧消费方仍只能看到主关系"
+    },
+    {
+      "severity": "medium",
+      "area": "章节归属",
+      "summary": "34 个非规范章节节点",
+      "detail": "全图另有 39 个概念有多个直接章锚点"
+    },
+    {
+      "severity": "high",
+      "area": "先修",
+      "summary": "219/272 个知识点零前置",
+      "detail": "三态：known 53 / unknown 211 / none 8；unknown 不能直接当可学"
+    }
+  ]
+}

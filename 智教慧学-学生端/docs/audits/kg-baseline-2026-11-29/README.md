@@ -47,6 +47,11 @@
 | `fact-cards-p1-2026-12-01.json` / `fact-cards-p1-2026-12-01-apply.json` | 新增 7 张事实卡（哈夫曼树/线索二叉树/邻接表/希尔排序/基数排序/关键路径/并查集），合计 27 张 |
 | `kg-integrity-after-p1-2026-12-01.json` / `.md` | P1 后的最终只读审计：362 节点 / 790 边 |
 | `rag-hub-eval-gain0-20261201.*` / `rag-hub-eval-gain03-20261201.*` | 27 概念事实卡弱标签的 RAG 度增益/枢纽惩罚评估 |
+| `prereq-batch-p1b-2026-12-01.json` / `prereq-batch-p1b-apply-20261201.json` | P1 追加 13 条核心先修决策与执行日志 |
+| `edge-relation-fix-p1b-2026-12-01.json` / `edge-relation-fix-p1b-apply-20261201.json` | 2 条无直接证据旧关系改挂（拓扑排序→队列、Dijkstra→堆） |
+| `primary-overrides-p1b-2026-12-01.json` / `primary-overrides-p1b-apply-20261201.json` | 十字链表主归属修正（4.2→6.2） |
+| `rag-hub-eval-p1b-20261201.*` | 枢纽惩罚 + 10/20/40% 删边降级评估 |
+| `kg-integrity-after-p1b-2026-12-01.json` / `.md` | P1 追加批次后的最终只读审计：362 节点 / 803 边 |
 | [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | [依赖边证据抽检](../依赖边证据抽检-AI复核-2026-11-30.md) | AI 抽检 20 条自动证据、84 条初筛与 57 条空证据清单 |
 | [事实卡复核](../事实卡复核-AI-2026-11-30.md) | 15 张事实卡逐张 AI 复核（pass 11/fix 4） |

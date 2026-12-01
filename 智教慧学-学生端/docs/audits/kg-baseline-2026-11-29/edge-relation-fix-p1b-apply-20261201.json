@@ -1,0 +1,98 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "decisions": [
+    {
+      "source": "拓扑排序",
+      "target": "广度优先搜索",
+      "relation": "基于",
+      "decision": "fix_relation",
+      "new_relation": "使用",
+      "new_target": "队列",
+      "evidence_chunk_id": 165,
+      "evidence_quote": "拓扑序列一般**不唯一**；用栈或队列保存入度为 0 的顶点实现时间复杂度 O(n + e)。",
+      "confidence": "high",
+      "reason": "拓扑排序的 Kahn 实现使用栈/队列保存入度为 0 的顶点，不是‘基于 BFS’；改挂更具体的 使用 队列，避免把遍历策略当先修。",
+      "reviewer": "AI 子 Agent 语义复核，不是真人基线"
+    },
+    {
+      "source": "Dijkstra算法",
+      "target": "广度优先搜索",
+      "relation": "基于",
+      "decision": "fix_relation",
+      "new_relation": "使用",
+      "new_target": "堆",
+      "evidence_chunk_id": 158,
+      "evidence_quote": "朴素实现 O(n²)，优先队列（堆）优化后 O((n + e) log₂n)。",
+      "confidence": "high",
+      "reason": "Dijkstra 的优先队列优化使用堆；教材没有‘Dijkstra 基于 BFS’的直接句，改挂有逐字证据的 使用 堆。",
+      "reviewer": "AI 子 Agent 语义复核，不是真人基线"
+    }
+  ],
+  "touched_pairs": [
+    "Dijkstra算法|堆",
+    "Dijkstra算法|广度优先搜索",
+    "拓扑排序|广度优先搜索",
+    "拓扑排序|队列"
+  ],
+  "before": {
+    "Dijkstra算法|广度优先搜索": [
+      {
+        "relationship_name": "基于",
+        "description": "Dijkstra算法可以视为广度优先搜索在带权图上的推广，理解广度优先搜索的逐层扩展思想是学习Dijkstra算法的基础。",
+        "edge_uid": "cee63219-6d6e-508f-86ac-2f39f8cb81bd",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "拓扑排序|广度优先搜索": [
+      {
+        "relationship_name": "基于",
+        "description": "拓扑排序也可以基于广度优先搜索（如Kahn算法）实现，需要先理解广度优先搜索的遍历过程才能理解该算法。",
+        "edge_uid": "d44e14d5-13c7-5966-8961-766d5af996d7",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ]
+  },
+  "after": {
+    "Dijkstra算法|广度优先搜索": [],
+    "拓扑排序|广度优先搜索": [],
+    "拓扑排序|队列": [
+      {
+        "relationship_name": "使用",
+        "description": "拓扑排序也可以基于广度优先搜索（如Kahn算法）实现，需要先理解广度优先搜索的遍历过程才能理解该算法。",
+        "source_chunk_id": "165",
+        "evidence_text": "拓扑序列一般**不唯一**；用栈或队列保存入度为 0 的顶点实现时间复杂度 O(n + e)。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "relation_version": "2",
+        "edge_uid": ""
+      }
+    ],
+    "Dijkstra算法|堆": [
+      {
+        "relationship_name": "使用",
+        "description": "Dijkstra算法可以视为广度优先搜索在带权图上的推广，理解广度优先搜索的逐层扩展思想是学习Dijkstra算法的基础。",
+        "source_chunk_id": "158",
+        "evidence_text": "朴素实现 O(n²)，优先队列（堆）优化后 O((n + e) log₂n)。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "relation_version": "2",
+        "edge_uid": ""
+      }
+    ]
+  }
+}

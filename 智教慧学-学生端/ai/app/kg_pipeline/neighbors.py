@@ -19,12 +19,15 @@ class NeighborInfo:
     relation: str  # "upstream" | "downstream" | "both"
     description: str
     uid: str | None = None  # 稳定节点 UID（存量图可能尚未回填）
+    relationship_name: str = ""
+    layer: str = ""
 
 
 def get_node_neighbors(
     node_id: str,
     graph_name: str,
     max_neighbors: int = 6,
+    include_pedagogy: bool = False,
 ) -> list[NeighborInfo]:
     """查询指定节点的 1-hop 邻居，按信息丰富度排序取 top-N。
 
@@ -32,11 +35,14 @@ def get_node_neighbors(
         node_id: 中心节点的 ID
         graph_name: 图谱名称
         max_neighbors: 最多返回多少个邻居
+        include_pedagogy: 是否包含只有教学判断层、没有教材逐字证据的边；
+            默认 False，先修/语义边只走可信事实层
 
     Returns:
         邻居节点列表，每个包含 node_id, node_name, node_type, relation, description。
         relation 为 "upstream"（边指向中心节点）、"downstream"（边从中心节点出发）、
-        或 "both"（双向）。
+        或 "both"（双向）。relationship_name/layer 保留具体关系与分层，便于
+        调用方区分先修、组成和教学提示。
     """
     storage = AgeStorage(graph_name=graph_name)
     try:
@@ -48,12 +54,17 @@ def get_node_neighbors(
         with conn.cursor() as cur:
             # 中心节点 id 经协议参数下发，不拼进查询文本
             # Query outgoing edges: center -> neighbor (downstream)
+            layer_filter = "" if include_pedagogy else (
+                "AND coalesce(r.layer, '') <> 'pedagogy' "
+            )
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                "WHERE a.id = $nid "
-                "RETURN b.id, b.name, b.type, b.description, b.uid",
-                "id agtype, name agtype, type agtype, description agtype, uid agtype",
+                "WHERE a.id = $nid " + layer_filter +
+                "RETURN b.id, b.name, b.type, b.description, b.uid, "
+                "r.relationship_name, r.layer",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype, "
+                "rel agtype, layer agtype",
                 {"nid": node_id},
             )
             downstream_rows = cur.fetchall()
@@ -62,9 +73,11 @@ def get_node_neighbors(
             execute_cypher(
                 cur, storage._graph_name,
                 "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                "WHERE b.id = $nid "
-                "RETURN a.id, a.name, a.type, a.description, a.uid",
-                "id agtype, name agtype, type agtype, description agtype, uid agtype",
+                "WHERE b.id = $nid " + layer_filter +
+                "RETURN a.id, a.name, a.type, a.description, a.uid, "
+                "r.relationship_name, r.layer",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype, "
+                "rel agtype, layer agtype",
                 {"nid": node_id},
             )
             upstream_rows = cur.fetchall()
@@ -89,8 +102,16 @@ def get_node_neighbors(
                 "description": _strip_agtype(row[3]),
                 "uid": _strip_agtype(row[4]) or None,
                 "relations": set(),
+                "relationship_names": set(),
+                "layer": "",
             }
         neighbor_map[nid]["relations"].add("downstream")
+        rel_name = _strip_agtype(row[5]) if len(row) > 5 else ""
+        if rel_name:
+            neighbor_map[nid]["relationship_names"].add(rel_name)
+        layer = _strip_agtype(row[6]) if len(row) > 6 else ""
+        if layer and not neighbor_map[nid]["layer"]:
+            neighbor_map[nid]["layer"] = layer
 
     for row in upstream_rows:
         nid = _strip_agtype(row[0])
@@ -103,8 +124,16 @@ def get_node_neighbors(
                 "description": _strip_agtype(row[3]),
                 "uid": _strip_agtype(row[4]) or None,
                 "relations": set(),
+                "relationship_names": set(),
+                "layer": "",
             }
         neighbor_map[nid]["relations"].add("upstream")
+        rel_name = _strip_agtype(row[5]) if len(row) > 5 else ""
+        if rel_name:
+            neighbor_map[nid]["relationship_names"].add(rel_name)
+        layer = _strip_agtype(row[6]) if len(row) > 6 else ""
+        if layer and not neighbor_map[nid]["layer"]:
+            neighbor_map[nid]["layer"] = layer
 
     # Determine final relation and build result list
     results: list[NeighborInfo] = []
@@ -124,6 +153,8 @@ def get_node_neighbors(
             relation=relation,
             description=info["description"] or "",
             uid=info.get("uid"),
+            relationship_name=" / ".join(sorted(info.get("relationship_names") or [])),
+            layer=info.get("layer") or "",
         ))
 
     # Sort by description length as a proxy for information richness
