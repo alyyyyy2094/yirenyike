@@ -59,6 +59,21 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(policy(saved), LEGACY_POLICY)
 
+    async def test_daily_model_limit_is_opt_in_and_counts_reservations(self):
+        from app.core.config import settings
+        from app.services.learning_agent_budget import reserve
+        run = await self.active()
+        saved = self.session.get(LearningRun, run['id'])
+        self.session.query(LearningAgentCall).filter(LearningAgentCall.stu_id == saved.stu_id).delete()
+        self.session.commit()
+        with patch.object(settings, 'LEARNING_AGENT_DAILY_MODEL_LIMIT', 2):
+            await reserve(self.db, saved, 'tutoring', 'daily:1')
+            await reserve(self.db, saved, 'tutoring', 'daily:2')
+            with self.assertRaises(HTTPException) as caught:
+                await reserve(self.db, saved, 'tutoring', 'daily:3')
+            self.assertEqual(caught.exception.status_code, 429)
+            self.assertIn('额度', str(caught.exception.detail))
+
     async def test_followup_persists_minimal_history_and_replays_without_new_call(self):
         run, attempt = await self.open_question()
         run = await self.ask(run, attempt)

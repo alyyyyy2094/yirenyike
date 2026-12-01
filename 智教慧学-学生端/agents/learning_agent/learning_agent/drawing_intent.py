@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from pydantic import Field, ValidationError, model_validator
 
 from .json_parse import parse_json_object
+from .model_runner import ModelCallSpec, ModelRunner
 from .llm_planning import DeepSeekTransport, ModelRunError
 from .settings import ModelSettings
 from .shared import CallBudget, Contract, Identifier, RoleRejected
@@ -158,22 +159,27 @@ class LlmDrawingIntentAgent:
 
     async def extract(self, request: DrawingIntentInput, context: DrawingIntentContext):
         model = self.settings.model
-        completion = draft = error = None
+        completion = draft = error = outcome = None
         requests = 0
         prompt_tokens = completion_tokens = None
         try:
-            if not self.settings.api_key.get_secret_value():
-                raise RoleRejected("MODEL_KEY_MISSING", "尚未配置模型凭据")
-            if context.budget.model_requests != 1 or context.budget.tool_calls != 0:
-                raise RoleRejected("DRAWING_BUDGET_INVALID", "一次绘图提取只允许一次模型请求")
-            completion = await (self.transport or DeepSeekTransport(self.settings)).complete([
-                {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": json.dumps({
-                    "text": request.text,
-                    "output_schema": DrawingIntentDraft.model_json_schema(),
-                }, ensure_ascii=False)},
-            ])
-            requests += 1
+            outcome = await ModelRunner(self.settings, self.transport).call(
+                ModelCallSpec(messages=[
+                    {"role": "system", "content": SYSTEM},
+                    {"role": "user", "content": json.dumps({
+                        "text": request.text,
+                        "output_schema": DrawingIntentDraft.model_json_schema(),
+                    }, ensure_ascii=False)},
+                ], decision_id="", role="drawing_intent", budget_mode="precheck", required_requests=1,
+                    required_tools=0, count="after_success", budget_first=False,
+                    budget_error_code="DRAWING_BUDGET_INVALID",
+                    budget_error_message="一次绘图提取只允许一次模型请求"),
+                context=context,
+            )
+            completion = outcome.completion
+            if outcome.error is not None:
+                raise RoleRejected(outcome.error.code, outcome.error.message)
+            requests = outcome.usage.model_requests
             prompt_tokens = completion.prompt_tokens
             completion_tokens = completion.completion_tokens
             try:

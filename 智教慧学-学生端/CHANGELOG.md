@@ -5,6 +5,24 @@
 - test（2026-12-01）：新增架构扩展路线 13 项测试，覆盖契约冻结与篡改拒绝、上下文必填清单与溢出收尾、换教法序列、影子审计、循环队列双口径、KMP 双起算和实验分组统计；试点/上下文/支架定向回归通过。
 - docs（2026-12-01）：新增架构扩展路线接口与验收，更新试点/全课程接口、README、技术文档、测试文档与 STATUS；明确真人试学、真实设备、弱网、目标生产库和教师签字仍是外部验收项。
 
+- test（2026-12-01）：真实模型小样本回归：路由 60/60；Goal/Drawing/SectionQa/Planning/Generic/Tutoring/Local 成功；普通/教学诊断均通过（普通诊断补 schema 约束后 `skill_gaps=0`）；相同路由请求缓存命中、token=0。见[审计](docs/audits/Agent硬化真实模型回归-2026-12-01.md)。
+
+- refactor（2026-12-01）：新增 `backend/app/services/tool_registry.py` 作为只读工具的唯一聚合索引，统一引用 `TOOL_SPECS`、`POLICIES`、助手 `REGISTRY` 和 P4 `ToolDefinition`；`find_reference`/`find_exercise`/`list_resumable_runs`/`read_learning_evidence`/`simulate_example` 共用同一 `ToolDefinition`；只读 `ActionPolicy` 并入 `ToolDefinition.policy`，仅 `resolve_learning_target` 为助手专用。见[接口](docs/interfaces/Agent工具注册表索引-2026-12-01.md)与[验收](docs/verification/Agent工具注册表索引验收-2026-12-01.md)。
+
+- refactor（2026-12-01）：`dispatch.ROUTES` 接入 planning/diagnosis/tutoring 三个入口，拆出已接/保留事件并用测试锁定；新增旧 `/plan`、旧角色契约和 `adapters/` 的退场评估，未删除任何兼容端点或模块。见[评估](docs/engineering/Agent旧契约退场评估-2026-12-01.md)。
+
+- feat（2026-12-01）：`/route-capability` 增加进程内短 TTL 路由缓存，默认关闭；键排除 student_id，命中返回 `cache_hit=true` 且 token=0，`/metrics` 增加 hit/miss。见[接口](docs/interfaces/Agent路由缓存-2026-12-01.md)与[验收](docs/verification/Agent路由缓存验收-2026-12-01.md)。
+
+- feat（2026-12-01）：新增 `LEARNING_AGENT_DAILY_MODEL_LIMIT`，默认 0 保持 unlimited；大于 0 时按学生 UTC 日累计 `learning_agent_calls` 预留数，超限返回 429，无迁移。见[接口](docs/interfaces/Agent成本护栏-2026-12-01.md)与[验收](docs/verification/Agent成本护栏验收-2026-12-01.md)。
+
+- feat（2026-12-01）：Agent `/metrics` 增加能力路由、规则命中、模型调用和 token 指标；模型调用按 role/budget_mode/status 计数，规则按 rule_id 计数，均为进程内按实例。见[接口](docs/interfaces/Agent可观测性指标-2026-12-01.md)与[验收](docs/verification/Agent可观测性指标验收-2026-12-01.md)。
+
+- refactor（2026-12-01）：Agent 9 个模型调用类全部收敛到 `model_runner.ModelRunner`，共用 key 检查、预算扣减、transport 调用和 `RoleRejected → ModelRunError`；支持 fresh/shared `ExecutionBudget` 与 precheck 计数，提示词、JSON 解析、领域校验和记录 Schema 仍留在各能力类。见[接口](docs/interfaces/Agent模型调用统一层-2026-12-01.md)与[验收](docs/verification/Agent模型调用统一层验收-2026-12-01.md)。
+
+- refactor（2026-11-30）：只读工具执行核心统一为 `ToolExecutor`，助手/MCP 与 P3/P4 共用 Schema 校验、授权、超时、错误分型和输出校验；助手保留 `LearningTool` manifest 与入口适配器，P4 保留端口适配器和严格输出模型；新增 `access_checks` 和工具执行回归。见[接口](docs/interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](docs/verification/Agent统一工具执行器验收-2026-11-30.md)。
+
+- refactor（2026-11-30）：Agent `/route-capability` 的确定性兜底改为 30 条可观测 `ROUTE_RULES` 规则表，响应新增只读 `matched_rules` 并写入访问日志；原有教学语义、判分和正式写权限不变。见[接口](docs/interfaces/Agent路由规则表-2026-11-30.md)与[验收](docs/verification/Agent路由规则表验收-2026-11-30.md)。
+
 - feat（2026-12-01）：学习记忆注册表从 11 个检查点扩到 **58 个检查点 / 48 个方法**；细分检查点保留 BFS/快排/循环队列/KMP/线性探测/Prim/Floyd/树遍历/排序的细粒度键，其余验证方法回落稳定的 `<method>.result`；所有注册方法的确定性作答都可懒创建记忆。修复 P4 只把“有 N 条记录”摘要交给协调者的问题，`memory_observation` 现在传递 claim、置信度、证据引用和 no_record。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)。
 - feat（2026-12-01）：学习记忆清理改为“计划 → 30 分钟审批令牌 → 执行”，计划指纹变化返回 409；新增内部 plan/apply/status 接口和 AI 每日 03:30 计划任务（默认只计划、不自动执行），status 返回待审批候选和进程计数。见[接口](docs/interfaces/学习记忆节点粒度与接入-2026-11-30.md)。
 - test（2026-12-01）：真实模型 10 场景 10/10 调用 `read_learning_memory` 并按 claim 调整讲法；8.8 无记录场景明确“暂无记录/不代表不会”；AI 子 Agent 预复核 20 条（13 pass/4 fix/3 uncertain）；Edge 390px 深/浅色横向溢出 0；业务库备份还原隔离库完成 `057→056→057` 并保留 24 条 active 记忆。见[P3 收口验收](docs/verification/学习记忆质量治理P3收口验收-2026-12-01.md)与[抽检记录](docs/audits/学习记忆抽检-AI预复核-2026-12-01.md)。

@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 from typing import get_args
 
+from app.services.teaching_runtime.capabilities.router import parse_route
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 
 AGENT_ROOT = Path(__file__).resolve().parents[2] / "agents" / "learning_agent"
@@ -24,3 +25,18 @@ def test_decision_fields_and_enums_match_agent_contract():
     for name in ("hypothesis_updates", "condition_update", "action", "expert", "wait",
                  "reply", "artifact", "expected_observation"):
         assert name in TeachingDecision.model_fields
+
+
+def test_parse_route_ignores_agent_rule_trace():
+    """Agent 新增的规则命中轨迹是只读审计字段，backend 解析必须继续兼容。"""
+    route = parse_route({
+        "capability": "practice",
+        "confidence": 0.9,
+        "reason": "学生明确要求带练",
+        "needs_clarification": False,
+        "hints_only": True,
+        "matched_rules": ["practice_guided_request"],
+    })
+    assert route.capability == "practice"
+    assert route.hints_only is True
+    assert route.needs_clarification is False

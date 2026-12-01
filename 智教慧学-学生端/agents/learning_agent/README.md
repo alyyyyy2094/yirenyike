@@ -140,6 +140,8 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_MAX_RETRIES | 2，允许 0～3；仅重试 429/5xx，流式正文发布后不重试 |
 | PLANNING_RETRY_BASE_SECONDS | 0.5，允许 0.1～5；指数退避基数，支持 `Retry-After` |
 | PLANNING_RATE_LIMIT_PER_MINUTE | 30，允许 0～600；0 关闭按学生分钟限流 |
+| PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
+| PLANNING_ROUTE_CACHE_MAX_ENTRIES | 256，允许 1～4096；路由缓存 LRU 上限 |
 | PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |
 | PLANNING_MAX_REQUEST_BYTES | 512000，允许 16384～8000000 |
 | PLANNING_BUILD_ID | unknown；部署时写入构建标识，供 `/version` 核对 |
@@ -151,6 +153,8 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 
 `ExecutionBudget` 在请求前累计实际尝试次数，失败也占预算，可在同一可信委托的 HTTP 读取与多次模型调用间复用。调用记录同时含本次与累计次数、服务端报告的 token 数（未知为 null），不落业务库；跨进程持久预算和跨角色编排尚未实现。
 
+2026-12-01 起，9 个模型调用类的 key 检查、预算扣减、transport 调用和 `RoleRejected → ModelRunError` 统一走 `model_runner.ModelRunner`：SectionQa/SectionTutoring/Diagnosis/Tutoring/GenericPlanning 使用 fresh `ExecutionBudget`，Planning 使用共享 budget，Goal/Local/Drawing 使用 precheck 计数。提示词、JSON 解析、领域校验、`validation_failure` 和记录 Schema 仍留在各能力类；接口见[模型调用统一层](../../docs/interfaces/Agent模型调用统一层-2026-12-01.md)。
+
 ## 一个服务、三个角色、多个能力端点
 
 ```text
@@ -160,6 +164,8 @@ learning_agent/
 ├── planner.py               原规划导入的兼容入口
 ├── roles/planning.py        规划的固定规则实现和建议校验
 ├── llm_planning.py          DeepSeek 协议、独立模型契约及共用规则校验
+├── model_runner.py          模型请求统一层：key/预算/传输/错误事实
+├── route_cache.py           /route-capability 的进程内短 TTL 缓存
 ├── execution.py             可信委托内共用的实际请求预算
 ├── settings.py              显式模型配置，凭据隐藏
 ├── adapters/backend_http.py JWT 只读事实 HTTP 客户端
@@ -225,6 +231,8 @@ learning_agent/
 `has_task` 表示后端已校验本轮绑定本人进行中或已暂停的正式任务。为 false 时，模型在其他教学能力中选择，开始学习目标仍由学生通过显式入口确认。
 
 `POST /route-capability` 接收后端传入的本轮目标、可选的同会话历史和当前演算条件。输出可带按顺序执行的只读动作（最多六项）、针对当前题目的澄清问题和仅提示约束。动作的 `hints_only` 可省略或设为布尔值；只有明确全程仅提示或单动作时才使用根约束。答后讲解由后端绑定到对应作答，协调者的 `last_observation` 带当前步骤和来源用途。动作授权、输入校验及等待恢复由业务后端负责。路由契约更新需要后端与 Agent 协同部署。
+
+2026-11-30 起，模型输出后的确定性兜底集中为 `ROUTE_RULES` 有序规则表（30 条，规则 ID、触发条件和作用集中可审计）；响应新增只读 `matched_rules`，访问日志记录 `rule_ids`，不记录学生原话。规则只做安全兜底，不替代模型语义判断，也不进入判分、掌握度或正式写权限。接口见[路由规则表](../../docs/interfaces/Agent路由规则表-2026-11-30.md)。
 
 `/teaching/step` 入参新增可选 `personalization_context`（只读学生卡摘要）和 `teaching_policy`（支架上限建议：`recommended_strategy`、`hint_rung`、`max_hint_rung`、`fade_rule`）。Agent 只读；独立验证时 `max_hint_rung` 不超过 2，不得给完整解。缺省兼容旧请求。2026-11-26 补全后，后端在答对/答错/求助时自动更新 `hint_rung` 和 `last_take_up`，并把上下文预算元信息作为 `context_budget` 传入；学生卡压缩体新增 `last_reflection`（阶段、0～3 分、建议、下一步提示），Agent 只读，不得把反思当掌握度。合同 Schema 与 14 条路由统一由 `learning_agent/agent_contracts.py` 导出，测试比对 `service.py` 防漂移。接口见[学生卡与学习主线](../../docs/interfaces/学生卡与学习主线-2026-11-26.md)与[个性化教学补全](../../docs/interfaces/个性化教学补全-2026-11-26.md)。
 

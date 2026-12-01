@@ -1,8 +1,9 @@
 """只读工具的唯一元数据表：名称、说明、权限、可见面和超时。
 
-执行适配器仍按入口保留（助手直接执行、P4 走端口/执行器），但不再各自维护
-一份工具名称和权限；`policy`、`ACTION_CATALOG`、助手 manifest 和 P4
-`ToolDefinition` 都从这里派生。
+执行统一走 `teaching_runtime.executor.ToolExecutor` 核心；助手和 P4 仍各自
+提供输入 Schema 与适配器，但不再各自维护工具名称、权限、超时和错误分型。
+`policy`、`ACTION_CATALOG`、助手 manifest 和 P4 `ToolDefinition` 都从这里派生；
+`tool_registry.py` 提供三者的唯一聚合索引。
 """
 from __future__ import annotations
 
@@ -180,8 +181,8 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     "resolve_learning_target": _spec(
         "resolve_learning_target",
         "核验学习目标的已有资源与可执行范围；不创建任务。",
-        "提供经服务端核验的任务入口", scope=COURSE, allow=False, course=True,
-        surfaces=("assistant",),
+        "提供经服务端核验的任务入口", scope=COURSE, allow=False, personalization=True,
+        course=True, surfaces=("assistant",),
     ),
 }
 

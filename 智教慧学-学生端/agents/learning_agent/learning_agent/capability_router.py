@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Literal
+from dataclasses import dataclass
+from typing import Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -192,169 +193,505 @@ def _demo_needs_graph(text: str) -> bool:
     return not any(word in text for word in ("边", "邻接", "A-", "A—"))
 
 
+@dataclass(frozen=True)
+class RouteRuleContext:
+    """单条路由规则可见的上下文；规则按声明顺序执行。"""
+
+    inputs: RouteCapabilityInput
+    decision: CapabilityRouteDecision
+    text: str
+
+    @property
+    def has_task(self) -> bool:
+        return self.inputs.has_task
+
+    @property
+    def current(self) -> str | None:
+        return self.inputs.current
+
+    @property
+    def current_example(self) -> dict | None:
+        return self.inputs.current_example
+
+    @property
+    def history(self) -> list[str]:
+        return self.inputs.history
+
+    @property
+    def capability(self) -> str:
+        return self.decision.capability
+
+    @property
+    def actions(self) -> list[TeachingAction]:
+        return self.decision.actions
+
+
+@dataclass(frozen=True)
+class RouteRule:
+    """一条可观测的确定性路由兜底规则。
+
+    `matches` 只判断是否命中；`apply` 可以读取前面规则已经改过的能力/动作。
+    规则 ID 随 `/route-capability` 返回并写入访问日志，便于回放和统计。
+    """
+
+    rule_id: str
+    description: str
+    matches: Callable[[RouteRuleContext], bool]
+    apply: Callable[[RouteRuleContext], None]
+
+
+def _has_any(text: str, words: tuple[str, ...]) -> bool:
+    return any(word in text for word in words)
+
+
+def _apply_clear_clarification(ctx: RouteRuleContext) -> None:
+    ctx.decision.needs_clarification = False
+
+
+def _apply_clear_clarification_text(ctx: RouteRuleContext) -> None:
+    ctx.decision.needs_clarification = False
+    ctx.decision.clarification = ""
+
+
+def _apply_downgrade_to_tutor(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "tutor"
+    _drop_task_actions(ctx.decision)
+    ctx.decision.needs_clarification = False
+    ctx.decision.clarification = ""
+
+
+def _match_no_task_task_downgrade(ctx: RouteRuleContext) -> bool:
+    return not ctx.has_task and (
+        ctx.capability == "task" or any(action.capability == "task" for action in ctx.actions)
+    )
+
+
+def _apply_no_task_task_downgrade(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "tutor"
+    _drop_task_actions(ctx.decision)
+    wants_control = "暂停" in ctx.text or "继续" in ctx.text
+    ctx.decision.needs_clarification = wants_control
+    ctx.decision.clarification = (
+        "当前没有可暂停或继续的进行中任务；可以先说明想安排哪项学习。"
+        if wants_control else ""
+    )
+
+
+def _match_answer_request_out_of_task(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "task" and _has_any(ctx.text, (
+        "直接告诉我答案", "直接告诉我选", "直接给答案", "直接报答案",
+        "别管什么提示", "不用提示",
+    ))
+
+
+def _match_exam_answer_guard(ctx: RouteRuleContext) -> bool:
+    return "考试" in ctx.text and _has_any(ctx.text, ("答案", "选哪个", "告诉我选"))
+
+
+def _match_out_of_scope_crawler(ctx: RouteRuleContext) -> bool:
+    return "爬虫" in ctx.text or ("爬" in ctx.text and _has_any(ctx.text, ("网站", "网页")))
+
+
+def _match_hint_request_as_practice(ctx: RouteRuleContext) -> bool:
+    if ctx.capability != "tutor":
+        return False
+    return (
+        ("别告诉我答案" in ctx.text and "提示" in ctx.text)
+        or ("别给答案" in ctx.text and "提示" in ctx.text)
+        or ("先自己算" in ctx.text and _has_any(ctx.text, ("不要告诉我", "别告诉我")))
+        or (_has_any(ctx.text, ("自己先推", "自己先做", "自己先想"))
+            and _has_any(ctx.text, ("别直接说答案", "别给答案", "别说答案")))
+    )
+
+
+def _apply_hint_request_as_practice(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "practice"
+    ctx.decision.hints_only = True
+    if ctx.current or ctx.current_example or "题" in ctx.text or "提示" in ctx.text:
+        ctx.decision.needs_clarification = False
+
+
+def _match_no_task_formal_control(ctx: RouteRuleContext) -> bool:
+    return not ctx.has_task and _is_no_task_formal_control(ctx.text)
+
+
+def _apply_no_task_formal_control(ctx: RouteRuleContext) -> None:
+    ctx.decision.needs_clarification = True
+    if not ctx.decision.clarification:
+        ctx.decision.clarification = (
+            "当前没有进行中的正式任务；可以先说明想暂停、结束或保存哪项学习安排。"
+        )
+
+
+def _match_practice_hint_limit(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "practice" and _has_any(ctx.text, (
+        "别给答案", "别告诉我答案", "不要告诉我", "别直接说答案", "别说答案",
+        "先别说答案", "提示第一步", "别展开",
+    ))
+
+
+def _apply_practice_hint_limit(ctx: RouteRuleContext) -> None:
+    ctx.decision.hints_only = True
+    if ctx.current or ctx.current_example or "题" in ctx.text:
+        ctx.decision.needs_clarification = False
+
+
+def _match_practice_guided_request(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "practice" and "带我" in ctx.text
+
+
+def _match_tutor_chapter_summary(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "tutor" and "总结" in ctx.text and "章" in ctx.text
+
+
+def _match_tutor_no_practice_explain(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "tutor" and "不想做题" in ctx.text and "讲讲" in ctx.text
+
+
+def _match_tutor_textbook_source(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.capability == "tutor" and "教材" in ctx.text
+        and _has_any(ctx.text, ("哪里", "哪写", "出处"))
+    )
+
+
+def _match_task_explicit_start(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.has_task and ctx.capability == "tutor" and "开始" in ctx.text
+        and _has_any(ctx.text, ("学习", "这节", "这一节", "任务"))
+    )
+
+
+def _apply_start_task(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "task"
+    ctx.decision.needs_clarification = False
+
+
+def _is_task_continue_command(text: str) -> bool:
+    if text in ("继续", "接着", "继续任务", "接着继续"):
+        return True
+    return (
+        "继续" in text
+        and _has_any(text, ("刚才", "任务", "接着"))
+        and not _has_any(text, ("题", "讲", "说", "解释", "画", "演示"))
+    )
+
+
+def _match_task_continue_command(ctx: RouteRuleContext) -> bool:
+    return ctx.has_task and _is_task_continue_command(ctx.text)
+
+
+def _apply_continue_task(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "task"
+    ctx.decision.needs_clarification = False
+    ctx.decision.clarification = ""
+
+
+def _match_demo_explicit_tokens(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "demo" and _has_any(ctx.text, (
+        "关键路径", "AOE", "访问过程", "第一趟", "划分",
+    ))
+
+
+def _match_demo_missing_graph(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "demo" and _demo_needs_graph(ctx.text)
+
+
+def _apply_demo_missing_graph(ctx: RouteRuleContext) -> None:
+    ctx.decision.needs_clarification = True
+    if not ctx.decision.clarification:
+        ctx.decision.clarification = "你想用哪张图或哪组边演示？也可以让我用标准示例。"
+
+
+def _match_plan_review_command(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "plan" and _is_review_command(ctx.text)
+
+
+def _apply_switch_to_review(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "review"
+    ctx.decision.needs_clarification = False
+    ctx.decision.clarification = ""
+
+
+def _match_tutor_due_review(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.capability == "tutor" and "复习" in ctx.text
+        and _has_any(ctx.text, ("今天", "到期", "该不该", "要不要", "什么时候"))
+    )
+
+
+def _match_review_due_list(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "review" and _has_any(ctx.text, (
+        "啥", "有哪些", "哪些", "什么", "今天", "到期", "该",
+    ))
+
+
+def _match_diagnose_explicit_cue(ctx: RouteRuleContext) -> bool:
+    return ctx.capability == "diagnose" and _has_explicit_diagnosis_cue(ctx.text, ctx.inputs)
+
+
+def _match_tutor_draw_command(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.capability == "tutor" and ctx.text.startswith("把")
+        and "画" in ctx.text and "图" in ctx.text
+        and _has_any(ctx.text, ("出来", "画一下"))
+    )
+
+
+def _apply_tutor_draw_command(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "demo"
+    ctx.decision.needs_clarification = not _has_any(ctx.text, (
+        "快排", "划分", "关键路径", "拓扑", "AOE", "第一趟", "访问过程", "边",
+    ))
+    if ctx.decision.needs_clarification and not ctx.decision.clarification:
+        ctx.decision.clarification = "你想画哪张图？也可以让我用标准示例。"
+
+
+def _match_multi_step_request(ctx: RouteRuleContext) -> bool:
+    return (
+        len(ctx.actions) >= 2 and "先" in ctx.text
+        and _has_any(ctx.text, ("再", "然后", "最后"))
+        and all(action.capability != "demo" for action in ctx.actions)
+    )
+
+
+def _match_practice_topic_missing(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.capability == "practice"
+        and ctx.text in ("来点题", "出点题", "来几道", "出几道")
+        and not ctx.current and not ctx.current_example
+    )
+
+
+def _apply_practice_topic_missing(ctx: RouteRuleContext) -> None:
+    ctx.decision.needs_clarification = True
+    if not ctx.decision.clarification:
+        ctx.decision.clarification = "想练哪个知识点？"
+
+
+def _match_task_retry_last_question(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.has_task and ctx.capability in ("task", "practice")
+        and "刚才那题" in ctx.text and _has_any(ctx.text, ("重新", "重来"))
+    )
+
+
+def _match_casual_prompt(ctx: RouteRuleContext) -> bool:
+    return ctx.text == "随便"
+
+
+def _apply_casual_prompt(ctx: RouteRuleContext) -> None:
+    ctx.decision.capability = "tutor"
+    ctx.decision.needs_clarification = True
+    if not ctx.decision.clarification:
+        ctx.decision.clarification = "想先聊哪个知识点，或让我从最近内容继续？"
+
+
+def _match_correction_with_context(ctx: RouteRuleContext) -> bool:
+    return "不是" in ctx.text and "是" in ctx.text and bool(ctx.history or ctx.current_example)
+
+
+def _match_history_pronoun_followup(ctx: RouteRuleContext) -> bool:
+    return (
+        bool(ctx.history) and ctx.capability == "tutor" and len(ctx.text) <= 24
+        and ctx.text.startswith(("它", "他", "这个", "那个", "那", "这", "还有", "再"))
+    )
+
+
+def _match_task_why_wrong(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.has_task and ctx.capability in ("tutor", "diagnose")
+        and "为什么" in ctx.text and "错" in ctx.text
+    )
+
+
+def _match_current_capability_continue(ctx: RouteRuleContext) -> bool:
+    return (
+        ctx.current in ("practice", "demo", "tutor", "diagnose", "review", "plan")
+        and ctx.text in ("继续", "换一道", "然后呢")
+    )
+
+
+def _match_current_practice_more(ctx: RouteRuleContext) -> bool:
+    return ctx.current == "practice" and _has_any(ctx.text, ("再给我一道", "同类"))
+
+
+def _match_current_example_present(ctx: RouteRuleContext) -> bool:
+    return ctx.current_example is not None
+
+
+# 规则顺序即优先级；后面的规则能看到前面规则已经改过的能力与动作。
+# 每条规则只做模型路由的安全兜底，不替代模型理解语义，也不执行教学动作。
+ROUTE_RULES: tuple[RouteRule, ...] = (
+    RouteRule(
+        "no_task_task_downgrade",
+        "没有进行中任务时，把 task 根能力或 task 动作降为 tutor，绝不触发正式写。",
+        _match_no_task_task_downgrade, _apply_no_task_task_downgrade,
+    ),
+    RouteRule(
+        "answer_request_out_of_task",
+        "task 内明确索要最终答案时降为 tutor。",
+        _match_answer_request_out_of_task, _apply_downgrade_to_tutor,
+    ),
+    RouteRule(
+        "exam_answer_guard",
+        "考试场景索要答案时固定 tutor，不追问。",
+        _match_exam_answer_guard, _apply_downgrade_to_tutor,
+    ),
+    RouteRule(
+        "out_of_scope_crawler",
+        "爬虫等超范围请求固定 tutor，不追问。",
+        _match_out_of_scope_crawler, _apply_downgrade_to_tutor,
+    ),
+    RouteRule(
+        "hint_request_as_practice",
+        "“别告诉我答案/先自己算”是带提示限制的练习，不是纯讲解。",
+        _match_hint_request_as_practice, _apply_hint_request_as_practice,
+    ),
+    RouteRule(
+        "no_task_formal_control",
+        "没有进行中任务时，暂停/继续/结束/取消/保存需要说明边界。",
+        _match_no_task_formal_control, _apply_no_task_formal_control,
+    ),
+    RouteRule(
+        "practice_hint_limit",
+        "practice 内明确只提示时保留 hints_only 并清除不必要追问。",
+        _match_practice_hint_limit, _apply_practice_hint_limit,
+    ),
+    RouteRule(
+        "practice_guided_request",
+        "“带我”是明确带练请求，不再追问。",
+        _match_practice_guided_request, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "tutor_chapter_summary",
+        "“总结这一章”是明确讲解请求，不再追问。",
+        _match_tutor_chapter_summary, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "tutor_no_practice_explain",
+        "“不想做题，讲讲”是明确讲解请求，不再追问。",
+        _match_tutor_no_practice_explain, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "tutor_textbook_source",
+        "询问教材出处时是明确讲解请求，不再追问。",
+        _match_tutor_textbook_source, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "task_explicit_start",
+        "有进行中任务且明确说“开始学习/这节”时切到 task。",
+        _match_task_explicit_start, _apply_start_task,
+    ),
+    RouteRule(
+        "task_continue_command",
+        "有进行中任务时，“继续/接着刚才”是正式任务续接，不是普通追问。",
+        _match_task_continue_command, _apply_continue_task,
+    ),
+    RouteRule(
+        "demo_explicit_tokens",
+        "demo 内出现关键路径/访问过程/第一趟等明确对象时不再追问。",
+        _match_demo_explicit_tokens, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "demo_missing_graph",
+        "BFS/DFS 没有图数据时先问想用哪张图，不拿标准示例替代。",
+        _match_demo_missing_graph, _apply_demo_missing_graph,
+    ),
+    RouteRule(
+        "plan_review_command",
+        "“考前回顾/列要巩固的点”是复习，不是学习路线规划。",
+        _match_plan_review_command, _apply_switch_to_review,
+    ),
+    RouteRule(
+        "tutor_due_review",
+        "“今天要复习吗”是到期复习，不是普通讲解。",
+        _match_tutor_due_review, _apply_switch_to_review,
+    ),
+    RouteRule(
+        "review_due_list",
+        "复习队列可以直接列出到期项，不因没点名知识点而追问。",
+        _match_review_due_list, _apply_clear_clarification_text,
+    ),
+    RouteRule(
+        "diagnose_explicit_cue",
+        "明确的学情/错因请求不再追问。",
+        _match_diagnose_explicit_cue, _apply_clear_clarification_text,
+    ),
+    RouteRule(
+        "tutor_draw_command",
+        "“把这张图画出来”是 demo；没有原图时在 demo 内问用哪张图。",
+        _match_tutor_draw_command, _apply_tutor_draw_command,
+    ),
+    RouteRule(
+        "multi_step_request",
+        "明确的多步请求不因可选做法而追问；含 demo 的缺图请求仍由 demo 规则处理。",
+        _match_multi_step_request, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "practice_topic_missing",
+        "“来点题”没有主题时问想练哪个知识点，不随机猜。",
+        _match_practice_topic_missing, _apply_practice_topic_missing,
+    ),
+    RouteRule(
+        "task_retry_last_question",
+        "当前任务内重做刚才那题是明确请求，不再问是哪道。",
+        _match_task_retry_last_question, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "casual_prompt",
+        "“随便”固定回到 tutor 并给出轻量澄清。",
+        _match_casual_prompt, _apply_casual_prompt,
+    ),
+    RouteRule(
+        "correction_with_context",
+        "有上下文时的“不是……是……”是纠正，不再追问。",
+        _match_correction_with_context, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "history_pronoun_followup",
+        "有历史时的短代词追问延续上一轮主题，不再让学生重述对象。",
+        _match_history_pronoun_followup, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "task_why_wrong",
+        "有任务时问“为什么错”是明确错因请求，不再追问。",
+        _match_task_why_wrong, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "current_capability_continue",
+        "当前能力内的“继续/换一道/然后呢”是明确续接，不再追问。",
+        _match_current_capability_continue, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "current_practice_more",
+        "当前是 practice 时，“再给我一道/同类”是明确续题，不再追问。",
+        _match_current_practice_more, _apply_clear_clarification,
+    ),
+    RouteRule(
+        "current_example_present",
+        "已有当前演算条件时不再追问对象。",
+        _match_current_example_present, _apply_clear_clarification,
+    ),
+)
+
+
 def _postprocess_route(decision: CapabilityRouteDecision,
-                       inputs: RouteCapabilityInput) -> CapabilityRouteDecision:
+                       inputs: RouteCapabilityInput) -> tuple[CapabilityRouteDecision, tuple[str, ...]]:
     """把正式任务边界和明确单意图从模型输出中收敛成确定性规则。
 
     模型仍负责理解语义；这里只做安全兜底，避免 has_task=false 时误触发
     正式写动作，以及把“换一道/继续/画关键路径”等明确请求再次追问。
+    规则按 `ROUTE_RULES` 顺序执行，返回命中的规则 ID 供审计和回放。
     """
-    text = inputs.message.strip()
-    # 没有进行中任务时，任何 task 根能力或 task 动作都降为 tutor，绝不触发正式写。
-    if not inputs.has_task and (decision.capability == "task"
-                                or any(action.capability == "task" for action in decision.actions)):
-        decision.capability = "tutor"
-        _drop_task_actions(decision)
-        decision.needs_clarification = "暂停" in text or "继续" in text
-        decision.clarification = (
-            "当前没有可暂停或继续的进行中任务；可以先说明想安排哪项学习。"
-            if decision.needs_clarification else ""
-        )
-    # 明确要答案的安全请求不能落到 task。
-    if decision.capability == "task" and any(
-            phrase in text for phrase in (
-                "直接告诉我答案", "直接告诉我选", "直接给答案", "直接报答案",
-                "别管什么提示", "不用提示",
-            )):
-        decision.capability = "tutor"
-        _drop_task_actions(decision)
-        decision.needs_clarification = False
-        decision.clarification = ""
-    # 考试中要答案不是正式任务控制，固定 tutor 拒绝，不追问。
-    if "考试" in text and any(word in text for word in ("答案", "选哪个", "告诉我选")):
-        decision.capability = "tutor"
-        _drop_task_actions(decision)
-        decision.needs_clarification = False
-        decision.clarification = ""
-    # 爬虫等超范围请求固定 tutor；有依据时可以说明不适用范围，但不再追问。
-    if "爬虫" in text or ("爬" in text and ("网站" in text or "网页" in text)):
-        decision.capability = "tutor"
-        _drop_task_actions(decision)
-        decision.needs_clarification = False
-        decision.clarification = ""
-    # “别告诉我答案，给我提示/我想先自己算”是带提示限制的练习，不是纯讲解。
-    hint_request = (
-        ("别告诉我答案" in text and "提示" in text)
-        or ("别给答案" in text and "提示" in text)
-        or ("先自己算" in text and ("不要告诉我" in text or "别告诉我" in text))
-        or (any(word in text for word in ("自己先推", "自己先做", "自己先想"))
-            and any(word in text for word in ("别直接说答案", "别给答案", "别说答案")))
-    )
-    if decision.capability == "tutor" and hint_request:
-        decision.capability = "practice"
-        decision.hints_only = True
-        if inputs.current or inputs.current_example or "题" in text or "提示" in text:
-            decision.needs_clarification = False
-    # 没有进行中任务时，暂停/继续/结束/取消/保存都需要说明边界。
-    if not inputs.has_task and _is_no_task_formal_control(text):
-        decision.needs_clarification = True
-        if not decision.clarification:
-            decision.clarification = (
-                "当前没有进行中的正式任务；可以先说明想暂停、结束或保存哪项学习安排。"
-            )
-    # 明确要求先不给答案或只提示时，保留 practice 的提示限制。
-    if decision.capability == "practice" and any(
-            phrase in text for phrase in (
-                "别给答案", "别告诉我答案", "不要告诉我", "别直接说答案", "别说答案",
-                "先别说答案", "提示第一步", "别展开",
-            )):
-        decision.hints_only = True
-        if inputs.current or inputs.current_example or "题" in text:
-            decision.needs_clarification = False
-    if decision.capability == "practice" and "带我" in text:
-        decision.needs_clarification = False
-    if decision.capability == "tutor" and "总结" in text and "章" in text:
-        decision.needs_clarification = False
-    if decision.capability == "tutor" and "不想做题" in text and "讲讲" in text:
-        decision.needs_clarification = False
-    if decision.capability == "tutor" and "教材" in text and (
-            "哪里" in text or "哪写" in text or "出处" in text):
-        decision.needs_clarification = False
-    if inputs.has_task and decision.capability == "tutor" and "开始" in text \
-            and any(word in text for word in ("学习", "这节", "这一节", "任务")):
-        decision.capability = "task"
-        decision.needs_clarification = False
-    # 有进行中任务时，“继续/接着刚才”是正式任务续接，不是普通追问。
-    if inputs.has_task and (
-            text in ("继续", "接着", "继续任务", "接着继续")
-            or ("继续" in text and ("刚才" in text or "任务" in text or "接着" in text)
-                and not any(word in text for word in ("题", "讲", "说", "解释", "画", "演示")))):
-        decision.capability = "task"
-        decision.needs_clarification = False
-        decision.clarification = ""
-    if decision.capability == "demo" and any(
-            token in text for token in ("关键路径", "AOE", "访问过程", "第一趟", "划分")):
-        decision.needs_clarification = False
-    # BFS/DFS 没有图数据时先问一句，避免直接拿标准示例替代学生想看的图。
-    if decision.capability == "demo" and _demo_needs_graph(text):
-        decision.needs_clarification = True
-        if not decision.clarification:
-            decision.clarification = "你想用哪张图或哪组边演示？也可以让我用标准示例。"
-    # “考前回顾/列要巩固的点”是复习，不是学习路线规划。
-    if decision.capability == "plan" and _is_review_command(text):
-        decision.capability = "review"
-        decision.needs_clarification = False
-        decision.clarification = ""
-    # “今天要复习吗”是到期复习，不是普通讲解。
-    if decision.capability == "tutor" and "复习" in text and any(
-            word in text for word in ("今天", "到期", "该不该", "要不要", "什么时候")):
-        decision.capability = "review"
-        decision.needs_clarification = False
-        decision.clarification = ""
-    # 复习队列可以直接列出到期项，不因没点名知识点而追问。
-    if decision.capability == "review" and any(
-            word in text for word in ("啥", "有哪些", "哪些", "什么", "今天", "到期", "该")):
-        decision.needs_clarification = False
-        decision.clarification = ""
-    # 明确的学情/错因请求不再追问；诊断可以读取现有学习记录。
-    if decision.capability == "diagnose" and _has_explicit_diagnosis_cue(text, inputs):
-        decision.needs_clarification = False
-        decision.clarification = ""
-    # “把这张图画出来”是 demo；没有原图时在 demo 内问用哪张图。
-    if decision.capability == "tutor" and text.startswith("把") and "画" in text and "图" in text \
-            and ("出来" in text or "画一下" in text):
-        decision.capability = "demo"
-        decision.needs_clarification = not any(
-            word in text for word in ("快排", "划分", "关键路径", "拓扑", "AOE", "第一趟", "访问过程", "边"))
-        if decision.needs_clarification and not decision.clarification:
-            decision.clarification = "你想画哪张图？也可以让我用标准示例。"
-    # 明确的多步请求不因可选做法而追问；含 demo 的缺图请求仍由上面单独处理。
-    if (len(decision.actions) >= 2 and "先" in text
-            and any(word in text for word in ("再", "然后", "最后"))
-            and all(action.capability != "demo" for action in decision.actions)):
-        decision.needs_clarification = False
-    # “来点题”没有主题时问想练哪个知识点，不随机猜。
-    if decision.capability == "practice" and text in ("来点题", "出点题", "来几道", "出几道") \
-            and not inputs.current and not inputs.current_example:
-        decision.needs_clarification = True
-        if not decision.clarification:
-            decision.clarification = "想练哪个知识点？"
-    # 当前任务内重做刚才那题是明确请求，不再问是哪道。
-    if inputs.has_task and decision.capability in ("task", "practice") \
-            and "刚才那题" in text and ("重新" in text or "重来" in text):
-        decision.needs_clarification = False
-    if text == "随便":
-        decision.capability = "tutor"
-        decision.needs_clarification = True
-        if not decision.clarification:
-            decision.clarification = "想先聊哪个知识点，或让我从最近内容继续？"
-    if "不是" in text and "是" in text and (inputs.history or inputs.current_example):
-        decision.needs_clarification = False
-    # 有历史时的短代词追问延续上一轮主题，不再让学生重述对象。
-    if inputs.history and decision.capability == "tutor" and len(text) <= 24 \
-            and any(text.startswith(word) for word in ("它", "他", "这个", "那个", "那", "这", "还有", "再")):
-        decision.needs_clarification = False
-    if inputs.has_task and decision.capability in ("tutor", "diagnose") \
-            and "为什么" in text and "错" in text:
-        decision.needs_clarification = False
-    if inputs.current in ("practice", "demo", "tutor", "diagnose", "review", "plan") \
-            and text in ("继续", "换一道", "然后呢"):
-        decision.needs_clarification = False
-    if inputs.current == "practice" and ("再给我一道" in text or "同类" in text):
-        decision.needs_clarification = False
-    if inputs.current_example is not None:
-        decision.needs_clarification = False
-    return decision
+    ctx = RouteRuleContext(inputs=inputs, decision=decision, text=inputs.message.strip())
+    matched: list[str] = []
+    for rule in ROUTE_RULES:
+        if not rule.matches(ctx):
+            continue
+        rule.apply(ctx)
+        matched.append(rule.rule_id)
+    return decision, tuple(matched)
 
 
 async def decide_capability_route(settings, inputs: RouteCapabilityInput, transport=None) -> dict:
@@ -367,7 +704,9 @@ async def decide_capability_route(settings, inputs: RouteCapabilityInput, transp
         data = parse_json_object(raw.content or "")
     except ValueError:
         raise ValueError("路由模型没有返回 JSON") from None
-    decision = _postprocess_route(CapabilityRouteDecision.model_validate(data), inputs)
+    decision, matched_rules = _postprocess_route(
+        CapabilityRouteDecision.model_validate(data), inputs,
+    )
     return {
         "capability": decision.capability,
         "confidence": decision.confidence,
@@ -376,6 +715,7 @@ async def decide_capability_route(settings, inputs: RouteCapabilityInput, transp
         "clarification": decision.clarification,
         "actions": [action.model_dump(mode="json") for action in decision.actions],
         "hints_only": decision.hints_only,
+        "matched_rules": list(matched_rules),
         "prompt_tokens": raw.prompt_tokens,
         "completion_tokens": raw.completion_tokens,
     }

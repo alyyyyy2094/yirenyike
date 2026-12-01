@@ -27,6 +27,9 @@ class ModelSettings(Contract):
     retry_base_seconds: float = Field(default=0.5, ge=0.1, le=5)
     # 进程内按学生分钟级限流；0 表示关闭。多实例部署时按实例计数。
     rate_limit_per_minute: int = Field(default=30, ge=0, le=600)
+    # 路由短 TTL 缓存；0 表示关闭。多实例部署时按实例计数。
+    route_cache_ttl_seconds: int = Field(default=0, ge=0, le=3600)
+    route_cache_max_entries: int = Field(default=256, ge=1, le=4096)
     agent_enabled: bool = True
     # 请求体上限只用于防御异常大载荷，正常教学上下文远低于该值。
     max_request_bytes: int = Field(default=512_000, ge=16_384, le=8_000_000)
@@ -59,6 +62,8 @@ class ModelSettings(Contract):
             max_retries=int(values.get("PLANNING_MAX_RETRIES") or "2"),
             retry_base_seconds=float(values.get("PLANNING_RETRY_BASE_SECONDS") or "0.5"),
             rate_limit_per_minute=int(values.get("PLANNING_RATE_LIMIT_PER_MINUTE") or "30"),
+            route_cache_ttl_seconds=int(values.get("PLANNING_ROUTE_CACHE_TTL_SECONDS") or "0"),
+            route_cache_max_entries=int(values.get("PLANNING_ROUTE_CACHE_MAX_ENTRIES") or "256"),
             agent_enabled=(values.get("PLANNING_AGENT_ENABLED") or "true").strip().lower()
             not in {"0", "false", "no", "off"},
             max_request_bytes=int(values.get("PLANNING_MAX_REQUEST_BYTES") or "512000"),

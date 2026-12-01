@@ -1,4 +1,10 @@
-"""三角色共用的确定性介入边界；未实现的推理不被静默替代。"""
+"""三角色共用的确定性介入边界；未实现的推理不被静默替代。
+
+`goal_confirmed`、`diagnosis_requested`、`help_requested` 已在
+GenericPlanning/LlmDiagnosis/LlmTutoring 入口调用；`verification_failed`
+和 `effects_failed` 仍作为业务恢复/后续核验的保留事件，不在 Agent
+模型入口直接触发。
+"""
 from dataclasses import dataclass
 from typing import Literal
 from .shared import RoleRejected, TrustedContext
@@ -11,6 +17,9 @@ class RoleRoute:
     evidence_port: str
     allowed_output: str
 
+
+WIRED_EVENTS = frozenset({"diagnosis_requested", "goal_confirmed", "help_requested"})
+RESERVED_EVENTS = frozenset({"verification_failed", "effects_failed"})
 
 ROUTES = {
     "diagnosis_requested": RoleRoute("diagnosis", "ready", "本人已提交回执窗口与严格证据版本", "暂定解释、证据引用和后续核验建议；无账本写入权限"),

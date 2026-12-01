@@ -52,7 +52,7 @@
 动作可携带已登记的课程方法 ID。自然语言演示和方法按钮复用 26 个确定性方法的结构化载荷。明确小节的题库带练使用审核题版本与现有预览曝光签名，题面和选项可恢复。提交前隐藏解答。带练反馈为只读教学结果，正式评分继续走任务服务。
 
 - 前端默认发送 `capability="auto"`。
-- `agents /route-capability` 只输出 `{capability, confidence, reason, needs_clarification}`；只允许注册表 ID。
+- `agents /route-capability` 只允许注册表能力 ID；原有 `capability/confidence/reason/needs_clarification`、可选 `actions/hints_only/clarification` 和用量字段保留；2026-11-30 起新增只读 `matched_rules` 规则命中轨迹，见[路由规则表](Agent路由规则表-2026-11-30.md)。
 - 置信度 < 0.65 或 `needs_clarification=true` 时不猜：回落 `tutor` + 选项澄清。
 - 模型不可用/输出非法：回落 `tutor`，不直接演示或正式写。
 - `has_task` 仅在本回合已校验绑定本人进行中或已暂停的任务时为 true。普通对话只有满足该条件才允许 `task`。该能力提供操作说明；写入由显式入口校验和执行。

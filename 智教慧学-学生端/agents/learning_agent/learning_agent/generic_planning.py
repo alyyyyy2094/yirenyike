@@ -11,6 +11,7 @@ from .contracts import PlanningInput, PlanDraft
 from .execution import ExecutionBudget
 from .json_parse import parse_json_object
 from .llm_planning import CandidateBrief, DeepSeekTransport, ModelCallRecord, ModelRunError
+from .model_runner import ModelCallSpec, ModelRunner
 from .settings import ModelSettings
 from .dispatch import route_event
 from .planning_validation import PlanningValidationFailure, FAILURE_STAGES
@@ -168,7 +169,7 @@ class GenericPlanningAgent:
     async def plan(self, request: GenericModelInput, context: GenericContext):
         budget = ExecutionBudget(context.trusted())
         decision = "decision-" + str(uuid4())
-        completion = proposal = error = draft = validation_failure = None
+        completion = proposal = error = draft = validation_failure = outcome = None
         stage, failed_fields = 'json', ['$']
         try:
             route_event("goal_confirmed", context.trusted())
@@ -179,8 +180,6 @@ class GenericPlanningAgent:
                 raise RoleRejected("POLICY_MISMATCH", "策略与可信委托不一致")
             if not source.learner_snapshot.personalization_enabled and any(f.id.startswith("personal:") for f in request.facts):
                 raise RoleRejected("PERSONALIZATION_DENIED", "关闭个性化时不消费可选个人证据")
-            if not self.settings.api_key.get_secret_value():
-                raise RoleRejected("MODEL_KEY_MISSING", "尚未配置模型凭据")
             # 发往模型的投影不包含账号、JWT、学生答案或资源正文。
             schema, modes = output_schema(request.policy)
             payload = dict(goal=source.goal.model_dump(), policy=request.policy.model_dump(), required_activity_modes=modes,
@@ -191,9 +190,16 @@ class GenericPlanningAgent:
                                summary=b.summary, difficulty=b.difficulty)
                                for c, b in ((c, next(b for b in request.candidate_briefs if b.candidate_id == c.candidate_id)) for c in source.candidates)],
                            output_schema=schema)
-            budget.before_model(context.trusted())
-            completion = await (self.transport or DeepSeekTransport(self.settings)).complete([
-                {"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}])
+            outcome = await ModelRunner(self.settings, self.transport).call(
+                ModelCallSpec(messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ], decision_id=decision, role="planning"),
+                context=context.trusted(), budget=budget,
+            )
+            completion = outcome.completion
+            if outcome.error is not None:
+                raise RoleRejected(outcome.error.code, outcome.error.message)
             try:
                 raw = parse_json_object(completion.content)
                 stage = 'schema'
@@ -206,7 +212,8 @@ class GenericPlanningAgent:
             validate_draft(request, context, draft)
             proposal = GenericProposal(**draft.model_dump(), model=self.settings.model, decision_id=decision,
                 trace_id=context.trace_id, based_on=basis_from_input(source), completion_policy=request.policy,
-                facts_digest=request.facts_digest, usage=budget.usage)
+                facts_digest=request.facts_digest,
+                usage=outcome.cumulative_usage if outcome else budget.usage)
         except RoleRejected as caught:
             error = ModelRunError(code=caught.code, message=caught.message)
             if completion is not None and caught.code in FAILURE_STAGES:
@@ -217,10 +224,11 @@ class GenericPlanningAgent:
                     rule=caught.code, fields=fields, expected_modes=request.policy.prefix_modes + ['independent_check'] * request.policy.required_distinct_new_variants,
                     returned_modes=[s.mode for s in draft.activities] if draft else [], activity_count=len(draft.activities) if draft else None,
                     response_chars=len(completion.content), response_sha256=hashlib.sha256(completion.content.encode('utf-8', errors='replace')).hexdigest())
+        usage = outcome.cumulative_usage if outcome else budget.usage
         return GenericRun(success=error is None, proposal=proposal, error=error, call_record=PlanningCallRecord(
             model=self.settings.model, decision_id=decision, trace_id=context.trace_id,
             based_on=ProposalBasis(**{k: getattr(context, k) for k in ProposalBasis.model_fields}),
-            outcome=error.code if error else proposal.status, usage=budget.usage, cumulative_usage=budget.usage,
+            outcome=error.code if error else proposal.status, usage=usage, cumulative_usage=usage,
             validation_failure=validation_failure,
             prompt_tokens=completion.prompt_tokens if completion else None,
             completion_tokens=completion.completion_tokens if completion else None,
