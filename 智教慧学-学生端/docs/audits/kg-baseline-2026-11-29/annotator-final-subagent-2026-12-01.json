@@ -1,0 +1,1147 @@
+{
+  "meta": {
+    "title": "知识图谱边基线 124 条 —— AI 子 Agent 最终裁决",
+    "generated": "2026-12-01",
+    "status": "AI 子 Agent 裁决，不是真人/教师基线",
+    "disclaimer": "AI 子 Agent 裁决，不是真人/教师基线；不得据此宣称真人 kappa、真人一致性或“教师审校/人工已验收”。",
+    "inputs": [
+      "annotator-A.md（仅第一张 124 条标注表）",
+      "annotator-B-subagent-2026-12-01.md（仅第一张 124 条标注表）",
+      "sample-with-evidence.csv",
+      "labeling-guide.md"
+    ],
+    "method": "逐条对齐 A/B 的 124 条 label；24 条不一致按 labeling-guide 的关系词/方向/粒度判据独立裁决；100 条一致沿用。重复边按“先出现者保留、后出现者记 duplicate”处理；依赖/前提按指南“源=先学、目标=后学”判方向。"
+  },
+  "summary": {
+    "n": 124,
+    "agreement": 100,
+    "disagreements": 24,
+    "agreement_rate": 80.6,
+    "final_counts": {
+      "correct": 76,
+      "wrong": 33,
+      "uncertain": 15
+    },
+    "a_counts": {
+      "correct": 79,
+      "wrong": 30,
+      "uncertain": 15
+    },
+    "b_counts": {
+      "correct": 71,
+      "wrong": 46,
+      "uncertain": 7
+    },
+    "adjudication": {
+      "adopted_A": 18,
+      "adopted_B": 6,
+      "compromise": 0
+    },
+    "by_relation": {
+      "使用": {
+        "total": 15,
+        "correct": 13,
+        "wrong": 2,
+        "uncertain": 0
+      },
+      "依赖": {
+        "total": 30,
+        "correct": 3,
+        "wrong": 19,
+        "uncertain": 8
+      },
+      "前提": {
+        "total": 3,
+        "correct": 0,
+        "wrong": 1,
+        "uncertain": 2
+      },
+      "包含": {
+        "total": 12,
+        "correct": 10,
+        "wrong": 0,
+        "uncertain": 2
+      },
+      "基于": {
+        "total": 16,
+        "correct": 15,
+        "wrong": 0,
+        "uncertain": 1
+      },
+      "实现": {
+        "total": 7,
+        "correct": 5,
+        "wrong": 2,
+        "uncertain": 0
+      },
+      "属于": {
+        "total": 25,
+        "correct": 20,
+        "wrong": 5,
+        "uncertain": 0
+      },
+      "应用": {
+        "total": 15,
+        "correct": 9,
+        "wrong": 4,
+        "uncertain": 2
+      },
+      "组成部分": {
+        "total": 1,
+        "correct": 1,
+        "wrong": 0,
+        "uncertain": 0
+      }
+    }
+  },
+  "items": [
+    {
+      "edge_id": "kg5678-0002",
+      "A": "uncertain",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "插入操作以二叉树结点为对象，边语义成立；与 0005 为同义节点重复，按“先出现者保留”保留本条，0005 记重复。",
+      "adjudication": "B",
+      "error_type": null
+    },
+    {
+      "edge_id": "kg5678-0003",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0004",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0005",
+      "A": "correct",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "“二叉树节点插入”与 0002“二叉树插入节点”同义、同目标，属重复节点/重复边；按指南第 4 节 duplicate 计 wrong，保留 0002。",
+      "adjudication": "B",
+      "error_type": "duplicate"
+    },
+    {
+      "edge_id": "kg5678-0007",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0008",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0009",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0011",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0012",
+      "A": "correct",
+      "B": "wrong",
+      "final_label": "correct",
+      "reason": "指南的“依赖”是源为先学、目标为后学；二叉树（5.2）先于先序遍历（5.3），方向正确，B 按“源依赖目标”读反了。",
+      "adjudication": "A",
+      "error_type": null
+    },
+    {
+      "edge_id": "kg5678-0014",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0015",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0016",
+      "A": "correct",
+      "B": "wrong",
+      "final_label": "correct",
+      "reason": "二叉树结构先于层次遍历（5.3），依赖方向为“先学→后学”，B 的方向判断与指南相反。",
+      "adjudication": "A",
+      "error_type": null
+    },
+    {
+      "edge_id": "kg5678-0017",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0018",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0019",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0020",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "direction"
+    },
+    {
+      "edge_id": "kg5678-0021",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0022",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0023",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "direction"
+    },
+    {
+      "edge_id": "kg5678-0024",
+      "A": "uncertain",
+      "B": "uncertain",
+      "final_label": "uncertain",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0025",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0026",
+      "A": "uncertain",
+      "B": "correct",
+      "final_label": "uncertain",
+      "reason": "层次确是性质 1 的表述前提，但目标“二叉树的性质”合并多条性质（如 n0=n2+1 不直接用层次），整条边只部分成立，按粒度争议记 uncertain。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0030",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0032",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0033",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0035",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0038",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0039",
+      "A": "correct",
+      "B": "uncertain",
+      "final_label": "uncertain",
+      "reason": "空树是 n=0 的特例/定义边界，不是树的组成部分；“包含”只在定义域涵盖意义上成立，关系词是否可用需教材口径确认。",
+      "adjudication": "B",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0042",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0043",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0044",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0045",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0046",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0047",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0048",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0050",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0051",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0053",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0054",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0055",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0056",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0058",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0060",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0061",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0064",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0065",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0067",
+      "A": "correct",
+      "B": "wrong",
+      "final_label": "correct",
+      "reason": "“二叉树 应用 一般树”可读作把二叉树（孩子兄弟表示）用于一般树的表示，方向为方法→对象；B 反转为“一般树 应用 二叉树”不必要，但应在 note 限定孩子兄弟表示。",
+      "adjudication": "A",
+      "error_type": null
+    },
+    {
+      "edge_id": "kg5678-0069",
+      "A": "uncertain",
+      "B": "uncertain",
+      "final_label": "uncertain",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0076",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0077",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0080",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0082",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "endpoint"
+    },
+    {
+      "edge_id": "kg5678-0083",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0084",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0085",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0086",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "无向图只是无向 BFS 实例的前置，通用 BFS 不要求先学无向图；依赖方向本身不反，问题是端点粒度过窄。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0087",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "无向图只是无向 DFS 实例的前置，通用 DFS 不要求先学无向图；方向不反，属端点粒度过窄。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0088",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "有向图→十字链表作为“先学图、再学其存储”方向成立；但目标节点描述“行/列链表存非零元”更像稀疏矩阵同名概念，需核对同名节点，暂记 uncertain(endpoint)。",
+      "adjudication": "A",
+      "error_type": "endpoint"
+    },
+    {
+      "edge_id": "kg5678-0089",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "有向图是有向 BFS 实例的前置，通用 BFS 不要求先学有向图；方向不反，属端点粒度过窄。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0090",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "有向图是有向 DFS 实例的前置，通用 DFS 不要求先学有向图；方向不反，属端点粒度过窄。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0092",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "DFS 逆后序可求拓扑序，但教材 6.6 的入度算法可独立学习；DFS 并非拓扑排序的普遍先修，方向不反，记粒度 uncertain。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0093",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0095",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "邻接矩阵是 DFS 的一种实现基础，DFS 也可用邻接表；“先学矩阵”只对特定实现成立，属粒度问题，不是方向反。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0096",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0098",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "邻接表是 DFS 的一种实现基础，DFS 也可用邻接矩阵；“先学邻接表”只对特定实现成立，属粒度问题，不是方向反。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0099",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0102",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0103",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0104",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0105",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0106",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0107",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0108",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0109",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0110",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0111",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0113",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0114",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0116",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0117",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0120",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0121",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0123",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0127",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0128",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "endpoint"
+    },
+    {
+      "edge_id": "kg5678-0134",
+      "A": "correct",
+      "B": "uncertain",
+      "final_label": "uncertain",
+      "reason": "关键字是查找表元素（记录）的数据项，经“表—记录—关键字”间接组成；是否算查找表的直接部分存在口径争议，记 uncertain。",
+      "adjudication": "B",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0135",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0137",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0138",
+      "A": "uncertain",
+      "B": "uncertain",
+      "final_label": "uncertain",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0139",
+      "A": "correct",
+      "B": "uncertain",
+      "final_label": "correct",
+      "reason": "由“n 个结点的树有 n−1 条边”加连通图至少 n−1 条边，可推出树是最小连通结构；“最小连通性 基于 树的边数性质”成立（note 级证据）。",
+      "adjudication": "A",
+      "error_type": null
+    },
+    {
+      "edge_id": "kg5678-0140",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0141",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0142",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0143",
+      "A": "correct",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "平衡二叉树在本图节点描述中即 AVL，0143 与 0141“AVL树 属于 二叉排序树”是同一断言；语义虽成立，但按 duplicate 计 wrong，保留 0141。",
+      "adjudication": "B",
+      "error_type": "duplicate"
+    },
+    {
+      "edge_id": "kg5678-0145",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0146",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0147",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0149",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0151",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "direction"
+    },
+    {
+      "edge_id": "kg5678-0152",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0153",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "平均查找长度是衡量查找效率的指标，不是作用于查找的方法；“指标 应用 查找”属关系类型错误，不是单纯不确定。",
+      "adjudication": "B",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0154",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0155",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0157",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0158",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0159",
+      "A": "correct",
+      "B": "uncertain",
+      "final_label": "correct",
+      "reason": "教材 8.7 明说用最佳归并树安排多路归并的合并次序以降低 I/O；“多路归并 使用 最佳归并树”是优化/调度层面的使用，成立。",
+      "adjudication": "A",
+      "error_type": null
+    },
+    {
+      "edge_id": "kg5678-0160",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0161",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0163",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0169",
+      "A": "correct",
+      "B": "wrong",
+      "final_label": "correct",
+      "reason": "折半查找（第 7 章）先于折半插入排序（第 8 章），且后者用前者定位；按“先学→后学”方向正确，B 把方向读反了。",
+      "adjudication": "A",
+      "error_type": null
+    },
+    {
+      "edge_id": "kg5678-0172",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0173",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0175",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0176",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0177",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0178",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0179",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0180",
+      "A": "wrong",
+      "B": "correct",
+      "final_label": "wrong",
+      "reason": "是堆实现优先队列（堆→优先队列），不是优先队列实现堆；B 的 note 也承认这一点，方向应反转。",
+      "adjudication": "A",
+      "error_type": "direction"
+    },
+    {
+      "edge_id": "kg5678-0181",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0182",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0185",
+      "A": "correct",
+      "B": "correct",
+      "final_label": "correct",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed"
+    },
+    {
+      "edge_id": "kg5678-0190",
+      "A": "uncertain",
+      "B": "wrong",
+      "final_label": "uncertain",
+      "reason": "堆排序可作为 Introsort 深递归回退，存在窄范围“应用”，但目标“快速排序”未限定混合快排，教材也无此句；按粒度/依据不足记 uncertain，不直接判 wrong。",
+      "adjudication": "A",
+      "error_type": "granularity"
+    },
+    {
+      "edge_id": "kg5678-0191",
+      "A": "wrong",
+      "B": "wrong",
+      "final_label": "wrong",
+      "reason": "A、B 一致，沿用原标注；本条不参与裁决改写。",
+      "adjudication": "agreed",
+      "error_type": "relation_type"
+    },
+    {
+      "edge_id": "kg5678-0192",
+      "A": "correct",
+      "B": "wrong",
+      "final_label": "correct",
+      "reason": "教材 8.2 明示直接插入排序常作快排小区间收尾，即把插入排序用于快排优化；“方法→场景”方向正确，B 反转为“快排使用插入排序”是把 应用 与 使用 混用。",
+      "adjudication": "A",
+      "error_type": null
+    }
+  ]
+}

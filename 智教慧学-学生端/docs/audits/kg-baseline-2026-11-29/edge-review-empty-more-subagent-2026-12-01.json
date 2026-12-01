@@ -1,0 +1,18 @@
+[
+  {"source":"顺序栈","target":"顺序表","relation":"使用","decision":"fix_evidence","evidence_chunk_id":63,"evidence_quote":"**顺序栈**：用数组存放元素，top 指示栈顶位置","confidence":"high","review_status":"reviewed","reason":"讲义 3.1 明说顺序栈用数组存放元素。"},
+  {"source":"链栈","target":"链表","relation":"使用","decision":"fix_evidence","evidence_chunk_id":63,"evidence_quote":"**链栈**：用链式存储实现","confidence":"high","review_status":"reviewed","reason":"讲义 3.1 明说链栈用链式存储实现。"},
+  {"source":"循环队列","target":"顺序表","relation":"使用","decision":"fix_evidence","evidence_chunk_id":72,"evidence_quote":"**循环队列**：把数组逻辑上首尾相接","confidence":"medium","review_status":"reviewed","reason":"讲义 3.3 明说循环队列基于数组首尾相接。"},
+  {"source":"顺序查找","target":"顺序表","relation":"使用","decision":"fix_evidence","evidence_chunk_id":174,"evidence_quote":"适用于顺序存储和链式存储","confidence":"high","review_status":"reviewed","reason":"讲义 7.2 明说顺序查找适用于顺序存储和链式存储。"},
+  {"source":"二叉树节点","target":"指针","relation":"使用","decision":"fix_evidence","evidence_chunk_id":113,"evidence_quote":"每个结点含数据域、左孩子指针 lchild、右孩子指针 rchild","confidence":"high","review_status":"reviewed","reason":"讲义 5.2 二叉链表结点含左右孩子指针。"},
+  {"source":"二叉树节点插入","target":"二叉树节点","relation":"使用","decision":"fix_evidence","evidence_chunk_id":179,"evidence_quote":"**插入**：查找失败的位置即插入位置，新结点总作为叶子插入","confidence":"high","review_status":"reviewed","reason":"讲义 7.3 BST 插入操作作用于二叉树结点。"},
+  {"source":"二叉树节点删除","target":"二叉树节点","relation":"使用","decision":"fix_evidence","evidence_chunk_id":179,"evidence_quote":"**删除**：删除叶子直接删；删除单孩子结点用其孩子顶替","confidence":"high","review_status":"reviewed","reason":"讲义 7.3 BST 删除操作作用于二叉树结点。"},
+  {"source":"自底向上建堆","target":"下沉调整","relation":"使用","decision":"fix_evidence","evidence_chunk_id":204,"evidence_quote":"自底向上对每个结点执行\"筛选\"（与较大孩子比较交换并向下调整）","confidence":"high","review_status":"reviewed","reason":"讲义 8.4 明说自底向上建堆时对结点筛选并向下调整。"},
+  {"source":"Dijkstra算法","target":"最短路径","relation":"应用","decision":"fix_evidence","evidence_chunk_id":157,"evidence_quote":"求从一个源点到其余各顶点的最短路径","confidence":"high","review_status":"reviewed","reason":"讲义 6.5 明说 Dijkstra 求单源最短路径。"},
+  {"source":"Floyd算法","target":"最短路径","relation":"应用","decision":"fix_evidence","evidence_chunk_id":158,"evidence_quote":"求任意两点间最短路径","confidence":"high","review_status":"reviewed","reason":"讲义 6.5 明说 Floyd 求任意两点间最短路径。"},
+  {"source":"Kruskal算法","target":"最小生成树","relation":"实现","decision":"fix_evidence","evidence_chunk_id":155,"evidence_quote":"选够 n−1 条边为止","confidence":"medium","review_status":"reviewed","reason":"讲义 6.4 Kruskal 选够 n−1 条边构成最小生成树。"},
+  {"source":"Prim算法","target":"最小生成树","relation":"实现","decision":"fix_evidence","evidence_chunk_id":155,"evidence_quote":"逐步扩张树形","confidence":"medium","review_status":"reviewed","reason":"讲义 6.4 Prim 逐步扩张树形，得到最小生成树。"},
+  {"source":"Dijkstra算法","target":"贪心策略","relation":"基于","decision":"fix_evidence","evidence_chunk_id":157,"evidence_quote":"采用**贪心**策略","confidence":"high","review_status":"reviewed","reason":"讲义 6.5 明说 Dijkstra 采用贪心策略。"},
+  {"source":"开放定址法","target":"哈希冲突","relation":"应用","decision":"fix_evidence","evidence_chunk_id":187,"evidence_quote":"**开放定址法**：冲突时按探测序列寻找下一空位","confidence":"high","review_status":"reviewed","reason":"讲义 7.4 明说开放定址法处理冲突。"},
+  {"source":"链地址法","target":"哈希冲突","relation":"应用","decision":"fix_evidence","evidence_chunk_id":188,"evidence_quote":"**链地址法**：同义词链成单链表挂在同一散列地址上","confidence":"high","review_status":"reviewed","reason":"讲义 7.4 明说链地址法处理冲突。"},
+  {"source":"关键路径","target":"AOE网","relation":"基于","decision":"fix_evidence","evidence_chunk_id":165,"evidence_quote":"**AOE 网与关键路径**：AOE 网用顶点表示事件、有向边表示活动、权值表示活动持续时间","confidence":"high","review_status":"reviewed","reason":"讲义 6.6 明说关键路径在 AOE 网上求解。"}
+]

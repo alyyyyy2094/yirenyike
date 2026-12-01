@@ -1,0 +1,101 @@
+[
+  {
+    "source": "Dijkstra算法",
+    "target": "松弛操作",
+    "relation": "使用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 157,
+    "evidence_quote": "每轮从未确定顶点中挑 dist 最小者加入已确定集合，并用它**松弛**（relax）其邻接顶点的 dist 值",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 6.5 原文直接说明 Dijkstra 使用松弛操作；子 Agent 复核补证。"
+  },
+  {
+    "source": "Kruskal算法",
+    "target": "并查集",
+    "relation": "使用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 155,
+    "evidence_quote": "若其两端点不在同一连通分量（用**并查集**判断），就选入生成树",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 6.4 原文直接说明 Kruskal 用并查集判连通分量。"
+  },
+  {
+    "source": "Prim算法",
+    "target": "切分定理",
+    "relation": "基于",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 154,
+    "evidence_quote": "MST 依据的性质：切分定理——把顶点集分成两部分，横跨两部分的权值最小的边一定属于某棵最小生成树",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 6.4 先给切分定理再讲 Prim，属于其依据；补证但不改关系。"
+  },
+  {
+    "source": "堆排序",
+    "target": "自底向上建堆",
+    "relation": "使用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 204,
+    "evidence_quote": "**建初堆**：从最后一个非叶结点（⌊n/2⌋）开始，自底向上对每个结点执行\"筛选\"（与较大孩子比较交换并向下调整），建堆时间为 **O(n)**",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 8.4 原文直接描述堆排序的建初堆阶段。"
+  },
+  {
+    "source": "并查集",
+    "target": "按秩合并",
+    "relation": "使用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 136,
+    "evidence_quote": "**按秩/按大小合并**（矮树挂到高树下）",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 5.7 将按秩/按大小合并列为并查集关键优化。"
+  },
+  {
+    "source": "B+树",
+    "target": "B树",
+    "relation": "基于",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 182,
+    "evidence_quote": "**B+ 树**：B 树的变体，与 B 树的主要区别",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 7.5 原文明确 B+ 树是 B 树的变体，支撑“基于”关系。"
+  },
+  {
+    "source": "KMP算法",
+    "target": "模式匹配",
+    "relation": "实现",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 89,
+    "evidence_quote": "**KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 4.1 在“模式匹配”小节给出 KMP 的高效实现。"
+  },
+  {
+    "source": "拓扑排序",
+    "target": "AOV网",
+    "relation": "应用",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 162,
+    "evidence_quote": "**拓扑排序**：把 AOV 网的所有顶点排成一个线性序列",
+    "confidence": "high",
+    "review_status": "reviewed",
+    "reason": "课程讲义 6.6 原文直接说明拓扑排序作用于 AOV 网。"
+  },
+  {
+    "source": "最佳归并树",
+    "target": "哈夫曼树",
+    "relation": "基于",
+    "decision": "fix_evidence",
+    "evidence_chunk_id": 213,
+    "evidence_quote": "用**最佳归并树**（哈夫曼思想安排归并顺序）使 I/O 总量最小",
+    "confidence": "medium",
+    "review_status": "reviewed",
+    "reason": "课程讲义 8.7 原文说明最佳归并树采用哈夫曼思想；关系已由子 Agent 改为“基于”。"
+  }
+]

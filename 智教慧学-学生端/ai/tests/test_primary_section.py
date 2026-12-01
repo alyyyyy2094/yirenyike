@@ -4,8 +4,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from app.kg_pipeline.primary_section import derive_primary_sections
+import backfill_primary_sections as backfill  # noqa: E402
+
+from app.kg_pipeline.primary_section import derive_primary_sections  # noqa: E402
 
 
 def _graph():
@@ -71,3 +74,11 @@ def test_cycle_safe():
     ]
     derived = derive_primary_sections(nodes, edges)
     assert derived["a"]["primary_chapter_uid"] in {"x", "y"}
+
+
+def test_backfill_build_updates_reuses_same_derivation():
+    nodes, edges = _graph()
+    updates = {item["id"]: item for item in backfill.build_updates(nodes, edges)}
+    assert updates["a"]["primary_section_uid"] == "s11"
+    assert updates["note"]["chapter_kind"] == "note"
+    assert updates["root"]["chapter_kind"] == "root"
