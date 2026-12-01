@@ -4,7 +4,9 @@ from random import Random
 import re
 
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace, quick_partition_trace
-from app.services.learning_exercise_features import bfs_duplicate_checkpoint, partition_case, queue_boundaries
+from app.services.learning_exercise_features import (
+    bfs_duplicate_checkpoint, partition_case, queue_boundaries, queue_misconception_state,
+)
 from app.services.learning_online_search import practice_search_term
 from app.services.learning_quick_partition_checks import boundary_instance
 from app.services.learning_verification_rules import checkpoint_structure, generate_variants, _optionize
@@ -245,9 +247,12 @@ def _queue(focus: str, field: str, seen: set[str]) -> course.RuleQuestion | None
     if focus == "insert_slot":
         description = (f"容量为 {capacity} 的循环队列中，队头在下标 {before['front']}，"
                        f"已有 {before['count']} 个元素。下标从 0 开始。下一次成功入队写入哪个下标？")
+        alternative = queue_misconception_state(capacity, steps, index, focus)
+        mistaken = [str(alternative["rear"])] if alternative else []
         return _rule_question(item, topic=QUEUE, form=focus, case=focus, description=description,
                               expected=[before["rear"]], fields=["写入下标"], explanation=after["text"],
-                              hint="从队头向后数当前占用的位置，下标超过数组末尾时回绕。")
+                              hint="从队头向后数当前占用的位置，下标超过数组末尾时回绕。",
+                              misconception_answers=mistaken)
     operation = "出队" if operations[index] is None else f"入队 {operations[index]}"
     fields = [field] if field else ["front", "rear", "count"]
     description = (
@@ -255,13 +260,7 @@ def _queue(focus: str, field: str, seen: set[str]) -> course.RuleQuestion | None
         f"count={before['count']}。front 指向队头，rear 指向下一写入位置，下标从 0 开始。"
         f"队满或队空时相应的操作失败，状态保持原样。现在尝试{operation}，请填写操作后的状态。"
     )
-    alternative = {}
-    if focus == "full_rejection":
-        alternative = {**before, "rear": (before["rear"] + 1) % capacity, "count": capacity + 1}
-    elif focus == "empty_rejection":
-        alternative = {**before, "front": (before["front"] + 1) % capacity, "count": -1}
-    elif focus == "wraparound" and after["rear"] < before["rear"]:
-        alternative = {**after, "rear": before["rear"] + 1}
+    alternative = queue_misconception_state(capacity, steps, index, focus)
     mistaken = [",".join(str(alternative[key]) for key in fields)] if alternative else []
     return _rule_question(item, topic=QUEUE, form=focus, case=focus, description=description,
                           explanation=f"{after['text']} front={after['front']}，rear={after['rear']}，count={after['count']}。",

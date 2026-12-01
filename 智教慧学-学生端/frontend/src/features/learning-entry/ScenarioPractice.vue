@@ -12,9 +12,18 @@ const names: Record<string, string> = {
   target: '目标值', target_vertex: '目标节点', path_method: '最短路方法', list_values: '链表元素',
   weights: '权重', text: '主串', pattern: '模式串',
 }
+const practiceLabels: Record<string, string> = {
+  operation: '填下一步操作', state: '填状态', fault: '找错', order: '步骤排序',
+}
 const parameters = computed(() => object(props.result.parameters) ?? {})
 const before = computed(() => object(props.result.before))
 const after = computed(() => object(props.result.after))
+const forms = computed(() => {
+  const available = props.result.practice_forms
+  return Array.isArray(available)
+    ? available.filter((form): form is string => typeof form === 'string')
+    : Object.keys(practiceLabels)
+})
 const fields = computed(() => Object.keys(names).filter(key =>
   key in parameters.value || (key === 'neighbor_order' && parameters.value.algorithm === 'bfs')))
 const canvas = computed<VisualSpec | null>(() => {
@@ -78,13 +87,11 @@ function submit() {
       </details>
     </div>
 
-    <div v-if="fields.length" class="actions">
-      <button type="button" class="aly-btn-ghost" :disabled="disabled" :aria-expanded="editing" @click="open">从此版本改一个条件</button>
+    <div v-if="fields.length || forms.length" class="actions">
+      <button v-if="fields.length" type="button" class="aly-btn-ghost" :disabled="disabled" :aria-expanded="editing" @click="open">从此版本改一个条件</button>
       <button v-if="canvas" type="button" class="aly-btn-ghost" :disabled="disabled" @click="emit('canvas', canvas)">在画布修改此版本</button>
-      <button type="button" class="aly-btn-ghost" :disabled="disabled" @click="emit('practice', 'operation')">填下一步操作</button>
-      <button type="button" class="aly-btn-ghost" :disabled="disabled" @click="emit('practice', 'state')">填状态</button>
-      <button type="button" class="aly-btn-ghost" :disabled="disabled" @click="emit('practice', 'fault')">找错</button>
-      <button type="button" class="aly-btn-ghost" :disabled="disabled" @click="emit('practice', 'order')">步骤排序</button>
+      <button v-for="form in forms" :key="form" type="button" class="aly-btn-ghost" :disabled="disabled"
+        @click="emit('practice', form)">{{ practiceLabels[form] ?? form }}</button>
     </div>
     <form v-if="editing" class="editor" @submit.prevent="submit">
       <label>修改条件

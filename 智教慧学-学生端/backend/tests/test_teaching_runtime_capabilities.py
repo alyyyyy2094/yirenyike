@@ -1199,6 +1199,7 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         })
         data = next(artifact.data for artifact in original.artifacts if artifact.type == "simulate_example")
         self.assertEqual(data["parameters"]["capacity"], 3)
+        self.assertEqual(data["practice_forms"], ["operation", "state", "fault", "order"])
         other_chat = await command(other.id, "scenario-cross-chat", "edit_example",
                                    {"base_turn_id": original.turn_id, "changes": {"capacity": 4}})
         self.assertEqual(other_chat.status.value, "finished")
@@ -1218,6 +1219,7 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         graded = await runtime.run_turn(resume.turn_id, owner="cap-test")
         artifact = next(artifact.data for artifact in graded.artifacts if artifact.type == "example_comparison")
         self.assertEqual(artifact["first"], 4)
+        self.assertEqual(artifact["practice_forms"], ["operation", "state", "fault", "order"])
         self.assertEqual(artifact["before"]["steps"][-1]["count"], artifact["after"]["steps"][-1]["count"])
         history = await runtime.list_turns(101, 10, conversation_id=chat.id)
         self.assertTrue(any(item.type == "example_comparison" for item in history[0].snapshot.artifacts))
