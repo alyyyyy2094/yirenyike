@@ -19,6 +19,20 @@ def fake_graph():
          "uid": "028c7fbe-d2b4-439f-9f80-60a84fe0ce16", "primary_section_uid": "8.3 交换排序"},
         {"id": "kmp", "name": "KMP算法", "type": "Algorithm",
          "uid": "095413bd-65fd-4255-9968-18b6a312fd99", "primary_section_uid": "4.1 串"},
+        {"id": "dfs", "name": "深度优先搜索", "type": "Algorithm",
+         "uid": "10a8e675-73c6-427a-bce5-82afbfd49a0c", "primary_section_uid": "6.3 图的遍历"},
+        {"id": "dijkstra", "name": "Dijkstra 算法", "type": "Algorithm",
+         "uid": "bf01eef5-b38a-4e8f-9824-05923c585a8c", "primary_section_uid": "6.5 最短路径"},
+        {"id": "floyd", "name": "Floyd算法", "type": "Algorithm",
+         "uid": "14714968-5984-421e-ae2e-a6c5a7657585", "primary_section_uid": "6.5 最短路径"},
+        {"id": "inorder", "name": "中序遍历", "type": "Algorithm",
+         "uid": "19301622-2158-41d1-b760-396a8a8a5447", "primary_section_uid": "5.3 二叉树的遍历"},
+        {"id": "prim", "name": "Prim算法", "type": "Algorithm",
+         "uid": "71aa76ff-06ed-404a-8c9b-f94c250b9e11", "primary_section_uid": "6.4 最小生成树"},
+        {"id": "critical", "name": "关键路径", "type": "Concept",
+         "uid": "09efccdc-f30f-46ef-ac1c-53b038769bb4", "primary_section_uid": "6.6 拓扑排序与关键路径"},
+        {"id": "huffman", "name": "哈夫曼编码", "type": "Algorithm",
+         "uid": "6256ae22-e9cd-426c-a836-086817a58d84", "primary_section_uid": "5.6 哈夫曼树与哈夫曼编码"},
     ], "edges": []}
 
 

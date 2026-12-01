@@ -1,5 +1,8 @@
 # 更新日志
 
+- feat（2026-12-02）：C 层诊断扩到 **11 个微知识点 / 16 条诊断规则 / 14 条图谱关联**：新增 DFS、Dijkstra、Floyd、中序、Prim、关键路径、哈夫曼编码 7 组规则与候选错因；9 个 `trace_ready` 方法全部有诊断规则和图谱关联。BFS 2 条、循环队列 3 条规则仍无微知识点，保留为下一批候选。
+- test（2026-12-02）：微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时定向 **115 项、262 子测试**通过；`audit_micro_topic_graph_links` 真实 base 图 14 条全部 `ok`；`audit_method_coverage.py --strict` 仍为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空。
+- docs（2026-12-02）：更新方法覆盖矩阵、验收、STATUS 与 CHANGELOG；明确 C 层覆盖 9 个可编辑方法，其余 38 个方法级行仍无轨迹。
 - docs（2026-12-02）：统一方法覆盖与知识图谱口径：矩阵改为“47 个方法级行 = 45 个方法项 + 2 个细目标”，生成器按实际生成日期更新；B/C 计划追加实施补充；Agent 交接补 PR #136～#140、当前工作区与 Docker 构建事实；KG 交接/STATUS 统一边合同 941/941。
 - feat（2026-12-02）：新增全课程方法级只读覆盖矩阵：`learning_method_coverage.py` + `tools/audit_method_coverage.py` 汇总 45 个方法项 + 2 个细目标的示例、练法、图示、验证规则、诊断规则、微知识点和图谱关联；当前 `trace_ready` 9、`visual_only` 23、`rule_only` 12、`not_applicable` 3、`missing` 0。见[矩阵](docs/engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](docs/engineering/coverage/method-coverage-2026-12-01.json)。
 - feat（2026-12-02）：Dijkstra 与 Floyd 复用现有确定性最短路径轨迹，补 `operation/state/fault` 三种可判分练法；新增 `graph-floyd-01` 示例，Floyd 问法改为“允许经过哪个顶点”。树遍历仍只把中序算作方法级覆盖，不把通用排序题冒充先序/后序。

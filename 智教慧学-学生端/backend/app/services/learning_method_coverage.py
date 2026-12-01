@@ -81,7 +81,8 @@ def _forms_for(example) -> list[str]:
 
 
 def _diagnostic_rules_for(method: str) -> list[dict]:
-    return [rule for rule in diagnostics.public_diagnostic_rules() if rule["topic"] == method]
+    keys = {method, f"method:{method}"}
+    return [rule for rule in diagnostics.public_diagnostic_rules() if rule["topic"] in keys]
 
 
 def _micro_topics_for(method: str) -> list:

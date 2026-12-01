@@ -322,6 +322,262 @@
           "refutation": "在同一模式串上独立按 next 连续回退。"
         }
       ]
+    },
+    {
+      "id": "dfs.discovery",
+      "topic": "method:dfs",
+      "form": "method:dfs",
+      "label": "DFS 访问与回溯次序",
+      "hypothesis": "dfs.visit_on_pop",
+      "claim": "可能把出栈当成访问时机，导致序列按栈序而不是发现顺序展开",
+      "probe": "换一张有分叉的图，只核对第一个分叉顶点之后的访问顺序。",
+      "hint": "先标出每个顶点第一次被发现的时刻，再看它在序列中的位置。",
+      "convention": "按题面邻接顺序深度优先；顶点第一次被发现时立即访问。",
+      "observable": "填写从起点出发的完整 DFS 访问序列。",
+      "support": "访问序列与“出栈时才记录”的复算结果一致，且与“发现即记录”不一致。",
+      "refutation": "在同一张图和同一邻接顺序下独立写出发现即记录的序列。",
+      "candidates": [
+        {
+          "id": "dfs.visit_on_pop",
+          "claim": "把出栈当成访问时机，序列按栈序展开",
+          "probe": "选一个有两个以上邻点的顶点，只问它后面紧跟哪个顶点。",
+          "next_form": "method:dfs",
+          "next_field": "访问序列",
+          "support": "后续顶点与栈顶顺序一致，而不是与邻接顺序一致。",
+          "refutation": "在同一图独立得到发现即记录的序列。"
+        },
+        {
+          "id": "dfs.neighbor_order_lost",
+          "claim": "没有按题面声明的邻接顺序展开",
+          "probe": "固定邻接顺序，只改写一个顶点的邻点次序，观察序列是否跟着变。",
+          "next_form": "method:dfs",
+          "next_field": "访问序列",
+          "support": "序列只符合标签升序，不符合题面给出的邻接顺序。",
+          "refutation": "在同一邻接顺序下独立得到正确序列。"
+        }
+      ]
+    },
+    {
+      "id": "dijkstra.relax",
+      "topic": "method:dijkstra",
+      "form": "ask:distance",
+      "label": "Dijkstra 松弛与已确定集合",
+      "hypothesis": "dijkstra.no_relax",
+      "claim": "可能只记录直连距离，没有用当前顶点松弛更短的绕行路径",
+      "probe": "换一个必须经过中间点才最短的目标，只核对最终距离。",
+      "hint": "每次确定一个顶点后，检查它能否把邻点的当前距离改小。",
+      "convention": "按教材 Dijkstra，每次选当前距离最小的未确定顶点并松弛其邻边。",
+      "observable": "填写指定顶点到目标的最短距离或最短路径。",
+      "support": "目标距离等于直连边权，且忽略了经过已确定顶点的更短路径。",
+      "refutation": "在同一带权图上独立得到经过中间点的更短距离。",
+      "candidates": [
+        {
+          "id": "dijkstra.no_relax",
+          "claim": "没有用当前顶点松弛邻点的距离",
+          "probe": "选一个需要两段路才更短的目标，只问最终距离。",
+          "next_form": "ask:distance",
+          "next_field": "最短距离",
+          "support": "距离停在直连边权，没有更新为绕行后的更小值。",
+          "refutation": "在同一图上独立得到绕行后的更短距离。"
+        },
+        {
+          "id": "dijkstra.pick_largest",
+          "claim": "每次选了当前距离最大的未确定顶点",
+          "probe": "只问第一步应确定哪个顶点。",
+          "next_form": "ask:path",
+          "next_field": "路径首步",
+          "support": "首个确定顶点不是当前距离最小的未确定顶点。",
+          "refutation": "在同一图上独立选出当前距离最小的顶点。"
+        },
+        {
+          "id": "dijkstra.stale_pred",
+          "claim": "距离更新了但前驱没有同步更新",
+          "probe": "只问最短路径经过的前一个顶点。",
+          "next_form": "ask:path",
+          "next_field": "前驱",
+          "support": "距离正确但前驱仍指向旧路径。",
+          "refutation": "在同一图上独立写出距离和对应前驱。"
+        }
+      ]
+    },
+    {
+      "id": "floyd.round",
+      "topic": "method:floyd",
+      "form": "mode:cell",
+      "label": "Floyd 逐轮矩阵更新",
+      "hypothesis": "floyd.skip_round",
+      "claim": "可能把逐轮矩阵当成一次全量计算，漏掉中间顶点逐轮放宽",
+      "probe": "只问允许经过第一个中间顶点后的某个矩阵单元。",
+      "hint": "每轮只允许经过一个新的中间顶点，比较直达和绕行两条路。",
+      "convention": "按教材 Floyd，第 k 轮允许经过顶点 k，矩阵单元取直达与绕行的较小值。",
+      "observable": "填写第 k 轮后指定行列的最短距离。",
+      "support": "矩阵单元只保留直达值，没有随中间顶点放宽。",
+      "refutation": "在同一图上独立得到该轮放宽后的矩阵单元。",
+      "candidates": [
+        {
+          "id": "floyd.skip_round",
+          "claim": "没有按中间顶点逐轮放宽矩阵",
+          "probe": "固定一轮，只问一个需要绕行的矩阵单元。",
+          "next_form": "mode:cell",
+          "next_field": "矩阵单元",
+          "support": "该单元仍是直达值，没有变成绕行后的更小值。",
+          "refutation": "在同一图上独立得到该轮更新后的单元。"
+        },
+        {
+          "id": "floyd.transpose",
+          "claim": "把矩阵的行和列写反了",
+          "probe": "只问从 i 到 j 的单元，再问从 j 到 i 的单元。",
+          "next_form": "mode:first_final",
+          "next_field": "行列顺序",
+          "support": "答案与转置矩阵一致，且与有向边方向不符。",
+          "refutation": "在同一图上独立写出两个方向的不同结果。"
+        },
+        {
+          "id": "floyd.infinity",
+          "claim": "把不可达当成 0 或普通数值参与比较",
+          "probe": "选一个当前不可达的单元，只问本轮是否更新。",
+          "next_form": "mode:cell",
+          "next_field": "不可达单元",
+          "support": "不可达单元被写成 0 或被当成可相加的数值。",
+          "refutation": "在同一图上独立保留不可达并说明不参与更新。"
+        }
+      ]
+    },
+    {
+      "id": "inorder.order",
+      "topic": "method:inorder",
+      "form": "ask:full",
+      "label": "中序左根右次序",
+      "hypothesis": "inorder.root_first",
+      "claim": "可能先访问根再访问左子树，把中序写成了先序",
+      "probe": "换一棵左子树不为空的树，只问根前面的最后一个顶点。",
+      "hint": "中序先走完左子树，再访问根，最后走右子树。",
+      "convention": "按教材中序：左子树、根、右子树。",
+      "observable": "填写整棵树的中序访问序列。",
+      "support": "序列中根出现在左子树之前，或与先序结果相同。",
+      "refutation": "在同一棵树上独立写出左根右序列。",
+      "candidates": [
+        {
+          "id": "inorder.root_first",
+          "claim": "先访问根，把中序写成了先序",
+          "probe": "选一个左子树非空的根，只问根前面访问谁。",
+          "next_form": "ask:full",
+          "next_field": "根前驱",
+          "support": "根前面没有左子树顶点，序列与先序一致。",
+          "refutation": "在同一棵树上独立指出根的前驱在左子树。"
+        },
+        {
+          "id": "inorder.skip_right",
+          "claim": "访问完根后漏掉右子树",
+          "probe": "选一个有右子树的根，只问序列最后几个顶点。",
+          "next_form": "ask:kth",
+          "next_field": "第 k 个顶点",
+          "support": "序列长度不足或右子树顶点没有出现。",
+          "refutation": "在同一棵树上独立写出包含右子树的完整序列。"
+        }
+      ]
+    },
+    {
+      "id": "prim.selection",
+      "topic": "method:prim",
+      "form": "mode:edges_total",
+      "label": "Prim 候选边与成环判断",
+      "hypothesis": "prim.cycle_edge",
+      "claim": "可能选了两端都已入树的边，导致成环",
+      "probe": "换一个最小边会成环的图，只问下一条应选的边。",
+      "hint": "候选边必须一端在树内、一端在树外。",
+      "convention": "按教材 Prim，从起点开始，每次选连接树内与树外的最小边。",
+      "observable": "填写依次选入的边或最小生成树总权。",
+      "support": "选中的边两端都已在树内，或总权因此偏小/成环。",
+      "refutation": "在同一图上独立选出不成环的最小边序列。",
+      "candidates": [
+        {
+          "id": "prim.cycle_edge",
+          "claim": "选了两端都已入树的边",
+          "probe": "只问当前树内集合下一条可选的边。",
+          "next_form": "mode:prefix_total",
+          "next_field": "下一条边",
+          "support": "选中的边两端都在已入树集合中。",
+          "refutation": "在同一图上独立选出跨树内外的边。"
+        },
+        {
+          "id": "prim.ignore_update",
+          "claim": "新顶点入树后没有更新候选边",
+          "probe": "只问新顶点入树后，下一条最小候选边。",
+          "next_form": "mode:edges_total",
+          "next_field": "候选边",
+          "support": "仍沿用旧候选边，没有加入新顶点的邻边。",
+          "refutation": "在同一图上独立更新候选边后再选。"
+        }
+      ]
+    },
+    {
+      "id": "critical_path.ve_vl",
+      "topic": "method:critical_path",
+      "form": "ask:latest",
+      "label": "关键路径 ve/vl 方向",
+      "hypothesis": "critical_path.vl_forward",
+      "claim": "可能把最迟开始时间也按正向计算，导致关键活动判定反了",
+      "probe": "换一个有多条路径的 AOE 图，只问汇点的最迟时间。",
+      "hint": "ve 从源点正向取最大，vl 从汇点反向取最小。",
+      "convention": "按教材 AOE：ve 正向取最大，vl 反向取最小，ve=vl 的活动为关键活动。",
+      "observable": "填写指定顶点的 ve、vl 或关键路径长度。",
+      "support": "vl 沿正向计算，或关键活动集合与 ve=vl 不一致。",
+      "refutation": "在同一 AOE 图上独立完成正向和反向两遍计算。",
+      "candidates": [
+        {
+          "id": "critical_path.vl_forward",
+          "claim": "vl 也按正向取最大计算",
+          "probe": "只问汇点前一个顶点的 vl。",
+          "next_form": "ask:latest",
+          "next_field": "最迟时间",
+          "support": "vl 与 ve 相同或沿正向递增。",
+          "refutation": "在同一 AOE 图上独立从汇点反向计算 vl。"
+        },
+        {
+          "id": "critical_path.length_only",
+          "claim": "只算了工期，没有核对关键活动",
+          "probe": "只问某条活动是否在关键路径上。",
+          "next_form": "ask:length",
+          "next_field": "关键活动",
+          "support": "工期正确但关键活动集合包含 ve≠vl 的活动。",
+          "refutation": "在同一 AOE 图上独立用 ve=vl 判定关键活动。"
+        }
+      ]
+    },
+    {
+      "id": "huffman_code.prefix",
+      "topic": "method:huffman_code",
+      "form": "ask:longest",
+      "label": "哈夫曼编码左右分支",
+      "hypothesis": "huffman_code.branch_swapped",
+      "claim": "可能把左右子树的 0/1 约定写反，导致编码整体互换",
+      "probe": "换一组权值，只问最长编码或某个字符的编码长度。",
+      "hint": "先固定左 0、右 1，再检查从根到叶的路径。",
+      "convention": "按教材约定左分支 0、右分支 1；同权值合并顺序不影响 WPL。",
+      "observable": "填写指定字符的编码、最长编码长度或 WPL。",
+      "support": "编码与左 0/右 1 的路径相反，或最长编码长度与树深不符。",
+      "refutation": "在同一棵哈夫曼树上独立按左 0/右 1 写出编码。",
+      "candidates": [
+        {
+          "id": "huffman_code.branch_swapped",
+          "claim": "左右分支的 0/1 约定写反",
+          "probe": "只问一个叶子的编码首位或末位。",
+          "next_form": "ask:random",
+          "next_field": "字符编码",
+          "support": "编码逐位与左 0/右 1 的路径相反。",
+          "refutation": "在同一棵树上独立写出至少两个字符的编码。"
+        },
+        {
+          "id": "huffman_code.length_wpl",
+          "claim": "把编码长度和 WPL 混为一谈",
+          "probe": "只问最长编码长度，再问 WPL。",
+          "next_form": "ask:longest",
+          "next_field": "最长编码",
+          "support": "把加权路径长度直接当成最长编码位数。",
+          "refutation": "在同一组权值上独立区分最长编码和 WPL。"
+        }
+      ]
     }
   ]
 }

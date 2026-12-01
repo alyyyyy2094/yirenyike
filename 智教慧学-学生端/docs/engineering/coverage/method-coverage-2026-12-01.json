@@ -10,19 +10,26 @@
     "missing": 0,
     "examples": 16,
     "section_examples": 4,
-    "diagnostic_rules": 9,
-    "micro_topics": 4,
-    "graph_links": 7,
+    "diagnostic_rules": 16,
+    "micro_topics": 11,
+    "graph_links": 14,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 9,
-    "micro_topics": 4,
+    "diagnostic_rules": 16,
+    "micro_topics": 11,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
       "quick_partition.equal",
-      "kmp.next"
+      "kmp.next",
+      "dfs.discovery",
+      "dijkstra.relax",
+      "floyd.round",
+      "inorder.order",
+      "prim.selection",
+      "critical_path.ve_vl",
+      "huffman_code.prefix"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -97,10 +104,22 @@
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.6.3.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "dfs.discovery"
+      ],
+      "micro_topic_ids": [
+        "dfs.discovery"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "dfs.discovery",
+          "node_uid": "10a8e675-73c6-427a-bce5-82afbfd49a0c",
+          "node_name": "深度优先搜索",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -121,10 +140,22 @@
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.6.5.floyd.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "floyd.round"
+      ],
+      "micro_topic_ids": [
+        "floyd.round"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "floyd.round",
+          "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+          "node_name": "Floyd算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -145,10 +176,22 @@
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.6.5.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "dijkstra.relax"
+      ],
+      "micro_topic_ids": [
+        "dijkstra.relax"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "dijkstra.relax",
+          "node_uid": "bf01eef5-b38a-4e8f-9824-05923c585a8c",
+          "node_name": "Dijkstra 算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -203,10 +246,22 @@
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.5.3.inorder.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "inorder.order"
+      ],
+      "micro_topic_ids": [
+        "inorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "inorder.order",
+          "node_uid": "19301622-2158-41d1-b760-396a8a8a5447",
+          "node_name": "中序遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -343,10 +398,22 @@
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.6.4.prim.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "prim.selection"
+      ],
+      "micro_topic_ids": [
+        "prim.selection"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "prim.selection",
+          "node_uid": "71aa76ff-06ed-404a-8c9b-f94c250b9e11",
+          "node_name": "Prim算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -746,10 +813,22 @@
       "visual": true,
       "visual_diagram": "timeline",
       "verification_rule": "section.6.6.critical_path.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "critical_path.ve_vl"
+      ],
+      "micro_topic_ids": [
+        "critical_path.ve_vl"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "critical_path.ve_vl",
+          "node_uid": "09efccdc-f30f-46ef-ac1c-53b038769bb4",
+          "node_name": "关键路径",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -876,10 +955,22 @@
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "tree.huffman_wpl.huffman_code.v2",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "huffman_code.prefix"
+      ],
+      "micro_topic_ids": [
+        "huffman_code.prefix"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "huffman_code.prefix",
+          "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+          "node_name": "哈夫曼编码",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1088,23 +1179,7 @@
       "tree.forest.traversal",
       "graph.bfs.unweighted_shortest_path"
     ],
-    "trace_without_diagnostic": [
-      "dfs",
-      "floyd",
-      "dijkstra",
-      "inorder",
-      "prim",
-      "critical_path",
-      "huffman_code"
-    ],
-    "trace_without_graph_link": [
-      "dfs",
-      "floyd",
-      "dijkstra",
-      "inorder",
-      "prim",
-      "critical_path",
-      "huffman_code"
-    ]
+    "trace_without_diagnostic": [],
+    "trace_without_graph_link": []
   }
 }

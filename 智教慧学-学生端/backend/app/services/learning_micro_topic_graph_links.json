@@ -2,7 +2,7 @@
   "version": "1",
   "course_name": "数据结构",
   "graph_scope": "base",
-  "reviewed_at": "2026-12-01",
+  "reviewed_at": "2026-12-02",
   "note": "只读关联：微知识点指向现有图谱节点，不新增节点、边、掌握度或路线。",
   "links": [
     {
@@ -74,6 +74,76 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；primary_section_uid=4.1 串"
+    },
+    {
+      "micro_topic_id": "dfs.discovery",
+      "node_uid": "10a8e675-73c6-427a-bce5-82afbfd49a0c",
+      "node_name": "深度优先搜索",
+      "section_code": "6.3",
+      "section_uid": "section.6.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=6.3 图的遍历"
+    },
+    {
+      "micro_topic_id": "dijkstra.relax",
+      "node_uid": "bf01eef5-b38a-4e8f-9824-05923c585a8c",
+      "node_name": "Dijkstra 算法",
+      "section_code": "6.5",
+      "section_uid": "section.6.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=6.5 最短路径"
+    },
+    {
+      "micro_topic_id": "floyd.round",
+      "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+      "node_name": "Floyd算法",
+      "section_code": "6.5",
+      "section_uid": "section.6.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=6.5 最短路径"
+    },
+    {
+      "micro_topic_id": "inorder.order",
+      "node_uid": "19301622-2158-41d1-b760-396a8a8a5447",
+      "node_name": "中序遍历",
+      "section_code": "5.3",
+      "section_uid": "section.5.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=5.3 二叉树的遍历"
+    },
+    {
+      "micro_topic_id": "prim.selection",
+      "node_uid": "71aa76ff-06ed-404a-8c9b-f94c250b9e11",
+      "node_name": "Prim算法",
+      "section_code": "6.4",
+      "section_uid": "section.6.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=6.4 最小生成树"
+    },
+    {
+      "micro_topic_id": "critical_path.ve_vl",
+      "node_uid": "09efccdc-f30f-46ef-ac1c-53b038769bb4",
+      "node_name": "关键路径",
+      "section_code": "6.6",
+      "section_uid": "section.6.6",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=6.6 拓扑排序与关键路径"
+    },
+    {
+      "micro_topic_id": "huffman_code.prefix",
+      "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+      "node_name": "哈夫曼编码",
+      "section_code": "5.6",
+      "section_uid": "section.5.6",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=5.6 哈夫曼树与哈夫曼编码"
     }
   ]
 }
