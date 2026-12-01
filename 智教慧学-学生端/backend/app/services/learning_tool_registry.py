@@ -72,6 +72,7 @@ class LearningTool:
             schema["properties"].pop("prediction", None)
         required = {"find_reference": ["sources"], "find_exercise": ["exercises"],
                     "simulate_example": ["algorithm", "description"], "read_learning_evidence": ["course_id", "status"],
+                    "read_learning_memory": ["course_id", "found"],
                     "list_resumable_runs": ["course_id", "runs"], "resolve_learning_target": ["status", "candidates"]}
         return dict(name=self.name, description=self.description, inputSchema=schema,
                     outputSchema=dict(type="object", required=required.get(self.name, []), additionalProperties=True),

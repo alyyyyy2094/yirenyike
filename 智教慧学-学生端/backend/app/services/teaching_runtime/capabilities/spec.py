@@ -48,7 +48,8 @@ TUTOR = CapabilitySpec(
     prompt_pack="tutor",
     tools=("read_visible_source", "read_learning_evidence", "read_fact_card",
            "find_reference", "simulate_example", "analyze_quantitative",
-           "verify_material_quotes", "review_open_answer", "read_learning_history"),
+           "verify_material_quotes", "review_open_answer", "read_learning_history",
+           "read_learning_memory"),
     artifact_types=("teaching_response", "teaching_finish", "tool_result"),
 )
 
@@ -81,7 +82,7 @@ DIAGNOSE = CapabilitySpec(
     label="诊断",
     description="学情、错因、卡点和先修诊断；只读，不写掌握度。",
     prompt_pack="diagnose",
-    tools=("read_learning_evidence", "read_learning_history"),
+    tools=("read_learning_evidence", "read_learning_history", "read_learning_memory"),
     required_context=("course_id",),
     answer_policy="full",
     artifact_types=("diagnosis_report", "teaching_response"),

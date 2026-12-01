@@ -1,5 +1,5 @@
 """持续学习任务、受控资源和真实执行证据；原学习账本继续由既有服务更新。"""
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func, text
 from app.core.database import Base
 
 # SQLite（内存测试库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 不受影响
@@ -424,6 +424,7 @@ class LearningMemoryNode(Base):
     """Trace Memory 生命周期节点：证据/事实/抽象，支持失效、替代和删除。
 
     只存需要跨会话保留和纠正的记忆节点；会话摘要仍由回合派生。
+    检查点粒度使用 section_uid + method + detail_key；node_uid 只做图谱展示关联。
     """
     __tablename__ = "learning_memory_nodes"
     id = Column(String(64), primary_key=True)
@@ -433,6 +434,12 @@ class LearningMemoryNode(Base):
     claim = Column(Text, nullable=False)
     source_ref = Column(String(160), nullable=False, default="", server_default="")
     confidence = Column(String(16), nullable=False, default="low", server_default="low")
+    anchor_level = Column(String(16), nullable=False, default="course", server_default="course")
+    section_uid = Column(String(160), nullable=True)
+    method = Column(String(40), nullable=True)
+    detail_key = Column(String(120), nullable=True)
+    node_uid = Column(String(160), nullable=True)
+    evidence_refs = Column(JSON, nullable=True)
     valid_from = Column(DateTime, nullable=True)
     valid_to = Column(DateTime, nullable=True)
     status = Column(String(16), nullable=False, default="active", server_default="active")
@@ -443,7 +450,26 @@ class LearningMemoryNode(Base):
         CheckConstraint("node_type IN ('evidence','fact','abstract')", name="ck_memory_node_type"),
         CheckConstraint("status IN ('active','superseded','deleted')", name="ck_memory_node_status"),
         CheckConstraint("confidence IN ('low','medium','high')", name="ck_memory_node_confidence"),
+        CheckConstraint(
+            "anchor_level IN ('course','section','method','checkpoint','micro_topic','node')",
+            name="ck_memory_anchor_level",
+        ),
         Index("ix_learning_memory_nodes_owner", "stu_id", "course_id", "updated_at"),
+        Index("ix_learning_memory_nodes_anchor", "stu_id", "course_id", "section_uid", "method", "detail_key"),
+        Index("ix_learning_memory_nodes_node", "stu_id", "course_id", "node_uid"),
+        Index(
+            "uq_learning_memory_nodes_active_claim",
+            "stu_id", "course_id", "section_uid", "method", "detail_key", "node_type",
+            unique=True,
+            postgresql_where=text(
+                "status = 'active' AND node_type IN ('fact','abstract') "
+                "AND section_uid IS NOT NULL AND method IS NOT NULL AND detail_key IS NOT NULL"
+            ),
+            sqlite_where=text(
+                "status = 'active' AND node_type IN ('fact','abstract') "
+                "AND section_uid IS NOT NULL AND method IS NOT NULL AND detail_key IS NOT NULL"
+            ),
+        ),
     )
 
 class LearningReflection(Base):

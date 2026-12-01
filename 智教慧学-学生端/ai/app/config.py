@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # 后端服务地址
     BACKEND_URL: str = ""
 
+    # 每日生成学习记忆保留清理计划并告警；不自动执行，审批后由维护者执行。
+    LEARNING_MEMORY_MAINTENANCE_ENABLED: bool = True
+
     # 远程大模型 API
     REMOTE_MODEL_API_KEY: str = ""
     REMOTE_MODEL_BASE_URL: str = ""

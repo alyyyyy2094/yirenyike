@@ -154,6 +154,15 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         action="读取本人最近会话摘要、薄弱概念和教学备注；只读，不跨账号。",
         arguments='{"course_id":"由服务端注入","limit":8}',
     ),
+    "read_learning_memory": _spec(
+        "read_learning_memory",
+        "按小节、方法和检查点读取本人的细节学习记忆；只读，无记录不代表学生不会。",
+        "读取本人细节记忆", scope=COURSE, personalization=True, course=True,
+        section=True, surfaces=("assistant", "p4", "p3"),
+        action="按当前小节、方法和检查点读取本人已有记忆；只读，没有记录时不推断学生不会。",
+        assistant="按小节、方法和检查点读取本人的细节学习记忆；只读，无记录时不代表学生不会。",
+        arguments='{"course_id":"由服务端注入","section_uid":"当前小节 UID","method":"quick_partition","detail_key":"quick_partition.full_trace"}',
+    ),
     "read_review_due": _spec(
         "read_review_due",
         "读取本人到期复习项；只读，复用现有 SM-2 队列，不建第二套队列。",

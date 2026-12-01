@@ -19,6 +19,17 @@ class ResumableRunsInput(ToolInput):
     limit: Annotated[int, Field(ge=1, le=10)] = 5
 
 
+class LearningMemoryInput(ToolInput):
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: PositiveId
+    section_uid: Annotated[str, Field(min_length=1, max_length=160)]
+    method: Annotated[str, Field(min_length=1, max_length=40)] | None = None
+    detail_key: Annotated[str, Field(min_length=1, max_length=120)] | None = None
+    node_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
+    limit: Annotated[int, Field(ge=1, le=20)] = 8
+
+
 async def read_learning_evidence(args, db, student):
     diagnosis = await LearningSectionService().diagnose(db, student, args)
     snapshot = await LearningEvidenceSnapshotService().build(db, student, args.course_id)
@@ -36,6 +47,16 @@ async def read_learning_evidence(args, db, student):
             }},
         }),
     }
+
+
+async def read_learning_memory(args, db, student):
+    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+
+    return await LearningMemoryLifecycleService().lookup(
+        db, student, args.course_id, section_uid=args.section_uid,
+        method=args.method, detail_key=args.detail_key,
+        node_uid=args.node_uid, limit=args.limit,
+    )
 
 
 async def list_resumable_runs(args, db, student, allowed_node_uids=None):
@@ -58,5 +79,9 @@ INTERNAL_TOOLS = {
     ),
     "list_resumable_runs": (
         "查询当前学生指定课程可续接的任务，可按任务目标节点 UID 精确过滤。", ResumableRunsInput, list_resumable_runs,
+    ),
+    "read_learning_memory": (
+        "按小节/方法/检查点读取本人在该坐标上的细节记忆；无记录时不推断学生不会。",
+        LearningMemoryInput, read_learning_memory,
     ),
 }

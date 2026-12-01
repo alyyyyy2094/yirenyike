@@ -53,6 +53,60 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["session"]["turn_count"], 2)
 
+    def test_memory_anchors_lists_checkpoint_keys(self):
+        response = self.client.get("/api/learning/memory-anchors")
+        self.assertEqual(response.status_code, 200)
+        keys = {item["detail_key"] for item in response.json()["items"]}
+        self.assertIn("quick_partition.full_trace", keys)
+        self.assertIn("bfs.queue_state", keys)
+        self.assertEqual(response.json()["version"], "2026-12-01.v2")
+
+    def test_memory_nodes_filters_are_forwarded(self):
+        service = AsyncMock()
+        service.list_nodes = AsyncMock(return_value=[])
+        with patch("app.services.learning_memory_lifecycle.LearningMemoryLifecycleService",
+                   return_value=service):
+            response = self.client.get(
+                "/api/learning/memory-nodes?course_id=1&section_uid=u-8.3"
+                "&method=quick_partition&detail_key=quick_partition.full_trace"
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["total"], 0)
+        kwargs = service.list_nodes.await_args.kwargs
+        self.assertEqual(kwargs["section_uid"], "u-8.3")
+        self.assertEqual(kwargs["method"], "quick_partition")
+        self.assertEqual(kwargs["detail_key"], "quick_partition.full_trace")
+
+    def test_memory_coverage_is_forwarded(self):
+        service = AsyncMock()
+        service.coverage = AsyncMock(return_value={
+            "course_id": 1, "registered": 11, "covered": 2, "ratio": 0.1818,
+            "active_nodes": 3, "by_method": [], "items": [], "boundary": "",
+        })
+        with patch("app.services.learning_memory_lifecycle.LearningMemoryLifecycleService",
+                   return_value=service):
+            response = self.client.get("/api/learning/memory-coverage?course_id=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["covered"], 2)
+        service.coverage.assert_awaited_once()
+
+    def test_memory_node_create_rejects_unknown_section(self):
+        from types import SimpleNamespace
+
+        service = AsyncMock()
+        service.create = AsyncMock(return_value={"id": "mem-1"})
+        with patch("app.services.learning_workspace_sections.course_index",
+                   AsyncMock(return_value=SimpleNamespace(sections={"6.3": {"uid": "u-8.3"}}))), \
+             patch("app.services.learning_memory_lifecycle.LearningMemoryLifecycleService",
+                   return_value=service):
+            response = self.client.post("/api/learning/memory-nodes", json={
+                "course_id": 1, "node_type": "fact", "claim": "测试",
+                "section_uid": "u-other", "method": "quick_partition",
+                "detail_key": "quick_partition.full_trace",
+            })
+        self.assertEqual(response.status_code, 422)
+        service.create.assert_not_awaited()
+
     def test_weakness_profile_is_read_only(self):
         profile = WeaknessProfile(
             course_id=1,

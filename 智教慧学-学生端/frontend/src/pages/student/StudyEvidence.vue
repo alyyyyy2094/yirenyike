@@ -15,7 +15,7 @@ const tabs = [
   { key: 'overview' as const, label: '证据快照', icon: Archive, hint: '事实、观察与未知' },
   { key: 'weakness' as const, label: '弱点画像', icon: Target, hint: '待补、待验证与已解决' },
   { key: 'strategy' as const, label: '策略效果', icon: ChartNoAxesCombined, hint: '哪些讲法更有帮助' },
-  { key: 'memory' as const, label: '学习记忆', icon: Brain, hint: '最近目标与执行记录' },
+  { key: 'memory' as const, label: '学习记忆', icon: Brain, hint: '细节记忆与最近记录' },
   { key: 'contract' as const, label: '目标合同', icon: FileText, hint: '目标原话与成功证据' },
 ]
 const activeTab = ref<TabKey>('overview')

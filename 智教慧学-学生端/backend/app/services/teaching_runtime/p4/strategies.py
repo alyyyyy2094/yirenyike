@@ -6,10 +6,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from app.services.tool_specs import TOOL_SPECS
 from typing import Any
 
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
+from app.services.tool_specs import TOOL_SPECS
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,8 @@ STRATEGIES: dict[str, StrategySpec] = {
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
         ("read_visible_source", "read_fact_card", "find_reference", "read_learning_evidence",
-         "read_learning_history", "verify_material_quotes", "review_open_answer", "demonstrate_process"), ("tutoring",),
+         "read_learning_history", "read_learning_memory", "verify_material_quotes",
+         "review_open_answer", "demonstrate_process"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
     "predict": StrategySpec(
@@ -52,7 +53,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
         ("read_learning_evidence", "read_visible_source", "read_fact_card", "find_reference",
-         "read_learning_history", "read_study_plan"), ("diagnosis", "planning"),
+         "read_learning_history", "read_learning_memory", "read_study_plan"), ("diagnosis", "planning"),
         "证据指向先修缺口时，先补先修而不是继续当前难点。",
     ),
     "practice": StrategySpec(
@@ -67,7 +68,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     "verify": StrategySpec(
         "verify", "验证建议", ("propose", "respond", "finish", "tool"), True,
         ("read_learning_evidence", "find_exercise", "list_resumable_runs",
-         "read_learning_history", "read_review_due", "read_study_plan"), ("planning",),
+         "read_learning_history", "read_learning_memory", "read_review_due", "read_study_plan"), ("planning",),
         "P4 只提出验证建议，不创建任务、不判分。",
     ),
     "finish": StrategySpec(
