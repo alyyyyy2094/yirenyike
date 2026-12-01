@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "created": "2026-12-01",
+  "boundary": "section 标题节点仍可检索，但不计入独立知识点先修覆盖；不是删除。",
+  "nodes": [
+    {
+      "name": "二叉树常见术语",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "二叉树基本操作",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "初始化二叉树",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "完满二叉树",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "二叉树的退化",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "图的最短路径补充",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "A* 启发式搜索",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "Johnson 全源最短路",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "一致性哈希",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "子树的划分示例",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "树的结构性质",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "叶结点、父结点、子结点与兄弟结点",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "结点的层次与树的深度",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "树与非树",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "树的表示：能否用数组实现",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "链表实现：多指针域结构",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "统一结点结构的空间代价",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "二叉树的核心地位",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "性质三的证明（边的角度）",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "常见二叉树类型",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "插入与删除节点",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "路径、路径长度与祖先/子孙",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "结点的度与树的度",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "旋转 45° 得到二叉树",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "性质一：第 $i$ 层最多结点数",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    },
+    {
+      "name": "性质二：深度为 $k$ 的最大结点总数",
+      "node_role": "section",
+      "reason": "原非规范 section 标题，转 Concept 后仍按 section 角色排除先修覆盖。"
+    }
+  ]
+}

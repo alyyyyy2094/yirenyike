@@ -1,0 +1,248 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "items": [
+    {
+      "source": "图",
+      "target": "生成树",
+      "relationship_name": "依赖",
+      "description": "先理解图的顶点、边与连通，再学生成树这一极小连通子图。",
+      "source_chunk_id": "143",
+      "evidence_text": "- **生成树**：连通图的包含全部 n 个顶点、仅含 n−1 条边的极小连通子图；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出生成树定义。"
+    },
+    {
+      "source": "生成树",
+      "target": "最小生成树",
+      "relationship_name": "依赖",
+      "description": "先理解生成树，再学边权之和最小的最小生成树。",
+      "source_chunk_id": "153",
+      "evidence_text": "带权连通图中各边权值之和最小的生成树称为**最小生成树**（MST, Minimum Spanning Tree）。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出最小生成树定义。"
+    },
+    {
+      "source": "最小生成树",
+      "target": "Prim算法",
+      "relationship_name": "依赖",
+      "description": "先理解最小生成树与切分定理，再学加点法的 Prim 算法。",
+      "source_chunk_id": "154",
+      "evidence_text": "**Prim 算法**（加点法）：从任一顶点开始，每次选择\"已入选顶点集合到未入选顶点集合之间权值最小的边\"，将对应顶点并入集合，重复 n−1 次。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出 Prim 算法。"
+    },
+    {
+      "source": "最小生成树",
+      "target": "Kruskal算法",
+      "relationship_name": "依赖",
+      "description": "先理解最小生成树与连通分量，再学加边法的 Kruskal 算法。",
+      "source_chunk_id": "155",
+      "evidence_text": "**Kruskal 算法**（加边法）：将所有边按权值递增排序，依次考察每条边——若其两端点不在同一连通分量（用**并查集**判断），就选入生成树；选够 n−1 条边为止。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出 Kruskal 算法。"
+    },
+    {
+      "source": "最短路径",
+      "target": "Dijkstra算法",
+      "relationship_name": "依赖",
+      "description": "先理解带权图与最短路径，再学单源 Dijkstra 算法。",
+      "source_chunk_id": "157",
+      "evidence_text": "**单源最短路径——Dijkstra 算法**：求从一个源点到其余各顶点的最短路径，采用**贪心**策略：",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出 Dijkstra 算法定义。"
+    },
+    {
+      "source": "最短路径",
+      "target": "Floyd算法",
+      "relationship_name": "依赖",
+      "description": "先理解带权图与最短路径，再学多源 Floyd 算法。",
+      "source_chunk_id": "158",
+      "evidence_text": "**多源最短路径——Floyd 算法**：求任意两点间最短路径，基于**动态规划**：",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出 Floyd 算法定义。"
+    },
+    {
+      "source": "排序",
+      "target": "交换排序",
+      "relationship_name": "依赖",
+      "description": "先理解排序与稳定性，再学交换排序这一类。",
+      "source_chunk_id": "194",
+      "evidence_text": "内部排序按策略分为插入、交换、选择、归并和基数排序五大类。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字列出交换排序类别。"
+    },
+    {
+      "source": "交换排序",
+      "target": "冒泡排序",
+      "relationship_name": "依赖",
+      "description": "先理解交换排序的两两比较交换，再学冒泡排序。",
+      "source_chunk_id": "200",
+      "evidence_text": "**冒泡排序**：从后向前（或从前向后）两两比较相邻记录，逆序则交换，每趟把最小（最大）元素\"冒泡\"到一端。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出冒泡排序定义。"
+    },
+    {
+      "source": "交换排序",
+      "target": "快速排序",
+      "relationship_name": "依赖",
+      "description": "先理解交换排序与分治，再学基于划分的快速排序。",
+      "source_chunk_id": "200",
+      "evidence_text": "**快速排序**：基于**分治**的分划交换排序。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明快速排序属于交换排序。"
+    },
+    {
+      "source": "插入排序",
+      "target": "直接插入排序",
+      "relationship_name": "依赖",
+      "description": "先理解插入排序类，再学每次插入已排序子表的直接插入排序。",
+      "source_chunk_id": "196",
+      "evidence_text": "**直接插入排序**：每次将一个待排记录按关键字大小插入前面已排好序的子表中，全部插入完毕即有序。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出直接插入排序定义。"
+    },
+    {
+      "source": "插入排序",
+      "target": "折半插入排序",
+      "relationship_name": "依赖",
+      "description": "先理解插入排序与折半查找，再学用折半定位插入位置的折半插入排序。",
+      "source_chunk_id": "197",
+      "evidence_text": "**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**，总体仍为 O(n²)；稳定。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出折半插入排序定义。"
+    },
+    {
+      "source": "选择排序",
+      "target": "简单选择排序",
+      "relationship_name": "依赖",
+      "description": "先理解选择排序类，再学每趟选最小值的简单选择排序。",
+      "source_chunk_id": "202",
+      "evidence_text": "**简单选择排序**：第 i 趟从第 i..n 个记录中选出关键字最小者与第 i 个记录交换。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出简单选择排序定义。"
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "先序遍历",
+      "relationship_name": "依赖",
+      "description": "先理解遍历与访问次序，再学根-左-右的先序遍历。",
+      "source_chunk_id": "115",
+      "evidence_text": "- **先序遍历**（DLR）：先访问根，再先序遍历左子树，最后先序遍历右子树；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出先序遍历定义。"
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "中序遍历",
+      "relationship_name": "依赖",
+      "description": "先理解遍历与访问次序，再学左-根-右的中序遍历。",
+      "source_chunk_id": "115",
+      "evidence_text": "- **中序遍历**（LDR）：先中序遍历左子树，再访问根，最后中序遍历右子树；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出中序遍历定义。"
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "后序遍历",
+      "relationship_name": "依赖",
+      "description": "先理解遍历与访问次序，再学左-右-根的后序遍历。",
+      "source_chunk_id": "115",
+      "evidence_text": "- **后序遍历**（LRD）：先后序遍历左子树，再后序遍历右子树，最后访问根。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出后序遍历定义。"
+    },
+    {
+      "source": "二叉树遍历",
+      "target": "层序遍历",
+      "relationship_name": "依赖",
+      "description": "先理解遍历与队列，再学按层入队出队的层序遍历。",
+      "source_chunk_id": "119",
+      "evidence_text": "**层次遍历**借助**队列**实现：根入队，每次出队一个结点访问之，并将其左右孩子依序入队，直到队空。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出层次遍历实现。"
+    },
+    {
+      "source": "图的遍历",
+      "target": "广度优先搜索",
+      "relationship_name": "依赖",
+      "description": "先理解图的遍历与访问标记，再学按层入队的广度优先搜索。",
+      "source_chunk_id": "151",
+      "evidence_text": "**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出 BFS 定义。"
+    },
+    {
+      "source": "串",
+      "target": "模式匹配",
+      "relationship_name": "依赖",
+      "description": "先理解串与主串/子串，再学在主串中找子串的模式匹配。",
+      "source_chunk_id": "89",
+      "evidence_text": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题：",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出模式匹配定义。"
+    },
+    {
+      "source": "查找",
+      "target": "B树",
+      "relationship_name": "依赖",
+      "description": "先理解查找与多路平衡，再学面向外存检索的 B 树。",
+      "source_chunk_id": "182",
+      "evidence_text": "**B 树**（多路平衡查找树）：为磁盘等外存检索设计。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出 B 树用途。"
+    },
+    {
+      "source": "查找",
+      "target": "B+树",
+      "relationship_name": "依赖",
+      "description": "先理解 B 树与索引，再学所有记录在叶子层、叶子链成链表的 B+ 树。",
+      "source_chunk_id": "183",
+      "evidence_text": "**B+ 树**：B 树的变体，与 B 树的主要区别：**n 棵子树的结点含 n 个关键字**；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出 B+ 树与 B 树的区别。"
+    },
+    {
+      "source": "二叉排序树",
+      "target": "AVL树",
+      "relationship_name": "依赖",
+      "description": "先理解二叉排序树退化问题，再学带平衡因子的 AVL 树。",
+      "source_chunk_id": "180",
+      "evidence_text": "**平衡二叉树**（AVL 树）正是为解决退化而生的自平衡二叉排序树：任一结点的**平衡因子**（左子树高 − 右子树高）绝对值不超过 1。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明 AVL 树为解决 BST 退化而生。"
+    },
+    {
+      "source": "哈希表",
+      "target": "哈希冲突",
+      "relationship_name": "依赖",
+      "description": "先理解哈希表与散列函数，再学不同关键字映射到同一地址的哈希冲突。",
+      "source_chunk_id": "186",
+      "evidence_text": "不同的关键字可能得到同一地址，即发生**冲突**，这些关键字互为**同义词**。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出哈希冲突定义。"
+    }
+  ]
+}

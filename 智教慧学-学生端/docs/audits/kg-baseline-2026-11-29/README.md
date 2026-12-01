@@ -51,7 +51,19 @@
 | `edge-relation-fix-p1b-2026-12-01.json` / `edge-relation-fix-p1b-apply-20261201.json` | 2 条无直接证据旧关系改挂（拓扑排序→队列、Dijkstra→堆） |
 | `primary-overrides-p1b-2026-12-01.json` / `primary-overrides-p1b-apply-20261201.json` | 十字链表主归属修正（4.2→6.2） |
 | `rag-hub-eval-p1b-20261201.*` | 枢纽惩罚 + 10/20/40% 删边降级评估 |
-| `kg-integrity-after-p1b-2026-12-01.json` / `.md` | P1 追加批次后的最终只读审计：362 节点 / 803 边 |
+| `kg-integrity-after-p1b-2026-12-01.json` / `.md` | P1 追加批次后的只读审计：362 节点 / 803 边 |
+| `pedagogy-review-2026-12-01.json/.md` / `pedagogy-promote-2026-12-01*.json` | 81 条 pedagogy 复核清单与 65 条升 fact 决策/日志 |
+| `prereq-batch-p1c-2026-12-01.json` / `-apply.json` | P1c 新增 22 条核心先修决策与执行日志 |
+| `primary-overrides-p1c-2026-12-01.json` / `-apply.json` | Kruskal 主归属修正（5.7→6.4） |
+| `primary-overrides-p1c-chapters-2026-12-01.json` / `-apply.json` | 4 个 unattached 主题补规范主归属 |
+| `node-types-p1c-2026-12-01.json` / `node-types-p1c-apply-20261201.json` | 4 个 unattached 主题转 Concept |
+| `anchor-role-migration-*.json` | 539 条 `包含` 边 anchor_role 迁移日志 |
+| `pedagogy-delete-2026-12-01.json` / `-apply.json` | 16 条无证据/证据不足 pedagogy 边移出 base |
+| `node-types-p1c-sections-2026-12-01.json` / `-apply.json` | 26 个非规范 section 转 Concept |
+| `delete-notes-p1c-2026-12-01.json` / `-apply.json` | 4 个用户笔记/结语节点移出 base |
+| `prereq-batch-p1d`～`p1i-*.json` / `-apply.json` | 逐章可信补齐批次：207 条 reviewed 先修 |
+| `node-roles-p1i-2026-12-01.json` / `-apply.json` | 44 个别名/伞概念/外部扩展节点角色 |
+| `kg-integrity-after-p1i-2026-12-01.json` / `.md` | P1d～P1i 后最终只读审计：358 节点 / 941 边、unknown 0 |
 | [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | [依赖边证据抽检](../依赖边证据抽检-AI复核-2026-11-30.md) | AI 抽检 20 条自动证据、84 条初筛与 57 条空证据清单 |
 | [事实卡复核](../事实卡复核-AI-2026-11-30.md) | 15 张事实卡逐张 AI 复核（pass 11/fix 4） |

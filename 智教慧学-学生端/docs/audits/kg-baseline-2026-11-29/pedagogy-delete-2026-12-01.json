@@ -1,0 +1,130 @@
+[
+  {
+    "source": "树的判定",
+    "target": "树",
+    "relation": "应用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "A* 算法",
+    "target": "启发式函数",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "Floyd算法",
+    "target": "松弛操作",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "Johnson 算法",
+    "target": "Bellman-Ford 算法",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "Johnson 算法",
+    "target": "Dijkstra 算法",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "Kruskal算法",
+    "target": "邻接表",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "二叉树删除节点",
+    "target": "二叉树节点",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "二叉树插入节点",
+    "target": "二叉树节点",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "锯齿形层序遍历",
+    "target": "双端队列",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "锯齿形层序遍历",
+    "target": "队列",
+    "relation": "使用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "A* 算法",
+    "target": "Dijkstra 算法",
+    "relation": "基于",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "最小连通性",
+    "target": "树的边数性质",
+    "relation": "基于",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "锯齿形层序遍历",
+    "target": "广度优先搜索",
+    "relation": "基于",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "Bellman-Ford算法",
+    "target": "最短路径",
+    "relation": "应用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "Johnson 算法",
+    "target": "全源最短路径",
+    "relation": "应用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  },
+  {
+    "source": "二叉树的性质",
+    "target": "完美二叉树",
+    "relation": "应用",
+    "decision": "delete",
+    "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+    "reviewer": "AI 子 Agent 批量复核"
+  }
+]

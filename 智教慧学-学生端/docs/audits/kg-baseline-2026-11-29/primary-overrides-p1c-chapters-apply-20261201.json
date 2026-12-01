@@ -1,0 +1,38 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "updates": [
+    {
+      "id": "Morris 遍历",
+      "name": "Morris 遍历",
+      "from": "",
+      "to": "5.3 二叉树的遍历",
+      "primary_chapter_uid": "第5章 树和二叉树",
+      "reason": "Morris 是 O(1) 空间二叉树遍历，课程归属 5.3 二叉树的遍历。"
+    },
+    {
+      "id": "堆排序的建堆细节",
+      "name": "堆排序的建堆细节",
+      "from": "",
+      "to": "8.4 选择排序",
+      "primary_chapter_uid": "第8章 排序",
+      "reason": "建堆是堆排序的一部分，课程归属 8.4 选择排序。"
+    },
+    {
+      "id": "层序遍历的锯齿形变体",
+      "name": "层序遍历的锯齿形变体",
+      "from": "",
+      "to": "5.3 二叉树的遍历",
+      "primary_chapter_uid": "第5章 树和二叉树",
+      "reason": "锯齿形层序是层序遍历的变体，课程归属 5.3 二叉树的遍历。"
+    },
+    {
+      "id": "快速排序的优化技巧",
+      "name": "快速排序的优化技巧",
+      "from": "",
+      "to": "8.3 交换排序",
+      "primary_chapter_uid": "第8章 排序",
+      "reason": "快速排序优化属于交换排序，课程归属 8.3 交换排序。"
+    }
+  ]
+}

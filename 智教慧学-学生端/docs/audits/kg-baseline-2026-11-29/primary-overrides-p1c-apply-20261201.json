@@ -1,0 +1,14 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "updates": [
+    {
+      "id": "Kruskal算法",
+      "name": "Kruskal算法",
+      "from": "5.7 并查集",
+      "to": "6.4 最小生成树",
+      "primary_chapter_uid": "第6章 图",
+      "reason": "Kruskal 在第5章并查集和第6章最小生成树都出现；课程主讲在6.4，旧 min() 把它归到5.7，导致新增‘最小生成树→Kruskal’被误判为跨章反向。"
+    }
+  ]
+}

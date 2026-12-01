@@ -1,0 +1,283 @@
+{
+  "graph_name": null,
+  "graph": {
+    "nodes": 358,
+    "edges": 781,
+    "node_types": {
+      "Algorithm": 81,
+      "Chapter": 56,
+      "Concept": 137,
+      "DataStructure": 74,
+      "Principle": 9,
+      "Technology": 1
+    },
+    "relations": {
+      "使用": 45,
+      "依赖": 87,
+      "包含": 505,
+      "基于": 25,
+      "实现": 13,
+      "属于": 74,
+      "应用": 29,
+      "组成部分": 3
+    }
+  },
+  "edge_contract": {
+    "confidence": 781,
+    "evidence": 0,
+    "evidence_text": 206,
+    "source_chunk": 0,
+    "source_chunk_id": 206,
+    "source_span": 0,
+    "review_status": 781,
+    "layer": 781,
+    "version": 0,
+    "relation_version": 781,
+    "empty_description": 13,
+    "semantic_edges": 199,
+    "semantic_with_evidence": 199,
+    "semantic_evidence_coverage": 1.0,
+    "layers": {
+      "backbone": 582,
+      "fact": 199
+    },
+    "fact_layer_edges": 199,
+    "pedagogy_layer_edges": 0,
+    "backbone_layer_edges": 582,
+    "semantic_fact_edges": 199,
+    "semantic_pedagogy_edges": 0,
+    "semantic_fact_evidence_coverage": 1.0,
+    "core_complete": 781,
+    "core_completeness": 1.0
+  },
+  "relation_contract": {
+    "spec_version": "2",
+    "spec_count": 9,
+    "relations": {
+      "使用": 45,
+      "依赖": 87,
+      "包含": 505,
+      "基于": 25,
+      "实现": 13,
+      "属于": 74,
+      "应用": 29,
+      "组成部分": 3
+    },
+    "unknown_relations": {},
+    "violations": [],
+    "violation_count": 0,
+    "by_code": {},
+    "by_severity": {
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "review_queue": [],
+    "review_queue_count": 0,
+    "contract": {
+      "edges": 781,
+      "complete": 781,
+      "missing": 0,
+      "completeness": 1.0,
+      "missing_fields": {}
+    },
+    "prerequisite_gate": {
+      "edges": 87,
+      "trusted": 87,
+      "untrusted": 0,
+      "trusted_ratio": 1.0
+    }
+  },
+  "edge_identity": {
+    "raw_edges": 781,
+    "relation_instances": 781,
+    "multi_relation_pairs": 10,
+    "multi_relation_examples": [
+      {
+        "source": "KMP算法",
+        "target": "模式匹配",
+        "source_name": "KMP算法",
+        "target_name": "模式匹配",
+        "relations": [
+          "实现",
+          "应用"
+        ]
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树遍历",
+        "source_name": "二叉树",
+        "target_name": "二叉树遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树遍历",
+        "target": "中序遍历",
+        "source_name": "二叉树遍历",
+        "target_name": "中序遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树遍历",
+        "target": "先序遍历",
+        "source_name": "二叉树遍历",
+        "target_name": "先序遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树遍历",
+        "target": "后序遍历",
+        "source_name": "二叉树遍历",
+        "target_name": "后序遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树遍历",
+        "target": "层序遍历",
+        "source_name": "二叉树遍历",
+        "target_name": "层序遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "图",
+        "target": "十字链表",
+        "source_name": "图",
+        "target_name": "十字链表",
+        "relations": [
+          "使用",
+          "依赖"
+        ]
+      },
+      {
+        "source": "图的遍历",
+        "target": "广度优先搜索",
+        "source_name": "图的遍历",
+        "target_name": "广度优先搜索",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "图的遍历",
+        "target": "深度优先搜索",
+        "source_name": "图的遍历",
+        "target_name": "深度优先搜索",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "堆排序",
+        "target": "堆",
+        "source_name": "堆排序",
+        "target_name": "堆",
+        "relations": [
+          "使用",
+          "基于"
+        ]
+      }
+    ],
+    "exact_duplicate_instances": 0,
+    "orphan_nodes": 0,
+    "orphan_examples": [],
+    "reverse_pair_count": 0,
+    "reverse_pair_examples": []
+  },
+  "chapters": {
+    "chapter_nodes": 56,
+    "backbone_chapter_nodes": 56,
+    "kinds": {
+      "canonical": 55,
+      "root": 1
+    },
+    "noncanonical_nodes": 0,
+    "concepts_with_anchors": 218,
+    "mention_anchors": 124,
+    "multi_anchor_concepts": 0,
+    "multi_anchor_examples": [],
+    "concepts_without_primary": 11,
+    "concepts_without_primary_examples": [
+      "父节点",
+      "查找与排序",
+      "栈和队列",
+      "三路快排",
+      "自底向上建堆",
+      "小顶堆",
+      "前驱结点",
+      "子树",
+      "下沉调整",
+      "连通分量"
+    ],
+    "direction_anomalies": 0,
+    "direction_anomaly_examples": []
+  },
+  "prerequisites": {
+    "edges": 87,
+    "targets": 72,
+    "sources": 30,
+    "zero_prereq_nodes": 204,
+    "knowledge_points": 276,
+    "section_role_nodes": 26,
+    "zero_prereq_ratio": 0.7391,
+    "status_counts": {
+      "known": 72,
+      "unknown": 196,
+      "none": 8
+    },
+    "targets_with_one_prereq": 60,
+    "official_cycles": 0,
+    "official_suspicious_reverse": 0,
+    "official_same_chapter": 65,
+    "hubs_without_prereq": 14,
+    "heuristic_reverse": 0,
+    "heuristic_reverse_examples": [],
+    "taxonomy_like": 0,
+    "taxonomy_like_examples": []
+  },
+  "fine_grained": {
+    "有 O(...)": 28,
+    "提复杂度": 4,
+    "提容量/队满/队空": 2,
+    "提边界/条件": 9,
+    "提步骤/顺序": 24,
+    "提适用/场景": 9,
+    "empty_description": 0,
+    "nodes": 276
+  },
+  "duplicates": {
+    "exact_groups": 0,
+    "normalized_groups": 0,
+    "normalized_examples": []
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "area": "边身份",
+      "summary": "10 对端点多关系由 relations 承载",
+      "detail": "读口已按关系展开；未使用 expand_edges 的旧消费方仍只能看到主关系"
+    },
+    {
+      "severity": "high",
+      "area": "先修",
+      "summary": "204/276 个知识点零前置",
+      "detail": "三态：known 72 / unknown 196 / none 8；unknown 不能直接当可学"
+    }
+  ]
+}

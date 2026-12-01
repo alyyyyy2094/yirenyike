@@ -167,6 +167,8 @@ def derive_primary_sections(
     for edge in edge_list:
         if edge.get("relationship_name") != "包含":
             continue
+        if str(edge.get("anchor_role") or "") == "mention":
+            continue
         source, target = edge["source"], edge["target"]
         if source in chapter_ids and target not in chapter_ids and is_primary_anchor_source(source):
             anchors.setdefault(target, set()).add(source)

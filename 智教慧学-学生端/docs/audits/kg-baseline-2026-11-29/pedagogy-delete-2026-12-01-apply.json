@@ -1,0 +1,396 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "decisions": [
+    {
+      "source": "树的判定",
+      "target": "树",
+      "relation": "应用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "A* 算法",
+      "target": "启发式函数",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "Floyd算法",
+      "target": "松弛操作",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "Johnson 算法",
+      "target": "Bellman-Ford 算法",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "Johnson 算法",
+      "target": "Dijkstra 算法",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "Kruskal算法",
+      "target": "邻接表",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "二叉树删除节点",
+      "target": "二叉树节点",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "二叉树插入节点",
+      "target": "二叉树节点",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "锯齿形层序遍历",
+      "target": "双端队列",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "锯齿形层序遍历",
+      "target": "队列",
+      "relation": "使用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "A* 算法",
+      "target": "Dijkstra 算法",
+      "relation": "基于",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "最小连通性",
+      "target": "树的边数性质",
+      "relation": "基于",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "锯齿形层序遍历",
+      "target": "广度优先搜索",
+      "relation": "基于",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "Bellman-Ford算法",
+      "target": "最短路径",
+      "relation": "应用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "Johnson 算法",
+      "target": "全源最短路径",
+      "relation": "应用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "完美二叉树",
+      "relation": "应用",
+      "decision": "delete",
+      "reason": "无教材逐字证据或只有外部笔记/截图，移出 base 事实层；需要时在个人资料层重新挂接。",
+      "reviewer": "AI 子 Agent 批量复核"
+    }
+  ],
+  "touched_pairs": [
+    "A* 算法|Dijkstra 算法",
+    "A* 算法|启发式函数",
+    "Bellman-Ford算法|最短路径",
+    "Floyd算法|松弛操作",
+    "Johnson 算法|Bellman-Ford 算法",
+    "Johnson 算法|Dijkstra 算法",
+    "Johnson 算法|全源最短路径",
+    "Kruskal算法|邻接表",
+    "二叉树删除节点|二叉树节点",
+    "二叉树插入节点|二叉树节点",
+    "二叉树的性质|完美二叉树",
+    "最小连通性|树的边数性质",
+    "树的判定|树",
+    "锯齿形层序遍历|双端队列",
+    "锯齿形层序遍历|广度优先搜索",
+    "锯齿形层序遍历|队列"
+  ],
+  "before": {
+    "二叉树的性质|完美二叉树": [
+      {
+        "relationship_name": "应用",
+        "description": "达到最大结点数的情形",
+        "edge_uid": "d4870b37-69a4-5de1-8637-14d1ca3c0111",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "Bellman-Ford算法|最短路径": [
+      {
+        "relationship_name": "应用",
+        "description": "用于求解最短路径",
+        "edge_uid": "b26ac32d-df54-56f2-b8f3-bed0278bf994",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "Johnson 算法|Dijkstra 算法": [
+      {
+        "relationship_name": "使用",
+        "description": "对每个结点跑一次",
+        "edge_uid": "6601edaa-52d9-5b2a-a1a4-b6d3246257ee",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "树的判定|树": [
+      {
+        "relationship_name": "应用",
+        "description": "用于判断结构是否为树",
+        "edge_uid": "c9f07ce2-0a0f-542d-bb0c-7e24bfe11c0d",
+        "source_chunk_id": "265",
+        "evidence_text": "由此得到树的判定要点： ![原片截图 02:45](/api/video/notes/shot/6addee0c-e85e-4f60-a571-fb8fcb8a358e/shot_006",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "最小连通性|树的边数性质": [
+      {
+        "relationship_name": "基于",
+        "description": "由边数最少推出最小连接",
+        "edge_uid": "24ea6862-35a7-51b1-9366-7229fc22d572",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "Kruskal算法|邻接表": [
+      {
+        "relationship_name": "使用",
+        "description": "Kruskal算法需要按权值从小到大遍历所有边，通常使用邻接表或边集数组来存储图，因此学习Kruskal算法需要先理解邻接表。",
+        "edge_uid": "0cab1e04-aa72-5da4-a620-30d4a42ada38",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "Floyd算法|松弛操作": [
+      {
+        "relationship_name": "使用",
+        "description": "通过中转顶点改善距离矩阵",
+        "edge_uid": "3a41d53f-7562-5100-8727-589b6786fec1",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树插入节点|二叉树节点": [
+      {
+        "relationship_name": "使用",
+        "description": "插入操作作用于节点",
+        "edge_uid": "a58c0e75-9c71-5f6b-a501-2e59430a6a21",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树删除节点|二叉树节点": [
+      {
+        "relationship_name": "使用",
+        "description": "删除操作作用于节点",
+        "edge_uid": "c6b86dd8-d2fc-569a-95f2-1856a80e7834",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "锯齿形层序遍历|广度优先搜索": [
+      {
+        "relationship_name": "基于",
+        "description": "本质是广度优先搜索的层次框架",
+        "edge_uid": "a9b373c5-14d9-5a62-b537-9947b66bd602",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "锯齿形层序遍历|队列": [
+      {
+        "relationship_name": "使用",
+        "description": "用队列逐层出队",
+        "edge_uid": "834a24f0-9d6e-510e-b8b0-a21829ca24fc",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "A* 算法|Dijkstra 算法": [
+      {
+        "relationship_name": "基于",
+        "description": "在 Dijkstra 基础上改进",
+        "edge_uid": "da5afb99-6cf2-53d4-ba33-90dab8c3586b",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "A* 算法|启发式函数": [
+      {
+        "relationship_name": "使用",
+        "description": "用 f(n)=g(n)+h(n) 选择扩展结点",
+        "edge_uid": "e0fbb63d-90e7-5d9d-a323-50f3751535cd",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "Johnson 算法|全源最短路径": [
+      {
+        "relationship_name": "应用",
+        "description": "用于求解全源最短路径",
+        "edge_uid": "a9872819-83fa-507b-aba9-d126a6303ebe",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "Johnson 算法|Bellman-Ford 算法": [
+      {
+        "relationship_name": "使用",
+        "description": "用其赋权消除负权边",
+        "edge_uid": "7f97c2b5-f123-5c55-b35e-165eb44e3cda",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "锯齿形层序遍历|双端队列": [
+      {
+        "relationship_name": "使用",
+        "description": "可用双端队列按层交替出队入队",
+        "edge_uid": "c59f48e2-6178-550b-b33d-9dc49ca7c0e3",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ]
+  },
+  "after": {
+    "二叉树的性质|完美二叉树": [],
+    "Bellman-Ford算法|最短路径": [],
+    "Johnson 算法|Dijkstra 算法": [],
+    "树的判定|树": [],
+    "最小连通性|树的边数性质": [],
+    "Kruskal算法|邻接表": [],
+    "Floyd算法|松弛操作": [],
+    "二叉树插入节点|二叉树节点": [],
+    "二叉树删除节点|二叉树节点": [],
+    "锯齿形层序遍历|广度优先搜索": [],
+    "锯齿形层序遍历|队列": [],
+    "A* 算法|Dijkstra 算法": [],
+    "A* 算法|启发式函数": [],
+    "Johnson 算法|全源最短路径": [],
+    "Johnson 算法|Bellman-Ford 算法": [],
+    "锯齿形层序遍历|双端队列": []
+  }
+}

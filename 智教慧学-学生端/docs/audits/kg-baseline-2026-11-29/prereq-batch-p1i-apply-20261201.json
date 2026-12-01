@@ -1,0 +1,94 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "items": [
+    {
+      "source": "完全二叉树",
+      "target": "堆",
+      "relationship_name": "依赖",
+      "description": "先掌握完全二叉树，再学堆。",
+      "source_chunk_id": "204",
+      "evidence_text": "由完全二叉树的编号性质，用数组即可表示堆",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "循环单链表",
+      "target": "尾指针",
+      "relationship_name": "依赖",
+      "description": "先掌握循环单链表，再学尾指针。",
+      "source_chunk_id": "49",
+      "evidence_text": "若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "树",
+      "target": "树的链式存储",
+      "relationship_name": "依赖",
+      "description": "先掌握树，再学树的链式存储。",
+      "source_chunk_id": "125",
+      "evidence_text": "**树的存储结构**三种：",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "树",
+      "target": "树的顺序存储",
+      "relationship_name": "依赖",
+      "description": "先掌握树，再学树的顺序存储。",
+      "source_chunk_id": "125",
+      "evidence_text": "**树的存储结构**三种：",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "哈希表",
+      "target": "散列函数",
+      "relationship_name": "依赖",
+      "description": "先掌握哈希表，再学散列函数。",
+      "source_chunk_id": "186",
+      "evidence_text": "通过**散列函数** H(k) 直接计算存储地址",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "顺序查找",
+      "target": "哨兵",
+      "relationship_name": "依赖",
+      "description": "先掌握顺序查找，再学哨兵。",
+      "source_chunk_id": "174",
+      "evidence_text": "改进：设置**哨兵**（把待查关键字放在表头/表尾）可省去每次的越界判断。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树节点删除",
+      "relationship_name": "依赖",
+      "description": "先掌握二叉树，再学二叉树节点删除。",
+      "source_chunk_id": "180",
+      "evidence_text": "**删除**：删除叶子直接删；删除单孩子结点用其孩子顶替",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树节点插入",
+      "relationship_name": "依赖",
+      "description": "先掌握二叉树，再学二叉树节点插入。",
+      "source_chunk_id": "180",
+      "evidence_text": "**插入**：查找失败的位置即插入位置",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/操作依赖；AI 子 Agent 批量复核，不是教师签核。"
+    }
+  ]
+}
