@@ -472,6 +472,62 @@ MICRO_TOPICS: tuple[MicroTopic, ...] = (
             {"id": "levelorder.duplicate", "claim": "入队时没有标记，节点重复出现"},
         ),
     ),
+    MicroTopic(
+        id="preorder_iterative.stack",
+        label="先序非递归栈顺序",
+        section_code="5.3",
+        section_name="5.3 二叉树的遍历",
+        capability_id="section.5.3",
+        method="preorder_iterative",
+        description="访问根后先压右孩子、再压左孩子，利用栈后进先出。",
+        misconceptions=(
+            {"id": "preorder_iterative.push_left_first", "claim": "先压左孩子再压右孩子"},
+            {"id": "preorder_iterative.pop_without_visit", "claim": "出栈后没有立即访问"},
+            {"id": "preorder_iterative.empty_stack", "claim": "空栈时继续出栈或漏掉右子树"},
+        ),
+    ),
+    MicroTopic(
+        id="inorder_iterative.stack",
+        label="中序非递归左链入栈",
+        section_code="5.3",
+        section_name="5.3 二叉树的遍历",
+        capability_id="section.5.3",
+        method="inorder_iterative",
+        description="沿左链一路入栈，出栈访问后转向右子树。",
+        misconceptions=(
+            {"id": "inorder_iterative.partial_left", "claim": "没有沿左链一路入栈"},
+            {"id": "inorder_iterative.no_right", "claim": "出栈访问后没有转向右子树"},
+            {"id": "inorder_iterative.repush", "claim": "右子树处理时重复压入已访问节点"},
+        ),
+    ),
+    MicroTopic(
+        id="postorder_iterative.flag",
+        label="后序非递归访问标记",
+        section_code="5.3",
+        section_name="5.3 二叉树的遍历",
+        capability_id="section.5.3",
+        method="postorder_iterative",
+        description="用 last 或访问标记判断右子树是否处理完，再访问根。",
+        misconceptions=(
+            {"id": "postorder_iterative.no_last", "claim": "没有记录 last，右子树重复处理"},
+            {"id": "postorder_iterative.root_early", "claim": "左子树处理完就访问根"},
+            {"id": "postorder_iterative.lost_right", "claim": "右子树没有入栈或整段丢失"},
+        ),
+    ),
+    MicroTopic(
+        id="threaded_inorder.successor",
+        label="中序线索化后继",
+        section_code="5.4",
+        section_name="5.4 线索二叉树",
+        capability_id="section.5.4",
+        method="threaded_inorder",
+        description="右指针为空时指向后继，否则后继是右子树最左节点。",
+        misconceptions=(
+            {"id": "threaded_inorder.right_child", "claim": "把右孩子直接当成中序后继"},
+            {"id": "threaded_inorder.null_successor", "claim": "右孩子为空时仍返回空，没有使用线索"},
+            {"id": "threaded_inorder.head", "claim": "带头结点时把第一个节点或头结点混用"},
+        ),
+    ),
 )
 
 MICRO_TOPIC_BY_ID = {item.id: item for item in MICRO_TOPICS}

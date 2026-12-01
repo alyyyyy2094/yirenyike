@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 27,
-    "visual_only": 13,
+    "trace_ready": 31,
+    "visual_only": 9,
     "rule_only": 4,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 34,
+    "examples": 38,
     "section_examples": 4,
-    "diagnostic_rules": 34,
-    "micro_topics": 29,
-    "graph_links": 32,
+    "diagnostic_rules": 38,
+    "micro_topics": 33,
+    "graph_links": 36,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 34,
-    "micro_topics": 29,
+    "diagnostic_rules": 38,
+    "micro_topics": 33,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -47,7 +47,11 @@
       "bplus_insert.split",
       "preorder.order",
       "postorder.order",
-      "levelorder.order"
+      "levelorder.order",
+      "preorder_iterative.stack",
+      "inorder_iterative.stack",
+      "postorder_iterative.flag",
+      "threaded_inorder.successor"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -806,17 +810,36 @@
       "label": "非递归中序遍历",
       "capability_id": "section.5.3",
       "section_code": "5.3",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-inorder-iterative-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-inorder-iterative-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "binary_tree",
       "verification_rule": "section.5.3.inorder_iterative.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "inorder_iterative.stack"
+      ],
+      "micro_topic_ids": [
+        "inorder_iterative.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "inorder_iterative.stack",
+          "node_uid": "19301622-2158-41d1-b760-396a8a8a5447",
+          "node_name": "中序遍历",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -824,17 +847,36 @@
       "label": "非递归先序遍历",
       "capability_id": "section.5.3",
       "section_code": "5.3",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-preorder-iterative-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-preorder-iterative-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "binary_tree",
       "verification_rule": "section.5.3.preorder_iterative.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "preorder_iterative.stack"
+      ],
+      "micro_topic_ids": [
+        "preorder_iterative.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "preorder_iterative.stack",
+          "node_uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df",
+          "node_name": "先序遍历",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -987,17 +1029,36 @@
       "label": "中序线索化",
       "capability_id": "section.5.3",
       "section_code": "5.3",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-threaded-inorder-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-threaded-inorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "binary_tree",
       "verification_rule": "section.5.3.threaded_inorder.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "threaded_inorder.successor"
+      ],
+      "micro_topic_ids": [
+        "threaded_inorder.successor"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "threaded_inorder.successor",
+          "node_uid": "57704c36-1d38-44ce-b965-034a7ef4fadb",
+          "node_name": "中序线索二叉树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1005,17 +1066,36 @@
       "label": "非递归后序遍历",
       "capability_id": "section.5.3",
       "section_code": "5.3",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-postorder-iterative-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-postorder-iterative-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "binary_tree",
       "verification_rule": "section.5.3.postorder_iterative.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "postorder_iterative.flag"
+      ],
+      "micro_topic_ids": [
+        "postorder_iterative.flag"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "postorder_iterative.flag",
+          "node_uid": "db80a1dd-caab-4920-ba4a-71e021803c07",
+          "node_name": "后序遍历",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1502,14 +1582,10 @@
       "expression_eval",
       "number_base_out",
       "number_base_in",
-      "inorder_iterative",
-      "preorder_iterative",
       "huffman_decode",
       "traversal_space",
       "sparse_triple",
       "sparse_cross",
-      "threaded_inorder",
-      "postorder_iterative",
       "huffman_optimality",
       "multiway_merge",
       "replacement_selection",

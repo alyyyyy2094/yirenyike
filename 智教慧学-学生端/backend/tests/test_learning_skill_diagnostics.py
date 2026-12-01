@@ -171,7 +171,7 @@ class SkillDiagnosticsTests(unittest.TestCase):
         self.assertEqual(next_question.answer_fields, ["count"])
 
     def test_new_bfs_and_queue_rules_generate_selectable_questions(self):
-        self.assertEqual(len(topic_diagnostics()), 34)
+        self.assertEqual(len(topic_diagnostics()), 38)
         for skill_id in ("bfs.front", "bfs.order", "queue.state_update"):
             skill = resolve_skill(skill_id)
             self.assertIsNotNone(skill)
@@ -230,6 +230,16 @@ class SkillDiagnosticsTests(unittest.TestCase):
                 skill = resolve_skill(skill_id)
                 self.assertIsNotNone(skill)
                 self.assertEqual(skill.form, "scenario_state")
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in (
+            "preorder_iterative.stack", "inorder_iterative.stack",
+            "postorder_iterative.flag", "threaded_inorder.successor",
+        ):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertTrue(skill.form.startswith("scenario_"))
                 self.assertGreaterEqual(len(skill.all_candidates), 3)
 
         next_vertex = practice_selection.select(

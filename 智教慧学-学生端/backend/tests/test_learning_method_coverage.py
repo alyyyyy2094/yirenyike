@@ -212,5 +212,24 @@ class TreeTraversalPracticeTests(unittest.TestCase):
                 self.assertNotEqual(fault["expected"], fault["alternative"])
 
 
+class IterativeTraversalPracticeTests(unittest.TestCase):
+    def test_iterative_examples_have_four_forms(self):
+        for example_id in (
+            "tree-preorder-iterative-01", "tree-inorder-iterative-01",
+            "tree-postorder-iterative-01", "tree-threaded-inorder-01",
+        ):
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+                operation = exercise(base, "operation")
+                self.assertIn(operation["field"], {"访问节点", "中序后继"})
+                self.assertTrue(operation["expected"])
+                state = exercise(base, "state")
+                self.assertTrue(state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()

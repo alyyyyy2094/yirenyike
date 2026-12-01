@@ -1352,6 +1352,178 @@
           "refutation": "在同一棵树上独立保证每个节点只出现一次。"
         }
       ]
+    },
+    {
+      "id": "preorder_iterative.stack",
+      "topic": "method:preorder_iterative",
+      "form": "scenario_state",
+      "label": "先序非递归栈顺序",
+      "hypothesis": "preorder_iterative.push_left_first",
+      "claim": "先压左孩子再压右孩子，出栈顺序变成右子树优先",
+      "probe": "换一棵有左右子树的树，只问根的右孩子何时访问。",
+      "hint": "栈后进先出；要先生左子树，就先把右孩子压栈。",
+      "convention": "按教材先序非递归：访问根后先压右孩子、再压左孩子。",
+      "observable": "填写某一步后的已访问序列，或回答下一步访问谁。",
+      "support": "右子树在左子树之前被访问，或栈顶不是左孩子。",
+      "refutation": "在同一棵树上独立按右后左前的顺序压栈。",
+      "candidates": [
+        {
+          "id": "preorder_iterative.push_left_first",
+          "claim": "先压左孩子再压右孩子",
+          "probe": "只问根访问后栈顶是谁。",
+          "next_form": "scenario_operation",
+          "next_field": "访问节点",
+          "support": "栈顶是右孩子，下一步访问右子树。",
+          "refutation": "在同一棵树上独立先压右再压左。"
+        },
+        {
+          "id": "preorder_iterative.pop_without_visit",
+          "claim": "出栈后没有立即访问",
+          "probe": "只问出栈节点是否出现在已访问序列。",
+          "next_form": "scenario_state",
+          "next_field": "已访问序列",
+          "support": "已访问序列缺少刚出栈的节点。",
+          "refutation": "在同一棵树上独立做到出栈即访问。"
+        },
+        {
+          "id": "preorder_iterative.empty_stack",
+          "claim": "空栈时继续出栈或漏掉右子树",
+          "probe": "只问遍历结束条件。",
+          "next_form": "scenario_fault",
+          "next_field": "已访问序列",
+          "support": "序列提前结束或出现空栈错误。",
+          "refutation": "在同一棵树上独立在栈空时结束。"
+        }
+      ]
+    },
+    {
+      "id": "inorder_iterative.stack",
+      "topic": "method:inorder_iterative",
+      "form": "scenario_state",
+      "label": "中序非递归左链入栈",
+      "hypothesis": "inorder_iterative.partial_left",
+      "claim": "没有沿左链一路入栈，漏掉最左节点",
+      "probe": "只问第一步访问哪个节点。",
+      "hint": "先把当前节点及其所有左孩子压栈，再出栈访问并转向右子树。",
+      "convention": "按教材中序非递归：左链全部入栈，出栈访问后转向右子树。",
+      "observable": "填写某一步后的已访问序列，或回答下一步访问谁。",
+      "support": "第一步不是最左节点，或左链节点顺序错。",
+      "refutation": "在同一棵树上独立沿左链入栈到最左。",
+      "candidates": [
+        {
+          "id": "inorder_iterative.partial_left",
+          "claim": "没有沿左链一路入栈",
+          "probe": "只问第一步访问哪个节点。",
+          "next_form": "scenario_operation",
+          "next_field": "访问节点",
+          "support": "第一步访问的不是最左节点。",
+          "refutation": "在同一棵树上独立入栈到最左再访问。"
+        },
+        {
+          "id": "inorder_iterative.no_right",
+          "claim": "出栈访问后没有转向右子树",
+          "probe": "只问某个节点访问后下一步去哪。",
+          "next_form": "scenario_state",
+          "next_field": "已访问序列",
+          "support": "右子树节点整段缺失。",
+          "refutation": "在同一棵树上独立在访问后转向右子树。"
+        },
+        {
+          "id": "inorder_iterative.repush",
+          "claim": "右子树处理时重复压入已访问节点",
+          "probe": "只问已访问序列长度和重复节点。",
+          "next_form": "scenario_fault",
+          "next_field": "已访问序列",
+          "support": "某节点在序列中重复出现。",
+          "refutation": "在同一棵树上独立保证每个节点只访问一次。"
+        }
+      ]
+    },
+    {
+      "id": "postorder_iterative.flag",
+      "topic": "method:postorder_iterative",
+      "form": "scenario_state",
+      "label": "后序非递归访问标记",
+      "hypothesis": "postorder_iterative.no_last",
+      "claim": "没有记录上一个访问节点，右子树被重复处理或根提前访问",
+      "probe": "只问根在什么时候访问。",
+      "hint": "用 last 记录上一个访问节点，判断右子树是否已经处理完。",
+      "convention": "按教材后序非递归：左子树、右子树都处理完后再访问根，用 last 或访问标记避免重复。",
+      "observable": "填写某一步后的已访问序列，或回答下一步访问谁。",
+      "support": "根在右子树之前访问，或右子树被重复入栈。",
+      "refutation": "在同一棵树上独立用 last 标记后序访问。",
+      "candidates": [
+        {
+          "id": "postorder_iterative.no_last",
+          "claim": "没有记录 last，右子树重复处理",
+          "probe": "只问根访问前右子树是否已访问。",
+          "next_form": "scenario_operation",
+          "next_field": "访问节点",
+          "support": "右子树节点重复出现，根被推迟或提前。",
+          "refutation": "在同一棵树上独立记录 last 再判断。"
+        },
+        {
+          "id": "postorder_iterative.root_early",
+          "claim": "左子树处理完就访问根",
+          "probe": "只问根和右子树的先后。",
+          "next_form": "scenario_state",
+          "next_field": "已访问序列",
+          "support": "根出现在右子树之前。",
+          "refutation": "在同一棵树上独立等右子树完成后再访问根。"
+        },
+        {
+          "id": "postorder_iterative.lost_right",
+          "claim": "右子树没有入栈或整段丢失",
+          "probe": "只问已访问序列是否包含右子树节点。",
+          "next_form": "scenario_fault",
+          "next_field": "已访问序列",
+          "support": "序列缺少右子树节点。",
+          "refutation": "在同一棵树上独立保留右子树。"
+        }
+      ]
+    },
+    {
+      "id": "threaded_inorder.successor",
+      "topic": "method:threaded_inorder",
+      "form": "scenario_state",
+      "label": "中序线索化后继",
+      "hypothesis": "threaded_inorder.right_child",
+      "claim": "把右孩子当成中序后继，没有区分线索和真实右孩子",
+      "probe": "选一个右孩子为空的节点，只问它的中序后继。",
+      "hint": "右指针为空时才是线索；有右孩子时后继在右子树的最左端。",
+      "convention": "按教材中序线索：右指针为空时指向后继，否则后继是右子树最左节点。",
+      "observable": "回答某个节点的中序后继，或填写中序序列。",
+      "support": "把有右孩子的节点直接指向右孩子，或把线索误当成真实孩子。",
+      "refutation": "在同一棵树上独立区分线索与真实右孩子。",
+      "candidates": [
+        {
+          "id": "threaded_inorder.right_child",
+          "claim": "把右孩子直接当成中序后继",
+          "probe": "只问一个有右孩子的节点的后继。",
+          "next_form": "scenario_operation",
+          "next_field": "中序后继",
+          "support": "后继等于右孩子，而不是右子树最左节点。",
+          "refutation": "在同一棵树上独立找右子树最左端。"
+        },
+        {
+          "id": "threaded_inorder.null_successor",
+          "claim": "右孩子为空时仍返回空，没有使用线索",
+          "probe": "只问最后一个节点之外的空右指针节点。",
+          "next_form": "scenario_state",
+          "next_field": "中序序列",
+          "support": "该节点的后继被写成空。",
+          "refutation": "在同一棵树上独立沿线索找到后继。"
+        },
+        {
+          "id": "threaded_inorder.head",
+          "claim": "带头结点时把中序第一个节点或头结点混用",
+          "probe": "只问中序第一个节点和最后一个节点的后继。",
+          "next_form": "scenario_fault",
+          "next_field": "中序序列",
+          "support": "第一个节点的前驱或最后一个节点的后继指向错误。",
+          "refutation": "在同一棵树上独立处理头结点边界。"
+        }
+      ]
     }
   ]
 }

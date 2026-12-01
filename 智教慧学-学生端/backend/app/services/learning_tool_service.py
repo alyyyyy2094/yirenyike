@@ -30,10 +30,12 @@ from app.services.learning_method_support import (
     avl_steps,
     double_hash_probe,
     heap_sort_steps,
+    iterative_trace,
     merge_steps,
     quadratic_probe,
     radix_steps,
     rehash_probe,
+    threaded_steps,
 )
 from app.services.learning_reference_search import search_references
 from app.services.learning_trace_evidence import TreeChildren, inorder_trace
@@ -77,6 +79,7 @@ class ExampleInput(ToolInput):
         "binary_insert",
         "btree_insert",
         "bplus_insert",
+        "tree_iterative",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -89,7 +92,10 @@ class ExampleInput(ToolInput):
     directed: bool = True
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
     hash_method: Literal["chain", "quadratic", "double", "rehash"] | None = None
-    tree_variant: Literal["preorder", "inorder", "postorder", "levelorder"] | None = None
+    tree_variant: Literal[
+        "preorder", "inorder", "postorder", "levelorder",
+        "preorder_iterative", "inorder_iterative", "postorder_iterative", "threaded_inorder",
+    ] | None = None
     operations: list[int | str | None] | None = Field(default=None, max_length=12)
     stack_operations: list[str] | None = Field(default=None, max_length=12)
     list_values: list[Annotated[str, StringConstraints(min_length=1, max_length=120)]] | None = Field(
@@ -481,6 +487,52 @@ def simulate_example(args: ExampleInput) -> dict:
             "algorithm": args.algorithm,
             "description": f"根节点 {args.root}；中序顺序为左子树、根、右子树。",
             "diagram": tree_diagram_from_children(args.root, children),
+            "steps": steps,
+        }
+    if args.algorithm == "tree_iterative":
+        variants = {"preorder_iterative", "inorder_iterative", "postorder_iterative", "threaded_inorder"}
+        if args.root is None or args.children is None or args.tree_variant not in variants:
+            raise ValueError("非递归遍历需要 root、children 和对应的 tree_variant。")
+
+        def tree_tuple(node: str | None):
+            if node is None:
+                return None
+            pair = args.children.get(node, None)
+            left, right = (pair.left, pair.right) if pair is not None else (None, None)
+            return (node, tree_tuple(left), tree_tuple(right))
+
+        tree = tree_tuple(args.root)
+        diagram = tree_diagram_from_children(args.root, {
+            name: (pair.left, pair.right) for name, pair in args.children.items()
+        })
+        if args.tree_variant == "threaded_inorder":
+            raw = threaded_steps(tree)
+            steps = [
+                {
+                    "node": frame["node"], "successor": frame["successor"],
+                    "text": (f"访问 {frame['node']}，中序后继是 {frame['successor']}。"
+                             if frame["successor"] is not None else f"访问 {frame['node']}，没有中序后继。"),
+                }
+                for frame in raw
+            ]
+            description = f"中序线索化，根节点 {args.root}，沿中序顺序写出每个节点的后继。"
+        else:
+            mode = args.tree_variant.removesuffix("_iterative")
+            visited, snapshots = iterative_trace(tree, mode)
+            steps = [
+                {
+                    "node": node, "visited": visited[:index],
+                    "stack": [item[0] if isinstance(item, tuple) else item for item in stack],
+                    "text": f"第 {index} 步访问 {node}，栈：{'、'.join(item[0] if isinstance(item, tuple) else str(item) for item in stack) or '空'}。",
+                }
+                for index, (node, stack) in enumerate(zip(visited, snapshots), 1)
+            ]
+            label = {"preorder": "先序", "inorder": "中序", "postorder": "后序"}[mode]
+            description = f"{label}非递归遍历，根节点 {args.root}，用显式栈记录待访问节点。"
+        return {
+            "algorithm": args.algorithm,
+            "description": description,
+            "diagram": diagram,
             "steps": steps,
         }
     if args.algorithm == "tree_traversal":

@@ -67,6 +67,8 @@ def fake_graph():
          "uid": "db80a1dd-caab-4920-ba4a-71e021803c07", "primary_section_uid": "5.3 二叉树的遍历"},
         {"id": "levelorder", "name": "层次遍历", "type": "Algorithm",
          "uid": "280fab0b-79c9-4ff1-9379-94ffe3a425c4", "primary_section_uid": "5.3 二叉树的遍历"},
+        {"id": "threaded", "name": "中序线索二叉树", "type": "DataStructure",
+         "uid": "57704c36-1d38-44ce-b965-034a7ef4fadb", "primary_section_uid": "5.4 线索二叉树"},
     ], "edges": []}
 
 
