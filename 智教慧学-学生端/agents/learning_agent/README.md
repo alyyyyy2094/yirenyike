@@ -4,6 +4,8 @@
 
 **传输与限流（2026-11-30）**：对 429/500/502/503/504 做有界指数退避（默认最多 2 次，支持 `Retry-After`；流式正文一旦发布不重试）；新增按学生分钟级滑动窗口限流和 `PLANNING_AGENT_ENABLED` kill switch。限流是进程内计数，多实例部署时按实例生效，不冒充全局配额。新增配置见下方“显式调用 DeepSeek”表。
 
+**2026-12-01 收尾**：请求体上限改为 ASGI 层按实际字节计数，分块请求也不能绕过；服务令牌支持 `PLANNING_SERVICE_TOKEN_PREVIOUS` 双令牌轮换；旧 `/plan` 增加 `PLANNING_LEGACY_PLAN_ENABLED` 退场开关，关闭后返回 410 且不调用模型，`/metrics` 记录 accepted/blocked；新增容器镜像、构建标识注入和夜间压测流水线。容器与轮换步骤见下方“容器与滚动发布”。
+
 通用算法演示沿用 `/teaching/step`。当后端委托 `process_demo_request` 并提供唯一动作 `demonstrate_process` 时，Agent 提议简短的逐步状态或发起针对性澄清。后端验证步骤结构并以草稿展示，权限和判分仍由业务服务控制。见[工作台接口](../../docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md#2026-11-28-主动外部检索和通用算法过程)。
 
 `/route-capability` 在能确定方法的单动作中也可填写既有的 `actions[].method`。提示词要求保留学生提供的结点、方向、边权、数组及目标值。服务端按已知方法核对并优先使用学生原话，Agent 的方法候选只用于工具调用。
@@ -143,7 +145,9 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
 | PLANNING_ROUTE_CACHE_MAX_ENTRIES | 256，允许 1～4096；路由缓存 LRU 上限 |
 | PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |
-| PLANNING_MAX_REQUEST_BYTES | 512000，允许 16384～8000000 |
+| PLANNING_LEGACY_PLAN_ENABLED | true；false 时旧 `/plan` 返回 410，不再调用模型 |
+| PLANNING_SERVICE_TOKEN_PREVIOUS | 空；令牌轮换期间接受的上一个服务令牌，轮换完成后删除 |
+| PLANNING_MAX_REQUEST_BYTES | 512000，允许 16384～8000000；ASGI 层按实际字节计数 |
 | PLANNING_BUILD_ID | unknown；部署时写入构建标识，供 `/version` 核对 |
 | PLANNING_AGENT_HOST | 127.0.0.1；`main()` 的绑定地址，容器部署时改成 `0.0.0.0` |
 
@@ -154,6 +158,36 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 `ExecutionBudget` 在请求前累计实际尝试次数，失败也占预算，可在同一可信委托的 HTTP 读取与多次模型调用间复用。调用记录同时含本次与累计次数、服务端报告的 token 数（未知为 null），不落业务库；跨进程持久预算和跨角色编排尚未实现。
 
 2026-12-01 起，9 个模型调用类的 key 检查、预算扣减、transport 调用和 `RoleRejected → ModelRunError` 统一走 `model_runner.ModelRunner`：SectionQa/SectionTutoring/Diagnosis/Tutoring/GenericPlanning 使用 fresh `ExecutionBudget`，Planning 使用共享 budget，Goal/Local/Drawing 使用 precheck 计数。提示词、JSON 解析、领域校验、`validation_failure` 和记录 Schema 仍留在各能力类；接口见[模型调用统一层](../../docs/interfaces/Agent模型调用统一层-2026-12-01.md)。
+
+## 容器与滚动发布（2026-12-01）
+
+仓库提供 `Dockerfile`，构建上下文固定为 `agents/learning_agent`。镜像不含模型 Key 和服务令牌，运行前把工程外 `planning.env` 挂到 `/run/secrets/planning.env`：
+
+```bash
+docker build --build-arg PLANNING_BUILD_ID="$(git rev-parse --short HEAD)" \
+  -t learning-agent:local .
+docker run --rm -p 8081:8081 \
+  -v /path/to/planning.env:/run/secrets/planning.env:ro \
+  learning-agent:local
+```
+
+- 构建标识通过 `--build-arg PLANNING_BUILD_ID` 注入，`GET /version` 与 `/health` 的 `build` 字段返回该值；本地直接运行时仍用同名环境变量。
+- 默认 Docker Hub 不可达时，可用 `--build-arg BASE_IMAGE=docker.m.daocloud.io/library/python:3.12-slim` 切换基础镜像源；2026-12-01 本机用该源完成构建和启动验证。
+- 镜像内置健康检查 `/health`；编排方在接流量前应再查受保护的 `/ready`，确认模型凭据、服务令牌和 kill switch 状态。
+- 滚动发布建议使用蓝绿或逐实例替换：新实例 `/ready` 通过后切流；旧实例先置 `PLANNING_AGENT_ENABLED=false` 停止接收业务请求，等在途请求结束后停止。Agent 没有独立排空接口，不把 `/health` 当成业务就绪。
+- 多实例的分钟限流、路由缓存和进程内指标都按实例生效；全局配额、Prometheus 聚合、面板和告警由部署侧采集，不在服务内冒充全局状态。
+
+## 压测与夜间流水线（2026-12-01）
+
+```bash
+# 默认只压 /health，不调用模型、不产生费用
+python tools/load_test_service.py --requests 200 --concurrency 20 --fail-on-error
+# 业务端点需显式提供 payload、服务令牌和数字学生 ID
+python tools/load_test_service.py --method POST --path /route-capability \
+  --payload tools/fixtures/route_practice.json --token "$PLANNING_SERVICE_TOKEN" --student-id 900
+```
+
+`.github/workflows/agent-nightly.yml` 夜间默认只做无模型健康压测；仓库变量 `ENABLE_REAL_MODEL_NIGHTLY=true` 且配置 `DEEPSEEK_API_KEY` 时才启动真实模型单条路由冒烟。压测脚本的延迟是客户端观测值，不是服务端 SLA；运行前确认测试账号和模型预算。
 
 ## 一个服务、三个角色、多个能力端点
 

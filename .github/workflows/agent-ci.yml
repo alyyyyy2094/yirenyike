@@ -58,6 +58,9 @@ jobs:
           tests/test_learning_prompt_audit.py
           tests/test_agent_contract_parity.py
           tests/test_learning_tool_parity.py
+          tests/test_tool_execution_parity.py
+          tests/test_learning_agent_usage.py
+          tests/test_learning_conversation.py
           tests/test_planning_client.py
           tests/test_teaching_runtime_context_budget.py
 

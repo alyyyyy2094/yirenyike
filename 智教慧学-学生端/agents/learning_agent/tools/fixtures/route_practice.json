@@ -1,0 +1,9 @@
+{
+  "student_id": "900",
+  "schema_version": "capability-route/1.0.0",
+  "course_id": 1,
+  "message": "带我练一道 BFS 题",
+  "current": "tutor",
+  "has_task": false,
+  "history": []
+}
