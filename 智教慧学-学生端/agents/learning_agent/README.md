@@ -187,7 +187,7 @@ python tools/load_test_service.py --method POST --path /route-capability \
   --payload tools/fixtures/route_practice.json --token "$PLANNING_SERVICE_TOKEN" --student-id 900
 ```
 
-夜间压测可复用 `tools/load_test_service.py`；workflow 文件待仓库推送权限补齐后单独加入。压测脚本的延迟是客户端观测值，不是服务端 SLA；运行前确认测试账号和模型预算。
+`.github/workflows/agent-nightly.yml` 夜间默认只做无模型健康压测；仓库变量 `ENABLE_REAL_MODEL_NIGHTLY=true` 且配置 `DEEPSEEK_API_KEY` 时才启动真实模型单条路由冒烟。压测脚本的延迟是客户端观测值，不是服务端 SLA；运行前确认测试账号和模型预算。
 
 ## 一个服务、三个角色、多个能力端点
 
