@@ -1,0 +1,277 @@
+{
+  "graph_name": null,
+  "graph": {
+    "nodes": 358,
+    "edges": 941,
+    "node_types": {
+      "Algorithm": 81,
+      "Chapter": 56,
+      "Concept": 137,
+      "DataStructure": 74,
+      "Principle": 9,
+      "Technology": 1
+    },
+    "relations": {
+      "使用": 45,
+      "依赖": 247,
+      "包含": 505,
+      "基于": 25,
+      "实现": 13,
+      "属于": 74,
+      "应用": 29,
+      "组成部分": 3
+    }
+  },
+  "edge_contract": {
+    "confidence": 941,
+    "evidence": 0,
+    "evidence_text": 366,
+    "source_chunk": 0,
+    "source_chunk_id": 366,
+    "source_span": 0,
+    "review_status": 941,
+    "layer": 941,
+    "version": 0,
+    "relation_version": 941,
+    "empty_description": 8,
+    "semantic_edges": 359,
+    "semantic_with_evidence": 359,
+    "semantic_evidence_coverage": 1.0,
+    "layers": {
+      "backbone": 582,
+      "fact": 359
+    },
+    "fact_layer_edges": 359,
+    "pedagogy_layer_edges": 0,
+    "backbone_layer_edges": 582,
+    "semantic_fact_edges": 359,
+    "semantic_pedagogy_edges": 0,
+    "semantic_fact_evidence_coverage": 1.0,
+    "core_complete": 941,
+    "core_completeness": 1.0
+  },
+  "relation_contract": {
+    "spec_version": "2",
+    "spec_count": 9,
+    "relations": {
+      "使用": 45,
+      "依赖": 247,
+      "包含": 505,
+      "基于": 25,
+      "实现": 13,
+      "属于": 74,
+      "应用": 29,
+      "组成部分": 3
+    },
+    "unknown_relations": {},
+    "violations": [],
+    "violation_count": 0,
+    "by_code": {},
+    "by_severity": {
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "review_queue": [],
+    "review_queue_count": 0,
+    "contract": {
+      "edges": 941,
+      "complete": 941,
+      "missing": 0,
+      "completeness": 1.0,
+      "missing_fields": {}
+    },
+    "prerequisite_gate": {
+      "edges": 247,
+      "trusted": 247,
+      "untrusted": 0,
+      "trusted_ratio": 1.0
+    }
+  },
+  "edge_identity": {
+    "raw_edges": 941,
+    "relation_instances": 941,
+    "multi_relation_pairs": 65,
+    "multi_relation_examples": [
+      {
+        "source": "KMP算法",
+        "target": "模式匹配",
+        "source_name": "KMP算法",
+        "target_name": "模式匹配",
+        "relations": [
+          "实现",
+          "应用"
+        ]
+      },
+      {
+        "source": "一般树",
+        "target": "儿子-兄弟表示法",
+        "source_name": "一般树",
+        "target_name": "儿子-兄弟表示法",
+        "relations": [
+          "使用",
+          "依赖"
+        ]
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉搜索树",
+        "source_name": "二叉树",
+        "target_name": "二叉搜索树",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树的性质",
+        "source_name": "二叉树",
+        "target_name": "二叉树的性质",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树的高度",
+        "source_name": "二叉树",
+        "target_name": "二叉树的高度",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树节点",
+        "source_name": "二叉树",
+        "target_name": "二叉树节点",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树",
+        "target": "二叉树遍历",
+        "source_name": "二叉树",
+        "target_name": "二叉树遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树遍历",
+        "target": "中序遍历",
+        "source_name": "二叉树遍历",
+        "target_name": "中序遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树遍历",
+        "target": "先序遍历",
+        "source_name": "二叉树遍历",
+        "target_name": "先序遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      },
+      {
+        "source": "二叉树遍历",
+        "target": "后序遍历",
+        "source_name": "二叉树遍历",
+        "target_name": "后序遍历",
+        "relations": [
+          "依赖",
+          "包含"
+        ]
+      }
+    ],
+    "exact_duplicate_instances": 0,
+    "orphan_nodes": 0,
+    "orphan_examples": [],
+    "reverse_pair_count": 0,
+    "reverse_pair_examples": []
+  },
+  "chapters": {
+    "chapter_nodes": 56,
+    "backbone_chapter_nodes": 56,
+    "kinds": {
+      "canonical": 55,
+      "root": 1
+    },
+    "noncanonical_nodes": 0,
+    "concepts_with_anchors": 218,
+    "mention_anchors": 124,
+    "multi_anchor_concepts": 0,
+    "multi_anchor_examples": [],
+    "concepts_without_primary": 11,
+    "concepts_without_primary_examples": [
+      "父节点",
+      "查找与排序",
+      "栈和队列",
+      "自底向上建堆",
+      "小顶堆",
+      "前驱结点",
+      "子树",
+      "三路快排",
+      "下沉调整",
+      "连通分量"
+    ],
+    "direction_anomalies": 0,
+    "direction_anomaly_examples": []
+  },
+  "prerequisites": {
+    "edges": 247,
+    "targets": 224,
+    "sources": 57,
+    "zero_prereq_nodes": 8,
+    "knowledge_points": 232,
+    "section_role_nodes": 70,
+    "zero_prereq_ratio": 0.0345,
+    "status_counts": {
+      "known": 224,
+      "unknown": 0,
+      "none": 8
+    },
+    "targets_with_one_prereq": 205,
+    "official_cycles": 0,
+    "official_suspicious_reverse": 1,
+    "official_same_chapter": 218,
+    "hubs_without_prereq": 11,
+    "heuristic_reverse": 0,
+    "heuristic_reverse_examples": [],
+    "taxonomy_like": 0,
+    "taxonomy_like_examples": []
+  },
+  "fine_grained": {
+    "有 O(...)": 26,
+    "提复杂度": 3,
+    "提容量/队满/队空": 2,
+    "提边界/条件": 6,
+    "提步骤/顺序": 21,
+    "提适用/场景": 7,
+    "empty_description": 0,
+    "nodes": 232
+  },
+  "duplicates": {
+    "exact_groups": 0,
+    "normalized_groups": 0,
+    "normalized_examples": []
+  },
+  "findings": [
+    {
+      "severity": "medium",
+      "area": "边身份",
+      "summary": "65 对端点多关系由 relations 承载",
+      "detail": "读口已按关系展开；未使用 expand_edges 的旧消费方仍只能看到主关系"
+    }
+  ]
+}

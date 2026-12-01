@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "created": "2026-12-01",
+  "boundary": "逐章可信补齐批次；每条有教材逐字引文 + reviewed，不是教师签核。",
+  "edges": [
+    {
+      "source": "树",
+      "target": "一般树",
+      "relation": "依赖",
+      "description": "先掌握树，再学一般树。",
+      "evidence_chunk_id": 308,
+      "evidence_quote": "一般树都可以用儿子-兄弟表示法",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "线性表",
+      "target": "静态链表",
+      "relation": "依赖",
+      "description": "先掌握线性表，再学静态链表。",
+      "evidence_chunk_id": 51,
+      "evidence_quote": "**静态链表**借助数组模拟链表",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "线性表",
+      "target": "有序表合并",
+      "relation": "依赖",
+      "description": "先掌握线性表，再学有序表合并。",
+      "evidence_chunk_id": 57,
+      "evidence_quote": "### 2.8 线性表的应用：有序表合并",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "外部排序",
+      "target": "置换—选择排序",
+      "relation": "依赖",
+      "description": "先掌握外部排序，再学置换—选择排序。",
+      "evidence_chunk_id": 213,
+      "evidence_quote": "用**置换—选择排序**生成平均长度两倍于内存容量的初始归并段",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "时间复杂度",
+      "target": "最好时间复杂度",
+      "relation": "依赖",
+      "description": "先掌握时间复杂度，再学最好时间复杂度。",
+      "evidence_chunk_id": 23,
+      "evidence_quote": "- **最好时间复杂度**、**最坏时间复杂度**和**平均时间复杂度**",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "时间复杂度",
+      "target": "最坏时间复杂度",
+      "relation": "依赖",
+      "description": "先掌握时间复杂度，再学最坏时间复杂度。",
+      "evidence_chunk_id": 23,
+      "evidence_quote": "- **最好时间复杂度**、**最坏时间复杂度**和**平均时间复杂度**",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "时间复杂度",
+      "target": "平均时间复杂度",
+      "relation": "依赖",
+      "description": "先掌握时间复杂度，再学平均时间复杂度。",
+      "evidence_chunk_id": 23,
+      "evidence_quote": "- **最好时间复杂度**、**最坏时间复杂度**和**平均时间复杂度**",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "二叉树",
+      "target": "线索",
+      "relation": "依赖",
+      "description": "先掌握二叉树，再学线索。",
+      "evidence_chunk_id": 122,
+      "evidence_quote": "存放指向结点在某种遍历次序下的**前驱或后继**的指针（线索）",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "二叉树",
+      "target": "空间浪费",
+      "relation": "依赖",
+      "description": "先掌握二叉树，再学空间浪费。",
+      "evidence_chunk_id": 113,
+      "evidence_quote": "一般二叉树会浪费大量空间",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "树",
+      "target": "子树",
+      "relation": "依赖",
+      "description": "先掌握树，再学子树。",
+      "evidence_chunk_id": 102,
+      "evidence_quote": "称为根的**子树**",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    }
+  ]
+}

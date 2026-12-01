@@ -1,0 +1,204 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "items": [
+    {
+      "source": "模式匹配",
+      "target": "KMP算法",
+      "relationship_name": "依赖",
+      "description": "先掌握模式匹配，再学KMP算法。",
+      "source_chunk_id": "89",
+      "evidence_text": "2. **KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "树",
+      "target": "树的判定",
+      "relationship_name": "依赖",
+      "description": "先掌握树，再学树的判定。",
+      "source_chunk_id": "264",
+      "evidence_text": "- 子树是不相交的；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "图",
+      "target": "逆邻接表",
+      "relationship_name": "依赖",
+      "description": "先掌握图，再学逆邻接表。",
+      "source_chunk_id": "146",
+      "evidence_text": "有向图邻接表方便求**出度**，求入度需遍历全表或建立**逆邻接表**。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "数组",
+      "target": "对称矩阵",
+      "relationship_name": "依赖",
+      "description": "先掌握数组，再学对称矩阵。",
+      "source_chunk_id": "92",
+      "evidence_text": "- **对称矩阵**：aᵢⱼ = aⱼᵢ，只存下三角（含对角线）部分，共 **n(n+1)/2** 个元素。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "数组",
+      "target": "稀疏矩阵",
+      "relationship_name": "依赖",
+      "description": "先掌握数组，再学稀疏矩阵。",
+      "source_chunk_id": "93",
+      "evidence_text": "**稀疏矩阵**是非零元素个数远小于矩阵元素总数且分布无规律的矩阵",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "稀疏矩阵",
+      "target": "三元组表",
+      "relationship_name": "依赖",
+      "description": "先掌握稀疏矩阵，再学三元组表。",
+      "source_chunk_id": "95",
+      "evidence_text": "1. **三元组表**：每个非零元素用 (行号, 列号, 值) 三元组表示",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "广义表",
+      "target": "头尾链表表示法",
+      "relationship_name": "依赖",
+      "description": "先掌握广义表，再学头尾链表表示法。",
+      "source_chunk_id": "99",
+      "evidence_text": "广义表的存储常用**头尾链表表示法**：结点分为原子结点和表结点两类",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "串",
+      "target": "串的存储结构",
+      "relationship_name": "依赖",
+      "description": "先掌握串，再学串的存储结构。",
+      "source_chunk_id": "86",
+      "evidence_text": "串的三种存储方式：**定长顺序存储**（静态数组，可能截断）、**堆分配存储**（动态申请，最常用）、**块链存储**（每个结点存放若干字符，存储密度低）",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "栈",
+      "target": "数制转换",
+      "relationship_name": "依赖",
+      "description": "先掌握栈，再学数制转换。",
+      "source_chunk_id": "68",
+      "evidence_text": "**数制转换**：将十进制数 N 连续除以基数 r 取余数，余数按逆序排列即为转换结果，利用栈\"后进先出\"的特点恰好实现余数的逆序输出。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "栈",
+      "target": "中缀转后缀",
+      "relationship_name": "依赖",
+      "description": "先掌握栈，再学中缀转后缀。",
+      "source_chunk_id": "68",
+      "evidence_text": "中缀表达式求值可以结合操作数栈和运算符栈同时进行。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "队列",
+      "target": "假溢出",
+      "relationship_name": "依赖",
+      "description": "先掌握队列，再学假溢出。",
+      "source_chunk_id": "72",
+      "evidence_text": "**顺序队列与假溢出**：用数组实现的队列，出队在队头进行。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "队列",
+      "target": "先进先出",
+      "relationship_name": "依赖",
+      "description": "先掌握队列，再学先进先出。",
+      "source_chunk_id": "71",
+      "evidence_text": "队列遵循**先进先出**（FIFO, First In First Out）原则。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "栈",
+      "target": "后进先出",
+      "relationship_name": "依赖",
+      "description": "先掌握栈，再学后进先出。",
+      "source_chunk_id": "79",
+      "evidence_text": "| 操作原则 | 后进先出 LIFO | 先进先出 FIFO |",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "查找",
+      "target": "有序数组",
+      "relationship_name": "依赖",
+      "description": "先掌握查找，再学有序数组。",
+      "source_chunk_id": "190",
+      "evidence_text": "| 有序数组 | O(log₂n) | O(n) | 支持 | 静态数据 |",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "递归",
+      "target": "递归调用栈",
+      "relationship_name": "依赖",
+      "description": "先掌握递归，再学递归调用栈。",
+      "source_chunk_id": "27",
+      "evidence_text": "递归算法的空间开销要计入递归调用栈的深度",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "图",
+      "target": "关键活动",
+      "relationship_name": "依赖",
+      "description": "先掌握图，再学关键活动。",
+      "source_chunk_id": "166",
+      "evidence_text": "关键路径上的活动为**关键活动**——延期则整个工程延期。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "图",
+      "target": "全源最短路径",
+      "relationship_name": "依赖",
+      "description": "先掌握图，再学全源最短路径。",
+      "source_chunk_id": "158",
+      "evidence_text": "**多源最短路径——Floyd 算法**：求任意两点间最短路径",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    },
+    {
+      "source": "静态链表",
+      "target": "游标",
+      "relationship_name": "依赖",
+      "description": "先掌握静态链表，再学游标。",
+      "source_chunk_id": "51",
+      "evidence_text": "数组的每个元素包含数据域和**游标**（cursor，即后继元素在数组中的下标）",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该定义/组成依赖；AI 子 Agent 批量复核，不是教师签核。"
+    }
+  ]
+}

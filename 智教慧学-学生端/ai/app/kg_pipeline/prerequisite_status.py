@@ -66,8 +66,8 @@ def derive_prerequisite_status(
     for nid, node in node_map.items():
         if str(node.get("type") or "") == "Chapter":
             continue
-        if str(node.get("node_role") or "") in {"section", "note"}:
-            # 章节标题型节点不是独立知识点，不进入先修覆盖统计。
+        if str(node.get("node_role") or "") in {"section", "note", "alias", "category", "external"}:
+            # 章节标题/别名/伞概念/外部扩展不是独立知识点，不进入先修覆盖统计。
             continue
         if nid in incoming:
             result[nid] = "known"

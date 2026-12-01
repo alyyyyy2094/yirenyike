@@ -100,7 +100,8 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
     non_chapter_ids = [nid for nid in node_map if nid not in chapter_ids]
     knowledge_point_ids = [
         nid for nid in non_chapter_ids
-        if str(node_map[nid].get("node_role") or "") not in {"section", "note"}
+        if str(node_map[nid].get("node_role") or "")
+        not in {"section", "note", "alias", "category", "external"}
     ]
 
     node_types = collections.Counter(
