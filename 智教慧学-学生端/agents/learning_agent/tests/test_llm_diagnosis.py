@@ -234,6 +234,13 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(issue=issue),self.assertRaises(ValidationError):DiagnosisModelInput.model_validate(raw)
         self.transport.complete.assert_not_called()
 
+    async def test_non_teaching_schema_does_not_request_skill_gaps(self):
+        result = await self.invoke()
+        self.assertTrue(result.success, result)
+        payload = json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['output_schema']['properties']['skill_gaps']['maxItems'], 0)
+        self.assertIn('不要输出 skill_gaps', self.transport.complete.call_args.args[0][0]['content'])
+
     async def test_correct_reference_excluded_from_dynamic_schema(self):
         self.raw['evidence'].insert(0,{**self.raw['evidence'][0], 'evidence_id':'fixture:correct', 'answer':'B', 'correct':True})
         self.draft['hypotheses'][0]['supporting_evidence_ids']=['证据2']

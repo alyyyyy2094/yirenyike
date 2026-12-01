@@ -296,6 +296,10 @@ class LlmDiagnosisAgent:
                 eligible_failure_evidence_ids=allowed, output_schema=schema)
             choices = {c.choice_id:c for c in request.diagnosis_choices}
             system = SYSTEM
+            if not request.teaching_context:
+                # 普通诊断没有教学能力核验上下文，schema 和提示都不请求 skill_gaps。
+                schema['properties']['skill_gaps']['maxItems'] = 0
+                system += '\n没有 teaching_context 时不要输出 skill_gaps；能力核验只在教学诊断中提供。'
             if request.teaching_context:
                 payload['teaching_context'] = request.teaching_context.model_dump()
                 # 不让模型自由生成事实摘要，也不向它提供受助标签作为错因代理。

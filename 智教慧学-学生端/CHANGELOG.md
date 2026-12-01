@@ -1,6 +1,6 @@
 # 更新日志
 
-- test（2026-12-01）：真实模型小样本回归：路由 60/60；Goal/Drawing/SectionQa/Planning/Generic/Tutoring/Local 成功；教学诊断成功，普通诊断安全拒绝越权 `skill_gaps`；相同路由请求缓存命中、token=0。见[审计](docs/audits/Agent硬化真实模型回归-2026-12-01.md)。
+- test（2026-12-01）：真实模型小样本回归：路由 60/60；Goal/Drawing/SectionQa/Planning/Generic/Tutoring/Local 成功；普通/教学诊断均通过（普通诊断补 schema 约束后 `skill_gaps=0`）；相同路由请求缓存命中、token=0。见[审计](docs/audits/Agent硬化真实模型回归-2026-12-01.md)。
 
 - refactor（2026-12-01）：新增 `backend/app/services/tool_registry.py` 作为只读工具的唯一聚合索引，统一引用 `TOOL_SPECS`、`POLICIES`、助手 `REGISTRY` 和 P4 `ToolDefinition`；`find_reference`/`find_exercise`/`list_resumable_runs`/`read_learning_evidence`/`simulate_example` 共用同一 `ToolDefinition`；只读 `ActionPolicy` 并入 `ToolDefinition.policy`，仅 `resolve_learning_target` 为助手专用。见[接口](docs/interfaces/Agent工具注册表索引-2026-12-01.md)与[验收](docs/verification/Agent工具注册表索引验收-2026-12-01.md)。
 
