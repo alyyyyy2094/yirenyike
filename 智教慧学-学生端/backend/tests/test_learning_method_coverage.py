@@ -174,5 +174,22 @@ class InsertionSortPracticeTests(unittest.TestCase):
                 self.assertNotEqual(fault["expected"], fault["alternative"])
 
 
+class BTreePracticeTests(unittest.TestCase):
+    def test_btree_and_bplus_have_four_forms(self):
+        for example_id in ("btree-insert-01", "bplus-insert-01"):
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+                operation = exercise(base, "operation")
+                self.assertEqual(operation["field"], "分裂提升关键字")
+                self.assertEqual(operation["expected"], ["30"])
+                state = exercise(base, "state")
+                self.assertEqual(state["field"], "叶子层关键字")
+                self.assertTrue(state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()

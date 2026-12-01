@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 22,
-    "visual_only": 15,
+    "trace_ready": 24,
+    "visual_only": 13,
     "rule_only": 7,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 29,
+    "examples": 31,
     "section_examples": 4,
-    "diagnostic_rules": 29,
-    "micro_topics": 24,
-    "graph_links": 27,
+    "diagnostic_rules": 31,
+    "micro_topics": 26,
+    "graph_links": 29,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 29,
-    "micro_topics": 24,
+    "diagnostic_rules": 31,
+    "micro_topics": 26,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -42,7 +42,9 @@
       "doubly_delete.pointers",
       "doubly_links.pointers",
       "shell_sort.gap",
-      "binary_insert.position"
+      "binary_insert.position",
+      "btree_insert.split",
+      "bplus_insert.split"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -1056,17 +1058,36 @@
       "label": "B 树阶与关键字",
       "capability_id": "section.7.3",
       "section_code": "7.3",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 btree-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "btree-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.7.3.btree_order.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "btree_insert.split"
+      ],
+      "micro_topic_ids": [
+        "btree_insert.split"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "btree_insert.split",
+          "node_uid": "06e5792a-6ab6-4f9b-84c6-fb00e9691183",
+          "node_name": "B树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1074,17 +1095,36 @@
       "label": "B+ 树阶与关键字",
       "capability_id": "section.7.3",
       "section_code": "7.3",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 bplus-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "bplus-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.7.3.bplus_order.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "bplus_insert.split"
+      ],
+      "micro_topic_ids": [
+        "bplus_insert.split"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "bplus_insert.split",
+          "node_uid": "b3d63a36-1e2b-41a0-81da-db21ddca7503",
+          "node_name": "B+树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1417,8 +1457,6 @@
       "threaded_inorder",
       "postorder_iterative",
       "huffman_optimality",
-      "btree_order",
-      "bplus_order",
       "multiway_merge",
       "replacement_selection",
       "loser_tree",

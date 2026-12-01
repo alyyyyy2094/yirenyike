@@ -402,6 +402,34 @@ MICRO_TOPICS: tuple[MicroTopic, ...] = (
             {"id": "binary_insert.wrong_prefix", "claim": "只在未排序区间折半"},
         ),
     ),
+    MicroTopic(
+        id="btree_insert.split",
+        label="B 树插入与分裂",
+        section_code="7.3",
+        section_name="7.3 树形结构的查找",
+        capability_id="section.7.3",
+        method="btree_order",
+        description="结点超过 m−1 个关键字时分裂，中位关键字提升到父结点。",
+        misconceptions=(
+            {"id": "btree_insert.late_split", "claim": "结点超过上限才分裂，分裂时机偏晚"},
+            {"id": "btree_insert.wrong_promote", "claim": "提升的不是中位关键字"},
+            {"id": "btree_insert.children_lost", "claim": "内部结点分裂时没有重新分配孩子"},
+        ),
+    ),
+    MicroTopic(
+        id="bplus_insert.split",
+        label="B+ 树插入与分裂",
+        section_code="7.3",
+        section_name="7.3 树形结构的查找",
+        capability_id="section.7.3",
+        method="bplus_order",
+        description="叶子分裂后右叶首关键字复制到父结点，内部结点分裂时中位关键字上移。",
+        misconceptions=(
+            {"id": "bplus_insert.no_copy", "claim": "叶子分裂没有复制右叶首关键字到父结点"},
+            {"id": "bplus_insert.remove_leaf", "claim": "把叶子分裂当成 B 树，把中位关键字从叶子移走"},
+            {"id": "bplus_insert.internal_keep", "claim": "内部结点分裂时把中位关键字同时留在子结点"},
+        ),
+    ),
 )
 
 MICRO_TOPIC_BY_ID = {item.id: item for item in MICRO_TOPICS}

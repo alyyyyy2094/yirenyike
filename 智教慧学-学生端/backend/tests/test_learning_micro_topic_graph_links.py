@@ -57,6 +57,10 @@ def fake_graph():
          "uid": "b904ace8-b061-445f-ad3a-d68b12d0fa6a", "primary_section_uid": "8.2 插入排序"},
         {"id": "binsert", "name": "折半插入排序", "type": "Algorithm",
          "uid": "78553c9f-9d52-40cb-9ff6-9ee85e57899a", "primary_section_uid": "8.2 插入排序"},
+        {"id": "btree", "name": "B树", "type": "DataStructure",
+         "uid": "06e5792a-6ab6-4f9b-84c6-fb00e9691183", "primary_section_uid": "7.3 树形结构的查找"},
+        {"id": "bplus", "name": "B+树", "type": "DataStructure",
+         "uid": "b3d63a36-1e2b-41a0-81da-db21ddca7503", "primary_section_uid": "7.3 树形结构的查找"},
     ], "edges": []}
 
 

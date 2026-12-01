@@ -1137,6 +1137,92 @@
           "refutation": "在同一数组上独立在已排序前缀中折半。"
         }
       ]
+    },
+    {
+      "id": "btree_insert.split",
+      "topic": "method:btree_order",
+      "form": "scenario_operation",
+      "label": "B 树插入与分裂",
+      "hypothesis": "btree_insert.late_split",
+      "claim": "结点关键字超过上限才分裂，或分裂时提升错了中位关键字",
+      "probe": "只问某次插入是否分裂，以及提升的关键字。",
+      "hint": "阶为 m 的 B 树最多 m−1 个关键字；分裂时中间关键字上移。",
+      "convention": "按教材 B 树：结点关键字数超过 m−1 时分裂，中位关键字提升到父结点。",
+      "observable": "回答分裂提升的关键字，或填写叶子层关键字。",
+      "support": "分裂后父结点没有中位关键字，或左右子树关键字数不符合阶数。",
+      "refutation": "在同一插入序列上独立完成一次分裂并提升中位关键字。",
+      "candidates": [
+        {
+          "id": "btree_insert.late_split",
+          "claim": "结点超过上限才分裂，分裂时机偏晚",
+          "probe": "只问第 m 个关键字插入后是否分裂。",
+          "next_form": "scenario_operation",
+          "next_field": "分裂提升关键字",
+          "support": "第 m 个关键字插入后结点仍保留 m 个关键字。",
+          "refutation": "在同一序列上独立在超过 m−1 时分裂。"
+        },
+        {
+          "id": "btree_insert.wrong_promote",
+          "claim": "提升的不是中位关键字",
+          "probe": "只问分裂时哪个关键字上移。",
+          "next_form": "scenario_fault",
+          "next_field": "叶子层关键字",
+          "support": "父结点关键字不在左右子树的分界位置。",
+          "refutation": "在同一序列上独立选出中位关键字提升。"
+        },
+        {
+          "id": "btree_insert.children_lost",
+          "claim": "内部结点分裂时没有重新分配孩子",
+          "probe": "只问分裂后左右子树的孩子数量。",
+          "next_form": "scenario_state",
+          "next_field": "叶子层关键字",
+          "support": "分裂后某些孩子丢失或重复。",
+          "refutation": "在同一棵树上独立按分界重新分配孩子。"
+        }
+      ]
+    },
+    {
+      "id": "bplus_insert.split",
+      "topic": "method:bplus_order",
+      "form": "scenario_operation",
+      "label": "B+ 树插入与分裂",
+      "hypothesis": "bplus_insert.no_copy",
+      "claim": "叶子分裂时没有把右叶首关键字复制到父结点",
+      "probe": "只问叶子分裂后父结点新增哪个分隔关键字。",
+      "hint": "B+ 树所有关键字都在叶子；内部结点只保存分隔关键字的副本。",
+      "convention": "按教材 B+ 树：叶子分裂后右叶首关键字复制到父结点，内部结点分裂时中位关键字上移。",
+      "observable": "回答分裂提升的关键字，或填写叶子层关键字。",
+      "support": "父结点缺少右叶首关键字，或叶层关键字少于实际插入数。",
+      "refutation": "在同一插入序列上独立完成叶子分裂和分隔键复制。",
+      "candidates": [
+        {
+          "id": "bplus_insert.no_copy",
+          "claim": "叶子分裂没有复制右叶首关键字到父结点",
+          "probe": "只问父结点新增的分隔关键字。",
+          "next_form": "scenario_operation",
+          "next_field": "分裂提升关键字",
+          "support": "父结点分隔键不是右叶最小关键字。",
+          "refutation": "在同一序列上独立复制右叶首关键字。"
+        },
+        {
+          "id": "bplus_insert.remove_leaf",
+          "claim": "把叶子分裂当成 B 树，把中位关键字从叶子移走",
+          "probe": "只问叶层关键字个数。",
+          "next_form": "scenario_state",
+          "next_field": "叶子层关键字",
+          "support": "叶层关键字比插入总数少。",
+          "refutation": "在同一序列上独立保留全部叶子关键字。"
+        },
+        {
+          "id": "bplus_insert.internal_keep",
+          "claim": "内部结点分裂时把中位关键字同时留在子结点",
+          "probe": "只问内部结点分裂后父结点和左右孩子的关键字。",
+          "next_form": "scenario_fault",
+          "next_field": "叶子层关键字",
+          "support": "同一个分隔关键字在父子结点重复出现。",
+          "refutation": "在同一棵树上独立把中位关键字上移。"
+        }
+      ]
     }
   ]
 }

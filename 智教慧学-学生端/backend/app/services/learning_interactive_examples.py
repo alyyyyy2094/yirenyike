@@ -115,6 +115,8 @@ _STATE_FIELDS = {
     "doubly_linked": ("order", "链表顺序"),
     "shell_sort": ("values", "数组"),
     "binary_insert": ("values", "数组"),
+    "btree_insert": ("leaf_keys", "叶子层关键字"),
+    "bplus_insert": ("leaf_keys", "叶子层关键字"),
 }
 
 _QUEUE_SKILLS = {
@@ -129,6 +131,7 @@ _HASH_ALGORITHMS = {"hash_trace"}
 _AVL_ALGORITHMS = {"avl_rotate"}
 _DOUBLY_ALGORITHMS = {"doubly_linked"}
 _INSERT_SORT_ALGORITHMS = {"shell_sort", "binary_insert"}
+_BTREE_ALGORITHMS = {"btree_insert", "bplus_insert"}
 
 
 _BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
@@ -302,6 +305,43 @@ def exercise(base: dict, form: str) -> dict:
                       "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
             return {"prompt": prompt, "expected": expected, "alternative": wrong,
                     "field": "距离表", "form": form}
+    if arguments.algorithm in _BTREE_ALGORITHMS and steps:
+        if form == "operation":
+            split_steps = [(index, frame) for index, frame in enumerate(steps, 1) if frame["splits"]]
+            if split_steps:
+                index, frame = split_steps[0]
+            else:
+                index = max(1, (len(steps) + 1) // 2)
+                frame = steps[index - 1]
+            expected = ["、".join(map(str, frame["splits"]))] if frame["splits"] else ["无"]
+            return {
+                "prompt": f"{description}\n第 {index} 次插入提升了哪个关键字？没有分裂请填「无」。",
+                "expected": expected, "field": "分裂提升关键字", "form": form,
+            }
+        if form in ("state", "fault") and steps:
+            frame = steps[-1]
+            expected = _tokens(frame["leaf_keys"])
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n插入全部关键字后，按从左到右填写叶子层关键字。",
+                    "expected": expected, "field": "叶子层关键字", "form": form,
+                }
+            wrong = list(expected)
+            for left in range(len(wrong)):
+                for right in range(left + 1, len(wrong)):
+                    if wrong[left] != wrong[right]:
+                        wrong[left], wrong[right] = wrong[right], wrong[left]
+                        break
+                else:
+                    continue
+                break
+            else:
+                wrong[0] = "0" if wrong[0] != "0" else "1"
+            return {
+                "prompt": (f"{description}\n有人记录的叶子层关键字为 {'、'.join(wrong)}。"
+                           "请按从左到右纠正。"),
+                "expected": expected, "alternative": wrong, "field": "叶子层关键字", "form": form,
+            }
     if arguments.algorithm in _INSERT_SORT_ALGORITHMS and steps:
         if form == "operation":
             index = max(1, (len(steps) + 1) // 2)

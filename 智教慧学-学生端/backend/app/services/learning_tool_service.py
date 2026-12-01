@@ -37,6 +37,7 @@ from app.services.learning_method_support import (
 )
 from app.services.learning_reference_search import search_references
 from app.services.learning_trace_evidence import TreeChildren, inorder_trace
+from app.services.learning_tree_insert import bplus_insert_trace, btree_insert_trace
 
 
 class ToolInput(BaseModel):
@@ -74,6 +75,8 @@ class ExampleInput(ToolInput):
         "doubly_linked",
         "shell_sort",
         "binary_insert",
+        "btree_insert",
+        "bplus_insert",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -229,6 +232,20 @@ def simulate_example(args: ExampleInput) -> dict:
         expected = "空" if top is None else top
         correct = prediction in {"空", "空栈", "栈空"} if top is None else prediction == expected
         return {**base, "feedback": {"correct": correct, "expected": expected}, "steps": steps}
+    if args.algorithm in {"btree_insert", "bplus_insert"}:
+        if args.capacity is None or args.values is None:
+            raise ValueError("B 树/B+ 树演算需要 capacity（阶数）和 values 关键字。")
+        if args.algorithm == "btree_insert":
+            steps = btree_insert_trace(args.capacity, args.values)
+            label = "B 树"
+        else:
+            steps = bplus_insert_trace(args.capacity, args.values)
+            label = "B+ 树"
+        return {
+            "algorithm": args.algorithm,
+            "description": f"{label}，阶 {args.capacity}，依次插入 {args.values}；分裂时提升关键字。",
+            "steps": steps,
+        }
     if args.algorithm in {"shell_sort", "binary_insert"}:
         if args.values is None:
             raise ValueError("排序演算需要 values 数组，长度 2～12。")

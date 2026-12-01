@@ -112,6 +112,10 @@ def exercise_topic(scope: dict[str, str], message: str) -> str:
         return "circular_queue" if key == "section:3.3" else key
     if method in EXERCISE_TOPICS:
         return method
+    if method == "btree_insert":
+        return "method:btree_order"
+    if method == "bplus_insert":
+        return "method:bplus_order"
     if f"method:{method}" in topics:
         return f"method:{method}"
     if method in topics:

@@ -249,6 +249,20 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         input_kind="array", tags=("折半插入", "插入位置"), supports_practice=False,
     ),
     ExampleSpec(
+        id="btree-insert-01", title="B 树插入与分裂", algorithm="btree_insert",
+        section_codes=("7.3",), methods=("btree_order",),
+        arguments={"algorithm": "btree_insert", "capacity": 4, "values": [10, 20, 30, 40, 50],
+                   "mode": "demonstrate"},
+        input_kind="tree", tags=("B 树", "分裂", "提升"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="bplus-insert-01", title="B+ 树插入与分裂", algorithm="bplus_insert",
+        section_codes=("7.3",), methods=("bplus_order",),
+        arguments={"algorithm": "bplus_insert", "capacity": 4, "values": [10, 20, 30, 40, 50],
+                   "mode": "demonstrate"},
+        input_kind="tree", tags=("B+ 树", "分裂", "叶层"), supports_practice=False,
+    ),
+    ExampleSpec(
         id="binary-search-01", title="折半查找比较过程", algorithm="binary_search",
         section_codes=("7.2",), methods=("binary_search",),
         arguments={"algorithm": "binary_search", "values": [1, 3, 5, 7, 9, 11],
