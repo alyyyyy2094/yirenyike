@@ -1,0 +1,34 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "updates": [
+    {
+      "id": "完美二叉树",
+      "name": "完美二叉树",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "节点描述是‘所有层节点都被完全填满的二叉树’，属于概念；作为 属于/包含 的端点不应是 Chapter。"
+    },
+    {
+      "id": "儿子-兄弟表示法",
+      "name": "儿子-兄弟表示法",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "节点描述是‘用 FirstChild 和 NextSibling 两指针表示树’，属于存储表示概念；不应作为 实现/使用 的 Chapter 端点。"
+    },
+    {
+      "id": "儿子-兄弟表示法实例",
+      "name": "儿子-兄弟表示法实例",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "它是儿子-兄弟表示法的实例说明，不是章节；随父节点一起迁移，避免概念→章节点的新方向异常。"
+    },
+    {
+      "id": "布隆过滤器",
+      "name": "布隆过滤器",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "节点描述是‘用多个散列函数映射到位数组，判断元素是否存在’，属于概念；计数型布隆过滤器是它的变体。"
+    }
+  ]
+}

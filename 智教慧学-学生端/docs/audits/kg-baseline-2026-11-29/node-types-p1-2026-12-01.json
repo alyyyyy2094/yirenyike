@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "created": "2026-12-01",
+  "source": "P0-B 结构复核遗留的 5 个历史 Chapter 类型节点；按关系合同和节点描述人工/子 Agent 判定",
+  "boundary": "只改节点 type，不合并同名节点、不删节点、不重排章节树；不是教师语义审校",
+  "nodes": [
+    {
+      "name": "完美二叉树",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "节点描述是‘所有层节点都被完全填满的二叉树’，属于概念；作为 属于/包含 的端点不应是 Chapter。"
+    },
+    {
+      "name": "儿子-兄弟表示法",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "节点描述是‘用 FirstChild 和 NextSibling 两指针表示树’，属于存储表示概念；不应作为 实现/使用 的 Chapter 端点。"
+    },
+    {
+      "name": "儿子-兄弟表示法实例",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "它是儿子-兄弟表示法的实例说明，不是章节；随父节点一起迁移，避免概念→章节点的新方向异常。"
+    },
+    {
+      "name": "布隆过滤器",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "节点描述是‘用多个散列函数映射到位数组，判断元素是否存在’，属于概念；计数型布隆过滤器是它的变体。"
+    }
+  ]
+}

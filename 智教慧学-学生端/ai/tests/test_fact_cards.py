@@ -15,6 +15,7 @@ from app.kg_pipeline.queries import parse_fact_cards
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA = REPO_ROOT / "docs/audits/kg-baseline-2026-11-29/fact-cards-core-2026-11-30.json"
 P0_DATA = REPO_ROOT / "docs/audits/kg-baseline-2026-11-29/fact-cards-p0-2026-12-01.json"
+P1_DATA = REPO_ROOT / "docs/audits/kg-baseline-2026-11-29/fact-cards-p1-2026-12-01.json"
 
 CORE_NODES = {
     "Dijkstra算法", "KMP算法", "循环队列", "快速排序", "广度优先搜索",
@@ -22,16 +23,17 @@ CORE_NODES = {
     "二叉排序树", "AVL树", "归并排序", "堆排序", "折半查找",
 }
 P0_NODES = {"顺序表", "单链表", "栈", "队列", "二叉树遍历"}
+P1_NODES = {"哈夫曼树", "线索二叉树", "邻接表", "希尔排序", "基数排序", "关键路径", "并查集"}
 
 
 def test_core_fact_cards_schema():
     cards = []
-    for path in (DATA, P0_DATA):
+    for path in (DATA, P0_DATA, P1_DATA):
         data = json.loads(path.read_text(encoding="utf-8"))
         cards.extend(data["cards"])
-    assert len(cards) == 20
+    assert len(cards) == 27
     names = {card["node"] for card in cards}
-    assert names == CORE_NODES | P0_NODES
+    assert names == CORE_NODES | P0_NODES | P1_NODES
     for card in cards:
         assert card["summary"]
         assert card["conditions"] and card["steps"] and card["common_errors"]

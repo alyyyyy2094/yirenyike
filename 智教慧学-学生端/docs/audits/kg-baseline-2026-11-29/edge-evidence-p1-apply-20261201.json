@@ -1,0 +1,440 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "decisions": [
+    {
+      "source": "二叉树的性质",
+      "target": "二叉树节点",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 113,
+      "evidence_quote": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+      "confidence": "high",
+      "reason": "教材逐字给出二叉树结点分类与 n₀=n₂+1 的推导，支持‘性质基于结点分类’。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "二叉树",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 113,
+      "evidence_quote": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+      "confidence": "high",
+      "reason": "该性质直接以二叉树结点数和边数关系为推导基础。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "结点的层次",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 113,
+      "evidence_quote": "1. 第 i 层至多有 2^(i−1) 个结点（i ≥ 1）；",
+      "confidence": "high",
+      "reason": "层次性质直接使用结点层次编号。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "DFS生成树",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 150,
+      "evidence_quote": "DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。",
+      "confidence": "high",
+      "reason": "教材逐字说明 DFS 过程生成 DFS 生成树/森林。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "KMP算法",
+      "target": "串",
+      "relation": "应用",
+      "decision": "fix_target",
+      "new_target": "模式匹配",
+      "evidence_chunk_id": 89,
+      "evidence_quote": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题：",
+      "confidence": "high",
+      "reason": "KMP 直接应用的对象是模式匹配，不是整个‘串’结构；改挂更具体的模式匹配节点，并保留教材逐字句。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "森林转换为二叉树",
+      "target": "树转换为二叉树",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 127,
+      "evidence_quote": "**森林转二叉树**：把各棵树分别转换后，第二棵树作为第一棵的右子树依次连接。",
+      "confidence": "high",
+      "reason": "森林转换以单树转换为前提，教材逐字给出步骤。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "二叉树退化",
+      "target": "链表",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 319,
+      "evidence_quote": "- **斜二叉树（Skewed Binary Tree）**：每个结点都只有左孩子（或都只有右孩子），形态退化为线性结构，等价于一个链表。",
+      "confidence": "high",
+      "reason": "教材逐字说明退化形态等价于链表。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "再哈希法",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 188,
+      "evidence_quote": "3. 再哈希法与公共溢出区法。",
+      "confidence": "medium",
+      "reason": "教材把再哈希法列为冲突处理方法；只证明归类，不证明具体步骤。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "建立公共溢出区",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 188,
+      "evidence_quote": "3. 再哈希法与公共溢出区法。",
+      "confidence": "medium",
+      "reason": "教材把公共溢出区法列为冲突处理方法；只证明归类，不证明具体步骤。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    },
+    {
+      "source": "线索二叉树",
+      "target": "246387a5-26b9-4996-a470-0103cc13f8d3",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 123,
+      "evidence_quote": "加上**头结点**后线索链表可以双向遍历。",
+      "confidence": "high",
+      "reason": "教材逐字说明头结点在线索链表中的作用。",
+      "reviewer": "AI 子 Agent 证据复核，不是真人基线"
+    }
+  ],
+  "touched_pairs": [
+    "KMP算法|串",
+    "KMP算法|模式匹配",
+    "二叉树的性质|二叉树",
+    "二叉树的性质|二叉树节点",
+    "二叉树的性质|结点的层次",
+    "二叉树退化|链表",
+    "再哈希法|哈希冲突",
+    "建立公共溢出区|哈希冲突",
+    "森林转换为二叉树|树转换为二叉树",
+    "深度优先搜索|DFS生成树",
+    "线索二叉树|246387a5-26b9-4996-a470-0103cc13f8d3"
+  ],
+  "before": {
+    "二叉树的性质|结点的层次": [
+      {
+        "relationship_name": "基于",
+        "description": "层次从1开始编号",
+        "edge_uid": "5cbfe47a-6b02-515e-8fc0-79988f55bc7b",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|二叉树节点": [
+      {
+        "relationship_name": "基于",
+        "description": "结点分类是推导该性质的基础",
+        "edge_uid": "2f2c9177-42fc-5b65-89ce-3e3a81c9b6f4",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|DFS生成树": [
+      {
+        "relationship_name": "实现",
+        "description": "",
+        "edge_uid": "a6abd073-8c5b-589c-a841-dad2769315a0",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "KMP算法|模式匹配": [
+      {
+        "relationship_name": "实现",
+        "description": "KMP是模式匹配的高效算法",
+        "edge_uid": "29ddc9dc-7021-5b96-8eca-670df9acf1c0",
+        "source_chunk_id": "89",
+        "evidence_text": "**KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "fact",
+        "relation_version": "2"
+      }
+    ],
+    "KMP算法|串": [
+      {
+        "relationship_name": "应用",
+        "description": "串上的高效匹配算法",
+        "edge_uid": "30805bb9-8fa7-563b-ae9f-006b29757545",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "性质描述二叉树结构规律",
+        "edge_uid": "7bff3fd5-c4e7-51b4-ab18-008dd22a3726",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "森林转换为二叉树|树转换为二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "先分别转换各树",
+        "edge_uid": "ffb58db7-67d1-599a-b561-d2f9d758301f",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树退化|链表": [
+      {
+        "relationship_name": "实现",
+        "description": "退化后结构变为链表",
+        "edge_uid": "8a16a19a-fa10-58ea-be17-f61c7075dbed",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "再哈希法|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "a238a16d-2950-569e-9262-a11f9176148a",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "建立公共溢出区|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "5767d55f-7448-5734-bd63-ca7c6b98f5f2",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "线索二叉树|246387a5-26b9-4996-a470-0103cc13f8d3": [
+      {
+        "relationship_name": "使用",
+        "description": "加头结点后线索链表可双向遍历",
+        "edge_uid": "7d20c66b-965a-59a2-b0f1-b7c9cbda45f2",
+        "source_chunk_id": "",
+        "evidence_text": "",
+        "evidence_span": "",
+        "confidence": "unknown",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ]
+  },
+  "after": {
+    "二叉树的性质|结点的层次": [
+      {
+        "relationship_name": "基于",
+        "description": "层次从1开始编号",
+        "edge_uid": "5cbfe47a-6b02-515e-8fc0-79988f55bc7b",
+        "source_chunk_id": "113",
+        "evidence_text": "1. 第 i 层至多有 2^(i−1) 个结点（i ≥ 1）；",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|二叉树节点": [
+      {
+        "relationship_name": "基于",
+        "description": "结点分类是推导该性质的基础",
+        "edge_uid": "2f2c9177-42fc-5b65-89ce-3e3a81c9b6f4",
+        "source_chunk_id": "113",
+        "evidence_text": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|DFS生成树": [
+      {
+        "relationship_name": "实现",
+        "description": "",
+        "edge_uid": "a6abd073-8c5b-589c-a841-dad2769315a0",
+        "source_chunk_id": "150",
+        "evidence_text": "DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "KMP算法|模式匹配": [
+      {
+        "relationship_name": "实现",
+        "description": "KMP是模式匹配的高效算法",
+        "edge_uid": "29ddc9dc-7021-5b96-8eca-670df9acf1c0",
+        "source_chunk_id": "89",
+        "evidence_text": "**KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "fact",
+        "relation_version": "2"
+      },
+      {
+        "relationship_name": "应用",
+        "description": "串上的高效匹配算法",
+        "source_chunk_id": "89",
+        "evidence_text": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题：",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "relation_version": "2",
+        "edge_uid": ""
+      }
+    ],
+    "KMP算法|串": [],
+    "二叉树的性质|二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "性质描述二叉树结构规律",
+        "edge_uid": "7bff3fd5-c4e7-51b4-ab18-008dd22a3726",
+        "source_chunk_id": "113",
+        "evidence_text": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "森林转换为二叉树|树转换为二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "先分别转换各树",
+        "edge_uid": "ffb58db7-67d1-599a-b561-d2f9d758301f",
+        "source_chunk_id": "127",
+        "evidence_text": "**森林转二叉树**：把各棵树分别转换后，第二棵树作为第一棵的右子树依次连接。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树退化|链表": [
+      {
+        "relationship_name": "实现",
+        "description": "退化后结构变为链表",
+        "edge_uid": "8a16a19a-fa10-58ea-be17-f61c7075dbed",
+        "source_chunk_id": "319",
+        "evidence_text": "- **斜二叉树（Skewed Binary Tree）**：每个结点都只有左孩子（或都只有右孩子），形态退化为线性结构，等价于一个链表。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "再哈希法|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "a238a16d-2950-569e-9262-a11f9176148a",
+        "source_chunk_id": "188",
+        "evidence_text": "3. 再哈希法与公共溢出区法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "建立公共溢出区|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "5767d55f-7448-5734-bd63-ca7c6b98f5f2",
+        "source_chunk_id": "188",
+        "evidence_text": "3. 再哈希法与公共溢出区法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "线索二叉树|246387a5-26b9-4996-a470-0103cc13f8d3": [
+      {
+        "relationship_name": "使用",
+        "description": "加头结点后线索链表可双向遍历",
+        "edge_uid": "7d20c66b-965a-59a2-b0f1-b7c9cbda45f2",
+        "source_chunk_id": "123",
+        "evidence_text": "加上**头结点**后线索链表可以双向遍历。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ]
+  }
+}

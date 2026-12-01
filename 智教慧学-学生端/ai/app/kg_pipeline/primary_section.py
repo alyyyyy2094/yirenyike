@@ -158,13 +158,17 @@ def derive_primary_sections(
             "primary_chapter_name": _name(node_map[top], top) if top else None,
         }
 
-    # 直接“章 --包含--> 知识点”的锚点
+    # 直接“骨架章 --包含--> 知识点”的锚点；section/note 是主题标题，
+    # 不参与主归属竞争（它们仍可沿包含链上溯到规范章）。
+    def is_primary_anchor_source(cid: str) -> bool:
+        return is_canonical_chapter(_name(node_map.get(cid, {}), cid)) or cid == root
+
     anchors: dict[str, set[str]] = {}
     for edge in edge_list:
         if edge.get("relationship_name") != "包含":
             continue
         source, target = edge["source"], edge["target"]
-        if source in chapter_ids and target not in chapter_ids:
+        if source in chapter_ids and target not in chapter_ids and is_primary_anchor_source(source):
             anchors.setdefault(target, set()).add(source)
 
     for nid, node in node_map.items():

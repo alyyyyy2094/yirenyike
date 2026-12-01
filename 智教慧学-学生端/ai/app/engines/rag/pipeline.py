@@ -275,13 +275,17 @@ class RagPipeline:
         candidates: list[ChunkResult],
         reader_profile: dict | None = None,
     ) -> list[ChunkResult]:
-        """乘法融合评分: score = cosine × (1 + α × degree_factor) × 个人相关度
+        """乘法融合评分: score = cosine × (1 + α × degree − β × hub) × 个人相关度
 
         图信号从 AGE 获取（通过 psycopg2 + cypher 查询）。
         2026-10-07 由乘性惩罚（cosine × degree_factor）改为乘性增益——原式会把
         "新并入笔记/低度实体"的切片系统性压出结果集（实测余弦第一名沉底），
         违背"合并内容进检索域"的承诺；增益式保持"越核心越靠前"为加分项，
         无实体/零度（冷启动）退化为纯余弦排序，行为不降级。
+        2026-12-01 27 概念事实卡评估：度增益把部分核心证据挤出 top-3/top-5，
+        默认 `RAG_FUSION_ALPHA=0`；新增 `RAG_HUB_PENALTY_ALPHA` 温和惩罚高
+        度实体，top-5 平均度因子下降且 hit@3/hit@5 不降。参数都可通过环境
+        变量复评，不改变冷启动退化路径。
         2026-10-09 叠加个人相关度（个性化方向三 3.2）：reader_profile 命中的
         切片按最薄弱知识点前移、已掌握（>0.8）阻尼后移；无画像/无命中因子恒 1，
         退化路径（无实体/AGE 失败→纯余弦）不叠加，保持现状行为。
@@ -315,7 +319,12 @@ class RagPipeline:
             info = graph_infos.get(c.kg_graph_id) if c.kg_graph_id is not None else None
             degree_factor = self._graph_degree_factor(c.entities, info) if info else 0.0
             personal = compute_personal_factor(c.entities, mastery_lookup, settings.RAG_PERSONAL_ALPHA)
-            c.fused_score = c.cosine_score * (1 + settings.RAG_FUSION_ALPHA * degree_factor) * personal
+            graph_factor = (
+                1
+                + settings.RAG_FUSION_ALPHA * degree_factor
+                - settings.RAG_HUB_PENALTY_ALPHA * degree_factor
+            )
+            c.fused_score = c.cosine_score * graph_factor * personal
 
         candidates.sort(key=lambda c: c.fused_score, reverse=True)
         return candidates[:settings.RAG_FUSION_TOP_K]

@@ -27,10 +27,13 @@ from app.kg_pipeline.dependency_audit import PREREQ_RELATIONS
 from app.kg_pipeline.edge_contract import layer_for
 from app.kg_pipeline.edge_relations import expand_edges
 
-SPEC_VERSION = "1"
+SPEC_VERSION = "2"
 CHAPTER = "Chapter"
+BACKBONE_CHAPTER_KINDS = frozenset({"root", "canonical"})
 TRUSTED_REVIEW_STATUSES = frozenset({"reviewed", "approved"})
 TRUSTED_CONFIDENCE = frozenset({"high", "medium"})
+FACT_LAYER = "fact"
+PEDAGOGY_LAYER = "pedagogy"
 CORE_CONTRACT_FIELDS = (
     "edge_uid",
     "confidence",
@@ -156,12 +159,31 @@ def review_status_of(edge: dict[str, Any]) -> str:
     return str(edge.get("review_status") or "").strip()
 
 
+def edge_layer_of(edge: dict[str, Any]) -> str:
+    """返回边上已有的 layer；缺省按当前证据/复核状态现算（兼容旧图）。"""
+    explicit = str(edge.get("layer") or "").strip()
+    if explicit:
+        return explicit
+    return layer_for(
+        str(edge.get("relationship_name") or ""),
+        evidence=evidence_of(edge),
+        review_status=review_status_of(edge),
+    )
+
+
 def is_trusted_prerequisite_edge(edge: dict[str, Any]) -> bool:
-    """先修边是否可作为硬约束：关系正确、已复核、有出处、置信不为低/未知。"""
+    """先修边是否可作为硬约束：关系正确、已复核、有出处、置信不为低/未知。
+
+    显式标成 ``pedagogy`` 的边不能因为“有证据字段”就被当成事实；只有
+    ``fact`` 层（或旧图未分层但满足证据+复核）才可通过门禁。
+    """
     relation = str(edge.get("relationship_name") or "").strip()
     if relation not in PREREQ_RELATIONS:
         return False
     if str(edge.get("source") or "") == str(edge.get("target") or ""):
+        return False
+    explicit_layer = str(edge.get("layer") or "").strip()
+    if explicit_layer and explicit_layer != FACT_LAYER:
         return False
     if review_status_of(edge) not in TRUSTED_REVIEW_STATUSES:
         return False
@@ -175,6 +197,18 @@ def is_trusted_prerequisite_edge(edge: dict[str, Any]) -> bool:
 
 def _node_type(node_map: dict[str, dict[str, Any]], node_id: str) -> str:
     return str(node_map.get(node_id, {}).get("type") or "")
+
+
+def is_backbone_chapter(node: dict[str, Any]) -> bool:
+    """只有规范章/根章承担骨架方向；section/note/unattached 是主题标题。
+
+    存量节点可能还没写 ``chapter_kind``（旧快照/测试），此时退回按
+    ``type=Chapter`` 判断，避免旧图突然放宽。
+    """
+    if str(node.get("type") or "") != CHAPTER:
+        return False
+    kind = str(node.get("chapter_kind") or "").strip()
+    return not kind or kind in BACKBONE_CHAPTER_KINDS
 
 
 def _node_name(node_map: dict[str, dict[str, Any]], node_id: str) -> str:
@@ -226,6 +260,8 @@ def validate_relation_edge(
 
     source_type = _node_type(node_map, source)
     target_type = _node_type(node_map, target)
+    source_is_chapter = is_backbone_chapter(node_map.get(source, {}))
+    target_is_chapter = is_backbone_chapter(node_map.get(target, {}))
     if spec.domain is not None and source_type not in spec.domain:
         issues.append(_violation(
             edge, node_map, "domain_mismatch", "high",
@@ -236,22 +272,29 @@ def validate_relation_edge(
             edge, node_map, "range_mismatch", "high",
             f"{spec.name} 的终点类型应为 {sorted(spec.range)}，实际为 {target_type}",
         ))
-    if spec.source_not_chapter and source_type == CHAPTER:
+    if spec.source_not_chapter and source_is_chapter:
         issues.append(_violation(
             edge, node_map, "direction_source_chapter", "high",
-            f"{spec.name} 不应从章节点出发（{spec.direction}）",
+            f"{spec.name} 不应从规范章/根章出发（{spec.direction}）",
         ))
-    if spec.target_not_chapter and target_type == CHAPTER:
+    if spec.target_not_chapter and target_is_chapter:
         issues.append(_violation(
             edge, node_map, "direction_target_chapter", "high",
-            f"{spec.name} 不应指向章节点（{spec.direction}）",
+            f"{spec.name} 不应指向规范章/根章（{spec.direction}）",
         ))
 
+    layer = edge_layer_of(edge)
     if spec.requires_evidence and not evidence_of(edge):
-        issues.append(_violation(
-            edge, node_map, "semantic_missing_evidence", "high",
-            "语义边没有 evidence_text/source_chunk_id，只能保持 draft，不能当教材事实",
-        ))
+        if layer == PEDAGOGY_LAYER:
+            issues.append(_violation(
+                edge, node_map, "pedagogy_only", "medium",
+                "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束",
+            ))
+        else:
+            issues.append(_violation(
+                edge, node_map, "semantic_missing_evidence", "high",
+                "语义边没有 evidence_text/source_chunk_id，只能保持 pedagogy/draft，不能当教材事实",
+            ))
 
     if relation in PREREQ_RELATIONS and not is_trusted_prerequisite_edge(edge):
         issues.append(_violation(

@@ -34,8 +34,12 @@ def _complete(edge):
         "edge_uid": f"uid:{edge['source']}:{edge['target']}:{edge['relationship_name']}",
         "confidence": "high",
         "review_status": "reviewed",
-        "layer": layer_for(edge["relationship_name"]),
-        "relation_version": "1",
+        "layer": layer_for(
+            edge["relationship_name"],
+            evidence=edge.get("evidence_text") or edge.get("source_chunk_id"),
+            review_status=edge.get("review_status", "reviewed"),
+        ),
+        "relation_version": "2",
         **edge,
     }
 
@@ -70,12 +74,16 @@ def test_validate_flags_domain_range_direction_and_evidence():
         (_edge("ch1", "a", "属于"), "direction_source_chapter"),
         (_edge("a", "ch1", "依赖"), "direction_target_chapter"),
         (_edge("a", "a", "使用"), "self_loop"),
-        (_edge("a", "b", "应用"), "semantic_missing_evidence"),
+        (_edge("a", "b", "应用"), "pedagogy_only"),
+        (_edge("a", "b", "应用", layer="fact"), "semantic_missing_evidence"),
         (_edge("a", "b", "不存在的关"), "unknown_relation"),
     ]
     for edge, code in cases:
         codes = [item["code"] for item in validate_relation_edge(edge, nodes)]
         assert code in codes, (edge, codes)
+
+    pedagogy = validate_relation_edge(_edge("a", "b", "应用"), nodes)
+    assert all(item["severity"] == "medium" for item in pedagogy)
 
 
 def test_contains_allows_topic_composition_between_concepts():
@@ -103,7 +111,7 @@ def test_audit_counts_contract_and_review_queue():
     assert report["prerequisite_gate"] == {
         "edges": 1, "trusted": 1, "untrusted": 0, "trusted_ratio": 1.0,
     }
-    assert report["by_severity"]["high"] >= 1
+    assert report["by_severity"]["medium"] >= 1
     assert any(item["relation"] == "使用" for item in report["review_queue"])
 
 
@@ -115,7 +123,8 @@ def test_audit_expands_multi_relation_edges_and_tuple_input():
         "relations": [
             {"relationship_name": "包含", "description": ""},
             {"relationship_name": "依赖", "review_status": "reviewed",
-             "confidence": "high", "source_chunk_id": "12", "evidence_text": "原文"},
+             "confidence": "high", "source_chunk_id": "12",
+             "evidence_text": "原文", "layer": "fact"},
         ],
     }]
     report = audit_relation_contract(nodes, edges)

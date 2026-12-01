@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "created": "2026-12-01",
+  "boundary": "新增先修边均要求教材逐字引文 + reviewed；不是真人/教师语义审校，后续仍需课程负责人抽检。",
+  "edges": [
+    {
+      "source": "线性表",
+      "target": "栈",
+      "relation": "依赖",
+      "description": "先理解线性表的逻辑结构与基本运算，再学只允许在表尾进出的栈。",
+      "evidence_chunk_id": 58,
+      "evidence_quote": "栈和队列是两种操作受限的线性表：它们的逻辑结构与线性表相同，只是对运算加以限制——栈限制在表尾进出，队列限制一端进另一端出。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明栈是操作受限的线性表。"
+    },
+    {
+      "source": "线性表",
+      "target": "队列",
+      "relation": "依赖",
+      "description": "先理解线性表的逻辑结构与基本运算，再学一端进另一端出的队列。",
+      "evidence_chunk_id": 58,
+      "evidence_quote": "栈和队列是两种操作受限的线性表：它们的逻辑结构与线性表相同，只是对运算加以限制——栈限制在表尾进出，队列限制一端进另一端出。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明队列是操作受限的线性表。"
+    },
+    {
+      "source": "线性表",
+      "target": "串",
+      "relation": "依赖",
+      "description": "先理解线性表，再学内容受限的线性表——串。",
+      "evidence_chunk_id": 218,
+      "evidence_quote": "串是内容受限的线性表，其上发展出 KMP 这类高效匹配算法；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "结语明确串是内容受限的线性表。"
+    },
+    {
+      "source": "二叉树",
+      "target": "二叉树遍历",
+      "relation": "依赖",
+      "description": "先理解二叉树的定义与结构，再学按搜索路径访问每个结点恰好一次的遍历。",
+      "evidence_chunk_id": 114,
+      "evidence_quote": "**遍历**是按某条搜索路径访问二叉树的每个结点且每个结点恰好访问一次，是二叉树一切运算的基础。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明遍历是二叉树运算的基础。"
+    },
+    {
+      "source": "查找",
+      "target": "折半查找",
+      "relation": "依赖",
+      "description": "先理解查找表、关键字与 ASL，再学只适用于有序顺序表的折半查找。",
+      "evidence_chunk_id": 174,
+      "evidence_quote": "**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出折半查找的适用条件。"
+    },
+    {
+      "source": "完全二叉树",
+      "target": "堆排序",
+      "relation": "依赖",
+      "description": "先理解完全二叉树的编号性质，再学用数组表示堆的堆排序。",
+      "evidence_chunk_id": 204,
+      "evidence_quote": "**堆排序**：利用**堆**这一完全二叉树结构的排序。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明堆排序利用完全二叉树结构。"
+    },
+    {
+      "source": "插入排序",
+      "target": "希尔排序",
+      "relation": "依赖",
+      "description": "先理解插入排序，再学按增量分组做插入排序的希尔排序。",
+      "evidence_chunk_id": 198,
+      "evidence_quote": "**希尔排序**（Shell 排序，缩小增量排序）：将表按增量 d 分组做插入排序，逐步缩小增量（如 d = n/2, n/4, …, 1），最后一趟增量为 1。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明希尔排序的内层是插入排序。"
+    },
+    {
+      "source": "拓扑排序",
+      "target": "关键路径",
+      "relation": "依赖",
+      "description": "先掌握拓扑排序与逆拓扑序，再学按 ve/vl 求关键路径。",
+      "evidence_chunk_id": 166,
+      "evidence_quote": "求解关键路径需要四个量：事件最早发生时间 ve（按拓扑序正向推）、事件最迟发生时间 vl（按逆拓扑序反向推）、活动最早开始时间 e = ve(弧尾)、活动最迟开始时间 l = vl(弧头) − 权值；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明关键路径依赖拓扑序与逆拓扑序。"
+    },
+    {
+      "source": "图",
+      "target": "邻接矩阵",
+      "relation": "依赖",
+      "description": "先理解图的顶点、边与邻接关系，再学二维数组表示的邻接矩阵。",
+      "evidence_chunk_id": 145,
+      "evidence_quote": "**邻接矩阵**：用 n×n 的二维数组存放顶点间的邻接关系，无权图中 (i, j) 处为 1 表示有边；带权网中存放权值，无边记 ∞。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出邻接矩阵定义。"
+    },
+    {
+      "source": "图",
+      "target": "邻接表",
+      "relation": "依赖",
+      "description": "先理解图的顶点与邻接关系，再学为每个顶点建单链表的邻接表。",
+      "evidence_chunk_id": 145,
+      "evidence_quote": "**邻接表**：为每个顶点建立一条单链表，存放其所有邻接点。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字给出邻接表定义。"
+    },
+    {
+      "source": "树",
+      "target": "并查集",
+      "relation": "依赖",
+      "description": "先理解树结构与双亲表示法，再学维护不相交集合的并查集。",
+      "evidence_chunk_id": 135,
+      "evidence_quote": "**并查集**（Union-Find Set）是一种维护不相交集合的树形数据结构，支持两种基本操作：**Find**（查找元素所在集合的代表/根）和 **Union**（合并两个集合）。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明并查集是树形数据结构。"
+    },
+    {
+      "source": "归并排序",
+      "target": "外部排序",
+      "relation": "依赖",
+      "description": "先理解二路归并与多路归并，再学数据超出内存的外部排序。",
+      "evidence_chunk_id": 213,
+      "evidence_quote": "数据量超出内存、存于外存的排序为**外部排序**，基本方法是**多路归并**：先生成初始归并段（内部排序内存能容纳的部分），再对归并段做多趟 k 路归并。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字说明外部排序以多路归并为基本方法。"
+    }
+  ]
+}
