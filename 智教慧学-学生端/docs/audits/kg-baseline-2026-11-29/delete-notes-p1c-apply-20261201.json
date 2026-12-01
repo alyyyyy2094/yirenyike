@@ -1,0 +1,30 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "nodes": [
+    {
+      "id": "哈希冲突处理笔记",
+      "name": "哈希冲突处理笔记",
+      "type": "Chapter",
+      "reason": "用户笔记章，不属于课程骨架；一致性哈希等主题已转 Concept 并保留主归属。"
+    },
+    {
+      "id": "我的排序笔记",
+      "name": "我的排序笔记",
+      "type": "Chapter",
+      "reason": "用户笔记章，不属于课程骨架；快速排序优化/堆排序建堆主题已转 Concept。"
+    },
+    {
+      "id": "遍历专题笔记",
+      "name": "遍历专题笔记",
+      "type": "Chapter",
+      "reason": "用户笔记章，不属于课程骨架；Morris/锯齿形层序主题已转 Concept。"
+    },
+    {
+      "id": "结语：数据结构的知识脉络",
+      "name": "结语：数据结构的知识脉络",
+      "type": "Chapter",
+      "reason": "课程结语不是章节骨架；只保留其指向的知识点，不在 base 章层级保留结语节点。"
+    }
+  ]
+}

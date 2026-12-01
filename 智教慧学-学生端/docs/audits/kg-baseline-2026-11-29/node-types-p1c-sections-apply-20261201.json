@@ -1,0 +1,188 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "updates": [
+    {
+      "id": "二叉树常见术语",
+      "name": "二叉树常见术语",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "二叉树基本操作",
+      "name": "二叉树基本操作",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "初始化二叉树",
+      "name": "初始化二叉树",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "完满二叉树",
+      "name": "完满二叉树",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "二叉树的退化",
+      "name": "二叉树的退化",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "图的最短路径补充",
+      "name": "图的最短路径补充",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "A* 启发式搜索",
+      "name": "A* 启发式搜索",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "Johnson 全源最短路",
+      "name": "Johnson 全源最短路",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "一致性哈希",
+      "name": "一致性哈希",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "子树的划分示例",
+      "name": "子树的划分示例",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "树的结构性质",
+      "name": "树的结构性质",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "叶结点、父结点、子结点与兄弟结点",
+      "name": "叶结点、父结点、子结点与兄弟结点",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "结点的层次与树的深度",
+      "name": "结点的层次与树的深度",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "树与非树",
+      "name": "树与非树",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "树的表示：能否用数组实现",
+      "name": "树的表示：能否用数组实现",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "链表实现：多指针域结构",
+      "name": "链表实现：多指针域结构",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "统一结点结构的空间代价",
+      "name": "统一结点结构的空间代价",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "二叉树的核心地位",
+      "name": "二叉树的核心地位",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "性质三的证明（边的角度）",
+      "name": "性质三的证明（边的角度）",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "常见二叉树类型",
+      "name": "常见二叉树类型",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "插入与删除节点",
+      "name": "插入与删除节点",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "路径、路径长度与祖先/子孙",
+      "name": "路径、路径长度与祖先/子孙",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "结点的度与树的度",
+      "name": "结点的度与树的度",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "旋转 45° 得到二叉树",
+      "name": "旋转 45° 得到二叉树",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "性质一：第 $i$ 层最多结点数",
+      "name": "性质一：第 $i$ 层最多结点数",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    },
+    {
+      "id": "性质二：深度为 $k$ 的最大结点总数",
+      "name": "性质二：深度为 $k$ 的最大结点总数",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "非规范 section 主题，不是课程骨架章；转 Concept 后由 primary_section_uid 保留归属，包含边改为主题组成。"
+    }
+  ]
+}

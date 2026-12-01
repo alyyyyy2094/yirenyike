@@ -58,7 +58,10 @@
 | `primary-overrides-p1c-chapters-2026-12-01.json` / `-apply.json` | 4 个 unattached 主题补规范主归属 |
 | `node-types-p1c-2026-12-01.json` / `node-types-p1c-apply-20261201.json` | 4 个 unattached 主题转 Concept |
 | `anchor-role-migration-*.json` | 539 条 `包含` 边 anchor_role 迁移日志 |
-| `kg-integrity-after-p1c-2026-12-01.json` / `.md` | P1c 后最终只读审计：362 节点 / 825 边 |
+| `pedagogy-delete-2026-12-01.json` / `-apply.json` | 16 条无证据/证据不足 pedagogy 边移出 base |
+| `node-types-p1c-sections-2026-12-01.json` / `-apply.json` | 26 个非规范 section 转 Concept |
+| `delete-notes-p1c-2026-12-01.json` / `-apply.json` | 4 个用户笔记/结语节点移出 base |
+| `kg-integrity-after-p1c-2026-12-01.json` / `.md` | P1c 后最终只读审计：358 节点 / 781 边 |
 | [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | [依赖边证据抽检](../依赖边证据抽检-AI复核-2026-11-30.md) | AI 抽检 20 条自动证据、84 条初筛与 57 条空证据清单 |
 | [事实卡复核](../事实卡复核-AI-2026-11-30.md) | 15 张事实卡逐张 AI 复核（pass 11/fix 4） |

@@ -1,402 +1,82 @@
 {
   "graph_name": null,
   "graph": {
-    "nodes": 362,
-    "edges": 825,
+    "nodes": 358,
+    "edges": 781,
     "node_types": {
       "Algorithm": 81,
-      "Chapter": 86,
-      "Concept": 111,
+      "Chapter": 56,
+      "Concept": 137,
       "DataStructure": 74,
       "Principle": 9,
       "Technology": 1
     },
     "relations": {
-      "使用": 54,
+      "使用": 45,
       "依赖": 87,
-      "包含": 533,
-      "基于": 28,
+      "包含": 505,
+      "基于": 25,
       "实现": 13,
       "属于": 74,
-      "应用": 33,
+      "应用": 29,
       "组成部分": 3
     }
   },
   "edge_contract": {
-    "confidence": 825,
+    "confidence": 781,
     "evidence": 0,
-    "evidence_text": 207,
+    "evidence_text": 206,
     "source_chunk": 0,
-    "source_chunk_id": 207,
+    "source_chunk_id": 206,
     "source_span": 0,
-    "review_status": 825,
-    "layer": 825,
+    "review_status": 781,
+    "layer": 781,
     "version": 0,
-    "relation_version": 825,
+    "relation_version": 781,
     "empty_description": 13,
-    "semantic_edges": 215,
-    "semantic_with_evidence": 200,
-    "semantic_evidence_coverage": 0.9302,
+    "semantic_edges": 199,
+    "semantic_with_evidence": 199,
+    "semantic_evidence_coverage": 1.0,
     "layers": {
-      "backbone": 610,
-      "fact": 199,
-      "pedagogy": 16
+      "backbone": 582,
+      "fact": 199
     },
     "fact_layer_edges": 199,
-    "pedagogy_layer_edges": 16,
-    "backbone_layer_edges": 610,
+    "pedagogy_layer_edges": 0,
+    "backbone_layer_edges": 582,
     "semantic_fact_edges": 199,
-    "semantic_pedagogy_edges": 16,
+    "semantic_pedagogy_edges": 0,
     "semantic_fact_evidence_coverage": 1.0,
-    "core_complete": 825,
+    "core_complete": 781,
     "core_completeness": 1.0
   },
   "relation_contract": {
     "spec_version": "2",
     "spec_count": 9,
     "relations": {
-      "使用": 54,
+      "使用": 45,
       "依赖": 87,
-      "包含": 533,
-      "基于": 28,
+      "包含": 505,
+      "基于": 25,
       "实现": 13,
       "属于": 74,
-      "应用": 33,
+      "应用": 29,
       "组成部分": 3
     },
     "unknown_relations": {},
-    "violations": [
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "应用",
-        "source": "二叉树的性质",
-        "target": "完美二叉树",
-        "source_name": "二叉树的性质",
-        "target_name": "完美二叉树",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "应用",
-        "source": "Bellman-Ford算法",
-        "target": "最短路径",
-        "source_name": "Bellman-Ford算法",
-        "target_name": "最短路径",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "Johnson 算法",
-        "target": "Dijkstra 算法",
-        "source_name": "Johnson 算法",
-        "target_name": "Dijkstra 算法",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "基于",
-        "source": "最小连通性",
-        "target": "树的边数性质",
-        "source_name": "最小连通性",
-        "target_name": "树的边数性质",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "Kruskal算法",
-        "target": "邻接表",
-        "source_name": "Kruskal算法",
-        "target_name": "邻接表",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "Floyd算法",
-        "target": "松弛操作",
-        "source_name": "Floyd算法",
-        "target_name": "松弛操作",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "二叉树插入节点",
-        "target": "二叉树节点",
-        "source_name": "二叉树插入节点",
-        "target_name": "二叉树节点",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "二叉树删除节点",
-        "target": "二叉树节点",
-        "source_name": "二叉树删除节点",
-        "target_name": "二叉树节点",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "基于",
-        "source": "锯齿形层序遍历",
-        "target": "广度优先搜索",
-        "source_name": "锯齿形层序遍历",
-        "target_name": "广度优先搜索",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "锯齿形层序遍历",
-        "target": "队列",
-        "source_name": "锯齿形层序遍历",
-        "target_name": "队列",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "基于",
-        "source": "A* 算法",
-        "target": "Dijkstra 算法",
-        "source_name": "A* 算法",
-        "target_name": "Dijkstra 算法",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "A* 算法",
-        "target": "启发式函数",
-        "source_name": "A* 算法",
-        "target_name": "启发式函数",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "应用",
-        "source": "Johnson 算法",
-        "target": "全源最短路径",
-        "source_name": "Johnson 算法",
-        "target_name": "全源最短路径",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "Johnson 算法",
-        "target": "Bellman-Ford 算法",
-        "source_name": "Johnson 算法",
-        "target_name": "Bellman-Ford 算法",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      },
-      {
-        "code": "pedagogy_only",
-        "severity": "medium",
-        "relation": "使用",
-        "source": "锯齿形层序遍历",
-        "target": "双端队列",
-        "source_name": "锯齿形层序遍历",
-        "target_name": "双端队列",
-        "message": "语义边只有教学判断层，没有教材逐字证据；不能当事实或硬约束"
-      }
-    ],
-    "violation_count": 15,
-    "by_code": {
-      "pedagogy_only": 15
-    },
+    "violations": [],
+    "violation_count": 0,
+    "by_code": {},
     "by_severity": {
       "high": 0,
-      "medium": 15,
+      "medium": 0,
       "low": 0
     },
-    "review_queue": [
-      {
-        "source": "A* 算法",
-        "target": "启发式函数",
-        "relation": "使用",
-        "source_name": "A* 算法",
-        "target_name": "启发式函数",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "Floyd算法",
-        "target": "松弛操作",
-        "relation": "使用",
-        "source_name": "Floyd算法",
-        "target_name": "松弛操作",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "Johnson 算法",
-        "target": "Bellman-Ford 算法",
-        "relation": "使用",
-        "source_name": "Johnson 算法",
-        "target_name": "Bellman-Ford 算法",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "Johnson 算法",
-        "target": "Dijkstra 算法",
-        "relation": "使用",
-        "source_name": "Johnson 算法",
-        "target_name": "Dijkstra 算法",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "Kruskal算法",
-        "target": "邻接表",
-        "relation": "使用",
-        "source_name": "Kruskal算法",
-        "target_name": "邻接表",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "二叉树删除节点",
-        "target": "二叉树节点",
-        "relation": "使用",
-        "source_name": "二叉树删除节点",
-        "target_name": "二叉树节点",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "二叉树插入节点",
-        "target": "二叉树节点",
-        "relation": "使用",
-        "source_name": "二叉树插入节点",
-        "target_name": "二叉树节点",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "锯齿形层序遍历",
-        "target": "双端队列",
-        "relation": "使用",
-        "source_name": "锯齿形层序遍历",
-        "target_name": "双端队列",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "锯齿形层序遍历",
-        "target": "队列",
-        "relation": "使用",
-        "source_name": "锯齿形层序遍历",
-        "target_name": "队列",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "A* 算法",
-        "target": "Dijkstra 算法",
-        "relation": "基于",
-        "source_name": "A* 算法",
-        "target_name": "Dijkstra 算法",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "最小连通性",
-        "target": "树的边数性质",
-        "relation": "基于",
-        "source_name": "最小连通性",
-        "target_name": "树的边数性质",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "锯齿形层序遍历",
-        "target": "广度优先搜索",
-        "relation": "基于",
-        "source_name": "锯齿形层序遍历",
-        "target_name": "广度优先搜索",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "Bellman-Ford算法",
-        "target": "最短路径",
-        "relation": "应用",
-        "source_name": "Bellman-Ford算法",
-        "target_name": "最短路径",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "Johnson 算法",
-        "target": "全源最短路径",
-        "relation": "应用",
-        "source_name": "Johnson 算法",
-        "target_name": "全源最短路径",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      },
-      {
-        "source": "二叉树的性质",
-        "target": "完美二叉树",
-        "relation": "应用",
-        "source_name": "二叉树的性质",
-        "target_name": "完美二叉树",
-        "codes": [
-          "pedagogy_only"
-        ],
-        "severity": "medium"
-      }
-    ],
-    "review_queue_count": 15,
+    "review_queue": [],
+    "review_queue_count": 0,
     "contract": {
-      "edges": 825,
-      "complete": 825,
+      "edges": 781,
+      "complete": 781,
       "missing": 0,
       "completeness": 1.0,
       "missing_fields": {}
@@ -409,8 +89,8 @@
     }
   },
   "edge_identity": {
-    "raw_edges": 825,
-    "relation_instances": 825,
+    "raw_edges": 781,
+    "relation_instances": 781,
     "multi_relation_pairs": 10,
     "multi_relation_examples": [
       {
@@ -521,17 +201,15 @@
     "reverse_pair_examples": []
   },
   "chapters": {
-    "chapter_nodes": 86,
+    "chapter_nodes": 56,
     "backbone_chapter_nodes": 56,
     "kinds": {
       "canonical": 55,
-      "note": 4,
-      "root": 1,
-      "section": 26
+      "root": 1
     },
-    "noncanonical_nodes": 30,
-    "concepts_with_anchors": 203,
-    "mention_anchors": 147,
+    "noncanonical_nodes": 0,
+    "concepts_with_anchors": 218,
+    "mention_anchors": 124,
     "multi_anchor_concepts": 0,
     "multi_anchor_examples": [],
     "concepts_without_primary": 11,
@@ -554,19 +232,19 @@
     "edges": 87,
     "targets": 72,
     "sources": 30,
-    "zero_prereq_nodes": 204,
-    "knowledge_points": 276,
-    "zero_prereq_ratio": 0.7391,
+    "zero_prereq_nodes": 230,
+    "knowledge_points": 302,
+    "zero_prereq_ratio": 0.7616,
     "status_counts": {
       "known": 72,
-      "unknown": 196,
+      "unknown": 222,
       "none": 8
     },
     "targets_with_one_prereq": 60,
     "official_cycles": 0,
     "official_suspicious_reverse": 0,
-    "official_same_chapter": 53,
-    "hubs_without_prereq": 12,
+    "official_same_chapter": 65,
+    "hubs_without_prereq": 14,
     "heuristic_reverse": 0,
     "heuristic_reverse_examples": [],
     "taxonomy_like": 0,
@@ -577,10 +255,10 @@
     "提复杂度": 4,
     "提容量/队满/队空": 2,
     "提边界/条件": 9,
-    "提步骤/顺序": 24,
+    "提步骤/顺序": 25,
     "提适用/场景": 9,
     "empty_description": 0,
-    "nodes": 276
+    "nodes": 302
   },
   "duplicates": {
     "exact_groups": 0,
@@ -590,27 +268,15 @@
   "findings": [
     {
       "severity": "medium",
-      "area": "边合同",
-      "summary": "16 条语义边只有教学判断层（pedagogy）",
-      "detail": "全图语义边证据 200/215；pedagogy 边不得当事实或硬约束，待教材直接句或人工复核后再升 fact"
-    },
-    {
-      "severity": "medium",
       "area": "边身份",
       "summary": "10 对端点多关系由 relations 承载",
       "detail": "读口已按关系展开；未使用 expand_edges 的旧消费方仍只能看到主关系"
     },
     {
-      "severity": "medium",
-      "area": "章节归属",
-      "summary": "30 个非规范章节节点",
-      "detail": "全图另有 0 个概念有多个直接章锚点"
-    },
-    {
       "severity": "high",
       "area": "先修",
-      "summary": "204/276 个知识点零前置",
-      "detail": "三态：known 72 / unknown 196 / none 8；unknown 不能直接当可学"
+      "summary": "230/302 个知识点零前置",
+      "detail": "三态：known 72 / unknown 222 / none 8；unknown 不能直接当可学"
     }
   ]
 }
