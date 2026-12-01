@@ -77,6 +77,7 @@ _FORM_LABELS = {
     "queue_result": "操作结果", "high_stop": "右指针首次停位", "high_value": "右指针首次停位",
     "left_fill": "首次填左坑", "pivot_index": "枢轴归位", "partition": "完整划分",
     "ask:count": "元素计数", "ask:contents": "队列内容", "ask:front": "队头",
+    "ask:stack_top": "栈顶元素", "ask:stack_sequence": "栈顶到栈底序列",
     "ask:array": "完整数组", "ask:entry": "单项值", "ask:collisions": "冲突次数",
     "ask:index": "目标下标", "method:quick_partition": "一次划分",
     "scenario_operation": "单步操作", "scenario_state": "中间状态",

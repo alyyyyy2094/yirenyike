@@ -40,6 +40,20 @@ class SkillDiagnosticsTests(unittest.TestCase):
                 self.assertEqual(question.answer(",".join(pilot.expected(question))), pilot.expected(question))
                 self.assertIsNotNone(skill_for(question.topic, question.field))
 
+    def test_all_47_sections_have_a_gradable_checkpoint(self):
+        sections = sorted(key for key in course_checkpoints.course_registry()[0]
+                          if key.startswith("section:"))
+        self.assertEqual(len(sections), 47)
+        for key in sections:
+            with self.subTest(section=key):
+                question = course_checkpoints.select_external_question(key, "", "", set())
+                self.assertIsNotNone(question, key)
+                self.assertTrue(question.answer_fields or question.choices, key)
+                self.assertLessEqual(len(question.field), 40, key)
+                self.assertTrue(question.key, key)
+                self.assertEqual(question.answer(",".join(map(str, pilot.expected(question)))),
+                                 pilot.expected(question), key)
+
     def test_verified_alternate_rule_support_retains_refutation_and_deduplicates(self):
         skill = resolve_skill("queue.full")
         target = practice_selection.NextPractice(skill.topic, skill.form, "")

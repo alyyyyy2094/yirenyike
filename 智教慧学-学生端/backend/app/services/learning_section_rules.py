@@ -615,6 +615,7 @@ def _section_3_1(seed: str, difficulty: int) -> VerificationInstance:
         stack.append(value)
     if rng.random() < 0.5:
         correct = _seq(list(reversed(stack)))
+        ask = "stack_sequence"
         question = "执行完后，从栈顶到栈底的元素序列是（ ）。"
         distractors = _distinct(correct, [
             _seq(stack), _seq(stack[:-1]), _seq(stack[1:]),
@@ -622,6 +623,7 @@ def _section_3_1(seed: str, difficulty: int) -> VerificationInstance:
         ], 3)
     else:
         correct = str(stack[-1])
+        ask = "stack_top"
         question = "执行完后，栈顶元素是（ ）。"
         others = [str(item) for item in stack if item != stack[-1]] + [str(item) for item in values]
         distractors = _distinct(correct, others, 3)
@@ -632,7 +634,7 @@ def _section_3_1(seed: str, difficulty: int) -> VerificationInstance:
         "section.3.1.v1", "section.3.1", description, correct, distractors,
         f"按后进先出模拟，最终栈内容（栈底到栈顶）为 [{', '.join(str(v) for v in stack)}]。",
         "入栈先判满、出栈先判空；栈顶是最后入栈且未出栈的元素。",
-        {"operations": operations, "stack": stack, "ask": question}, difficulty, seed,
+        {"operations": operations, "stack": stack, "ask": ask}, difficulty, seed,
     )
 
 
