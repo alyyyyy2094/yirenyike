@@ -26,6 +26,7 @@ from app.services.learning_graph_drawing import (
     prim_trace,
     topological_trace,
 )
+from app.services.learning_method_support import heap_sort_steps, merge_steps, radix_steps
 from app.services.learning_reference_search import search_references
 from app.services.learning_trace_evidence import TreeChildren, inorder_trace
 
@@ -59,7 +60,7 @@ class ExampleInput(ToolInput):
     algorithm: Literal[
         "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
         "stack", "queue", "linked_list", "kmp_next", "quick_partition", "binary_search", "shortest_path",
-        "dfs", "prim", "topological", "critical_path",
+        "dfs", "prim", "topological", "critical_path", "heap_sort", "merge_sort_full", "radix_sort_full",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -211,6 +212,39 @@ def simulate_example(args: ExampleInput) -> dict:
         expected = "空" if top is None else top
         correct = prediction in {"空", "空栈", "栈空"} if top is None else prediction == expected
         return {**base, "feedback": {"correct": correct, "expected": expected}, "steps": steps}
+    if args.algorithm in {"heap_sort", "merge_sort_full", "radix_sort_full"}:
+        if args.values is None:
+            raise ValueError("排序演算需要 values 数组，长度 2～12。")
+        if args.algorithm == "heap_sort":
+            raw = heap_sort_steps(args.values)
+            steps = []
+            for index, frame in enumerate(raw):
+                label = "建堆" if frame.get("phase") == "build" else "排序"
+                values = "、".join(map(str, frame["values"]))
+                text = f"建大根堆：{values}" if index == 0 else f"第 {index} 趟取堆顶并调整：{values}"
+                steps.append({**frame, "phase_label": label, "text": text})
+            description = f"堆排序，初始数组 {args.values}，先建大根堆，再逐趟取堆顶。"
+        elif args.algorithm == "merge_sort_full":
+            raw = merge_steps(args.values)
+            steps = [
+                {**frame, "pass_label": f"第{frame['pass']}趟",
+                 "text": f"第 {frame['pass']} 趟归并：{'、'.join(map(str, frame['values']))}"}
+                for frame in raw
+            ]
+            description = f"完整二路归并排序，初始数组 {args.values}，从长度 1 开始逐趟合并。"
+        else:
+            raw = radix_steps(args.values)
+            digits = ("个位", "十位", "百位")
+            steps = []
+            for frame in raw:
+                digit = digits[frame["pass"] - 1] if frame["pass"] <= len(digits) else f"第{frame['pass']}位"
+                values = "、".join(map(str, frame["values"]))
+                steps.append({
+                    **frame, "pass_label": f"第{frame['pass']}趟", "digit_label": digit,
+                    "text": f"第 {frame['pass']} 趟按{digit}分配收集：{values}",
+                })
+            description = f"基数排序，初始数组 {args.values}，从低位到高位逐趟分配和收集。"
+        return {"algorithm": args.algorithm, "description": description, "steps": steps}
     if args.algorithm == "quick_partition":
         if args.values is None or any(
             value is not None for value in (

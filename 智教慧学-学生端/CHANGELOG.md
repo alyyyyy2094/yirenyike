@@ -1,5 +1,8 @@
 # 更新日志
 
+- feat（2026-12-02）：B 层新增堆排序、二路归并排序、基数排序三个可编辑算例：复用现有 `heap_sort_steps`/`merge_steps`/`radix_steps`，补 `operation/state/fault`（堆/归并另有 `order`）；`trace_ready` 9→12，预置示例 16→19。同步新增 3 组诊断规则、3 个微知识点和 3 条图谱关联，当前 14 个微知识点 / 19 条规则 / 17 条关联，12 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：排序算例/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **124 项、287 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 17 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 12 个、剩余 35 个方法级行没有可编辑轨迹。
 - feat（2026-12-02）：C 层诊断扩到 **11 个微知识点 / 16 条诊断规则 / 14 条图谱关联**：新增 DFS、Dijkstra、Floyd、中序、Prim、关键路径、哈夫曼编码 7 组规则与候选错因；9 个 `trace_ready` 方法全部有诊断规则和图谱关联。BFS 2 条、循环队列 3 条规则仍无微知识点，保留为下一批候选。
 - test（2026-12-02）：微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时定向 **115 项、262 子测试**通过；`audit_micro_topic_graph_links` 真实 base 图 14 条全部 `ok`；`audit_method_coverage.py --strict` 仍为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空。
 - docs（2026-12-02）：更新方法覆盖矩阵、验收、STATUS 与 CHANGELOG；明确 C 层覆盖 9 个可编辑方法，其余 38 个方法级行仍无轨迹。

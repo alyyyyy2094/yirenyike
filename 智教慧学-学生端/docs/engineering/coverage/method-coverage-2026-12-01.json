@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 9,
-    "visual_only": 23,
+    "trace_ready": 12,
+    "visual_only": 20,
     "rule_only": 12,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 16,
+    "examples": 19,
     "section_examples": 4,
-    "diagnostic_rules": 16,
-    "micro_topics": 11,
-    "graph_links": 14,
+    "diagnostic_rules": 19,
+    "micro_topics": 14,
+    "graph_links": 17,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 16,
-    "micro_topics": 11,
+    "diagnostic_rules": 19,
+    "micro_topics": 14,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -29,7 +29,10 @@
       "inorder.order",
       "prim.selection",
       "critical_path.ve_vl",
-      "huffman_code.prefix"
+      "huffman_code.prefix",
+      "heap_sort.sift",
+      "merge_sort.pass",
+      "radix_sort.digit"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -457,17 +460,36 @@
       "label": "堆排序",
       "capability_id": "section.8.4",
       "section_code": "8.4",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 heap-sort-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "heap-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "binary_tree",
       "verification_rule": "section.8.4.heap_sort.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "heap_sort.sift"
+      ],
+      "micro_topic_ids": [
+        "heap_sort.sift"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "heap_sort.sift",
+          "node_uid": "ba27b97a-7ebf-4f84-94c3-25034521d62d",
+          "node_name": "堆排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -655,17 +677,36 @@
       "label": "完整二路归并排序",
       "capability_id": "section.8.5",
       "section_code": "8.5",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 merge-sort-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "merge-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.8.5.merge_sort.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "merge_sort.pass"
+      ],
+      "micro_topic_ids": [
+        "merge_sort.pass"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "merge_sort.pass",
+          "node_uid": "f7826309-06f1-495c-becf-6a44c4f3ce92",
+          "node_name": "归并排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -673,17 +714,35 @@
       "label": "基数排序多趟",
       "capability_id": "section.8.6",
       "section_code": "8.6",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 radix-sort-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "radix-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.8.6.radix_sort.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "radix_sort.digit"
+      ],
+      "micro_topic_ids": [
+        "radix_sort.digit"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "radix_sort.digit",
+          "node_uid": "c64798cd-d4c1-4211-a852-72350ec2c439",
+          "node_name": "基数排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1148,7 +1207,6 @@
       "binary_number",
       "shell_sort",
       "binary_insert",
-      "heap_sort",
       "expression_eval",
       "number_base_out",
       "number_base_in",
@@ -1159,8 +1217,6 @@
       "inorder_iterative",
       "preorder_iterative",
       "huffman_decode",
-      "merge_sort_full",
-      "radix_sort_full",
       "traversal_space",
       "sparse_triple",
       "sparse_cross",

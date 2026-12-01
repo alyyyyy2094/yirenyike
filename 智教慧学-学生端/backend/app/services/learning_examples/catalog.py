@@ -162,6 +162,24 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         input_kind="array", tags=("划分", "基准"), supports_practice=False,
     ),
     ExampleSpec(
+        id="heap-sort-01", title="堆排序建堆与逐趟取顶", algorithm="heap_sort",
+        section_codes=("8.4",), methods=("heap_sort",),
+        arguments={"algorithm": "heap_sort", "values": [5, 3, 8, 4, 2], "mode": "demonstrate"},
+        input_kind="array", tags=("堆", "建堆", "取顶"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="merge-sort-01", title="二路归并排序逐趟合并", algorithm="merge_sort_full",
+        section_codes=("8.5",), methods=("merge_sort_full",),
+        arguments={"algorithm": "merge_sort_full", "values": [5, 3, 8, 4, 2], "mode": "demonstrate"},
+        input_kind="array", tags=("归并", "逐趟"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="radix-sort-01", title="基数排序按位分配收集", algorithm="radix_sort_full",
+        section_codes=("8.6",), methods=("radix_sort_full",),
+        arguments={"algorithm": "radix_sort_full", "values": [21, 5, 13, 8], "mode": "demonstrate"},
+        input_kind="array", tags=("基数", "个位", "十位"), supports_practice=False,
+    ),
+    ExampleSpec(
         id="binary-search-01", title="折半查找比较过程", algorithm="binary_search",
         section_codes=("7.2",), methods=("binary_search",),
         arguments={"algorithm": "binary_search", "values": [1, 3, 5, 7, 9, 11],

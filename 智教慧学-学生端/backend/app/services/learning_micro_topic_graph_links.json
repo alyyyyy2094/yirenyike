@@ -144,6 +144,36 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；primary_section_uid=5.6 哈夫曼树与哈夫曼编码"
+    },
+    {
+      "micro_topic_id": "heap_sort.sift",
+      "node_uid": "ba27b97a-7ebf-4f84-94c3-25034521d62d",
+      "node_name": "堆排序",
+      "section_code": "8.4",
+      "section_uid": "section.8.4",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=8.4 选择排序"
+    },
+    {
+      "micro_topic_id": "merge_sort.pass",
+      "node_uid": "f7826309-06f1-495c-becf-6a44c4f3ce92",
+      "node_name": "归并排序",
+      "section_code": "8.5",
+      "section_uid": "section.8.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=8.5 归并排序"
+    },
+    {
+      "micro_topic_id": "radix_sort.digit",
+      "node_uid": "c64798cd-d4c1-4211-a852-72350ec2c439",
+      "node_name": "基数排序",
+      "section_code": "8.6",
+      "section_uid": "section.8.6",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=8.6 基数排序"
     }
   ]
 }

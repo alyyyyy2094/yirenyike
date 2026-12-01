@@ -220,6 +220,48 @@ MICRO_TOPICS: tuple[MicroTopic, ...] = (
             {"id": "huffman_code.length_wpl", "claim": "把编码长度和 WPL 混为一谈"},
         ),
     ),
+    MicroTopic(
+        id="heap_sort.sift",
+        label="堆排序建堆与取顶调整",
+        section_code="8.4",
+        section_name="8.4 选择排序",
+        capability_id="section.8.4",
+        method="heap_sort",
+        description="先建大根堆，每次取走堆顶后沿较大的孩子向下调整。",
+        misconceptions=(
+            {"id": "heap_sort.no_sift", "claim": "取走堆顶后没有向下调整"},
+            {"id": "heap_sort.min_heap", "claim": "建成了小根堆而不是大根堆"},
+            {"id": "heap_sort.wrong_child", "claim": "下沉时选了较小的孩子交换"},
+        ),
+    ),
+    MicroTopic(
+        id="merge_sort.pass",
+        label="二路归并逐趟合并",
+        section_code="8.5",
+        section_name="8.5 归并排序",
+        capability_id="section.8.5",
+        method="merge_sort_full",
+        description="从长度 1 开始，每趟合并相邻两个有序段，长度翻倍。",
+        misconceptions=(
+            {"id": "merge_sort.wrong_pass", "claim": "没有按归并长度逐趟扩大"},
+            {"id": "merge_sort.merge_without_copy", "claim": "合并时直接覆盖，丢失未比较元素"},
+            {"id": "merge_sort.lose_tail", "claim": "一个区间用完后漏掉另一个区间的尾部"},
+        ),
+    ),
+    MicroTopic(
+        id="radix_sort.digit",
+        label="基数排序按位分配收集",
+        section_code="8.6",
+        section_name="8.6 基数排序",
+        capability_id="section.8.6",
+        method="radix_sort_full",
+        description="从最低位开始，按位分配后按桶顺序收集，再处理高位。",
+        misconceptions=(
+            {"id": "radix_sort.high_first", "claim": "从高位而不是低位开始分配"},
+            {"id": "radix_sort.unstable", "claim": "同一个桶内改变了原有相对顺序"},
+            {"id": "radix_sort.wrong_digit", "claim": "取错了当前位的数字"},
+        ),
+    ),
 )
 
 MICRO_TOPIC_BY_ID = {item.id: item for item in MICRO_TOPICS}

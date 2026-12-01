@@ -33,6 +33,12 @@ def fake_graph():
          "uid": "09efccdc-f30f-46ef-ac1c-53b038769bb4", "primary_section_uid": "6.6 拓扑排序与关键路径"},
         {"id": "huffman", "name": "哈夫曼编码", "type": "Algorithm",
          "uid": "6256ae22-e9cd-426c-a836-086817a58d84", "primary_section_uid": "5.6 哈夫曼树与哈夫曼编码"},
+        {"id": "heap", "name": "堆排序", "type": "Algorithm",
+         "uid": "ba27b97a-7ebf-4f84-94c3-25034521d62d", "primary_section_uid": "8.4 选择排序"},
+        {"id": "merge", "name": "归并排序", "type": "Algorithm",
+         "uid": "f7826309-06f1-495c-becf-6a44c4f3ce92", "primary_section_uid": "8.5 归并排序"},
+        {"id": "radix", "name": "基数排序", "type": "Algorithm",
+         "uid": "c64798cd-d4c1-4211-a852-72350ec2c439", "primary_section_uid": "8.6 基数排序"},
     ], "edges": []}
 
 

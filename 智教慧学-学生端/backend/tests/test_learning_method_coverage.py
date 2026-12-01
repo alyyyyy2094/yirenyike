@@ -87,5 +87,27 @@ class ShortestPathPracticeTests(unittest.TestCase):
         self.assertEqual(operation["field"], "中间顶点")
 
 
+class SortPracticeTests(unittest.TestCase):
+    def test_sort_examples_have_three_or_four_judgeable_forms(self):
+        expects = {
+            "heap-sort-01": ["operation", "state", "fault", "order"],
+            "merge-sort-01": ["operation", "state", "fault", "order"],
+            "radix-sort-01": ["operation", "state", "fault"],
+        }
+        for example_id, forms in expects.items():
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), forms)
+                state = exercise(base, "state")
+                self.assertEqual(state["field"], "数组")
+                self.assertTrue(state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+                operation = exercise(base, "operation")
+                self.assertTrue(operation["field"])
+                self.assertTrue(operation["expected"])
+
+
 if __name__ == "__main__":
     unittest.main()

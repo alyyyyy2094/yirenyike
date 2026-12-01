@@ -578,6 +578,135 @@
           "refutation": "在同一组权值上独立区分最长编码和 WPL。"
         }
       ]
+    },
+    {
+      "id": "heap_sort.sift",
+      "topic": "method:heap_sort",
+      "form": "scenario_state",
+      "label": "堆排序建堆与取顶调整",
+      "hypothesis": "heap_sort.no_sift",
+      "claim": "取出堆顶后没有向下调整，剩余区间不再是大根堆",
+      "probe": "换一组数组，只核对取顶后中间状态的根和较大孩子。",
+      "hint": "每次取走堆顶后，把末尾元素放到根，再沿较大的孩子向下调整。",
+      "convention": "按教材堆排序：先建大根堆，每次取堆顶后对剩余区间向下调整。",
+      "observable": "填写某一趟后的数组或当前阶段。",
+      "support": "取顶后根不是剩余区间的最大值，或数组没有沿较大孩子下沉。",
+      "refutation": "在同一数组上独立完成一次取顶和向下调整。",
+      "candidates": [
+        {
+          "id": "heap_sort.no_sift",
+          "claim": "取走堆顶后没有向下调整",
+          "probe": "只问取顶后数组的根和较大孩子。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "根位置仍是末尾换上的小值，没有与较大孩子交换。",
+          "refutation": "在同一数组上独立完成取顶后的下沉。"
+        },
+        {
+          "id": "heap_sort.min_heap",
+          "claim": "建成了小根堆而不是大根堆",
+          "probe": "只问建堆后根是不是最大值。",
+          "next_form": "scenario_operation",
+          "next_field": "阶段",
+          "support": "建堆后根是最小值，取顶顺序与升序结果相反。",
+          "refutation": "在同一数组上独立建出大根堆。"
+        },
+        {
+          "id": "heap_sort.wrong_child",
+          "claim": "下沉时选了较小的孩子交换",
+          "probe": "选一个两个孩子都存在的根，只问与哪个孩子交换。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "交换后父结点仍小于另一个孩子。",
+          "refutation": "在同一数组上独立选择较大孩子交换。"
+        }
+      ]
+    },
+    {
+      "id": "merge_sort.pass",
+      "topic": "method:merge_sort_full",
+      "form": "scenario_state",
+      "label": "二路归并逐趟合并",
+      "hypothesis": "merge_sort.wrong_pass",
+      "claim": "没有按归并长度逐趟扩大，跨趟合并了尚未排好的区间",
+      "probe": "只问第 1 趟合并后的相邻两个元素。",
+      "hint": "第 1 趟每两个元素一组，之后每组长度翻倍。",
+      "convention": "按教材二路归并：从长度 1 开始，每趟把相邻两个有序段合并，长度翻倍。",
+      "observable": "填写某一趟后的数组或当前归并趟次。",
+      "support": "第 1 趟就出现了长度大于 2 的有序段，或跨过了未排序区间。",
+      "refutation": "在同一数组上独立完成前两趟合并。",
+      "candidates": [
+        {
+          "id": "merge_sort.wrong_pass",
+          "claim": "没有按归并长度逐趟扩大",
+          "probe": "只问第 1 趟后的数组。",
+          "next_form": "scenario_operation",
+          "next_field": "归并趟次",
+          "support": "第 1 趟后的有序段长度超过 2。",
+          "refutation": "在同一数组上独立写出第 1 趟结果。"
+        },
+        {
+          "id": "merge_sort.merge_without_copy",
+          "claim": "合并时直接在原数组上覆盖，丢失未比较元素",
+          "probe": "选两个都有剩余元素的区间，只问合并后的前几个元素。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "合并结果缺少某个区间的尾部元素。",
+          "refutation": "在同一数组上独立合并两个有序段。"
+        },
+        {
+          "id": "merge_sort.lose_tail",
+          "claim": "一个区间用完后漏掉另一个区间的尾部",
+          "probe": "只问合并结果的最后两个元素。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "结果长度小于原区间总长度。",
+          "refutation": "在同一数组上独立写出完整合并结果。"
+        }
+      ]
+    },
+    {
+      "id": "radix_sort.digit",
+      "topic": "method:radix_sort_full",
+      "form": "scenario_state",
+      "label": "基数排序按位分配收集",
+      "hypothesis": "radix_sort.high_first",
+      "claim": "从高位开始分配，导致后续低位无法纠正顺序",
+      "probe": "只问第 1 趟按哪一位分配。",
+      "hint": "基数排序从最低位开始，逐位向高位。",
+      "convention": "按教材基数排序：从个位开始，按位分配后按桶顺序收集，再处理十位。",
+      "observable": "填写某一趟后的数组或当前处理的位。",
+      "support": "第 1 趟处理的是十位或更高位，最终结果没有按低位稳定排序。",
+      "refutation": "在同一数组上独立完成个位和十位两趟。",
+      "candidates": [
+        {
+          "id": "radix_sort.high_first",
+          "claim": "从高位而不是低位开始分配",
+          "probe": "只问第 1 趟处理的位。",
+          "next_form": "scenario_operation",
+          "next_field": "基数位",
+          "support": "第 1 趟按十位或百位分配。",
+          "refutation": "在同一数组上独立从个位开始。"
+        },
+        {
+          "id": "radix_sort.unstable",
+          "claim": "同一个桶内改变了原有相对顺序",
+          "probe": "选个位相同的两个数，只问它们在收集后的先后。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "同桶元素的相对顺序与分配前相反。",
+          "refutation": "在同一数组上独立保持同桶先进先出。"
+        },
+        {
+          "id": "radix_sort.wrong_digit",
+          "claim": "取错了当前位的数字",
+          "probe": "只问某个数在当前位应进入哪个桶。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "该数进入的桶与当前位数字不符。",
+          "refutation": "在同一数组上独立写出该数的当前位数字。"
+        }
+      ]
     }
   ]
 }
