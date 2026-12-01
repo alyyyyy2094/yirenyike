@@ -288,6 +288,10 @@ const lastReading = computed(() => currentRun.value?.activities
         <TutoringDiagnosticCheck :key="previousBfsQuiz.id" :attempt-id="previousBfsQuiz.id" inline @finish="continueActivity" />
       </details>
       <template v-if="view && view.activityId === currentActivity.id">
+        <aside v-if="view.content.checkpoint_review" class="ws-note checkpoint-review">
+          <strong>上次偏差：{{ view.content.checkpoint_review.label }}</strong>
+          {{ view.content.checkpoint_review.hint }}
+        </aside>
         <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body"
           :example="view.content.worked_example" :guide="view.content.public_guide" :study-points="view.content.study_points"
           :reading="view.content.reading_guide"

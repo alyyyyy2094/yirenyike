@@ -35,6 +35,12 @@ class SectionQaError(Contract):
     explanation: Annotated[str, Field(max_length=3000)] = ''
 
 
+class SectionCheckpointFeedback(Contract):
+    label: Annotated[str, Field(min_length=1, max_length=200)]
+    hint: Annotated[str, Field(min_length=1, max_length=500)]
+    submitted_at: Annotated[str, Field(max_length=40)] = ''
+
+
 class SectionQaContext(ProposalBasis):
     trace_id: Identifier
     section_uid: Identifier
@@ -56,6 +62,7 @@ class SectionQaInput(Contract):
     question: Annotated[str, Field(min_length=1, max_length=1000, pattern=r'\S')]
     sources: list[SectionQaSource] = Field(min_length=1, max_length=4)
     recent_errors: list[SectionQaError] = Field(default_factory=list, max_length=3)
+    checkpoint_feedback: SectionCheckpointFeedback | None = None
 
     @model_validator(mode='after')
     def unique_sources(self):
@@ -124,6 +131,7 @@ SYSTEM = '''你是数据结构课程的小节问答助手，只输出符合outpu
 引用时必须从提供的来源编号中选择，不能编造资料、章节、网页链接或未提供的事实。
 问题超出本小节来源时，明确说明“本节资料未覆盖”，可给出可核对的下一步，不要扩展到其他章节冒充本节内容。
 recent_errors 只能用于对照本题参考答案与规则，不得推断学生的思维过程、态度或长期掌握程度。
+checkpoint_feedback 是上一次可定位偏差的提示，可作为本轮追问的起点；只能作为待核对线索，不能写成确定错因、掌握结论或独立验证答案。
 不声称学生已经掌握或理解；不生成新计划、不改判分、不宣布任务完成。回答面向学生，用中文，结论先行，必要时分点。'''
 
 
@@ -157,6 +165,8 @@ class LlmSectionQaAgent:
                 sources=[dict(content_id=alias, title=source.title, kind=source.kind, excerpt=source.excerpt)
                          for alias, source in zip(aliases.values(), request.sources)],
                 recent_errors=[item.model_dump() for item in request.recent_errors],
+                checkpoint_feedback=(request.checkpoint_feedback.model_dump()
+                                     if request.checkpoint_feedback else None),
                 output_schema=schema,
             )
             outcome = await ModelRunner(self.settings, self.transport).call(

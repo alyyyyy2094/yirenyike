@@ -1,11 +1,11 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
-import { learningRunsApi, type ActivityContent, type ConfirmedGoalRef, type GeneralDiagnosis, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef } from '@/api/learningRuns'
+import { learningRunsApi, type ActivityContent, type ConfirmedGoalRef, type GeneralDiagnosis, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef, type WarmupResult } from '@/api/learningRuns'
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice|replace)|diagnoses\/[a-f0-9-]{36}\/checks)$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor|warmup-check)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice|replace)|diagnoses\/[a-f0-9-]{36}\/checks)$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -34,6 +34,7 @@ export function useLearningRuns() {
   const notice = ref('')
   const hint = ref('')
   const lastResult = ref<{ receipt: LearningReceipt; explanation: string; diagnosis?: GeneralDiagnosis; canRetryPractice?: boolean } | null>(null)
+  const lastWarmup = ref<WarmupResult | null>(null)
   const deletingId = ref('')
   const deleteError = ref('')
   const currentActivity = computed(() => currentRun.value?.activities.find(a => a.id === currentRun.value?.current_activity_id) ?? null)
@@ -227,6 +228,7 @@ export function useLearningRuns() {
         ...(wrapped.can_retry_practice ? { canRetryPractice: true } : {}) }
       if (operation.path.endsWith('/retry-practice')) lastResult.value = null
       if (wrapped?.notice) notice.value = wrapped.notice
+      if (wrapped?.warmup) lastWarmup.value = wrapped.warmup
       if (route.query.task !== run.id) await router.push(taskLocation(run.id))
     } catch (failure: any) {
       if (started !== epoch) return
@@ -333,6 +335,11 @@ export function useLearningRuns() {
     if (run?.status === 'active' && run.current_activity_id) return await enter()
     return run
   }
+  async function warmupCheck(activityId: string, answer: string) {
+    lastWarmup.value = null
+    await command(`/learning/activities/${activityId}/warmup-check`, { answer })
+    return lastWarmup.value as WarmupResult | null
+  }
   function replaceAssistedCheck(attemptId: string) {
     return command(`/learning/attempts/${attemptId}/replace`)
   }
@@ -389,7 +396,7 @@ export function useLearningRuns() {
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, taskLocation, deletingId, deleteError,
-    load, loadMore, readCurrent, readResult, create, open, remove, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, replaceAssistedCheck, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
+  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, lastWarmup, taskLocation, deletingId, deleteError,
+    load, loadMore, readCurrent, readResult, create, open, remove, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, warmupCheck, replaceAssistedCheck, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

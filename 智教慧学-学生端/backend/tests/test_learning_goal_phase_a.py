@@ -1526,6 +1526,41 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([item["mode"] for item in run["activities"]].count("independent_check"), 2)
                 await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="end"))
 
+    async def test_warmup_wrong_adds_one_practice_and_is_idempotent(self):
+        self.load_textbook_snapshot()
+        goal = await self.confirm(await self.goal("复习 3.3 队列的定义与实现"))
+        step = (await self.route(goal))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+        while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
+            run = await self.ack((await self.enter(run))["run"])
+        opened = await self.enter(run)
+        run = opened["run"]
+        warmup = opened["content"]["practice_warmup"]
+        wrong = next(option for option in warmup["options"] if option != warmup["correct"])
+        before = len([row for row in run["activities"] if row["mode"] == "practice"])
+        body = self.cmd(run, answer=wrong)
+        checked = await self.req(f"activities/{run['current_activity_id']}/warmup-check", body)
+        self.assertFalse(checked["warmup"]["correct"])
+        self.assertTrue(checked["warmup"]["retry_created"])
+        self.assertEqual(len([row for row in checked["run"]["activities"] if row["mode"] == "practice"]),
+                         before + 1)
+        replayed = await self.req(f"activities/{run['current_activity_id']}/warmup-check", body)
+        self.assertEqual(replayed["warmup"], checked["warmup"])
+        again = await self.req(f"activities/{run['current_activity_id']}/warmup-check",
+                               self.cmd(checked["run"], answer=wrong))
+        self.assertFalse(again["warmup"]["retry_created"])
+        self.assertEqual(len([row for row in again["run"]["activities"] if row["mode"] == "practice"]),
+                         before + 1)
+        row = self.session.get(LearningRun, run["id"])
+        row.planning_input = {**row.planning_input, "checkpoint_feedback": {
+            "activity_id": run["current_activity_id"], "attempt_id": "fixture-attempt",
+            "label": "第 2 趟写回位置", "hint": "下一趟范围是前 4 个元素。",
+        }}
+        self.session.commit()
+        run = await self.answer(again["run"], method="")
+        entered = await self.enter(run)
+        self.assertEqual(entered["content"]["checkpoint_review"]["label"], "第 2 趟写回位置")
+
     async def test_checkpoint_coaching_repairs_three_topics_and_projects_independent_evidence(self):
         index = self.load_textbook_snapshot()
         graph, _ = textbook_snapshot()

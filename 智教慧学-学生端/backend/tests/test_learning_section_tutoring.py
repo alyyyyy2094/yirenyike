@@ -114,6 +114,18 @@ class SectionTutoringPreparationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(error_ids, ['attempt-1'])
         self.assertIsInstance(context_digest, str)
 
+    async def test_recent_checkpoint_feedback_is_read_for_the_same_section(self):
+        run = SimpleNamespace(planning_input={"checkpoint_feedback": {
+            "label": "第 2 趟写回位置", "hint": "下一趟范围是前 4 个元素。",
+            "submitted_at": "2026-12-01T00:00:00",
+        }})
+        result = SimpleNamespace(all=lambda: [run])
+        db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(scalars=lambda: result)))
+        feedback = await LearningSectionAskService()._recent_checkpoint_feedback(db, 101, 1, "u-6.1")
+        self.assertEqual(feedback["label"], "第 2 趟写回位置")
+        self.assertIn("下一趟", feedback["hint"])
+        self.assertEqual(feedback["submitted_at"], "2026-12-01T00:00:00")
+
     async def test_conversation_walks_parent_chain_and_rejects_changed_context(self):
         service = LearningSectionAskService()
         body = SimpleNamespace(course_id=1, section_uid='u-6.1')

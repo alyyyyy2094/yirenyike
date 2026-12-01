@@ -10,10 +10,10 @@ import re
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.core.config import settings
-from app.models.learning_run import LearningSectionAsk
+from app.models.learning_run import LearningRun, LearningSectionAsk
 from app.schemas.learning_section import (
     AskSectionRequest,
     DiagnoseSectionRequest,
@@ -66,6 +66,23 @@ def _check_tutor_text(text: str) -> None:
 
 
 class LearningSectionAskService:
+    async def _recent_checkpoint_feedback(self, db, student: int, course_id: int, section_uid: str):
+        """读取本节最近一次可定位的检查点反馈，作为阅读追问的起点。"""
+        runs = (await db.execute(select(LearningRun).where(
+            LearningRun.stu_id == student,
+            LearningRun.course_id == course_id,
+            or_(LearningRun.node_uid == section_uid, LearningRun.scope == f"node:{section_uid}"),
+        ).order_by(LearningRun.updated_at.desc()).limit(8))).scalars().all()
+        for run in runs:
+            feedback = (run.planning_input or {}).get("checkpoint_feedback") or {}
+            if feedback.get("label") and feedback.get("hint"):
+                return {
+                    "label": str(feedback["label"])[:200],
+                    "hint": str(feedback["hint"])[:500],
+                    "submitted_at": str(feedback.get("submitted_at") or "")[:40],
+                }
+        return None
+
     async def _prepare(self, db, student: int, course_id: int, section_uid: str, limit: int = 3) -> tuple:
         """只读准备：小节诊断、可见来源、最近错题与稳定上下文摘要。"""
         course = await LearningRunService()._course(db, student, course_id)
@@ -107,6 +124,8 @@ class LearningSectionAskService:
     async def ask(self, db, student: int, body: AskSectionRequest) -> SectionAskResult:
         await LearningRunService()._lock_student(db, student)
         course, diagnosis, sources, errors, evidence_digest = await self.prepare(db, student, body)
+        checkpoint_feedback = await self._recent_checkpoint_feedback(
+            db, student, course.course_id, diagnosis.section_uid)
         existing = (await db.execute(select(LearningSectionAsk).where(
             LearningSectionAsk.stu_id == student,
             LearningSectionAsk.request_id == body.request_id,
@@ -126,6 +145,7 @@ class LearningSectionAskService:
             capability_id=diagnosis.capability_id or 'section.unknown',
             action=diagnosis.tutoring.method, method=diagnosis.tutoring.method,
             question=body.question, sources=sources, recent_errors=errors,
+            **({"checkpoint_feedback": checkpoint_feedback} if checkpoint_feedback else {}),
         )
         payload = dict(model_input=model_input, context=dict(
             **basis, trace_id=uid(), section_uid=diagnosis.section_uid,
@@ -168,6 +188,8 @@ class LearningSectionAskService:
         course, diagnosis, sources, errors, error_ids, context_digest = await self._prepare(
             db, student, body.course_id, body.section_uid, limit=3
         )
+        checkpoint_feedback = await self._recent_checkpoint_feedback(
+            db, student, course.course_id, diagnosis.section_uid)
         conversation = []
         if body.reply_to_id:
             parent = await self._parent(db, student, body, context_digest)
@@ -202,6 +224,7 @@ class LearningSectionAskService:
             recent_errors=errors, prerequisites=prerequisites,
             evidence_summary=diagnosis.tutoring.summary[:600],
             next_action=diagnosis.tutoring.next_action, conversation=conversation,
+            **({"checkpoint_feedback": checkpoint_feedback} if checkpoint_feedback else {}),
         )
         payload = dict(model_input=model_input, context=dict(
             **basis, trace_id=uid(), section_uid=diagnosis.section_uid,

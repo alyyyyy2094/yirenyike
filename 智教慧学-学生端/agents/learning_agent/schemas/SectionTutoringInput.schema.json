@@ -78,6 +78,35 @@
       "title": "ProposalBasis",
       "type": "object"
     },
+    "SectionCheckpointFeedback": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "hint": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Hint",
+          "type": "string"
+        },
+        "submitted_at": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Submitted At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "hint"
+      ],
+      "title": "SectionCheckpointFeedback",
+      "type": "object"
+    },
     "SectionTutoringError": {
       "additionalProperties": false,
       "properties": {
@@ -297,6 +326,17 @@
       "maxItems": 3,
       "title": "Recent Errors",
       "type": "array"
+    },
+    "checkpoint_feedback": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SectionCheckpointFeedback"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "prerequisites": {
       "items": {
