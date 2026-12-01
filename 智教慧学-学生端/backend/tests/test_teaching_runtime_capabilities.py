@@ -1047,10 +1047,13 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         initial = (await private(submitted)).wait_payload["checkpoint_pilot"]
         question = pilot.Question.model_validate(initial["question"])
         self.assertNotIn(question.problem.shape, initial["seen"][:-1])
+        self.assertTrue(initial["contract_id"])
+        self.assertEqual(initial["strategy_version"], "pilot-selection/1")
         result = await answer(submitted, pilot.display_answer(question, pilot.expected(question)), "bfs-pilot-first")
         self.assertEqual(result.artifacts[-1].data["phase"], "immediate_transfer")
         self.assertTrue(result.artifacts[-1].data["correct"])
         self.assertFalse(result.artifacts[-1].data["recorded_grade"])
+        self.assertEqual(result.artifacts[-1].data["contract"]["contract_id"], initial["contract_id"])
 
         early = await self.chat_turn(runtime, chat, "bfs-pilot-early", "BFS隔日复验")
         self.assertIn("未满 24", early.result["response_text"])

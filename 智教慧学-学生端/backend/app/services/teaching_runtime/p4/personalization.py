@@ -39,13 +39,14 @@ class PersonalizationMixin:
 
 
     async def _record_scaffold(self, turn, state: RuntimeGraphState, *, outcome: str,
-                               evidence_ref: str = "", persist: bool = True, observed_rung: int | None = None) -> None:
+                               evidence_ref: str = "", persist: bool = True, observed_rung: int | None = None,
+                               focus: str = "") -> None:
         """记录一次提示阶梯结果；只改教学状态，不影响判分和账本。"""
         teaching = TeachingState.model_validate(state["teaching"])
         independent = await self._independent_check(int(state["student_id"]), int(state["course_id"]), state=state)
         attempt = apply_outcome(
             teaching, outcome=outcome, evidence_ref=evidence_ref,
-            independent_check=independent, turn_id=turn.id, observed_rung=observed_rung,
+            independent_check=independent, turn_id=turn.id, observed_rung=observed_rung, focus=focus,
         )
         state["teaching"] = dump_state(teaching)
         if persist:
@@ -57,6 +58,7 @@ class PersonalizationMixin:
                 "kind": "scaffold_updated", "outcome": outcome,
                 "hint_rung": teaching.hint_rung, "scaffold_level": teaching.scaffold_level,
                 "last_take_up": teaching.last_take_up,
+                "action": attempt.action if attempt is not None else "",
             })
 
 

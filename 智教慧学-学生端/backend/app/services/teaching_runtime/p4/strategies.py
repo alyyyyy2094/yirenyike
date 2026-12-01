@@ -8,7 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from app.services.teaching_runtime.p4.actions import consecutive_misses
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
+from app.services.teaching_runtime.p4.state import TeachingStrategyAttempt
 from app.services.tool_specs import TOOL_SPECS
 
 
@@ -133,13 +135,17 @@ def available_experts() -> list[dict[str, object]]:
 
 
 def recommend_scaffold(*, current_strategy: str, hint_rung: int, independent_check: bool,
-                       learner_card: dict[str, Any] | None = None) -> dict[str, Any]:
+                       learner_card: dict[str, Any] | None = None,
+                       strategy_attempts: list[TeachingStrategyAttempt] | None = None,
+                       focus: str = "") -> dict[str, Any]:
     """给协调者的支架建议；只建议上限，不能替代独立验证。
 
     规则保持可解释：独立验证封顶；薄弱节点优先对照/示例；提示已经较高时
-    才升级到讲解；受助比例偏高时减少提示、增加独立尝试。
+    才升级到讲解；受助比例偏高时减少提示、增加独立尝试。连续新错答会
+    建议换教学动作，而不是只加提示。
     """
     rung = max(0, min(5, int(hint_rung or 0)))
+    misses = consecutive_misses(list(strategy_attempts or []), focus=focus)
     if independent_check:
         return {
             "recommended_strategy": "verify",
@@ -147,6 +153,8 @@ def recommend_scaffold(*, current_strategy: str, hint_rung: int, independent_che
             "hint_rung": rung,
             "max_hint_rung": 2,
             "answer_policy": "hints_only",
+            "next_action": "independent_transfer",
+            "next_action_reason": "当前有未提交的独立验证，只收束到独立作答。",
             "fade_rule": "独立验证期间不升级到完整解；学生独立通过后结束。",
             "rationale": "当前有未提交的独立验证，优先守住独立完成。",
         }
@@ -192,12 +200,30 @@ def recommend_scaffold(*, current_strategy: str, hint_rung: int, independent_che
     if reflection and reflection.get("phase") in ("during", "after") and int(reflection.get("score") or 0) < 2:
         recommended = "reflect"
         rationale += " 上次反思缺少可执行信息，先用一句复述/卡点把学习过程说清楚。"
+    next_action = "continue_hint"
+    next_reason = "还没有新的可验证错答，继续最小提示。"
+    if misses >= 3:
+        recommended = "prerequisite"
+        max_rung = min(max_rung, 3)
+        next_action = "prerequisite"
+        next_reason = "同一差异连续出现三次，先补一个先修操作。"
+        rationale += " 连续新错答未收敛，先补先修而不是继续加提示。"
+    elif misses == 2:
+        recommended = "contrast"
+        next_action = "short_example" if focus in {"scan", "hole", "pivot", "fifo", "discovery"} else "contrast_rule"
+        next_reason = "同一差异再次出现，换一个更短或更易混的对照。"
+        rationale += " 同一差异连续出现，改用对照/短例。"
+    elif misses == 1 and focus == "orientation":
+        next_action = "check_orientation"
+        next_reason = "首次差异可能来自队列书写方向，先核对记录方向。"
     return {
         "recommended_strategy": recommended,
         "scaffold_level": rung,
         "hint_rung": rung,
         "max_hint_rung": max_rung,
         "answer_policy": answer_policy,
+        "next_action": next_action,
+        "next_action_reason": next_reason,
         "fade_rule": "学生接住提示（独立说出关键区别或做对下一步）后回到 rung 0；没有新尝试不升级。",
         "rationale": rationale,
     }

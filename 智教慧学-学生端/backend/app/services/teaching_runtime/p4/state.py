@@ -101,6 +101,8 @@ class TeachingStrategyAttempt(BaseModel):
     outcome: str = Field(default="", max_length=40)
     evidence_ref: str = Field(default="", max_length=160)
     started_turn_id: str | None = None
+    # 由 actions.decide_action 产生的下一步教学动作；旧快照允许为空。
+    action: str = Field(default="", max_length=40)
 
 
 class TeachingBudget(BaseModel):
@@ -413,6 +415,12 @@ def model_state(state: TeachingState) -> dict[str, Any]:
             "level": state.scaffold_level,
             "hint_rung": state.hint_rung,
             "last_take_up": state.last_take_up,
+        },
+        # 当前活动只投影公开等待字段；binding 和私有快照不进入模型上下文。
+        "pending": None if state.pending is None else {
+            "wait_id": state.pending.wait_id,
+            "kind": state.pending.kind,
+            "prompt": state.pending.prompt,
         },
         "budget": state.budget.model_dump(mode="json"),
         "version": state.version,

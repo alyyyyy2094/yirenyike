@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from app.services.teaching_runtime.p4.actions import decide_action
 from app.services.teaching_runtime.p4.state import TeachingState, TeachingStrategyAttempt
 
 INDEPENDENT_MAX_RUNG = 2
@@ -25,14 +26,15 @@ _OUTCOMES = {
 
 def apply_outcome(state: TeachingState, *, outcome: str, evidence_ref: str = "",
                   independent_check: bool = False, turn_id: str | None = None,
-                  observed_rung: int | None = None) -> TeachingStrategyAttempt | None:
-    """更新提示阶梯；返回本次记录（no_attempt 也记录为观察，不升级）。"""
+                  observed_rung: int | None = None, focus: str = "") -> TeachingStrategyAttempt | None:
+    """更新提示阶梯并记录下一步动作；no_attempt 也记录为观察，不升级。"""
     if outcome not in _OUTCOMES:
         raise ValueError(f"未知的支架结果：{outcome}")
     evidence_ref = evidence_ref[:160]
     if any(item.outcome == outcome and item.evidence_ref == evidence_ref
            and item.started_turn_id == turn_id for item in state.strategy_attempts):
         return None
+    decision = decide_action(state, outcome=outcome, focus=focus, independent_check=independent_check)
     attempt = TeachingStrategyAttempt(
         strategy=state.strategy.intent,
         scaffold_level=state.scaffold_level if observed_rung is None else observed_rung,
@@ -40,6 +42,7 @@ def apply_outcome(state: TeachingState, *, outcome: str, evidence_ref: str = "",
         outcome=outcome,
         evidence_ref=evidence_ref,
         started_turn_id=turn_id,
+        action=decision.action,
     )
     state.strategy_attempts = [*state.strategy_attempts, attempt][-12:]
     if outcome == "hint_requested":

@@ -410,6 +410,36 @@ def circular_queue_trace(capacity: int, operations: list[int | str | None]) -> l
     return steps
 
 
+def spare_slot_queue_trace(capacity: int, operations: list[int | str | None]) -> list[dict]:
+    """预留一个空位的环形队列：front==rear 为空，rear 的下一格是 front 为满。
+
+    capacity 表示数组长度，实际可用容量为 capacity-1。front 指向队首，
+    rear 指向下一次写入位置；count 由两者距离现算，不单独维护计数器。
+    """
+    if capacity < 2:
+        raise ValueError("预留空位口径至少需要长度为 2 的数组")
+    slots = [None] * capacity
+    front = rear = 0
+    steps = []
+    for number, value in enumerate(operations, 1):
+        if value is None:
+            if front == rear:
+                text = "队空，跳过出队。"
+            else:
+                text = f"从下标 {front} 移出 {slots[front]}，队头下标向前移动。"
+                slots[front] = None
+                front = (front + 1) % capacity
+        elif (rear + 1) % capacity == front:
+            text = f"队满（保留一个空位），跳过入队 {value}。"
+        else:
+            text = f"在下标 {rear} 写入 {value}，下一写入位置向前移动。"
+            slots[rear] = value
+            rear = (rear + 1) % capacity
+        count = (rear - front) % capacity
+        steps.append(dict(number=number, text=text, front=front, rear=rear, count=count, slots=slots.copy()))
+    return steps
+
+
 def queue_trace(operations: list[int | str | None]) -> list[dict]:
     """按先进先出顺序记录普通队列的每次操作。"""
     queue = deque()
