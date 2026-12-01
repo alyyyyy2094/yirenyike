@@ -1,0 +1,25 @@
+{
+  "schema_version": "subject-fixture/1.0.0",
+  "subject": "language",
+  "name": "写作反馈真实契约与待复核状态",
+  "prompt": "按观点、证据、限定三个量规项点评这段写作，并逐字引用原文；结果只作待复核草稿。",
+  "tool": "review_open_answer",
+  "input": {
+    "source_turn": "fixture-source",
+    "source_text": "我认为技术会改变判断。原文说“技术设计本身会改变人的判断”，但这一判断需要限定适用场景。",
+    "profile": "writing",
+    "response": "我认为技术会改变判断。原文说“技术设计本身会改变人的判断”，但这一判断需要限定适用场景。",
+    "findings": [
+      {"criterion": "answer", "quote": "我认为技术会改变判断", "suggestion": "观点明确，可再点明判断对象。"},
+      {"criterion": "evidence", "quote": "技术设计本身会改变人的判断", "suggestion": "引文与观点对应，补出处。"},
+      {"criterion": "limits", "quote": "需要限定适用场景", "suggestion": "说明具体适用条件。"}
+    ]
+  },
+  "expect": {
+    "profile": "writing",
+    "review_status": "pending_manual_review",
+    "formal_score": null,
+    "recorded_grade": false,
+    "criteria_ids": ["answer", "evidence", "limits"]
+  }
+}

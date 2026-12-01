@@ -1,0 +1,20 @@
+{
+  "schema_version": "subject-fixture/1.0.0",
+  "subject": "natural_science",
+  "name": "同物理量单位换算与观测表统计",
+  "prompt": "把 1.2 m 和 800 mm 统一成米，给出样本数、最小值、最大值和平均值。",
+  "tool": "analyze_quantitative",
+  "input": {
+    "observations": ["1.2", "800"],
+    "observation_units": ["m", "mm"],
+    "unit": "m"
+  },
+  "expect": {
+    "kind": "table",
+    "count": 2,
+    "unit": "m",
+    "minimum": "4/5",
+    "maximum": "6/5",
+    "mean": "1"
+  }
+}

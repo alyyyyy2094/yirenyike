@@ -1,0 +1,21 @@
+{
+  "schema_version": "subject-fixture/1.0.0",
+  "subject": "humanities",
+  "name": "单材料逐字引文核对",
+  "prompt": "从给定材料中逐字引用两句话；观点归属和跨材料对照交由待复核草稿，不在这里判通过。",
+  "tool": "verify_material_quotes",
+  "input": {
+    "material": {
+      "name": "材料摘录",
+      "text": "第一段：技术是中性工具，关键看人如何使用。\n第二段：技术设计本身会改变人的判断。"
+    },
+    "quotes": [
+      "技术是中性工具，关键看人如何使用",
+      "技术设计本身会改变人的判断"
+    ]
+  },
+  "expect": {
+    "found": [true, true],
+    "line_start": [1, 2]
+  }
+}

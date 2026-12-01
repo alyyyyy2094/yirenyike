@@ -29,6 +29,12 @@ _REFERENCE_IDS = {
     "huffman": "opendsa-huffman", "proof": "opendsa-huff-proof",
     "traversal": "opendsa-graph-traversal", "graph": "opendsa-graph-intro",
 }
+_REFERENCE_SECTIONS = {
+    "huffman": ("5.6",), "proof": ("5.6",), "traversal": ("6.3",), "graph": ("6.1",),
+}
+_BFS_READING_IDS = {
+    "queue": "hello-graph-traversal", "discovery": "opendsa-graph-traversal",
+}
 
 
 # 公开出处与自写导读分别保存。主题检索和辅导共用 OpenDSA 的原文地址。
@@ -49,6 +55,74 @@ BFS_READING = {
         "即便出队时跳过重复项，也已经多排了一次队。",
     ),
 }
+
+
+def catalogued_reference_rows() -> list[dict]:
+    """返回已登记阅读入口的逐节投影；供外部资源矩阵与审计脚本只读消费。"""
+    rows: list[dict] = []
+    for key, (title, original, url, guide) in _REFERENCES.items():
+        rows.append({
+            "id": _REFERENCE_IDS[key], "title": title, "original_title": original,
+            "publisher": "OpenDSA · Virginia Tech", "language": "英文", "url": url,
+            "section_codes": _REFERENCE_SECTIONS.get(key, ()), "guide": guide, "kind": "topic",
+        })
+    for key, (title, url, guide) in BFS_READING.items():
+        rows.append({
+            "id": _BFS_READING_IDS[key], "title": title, "original_title": title,
+            "publisher": "Hello 算法" if key == "queue" else "OpenDSA · Virginia Tech",
+            "language": "中文" if key == "queue" else "英文", "url": url,
+            "section_codes": ("6.3",), "guide": guide, "kind": "topic",
+        })
+    return rows
+
+
+_LEGACY_SECTIONS = {
+    "opendsa-tree-traversal": ("5.3",),
+    "opendsa-huffman-rst": ("5.6",),
+    "runestone-brackets": ("3.2",),
+    "jmu-circular-queue": ("3.3",),
+    "ubc-kmp": ("4.1",),
+    "mit-shortest-recitation": ("6.5",),
+    "princeton-stacks": ("3.1",),
+    "princeton-bst": ("7.3",),
+}
+_LEGACY_TITLES = {
+    "opendsa-tree-traversal": "OpenDSA：二叉树遍历",
+    "opendsa-huffman-rst": "OpenDSA：Huffman 讲义源文件",
+    "runestone-brackets": "Runestone：括号匹配",
+    "jmu-circular-queue": "JMU：循环队列讲义",
+    "ubc-kmp": "UBC：KMP 讲义",
+    "mit-shortest-recitation": "MIT 6.006：最短路复习课",
+    "princeton-stacks": "Princeton：栈与队列",
+    "princeton-bst": "Princeton：二叉搜索树",
+}
+_LEGACY_PUBLISHERS = {
+    "opendsa-tree-traversal": ("OpenDSA · Virginia Tech", "英文"),
+    "opendsa-huffman-rst": ("OpenDSA · Virginia Tech", "英文"),
+    "runestone-brackets": ("Runestone Academy", "英文"),
+    "jmu-circular-queue": ("James Madison University", "英文"),
+    "ubc-kmp": ("University of British Columbia", "英文"),
+    "mit-shortest-recitation": ("MIT OpenCourseWare", "英文"),
+    "princeton-stacks": ("Princeton University", "英文"),
+    "princeton-bst": ("Princeton University", "英文"),
+}
+
+
+def catalogued_legacy_rows() -> list[dict]:
+    """旧入口的逐节投影；只用于阅读覆盖，不增加练习或站内授权。"""
+    rows = []
+    for source_id, sections in _LEGACY_SECTIONS.items():
+        review = SOURCE_REVIEWS.get(source_id)
+        if review is None or review.decision not in {"link_only", "approved"}:
+            continue
+        publisher, language = _LEGACY_PUBLISHERS[source_id]
+        rows.append({
+            "id": source_id, "title": _LEGACY_TITLES[source_id],
+            "original_title": _LEGACY_TITLES[source_id], "publisher": publisher,
+            "language": language, "url": review.alternate_url or LEGACY_SOURCE_URLS[source_id],
+            "section_codes": sections, "kind": "topic", "guide": "历史登记入口，仅保留原站链接。",
+        })
+    return rows
 
 
 def published_bfs_reading(topic: str) -> tuple[str, str, str] | None:

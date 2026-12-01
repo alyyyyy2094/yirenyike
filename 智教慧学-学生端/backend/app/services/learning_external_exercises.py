@@ -16,7 +16,7 @@ _BFS_EXERCISE = {
     "section_code": "6.3",
     "method": "bfs",
     "publisher": "OpenDSA",
-    "url": "https://opendsax.cs.vt.edu/OpenDSA/AV/Graph/BFSPE.html",
+    "url": "https://opendsa-server.cs.vt.edu/OpenDSA/AV/Graph/BFSPE.html",
     "catalog_url": "https://splice.cs.vt.edu/catalog/item/13485",
     "license": "MIT",
     "license_url": "https://github.com/OpenDSA/OpenDSA/blob/master/MIT-license.txt",
@@ -33,7 +33,7 @@ _QUEUE_EXERCISE = {
 }
 _MIT_BFS = {
     "id": "mit-6006.bfs-ps5.v1",
-    "title": "MIT 6.006 作业 5 · BFS 访问顺序",
+    "title": "MIT 6.006 作业 5 · 第 5-1(c) 题 BFS/DFS 访问顺序",
     "section_code": "6.3",
     "method": "bfs",
     "publisher": "MIT OpenCourseWare",
@@ -54,7 +54,7 @@ _TORONTO_QUEUE = {
     "title": "多伦多大学 ESC190 期末第 5 题 · 循环队列",
     "section_code": "3.3",
     "method": "circular_counter",
-    "publisher": "多伦多大学 ESC190",
+    "publisher": "University of Toronto",
     "url": "https://www.cs.toronto.edu/~guerzhoy/190/exam/2024/paper.pdf#page=6",
     "guide": "第 5 题展示环形数组的入队、出队和回绕。站内作答请按题面定义的下标口径。",
 }

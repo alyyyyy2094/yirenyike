@@ -63,6 +63,15 @@ CAPABILITY_METHODS = {
     "section.4.1": "kmp_next",
     "section.7.4": "hash_probe",
 }
+
+
+def checkpoint_rule_ids() -> frozenset[str]:
+    """返回已有检查点复算的规则 ID；供覆盖矩阵和审计脚本只读消费。"""
+    return frozenset().union(
+        _RULES, _SEQUENCE_RULES, _FLOYD_RULES, _PRIM_RULES, _DOUBLY_RULES,
+        _LINKED_RULES, _STACK_RULES, _THREADED_RULES, _STABILITY_RULES, _SORT_RULES,
+    )
+
 CHECKED_ACTIONS = {
     "circular_queue": {"count": "推演循环队列的元素个数", "front": "推演循环队列的队头元素",
                        "contents": "推演循环队列的元素顺序"},

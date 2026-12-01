@@ -1,0 +1,20 @@
+{
+  "schema_version": "subject-fixture/1.0.0",
+  "subject": "mathematics",
+  "name": "给定定义域条件的有理式等价",
+  "prompt": "在 x≠1 的给定条件下，验证 (x^2-1)/(x-1) 与 x+1 等价。",
+  "tool": "analyze_quantitative",
+  "input": {
+    "expression": "(x^2-1)/(x-1)",
+    "comparison": "x+1",
+    "variable": "x",
+    "excluded": ["1"]
+  },
+  "expect": {
+    "kind": "expression",
+    "equal": true,
+    "same_on_common_domain": true,
+    "excluded_left": ["1"],
+    "excluded_right": ["1"]
+  }
+}

@@ -29,7 +29,10 @@ RISKS = {
 def build_rows() -> list[dict]:
     coverage = json.loads(COVERAGE.read_text(encoding="utf-8"))
     requirement = json.loads(REQUIREMENT.read_text(encoding="utf-8"))
-    review_by_id = {row["knowledge_id"]: row for row in requirement.get("items", [])}
+    # requirement-view 的顶层是 sections/methods，不是 items；两段都要并入，
+    # 否则 47 行审校清单的 prerequisites 会静默为空。
+    requirement_rows = [*(requirement.get("sections") or []), *(requirement.get("methods") or [])]
+    review_by_id = {row["knowledge_id"]: row for row in requirement_rows}
     rows = []
     for item in coverage["items"]:
         code = item["section_code"]
@@ -70,14 +73,15 @@ def write_markdown(rows: list[dict], path: Path) -> None:
         "2. 在 `reviewer`、`reviewed_at`、`decision` 填写真实审校人和结论；`decision` 只填 `pass`、`revise` 或 `reject`。",
         "3. 审校完成后同步 `requirement-view` 与覆盖清单的 `review_status`，不能只在 Markdown 里改。",
         "",
-        f"共 {len(rows)} 小节；机器核验题库 {sum(row['reviewed_questions'] for row in rows)} 题；教师审校状态全部 pending。",
+        f"共 {len(rows)} 小节；机器核验题库 {sum(row['reviewed_questions'] for row in rows)} 题；独立教师签核 0 节（240 题为项目负责人确认，不等于教师签字）。",
         "",
-        "| 小节 | 标题 | 方法 | read | tutor | practice | verify | review | 审核题 | 评价方式 | 风险 | reviewer | reviewed_at | decision |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- |",
+        "| 小节 | 标题 | 方法 | 先修 | read | tutor | practice | verify | review | 审核题 | 评价方式 | 风险 | reviewer | reviewed_at | decision |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- |",
     ]
     for row in rows:
         lines.append(
-            f"| {row['section_code']} | {row['section_title']} | {row['methods']} | {row['read']} | "
+            f"| {row['section_code']} | {row['section_title']} | {row['methods']} | "
+            f"{row['prerequisites'] or '—'} | {row['read']} | "
             f"{row['tutor']} | {row['practice']} | {row['verify']} | {row['review']} | "
             f"{row['reviewed_questions']} | {row['evaluation_modes']} | {row['risk']} | "
             f"{row['reviewer']} | {row['reviewed_at']} | {row['decision']} |"
