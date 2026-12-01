@@ -1,0 +1,2701 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "decisions": [
+    {
+      "source": "一般树",
+      "target": "儿子-兄弟表示法",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 308,
+      "evidence_quote": "因此一般树都可以用儿子-兄弟表示法，转化为二叉树的链表形式来实现",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "划分",
+      "target": "枢轴",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 201,
+      "evidence_quote": "均 O(n²)；**稳定**。**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；再对左右两个子表递归执行。平均时间复杂度 **O(n log₂",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "哈希表",
+      "target": "散列函数",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 186,
+      "evidence_quote": "**哈希表**（hash table，散列表）的思想：以元素关键字 k 为自变量，通过**散列函数** H(k) 直接计算存储地址，查找时不经比较（或极少比较）直接定位，理想情况下查找时间 O(1)。**散列函数的构造方法**：直接定址法（H(k) = a·k + b",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "图",
+      "target": "十字链表",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 147,
+      "evidence_quote": "邻接表的遍历顺序不唯一，导致后续算法生成的序列可能不同。此外，有向图可用**十字链表**（行链与列链交叉，出度入度都易求），无向图可用**邻接多重表**（每条边只存一个结点，便于对边的操作）。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "多路归并",
+      "target": "最佳归并树",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 213,
+      "evidence_quote": "### 8.7 外部排序数据量超出内存、存于外存的排序为**外部排序**，基本方法是**多路归并**：先生成初始归并段（内部排序内存能容纳的部分），再对归并段做多趟 k 路归并。减少外存读写次数的优化：用**败者树**实现高效的 k 路归并（k 路选最小只需 O(log₂k) 次比较）；用**置换—选择排序**生成平均长度两倍于内存容量的初始归并段；用**最佳归并树**（哈夫曼思想安排归并顺序）使 I/O 总量最小。外部排序的性能瓶颈在磁盘 I/O，其次才是比较与移动。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "多路归并",
+      "target": "败者树",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 208,
+      "evidence_quote": "需要 **O(n)** 的辅助数组；**稳定**；适合外部排序与要求稳定排序的大规模数据。多路归并（k 路）可配合败者树减少比较次数。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "并查集",
+      "target": "路径压缩",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 137,
+      "evidence_quote": "组实现：初始每个元素自成一个集合，合并时把一棵树的根挂到另一棵树的根下。两个关键优化：**路径压缩**（Find 过程中把沿途结点直接指向根）与**按秩/按大小合并**（矮树挂到高树下）。二者结合后，单次操作的平均时间复杂度近似 O(α(n))（α 为反阿克曼函数，可视为常数）。并查集的典型应用：判断图中两点连通性、无向图连通分量计数、Kruskal 算法判环、社交关系分组等动态连通性问题。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "访问标记数组",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 150,
+      "evidence_quote": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "邻接矩阵",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 150,
+      "evidence_quote": "接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "队列",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 81,
+      "evidence_quote": "### 3.5 队列与栈的综合应用**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "循环单链表",
+      "target": "尾指针",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 49,
+      "evidence_quote": "### 2.5 循环链表**循环单链表**将尾结点的指针域由 NULL 改为指向头结点，整个链表形成一个环。其特点是：从表中任一结点出发都能访问整张表；判空条件不是头指针为空，而是头结点指针指向自身。若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点，便于在表尾合并等操作。**循环双链表**在此基础上令头结点的 prior 指向尾结点、尾结点的 ne",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "快速排序",
+      "target": "划分",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 201,
+      "evidence_quote": "**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "快速排序",
+      "target": "递归调用栈",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 27,
+      "evidence_quote": "，则称此算法为**原地工作**，空间复杂度为 O(1)。需要注意：递归算法的空间开销要计入递归调用栈的深度，例如递归实现的深度优先搜索空间复杂度为 O(h)（h 为递归深度），快速排序的平均空间复杂度为 O(log₂n)。很多时候时间复杂度和空间复杂度可以相互转化，以空间换时间或以时间换空间是算法设计的常用手段。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "折半插入排序",
+      "target": "折半查找",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 198,
+      "evidence_quote": "**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**，总体仍为 O(n²)；稳定。**希尔排序**（Shell 排序，缩小增量排序）：将表按增量 d 分组做插",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "折半查找",
+      "target": "判定树",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 175,
+      "evidence_quote": "查找过程构成一棵**判定树**",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "有向图",
+      "target": "十字链表",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 147,
+      "evidence_quote": "邻接表的遍历顺序不唯一，导致后续算法生成的序列可能不同。此外，有向图可用**十字链表**（行链与列链交叉，出度入度都易求），无向图可用**邻接多重表**（每条边只存一个结点，便于对边的操作）。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "栈",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 82,
+      "evidence_quote": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换*",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "访问标记数组",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 150,
+      "evidence_quote": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "递归调用栈",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 82,
+      "evidence_quote": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换**：凡是可以用",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "邻接矩阵",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 150,
+      "evidence_quote": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "邻接表",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 150,
+      "evidence_quote": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Br",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "直接插入排序",
+      "target": "哨兵",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 196,
+      "evidence_quote": "### 8.2 插入排序**直接插入排序**：每次将一个待排记录按关键字大小插入前面已排好序的子表中，全部插入完毕即有序。实现时用哨兵暂存待插记录并防止越界。性能：最好情况（表已基本有序）比较 n−1 次为 O(n)，最坏（逆序）与平均为 **O(n²)**；**稳定**；适合基本有序或规模小的表，常作",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "稀疏矩阵",
+      "target": "三元组表",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 95,
+      "evidence_quote": "**稀疏矩阵**是非零元素个数远小于矩阵元素总数且分布无规律的矩阵，压缩存储方法有两种：1. **三元组表**：每个非零元素用 (行号, 列号, 值) 三元组表示，按行序（或列序）存入顺序表。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "稀疏矩阵",
+      "target": "十字链表",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 95,
+      "evidence_quote": "**十字链表**：每个非零元素结点含行、列、值及同行的后继指针和同列的后继指针",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "线索二叉树",
+      "target": "246387a5-26b9-4996-a470-0103cc13f8d3",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 123,
+      "evidence_quote": "加上**头结点**后线索链表可以双向遍历。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "递归与非递归转换",
+      "target": "栈",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 83,
+      "evidence_quote": "配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换**：凡是可以用递归描述的算法大多可以用栈改写为非递归版本；掌握栈帧的变化过程是理解递归执行的关键。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "顺序查找",
+      "target": "哨兵",
+      "relation": "使用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 174,
+      "evidence_quote": "### 7.2 线性表上的查找**顺序查找**：从头到尾（或反向）逐个比较，适用于顺序存储和链式存储、表是否有序均可。等概率下 ASL = (n + 1)/2，时间复杂度 O(n)。改进：设置**哨兵**（把待查关键字放在表头/表尾）可省去每次的越界判断。**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "二叉树",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 113,
+      "evidence_quote": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "二叉树节点",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 113,
+      "evidence_quote": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "二叉树的性质",
+      "target": "结点的层次",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 113,
+      "evidence_quote": "1. 第 i 层至多有 2^(i−1) 个结点（i ≥ 1）；",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "基数排序",
+      "target": "分配—收集",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 210,
+      "evidence_quote": "### 8.6 基数排序**基数排序**是非比较型排序：不比较关键字大小，而是按多关键字（或把单关键字按位拆分）执行\"**分配—收集**\"过程。**最低位优先法（LSD）**：从关键字的最低位开始，按该位值将记录分配到 r 个队列（r 为基数），再依序收集；逐位重复至最高位，d 趟后整体有序。时间复杂",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "外部排序",
+      "target": "归并排序",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 213,
+      "evidence_quote": "数据量超出内存、存于外存的排序为**外部排序**，基本方法是**多路归并**：",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "希尔排序",
+      "target": "直接插入排序",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 198,
+      "evidence_quote": "**希尔排序**（Shell 排序，缩小增量排序）：将表按增量 d 分组做插入排序，逐步缩小增量（如 d = n/2, n/4, …, 1），最后一趟增量为 1。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "归并排序",
+      "target": "有序表合并",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 208,
+      "evidence_quote": "### 8.5 归并排序**归并排序**：基于分治与\"两个有序表合并\"（见第 2 章有序表合并）。**二路归并**：将表一分为二，分别递归排序后用 O(n) 的合并操作归并为一个有序表。递归式归并自顶向下分解，也可自底向上两两归并迭代实现",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "循环双链表",
+      "target": "循环单链表",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 49,
+      "evidence_quote": "### 2.5 循环链表**循环单链表**将尾结点的指针域由 NULL 改为指向头结点，整个链表形成一个环。其特点是：从表中任一结点出发都能访问整张表；判空条件不是头指针为空，而是头结点指针指向自身。若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点，便于在表尾合并等操作。**循环双链表**在此基础上令头结点的 prior 指向尾结点、尾结点的 next 指向头结点，判空条件为头结点的 prior/next 指向自身。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "快速排序",
+      "target": "分治",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 201,
+      "evidence_quote": "最坏与平均 O(n²)；**稳定**。**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "折半插入排序",
+      "target": "直接插入排序",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 196,
+      "evidence_quote": "### 8.2 插入排序**直接插入排序**：每次将一个待排记录按关键字大小插入前面已排好序的子表中，全部插入完毕即有序。实现时用哨兵暂存待插记录并防止越界。性能：最好情况（表已基本有序）比较 n−1 次为 O(n)，最坏（逆序）与平均为 **O(n²)**；**稳定**；适合基本有序或规模小的表，常作为快排等高级算法小区间上的收尾手段。**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**，总体仍为 O(n²)；稳定。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "查找",
+      "target": "查找表",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 170,
+      "evidence_quote": "### 7.1 查找的基本概念**查找表**是由同一类型数据元素（记录）构成的集合，每个元素由若干数据项组成，其中能唯一标识元素的项称为**关键字**。**查找**是在查找表中确定是否存在关键字等于给定值的元素",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "栈",
+      "target": "后进先出",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 79,
+      "evidence_quote": "| 操作原则 | 后进先出 LIFO | 先进先出 FIFO |",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "树",
+      "target": "递归",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 104,
+      "evidence_quote": "树的定义是递归的，这一特性决定了树的许多算法（遍历、建树）也采用递归实现。基本术语：- **结点的度**：该结点拥有的孩子（子树）数目；**树的度**是各结点度的最大值。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "森林转换为二叉树",
+      "target": "树转换为二叉树",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 127,
+      "evidence_quote": "**森林转二叉树**：把各棵树分别转换后，第二棵树作为第一棵的右子树依次连接。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "队列",
+      "target": "先进先出",
+      "relation": "基于",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 79,
+      "evidence_quote": "| 操作原则 | 后进先出 LIFO | 先进先出 FIFO |",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "二叉树退化",
+      "target": "链表",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 319,
+      "evidence_quote": "- **斜二叉树（Skewed Binary Tree）**：每个结点都只有左孩子（或都只有右孩子），形态退化为线性结构，等价于一个链表。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "哈夫曼算法",
+      "target": "哈夫曼树",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 132,
+      "evidence_quote": "**构造算法（哈夫曼算法）**：1. 将 n 个带权结点作为 n 棵仅含根结点的树构成森林；",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "头尾链表表示法",
+      "target": "广义表",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 100,
+      "evidence_quote": "tTail((a, b, c)) = (b, c)，getTail((a)) = ( )。广义表的存储常用**头尾链表表示法**：结点分为原子结点和表结点两类，表结点由指向表头的指针 hp 和指向表尾的指针 gt 组成。广义表是树和图等复杂结构的先行概念，理解表头表尾是掌握广义表运算的关键。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "孩子兄弟表示法",
+      "target": "树转换为二叉树",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 126,
+      "evidence_quote": "该表示法本质就是**把树转换为二叉树**的二叉链表，是三者中最常用的一种。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "深度优先搜索",
+      "target": "DFS生成树",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 150,
+      "evidence_quote": "DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "链表",
+      "target": "线性表",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 39,
+      "evidence_quote": "### 2.3 单链表**单链表**（singly linked list）通过每个结点的指针域指示其后继结点，从而表示线性表的逻辑关系。每个结点由**数据域**和**指针域**（next）两部分组成。整个链表由一个**头指针**唯一确定；尾结点的指针域为空（NULL）。**头结点**是在首元结",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "顺序表",
+      "target": "线性表",
+      "relation": "实现",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 31,
+      "evidence_quote": "线性表的特点：存在唯一的一个被称为\"第一个\"的元素（无前驱）和\"最后一个\"的元素（无后继）；除第一个元素外，每个元素有且仅有一个直接前驱；除最后一个元素外，每个元素有且仅有一个直接后继。线性表的主要基本运算包括：初始化表、求表长、按位序取元素、**按值查找**（LocateElem）、**插入**（ListInsert）、**删除**（ListDelete）以及输出等。线性表的顺序存储实现称为**顺序表**，链式存储实现称为**链表**。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "再哈希法",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 188,
+      "evidence_quote": "3. 再哈希法与公共溢出区法。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "取表头",
+      "target": "广义表",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 98,
+      "evidence_quote": "- **取表头** getHead(LS)：取出 LS 的第一个元素（可能是原子也可能是子表，原样取出）；",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "取表尾",
+      "target": "广义表",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 100,
+      "evidence_quote": "- **取表尾** getTail(LS)：取出除表头外其余元素组成的表（**结果一定是一个表**），如 getTail((a, b, c)) = (b, c)，getTail((a)) = ( )。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "哈希表",
+      "target": "查找",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 186,
+      "evidence_quote": "**哈希表**（hash table，散列表）的思想：以元素关键字 k 为自变量，通过**散列函数** H(k) 直接计算存储地址，查找时不经比较（或极少比较）直接定位，理想情况下查找时间 O(1)。**散列函数的构造方法**：直接定址法（H(k) = a·k + b，无冲突但局限大）、**除留余数法**",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "头插法建表",
+      "target": "单链表",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 42,
+      "evidence_quote": "- **头插法建表**：新结点始终插在头结点之后，得到的结点顺序与输入顺序**相反**；",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "尾插法建表",
+      "target": "单链表",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 43,
+      "evidence_quote": "- **尾插法建表**：新结点始终插在表尾，需要一个始终指向尾结点的尾指针，得到的顺序与输入顺序相同。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "广度优先搜索",
+      "target": "图",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 82,
+      "evidence_quote": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "建立公共溢出区",
+      "target": "哈希冲突",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 188,
+      "evidence_quote": "3. 再哈希法与公共溢出区法。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "循环队列",
+      "target": "假溢出",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 72,
+      "evidence_quote": "有**入队**（enqueue）、**出队**（dequeue）、取队头等。**顺序队列与假溢出**：用数组实现的队列，出队在队头进行。随着多次入队出队，rear 越过数组末端而 front 之前还有空位，却无法继续入队——这种**假溢出**现象的解决方法是构造循环队列。**循环队列**：把数组逻辑上首尾相接，指针递增时对最大容量 MaxSize **取模**：rear = (rear + 1) % MaxSize。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "有序表合并",
+      "target": "线性表",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 57,
+      "evidence_quote": "### 2.8 线性表的应用：有序表合并设 LA、LB 是两个元素按值非递减排列的有序表，合并为新的有序表 LC：用两个指针分别扫描 LA 和 LB，每次取两者中较小的元素插入 LC 尾部，扫描完的表的剩余部分",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "查找与排序",
+      "target": "图",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 219,
+      "evidence_quote": "算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，外部排序依赖归并与哈夫曼树——各章知识相互支撑，共同构成程序设",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "查找与排序",
+      "target": "树",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 219,
+      "evidence_quote": "，栈和队列是操作受限的线性表；串是内容受限的线性表，其上发展出 KMP 这类高效匹配算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，外部排序依赖归并与哈夫曼树——各章知识相互支撑，共同构成程序设",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "查找与排序",
+      "target": "线性表",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 2,
+      "evidence_quote": "# 数据结构> 本文档是数据结构课程的系统性讲义，按经典教材章节体系组织，覆盖绪论、线性表、栈和队列、串数组和广义表、树和二叉树、图、查找、排序共八章，可作为知识图谱构建的基准语料。学习路线遵循结构演化顺序：从线性结构（线性表、栈、队列、串）到层次结构（树），再到网状结构（图），最后学习作用于这些结构之上的查找与排序算法。",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "树的遍历",
+      "target": "二叉树",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 334,
+      "evidence_quote": "## 二叉树的遍历方法 [08:45](https://www.bilibili.com/video/BV1H4411N7oD?p=33&t=525s)- 二叉树由根、左子树、右子树三块构",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "模式匹配",
+      "target": "串",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 89,
+      "evidence_quote": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题：1. **朴素模式匹配算法**（BF 算法，Brute-Force）：从主串每个位置起与模式串逐位比较，失配则回溯到起",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    },
+    {
+      "source": "递归",
+      "target": "表达式求值",
+      "relation": "应用",
+      "decision": "fix_evidence",
+      "evidence_chunk_id": 79,
+      "evidence_quote": "| 典型应用 | 括号匹配、表达式求值、递归、DFS | 层次遍历、缓冲区、BFS、任务调度 |",
+      "confidence": "medium",
+      "review_status": "reviewed",
+      "reason": "教材逐字引文直接支持该关系；AI 子 Agent 批量复核通过，不是教师签核。",
+      "reviewer": "AI 子 Agent 批量复核"
+    }
+  ],
+  "touched_pairs": [
+    "一般树|儿子-兄弟表示法",
+    "二叉树的性质|二叉树",
+    "二叉树的性质|二叉树节点",
+    "二叉树的性质|结点的层次",
+    "二叉树退化|链表",
+    "再哈希法|哈希冲突",
+    "划分|枢轴",
+    "取表头|广义表",
+    "取表尾|广义表",
+    "哈夫曼算法|哈夫曼树",
+    "哈希表|散列函数",
+    "哈希表|查找",
+    "图|十字链表",
+    "基数排序|分配—收集",
+    "外部排序|归并排序",
+    "多路归并|最佳归并树",
+    "多路归并|败者树",
+    "头尾链表表示法|广义表",
+    "头插法建表|单链表",
+    "孩子兄弟表示法|树转换为二叉树",
+    "尾插法建表|单链表",
+    "希尔排序|直接插入排序",
+    "并查集|路径压缩",
+    "广度优先搜索|图",
+    "广度优先搜索|访问标记数组",
+    "广度优先搜索|邻接矩阵",
+    "广度优先搜索|队列",
+    "建立公共溢出区|哈希冲突",
+    "归并排序|有序表合并",
+    "循环单链表|尾指针",
+    "循环双链表|循环单链表",
+    "循环队列|假溢出",
+    "快速排序|分治",
+    "快速排序|划分",
+    "快速排序|递归调用栈",
+    "折半插入排序|折半查找",
+    "折半插入排序|直接插入排序",
+    "折半查找|判定树",
+    "有向图|十字链表",
+    "有序表合并|线性表",
+    "查找|查找表",
+    "查找与排序|图",
+    "查找与排序|树",
+    "查找与排序|线性表",
+    "栈|后进先出",
+    "树|递归",
+    "树的遍历|二叉树",
+    "森林转换为二叉树|树转换为二叉树",
+    "模式匹配|串",
+    "深度优先搜索|DFS生成树",
+    "深度优先搜索|栈",
+    "深度优先搜索|访问标记数组",
+    "深度优先搜索|递归调用栈",
+    "深度优先搜索|邻接矩阵",
+    "深度优先搜索|邻接表",
+    "直接插入排序|哨兵",
+    "稀疏矩阵|三元组表",
+    "稀疏矩阵|十字链表",
+    "线索二叉树|246387a5-26b9-4996-a470-0103cc13f8d3",
+    "递归|表达式求值",
+    "递归与非递归转换|栈",
+    "链表|线性表",
+    "队列|先进先出",
+    "顺序查找|哨兵",
+    "顺序表|线性表"
+  ],
+  "before": {
+    "深度优先搜索|访问标记数组": [
+      {
+        "relationship_name": "使用",
+        "description": "",
+        "edge_uid": "ae2e8968-e25d-5950-9db2-681a9c2498b5",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "性质描述二叉树结构规律",
+        "edge_uid": "7bff3fd5-c4e7-51b4-ab18-008dd22a3726",
+        "source_chunk_id": "113",
+        "evidence_text": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|二叉树节点": [
+      {
+        "relationship_name": "基于",
+        "description": "结点分类是推导该性质的基础",
+        "edge_uid": "2f2c9177-42fc-5b65-89ce-3e3a81c9b6f4",
+        "source_chunk_id": "113",
+        "evidence_text": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|结点的层次": [
+      {
+        "relationship_name": "基于",
+        "description": "层次从1开始编号",
+        "edge_uid": "5cbfe47a-6b02-515e-8fc0-79988f55bc7b",
+        "source_chunk_id": "113",
+        "evidence_text": "1. 第 i 层至多有 2^(i−1) 个结点（i ≥ 1）；",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树退化|链表": [
+      {
+        "relationship_name": "实现",
+        "description": "退化后结构变为链表",
+        "edge_uid": "8a16a19a-fa10-58ea-be17-f61c7075dbed",
+        "source_chunk_id": "319",
+        "evidence_text": "- **斜二叉树（Skewed Binary Tree）**：每个结点都只有左孩子（或都只有右孩子），形态退化为线性结构，等价于一个链表。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "再哈希法|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "a238a16d-2950-569e-9262-a11f9176148a",
+        "source_chunk_id": "188",
+        "evidence_text": "3. 再哈希法与公共溢出区法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "建立公共溢出区|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "5767d55f-7448-5734-bd63-ca7c6b98f5f2",
+        "source_chunk_id": "188",
+        "evidence_text": "3. 再哈希法与公共溢出区法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "森林转换为二叉树|树转换为二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "先分别转换各树",
+        "edge_uid": "ffb58db7-67d1-599a-b561-d2f9d758301f",
+        "source_chunk_id": "127",
+        "evidence_text": "**森林转二叉树**：把各棵树分别转换后，第二棵树作为第一棵的右子树依次连接。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|DFS生成树": [
+      {
+        "relationship_name": "实现",
+        "description": "",
+        "edge_uid": "a6abd073-8c5b-589c-a841-dad2769315a0",
+        "source_chunk_id": "150",
+        "evidence_text": "DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "线索二叉树|246387a5-26b9-4996-a470-0103cc13f8d3": [
+      {
+        "relationship_name": "使用",
+        "description": "加头结点后线索链表可双向遍历",
+        "edge_uid": "7d20c66b-965a-59a2-b0f1-b7c9cbda45f2",
+        "source_chunk_id": "123",
+        "evidence_text": "加上**头结点**后线索链表可以双向遍历。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|邻接矩阵": [
+      {
+        "relationship_name": "使用",
+        "description": "深度优先搜索需要遍历图中节点的邻接点，而邻接矩阵提供了查询任意两个节点之间是否存在边的能力，因此学习深度优先搜索前需要理解邻接矩阵。",
+        "edge_uid": "a0818b7e-7ec8-5cce-a7ec-df31a2e18714",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找与排序|线性表": [
+      {
+        "relationship_name": "应用",
+        "description": "作用于线性结构",
+        "edge_uid": "56d35179-be54-5f01-a17f-bb15670b5a76",
+        "source_chunk_id": "2",
+        "evidence_text": "# 数据结构> 本文档是数据结构课程的系统性讲义，按经典教材章节体系组织，覆盖绪论、线性表、栈和队列、串数组和广义表、树和二叉树、图、查找、排序共八章，可作为知识图谱构建的基准语料。学习路线遵循结构演化顺序：从线性结构（线性表、栈、队列、串）到层次结构（树），再到网状结构（图），最后学习作用于这些结构之上的查找与排序算法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "快速排序|分治": [
+      {
+        "relationship_name": "基于",
+        "description": "快速排序基于分治思想",
+        "edge_uid": "a8a01b6a-b8e5-5ce1-a2aa-b706af9c5536",
+        "source_chunk_id": "201",
+        "evidence_text": "最坏与平均 O(n²)；**稳定**。**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "队列|先进先出": [
+      {
+        "relationship_name": "基于",
+        "description": "队列遵循先进先出原则",
+        "edge_uid": "c82a2579-907f-54b2-8cc4-96c0543d89c4",
+        "source_chunk_id": "79",
+        "evidence_text": "### 3.4 栈与队列的比较| 比较项 | 栈 | 队列 | | --- | --- | --- | | 操作原则 | 后进先出 LIFO | 先进先出 FIFO | | 操作端 | 仅栈顶 | 队尾入、队头出 | | 典型实现 | 顺序栈、共享栈、链栈 | 循环队列、链式队列 | | 典型应用 | 括号匹配、表达式求值",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "模式匹配|串": [
+      {
+        "relationship_name": "应用",
+        "description": "模式匹配用于串的查找操作",
+        "edge_uid": "3006b9a4-79b5-5c11-a9f1-3e79b0d4340b",
+        "source_chunk_id": "89",
+        "evidence_text": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题：1. **朴素模式匹配算法**（BF 算法，Brute-Force）：从主串每个位置起与模式串逐位比较，失配则回溯到起",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "头尾链表表示法|广义表": [
+      {
+        "relationship_name": "实现",
+        "description": "广义表的存储实现方式",
+        "edge_uid": "2e28369d-a252-53e5-acac-909fa1f1b65e",
+        "source_chunk_id": "100",
+        "evidence_text": "tTail((a, b, c)) = (b, c)，getTail((a)) = ( )。广义表的存储常用**头尾链表表示法**：结点分为原子结点和表结点两类，表结点由指向表头的指针 hp 和指向表尾的指针 gt 组成。广义表是树和图等复杂结构的先行概念，理解表头表尾是掌握广义表运算的关键。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "取表头|广义表": [
+      {
+        "relationship_name": "应用",
+        "description": "广义表的基本运算",
+        "edge_uid": "dda83d86-b014-53e5-885c-037ecdbc2541",
+        "source_chunk_id": "98",
+        "evidence_text": "广义表可为其他表所共享，也可以是递归的（如 E = (a, E)）。两个基本运算：- **取表头** getHead(LS)：取出 LS 的第一个元素（可能是原子也可能是子表，原样取出）； - **取表尾** getTail(LS)：取出除表头外其余元素组成的表（*",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "外部排序|归并排序": [
+      {
+        "relationship_name": "基于",
+        "description": "外部排序的核心阶段之一是多路归并，而归并操作的基本原理和实现方法来源于归并排序，因此学习外部排序需要先理解归并排序。",
+        "edge_uid": "9545d9b5-9760-5549-be3a-dd3e58c7973b",
+        "source_chunk_id": "208",
+        "evidence_text": "### 8.5 归并排序**归并排序**：基于分治与\"两个有序表合并\"（见第 2 章有序表合并）。**二路归并**：将表一分为二，分别递归排序后用 O(n) 的合并操作归并为一个有序表。递归式归并自顶向下分解，也可自底向上两两归并迭代实现。性能：最好、最坏、平均都是 **O(n log₂n)**，性能极其稳定；缺点是需要 **O(n)** 的辅助数组；**稳定**；适合外部排序与要求稳定排序的大规模数据。多路归并（k 路）可配合败者树减少比较次数。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "折半插入排序|折半查找": [
+      {
+        "relationship_name": "使用",
+        "description": "用折半查找确定插入位置",
+        "edge_uid": "5fc8cf55-4b3d-5bd1-88cc-e5cfc448028c",
+        "source_chunk_id": "198",
+        "evidence_text": "**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**，总体仍为 O(n²)；稳定。**希尔排序**（Shell 排序，缩小增量排序）：将表按增量 d 分组做插",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "基数排序|分配—收集": [
+      {
+        "relationship_name": "基于",
+        "description": "基数排序基于分配收集过程",
+        "edge_uid": "4deb9fac-a22f-5b25-a813-1fe58803b4da",
+        "source_chunk_id": "210",
+        "evidence_text": "### 8.6 基数排序**基数排序**是非比较型排序：不比较关键字大小，而是按多关键字（或把单关键字按位拆分）执行\"**分配—收集**\"过程。**最低位优先法（LSD）**：从关键字的最低位开始，按该位值将记录分配到 r 个队列（r 为基数），再依序收集；逐位重复至最高位，d 趟后整体有序。时间复杂",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "链表|线性表": [
+      {
+        "relationship_name": "实现",
+        "description": "链式存储实现",
+        "edge_uid": "2ff5251b-1252-5b58-881d-7321b0acde10",
+        "source_chunk_id": "39",
+        "evidence_text": "### 2.3 单链表**单链表**（singly linked list）通过每个结点的指针域指示其后继结点，从而表示线性表的逻辑关系。每个结点由**数据域**和**指针域**（next）两部分组成。整个链表由一个**头指针**唯一确定；尾结点的指针域为空（NULL）。**头结点**是在首元结",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "图|十字链表": [
+      {
+        "relationship_name": "使用",
+        "description": "十字链表是图的一种存储结构，学习十字链表需要先理解图的基本概念。",
+        "edge_uid": "b43d9cac-8221-5377-97de-92e266bf8bbd",
+        "source_chunk_id": "147",
+        "evidence_text": "邻接表的遍历顺序不唯一，导致后续算法生成的序列可能不同。此外，有向图可用**十字链表**（行链与列链交叉，出度入度都易求），无向图可用**邻接多重表**（每条边只存一个结点，便于对边的操作）。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      },
+      {
+        "relationship_name": "依赖",
+        "description": "先理解有向图的出度/入度，再学行链与列链交叉的十字链表。",
+        "edge_uid": "bc4bb9f2-edd3-5c20-ae4c-26484560e364",
+        "source_chunk_id": "147",
+        "evidence_text": "有向图可用**十字链表**（行链与列链交叉，出度入度都易求）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "fact",
+        "relation_version": "2"
+      }
+    ],
+    "有序表合并|线性表": [
+      {
+        "relationship_name": "应用",
+        "description": "有序表合并是线性表的应用",
+        "edge_uid": "5b46999c-ff0f-5d9b-95f5-e7c9dcac7d25",
+        "source_chunk_id": "57",
+        "evidence_text": "### 2.8 线性表的应用：有序表合并设 LA、LB 是两个元素按值非递减排列的有序表，合并为新的有序表 LC：用两个指针分别扫描 LA 和 LB，每次取两者中较小的元素插入 LC 尾部，扫描完的表的剩余部分",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "递归|表达式求值": [
+      {
+        "relationship_name": "应用",
+        "description": "递归可用于实现表达式求值",
+        "edge_uid": "0d589674-275d-57ac-a059-175feb3dae06",
+        "source_chunk_id": "79",
+        "evidence_text": "型实现 | 顺序栈、共享栈、链栈 | 循环队列、链式队列 | | 典型应用 | 括号匹配、表达式求值、递归、DFS | 层次遍历、缓冲区、BFS、任务调度 |",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "稀疏矩阵|十字链表": [
+      {
+        "relationship_name": "使用",
+        "description": "稀疏矩阵压缩存储方法之一",
+        "edge_uid": "c08e9c83-2157-5b9e-9c65-d1493d847fb2",
+        "source_chunk_id": "95",
+        "evidence_text": "**稀疏矩阵**是非零元素个数远小于矩阵元素总数且分布无规律的矩阵，压缩存储方法有两种：1. **三元组表**：每个非零元素用 (行号, 列号, 值) 三元组表示，按行序（或列序）存入顺序表。矩阵转置可用\"按列序扫描原矩阵三元组\"实现 O(n·t)；**快速转置**借助每列非零元计数和起始位置数组，实现 O(n + t)； 2. **十字链表**：每个非零元素结点含行、列、值及同行的后继指针和同列的后继指针，行链表与列链表十字交叉，适合矩阵运算中非零元结构频繁变化的场合。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "折半查找|判定树": [
+      {
+        "relationship_name": "使用",
+        "description": "查找过程构成判定树",
+        "edge_uid": "3cef8baf-93c0-5442-b0a0-9a674dbbc2c5",
+        "source_chunk_id": "175",
+        "evidence_text": "改进：设置**哨兵**（把待查关键字放在表头/表尾）可省去每次的越界判断。**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。每次与中间元素比较：相等则成功，小则在左半区继续，大则在右半区继续。查找过程构成一棵**判定树**：n 个元素的折半查找判定树是完全二叉树形态，失败结点共 n + 1 个。等概率下 ASL ≈ log₂(n + 1) − 1，时间复杂度 **O(log₂n)**。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "哈希表|散列函数": [
+      {
+        "relationship_name": "使用",
+        "description": "用散列函数计算存储地址",
+        "edge_uid": "225599c9-6485-5852-ae7f-a10d8f691e2a",
+        "source_chunk_id": "186",
+        "evidence_text": "**哈希表**（hash table，散列表）的思想：以元素关键字 k 为自变量，通过**散列函数** H(k) 直接计算存储地址，查找时不经比较（或极少比较）直接定位，理想情况下查找时间 O(1)。**散列函数的构造方法**：直接定址法（H(k) = a·k + b",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "希尔排序|直接插入排序": [
+      {
+        "relationship_name": "基于",
+        "description": "分组进行插入排序",
+        "edge_uid": "b636bfff-4f6a-5930-b65e-17492db7c0c7",
+        "source_chunk_id": "216",
+        "evidence_text": "定性 | | --- | --- | --- | --- | --- | --- | | 直接插入排序 | O(n²) | O(n²) | O(n) | O(1) | 稳定 | | 折半插入排序 | O(n²) | O(n²) | O(n²) | O(1) | 稳定 | | 希尔排序 | 约 O(n^1.3) | O(n²) | O(n) | O(1) | 不稳定 | | 冒泡排序 | O(n²) | O(n²) | O(n) | O(1) | 稳定",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|邻接矩阵": [
+      {
+        "relationship_name": "使用",
+        "description": "广度优先搜索需要按层访问节点的邻接点，邻接矩阵提供了查询邻接关系的基础，因此学习广度优先搜索前需要理解邻接矩阵。",
+        "edge_uid": "72ca2399-61c6-5bbe-ae79-83b23c874dff",
+        "source_chunk_id": "150",
+        "evidence_text": "接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|递归调用栈": [
+      {
+        "relationship_name": "使用",
+        "description": "递归实现依赖调用栈",
+        "edge_uid": "e3050b26-bf9d-5d28-bde3-e463e7597ea6",
+        "source_chunk_id": "82",
+        "evidence_text": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换**：凡是可以用",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|栈": [
+      {
+        "relationship_name": "使用",
+        "description": "深度优先搜索依赖栈或递归调用栈",
+        "edge_uid": "605086ef-5924-553e-b3f3-2914d31e3943",
+        "source_chunk_id": "82",
+        "evidence_text": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换*",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "快速排序|递归调用栈": [
+      {
+        "relationship_name": "使用",
+        "description": "递归实现依赖调用栈",
+        "edge_uid": "ba033d51-d03c-5021-ac29-354f17e3ccd2",
+        "source_chunk_id": "27",
+        "evidence_text": "，则称此算法为**原地工作**，空间复杂度为 O(1)。需要注意：递归算法的空间开销要计入递归调用栈的深度，例如递归实现的深度优先搜索空间复杂度为 O(h)（h 为递归深度），快速排序的平均空间复杂度为 O(log₂n)。很多时候时间复杂度和空间复杂度可以相互转化，以空间换时间或以时间换空间是算法设计的常用手段。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "快速排序|划分": [
+      {
+        "relationship_name": "使用",
+        "description": "每趟通过划分使枢轴归位",
+        "edge_uid": "0e60bfa7-7d2e-5d59-bea7-1d0a667ed9e6",
+        "source_chunk_id": "350",
+        "evidence_text": "11.使用快速排序算法对数据进行升序排序，若经过一次划分后得到的数据序列是 68, 11, 70, 23, 80,2023 年全国硕士研究生入学统一考试计算机学科专业基础综合试题 第 1 页（共 11 页）77, 48, 81",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "尾插法建表|单链表": [
+      {
+        "relationship_name": "应用",
+        "description": "用于建立单链表",
+        "edge_uid": "4383fddd-7d66-5ee3-88c1-2376901cd58f",
+        "source_chunk_id": "43",
+        "evidence_text": "头插法建表**：新结点始终插在头结点之后，得到的结点顺序与输入顺序**相反**； - **尾插法建表**：新结点始终插在表尾，需要一个始终指向尾结点的尾指针，得到的顺序与输入顺序相同。**查找运算**：单链表不支持随机存取，按序号或按值查找都必须从头结点开始沿指针链扫描，时间复杂度 **O(n)**。**插入与删除运算**：在已知前驱结点 p 的前提下，插入结点 s 只需两步",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "循环双链表|循环单链表": [
+      {
+        "relationship_name": "基于",
+        "description": "在循环单链表基础上扩展",
+        "edge_uid": "b8aebd16-edc9-5aad-a624-82473d87c256",
+        "source_chunk_id": "49",
+        "evidence_text": "### 2.5 循环链表**循环单链表**将尾结点的指针域由 NULL 改为指向头结点，整个链表形成一个环。其特点是：从表中任一结点出发都能访问整张表；判空条件不是头指针为空，而是头结点指针指向自身。若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点，便于在表尾合并等操作。**循环双链表**在此基础上令头结点的 prior 指向尾结点、尾结点的 next 指向头结点，判空条件为头结点的 prior/next 指向自身。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "栈|后进先出": [
+      {
+        "relationship_name": "基于",
+        "description": "栈操作遵循后进先出原则",
+        "edge_uid": "ff938991-ddcb-5e90-8374-f92d497cd9db",
+        "source_chunk_id": "79",
+        "evidence_text": "### 3.4 栈与队列的比较| 比较项 | 栈 | 队列 | | --- | --- | --- | | 操作原则 | 后进先出 LIFO | 先进先出 FIFO | | 操作端 | 仅栈顶 | 队尾入、队头出 | | 典型实现 | 顺序栈、共享栈、链栈 | 循环队列、链式队列 | | 典型应用",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|图": [
+      {
+        "relationship_name": "应用",
+        "description": "用于图的遍历",
+        "edge_uid": "06bed71d-36ae-5826-89e2-143053699043",
+        "source_chunk_id": "82",
+        "evidence_text": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|访问标记数组": [
+      {
+        "relationship_name": "使用",
+        "description": "",
+        "edge_uid": "57aa9a7d-384a-546e-8890-a8c3e56a900a",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找|查找表": [
+      {
+        "relationship_name": "基于",
+        "description": "查找在查找表中进行",
+        "edge_uid": "24cf5262-f27c-5082-812b-eba13fbc002e",
+        "source_chunk_id": "170",
+        "evidence_text": "### 7.1 查找的基本概念**查找表**是由同一类型数据元素（记录）构成的集合，每个元素由若干数据项组成，其中能唯一标识元素的项称为**关键字**。**查找**是在查找表中确定是否存在关键字等于给定值的元素",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "顺序查找|哨兵": [
+      {
+        "relationship_name": "使用",
+        "description": "哨兵改进顺序查找",
+        "edge_uid": "1ad1ee02-50bb-5eac-bd8b-38d28b2446d5",
+        "source_chunk_id": "174",
+        "evidence_text": "### 7.2 线性表上的查找**顺序查找**：从头到尾（或反向）逐个比较，适用于顺序存储和链式存储、表是否有序均可。等概率下 ASL = (n + 1)/2，时间复杂度 O(n)。改进：设置**哨兵**（把待查关键字放在表头/表尾）可省去每次的越界判断。**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "哈希表|查找": [
+      {
+        "relationship_name": "应用",
+        "description": "用于实现高效查找",
+        "edge_uid": "e56c4f94-b5de-5be8-98bb-5d70a3f252af",
+        "source_chunk_id": "186",
+        "evidence_text": "**哈希表**（hash table，散列表）的思想：以元素关键字 k 为自变量，通过**散列函数** H(k) 直接计算存储地址，查找时不经比较（或极少比较）直接定位，理想情况下查找时间 O(1)。**散列函数的构造方法**：直接定址法（H(k) = a·k + b，无冲突但局限大）、**除留余数法**",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "直接插入排序|哨兵": [
+      {
+        "relationship_name": "使用",
+        "description": "实现时用哨兵暂存待插记录",
+        "edge_uid": "7b9b40ed-90bd-5227-8a20-bd4ee0b93614",
+        "source_chunk_id": "196",
+        "evidence_text": "### 8.2 插入排序**直接插入排序**：每次将一个待排记录按关键字大小插入前面已排好序的子表中，全部插入完毕即有序。实现时用哨兵暂存待插记录并防止越界。性能：最好情况（表已基本有序）比较 n−1 次为 O(n)，最坏（逆序）与平均为 **O(n²)**；**稳定**；适合基本有序或规模小的表，常作",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "折半插入排序|直接插入排序": [
+      {
+        "relationship_name": "基于",
+        "description": "在直接插入排序基础上改进",
+        "edge_uid": "a2735ef5-1400-5d9c-b219-ecc375a9180b",
+        "source_chunk_id": "196",
+        "evidence_text": "### 8.2 插入排序**直接插入排序**：每次将一个待排记录按关键字大小插入前面已排好序的子表中，全部插入完毕即有序。实现时用哨兵暂存待插记录并防止越界。性能：最好情况（表已基本有序）比较 n−1 次为 O(n)，最坏（逆序）与平均为 **O(n²)**；**稳定**；适合基本有序或规模小的表，常作为快排等高级算法小区间上的收尾手段。**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**，总体仍为 O(n²)；稳定。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "多路归并|最佳归并树": [
+      {
+        "relationship_name": "使用",
+        "description": "用最佳归并树安排归并顺序",
+        "edge_uid": "391cc7be-7378-59b6-b4b7-3f710c8a4e7f",
+        "source_chunk_id": "213",
+        "evidence_text": "### 8.7 外部排序数据量超出内存、存于外存的排序为**外部排序**，基本方法是**多路归并**：先生成初始归并段（内部排序内存能容纳的部分），再对归并段做多趟 k 路归并。减少外存读写次数的优化：用**败者树**实现高效的 k 路归并（k 路选最小只需 O(log₂k) 次比较）；用**置换—选择排序**生成平均长度两倍于内存容量的初始归并段；用**最佳归并树**（哈夫曼思想安排归并顺序）使 I/O 总量最小。外部排序的性能瓶颈在磁盘 I/O，其次才是比较与移动。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "有向图|十字链表": [
+      {
+        "relationship_name": "使用",
+        "description": "十字链表是有向图的一种存储结构，必须先理解有向图的概念才能学习十字链表的实现。",
+        "edge_uid": "7ac7027b-3897-5ada-af00-14277ccb48b6",
+        "source_chunk_id": "147",
+        "evidence_text": "邻接表的遍历顺序不唯一，导致后续算法生成的序列可能不同。此外，有向图可用**十字链表**（行链与列链交叉，出度入度都易求），无向图可用**邻接多重表**（每条边只存一个结点，便于对边的操作）。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|邻接表": [
+      {
+        "relationship_name": "使用",
+        "description": "深度优先搜索通常基于邻接表来高效访问节点的所有邻接点，因此学习深度优先搜索前需要理解邻接表。",
+        "edge_uid": "03556062-27ec-5df4-8bd4-05a4cf0a003e",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Br",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "头插法建表|单链表": [
+      {
+        "relationship_name": "应用",
+        "description": "用于建立单链表",
+        "edge_uid": "bf03a265-4951-51c4-8ca9-019eae4fec7b",
+        "source_chunk_id": "42",
+        "evidence_text": "**建立单链表**有两种常用方式：- **头插法建表**：新结点始终插在头结点之后，得到的结点顺序与输入顺序**相反**； - **尾插法建表**：新结点始终插在表尾，需要一个始终指向尾结点的尾指针，得到的顺序与输入顺序相",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "树的遍历|二叉树": [
+      {
+        "relationship_name": "应用",
+        "description": "遍历用于访问二叉树结点",
+        "edge_uid": "2183f596-b6f6-5f50-8878-ee685b31124a",
+        "source_chunk_id": "334",
+        "evidence_text": "## 二叉树的遍历方法 [08:45](https://www.bilibili.com/video/BV1H4411N7oD?p=33&t=525s)- 二叉树由根、左子树、右子树三块构",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "哈夫曼算法|哈夫曼树": [
+      {
+        "relationship_name": "实现",
+        "description": "构造哈夫曼树",
+        "edge_uid": "ecf07687-5821-587a-92a7-7e8fea44c795",
+        "source_chunk_id": "132",
+        "evidence_text": "**哈夫曼树**（Huffman 树，最优二叉树）是 n 个带权叶子结点构成的所有二叉树中 WPL 最小的二叉树。**构造算法（哈夫曼算法）**：1. 将 n 个带权结点作为 n 棵仅含根结点的树构成森林； 2. 从森林中选取**权值最小**的两棵树合并为一棵新树，新树根的权值为二者之和； 3. 从森林中删",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "一般树|儿子-兄弟表示法": [
+      {
+        "relationship_name": "使用",
+        "description": "一般树用儿子-兄弟表示法存储",
+        "edge_uid": "876e8d49-6cf7-5168-8506-fdf674e32bef",
+        "source_chunk_id": "308",
+        "evidence_text": "- 把儿子-兄弟表示法的这种链式存储结构旋转 $45^\\circ$ - 得到的结果是一棵树：每个结点都有两个指针域，一个指向左、一个指向右，每个结点最多两个儿子 - 这种树就是二叉树，即度为 2 的树，每个链指针最多两个 - 因此一般树都可以用儿子-兄弟表示法，转化为二叉树的链表形式来实现 - 结点结构相应记为 `Element | Left | Right`![原片截图 05:00](/api/vid",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "递归与非递归转换|栈": [
+      {
+        "relationship_name": "使用",
+        "description": "用栈改写递归算法为非递归版本",
+        "edge_uid": "ab423a68-af41-5fdd-939a-01d45fd101c0",
+        "source_chunk_id": "83",
+        "evidence_text": "配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换**：凡是可以用递归描述的算法大多可以用栈改写为非递归版本；掌握栈帧的变化过程是理解递归执行的关键。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "划分|枢轴": [
+      {
+        "relationship_name": "使用",
+        "description": "划分以枢轴为基准",
+        "edge_uid": "a265a417-e380-508a-8416-794ad4d00fd1",
+        "source_chunk_id": "201",
+        "evidence_text": "均 O(n²)；**稳定**。**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；再对左右两个子表递归执行。平均时间复杂度 **O(n log₂",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "多路归并|败者树": [
+      {
+        "relationship_name": "使用",
+        "description": "多路归并配合败者树减少比较次数",
+        "edge_uid": "62d1d553-5990-5c78-9b09-0802aee58fb3",
+        "source_chunk_id": "208",
+        "evidence_text": "需要 **O(n)** 的辅助数组；**稳定**；适合外部排序与要求稳定排序的大规模数据。多路归并（k 路）可配合败者树减少比较次数。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "树|递归": [
+      {
+        "relationship_name": "基于",
+        "description": "树定义采用递归方法",
+        "edge_uid": "0d89abdd-0566-529e-b09b-4cd73685b228",
+        "source_chunk_id": "104",
+        "evidence_text": "树的定义是递归的，这一特性决定了树的许多算法（遍历、建树）也采用递归实现。基本术语：- **结点的度**：该结点拥有的孩子（子树）数目；**树的度**是各结点度的最大值。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找与排序|树": [
+      {
+        "relationship_name": "应用",
+        "description": "作用于层次结构",
+        "edge_uid": "5d3166d8-9fa7-5bab-ab3d-4f6e95f6b35e",
+        "source_chunk_id": "219",
+        "evidence_text": "，栈和队列是操作受限的线性表；串是内容受限的线性表，其上发展出 KMP 这类高效匹配算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，外部排序依赖归并与哈夫曼树——各章知识相互支撑，共同构成程序设",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|队列": [
+      {
+        "relationship_name": "使用",
+        "description": "层次遍历依赖队列保存待访问元素",
+        "edge_uid": "c41ef104-33f2-50f7-a4c0-46061eb87024",
+        "source_chunk_id": "81",
+        "evidence_text": "### 3.5 队列与栈的综合应用**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "孩子兄弟表示法|树转换为二叉树": [
+      {
+        "relationship_name": "实现",
+        "description": "本质即二叉链表转换",
+        "edge_uid": "0c8aea23-a8fd-5f7f-830b-9ad3a21f1413",
+        "source_chunk_id": "126",
+        "evidence_text": "*：每个结点将其孩子链成单链表（孩子链表），或与双亲表示结合为孩子双亲表示法； 3. **孩子兄弟表示法**：每个结点两个指针，firstchild 指向第一个孩子、nextsibling 指向下一个兄弟。该表示法本质就是**把树转换为二叉树**的二叉链表，是三者中最常用的一种。**树 ↔ 二叉树转换**：树转二叉树用\"左孩子、右兄弟\"规则——加线（兄弟之间连线）、抹线（每个结点只保留与第一个孩子的连线）、旋",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找与排序|图": [
+      {
+        "relationship_name": "应用",
+        "description": "作用于网状结构",
+        "edge_uid": "2cbc356a-707e-560b-9d56-f09ec30d1ab2",
+        "source_chunk_id": "219",
+        "evidence_text": "算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，外部排序依赖归并与哈夫曼树——各章知识相互支撑，共同构成程序设",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "顺序表|线性表": [
+      {
+        "relationship_name": "实现",
+        "description": "顺序存储实现",
+        "edge_uid": "cdc61c90-1295-5dd2-9677-9b0b369be596",
+        "source_chunk_id": "31",
+        "evidence_text": "线性表的特点：存在唯一的一个被称为\"第一个\"的元素（无前驱）和\"最后一个\"的元素（无后继）；除第一个元素外，每个元素有且仅有一个直接前驱；除最后一个元素外，每个元素有且仅有一个直接后继。线性表的主要基本运算包括：初始化表、求表长、按位序取元素、**按值查找**（LocateElem）、**插入**（ListInsert）、**删除**（ListDelete）以及输出等。线性表的顺序存储实现称为**顺序表**，链式存储实现称为**链表**。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "循环单链表|尾指针": [
+      {
+        "relationship_name": "使用",
+        "description": "设尾指针可O(1)定位首尾结点",
+        "edge_uid": "6d1e4f8c-2693-5d84-ac52-2c7dacacc35a",
+        "source_chunk_id": "49",
+        "evidence_text": "### 2.5 循环链表**循环单链表**将尾结点的指针域由 NULL 改为指向头结点，整个链表形成一个环。其特点是：从表中任一结点出发都能访问整张表；判空条件不是头指针为空，而是头结点指针指向自身。若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点，便于在表尾合并等操作。**循环双链表**在此基础上令头结点的 prior 指向尾结点、尾结点的 ne",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "归并排序|有序表合并": [
+      {
+        "relationship_name": "基于",
+        "description": "归并排序基于有序表合并的分治思想",
+        "edge_uid": "939d9ddb-8731-5b36-8d6c-050584340a48",
+        "source_chunk_id": "208",
+        "evidence_text": "### 8.5 归并排序**归并排序**：基于分治与\"两个有序表合并\"（见第 2 章有序表合并）。**二路归并**：将表一分为二，分别递归排序后用 O(n) 的合并操作归并为一个有序表。递归式归并自顶向下分解，也可自底向上两两归并迭代实现",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "循环队列|假溢出": [
+      {
+        "relationship_name": "应用",
+        "description": "循环队列用于解决假溢出",
+        "edge_uid": "c12ff6fb-d85a-5944-bbbb-a5b5148111f2",
+        "source_chunk_id": "72",
+        "evidence_text": "有**入队**（enqueue）、**出队**（dequeue）、取队头等。**顺序队列与假溢出**：用数组实现的队列，出队在队头进行。随着多次入队出队，rear 越过数组末端而 front 之前还有空位，却无法继续入队——这种**假溢出**现象的解决方法是构造循环队列。**循环队列**：把数组逻辑上首尾相接，指针递增时对最大容量 MaxSize **取模**：rear = (rear + 1) % MaxSize。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "稀疏矩阵|三元组表": [
+      {
+        "relationship_name": "使用",
+        "description": "稀疏矩阵压缩存储方法之一",
+        "edge_uid": "8df040af-b1dd-5f11-9b06-a5fa19b765f6",
+        "source_chunk_id": "340",
+        "evidence_text": "p->next->prev=s->prev; s->next->prev=p;3. 若采用三元组表存储结构存储稀疏矩阵 M。则除三元组表外，下列数据中还需要保存的是 。I. M 的行数 II. M 中包含非零元素的行数III. M 的列数 IV. M中包含非零元素的列数A. 仅 I、II",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "取表尾|广义表": [
+      {
+        "relationship_name": "应用",
+        "description": "广义表的基本运算",
+        "edge_uid": "35318690-43d4-53f0-9d49-d0bb25c81063",
+        "source_chunk_id": "100",
+        "evidence_text": "Head(LS)：取出 LS 的第一个元素（可能是原子也可能是子表，原样取出）； - **取表尾** getTail(LS)：取出除表头外其余元素组成的表（**结果一定是一个表**），如 getTail((a, b, c)) = (b, c)，getTail((a)) = ( )。广义表的存储常用**头尾链表表示法**：结点分为原子结点和表结点两类，表结点由指向表头的指针 hp 和指向表尾的指针 gt 组成。广义表是树和图等复杂结构的先行概念，理解表头表",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "并查集|路径压缩": [
+      {
+        "relationship_name": "使用",
+        "description": "并查集采用路径压缩优化",
+        "edge_uid": "012f1b44-5cbb-5231-a1a3-70315c1723c0",
+        "source_chunk_id": "137",
+        "evidence_text": "组实现：初始每个元素自成一个集合，合并时把一棵树的根挂到另一棵树的根下。两个关键优化：**路径压缩**（Find 过程中把沿途结点直接指向根）与**按秩/按大小合并**（矮树挂到高树下）。二者结合后，单次操作的平均时间复杂度近似 O(α(n))（α 为反阿克曼函数，可视为常数）。并查集的典型应用：判断图中两点连通性、无向图连通分量计数、Kruskal 算法判环、社交关系分组等动态连通性问题。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "draft",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ]
+  },
+  "after": {
+    "深度优先搜索|访问标记数组": [
+      {
+        "relationship_name": "使用",
+        "description": "",
+        "edge_uid": "ae2e8968-e25d-5950-9db2-681a9c2498b5",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "性质描述二叉树结构规律",
+        "edge_uid": "7bff3fd5-c4e7-51b4-ab18-008dd22a3726",
+        "source_chunk_id": "113",
+        "evidence_text": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|二叉树节点": [
+      {
+        "relationship_name": "基于",
+        "description": "结点分类是推导该性质的基础",
+        "edge_uid": "2f2c9177-42fc-5b65-89ce-3e3a81c9b6f4",
+        "source_chunk_id": "113",
+        "evidence_text": "对任意二叉树，若叶子数为 n₀，度为 2 的结点数为 n₂，则 **n₀ = n₂ + 1**（由结点数 = 边数 + 1 与度的守恒联立推得）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树的性质|结点的层次": [
+      {
+        "relationship_name": "基于",
+        "description": "层次从1开始编号",
+        "edge_uid": "5cbfe47a-6b02-515e-8fc0-79988f55bc7b",
+        "source_chunk_id": "113",
+        "evidence_text": "1. 第 i 层至多有 2^(i−1) 个结点（i ≥ 1）；",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "二叉树退化|链表": [
+      {
+        "relationship_name": "实现",
+        "description": "退化后结构变为链表",
+        "edge_uid": "8a16a19a-fa10-58ea-be17-f61c7075dbed",
+        "source_chunk_id": "319",
+        "evidence_text": "- **斜二叉树（Skewed Binary Tree）**：每个结点都只有左孩子（或都只有右孩子），形态退化为线性结构，等价于一个链表。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "再哈希法|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "a238a16d-2950-569e-9262-a11f9176148a",
+        "source_chunk_id": "188",
+        "evidence_text": "3. 再哈希法与公共溢出区法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "建立公共溢出区|哈希冲突": [
+      {
+        "relationship_name": "应用",
+        "description": "用于处理哈希冲突",
+        "edge_uid": "5767d55f-7448-5734-bd63-ca7c6b98f5f2",
+        "source_chunk_id": "188",
+        "evidence_text": "3. 再哈希法与公共溢出区法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "森林转换为二叉树|树转换为二叉树": [
+      {
+        "relationship_name": "基于",
+        "description": "先分别转换各树",
+        "edge_uid": "ffb58db7-67d1-599a-b561-d2f9d758301f",
+        "source_chunk_id": "127",
+        "evidence_text": "**森林转二叉树**：把各棵树分别转换后，第二棵树作为第一棵的右子树依次连接。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|DFS生成树": [
+      {
+        "relationship_name": "实现",
+        "description": "",
+        "edge_uid": "a6abd073-8c5b-589c-a841-dad2769315a0",
+        "source_chunk_id": "150",
+        "evidence_text": "DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "线索二叉树|246387a5-26b9-4996-a470-0103cc13f8d3": [
+      {
+        "relationship_name": "使用",
+        "description": "加头结点后线索链表可双向遍历",
+        "edge_uid": "7d20c66b-965a-59a2-b0f1-b7c9cbda45f2",
+        "source_chunk_id": "123",
+        "evidence_text": "加上**头结点**后线索链表可以双向遍历。",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|邻接矩阵": [
+      {
+        "relationship_name": "使用",
+        "description": "深度优先搜索需要遍历图中节点的邻接点，而邻接矩阵提供了查询任意两个节点之间是否存在边的能力，因此学习深度优先搜索前需要理解邻接矩阵。",
+        "edge_uid": "a0818b7e-7ec8-5cce-a7ec-df31a2e18714",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找与排序|线性表": [
+      {
+        "relationship_name": "应用",
+        "description": "作用于线性结构",
+        "edge_uid": "56d35179-be54-5f01-a17f-bb15670b5a76",
+        "source_chunk_id": "2",
+        "evidence_text": "# 数据结构> 本文档是数据结构课程的系统性讲义，按经典教材章节体系组织，覆盖绪论、线性表、栈和队列、串数组和广义表、树和二叉树、图、查找、排序共八章，可作为知识图谱构建的基准语料。学习路线遵循结构演化顺序：从线性结构（线性表、栈、队列、串）到层次结构（树），再到网状结构（图），最后学习作用于这些结构之上的查找与排序算法。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "快速排序|分治": [
+      {
+        "relationship_name": "基于",
+        "description": "快速排序基于分治思想",
+        "edge_uid": "a8a01b6a-b8e5-5ce1-a2aa-b706af9c5536",
+        "source_chunk_id": "201",
+        "evidence_text": "最坏与平均 O(n²)；**稳定**。**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "队列|先进先出": [
+      {
+        "relationship_name": "基于",
+        "description": "队列遵循先进先出原则",
+        "edge_uid": "c82a2579-907f-54b2-8cc4-96c0543d89c4",
+        "source_chunk_id": "79",
+        "evidence_text": "| 操作原则 | 后进先出 LIFO | 先进先出 FIFO |",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "模式匹配|串": [
+      {
+        "relationship_name": "应用",
+        "description": "模式匹配用于串的查找操作",
+        "edge_uid": "3006b9a4-79b5-5c11-a9f1-3e79b0d4340b",
+        "source_chunk_id": "89",
+        "evidence_text": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题：1. **朴素模式匹配算法**（BF 算法，Brute-Force）：从主串每个位置起与模式串逐位比较，失配则回溯到起",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "头尾链表表示法|广义表": [
+      {
+        "relationship_name": "实现",
+        "description": "广义表的存储实现方式",
+        "edge_uid": "2e28369d-a252-53e5-acac-909fa1f1b65e",
+        "source_chunk_id": "100",
+        "evidence_text": "tTail((a, b, c)) = (b, c)，getTail((a)) = ( )。广义表的存储常用**头尾链表表示法**：结点分为原子结点和表结点两类，表结点由指向表头的指针 hp 和指向表尾的指针 gt 组成。广义表是树和图等复杂结构的先行概念，理解表头表尾是掌握广义表运算的关键。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "取表头|广义表": [
+      {
+        "relationship_name": "应用",
+        "description": "广义表的基本运算",
+        "edge_uid": "dda83d86-b014-53e5-885c-037ecdbc2541",
+        "source_chunk_id": "98",
+        "evidence_text": "- **取表头** getHead(LS)：取出 LS 的第一个元素（可能是原子也可能是子表，原样取出）；",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "外部排序|归并排序": [
+      {
+        "relationship_name": "基于",
+        "description": "外部排序的核心阶段之一是多路归并，而归并操作的基本原理和实现方法来源于归并排序，因此学习外部排序需要先理解归并排序。",
+        "edge_uid": "9545d9b5-9760-5549-be3a-dd3e58c7973b",
+        "source_chunk_id": "213",
+        "evidence_text": "数据量超出内存、存于外存的排序为**外部排序**，基本方法是**多路归并**：",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "折半插入排序|折半查找": [
+      {
+        "relationship_name": "使用",
+        "description": "用折半查找确定插入位置",
+        "edge_uid": "5fc8cf55-4b3d-5bd1-88cc-e5cfc448028c",
+        "source_chunk_id": "198",
+        "evidence_text": "**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**，总体仍为 O(n²)；稳定。**希尔排序**（Shell 排序，缩小增量排序）：将表按增量 d 分组做插",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "基数排序|分配—收集": [
+      {
+        "relationship_name": "基于",
+        "description": "基数排序基于分配收集过程",
+        "edge_uid": "4deb9fac-a22f-5b25-a813-1fe58803b4da",
+        "source_chunk_id": "210",
+        "evidence_text": "### 8.6 基数排序**基数排序**是非比较型排序：不比较关键字大小，而是按多关键字（或把单关键字按位拆分）执行\"**分配—收集**\"过程。**最低位优先法（LSD）**：从关键字的最低位开始，按该位值将记录分配到 r 个队列（r 为基数），再依序收集；逐位重复至最高位，d 趟后整体有序。时间复杂",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "链表|线性表": [
+      {
+        "relationship_name": "实现",
+        "description": "链式存储实现",
+        "edge_uid": "2ff5251b-1252-5b58-881d-7321b0acde10",
+        "source_chunk_id": "39",
+        "evidence_text": "### 2.3 单链表**单链表**（singly linked list）通过每个结点的指针域指示其后继结点，从而表示线性表的逻辑关系。每个结点由**数据域**和**指针域**（next）两部分组成。整个链表由一个**头指针**唯一确定；尾结点的指针域为空（NULL）。**头结点**是在首元结",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "图|十字链表": [
+      {
+        "relationship_name": "使用",
+        "description": "十字链表是图的一种存储结构，学习十字链表需要先理解图的基本概念。",
+        "edge_uid": "b43d9cac-8221-5377-97de-92e266bf8bbd",
+        "source_chunk_id": "147",
+        "evidence_text": "邻接表的遍历顺序不唯一，导致后续算法生成的序列可能不同。此外，有向图可用**十字链表**（行链与列链交叉，出度入度都易求），无向图可用**邻接多重表**（每条边只存一个结点，便于对边的操作）。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      },
+      {
+        "relationship_name": "依赖",
+        "description": "先理解有向图的出度/入度，再学行链与列链交叉的十字链表。",
+        "edge_uid": "bc4bb9f2-edd3-5c20-ae4c-26484560e364",
+        "source_chunk_id": "147",
+        "evidence_text": "有向图可用**十字链表**（行链与列链交叉，出度入度都易求）",
+        "evidence_span": "",
+        "confidence": "high",
+        "review_status": "reviewed",
+        "layer": "fact",
+        "relation_version": "2"
+      }
+    ],
+    "有序表合并|线性表": [
+      {
+        "relationship_name": "应用",
+        "description": "有序表合并是线性表的应用",
+        "edge_uid": "5b46999c-ff0f-5d9b-95f5-e7c9dcac7d25",
+        "source_chunk_id": "57",
+        "evidence_text": "### 2.8 线性表的应用：有序表合并设 LA、LB 是两个元素按值非递减排列的有序表，合并为新的有序表 LC：用两个指针分别扫描 LA 和 LB，每次取两者中较小的元素插入 LC 尾部，扫描完的表的剩余部分",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "递归|表达式求值": [
+      {
+        "relationship_name": "应用",
+        "description": "递归可用于实现表达式求值",
+        "edge_uid": "0d589674-275d-57ac-a059-175feb3dae06",
+        "source_chunk_id": "79",
+        "evidence_text": "| 典型应用 | 括号匹配、表达式求值、递归、DFS | 层次遍历、缓冲区、BFS、任务调度 |",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "稀疏矩阵|十字链表": [
+      {
+        "relationship_name": "使用",
+        "description": "稀疏矩阵压缩存储方法之一",
+        "edge_uid": "c08e9c83-2157-5b9e-9c65-d1493d847fb2",
+        "source_chunk_id": "95",
+        "evidence_text": "**十字链表**：每个非零元素结点含行、列、值及同行的后继指针和同列的后继指针",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "折半查找|判定树": [
+      {
+        "relationship_name": "使用",
+        "description": "查找过程构成判定树",
+        "edge_uid": "3cef8baf-93c0-5442-b0a0-9a674dbbc2c5",
+        "source_chunk_id": "175",
+        "evidence_text": "查找过程构成一棵**判定树**",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "哈希表|散列函数": [
+      {
+        "relationship_name": "使用",
+        "description": "用散列函数计算存储地址",
+        "edge_uid": "225599c9-6485-5852-ae7f-a10d8f691e2a",
+        "source_chunk_id": "186",
+        "evidence_text": "**哈希表**（hash table，散列表）的思想：以元素关键字 k 为自变量，通过**散列函数** H(k) 直接计算存储地址，查找时不经比较（或极少比较）直接定位，理想情况下查找时间 O(1)。**散列函数的构造方法**：直接定址法（H(k) = a·k + b",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "希尔排序|直接插入排序": [
+      {
+        "relationship_name": "基于",
+        "description": "分组进行插入排序",
+        "edge_uid": "b636bfff-4f6a-5930-b65e-17492db7c0c7",
+        "source_chunk_id": "198",
+        "evidence_text": "**希尔排序**（Shell 排序，缩小增量排序）：将表按增量 d 分组做插入排序，逐步缩小增量（如 d = n/2, n/4, …, 1），最后一趟增量为 1。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|邻接矩阵": [
+      {
+        "relationship_name": "使用",
+        "description": "广度优先搜索需要按层访问节点的邻接点，邻接矩阵提供了查询邻接关系的基础，因此学习广度优先搜索前需要理解邻接矩阵。",
+        "edge_uid": "72ca2399-61c6-5bbe-ae79-83b23c874dff",
+        "source_chunk_id": "150",
+        "evidence_text": "接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|递归调用栈": [
+      {
+        "relationship_name": "使用",
+        "description": "递归实现依赖调用栈",
+        "edge_uid": "e3050b26-bf9d-5d28-bde3-e463e7597ea6",
+        "source_chunk_id": "82",
+        "evidence_text": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换**：凡是可以用",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|栈": [
+      {
+        "relationship_name": "使用",
+        "description": "深度优先搜索依赖栈或递归调用栈",
+        "edge_uid": "605086ef-5924-553e-b3f3-2914d31e3943",
+        "source_chunk_id": "82",
+        "evidence_text": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换*",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "快速排序|递归调用栈": [
+      {
+        "relationship_name": "使用",
+        "description": "递归实现依赖调用栈",
+        "edge_uid": "ba033d51-d03c-5021-ac29-354f17e3ccd2",
+        "source_chunk_id": "27",
+        "evidence_text": "，则称此算法为**原地工作**，空间复杂度为 O(1)。需要注意：递归算法的空间开销要计入递归调用栈的深度，例如递归实现的深度优先搜索空间复杂度为 O(h)（h 为递归深度），快速排序的平均空间复杂度为 O(log₂n)。很多时候时间复杂度和空间复杂度可以相互转化，以空间换时间或以时间换空间是算法设计的常用手段。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "快速排序|划分": [
+      {
+        "relationship_name": "使用",
+        "description": "每趟通过划分使枢轴归位",
+        "edge_uid": "0e60bfa7-7d2e-5d59-bea7-1d0a667ed9e6",
+        "source_chunk_id": "201",
+        "evidence_text": "**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "尾插法建表|单链表": [
+      {
+        "relationship_name": "应用",
+        "description": "用于建立单链表",
+        "edge_uid": "4383fddd-7d66-5ee3-88c1-2376901cd58f",
+        "source_chunk_id": "43",
+        "evidence_text": "- **尾插法建表**：新结点始终插在表尾，需要一个始终指向尾结点的尾指针，得到的顺序与输入顺序相同。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "循环双链表|循环单链表": [
+      {
+        "relationship_name": "基于",
+        "description": "在循环单链表基础上扩展",
+        "edge_uid": "b8aebd16-edc9-5aad-a624-82473d87c256",
+        "source_chunk_id": "49",
+        "evidence_text": "### 2.5 循环链表**循环单链表**将尾结点的指针域由 NULL 改为指向头结点，整个链表形成一个环。其特点是：从表中任一结点出发都能访问整张表；判空条件不是头指针为空，而是头结点指针指向自身。若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点，便于在表尾合并等操作。**循环双链表**在此基础上令头结点的 prior 指向尾结点、尾结点的 next 指向头结点，判空条件为头结点的 prior/next 指向自身。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "栈|后进先出": [
+      {
+        "relationship_name": "基于",
+        "description": "栈操作遵循后进先出原则",
+        "edge_uid": "ff938991-ddcb-5e90-8374-f92d497cd9db",
+        "source_chunk_id": "79",
+        "evidence_text": "| 操作原则 | 后进先出 LIFO | 先进先出 FIFO |",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|图": [
+      {
+        "relationship_name": "应用",
+        "description": "用于图的遍历",
+        "edge_uid": "06bed71d-36ae-5826-89e2-143053699043",
+        "source_chunk_id": "82",
+        "evidence_text": "**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任务调度、消息中",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|访问标记数组": [
+      {
+        "relationship_name": "使用",
+        "description": "",
+        "edge_uid": "57aa9a7d-384a-546e-8890-a8c3e56a900a",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找|查找表": [
+      {
+        "relationship_name": "基于",
+        "description": "查找在查找表中进行",
+        "edge_uid": "24cf5262-f27c-5082-812b-eba13fbc002e",
+        "source_chunk_id": "170",
+        "evidence_text": "### 7.1 查找的基本概念**查找表**是由同一类型数据元素（记录）构成的集合，每个元素由若干数据项组成，其中能唯一标识元素的项称为**关键字**。**查找**是在查找表中确定是否存在关键字等于给定值的元素",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "顺序查找|哨兵": [
+      {
+        "relationship_name": "使用",
+        "description": "哨兵改进顺序查找",
+        "edge_uid": "1ad1ee02-50bb-5eac-bd8b-38d28b2446d5",
+        "source_chunk_id": "174",
+        "evidence_text": "### 7.2 线性表上的查找**顺序查找**：从头到尾（或反向）逐个比较，适用于顺序存储和链式存储、表是否有序均可。等概率下 ASL = (n + 1)/2，时间复杂度 O(n)。改进：设置**哨兵**（把待查关键字放在表头/表尾）可省去每次的越界判断。**折半查找**（二分查找）：仅适用于**有序的顺序存储**表。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "哈希表|查找": [
+      {
+        "relationship_name": "应用",
+        "description": "用于实现高效查找",
+        "edge_uid": "e56c4f94-b5de-5be8-98bb-5d70a3f252af",
+        "source_chunk_id": "186",
+        "evidence_text": "**哈希表**（hash table，散列表）的思想：以元素关键字 k 为自变量，通过**散列函数** H(k) 直接计算存储地址，查找时不经比较（或极少比较）直接定位，理想情况下查找时间 O(1)。**散列函数的构造方法**：直接定址法（H(k) = a·k + b，无冲突但局限大）、**除留余数法**",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "直接插入排序|哨兵": [
+      {
+        "relationship_name": "使用",
+        "description": "实现时用哨兵暂存待插记录",
+        "edge_uid": "7b9b40ed-90bd-5227-8a20-bd4ee0b93614",
+        "source_chunk_id": "196",
+        "evidence_text": "### 8.2 插入排序**直接插入排序**：每次将一个待排记录按关键字大小插入前面已排好序的子表中，全部插入完毕即有序。实现时用哨兵暂存待插记录并防止越界。性能：最好情况（表已基本有序）比较 n−1 次为 O(n)，最坏（逆序）与平均为 **O(n²)**；**稳定**；适合基本有序或规模小的表，常作",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "折半插入排序|直接插入排序": [
+      {
+        "relationship_name": "基于",
+        "description": "在直接插入排序基础上改进",
+        "edge_uid": "a2735ef5-1400-5d9c-b219-ecc375a9180b",
+        "source_chunk_id": "196",
+        "evidence_text": "### 8.2 插入排序**直接插入排序**：每次将一个待排记录按关键字大小插入前面已排好序的子表中，全部插入完毕即有序。实现时用哨兵暂存待插记录并防止越界。性能：最好情况（表已基本有序）比较 n−1 次为 O(n)，最坏（逆序）与平均为 **O(n²)**；**稳定**；适合基本有序或规模小的表，常作为快排等高级算法小区间上的收尾手段。**折半插入排序**：插入位置用折半查找确定，比较次数降为 O(n log₂n)，但**移动次数不变**，总体仍为 O(n²)；稳定。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "多路归并|最佳归并树": [
+      {
+        "relationship_name": "使用",
+        "description": "用最佳归并树安排归并顺序",
+        "edge_uid": "391cc7be-7378-59b6-b4b7-3f710c8a4e7f",
+        "source_chunk_id": "213",
+        "evidence_text": "### 8.7 外部排序数据量超出内存、存于外存的排序为**外部排序**，基本方法是**多路归并**：先生成初始归并段（内部排序内存能容纳的部分），再对归并段做多趟 k 路归并。减少外存读写次数的优化：用**败者树**实现高效的 k 路归并（k 路选最小只需 O(log₂k) 次比较）；用**置换—选择排序**生成平均长度两倍于内存容量的初始归并段；用**最佳归并树**（哈夫曼思想安排归并顺序）使 I/O 总量最小。外部排序的性能瓶颈在磁盘 I/O，其次才是比较与移动。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "有向图|十字链表": [
+      {
+        "relationship_name": "使用",
+        "description": "十字链表是有向图的一种存储结构，必须先理解有向图的概念才能学习十字链表的实现。",
+        "edge_uid": "7ac7027b-3897-5ada-af00-14277ccb48b6",
+        "source_chunk_id": "147",
+        "evidence_text": "邻接表的遍历顺序不唯一，导致后续算法生成的序列可能不同。此外，有向图可用**十字链表**（行链与列链交叉，出度入度都易求），无向图可用**邻接多重表**（每条边只存一个结点，便于对边的操作）。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "深度优先搜索|邻接表": [
+      {
+        "relationship_name": "使用",
+        "description": "深度优先搜索通常基于邻接表来高效访问节点的所有邻接点，因此学习深度优先搜索前需要理解邻接表。",
+        "edge_uid": "03556062-27ec-5df4-8bd4-05a4cf0a003e",
+        "source_chunk_id": "150",
+        "evidence_text": "与树不同，图可能非连通且存在回路，遍历需设**访问标记数组**防止重复访问。**深度优先搜索**（DFS, Depth First Search）：类似树的先序遍历——访问当前顶点后递归访问其未被访问的邻接点，走不通则**回溯**。非递归实现使用栈。邻接表实现复杂度 **O(n + e)**，邻接矩阵实现 O(n²)。DFS 与起点相邻且未访问的每一步构成 **DFS 生成树/森林**。**广度优先搜索**（BFS, Br",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "头插法建表|单链表": [
+      {
+        "relationship_name": "应用",
+        "description": "用于建立单链表",
+        "edge_uid": "bf03a265-4951-51c4-8ca9-019eae4fec7b",
+        "source_chunk_id": "42",
+        "evidence_text": "- **头插法建表**：新结点始终插在头结点之后，得到的结点顺序与输入顺序**相反**；",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "树的遍历|二叉树": [
+      {
+        "relationship_name": "应用",
+        "description": "遍历用于访问二叉树结点",
+        "edge_uid": "2183f596-b6f6-5f50-8878-ee685b31124a",
+        "source_chunk_id": "334",
+        "evidence_text": "## 二叉树的遍历方法 [08:45](https://www.bilibili.com/video/BV1H4411N7oD?p=33&t=525s)- 二叉树由根、左子树、右子树三块构",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "哈夫曼算法|哈夫曼树": [
+      {
+        "relationship_name": "实现",
+        "description": "构造哈夫曼树",
+        "edge_uid": "ecf07687-5821-587a-92a7-7e8fea44c795",
+        "source_chunk_id": "132",
+        "evidence_text": "**构造算法（哈夫曼算法）**：1. 将 n 个带权结点作为 n 棵仅含根结点的树构成森林；",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "一般树|儿子-兄弟表示法": [
+      {
+        "relationship_name": "使用",
+        "description": "一般树用儿子-兄弟表示法存储",
+        "edge_uid": "876e8d49-6cf7-5168-8506-fdf674e32bef",
+        "source_chunk_id": "308",
+        "evidence_text": "因此一般树都可以用儿子-兄弟表示法，转化为二叉树的链表形式来实现",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "递归与非递归转换|栈": [
+      {
+        "relationship_name": "使用",
+        "description": "用栈改写递归算法为非递归版本",
+        "edge_uid": "ab423a68-af41-5fdd-939a-01d45fd101c0",
+        "source_chunk_id": "83",
+        "evidence_text": "配时用队列做缓冲，操作系统的任务调度、消息中间件都基于队列的 FIFO 特性公平排队。**递归与非递归转换**：凡是可以用递归描述的算法大多可以用栈改写为非递归版本；掌握栈帧的变化过程是理解递归执行的关键。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "划分|枢轴": [
+      {
+        "relationship_name": "使用",
+        "description": "划分以枢轴为基准",
+        "edge_uid": "a265a417-e380-508a-8416-794ad4d00fd1",
+        "source_chunk_id": "201",
+        "evidence_text": "均 O(n²)；**稳定**。**快速排序**：基于**分治**的分划交换排序。每趟选一个枢轴（pivot，常取首元素），通过一趟划分（partition：交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；再对左右两个子表递归执行。平均时间复杂度 **O(n log₂",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "多路归并|败者树": [
+      {
+        "relationship_name": "使用",
+        "description": "多路归并配合败者树减少比较次数",
+        "edge_uid": "62d1d553-5990-5c78-9b09-0802aee58fb3",
+        "source_chunk_id": "208",
+        "evidence_text": "需要 **O(n)** 的辅助数组；**稳定**；适合外部排序与要求稳定排序的大规模数据。多路归并（k 路）可配合败者树减少比较次数。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "树|递归": [
+      {
+        "relationship_name": "基于",
+        "description": "树定义采用递归方法",
+        "edge_uid": "0d89abdd-0566-529e-b09b-4cd73685b228",
+        "source_chunk_id": "104",
+        "evidence_text": "树的定义是递归的，这一特性决定了树的许多算法（遍历、建树）也采用递归实现。基本术语：- **结点的度**：该结点拥有的孩子（子树）数目；**树的度**是各结点度的最大值。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找与排序|树": [
+      {
+        "relationship_name": "应用",
+        "description": "作用于层次结构",
+        "edge_uid": "5d3166d8-9fa7-5bab-ab3d-4f6e95f6b35e",
+        "source_chunk_id": "219",
+        "evidence_text": "，栈和队列是操作受限的线性表；串是内容受限的线性表，其上发展出 KMP 这类高效匹配算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，外部排序依赖归并与哈夫曼树——各章知识相互支撑，共同构成程序设",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "广度优先搜索|队列": [
+      {
+        "relationship_name": "使用",
+        "description": "层次遍历依赖队列保存待访问元素",
+        "edge_uid": "c41ef104-33f2-50f7-a4c0-46061eb87024",
+        "source_chunk_id": "81",
+        "evidence_text": "### 3.5 队列与栈的综合应用**层次遍历与广度优先搜索**：对树或图按层推进访问时依赖队列保存待访问元素；对应地，深度优先搜索依赖栈（或递归调用栈）。**缓冲区与消息队列**：主机与外设速度不匹配时用队列做缓冲，操作系统的任",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "孩子兄弟表示法|树转换为二叉树": [
+      {
+        "relationship_name": "实现",
+        "description": "本质即二叉链表转换",
+        "edge_uid": "0c8aea23-a8fd-5f7f-830b-9ad3a21f1413",
+        "source_chunk_id": "126",
+        "evidence_text": "该表示法本质就是**把树转换为二叉树**的二叉链表，是三者中最常用的一种。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "查找与排序|图": [
+      {
+        "relationship_name": "应用",
+        "description": "作用于网状结构",
+        "edge_uid": "2cbc356a-707e-560b-9d56-f09ec30d1ab2",
+        "source_chunk_id": "219",
+        "evidence_text": "算法；树把元素组织成层次结构，二叉树是其最简形态，哈夫曼树体现\"权值决定深度\"的优化思想；图是最一般的结构，前述线性结构与树形结构都是图的特例；查找与排序是作用于一切结构的核心算法，折半查找依赖有序性，堆排序依赖完全二叉树，Kruskal 算法依赖并查集与排序，外部排序依赖归并与哈夫曼树——各章知识相互支撑，共同构成程序设",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "顺序表|线性表": [
+      {
+        "relationship_name": "实现",
+        "description": "顺序存储实现",
+        "edge_uid": "cdc61c90-1295-5dd2-9677-9b0b369be596",
+        "source_chunk_id": "31",
+        "evidence_text": "线性表的特点：存在唯一的一个被称为\"第一个\"的元素（无前驱）和\"最后一个\"的元素（无后继）；除第一个元素外，每个元素有且仅有一个直接前驱；除最后一个元素外，每个元素有且仅有一个直接后继。线性表的主要基本运算包括：初始化表、求表长、按位序取元素、**按值查找**（LocateElem）、**插入**（ListInsert）、**删除**（ListDelete）以及输出等。线性表的顺序存储实现称为**顺序表**，链式存储实现称为**链表**。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "循环单链表|尾指针": [
+      {
+        "relationship_name": "使用",
+        "description": "设尾指针可O(1)定位首尾结点",
+        "edge_uid": "6d1e4f8c-2693-5d84-ac52-2c7dacacc35a",
+        "source_chunk_id": "49",
+        "evidence_text": "### 2.5 循环链表**循环单链表**将尾结点的指针域由 NULL 改为指向头结点，整个链表形成一个环。其特点是：从表中任一结点出发都能访问整张表；判空条件不是头指针为空，而是头结点指针指向自身。若设**尾指针**（不设头指针），则用 O(1) 时间即可同时找到首元结点和尾结点，便于在表尾合并等操作。**循环双链表**在此基础上令头结点的 prior 指向尾结点、尾结点的 ne",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "归并排序|有序表合并": [
+      {
+        "relationship_name": "基于",
+        "description": "归并排序基于有序表合并的分治思想",
+        "edge_uid": "939d9ddb-8731-5b36-8d6c-050584340a48",
+        "source_chunk_id": "208",
+        "evidence_text": "### 8.5 归并排序**归并排序**：基于分治与\"两个有序表合并\"（见第 2 章有序表合并）。**二路归并**：将表一分为二，分别递归排序后用 O(n) 的合并操作归并为一个有序表。递归式归并自顶向下分解，也可自底向上两两归并迭代实现",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "循环队列|假溢出": [
+      {
+        "relationship_name": "应用",
+        "description": "循环队列用于解决假溢出",
+        "edge_uid": "c12ff6fb-d85a-5944-bbbb-a5b5148111f2",
+        "source_chunk_id": "72",
+        "evidence_text": "有**入队**（enqueue）、**出队**（dequeue）、取队头等。**顺序队列与假溢出**：用数组实现的队列，出队在队头进行。随着多次入队出队，rear 越过数组末端而 front 之前还有空位，却无法继续入队——这种**假溢出**现象的解决方法是构造循环队列。**循环队列**：把数组逻辑上首尾相接，指针递增时对最大容量 MaxSize **取模**：rear = (rear + 1) % MaxSize。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "稀疏矩阵|三元组表": [
+      {
+        "relationship_name": "使用",
+        "description": "稀疏矩阵压缩存储方法之一",
+        "edge_uid": "8df040af-b1dd-5f11-9b06-a5fa19b765f6",
+        "source_chunk_id": "95",
+        "evidence_text": "**稀疏矩阵**是非零元素个数远小于矩阵元素总数且分布无规律的矩阵，压缩存储方法有两种：1. **三元组表**：每个非零元素用 (行号, 列号, 值) 三元组表示，按行序（或列序）存入顺序表。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "取表尾|广义表": [
+      {
+        "relationship_name": "应用",
+        "description": "广义表的基本运算",
+        "edge_uid": "35318690-43d4-53f0-9d49-d0bb25c81063",
+        "source_chunk_id": "100",
+        "evidence_text": "- **取表尾** getTail(LS)：取出除表头外其余元素组成的表（**结果一定是一个表**），如 getTail((a, b, c)) = (b, c)，getTail((a)) = ( )。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ],
+    "并查集|路径压缩": [
+      {
+        "relationship_name": "使用",
+        "description": "并查集采用路径压缩优化",
+        "edge_uid": "012f1b44-5cbb-5231-a1a3-70315c1723c0",
+        "source_chunk_id": "137",
+        "evidence_text": "组实现：初始每个元素自成一个集合，合并时把一棵树的根挂到另一棵树的根下。两个关键优化：**路径压缩**（Find 过程中把沿途结点直接指向根）与**按秩/按大小合并**（矮树挂到高树下）。二者结合后，单次操作的平均时间复杂度近似 O(α(n))（α 为反阿克曼函数，可视为常数）。并查集的典型应用：判断图中两点连通性、无向图连通分量计数、Kruskal 算法判环、社交关系分组等动态连通性问题。",
+        "evidence_span": "",
+        "confidence": "medium",
+        "review_status": "reviewed",
+        "layer": "pedagogy",
+        "relation_version": "2"
+      }
+    ]
+  }
+}

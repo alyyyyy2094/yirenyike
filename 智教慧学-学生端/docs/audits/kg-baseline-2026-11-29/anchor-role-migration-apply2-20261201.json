@@ -1,0 +1,367 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "roles": {
+    "composition": 13,
+    "mention": 4
+  },
+  "updates": [
+    {
+      "source": "堆排序的建堆细节",
+      "target": "下沉调整",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "堆排序的建堆细节包含下沉调整",
+          "edge_uid": "60d26386-e4aa-562f-abd9-c3c867454150",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "锯齿形层序遍历",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "层序遍历的锯齿形变体包含锯齿形层序遍历",
+          "edge_uid": "8012d5dd-dad2-5d28-ba39-2c42bd45cafc",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "快速排序的优化技巧",
+      "target": "三路快排",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "快速排序的优化技巧包含三路快排",
+          "edge_uid": "b1c2596a-8de8-57d0-a49c-2c25999220e0",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "Morris 遍历",
+      "target": "线索二叉树",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "Morris 遍历包含线索二叉树",
+          "edge_uid": "64dba229-1bd5-5c5c-adf3-7115ebf2d5ba",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "队列",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "层序遍历的锯齿形变体包含队列",
+          "edge_uid": "9adbb092-f9ef-54e9-b3a1-5d8d043eef72",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "我的排序笔记",
+      "target": "快速排序的优化技巧",
+      "relation": "包含",
+      "anchor_role": "mention",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "我的排序笔记包含快速排序的优化技巧",
+          "edge_uid": "e3b96475-2135-59ce-9cee-6e236d09ef1f",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "mention"
+        }
+      ]
+    },
+    {
+      "source": "我的排序笔记",
+      "target": "堆排序的建堆细节",
+      "relation": "包含",
+      "anchor_role": "mention",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "我的排序笔记包含堆排序的建堆细节",
+          "edge_uid": "2f4db42a-d719-5f3c-b14a-91914a7ada6d",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "mention"
+        }
+      ]
+    },
+    {
+      "source": "快速排序的优化技巧",
+      "target": "插入排序",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "快速排序的优化技巧包含插入排序",
+          "edge_uid": "35a2e95f-19b0-59be-b84c-7536b37836f1",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "快速排序的优化技巧",
+      "target": "快速排序",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "快速排序的优化技巧包含快速排序",
+          "edge_uid": "91fa1545-19c4-5c43-b414-19f9595bd573",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "堆排序的建堆细节",
+      "target": "堆排序",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "堆排序的建堆细节包含堆排序",
+          "edge_uid": "70d1b817-7918-5181-a639-3119e472a261",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "堆排序的建堆细节",
+      "target": "自底向上建堆",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "堆排序的建堆细节包含自底向上建堆",
+          "edge_uid": "35daf212-4d44-501d-bb1b-badbcea3a4a1",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "遍历专题笔记",
+      "target": "Morris 遍历",
+      "relation": "包含",
+      "anchor_role": "mention",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "遍历专题笔记包含Morris 遍历",
+          "edge_uid": "712bfee2-a0d3-5f07-bde3-490d69e28c4f",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "mention"
+        }
+      ]
+    },
+    {
+      "source": "遍历专题笔记",
+      "target": "层序遍历的锯齿形变体",
+      "relation": "包含",
+      "anchor_role": "mention",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "遍历专题笔记包含层序遍历的锯齿形变体",
+          "edge_uid": "aa06750a-927a-5119-9aa1-d4ae9164efe6",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "mention"
+        }
+      ]
+    },
+    {
+      "source": "Morris 遍历",
+      "target": "前驱结点",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "Morris 遍历包含前驱结点",
+          "edge_uid": "e1c0c7ae-3811-543a-be66-eb2c8dc2d98d",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "广度优先搜索",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "层序遍历的锯齿形变体包含广度优先搜索",
+          "edge_uid": "748e00f8-a13c-5cff-99ce-18248af07879",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "层序遍历的锯齿形变体",
+      "target": "双端队列",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "层序遍历的锯齿形变体包含双端队列",
+          "edge_uid": "3396635d-3309-59ce-a8c6-741cd4132ca5",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    },
+    {
+      "source": "堆排序的建堆细节",
+      "target": "小顶堆",
+      "relation": "包含",
+      "anchor_role": "composition",
+      "relations": [
+        {
+          "relationship_name": "包含",
+          "description": "堆排序的建堆细节包含小顶堆",
+          "edge_uid": "2044dbcb-e804-5730-823f-67381bde44e0",
+          "source_chunk_id": "",
+          "evidence_text": "",
+          "evidence_span": "",
+          "confidence": "high",
+          "review_status": "derived",
+          "layer": "backbone",
+          "relation_version": "2",
+          "anchor_role": "composition"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "created": "2026-12-01",
+  "source": "P1 章节树非破坏性归一化：4 个 unattached 主题节点已有规范主归属，转 Concept",
+  "boundary": "只改节点 type，不删节点/锚点；note 章保持 Chapter，不进入 base 骨架",
+  "nodes": [
+    {
+      "name": "Morris 遍历",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "O(1) 空间二叉树遍历方法，是概念不是章节；已归 5.3 二叉树的遍历。"
+    },
+    {
+      "name": "堆排序的建堆细节",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "堆排序建堆的细节主题，是概念不是章节；已归 8.4 选择排序。"
+    },
+    {
+      "name": "层序遍历的锯齿形变体",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "层序遍历的变体，是概念不是章节；已归 5.3 二叉树的遍历。"
+    },
+    {
+      "name": "快速排序的优化技巧",
+      "from_type": "Chapter",
+      "to_type": "Concept",
+      "reason": "快速排序优化主题，是概念不是章节；已归 8.3 交换排序。"
+    }
+  ]
+}

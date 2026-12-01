@@ -216,8 +216,14 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         for cid in chapter_ids
     )
     anchors: dict[str, set[str]] = collections.defaultdict(set)
+    mention_anchors = 0
     for edge in expanded:
-        if edge["relationship_name"] == "包含" and edge["source"] in backbone_chapter_ids and edge["target"] not in chapter_ids:
+        if edge["relationship_name"] != "包含":
+            continue
+        if str(edge.get("anchor_role") or "") == "mention":
+            mention_anchors += 1
+            continue
+        if edge["source"] in backbone_chapter_ids and edge["target"] not in chapter_ids:
             anchors[edge["target"]].add(edge["source"])
     multi_anchor = {
         nid: sorted(backbone_chapter_ids & values)
@@ -249,6 +255,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
         "kinds": dict(sorted(chapter_kinds.items())),
         "noncanonical_nodes": sum(chapter_kinds.get(kind, 0) for kind in NOTE_KINDS),
         "concepts_with_anchors": len(anchors),
+        "mention_anchors": mention_anchors,
         "multi_anchor_concepts": len(multi_anchor),
         "multi_anchor_examples": [
             {
@@ -541,7 +548,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- 章节节点：{chapters['chapter_nodes']}（骨架 {chapters['backbone_chapter_nodes']}；"
         f"{chapters['kinds']}）",
         f"- 非规范章节：{chapters['noncanonical_nodes']}；多锚点概念：{chapters['multi_anchor_concepts']}"
-        f" / {chapters['concepts_with_anchors']}",
+        f" / {chapters['concepts_with_anchors']}；mention 锚点：{chapters['mention_anchors']}",
         f"- 无主归属概念：{chapters['concepts_without_primary']}；方向异常：{chapters['direction_anomalies']}",
         "",
         "## 先修",

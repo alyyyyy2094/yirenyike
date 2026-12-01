@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "created": "2026-12-01",
+  "boundary": "只修正主归属，不删除多锚点/提及边；不是破坏性章节树重排。",
+  "nodes": [
+    {
+      "name": "Kruskal算法",
+      "primary_section_uid": "6.4 最小生成树",
+      "reason": "Kruskal 在第5章并查集和第6章最小生成树都出现；课程主讲在6.4，旧 min() 把它归到5.7，导致新增‘最小生成树→Kruskal’被误判为跨章反向。"
+    }
+  ]
+}

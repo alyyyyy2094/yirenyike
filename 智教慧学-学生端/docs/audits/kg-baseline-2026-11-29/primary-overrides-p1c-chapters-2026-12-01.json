@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "created": "2026-12-01",
+  "boundary": "只给 4 个未挂接章节/主题补规范主归属；不删除锚点、不重排章节树。note 章仍保持 note，不进入 base 骨架。",
+  "nodes": [
+    {
+      "name": "Morris 遍历",
+      "primary_section_uid": "5.3 二叉树的遍历",
+      "reason": "Morris 是 O(1) 空间二叉树遍历，课程归属 5.3 二叉树的遍历。"
+    },
+    {
+      "name": "堆排序的建堆细节",
+      "primary_section_uid": "8.4 选择排序",
+      "reason": "建堆是堆排序的一部分，课程归属 8.4 选择排序。"
+    },
+    {
+      "name": "层序遍历的锯齿形变体",
+      "primary_section_uid": "5.3 二叉树的遍历",
+      "reason": "锯齿形层序是层序遍历的变体，课程归属 5.3 二叉树的遍历。"
+    },
+    {
+      "name": "快速排序的优化技巧",
+      "primary_section_uid": "8.3 交换排序",
+      "reason": "快速排序优化属于交换排序，课程归属 8.3 交换排序。"
+    }
+  ]
+}
