@@ -135,6 +135,10 @@ def _format_tokens(values: list[str]) -> str:
     return " ".join(values) if values else "空"
 
 
+def _distance(value) -> str:
+    return "∞" if value is None else str(value)
+
+
 def _queue_candidate(form: str, expected: list[str], wrong: list[str]) -> str:
     if form == "full_rejection":
         return "queue.updates_when_full"
@@ -249,6 +253,42 @@ def exercise(base: dict, form: str) -> dict:
         )
         return {"prompt": f"{description}\n{prompt}", "expected": [str(rotation.index(label) + 1) for label in selected],
                 "field": "执行顺序", "form": form}
+    if arguments.algorithm == "shortest_path" and steps:
+        settled = [(index, frame) for index, frame in enumerate(steps, 1) if frame.get("selected")]
+        floyd = case.get("method") == "floyd" or arguments.path_method == "floyd"
+        if form == "operation" and settled:
+            index, frame = settled[0]
+            nodes = [str(vertex) for vertex in frame["distances"]]
+            prompt = (f"{description}\n第 {index} 轮允许经过哪个顶点？"
+                      if floyd else f"{description}\n第 {index} 步确定了哪个顶点的最短距离？")
+            return {
+                "prompt": prompt,
+                "expected": [str(frame["selected"])], "field": "确定顶点" if not floyd else "中间顶点",
+                "form": form,
+                "choices": [{"id": f"node-{number}", "label": vertex}
+                            for number, vertex in enumerate(nodes, 1)],
+            }
+        if form in ("state", "fault") and settled:
+            index, frame = settled[-1]
+            distances = frame["distances"]
+            unit = "轮" if floyd else "步"
+            expected = [f"{vertex}={_distance(distances[vertex])}" for vertex in distances]
+            if form == "state":
+                prompt = (f"{description}\n第 {index} {unit}后，按顶点顺序填写距离表，"
+                          "格式如 A=0,B=2；无法到达写 ∞。")
+                return {"prompt": prompt, "expected": expected, "field": "距离表", "form": form}
+            wrong = list(expected)
+            for position, value in enumerate(wrong):
+                if not value.endswith("=∞"):
+                    head, _, _ = value.partition("=")
+                    wrong[position] = f"{head}={int(value.partition('=')[2]) + 1}"
+                    break
+            else:
+                wrong[0] = wrong[0].replace("=∞", "=0")
+            prompt = (f"{description}\n有人在第 {index} {unit}记录的距离表为 {'、'.join(wrong)}。"
+                      "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
+            return {"prompt": prompt, "expected": expected, "alternative": wrong,
+                    "field": "距离表", "form": form}
     if form not in ("state", "operation", "fault"):
         raise ValueError("未知练法。")
     key, label = _STATE_FIELDS.get(case["algorithm"], ("", ""))

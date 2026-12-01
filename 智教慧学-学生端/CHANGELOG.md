@@ -1,5 +1,12 @@
 # 更新日志
 
+- docs（2026-12-02）：统一方法覆盖与知识图谱口径：矩阵改为“47 个方法级行 = 45 个方法项 + 2 个细目标”，生成器按实际生成日期更新；B/C 计划追加实施补充；Agent 交接补 PR #136～#140、当前工作区与 Docker 构建事实；KG 交接/STATUS 统一边合同 941/941。
+- feat（2026-12-02）：新增全课程方法级只读覆盖矩阵：`learning_method_coverage.py` + `tools/audit_method_coverage.py` 汇总 45 个方法项 + 2 个细目标的示例、练法、图示、验证规则、诊断规则、微知识点和图谱关联；当前 `trace_ready` 9、`visual_only` 23、`rule_only` 12、`not_applicable` 3、`missing` 0。见[矩阵](docs/engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](docs/engineering/coverage/method-coverage-2026-12-01.json)。
+- feat（2026-12-02）：Dijkstra 与 Floyd 复用现有确定性最短路径轨迹，补 `operation/state/fault` 三种可判分练法；新增 `graph-floyd-01` 示例，Floyd 问法改为“允许经过哪个顶点”。树遍历仍只把中序算作方法级覆盖，不把通用排序题冒充先序/后序。
+- feat（2026-12-02）：BFS/快排对话小测的最终独立题回执接入 `diagnostic`（仍 `recorded_grade=false`，不写掌握度）；KMP 课程检查点按 `kmp.next` 归属；新增 `public_diagnostic_rules()` 供矩阵和注册表校验。
+- test（2026-12-02）：方法覆盖/诊断/证据 API/教学运行时定向 **108 项、255 子测试**通过；`audit_method_coverage.py --strict` 与 `import app.main` 通过；无迁移。
+- docs（2026-12-02）：新增全课程方法覆盖矩阵、JSON 和验收记录；更新 STATUS、README、测试文档与 CHANGELOG，明确 C 层仍只覆盖 4 个专题、7 个已有轨迹方法无诊断、真实学生/教师/真机/生产未验。
+
 - feat（2026-12-01）：新增对话工作台 47 小节 × 10 项能力矩阵，覆盖教材引用、先修、典型题型、可用输入、演示步骤、带练、错步核对、评分、独立验证和复习；新增外部阅读/练习来源逐节许可矩阵，区分 `approved` 与 `link_only`；新增数学/自然科学/人文/语言四类学科适配器与确定性夹具；新增发布前工程自检，把矩阵、外部来源和四类夹具合成只读闸门。见[接口](docs/interfaces/工作台完整体工程底座-2026-12-01.md)、[矩阵](docs/audits/工作台47节十项能力矩阵-2026-12-01.md)、[外部来源](docs/audits/外部资源逐节许可矩阵-2026-12-01.md)与[自检](docs/audits/工作台发布前工程自检-2026-12-01.md)。
 - test（2026-12-01）：矩阵/外部来源/学科夹具/发布闸门新增 19 项测试通过；检查点与可视化定向 16 项、105 子测试通过；`check_visual_input_coverage --strict` 与 `check_curriculum_coverage` 通过；无迁移。子 Agent 审校后修正数学条件语义、语言影子工具、人文跨材料过度声明、先修静态快照和带练判定，并修复 P6 审校清单先修列为空的问题；完整发布就绪仍为 NO（221 partial/15 review）。
 - docs（2026-12-01）：新增工作台完整体工程底座接口与验收，更新 STATUS、README、技术文档和 CHANGELOG；明确 47 个先修格、221 个 partial、4.1/4.2/4.3 练习入口、教师签字、真人试学、真机/弱网、并行取证、真实模型全链和目标生产仍是外部边界。

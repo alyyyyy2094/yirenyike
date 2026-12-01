@@ -54,6 +54,32 @@ class CoachingMixin:
         )
 
     @staticmethod
+    def _pilot_skill(record, focus: str):
+        method = record.question.topic
+        if method == "bfs":
+            form = "duplicate_enqueue" if focus == "discovery" else record.question.field
+        elif method == "section:4.1" and record.question.field in {"ask:array", "ask:entry", "ask:index"}:
+            form = "ask:array"
+        else:
+            form = record.question.field
+        return skills.skill_for(method, form)
+
+    def _pilot_diagnostic(self, record, correct: bool, *, focus: str = "") -> dict:
+        """把对话小测的最终判分接到现有诊断规则；不写掌握度。"""
+        focus = focus or record.focus
+        skill = self._pilot_skill(record, focus)
+        if skill is None:
+            return {}
+        rule_version = getattr(record.question, "rule_version", "") or record.problem_version or "pilot/1"
+        shape = getattr(record.question, "shape", "") or record.case_id
+        matched = record.question.topic == "bfs" and focus == "discovery" and not correct
+        return {"diagnostic": skills.observation(
+            skill, correct=correct, assisted=record.assisted, rule_version=rule_version,
+            shape=shape, difference="" if correct else focus, matched=matched,
+            matched_candidates=(skill.hypothesis,) if matched and skill.hypothesis else (),
+        )}
+
+    @staticmethod
     def _pilot_input_error(exc: ValueError) -> str:
         if hasattr(exc, "errors"):
             return str(exc.errors(include_url=False)[0]["msg"]).removeprefix("Value error, ")
@@ -378,6 +404,7 @@ class CoachingMixin:
         correct = answer == target
         direction_needed = (record.stage == "probe" and record.probes < 2
                             and pilot.needs_direction_check(record.question, answer))
+        focus = pilot.focus_for(record.question, answer)
         decision = actions.next_pilot_action(
             stage=record.stage, focus=record.focus, correct=correct,
             direction_needed=direction_needed, probes=record.probes,
@@ -386,7 +413,8 @@ class CoachingMixin:
             "kind": "checkpoint_pilot_observed", "method": method, "case_id": record.case_id,
             "stage": record.stage, "field": record.question.field, "correct": correct, "assisted": record.assisted,
             "format_retry": record.format_retry, "prior_checkpoint_used": record.prior_focus is not None,
-            "action": decision.action, "action_reason": decision.reason,
+            "action": decision.action, "action_reason": decision.reason, "focus": focus,
+            "diagnostic": self._pilot_diagnostic(record, correct, focus=focus).get("diagnostic"),
             "response_elapsed_ms": pilot.response_elapsed_ms(record),
             **contract.summary(record),
         }, commit=False)
@@ -399,7 +427,6 @@ class CoachingMixin:
                 turn, state, record, "transfer", record.focus,
                 f"{note}接下来换一道未见题，自己试一次。", action=decision.action,
             )
-        focus = pilot.focus_for(record.question, answer)
         if direction_needed:
             return await self._advance_checkpoint_pilot(
                 turn, state, record, "probe", "orientation",
@@ -569,12 +596,13 @@ class CoachingMixin:
 
     def _finish_checkpoint_pilot(self, turn, state, record, correct):
         method = record.question.topic
+        diagnostic = self._pilot_diagnostic(record, correct)
         receipt = f"这道独立新题{'答对了' if correct else '还需要再练'}。"
         if record.stage == "recall":
             self._checkpoint_recall_receipt(turn, record)
             return self._checkpoint_pilot_result(
                 state, receipt, method, correct=correct, phase="delayed_transfer",
-                contract=contract.summary(record),
+                contract=contract.summary(record), **diagnostic,
             )
         turn.wait_payload = {**(turn.wait_payload or {}), "checkpoint_completion": {
             "version": 1, "method": method, "focus": record.focus, "correct": correct,
@@ -585,7 +613,7 @@ class CoachingMixin:
         return self._checkpoint_pilot_result(
             state, f"{receipt}24～72 小时内回到这个对话，输入「{pilot.topic_label(method)}隔日复验」可做一题不同结构的无提示新题。",
             method, correct=correct, phase="immediate_transfer", recall_available_at=due,
-            contract=contract.summary(record),
+            contract=contract.summary(record), **diagnostic,
         )
 
     async def _checkpoint_pilot_recall(self, turn, state, method):

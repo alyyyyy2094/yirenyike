@@ -1,0 +1,91 @@
+"""全课程方法级覆盖矩阵与新增算例练法的只读回归。"""
+import unittest
+
+from app.services.learning_examples.catalog import get_example
+from app.services.learning_interactive_examples import (
+    available_forms,
+    exercise,
+    public_parameters,
+)
+from app.services.learning_method_coverage import (
+    STATUSES,
+    build_method_coverage,
+    markdown_report,
+)
+
+
+class MethodCoverageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = build_method_coverage()
+        cls.rows = {row["method"]: row for row in cls.data["methods"]}
+
+    def test_matrix_has_47_method_level_rows(self):
+        self.assertEqual(self.data["summary"]["total"], 47)
+        self.assertEqual(len(self.rows), 47)
+        self.assertEqual(len({row["method"] for row in self.data["methods"]}), 47)
+
+    def test_statuses_are_explicit_and_no_silent_missing(self):
+        for row in self.data["methods"]:
+            self.assertIn(row["status"], STATUSES, row["method"])
+            self.assertTrue(row["reason"], row["method"])
+        self.assertEqual(self.data["summary"]["missing"], 0)
+
+    def test_trace_ready_rows_have_example_and_practice_form(self):
+        for row in self.data["methods"]:
+            if row["status"] != "trace_ready":
+                continue
+            self.assertTrue(row["example_ids"], row["method"])
+            self.assertTrue(row["practice_forms"], row["method"])
+
+    def test_sample_methods_reach_trace_ready(self):
+        for method in ("bfs", "quick_partition", "dijkstra", "floyd", "critical_path"):
+            self.assertEqual(self.rows[method]["status"], "trace_ready", method)
+        self.assertEqual(self.rows["dijkstra"]["practice_forms"], ["operation", "state", "fault"])
+        self.assertEqual(self.rows["floyd"]["practice_forms"], ["operation", "state", "fault"])
+
+    def test_registry_mapping_has_no_unmapped_micro_topic(self):
+        registry = self.data["registry"]
+        self.assertTrue(registry["ok"])
+        self.assertEqual(registry["micro_without_rule"], [])
+        self.assertEqual(registry["micro_without_graph_link"], [])
+
+    def test_section_examples_stay_out_of_method_rows(self):
+        section_ids = {row["example_id"] for row in self.data["section_examples"]}
+        self.assertIn("stack-01", section_ids)
+        self.assertIn("circular-queue-01", section_ids)
+        self.assertNotIn("graph-shortest-01", section_ids)
+
+    def test_markdown_contains_summary_and_gap_sections(self):
+        text = markdown_report(self.data)
+        self.assertIn("## 汇总", text)
+        self.assertIn("## 逐方法矩阵", text)
+        self.assertIn("## 缺口", text)
+        self.assertIn("| 方法 | 小节 | 状态 |", text)
+
+
+class ShortestPathPracticeTests(unittest.TestCase):
+    def test_dijkstra_example_has_three_judgeable_forms(self):
+        example = get_example("graph-shortest-01")
+        base = public_parameters(dict(example.arguments))
+        self.assertEqual(available_forms(base), ["operation", "state", "fault"])
+        operation = exercise(base, "operation")
+        self.assertEqual(operation["expected"], ["A"])
+        self.assertTrue(operation["choices"])
+        state = exercise(base, "state")
+        self.assertEqual(state["field"], "距离表")
+        self.assertIn("A=0", state["expected"])
+        fault = exercise(base, "fault")
+        self.assertNotEqual(fault["expected"], fault["alternative"])
+
+    def test_floyd_example_uses_intermediate_vertex_wording(self):
+        example = get_example("graph-floyd-01")
+        base = public_parameters(dict(example.arguments))
+        self.assertEqual(available_forms(base), ["operation", "state", "fault"])
+        operation = exercise(base, "operation")
+        self.assertIn("允许经过", operation["prompt"])
+        self.assertEqual(operation["field"], "中间顶点")
+
+
+if __name__ == "__main__":
+    unittest.main()

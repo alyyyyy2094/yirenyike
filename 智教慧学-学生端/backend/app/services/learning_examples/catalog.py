@@ -116,6 +116,15 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         input_kind="graph", tags=("Dijkstra", "带权"), supports_practice=False,
     ),
     ExampleSpec(
+        id="graph-floyd-01", title="Floyd 逐轮最短距离", algorithm="shortest_path",
+        section_codes=("6.5",), methods=("floyd",),
+        arguments={"algorithm": "shortest_path",
+                   "weighted_edges": [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]],
+                   "start": "A", "target_vertex": "C", "path_method": "floyd",
+                   "directed": False, "mode": "demonstrate"},
+        input_kind="graph", tags=("Floyd", "带权", "逐轮"), supports_practice=False,
+    ),
+    ExampleSpec(
         id="huffman-01", title="哈夫曼编码与 WPL", algorithm="huffman",
         section_codes=("5.6",), methods=("huffman", "huffman_code"),
         arguments={"algorithm": "huffman", "weights": [5, 7, 10, 15], "mode": "demonstrate"},

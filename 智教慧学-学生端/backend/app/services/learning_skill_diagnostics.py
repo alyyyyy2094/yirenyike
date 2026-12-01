@@ -118,6 +118,21 @@ def course_topics() -> list[dict]:
             for key, topic in course_registry()[0].items()]
 
 
+def public_diagnostic_rules() -> list[dict]:
+    """只读诊断规则目录：供方法覆盖矩阵和注册表一致性校验使用。"""
+    return [
+        {
+            "id": rule.id,
+            "topic": rule.topic,
+            "form": rule.form,
+            "label": rule.label,
+            "candidate_ids": [item.id for item in rule.all_candidates],
+            "candidate_count": len(rule.all_candidates),
+        }
+        for rule in _rules()[1].values()
+    ]
+
+
 def topic_diagnostics() -> list[dict]:
     from app.services.teaching_runtime.p4.course_checkpoints import exercise_scope
 
