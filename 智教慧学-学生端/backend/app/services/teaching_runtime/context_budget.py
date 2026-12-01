@@ -95,8 +95,10 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
     required_kept = [key for key in REQUIRED_FIELDS if key in data]
     missing_required = [key for key in REQUIRED_FIELDS if key not in data]
     optional_kept = [key for key in OPTIONAL_FIELDS if key in data]
-    state = data.get("teaching_state") if isinstance(data.get("teaching_state"), dict) else {}
-    policy = data.get("teaching_policy") if isinstance(data.get("teaching_policy"), dict) else {}
+    state_value = data.get("teaching_state")
+    policy_value = data.get("teaching_policy")
+    state_payload: dict[str, Any] = state_value if isinstance(state_value, dict) else {}
+    policy_payload: dict[str, Any] = policy_value if isinstance(policy_value, dict) else {}
     data["_context_budget"] = {
         "manifest_version": MANIFEST_VERSION,
         "estimated_tokens": actual,
@@ -107,8 +109,8 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
         "required_fields": required_kept,
         "missing_required": missing_required,
         "optional_kept": optional_kept,
-        "required_state_kept": [key for key in REQUIRED_STATE_FIELDS if key in state],
-        "required_policy_kept": [key for key in REQUIRED_POLICY_FIELDS if key in policy],
+        "required_state_kept": [key for key in REQUIRED_STATE_FIELDS if key in state_payload],
+        "required_policy_kept": [key for key in REQUIRED_POLICY_FIELDS if key in policy_payload],
         # 必填项自身超预算时不伪造裁剪成功；调用方应转程序收尾。
         "program_finalize": actual > max_tokens,
     }
