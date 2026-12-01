@@ -12,7 +12,7 @@ class WriteEntryTests(unittest.IsolatedAsyncioTestCase):
         for action in (
             "goal:confirm", "run:create", "run:control", "run:enter",
             "run:acknowledge", "run:submit", "run:help", "run:replace",
-            "run:retry_practice", "practice:submit",
+            "run:retry_practice", "run:warmup_check", "practice:submit",
         ):
             policy = policy_for(action)
             self.assertIsNotNone(policy, action)

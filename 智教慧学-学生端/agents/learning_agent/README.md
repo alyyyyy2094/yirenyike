@@ -219,7 +219,7 @@ learning_agent/
 
 局部规划仍只允许learn/practice；提示词及双端校验拒绝把补习练习称作“做/充当/算作独立验证”的已观察错误，原完成策略保持冻结。这类有限文本守卫不能证明所有理由都正确，真实模型建议仍需复核。
 
-`schemas/` 当前共 67 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图、教学协调者/能力路由/工作台副驾合同及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成；`tests/test_schema_snapshot.py` 会阻止仓库快照漂移。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+`schemas/` 当前共 67 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图、教学协调者/能力路由/工作台副驾合同及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成；`tests/test_schema_snapshot.py` 会阻止仓库快照漂移。2026-12-01 小节问答/辅导新增可选 `checkpoint_feedback`（`label/hint/submitted_at`），只作为上一次检查点偏差的待核对线索，不写成确定错因或掌握结论。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `local_replanning.py` 的 `LlmLocalReplanner` 只消费后端提供的已提交证据摘要、冻结策略、原活动锚点和合法候选，输出 `LocalDraft`（proposed/no_change/needs_resources）。最多选择两个 learn/practice，不生成试题或独立验证，不降低通过要求；校验总时间、版本和身份。`/replan-local` 与其他真实接口使用相同服务令牌/学生委托检查，缺 Key 零调用，非法输出不修补重发。完整 JSON 外壳与字段见关联接口。
 

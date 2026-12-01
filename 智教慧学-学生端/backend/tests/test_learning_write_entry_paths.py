@@ -19,6 +19,7 @@ CANONICAL_WRITES = {
     "run:help",
     "run:replace",
     "run:retry_practice",
+    "run:warmup_check",
     "practice:submit",
 }
 
@@ -102,6 +103,7 @@ class WriteEntryPathTests(unittest.TestCase):
             "/attempts/{attempt_id}/submit",
             "/attempts/{attempt_id}/replace",
             "/attempts/{attempt_id}/retry-practice",
+            "/activities/{activity_id}/warmup-check",
         }
         self.assertTrue(expected <= set(handlers), expected - set(handlers))
         for path in sorted(expected):

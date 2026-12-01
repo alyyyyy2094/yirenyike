@@ -71,6 +71,15 @@ class SectionTutoringAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('资料1', schema['properties']['citation_source_ids']['items']['enum'])
         self.assertEqual(schema['properties']['error_refs']['items']['enum'], [1])
 
+    async def test_checkpoint_feedback_is_passed_as_untrusted_context(self):
+        self.raw['checkpoint_feedback'] = dict(
+            label='第 2 趟写回位置', hint='下一趟范围是前 4 个元素。', submitted_at='2026-12-01T00:00:00')
+        result = await self.invoke()
+        self.assertTrue(result.success, result)
+        payload = json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['checkpoint_feedback']['label'], '第 2 趟写回位置')
+        self.assertIn('checkpoint_feedback', self.transport.complete.call_args.args[0][0]['content'])
+
     async def test_invalid_citation_or_error_ref_fails_without_retry(self):
         for changes, stage, rule in (
             ({'citation_source_ids': ['资料9']}, 'citations', 'invalid_citations'),

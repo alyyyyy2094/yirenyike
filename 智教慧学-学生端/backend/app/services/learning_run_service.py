@@ -1031,7 +1031,33 @@ class LearningRunService:
             if not any(item.mode == "practice" and item.position < activity.position
                        for item in await self._activities(db, run)):
                 content["practice_warmup"] = warmup
+        if review := self._checkpoint_review(run, await self._activities(db, run), activity):
+            content["checkpoint_review"] = review
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
+
+    @staticmethod
+    def _checkpoint_review(run, activities, activity):
+        """只把最近一次检查点反馈带到其后的第一项阅读/练习，不进入独立验证。"""
+        if activity.mode not in ("learn", "practice"):
+            return None
+        feedback = (run.planning_input or {}).get("checkpoint_feedback") or {}
+        source_id = feedback.get("activity_id")
+        if not source_id:
+            return None
+        source = next((item for item in activities if item.id == source_id), None)
+        if source is None:
+            return None
+        following = sorted((item for item in activities if item.position > source.position),
+                           key=lambda item: item.position)
+        first = next((item for item in following
+                      if item.mode in ("learn", "practice", "independent_check")), None)
+        if first is None or first.id != activity.id:
+            return None
+        return {
+            "label": feedback.get("label", ""),
+            "hint": feedback.get("hint", ""),
+            "attempt_id": feedback.get("attempt_id", ""),
+        }
 
     @staticmethod
     def _reading_content(run, activity, resource):
@@ -1413,6 +1439,77 @@ class LearningRunService:
             return None
         return row
 
+    async def _warmup_reserve(self, db, run, activity):
+        """热身补练复用正式错后补练的候选；同一任务最多插入一次。"""
+        planning = run.planning_input or {}
+        reserve_id = planning.get("practice_reserve_id")
+        if not reserve_id:
+            return None
+        if any(item.resource_id == reserve_id for item in await self._activities(db, run)):
+            return None
+        row = next((resource for resource in await self._run_resources(db, run)
+                    if resource.id == reserve_id and "practice" in resource.modes), None)
+        if row and (await db.get(LearningExposure, (run.stu_id, row.id))
+                    or variant(row) in await exposed_rule_variants(db, run.stu_id, run.course_id)):
+            return None
+        return row
+
+    async def warmup_check(self, db, student, activity_id, body):
+        """核对练习前热身；答错时在正式练习后追加一次同目标练习。"""
+        run, activity, prior, fingerprint = await self._activity_command(
+            db, student, activity_id, "warmup-check", body)
+        if prior:
+            return {"run": await self.read(db, student, run.id), **(prior.result or {})}
+        if activity.mode != "practice":
+            raise HTTPException(409, "热身自测只属于练习活动")
+        warmup = practice_warmup(run)
+        if warmup is None:
+            raise HTTPException(409, "本题没有热身自测")
+        if body.answer not in warmup["options"]:
+            raise HTTPException(422, "热身答案不在选项内")
+        correct = body.answer == warmup["correct"]
+        planning = run.planning_input or {}
+        retry_created = False
+        if correct:
+            message = "热身判断正确，继续当前练习。"
+        elif planning.get("warmup_retry"):
+            message = "本次任务已经用过热身补练，继续当前练习。"
+        else:
+            reserve = await self._warmup_reserve(db, run, activity)
+            if reserve is None:
+                run.planning_input = {**planning, "warmup_retry": {
+                    "activity_id": activity.id, "inserted_id": None, "at": now().isoformat(),
+                }}
+                message = "这次热身答错了，但当前没有可用的同类新题，先继续当前练习。"
+            else:
+                await self._catalog(db, run)
+                await self._validate_bound_resource(db, run, reserve)
+                position = activity.position + 1
+                for item in reversed(await self._activities(db, run)):
+                    if item.position >= position:
+                        item.position += 1
+                        await db.flush()
+                inserted = LearningActivity(
+                    id=uid(), stu_id=student, run_id=run.id, position=position,
+                    resource_id=reserve.id, resource_version=reserve.version,
+                    mode="practice", status="pending",
+                )
+                db.add(inserted)
+                await db.flush()
+                run.planning_input = {**planning, "warmup_retry": {
+                    "activity_id": activity.id, "inserted_id": inserted.id, "at": now().isoformat(),
+                }}
+                retry_created = True
+                message = "热身答错了，已在当前练习后加练一道同目标题；先完成当前练习。"
+        run.version += 1
+        payload = {
+            "warmup": {"correct": correct, "retry_created": retry_created, "message": message},
+            "notice": message,
+        }
+        self._save_command(db, student, run, "warmup-check:" + activity.id, body, fingerprint, **payload)
+        await db.commit()
+        return {"run": await self.read(db, student, run.id), **payload}
+
     async def retry_practice(self, db, student, attempt_id, body):
         await self._lock_student(db, student)
         attempt, run, activity = await self._attempt(db, student, attempt_id, True)
@@ -1515,7 +1612,8 @@ class LearningRunService:
                     and (issue := checkpoint_issue(resource.content, attempt.answer))):
                 run.planning_input = {**(run.planning_input or {}), "checkpoint_feedback": {
                     "method": checkpoint_method(resource.content), "label": issue.label, "attempt_id": attempt.id,
-                    "hint": issue.hint, "submitted_at": attempt.submitted_at.isoformat(),
+                    "activity_id": activity.id, "hint": issue.hint,
+                    "submitted_at": attempt.submitted_at.isoformat(),
                 }}
             if activity.mode == "independent_check" and (not attempt.correct or attempt.assisted):
                 activity.status = "replaced"

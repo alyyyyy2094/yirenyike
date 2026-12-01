@@ -30,6 +30,27 @@ _SEQUENCE_RULES = {
 }
 _FLOYD_RULES = {"section.6.5.floyd.v1", "section.6.5.floyd_each.v1"}
 _PRIM_RULES = {"section.6.4.prim.v1"}
+_DOUBLY_RULES = {
+    "section.2.4.v1",
+    "section.2.4.doubly_insert.v1",
+    "section.2.4.doubly_delete.v1",
+    "section.2.4.doubly_links.v1",
+}
+_LINKED_RULES = {"section.2.3.v1"}
+_STACK_RULES = {"section.3.1.v1"}
+_THREADED_RULES = {"section.5.3.threaded_inorder.v1"}
+_STABILITY_RULES = {"section.8.1.v1"}
+_SORT_RULES = {
+    "section.8.2.v1",
+    "section.8.2.shell_sort.v1",
+    "section.8.3.v1",
+    "section.8.4.v1",
+    "section.8.4.heap_sort.v1",
+    "section.8.5.v1",
+    "section.8.5.merge_sort.v1",
+    "section.8.6.v1",
+    "section.8.6.radix_sort.v1",
+}
 _TREE_LABELS = {"pre": "先序", "in": "中序", "post": "后序", "level": "层次"}
 _TREE_DETAIL = {
     "pre": "先访问当前节点，再进入左子树，最后右子树。",
@@ -61,6 +82,22 @@ FOCUSED_PROOFS = {
 def checkpoint_shape(method, instance):
     if method == "hash_probe":
         return instance["size"], tuple(instance["keys"])
+    if method == "doubly_pointer":
+        return (tuple(instance.get("nodes") or ()), tuple(instance.get("operations") or ()),
+                instance.get("method"), instance.get("ask"))
+    if method == "linked_insert":
+        return tuple(instance.get("values") or ()), instance.get("method"), instance.get("ask")
+    if method == "stack_ops":
+        return tuple(tuple(item) for item in instance.get("operations") or ()), instance.get("ask")
+    if method == "threaded_inorder":
+        return instance.get("tree"), instance.get("node"), instance.get("ask")
+    if method == "sort_trace":
+        return (tuple(instance.get("values") or ()), instance.get("mode"), instance.get("passes"),
+                instance.get("gap"), instance.get("pass_index"), instance.get("method"),
+                tuple(instance.get("left") or ()), tuple(instance.get("right") or ()),
+                instance.get("ask"))
+    if method == "sort_stability":
+        return instance.get("target"), instance.get("ask")
     if method == "tree_order":
         return instance.get("tree"), instance.get("mode")
     if method == "floyd":
@@ -113,6 +150,18 @@ def checkpoint_method(content):
         return "floyd"
     if rule_id in _PRIM_RULES:
         return "prim"
+    if rule_id in _DOUBLY_RULES:
+        return "doubly_pointer"
+    if rule_id in _LINKED_RULES:
+        return "linked_insert"
+    if rule_id in _STACK_RULES:
+        return "stack_ops"
+    if rule_id in _THREADED_RULES:
+        return "threaded_inorder"
+    if rule_id in _STABILITY_RULES:
+        return "sort_stability"
+    if rule_id in _SORT_RULES:
+        return "sort_trace"
     return _SEQUENCE_RULES.get(rule_id)
 
 
@@ -287,6 +336,249 @@ def _prim_issue(content, answer, instance):
             chosen_total, expected=wanted_total,
         )
     return None
+
+
+def _sequence_values(text):
+    return [part for part in str(text or "").replace("→", " ").replace("，", " ").replace(",", " ").split()
+            if part]
+
+
+def _pointer_map(text):
+    result = {}
+    for group in str(text or "").replace("；", ";").split(";"):
+        for part in group.replace("，", ",").split(","):
+            part = part.strip()
+            if "=" in part:
+                field, value = part.split("=", 1)
+                field, value = field.strip(), value.strip()
+                if field and value:
+                    result[field] = value
+    return result
+
+
+def _doubly_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    hint = "先找操作位置两侧的邻居；插入时先接后继再接前驱，删除时前驱直接指向后继、后继指回前驱。"
+    if instance.get("ask") == "pointers":
+        wanted, chosen = _pointer_map(expected), _pointer_map(selected)
+        for field, value in wanted.items():
+            if chosen.get(field) != value:
+                return CheckpointIssue(
+                    field, f"ptr:{field}",
+                    f"你写的是 {field}={chosen.get(field, '缺失')}，复算应为 {field}={value}。",
+                    hint, chosen.get(field, ""), expected=value,
+                )
+        return CheckpointIssue(
+            "指针更新", "ptr:format", f"你提交的是「{selected}」，与复算结果「{expected}」不同。",
+            hint, selected, expected=expected,
+        )
+    wanted, chosen = _sequence_values(expected), _sequence_values(selected)
+    if len(wanted) != len(chosen):
+        return CheckpointIssue(
+            "完整结点序列", "seq:shape",
+            f"你提交的是「{selected}」，与复算结果长度不同。", hint, selected, expected=expected,
+        )
+    for index, (want, seen) in enumerate(zip(wanted, chosen)):
+        if want != seen:
+            label = f"第 {index + 1} 个结点"
+            return CheckpointIssue(
+                label, f"seq:{index}", f"首个不一致的是{label}，你写的是 {seen}。",
+                hint, seen, position=index + 1, expected=want,
+            )
+    return None
+
+
+def _linked_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    hint = "头插法每次插在头结点之后，结果与输入顺序相反；尾插法保持输入顺序，并维护尾指针。"
+    if instance.get("ask") == "head":
+        return CheckpointIssue(
+            "首元结点", "ptr:head",
+            f"你选的是 {selected}，按题目插入方法首元应为 {expected}。",
+            hint, selected, expected=expected,
+        )
+    wanted, chosen = _sequence_values(expected), _sequence_values(selected)
+    if len(wanted) != len(chosen):
+        return CheckpointIssue(
+            "完整结点序列", "seq:shape",
+            f"你提交的是「{selected}」，与复算结果长度不同。", hint, selected, expected=expected,
+        )
+    for index, (want, seen) in enumerate(zip(wanted, chosen)):
+        if want != seen:
+            label = f"第 {index + 1} 个结点"
+            return CheckpointIssue(
+                label, f"seq:{index}", f"首个不一致的是{label}，你写的是 {seen}。",
+                hint, seen, position=index + 1, expected=want,
+            )
+    return None
+
+
+def _stack_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    hint = "按后进先出模拟：入栈压到栈顶，出栈取走栈顶；最后成功入栈且未出栈的元素在栈顶。"
+    if "栈顶" in str(instance.get("ask") or ""):
+        return CheckpointIssue(
+            "最终栈顶", "top",
+            f"你选的是 {selected}，按操作序列复算栈顶应为 {expected}。",
+            hint, selected, expected=expected,
+        )
+    wanted, chosen = _sequence_values(expected), _sequence_values(selected)
+    if len(wanted) != len(chosen):
+        return CheckpointIssue(
+            "完整栈序列", "seq:shape",
+            f"你提交的是「{selected}」，与复算结果长度不同。", hint, selected, expected=expected,
+        )
+    for index, (want, seen) in enumerate(zip(wanted, chosen)):
+        if want != seen:
+            label = f"从栈顶数第 {index + 1} 个元素"
+            return CheckpointIssue(
+                label, f"seq:{index}", f"首个不一致的是{label}，你写的是 {seen}。",
+                hint, seen, position=index + 1, expected=want,
+            )
+    return None
+
+
+def _threaded_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    ask = str(instance.get("ask") or "successor")
+    label = f"结点 {instance.get('node')} 的中序{'后继' if ask == 'successor' else '前驱'}"
+    sequence = " ".join(map(str, instance.get("sequence") or ()))
+    relation = "下一个" if ask == "successor" else "上一个"
+    hint = f"中序序列为 {sequence}；目标结点在序列中的{relation}结点就是答案。线索只是把空指针改为指向这个相邻结点。"
+    return CheckpointIssue(
+        label, f"thread:{ask}",
+        f"你选的是 {selected}，复算后{label}是 {expected}。",
+        hint, selected, expected=expected,
+    )
+
+
+def _stability_issue(content, answer, instance):
+    selected = _choice(content, answer)
+    expected = _choice(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    return CheckpointIssue(
+        "稳定性判断", "stable",
+        f"你选的是「{selected}」，教材口径下应为「{expected}」。",
+        "稳定排序保持相等元素的相对次序；插入、冒泡、归并和基数排序稳定，堆、简单选择、希尔和快速排序不稳定。",
+        selected, expected=expected,
+    )
+
+
+def _sort_context(content, instance):
+    rule = str((content.get("source") or {}).get("rule_id") or "")
+    values = list(instance.get("values") or [])
+    result = list(instance.get("result") or [])
+    if rule == "section.8.2.v1":
+        passes = int(instance.get("passes") or 0)
+        if instance.get("mode") == "pass" and 0 <= passes < len(values):
+            key = values[passes]
+            write = result.index(key) if key in result else passes
+            return (f"第 {passes} 趟写回位置",
+                    f"第 {passes} 趟处理 {key}，把它插入前面已排序部分；写回下标是 {write}，"
+                    f"下一趟范围是前 {passes + 2} 个元素。相等元素不越过原次序。",
+                    "sort:write", write)
+        return ("最终写回位置", "逐趟插入后得到有序序列；相等元素保持原次序。", "sort:write", None)
+    if rule == "section.8.3.v1":
+        if instance.get("mode") == "pass":
+            last = max((index for index in range(min(len(values), len(result)))
+                        if values[index] != result[index]), default=0)
+            return (f"最后一个交换位置",
+                    f"一趟冒泡从前往后比较相邻元素，最后一个交换位置是 {last}；"
+                    "它之后已经有序，下一趟范围缩小 1。相等键不交换，保持稳定。",
+                    "sort:pointer", last)
+        return ("最终写回位置", "每趟把当前最大值送到末尾，下一趟范围缩小 1；相等键不交换。", "sort:pointer", None)
+    if rule == "section.8.4.v1":
+        if instance.get("mode") == "pass":
+            return ("本趟最小值写回位置",
+                    "在未排序区找最小值，与未排序区首位交换；下一趟从未排序区第 2 个开始。"
+                    "选择排序可能改变相等键次序。",
+                    "sort:write", 0)
+        return ("最终写回位置", "每趟选最小值放到未排序区首位；下一趟范围缩小 1；选择排序不稳定。",
+                "sort:write", None)
+    if rule == "section.8.4.heap_sort.v1":
+        return ("堆顶写回位置",
+                "建堆后堆顶最大；第一趟交换到末尾，下一趟堆范围缩小 1。堆排序不稳定。",
+                "sort:pointer", len(result) - 1 if result else None)
+    if rule == "section.8.5.v1":
+        if instance.get("ask") == "comparisons":
+            return ("比较次数", "逐项取较小者；相等时取左段以保持稳定。", "sort:stable", None)
+        return ("归并写回位置",
+                "每次比较两段当前首项，取较小者写回；相等时取左段，保持相等键原序。",
+                "sort:write", None)
+    if rule == "section.8.5.merge_sort.v1":
+        pass_index = instance.get("pass_index")
+        if instance.get("mode") == "final":
+            return ("最终写回位置", "逐趟合并相邻有序段，最终得到有序序列；相等时先取左段。", "sort:range", None)
+        return (f"第 {pass_index} 趟写回/下一趟范围",
+                f"第 {pass_index} 趟按当前段宽合并，下一趟段宽翻倍；相等时先取左段保持稳定。",
+                "sort:range", pass_index)
+    if rule == "section.8.6.v1":
+        if instance.get("mode") == "final":
+            return ("最终写回位置", "按个位、十位逐趟稳定分配—收集，最终得到有序序列。", "sort:stable", None)
+        return ("第 1 趟桶内顺序",
+                "按个位稳定分配到 0～9 号桶，桶内保持读入顺序；下一趟按十位。",
+                "sort:stable", None)
+    if rule == "section.8.6.radix_sort.v1":
+        pass_index = instance.get("pass_index")
+        if instance.get("mode") == "final":
+            return ("最终写回位置", "低位优先逐趟稳定分配—收集，最终得到有序序列。", "sort:stable", None)
+        return (f"第 {pass_index} 趟桶内顺序",
+                f"第 {pass_index} 趟按当前位稳定分配，桶内保持上一趟顺序；下一趟处理更高位。",
+                "sort:stable", pass_index)
+    if rule == "section.8.2.shell_sort.v1":
+        gap = instance.get("gap")
+        if instance.get("mode") == "final":
+            return ("最终写回位置", "按增量分组做插入排序并逐步缩小增量；希尔排序跨组移动，不稳定。", "sort:pointer", None)
+        return ("增量分组写回位置",
+                f"同组下标相隔 {gap}，组内做插入排序；下一趟缩小增量。希尔排序跨组移动，不稳定。",
+                "sort:pointer", gap)
+    return ("排序检查点", "按算法每一步核对写回位置和下一趟范围。", "sort:write", None)
+
+
+def _sort_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    label, hint, skill, anchor = _sort_context(content, instance)
+    if instance.get("ask") == "comparisons" or not _sequence_values(expected) or not _sequence_values(selected):
+        return CheckpointIssue(
+            label, skill,
+            f"你提交的是「{selected}」，复算结果是「{expected}」。",
+            hint, selected, expected=expected,
+        )
+    wanted, chosen = _sequence_values(expected), _sequence_values(selected)
+    if len(wanted) != len(chosen):
+        return CheckpointIssue(
+            label, skill,
+            f"你提交的是「{selected}」，与复算结果长度不同。",
+            hint, selected, expected=expected,
+        )
+    for index, (want, seen) in enumerate(zip(wanted, chosen)):
+        if want != seen:
+            return CheckpointIssue(
+                label, skill,
+                f"{label}：首个不一致在第 {index + 1} 个元素，你写的是 {seen}，应为 {want}。",
+                hint, seen, position=index + 1, expected=want,
+            )
+    return CheckpointIssue(
+        label, skill,
+        f"你提交的是「{selected}」，复算结果是「{expected}」。",
+        hint, selected, expected=expected,
+    )
 
 
 def _queue_issue(content, answer, instance):
@@ -500,6 +792,33 @@ def focused_check(method, instance, skill):
     if method == "prim" and skill == "total":
         return "这棵最小生成树的总权值是多少？", "总权值", instance.get("total"), \
             "把已选各条边的权值相加。"
+    if method == "linked_insert":
+        result = list(instance.get("result") or [])
+        hint = "头插法结果与输入顺序相反，尾插法保持输入顺序。"
+        if skill == "ptr:head" and result:
+            return "本题插入完成后，首元结点的值是多少？", "首元结点", result[0], hint
+        if skill.startswith("seq:"):
+            index = int(skill.split(":", 1)[1])
+            if 0 <= index < len(result):
+                return f"本题插入完成后，第 {index + 1} 个结点值是多少？", f"第 {index + 1} 个结点", \
+                    result[index], hint
+    if method == "stack_ops":
+        stack = list(instance.get("stack") or [])
+        hint = "按后进先出模拟：入栈压到栈顶，出栈取走栈顶。"
+        if skill == "top" and stack:
+            return "执行完这些栈操作后，栈顶元素是多少？", "最终栈顶", stack[-1], hint
+        if skill.startswith("seq:"):
+            sequence = list(reversed(stack))
+            index = int(skill.split(":", 1)[1])
+            if 0 <= index < len(sequence):
+                return f"从栈顶数第 {index + 1} 个元素是多少？", f"从栈顶数第 {index + 1} 个元素", \
+                    sequence[index], hint
+    if method == "threaded_inorder":
+        ask = skill.split(":", 1)[-1]
+        expected = instance.get("successor" if ask == "successor" else "predecessor")
+        label = f"结点 {instance.get('node')} 的中序{'后继' if ask == 'successor' else '前驱'}"
+        hint = f"中序序列为 {' '.join(map(str, instance.get('sequence') or ()))}；找目标结点在序列中的相邻结点。"
+        return f"{label}是什么？", label, expected, hint
     return None
 
 
@@ -511,6 +830,9 @@ def checkpoint_issue(content, answer):
         "circular_queue": _queue_issue, "kmp_next": _kmp_issue, "hash_probe": _hash_issue,
         "quick_partition": _quick_partition_issue, "tree_order": _sequence_issue,
         "sequence": _sequence_issue, "floyd": _floyd_issue, "prim": _prim_issue,
+        "doubly_pointer": _doubly_issue, "linked_insert": _linked_issue,
+        "stack_ops": _stack_issue, "threaded_inorder": _threaded_issue,
+        "sort_trace": _sort_issue, "sort_stability": _stability_issue,
     }
     try:
         instance = content["source"]["instance"]
@@ -636,6 +958,12 @@ def _generated_checkpoint(method, issue, seed, content, excluded):
         if method in ("tree_order", "sequence"):
             if data.get("mode") != original.get("mode"):
                 return False
+        if method in ("doubly_pointer", "linked_insert", "stack_ops", "threaded_inorder",
+                      "sort_trace", "sort_stability"):
+            if data.get("ask") != original.get("ask"):
+                return False
+        if method == "sort_trace" and data.get("mode") != original.get("mode"):
+            return False
         if method == "prim" and skill == "prefix" and data.get("mode") != "prefix_total":
             return False
             if method == "sequence" and data.get("ask") != original.get("ask"):

@@ -53,7 +53,8 @@ function submit() {
   <div class="practice-pane">
     <details v-if="content.practice_warmup && activity.mode === 'practice'" :key="activity.id">
       <summary>先用另一道小题热身</summary>
-      <LearningPrediction :check="content.practice_warmup" label="热身自测" />
+      <LearningPrediction :check="content.practice_warmup" label="热身自测" retryable
+        @retry="answer => tasks.warmupCheck(activity.id, answer)" />
     </details>
     <p class="question">{{ partitionArray?.instructions ?? content.question_description }}</p>
     <p v-if="props.verification && evidence" class="ws-note">本次证据：{{ evidence.label }}</p>

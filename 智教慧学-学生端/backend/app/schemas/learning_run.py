@@ -89,6 +89,10 @@ class SubmitAttempt(RunCommand):
     answer: Annotated[str, Field(min_length=1, max_length=2000)]
 
 
+class WarmupCheck(RunCommand):
+    answer: Annotated[str, Field(min_length=1, max_length=200)]
+
+
 class ResolveGoal(RunBody):
     course_id: PositiveId
     goal: Annotated[str, Field(min_length=1, max_length=400)]

@@ -54,6 +54,15 @@ class SectionQaAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('textbook:140', self.transport.complete.call_args.args[0][1]['content'])
         self.assertIn('资料1', payload['output_schema']['properties']['citation_source_ids']['items']['enum'])
 
+    async def test_checkpoint_feedback_is_passed_as_untrusted_context(self):
+        self.raw['checkpoint_feedback'] = dict(
+            label='第 2 趟写回位置', hint='下一趟范围是前 4 个元素。', submitted_at='2026-12-01T00:00:00')
+        result = await self.invoke()
+        self.assertTrue(result.success, result)
+        payload = json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['checkpoint_feedback']['label'], '第 2 趟写回位置')
+        self.assertIn('checkpoint_feedback', self.transport.complete.call_args.args[0][0]['content'])
+
     async def test_unknown_citation_and_overclaim_fail_without_retry(self):
         for changes, stage, rule in (
             ({'citation_source_ids': ['资料9']}, 'citations', 'invalid_citations'),

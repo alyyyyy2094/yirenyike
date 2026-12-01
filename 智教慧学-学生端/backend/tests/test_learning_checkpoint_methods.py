@@ -10,6 +10,11 @@ def _content(capability_id, method):
     return instance_content(instance)
 
 
+def _section_content(capability_id, seed, suitable=None):
+    instance = generate_variants(capability_id, 1, f"checkpoint:{seed}", minimum=1, suitable=suitable)[0]
+    return instance_content(instance)
+
+
 def _wrong(content):
     return next(key for key in content["question_options"] if key != content["question_answer"])
 
@@ -57,12 +62,12 @@ class MethodCheckpointTests(unittest.TestCase):
         self.assertIn("依次线性探测插入", preview["question"])
         self.assertEqual(next(item["text"] for item in preview["options"] if item["value"] == correct), "0")
 
-    def test_heap_sort_reports_first_different_element(self):
+    def test_heap_sort_reports_heap_write_back(self):
         content = _content("section.8.4", "heap_sort")
-        self.assertEqual(checkpoint_method(content), "sequence")
+        self.assertEqual(checkpoint_method(content), "sort_trace")
         issue = checkpoint_issue(content, _wrong(content))
         self.assertIsNotNone(issue)
-        self.assertIn("个元素", issue.label)
+        self.assertEqual(issue.skill, "sort:pointer")
         self.assertIn("堆", issue.hint)
 
     def test_merge_preview_preserves_the_comparison_question_form(self):
@@ -74,6 +79,84 @@ class MethodCheckpointTests(unittest.TestCase):
         preview, _, _ = checkpoint_preview("sequence", issue, "stable", content=content)
         self.assertIn("比较", preview["question"])
         self.assertNotEqual(preview["question"], content["question_description"])
+
+    def test_doubly_pointer_locates_the_first_wrong_pointer_or_node(self):
+        content = _content("section.2.4", "doubly_delete")
+        self.assertEqual(checkpoint_method(content), "doubly_pointer")
+        issue = checkpoint_issue(content, _wrong(content))
+        self.assertIsNotNone(issue)
+        self.assertTrue(issue.skill.startswith(("ptr:", "seq:")), issue.skill)
+        preview, _, correct = checkpoint_preview("doubly_pointer", issue, "stable", content=content)
+        self.assertIn("双链表", preview["question"])
+        self.assertIn(correct, {option["value"] for option in preview["options"]})
+
+    def test_linked_insert_locates_head_or_first_different_node(self):
+        content = _section_content("section.2.3", "linked")
+        self.assertEqual(checkpoint_method(content), "linked_insert")
+        issue = checkpoint_issue(content, _wrong(content))
+        self.assertIsNotNone(issue)
+        self.assertIn(issue.skill.split(":", 1)[0], {"ptr", "seq"})
+        preview, _, correct = checkpoint_preview("linked_insert", issue, "stable", content=content)
+        self.assertIn("单链表", preview["question"])
+        self.assertIn(correct, {option["value"] for option in preview["options"]})
+
+    def test_stack_locates_top_or_first_different_element(self):
+        content = _section_content("section.3.1", "stack")
+        self.assertEqual(checkpoint_method(content), "stack_ops")
+        issue = checkpoint_issue(content, _wrong(content))
+        self.assertIsNotNone(issue)
+        self.assertIn(issue.skill, {"top", *{f"seq:{index}" for index in range(8)}})
+        preview, _, correct = checkpoint_preview("stack_ops", issue, "stable", content=content)
+        self.assertIn("栈", preview["question"])
+        self.assertIn(correct, {option["value"] for option in preview["options"]})
+
+    def test_threaded_inorder_locates_successor_or_predecessor(self):
+        content = _content("section.5.3", "threaded_inorder")
+        self.assertEqual(checkpoint_method(content), "threaded_inorder")
+        issue = checkpoint_issue(content, _wrong(content))
+        self.assertIsNotNone(issue)
+        self.assertIn(issue.skill, {"thread:successor", "thread:predecessor"})
+        self.assertIn("中序", issue.label)
+        preview, _, correct = checkpoint_preview("threaded_inorder", issue, "stable", content=content)
+        self.assertIn("线索化", preview["question"])
+        self.assertIn(correct, {option["value"] for option in preview["options"]})
+
+    def test_sorting_checkpoints_cover_write_pointer_range_and_stability(self):
+        cases = (
+            ("section.8.2", None, "sort:write"),
+            ("section.8.3", None, "sort:pointer"),
+            ("section.8.4", None, "sort:write"),
+            ("section.8.4", "heap_sort", "sort:pointer"),
+            ("section.8.5", "merged", "sort:write"),
+            ("section.8.5", "merge_sort_full", "sort:range"),
+            ("section.8.6", None, "sort:stable"),
+            ("section.8.6", "radix_sort_full", "sort:stable"),
+            ("section.8.2", "shell_sort", "sort:pointer"),
+        )
+        for capability, method, expected_skill in cases:
+            with self.subTest(capability=capability, method=method):
+                if method == "merged":
+                    content = _section_content(
+                        capability, "sorting", suitable=lambda item: item.source["instance"].get("ask") == "merged")
+                else:
+                    content = _content(capability, method) if method else _section_content(capability, "sorting")
+                self.assertEqual(checkpoint_method(content), "sort_trace")
+                issue = checkpoint_issue(content, _wrong(content))
+                self.assertIsNotNone(issue)
+                self.assertEqual(issue.skill, expected_skill)
+                self.assertTrue(issue.hint)
+                preview, _, correct = checkpoint_preview("sort_trace", issue, "stable", content=content)
+                self.assertIn(correct, {option["value"] for option in preview["options"]})
+
+    def test_sort_stability_uses_the_stability_rule(self):
+        content = _section_content("section.8.1", "stable")
+        self.assertEqual(checkpoint_method(content), "sort_stability")
+        issue = checkpoint_issue(content, _wrong(content))
+        self.assertIsNotNone(issue)
+        self.assertEqual(issue.skill, "stable")
+        self.assertIn("稳定", issue.hint)
+        preview, _, correct = checkpoint_preview("sort_stability", issue, "stable", content=content)
+        self.assertIn(correct, {option["value"] for option in preview["options"]})
 
     def test_unknown_rule_has_no_checkpoint(self):
         content = {"source": {"kind": "verified_variant", "rule_id": "section.1.1.v1",

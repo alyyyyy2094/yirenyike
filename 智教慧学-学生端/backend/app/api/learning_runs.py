@@ -9,7 +9,8 @@ from app.core.deps import get_current_user
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningGoalContract, LearningTopic
-from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
+from app.schemas.learning_run import (CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, WarmupCheck,
+                                     ResolveGoal, ResolveRunSource)
 from app.schemas.learning_goal import ConfirmGoal, MessageGoalSession, StartGoalSession, UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest, CourseRouteRequest
@@ -419,6 +420,11 @@ async def replace_assisted_check(attempt_id: str, data: RunCommand, user=Depends
 @router.post("/attempts/{attempt_id}/retry-practice")
 async def retry_practice(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningWriteEntry(db).retry_practice(user["id"], attempt_id, data)
+
+
+@router.post("/activities/{activity_id}/warmup-check")
+async def warmup_check(activity_id: str, data: WarmupCheck, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningWriteEntry(db).warmup_check(user["id"], activity_id, data)
 
 
 @router.post("/attempts/{attempt_id}/explain")

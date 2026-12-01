@@ -217,6 +217,7 @@ export interface ActivityContent {
     form: 'partition' | 'bounds'; values: number[]; label: string; instructions: string; reasons?: Record<string, string>
   }
   practice_warmup?: LearningPrediction
+  checkpoint_review?: { label: string; hint: string; attempt_id: string }
   reading_check?: LearningPrediction
   reading_guide?: {
     reference_query?: { topic: string; section: string }
@@ -239,6 +240,11 @@ export interface ActivityContent {
   worked_example?: { diagram: LearningTreeDiagram; paths: Record<string, string> }
   public_guide?: { title: string; body: string; source_title: string; url: string }
 }
+export interface WarmupResult {
+  correct: boolean
+  retry_created: boolean
+  message: string
+}
 export interface LearningMutationResult {
   run: LearningRun
   content?: ActivityContent | null
@@ -248,6 +254,7 @@ export interface LearningMutationResult {
   explanation?: string
   diagnosis?: GeneralDiagnosis
   can_retry_practice?: boolean
+  warmup?: WarmupResult
 }
 
 export type LearningActivityReview = { kind: 'reading'; content: ActivityContent } | {

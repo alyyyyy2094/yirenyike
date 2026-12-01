@@ -3,7 +3,8 @@ import { ref } from 'vue'
 import type { LearningPrediction } from '@/api/learningRuns'
 import ExampleVisual from './ExampleVisual.vue'
 
-defineProps<{ check: LearningPrediction; label: string }>()
+const props = defineProps<{ check: LearningPrediction; label: string; retryable?: boolean }>()
+const emit = defineEmits<{ retry: [answer: string] }>()
 const choice = ref('')
 const checked = ref(false)
 </script>
@@ -20,6 +21,8 @@ const checked = ref(false)
     <p v-if="checked" aria-live="polite">
       {{ choice === check.correct ? '判断正确。' : '再看一下依据。' }}{{ check.explanation }}
     </p>
+    <button v-if="checked && choice !== check.correct && props.retryable" class="ws-btn" type="button"
+      @click="emit('retry', choice)">再做一道同类题</button>
     <ExampleVisual v-if="checked && choice !== check.correct && check.example"
       :algorithm="check.example.algorithm" :data="check.example.data" title="复看预测题的比较过程" compact />
   </fieldset>

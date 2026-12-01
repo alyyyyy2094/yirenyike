@@ -114,6 +114,10 @@ POLICIES: dict[str, ActionPolicy] = {
         "run:retry_practice", False, True, False, True, False, True,
         "只重试本人错后补练。",
     ),
+    "run:warmup_check": ActionPolicy(
+        "run:warmup_check", False, True, False, True, False, True,
+        "核对本人练习前热身；答错时最多追加一次同目标练习。",
+    ),
     "practice:submit": ActionPolicy(
         "practice:submit", False, True, False, False, False, True,
         "提交普通练习题；仍走原判分、回执和账本。",

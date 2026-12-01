@@ -10,7 +10,9 @@ from __future__ import annotations
 from fastapi import HTTPException
 
 from app.schemas.learning_goal import ConfirmGoal
-from app.schemas.learning_run import ControlRun, CreateRun, RunCommand, SubmitAttempt
+from app.schemas.learning_run import (
+    ControlRun, CreateRun, RunCommand, SubmitAttempt, WarmupCheck,
+)
 from app.services.learning_confirmed_goal import confirm_goal
 from app.services.learning_receipt_service import LearningReceiptService
 from app.services.learning_run_service import LearningRunService
@@ -66,6 +68,10 @@ class LearningWriteEntry:
     async def retry_practice(self, student: int, attempt_id: str, data: RunCommand):
         self._check("run:retry_practice")
         return await self.runs.retry_practice(self.db, student, attempt_id, data)
+
+    async def warmup_check(self, student: int, activity_id: str, data: WarmupCheck):
+        self._check("run:warmup_check")
+        return await self.runs.warmup_check(self.db, student, activity_id, data)
 
     async def confirm_goal(self, student: int, session_id: str, data: ConfirmGoal):
         self._check("goal:confirm")
