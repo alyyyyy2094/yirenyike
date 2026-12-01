@@ -130,6 +130,27 @@ class RoutePlannerV2Tests(unittest.TestCase):
         self.assertIn("section:3.3", step.prerequisite_refs)
         self.assertIn("先修", step.why)
 
+    def test_composite_goal_inserts_available_prerequisite_step(self):
+        contract = self._contract().model_copy(update={"include": [
+            GoalScopeRef(kind="section", ref="s63", label="6.3 图的遍历"),
+            GoalScopeRef(kind="section", ref="s62", label="6.2 二叉树"),
+        ]})
+        route = propose_route(
+            contract,
+            [
+                self._anchor("a63", "s63", "6.3 图的遍历"),
+                self._anchor("a62", "s62", "6.2 二叉树"),
+            ],
+            _profile(
+                self._weakness("s63", "6.3 图的遍历", "active"),
+                self._weakness("s62", "6.2 二叉树", "pending"),
+            ),
+        )
+        self.assertEqual(route.steps[0].anchor_id, "a62")
+        self.assertIn("先修", route.steps[0].why)
+        self.assertEqual(route.steps[1].anchor_id, "a63")
+        self.assertNotEqual(route.steps[1].status, "blocked")
+
     def test_time_budget_trims_steps(self):
         route = propose_route(
             self._contract(budget=20),

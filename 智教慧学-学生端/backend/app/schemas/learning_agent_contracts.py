@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -143,6 +144,8 @@ class Weakness(BaseModel):
     node_name: str | None = Field(default=None, max_length=160)
     evidence_refs: list[str] = Field(default_factory=list, max_length=16)
     evidence: WeaknessEvidenceSummary = Field(default_factory=WeaknessEvidenceSummary)
+    first_seen: datetime | None = None
+    last_seen: datetime | None = None
     next_probe: str = Field(default="完成一次独立验证", max_length=160)
     resolved_by: str | None = Field(default=None, max_length=80)
 
@@ -223,16 +226,23 @@ class GoalRoute(BaseModel):
 def validate_contract_bundle(
     goal: GoalContract, anchors: list[Anchor], route: GoalRoute,
 ) -> bool:
-    """校验目标、锚点和路线能组合使用；只做结构检查，不查业务库。"""
+    """校验目标、锚点、资源和验证规则能组合使用；只做结构检查，不查业务库。"""
     if route.goal_id != goal.goal_id:
         raise ValueError("路线与目标 ID 不一致")
     anchor_ids = [anchor.anchor_id for anchor in anchors]
     if len(anchor_ids) != len(set(anchor_ids)):
         raise ValueError("锚点 ID 不能重复")
-    known = set(anchor_ids)
-    missing = [step.anchor_id for step in route.steps if step.anchor_id not in known]
+    anchor_by_id = {anchor.anchor_id: anchor for anchor in anchors}
+    missing = [step.anchor_id for step in route.steps if step.anchor_id not in anchor_by_id]
     if missing:
         raise ValueError(f"路线引用了不存在的锚点：{missing}")
+    for step in route.steps:
+        anchor = anchor_by_id[step.anchor_id]
+        if step.can_verify:
+            if not anchor.can_verify or not anchor.verification_rule:
+                raise ValueError(f"步骤 {step.step_id} 声称可验证，但锚点没有验证规则")
+            if step.verification_rule != anchor.verification_rule:
+                raise ValueError(f"步骤 {step.step_id} 的验证规则与锚点不一致")
     included_refs = {item.ref for item in goal.include}
     covered = any(
         ref in included_refs

@@ -131,6 +131,8 @@ def _section_item(section: SectionStatus, status: str) -> WeaknessItem:
         section_name=section.section_name,
         evidence_refs=list(evidence.refs)[:16],
         evidence=_evidence(evidence),
+        first_seen=evidence.first_evidence_at,
+        last_seen=evidence.last_evidence_at,
         next_probe=_next_probe(status, "section"),
         resolved_by="independent_verification" if status == "resolved" else None,
     )
@@ -172,6 +174,8 @@ def _checkpoint_item(section: SectionStatus, *, status: str) -> WeaknessItem | N
         method_label=feedback.label,
         evidence_refs=[f"attempt:{feedback.attempt_id}", *list(section.evidence.refs)[:15]],
         evidence=_evidence(section.evidence),
+        first_seen=section.evidence.first_evidence_at,
+        last_seen=section.evidence.last_evidence_at,
         next_probe=_next_probe(status, "method"),
         resolved_by="independent_verification" if status == "resolved" else None,
     )
@@ -273,6 +277,8 @@ class LearningWeaknessProfileService:
                         node_name=node.node_name,
                         evidence_refs=list(evidence.refs)[:16],
                         evidence=_evidence(evidence),
+                        first_seen=evidence.first_evidence_at,
+                        last_seen=evidence.last_evidence_at,
                         next_probe=_next_probe("active", "node"),
                     ))
                 for node in evidence.strong_nodes[:3]:

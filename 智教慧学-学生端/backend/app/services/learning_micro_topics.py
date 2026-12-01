@@ -4,7 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.schemas.learning_agent_contracts import Anchor
-from app.services.learning_verification_rules import method_rule_id
+from app.services.learning_verification_rules import (
+    has_verification_rule,
+    method_rule_id,
+    rule_meta,
+)
 
 
 @dataclass(frozen=True)
@@ -20,7 +24,17 @@ class MicroTopic:
 
     @property
     def verification_rule(self) -> str | None:
-        return method_rule_id(self.capability_id, self.method)
+        rule = method_rule_id(self.capability_id, self.method)
+        if rule:
+            return rule
+        # 队列/KMP 使用微知识点方法别名，不在 METHOD_CAPABILITIES 里；
+        # 只要能力本身登记了验证规则，就允许落到能力级规则。
+        if has_verification_rule(self.capability_id):
+            try:
+                return rule_meta(self.capability_id)[0]
+            except KeyError:
+                return None
+        return None
 
     @property
     def can_verify(self) -> bool:

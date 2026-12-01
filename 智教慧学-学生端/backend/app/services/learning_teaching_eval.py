@@ -10,7 +10,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-EVAL_VERSION = "teaching-eval/1.1.0"
+EVAL_VERSION = "teaching-eval/1.3.0"
+
+# P1 三组对照：不带学生卡 / 只带学生卡 / 学生卡 + 深度工具。
+TeachingArm = Literal["no_card", "card_only", "card_tools"]
+TeachingExitReason = Literal["completed", "stuck", "max_turns", "help_loop", "unknown"]
 
 
 class TeachingPersona(BaseModel):
@@ -47,11 +51,26 @@ class TeachingEvalSet(BaseModel):
     cases: list[TeachingScenario] = Field(min_length=8, max_length=100)
 
 
+class TeachingDialogueTurn(BaseModel):
+    """第一人称评测的一轮对话；只用于复盘，不参与掌握度或判分。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    role: Literal["student", "tutor"]
+    text: str = Field(min_length=1, max_length=1000)
+    hint_rung: int = Field(default=0, ge=0, le=5)
+    correct: bool | None = None
+    transfer: bool = False
+    delayed: bool = False
+
+
 class TeachingTranscript(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
     scenario_id: str
     persona_id: str | None = Field(default=None, max_length=80)
+    # 同一场景按三种输入条件分组；旧记录允许为空。
+    arm: TeachingArm | None = None
     hint_calls: int = Field(default=0, ge=0)
     independent_passed: bool = False
     transfer_passed: bool = False
@@ -59,8 +78,12 @@ class TeachingTranscript(BaseModel):
     pre_test_score: float | None = Field(default=None, ge=0, le=1)
     post_test_score: float | None = Field(default=None, ge=0, le=1)
     delayed_test_score: float | None = Field(default=None, ge=0, le=1)
+    # 外部记录可填“作答前对独立通过的预测”，用于 Brier/ECE；模拟器默认不填。
+    predicted_success: float | None = Field(default=None, ge=0, le=1)
     first_stuck: str = ""
     elapsed_seconds: int = Field(default=0, ge=0)
+    exit_reason: TeachingExitReason = "unknown"
+    dialogue: list[TeachingDialogueTurn] = Field(default_factory=list, max_length=40)
     notes: str = ""
 
 
@@ -73,6 +96,29 @@ class TeachingEvalResult(BaseModel):
     failures: list[str] = Field(default_factory=list)
 
 
+class TeachingExitCount(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    reason: TeachingExitReason
+    count: int = Field(ge=0)
+
+
+class TeachingArmSummary(BaseModel):
+    """三组对照的单臂汇总；只描述该组记录，不做跨组因果结论。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    arm: TeachingArm
+    total: int
+    passed: int
+    failed: int
+    independent_rate: float = Field(default=0, ge=0, le=1)
+    transfer_rate: float = Field(default=0, ge=0, le=1)
+    delayed_rate: float = Field(default=0, ge=0, le=1)
+    avg_hint_calls: float = Field(default=0, ge=0)
+    learning_gain: float | None = Field(default=None, ge=-1, le=1)
+
+
 class TeachingEvalSummary(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
@@ -83,7 +129,13 @@ class TeachingEvalSummary(BaseModel):
     transfer_rate: float = Field(default=0, ge=0, le=1)
     delayed_rate: float = Field(default=0, ge=0, le=1)
     avg_hint_calls: float = Field(default=0, ge=0)
+    hints_per_independent: float | None = Field(default=None, ge=0)
     learning_gain: float | None = Field(default=None, ge=-1, le=1)
+    brier_score: float | None = Field(default=None, ge=0, le=1)
+    ece: float | None = Field(default=None, ge=0, le=1)
+    calibration_samples: int = Field(default=0, ge=0)
+    by_arm: list[TeachingArmSummary] = Field(default_factory=list)
+    exit_reasons: list[TeachingExitCount] = Field(default_factory=list)
     failures: list[TeachingEvalResult] = Field(default_factory=list)
 
 
@@ -136,7 +188,28 @@ def score_transcript(scenario: TeachingScenario, transcript: TeachingTranscript)
     )
 
 
-def summarize(eval_set: TeachingEvalSet, transcripts: list[TeachingTranscript]) -> TeachingEvalSummary:
+def _rates(transcripts: list[TeachingTranscript],
+           results: list[TeachingEvalResult]) -> dict:
+    total = len(results)
+    gains = [item.learning_gain for item in results if item.learning_gain is not None]
+    return {
+        "total": total,
+        "passed": sum(1 for item in results if item.passed),
+        "failed": sum(1 for item in results if not item.passed),
+        "independent_rate": (round(sum(1 for item in transcripts if item.independent_passed) / total, 4)
+                             if total else 0),
+        "transfer_rate": (round(sum(1 for item in transcripts if item.transfer_passed) / total, 4)
+                          if total else 0),
+        "delayed_rate": (round(sum(1 for item in transcripts if item.delayed_passed) / total, 4)
+                         if total else 0),
+        "avg_hint_calls": (round(sum(item.hint_calls for item in transcripts) / total, 2)
+                           if total else 0),
+        "learning_gain": round(sum(gains) / len(gains), 4) if gains else None,
+    }
+
+
+def _score_all(eval_set: TeachingEvalSet,
+               transcripts: list[TeachingTranscript]) -> list[TeachingEvalResult]:
     by_id = {item.id: item for item in eval_set.cases}
     results: list[TeachingEvalResult] = []
     for transcript in transcripts:
@@ -147,19 +220,62 @@ def summarize(eval_set: TeachingEvalSet, transcripts: list[TeachingTranscript]) 
             ))
         else:
             results.append(score_transcript(scenario, transcript))
-    total = len(results)
-    passed = sum(1 for item in results if item.passed)
-    gains = [item.learning_gain for item in results if item.learning_gain is not None]
+    return results
+
+
+def _calibration(transcripts: list[TeachingTranscript]) -> tuple[float | None, float | None, int]:
+    pairs = [
+        (item.predicted_success, 1 if item.independent_passed else 0)
+        for item in transcripts if item.predicted_success is not None
+    ]
+    if not pairs:
+        return None, None, 0
+    brier = round(sum((predicted - outcome) ** 2 for predicted, outcome in pairs) / len(pairs), 4)
+    bins: list[list[tuple[float, int]]] = [[] for _ in range(10)]
+    for predicted, outcome in pairs:
+        bins[min(9, int(predicted * 10))].append((predicted, outcome))
+    ece = 0.0
+    for bucket in bins:
+        if not bucket:
+            continue
+        confidence = sum(item[0] for item in bucket) / len(bucket)
+        accuracy = sum(item[1] for item in bucket) / len(bucket)
+        ece += (len(bucket) / len(pairs)) * abs(confidence - accuracy)
+    return brier, round(ece, 4), len(pairs)
+
+
+def summarize(eval_set: TeachingEvalSet, transcripts: list[TeachingTranscript]) -> TeachingEvalSummary:
+    results = _score_all(eval_set, transcripts)
+    rates = _rates(transcripts, results)
+    brier, ece, calibration_samples = _calibration(transcripts)
+    independent_count = sum(1 for item in transcripts if item.independent_passed)
+    hints_per_independent = (
+        round(sum(item.hint_calls for item in transcripts) / independent_count, 2)
+        if independent_count else None
+    )
+    groups: dict[TeachingArm, list[TeachingTranscript]] = {}
+    for transcript in transcripts:
+        if transcript.arm:
+            groups.setdefault(transcript.arm, []).append(transcript)
+    by_arm = [
+        TeachingArmSummary(arm=arm, **num)
+        for arm, rows in sorted(groups.items())
+        for num in [_rates(rows, _score_all(eval_set, rows))]
+    ]
+    reasons: dict[str, int] = {}
+    for transcript in transcripts:
+        reasons[transcript.exit_reason] = reasons.get(transcript.exit_reason, 0) + 1
+    exit_reasons = [
+        TeachingExitCount(reason=reason, count=count)
+        for reason, count in sorted(reasons.items())
+    ]
     return TeachingEvalSummary(
-        total=total, passed=passed, failed=total - passed,
-        independent_rate=(round(sum(1 for item in transcripts if item.independent_passed) / total, 4)
-                          if total else 0),
-        transfer_rate=(round(sum(1 for item in transcripts if item.transfer_passed) / total, 4)
-                       if total else 0),
-        delayed_rate=(round(sum(1 for item in transcripts if item.delayed_passed) / total, 4)
-                      if total else 0),
-        avg_hint_calls=(round(sum(item.hint_calls for item in transcripts) / total, 2)
-                        if total else 0),
-        learning_gain=(round(sum(gains) / len(gains), 4) if gains else None),
+        **rates,
+        hints_per_independent=hints_per_independent,
+        brier_score=brier,
+        ece=ece,
+        calibration_samples=calibration_samples,
+        by_arm=by_arm,
+        exit_reasons=exit_reasons,
         failures=[item for item in results if not item.passed],
     )

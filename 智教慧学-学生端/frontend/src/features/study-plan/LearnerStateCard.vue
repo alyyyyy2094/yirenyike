@@ -76,6 +76,8 @@ function percent(value: number | null | undefined) {
             <span>{{ item.section_name }}</span>
             <span v-if="item.method_label">· {{ item.method_label }}</span>
             <span>证据 {{ item.evidence_refs.length }} 条</span>
+            <span v-if="item.first_seen">首次 {{ item.first_seen.slice(0, 10) }}</span>
+            <span v-if="item.last_seen">最近 {{ item.last_seen.slice(0, 10) }}</span>
             <span>下一步：{{ item.next_probe }}</span>
           </div>
         </article>

@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.schemas.learning_weakness import WeaknessProfile
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
+from app.services.learning_micro_topic_drills import public_micro_topic_drills
 from app.services.learning_micro_topics import public_micro_topics
 from app.services.learning_weakness_profile import LearningWeaknessProfileService
 
@@ -37,8 +38,12 @@ async def read_learning_memory(
 
 @router.get("/learning/micro-topics")
 async def list_micro_topics(user=Depends(get_current_user)):
-    """微知识点试点目录；只返回教材/验证就绪情况，不创建任务。"""
-    return {"topics": public_micro_topics()}
+    """微知识点试点目录与练习/验证投影；只读，不创建任务。"""
+    return {
+        "topics": public_micro_topics(),
+        "drills": public_micro_topic_drills(),
+        "note": "drills 复用现有审核题、选项误区和验证规则；不是第二套题库。",
+    }
 
 
 @router.get("/learning/evidence/diagnostic-topics")

@@ -109,6 +109,8 @@ def weakness_items(profile: WeaknessProfile) -> list[LearnerWeakness]:
             method_label=item.method_label,
             node_name=item.node_name,
             evidence_refs=list(item.evidence_refs)[:16],
+            first_seen=item.first_seen,
+            last_seen=item.last_seen,
             next_probe=item.next_probe,
             resolved_by=item.resolved_by,
         ))

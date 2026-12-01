@@ -21,7 +21,7 @@ from app.main import app
 from app.models.document_chunk import DocumentChunkRow
 from app.models.consolidation import ReviewGradeLog, ReviewItem
 from app.models.learning_run import (LearningActivity, LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn, LearningExposure,
-                                     LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun,
+                                     LearningGoalContract, LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun,
                                      LearningWorkspaceContext)
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.models.mistake_pattern import MistakePattern
@@ -1253,6 +1253,39 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             await self.adopt(await self.req("runs", self.create_body(confirmed, step)))
             current = await self.req("study-plans/current?course_id=10")
         self.assertEqual(current["draft"]["plan_id"], manual["plan_id"])
+
+    async def test_new_goal_version_supersedes_old_contract_and_contract_plan(self):
+        self.load_textbook_snapshot()
+        graph, _ = textbook_snapshot()
+        with patch("app.services.learning_course_status_service.load_scope",
+                   new=AsyncMock(return_value=(None, graph, {}))):
+            first = await self.confirm(await self.goal(
+                "复习 6.3 图的广度优先遍历（BFS），完成独立验证"))
+            step = (await self.route(first))["next_step"]
+            run = await self.req("runs", self.create_body(first, step))
+            await self.adopt(run)
+            run = await self.req(f"runs/{run['id']}")
+            await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="end"))
+            first_contract = await self.req("goals/contracts/current?course_id=10")
+            first_plan = (await self.req("study-plans/current?course_id=10"))["draft"]
+
+            revised = await self.revise(first, "改成先解释 BFS 入队标记，再做独立验证")
+            second = await self.confirm(revised)
+            step2 = (await self.route(second))["next_step"]
+            run2 = await self.req("runs", self.create_body(second, step2))
+            await self.adopt(run2)
+            current_contract = await self.req("goals/contracts/current?course_id=10")
+            current_plan = (await self.req("study-plans/current?course_id=10"))["draft"]
+            contracts = self.session.query(LearningGoalContract).filter(
+                LearningGoalContract.stu_id == 101,
+                LearningGoalContract.course_id == 10,
+            ).order_by(LearningGoalContract.version).all()
+            old_plan = self.session.get(LearningStudyPlan, first_plan["plan_id"])
+        self.assertNotEqual(current_contract["goal_id"], first_contract["goal_id"])
+        self.assertEqual([item.status for item in contracts], ["superseded", "confirmed"])
+        self.assertEqual(old_plan.status, "superseded")
+        self.assertIsNotNone(current_plan)
+        self.assertNotEqual(current_plan["plan_id"], first_plan["plan_id"])
 
     async def test_workspace_combines_discussion_artifacts_formal_goal_and_receipt(self):
         self.load_textbook_snapshot()

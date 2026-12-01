@@ -77,6 +77,11 @@ def _max_dt(values: list[datetime | None]) -> datetime | None:
     return max(clean) if clean else None
 
 
+def _min_dt(values: list[datetime | None]) -> datetime | None:
+    clean = [item for item in (_naive(value) for value in values) if item is not None]
+    return min(clean) if clean else None
+
+
 def _iso(value: datetime | None) -> str | None:
     value = _naive(value)
     return value.isoformat() if value else None
@@ -94,6 +99,7 @@ class EvidenceRowSet:
     records: dict[str, list[tuple[int, int, str, bool | None, datetime | None]]] = field(default_factory=dict)
     stuck: dict[str, list[tuple[int, str, datetime | None, datetime | None]]] = field(default_factory=dict)
     mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = field(default_factory=dict)
+    mistake_lifecycle: dict[str, tuple[datetime | None, datetime | None]] = field(default_factory=dict)
     review: dict[str, list[tuple[int, datetime | None, datetime | None]]] = field(default_factory=dict)
 
 
@@ -157,21 +163,32 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
                 (int(stuck_id), str(description or "")[:160], _naive(created), _naive(updated))
             )
 
+    # 生命周期保留 resolved 记录；当前错题列表仍只取 active。
     mistake_rows = (await db.execute(select(
         MistakePattern.id, MistakePattern.kg_node_name, MistakePattern.description,
         MistakePattern.suggestion, MistakePattern.created_at, MistakePattern.updated_at,
+        MistakePattern.first_seen, MistakePattern.last_seen, MistakePattern.status,
     ).where(
         MistakePattern.stu_id == student,
         MistakePattern.course_id == course.course_id,
-        MistakePattern.status == "active",
     ).order_by(MistakePattern.id.desc()))).all()
     mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = {}
-    for mistake_id, name, description, suggestion, created, updated in mistake_rows:
+    mistake_lifecycle: dict[str, tuple[datetime | None, datetime | None]] = {}
+    for (mistake_id, name, description, suggestion, created, updated,
+         first_seen, last_seen, status) in mistake_rows:
         if name:
-            mistakes.setdefault(str(name), []).append(
-                (int(mistake_id), str(description or "")[:160],
-                 str(suggestion or "")[:160], _naive(created), _naive(updated))
-            )
+            key = str(name)
+            if status == "active":
+                mistakes.setdefault(key, []).append(
+                    (int(mistake_id), str(description or "")[:160],
+                     str(suggestion or "")[:160], _naive(created), _naive(updated))
+                )
+            first = _naive(first_seen) or _naive(created)
+            last = _naive(last_seen) or _naive(updated) or first
+            old = mistake_lifecycle.get(key)
+            lifecycle_first = _min_dt([old[0] if old else None, first])
+            lifecycle_last = _max_dt([old[1] if old else None, last])
+            mistake_lifecycle[key] = (lifecycle_first, lifecycle_last)
 
     review_rows = (await db.execute(select(
         ReviewItem.id, ReviewItem.kg_node_name, ReviewItem.due_date, ReviewItem.created_at,
@@ -183,7 +200,8 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
                 (int(item_id), _naive(due), _naive(created))
             )
     return EvidenceRowSet(mastery=mastery, records=records, stuck=stuck,
-                          mistakes=mistakes, review=review)
+                          mistakes=mistakes, mistake_lifecycle=mistake_lifecycle,
+                          review=review)
 
 
 def _mastery_band(degree: float, tracked: bool) -> tuple[str, str]:
@@ -392,14 +410,22 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
     review_due = sum(1 for _, due, _ in review_rows if due is not None and due <= captured_at)
 
     run_last = _max_dt([run.updated_at for run in runs])
+    first_at = _min_dt([
+        *[row[4] for row in records],
+        *[created for _, _, created, _ in stuck_rows],
+        *[rows.mistake_lifecycle.get(name, (None, None))[0] for name in nodes],
+        *[created for _, _, created in review_rows],
+    ])
     last_at = _max_dt([
         *[row[4] or row[3] for row in mastery_rows],
         *[row[4] for row in records],
         *[updated or created for _, _, created, updated in stuck_rows],
         *[updated or created for _, _, _, created, updated in mistake_rows],
+        *[rows.mistake_lifecycle.get(name, (None, None))[1] for name in nodes],
         *[created for _, _, created in review_rows],
         run_last,
     ])
+    first_at = first_at or last_at
 
     refs: list[str] = []
     for run in sorted(runs, key=lambda item: item.updated_at or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
@@ -436,7 +462,7 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         mastery_degree=degree, mastery_band=band, mastery_label=label,
         nodes=node_entries, weak_nodes=weak_nodes, strong_nodes=strong_nodes,
         wrong_items=wrong_items, stuck_items=stuck_items, mistake_items=mistake_items,
-        last_evidence_at=last_at, run_ids=[run.id for run in runs],
+        first_evidence_at=first_at, last_evidence_at=last_at, run_ids=[run.id for run in runs],
         refs=refs, sources=sources,
     )
     flags = EvidenceFlags(

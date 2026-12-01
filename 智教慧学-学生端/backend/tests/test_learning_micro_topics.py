@@ -1,8 +1,8 @@
 """微知识点试点：只登记有验证规则的细目标。"""
 import unittest
 
+from app.services.learning_micro_topic_drills import public_micro_topic_drills
 from app.services.learning_micro_topics import MICRO_TOPICS, micro_topics_for, public_micro_topics
-from app.services.learning_verification_rules import method_rule_id
 
 
 class MicroTopicTests(unittest.TestCase):
@@ -16,8 +16,7 @@ class MicroTopicTests(unittest.TestCase):
 
     def test_can_verify_only_with_rule(self):
         for item in public_micro_topics():
-            expected = bool(method_rule_id(item["capability_id"], item["method"]))
-            self.assertEqual(item["can_verify"], expected, item["id"])
+            self.assertEqual(item["can_verify"], bool(item["verification_rule"]), item["id"])
             if item["can_verify"]:
                 self.assertTrue(item["verification_rule"])
 
@@ -25,6 +24,15 @@ class MicroTopicTests(unittest.TestCase):
         rows = micro_topics_for("6.3 图的遍历", "bfs")
         self.assertEqual([item.id for item in rows], ["bfs.discovery"])
         self.assertEqual(micro_topics_for("6.3 图的遍历", "dfs"), [])
+
+    def test_each_pilot_has_question_and_verification_path(self):
+        drills = {item["id"]: item for item in public_micro_topic_drills()}
+        for topic in public_micro_topics():
+            drill = drills[topic["id"]]
+            self.assertTrue(drill["can_verify"], topic["id"])
+            self.assertTrue(drill["verification_rule"], topic["id"])
+            self.assertTrue(drill["question_ids"], topic["id"])
+            self.assertTrue(drill["misconception_ids"], topic["id"])
 
 
 if __name__ == "__main__":

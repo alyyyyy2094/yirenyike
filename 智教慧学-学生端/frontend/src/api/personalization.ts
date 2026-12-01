@@ -62,6 +62,8 @@ export interface LearnerWeakness {
   method_label: string | null
   node_name: string | null
   evidence_refs: string[]
+  first_seen: string | null
+  last_seen: string | null
   next_probe: string
   resolved_by: string | null
 }
