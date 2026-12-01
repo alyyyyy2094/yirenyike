@@ -19,7 +19,7 @@ from app.services.learning_online_search import public_query
 from app.services.learning_preview_exposure import record_preview_exposure
 from app.services.learning_tool_topics import topic_from_message as _topic_from_message
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState, iso, utcnow
-from app.services.teaching_runtime.p4 import course_checkpoints, pilot, practice_selection
+from app.services.teaching_runtime.p4 import actions, contract, course_checkpoints, pilot, practice_selection
 from app.services.teaching_runtime.p4.bfs_coaching import (
     BFS_SKILL_HELP, bfs_probe, bfs_shape, observed_queue, verification_question,
 )
@@ -205,7 +205,8 @@ class CoachingMixin:
 
     async def _issue_checkpoint_pilot(self, turn, state, method, *, focus, stage, mode, seen, feedback,
                                       case_id, question=None, probes=0, prior_focus=None, recall_origin=None,
-                                      locked=False, standalone=False, prefer_inline=False, target=None, source_ids=None):
+                                      locked=False, standalone=False, prefer_inline=False, target=None, source_ids=None,
+                                      action="continue_hint"):
         from app.services.learning_general_resources import exposed_rule_variants, reserved_verification_variants
         from app.services.learning_run_service import LearningRunService
 
@@ -220,6 +221,7 @@ class CoachingMixin:
             self.db, turn.stu_id, state["course_id"], include_pilot_shapes=pilot_shapes,
         ))
         alternative = False
+        shadow = None
         if target:
             if target.previous_shape:
                 known.add(target.previous_shape)
@@ -243,6 +245,8 @@ class CoachingMixin:
             if question and question.inline_source:
                 feedback = "下面这道授权外部练习可直接在对话里作答。"
         elif question is None:
+            if mode == "shadow":
+                shadow = pilot.shadow_decision(method, focus, stage, known)
             question, alternative = pilot.choose_question(method, focus, stage, known, mode)
         if question is None:
             if standalone and not any(item["type"] == "find_reference" for item in state.get("artifacts") or []):
@@ -259,17 +263,21 @@ class CoachingMixin:
                 if exposure is None:
                     await reservation.rollback()
                     return self._checkpoint_pilot_result(state, "这道题的曝光状态无法确认，请稍后重试。", method)
-        record = pilot.PilotWait(
+        record = contract.freeze(pilot.PilotWait(
             case_id=case_id, mode=mode, question=question, stage=stage,
             focus=question.field if isinstance(question, course_checkpoints.RuleQuestion) else focus,
             seen=list(dict.fromkeys([*seen, shape])), probes=probes + int(stage == "probe"),
             prior_focus=prior_focus, recall_origin=recall_origin, standalone=standalone,
-        )
+            action=action,
+        ))
         await self._event(turn, "teaching_state_updated", {
             "kind": "checkpoint_pilot_selected", "method": method, "stage": stage, "mode": mode,
-            "case_id": case_id, "field": question.field,
+            "case_id": case_id, "field": question.field, "action": action,
+            "selection": "active" if alternative else "fixed",
+            **contract.summary(record),
             **({"active_has_advantage": alternative}
                if stage == "probe" and mode != "fixed" and method in pilot.TOPICS else {}),
+            **({"shadow": shadow} if shadow else {}),
         }, commit=False)
         return await self._checkpoint_pilot_wait(turn, state, record, feedback)
 
@@ -311,6 +319,10 @@ class CoachingMixin:
         except ValueError:
             return self._finish_with_artifact(
                 state, "这道核对题的规则版本已变化，请重新开始带练。", "teaching_response", {},
+            )
+        if not contract.verify(record):
+            return self._finish_with_artifact(
+                state, "这道核对题的契约版本已变化，请重新开始带练。", "teaching_response", {},
             )
         question = record.question
         course_question = isinstance(question, course_checkpoints.RuleQuestion)
@@ -364,22 +376,34 @@ class CoachingMixin:
             )
         target = pilot.expected(record.question)
         correct = answer == target
+        direction_needed = (record.stage == "probe" and record.probes < 2
+                            and pilot.needs_direction_check(record.question, answer))
+        decision = actions.next_pilot_action(
+            stage=record.stage, focus=record.focus, correct=correct,
+            direction_needed=direction_needed, probes=record.probes,
+        )
         await self._event(turn, "teaching_state_updated", {
             "kind": "checkpoint_pilot_observed", "method": method, "case_id": record.case_id,
             "stage": record.stage, "field": record.question.field, "correct": correct, "assisted": record.assisted,
             "format_retry": record.format_retry, "prior_checkpoint_used": record.prior_focus is not None,
+            "action": decision.action, "action_reason": decision.reason,
+            "response_elapsed_ms": pilot.response_elapsed_ms(record),
+            **contract.summary(record),
         }, commit=False)
         if record.stage in ("transfer", "recall"):
             return self._finish_checkpoint_pilot(turn, state, record, correct)
         if correct or record.stage == "contrast":
             note = ("这一步答对了。" if correct and not record.assisted else
                     "这一步用过提示。" if correct else "这个检查点仍需练习。")
-            return await self._advance_checkpoint_pilot(turn, state, record, "transfer", record.focus,
-                                                        f"{note}接下来换一道未见题，自己试一次。")
-        focus = pilot.focus_for(record.question, answer)
-        if record.stage == "probe" and record.probes < 2 and pilot.needs_direction_check(record.question, answer):
             return await self._advance_checkpoint_pilot(
-                turn, state, record, "probe", "orientation", "这一步有几种可能，请再核对一次队列的书写方向。",
+                turn, state, record, "transfer", record.focus,
+                f"{note}接下来换一道未见题，自己试一次。", action=decision.action,
+            )
+        focus = pilot.focus_for(record.question, answer)
+        if direction_needed:
+            return await self._advance_checkpoint_pilot(
+                turn, state, record, "probe", "orientation",
+                "这一步有几种可能，请再核对一次队列的书写方向。", action=decision.action,
             )
         next_stage: pilot.Stage = "practice" if record.stage == "probe" else "contrast"
         if course_question:
@@ -389,7 +413,7 @@ class CoachingMixin:
             direction = pilot.direction_feedback(question, answer) if record.focus == "orientation" else ""
             teaching = direction or pilot.teaching_hint(method, focus, contrast=next_stage == "contrast")
         return await self._advance_checkpoint_pilot(
-            turn, state, record, next_stage, focus, teaching,
+            turn, state, record, next_stage, focus, teaching, action=decision.action,
         )
 
     async def _resume_external_practice(self, turn, state, record: pilot.PilotWait, message: str):
@@ -521,11 +545,12 @@ class CoachingMixin:
                 await self._event(turn, "model_finished", {"purpose": "practice_feedback"})
         return choices[selected] + " 想继续时可以说「换一道」。"
 
-    async def _advance_checkpoint_pilot(self, turn, state, record, stage, focus, feedback):
+    async def _advance_checkpoint_pilot(self, turn, state, record, stage, focus, feedback,
+                                        action="continue_hint"):
         return await self._issue_checkpoint_pilot(
             turn, state, record.question.topic, stage=stage, focus=focus,
             mode=record.mode, seen=record.seen, feedback=feedback, case_id=record.case_id,
-            probes=record.probes, prior_focus=record.prior_focus,
+            probes=record.probes, prior_focus=record.prior_focus, action=action,
         )
 
     @staticmethod
@@ -537,15 +562,20 @@ class CoachingMixin:
         receipt = f"这道独立新题{'答对了' if correct else '还需要再练'}。"
         if record.stage == "recall":
             self._checkpoint_recall_receipt(turn, record)
-            return self._checkpoint_pilot_result(state, receipt, method, correct=correct, phase="delayed_transfer")
+            return self._checkpoint_pilot_result(
+                state, receipt, method, correct=correct, phase="delayed_transfer",
+                contract=contract.summary(record),
+            )
         turn.wait_payload = {**(turn.wait_payload or {}), "checkpoint_completion": {
             "version": 1, "method": method, "focus": record.focus, "correct": correct,
             "case_id": record.case_id, "mode": record.mode, "seen": record.seen,
+            "contract": contract.summary(record),
         }}
         due = iso(turn.created_at + timedelta(days=1))
         return self._checkpoint_pilot_result(
             state, f"{receipt}24～72 小时内回到这个对话，输入「{pilot.topic_label(method)}隔日复验」可做一题不同结构的无提示新题。",
             method, correct=correct, phase="immediate_transfer", recall_available_at=due,
+            contract=contract.summary(record),
         )
 
     async def _checkpoint_pilot_recall(self, turn, state, method):

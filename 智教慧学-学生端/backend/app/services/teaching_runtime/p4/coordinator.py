@@ -127,6 +127,7 @@ def build_step_input(
             hint_rung=state.hint_rung,
             independent_check=independent_check,
             learner_card=personalization_context,
+            strategy_attempts=state.strategy_attempts,
         ),
         "permissions": {
             "independent_check": bool(independent_check),
@@ -143,11 +144,10 @@ def build_step_input(
         payload["repair_error"] = repair_error[:500]
     # 统一上下文预算：超限时按字段优先级裁剪，不改变业务事实。
     from app.core.config import settings
-    from app.services.teaching_runtime.context_budget import fit_payload
-    fitted = fit_payload(payload, max_tokens=settings.TEACHING_RUNTIME_CONTEXT_TOKENS)
-    budget_meta = fitted.pop("_context_budget", {})
-    fitted["context_budget"] = budget_meta
-    return fitted
+    from app.services.teaching_runtime.context_budget import compile_context
+    compiled = compile_context(payload, max_tokens=settings.TEACHING_RUNTIME_CONTEXT_TOKENS)
+    compiled.payload["context_budget"] = compiled.manifest
+    return compiled.payload
 
 
 class TeachingStepClient:

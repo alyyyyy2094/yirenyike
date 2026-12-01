@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, deque
+from datetime import datetime, timezone
 from functools import lru_cache
 import re
 from typing import Annotated, Literal
@@ -170,6 +171,31 @@ class PilotWait(BaseModel):
     prior_focus: str | None = None
     recall_origin: str | None = None
     standalone: bool = False
+    # 契约版本：旧快照缺省为空，恢复时按冻结题面重新校验。
+    contract_version: str = Field(default="teaching-contract/1.0.0", max_length=40)
+    contract_id: str = Field(default="", max_length=64)
+    problem_version: str = Field(default="", max_length=40)
+    strategy_version: str = Field(default="", max_length=40)
+    bank_version: str = Field(default="", max_length=60)
+    action: str = Field(default="", max_length=40)
+    issued_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        max_length=40,
+    )
+
+
+def response_elapsed_ms(record: PilotWait) -> int:
+    """学生作答等待时长；只作观测，不参与判分或教学决策。"""
+    if not record.issued_at:
+        return 0
+    try:
+        issued = datetime.fromisoformat(record.issued_at)
+        if issued.tzinfo is None:
+            issued = issued.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - issued).total_seconds() * 1000
+        return max(0, min(int(elapsed), 7 * 24 * 3600 * 1000))
+    except ValueError:
+        return 0
 
 
 def parse_prompt(method: Method, message: str) -> Problem | None:
@@ -413,6 +439,27 @@ def _candidate_rows(method: Method, focus: str, stage: Stage):
 
 def candidates(method: Method, focus: str, stage: Stage, seen: set[str]):
     return (row[1:] for row in _candidate_rows(method, focus, stage) if row[0] not in seen)
+
+
+def shadow_decision(method: str, focus: str, stage: Stage, seen: set[str]) -> dict | None:
+    """影子模式只计算并审计主动推荐，不改变学生看到的题。"""
+    if method not in TOPICS or stage != "probe":
+        return None
+    items = list(candidates(method, focus, stage, seen))
+    if not items:
+        return None
+    fixed = min(items, key=lambda item: (-item[1], item[3]))
+    active = min(items, key=lambda item: (-item[2], item[3]))
+    improves = (active[2] > fixed[2] or (active[2] == fixed[2] and active[3] < fixed[3]))
+    return {
+        "changed": improves,
+        "fixed_field": fixed[0].field,
+        "active_field": active[0].field,
+        "fixed_distinction": fixed[2],
+        "active_distinction": active[2],
+        "steps_saved": max(0, fixed[3] - active[3]),
+        "better_distinction": active[2] > fixed[2],
+    }
 
 
 def choose_question(method: str, focus: str, stage: Stage, seen: set[str], mode: Mode):

@@ -1,7 +1,27 @@
 """运行时上下文预算：估算 token、按优先级裁剪，不改变业务事实。"""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
+
+MANIFEST_VERSION = "teaching-context/1.0.0"
+# 必填项：当前题面、运行模式、答案权限、提示上限、活动和证据引用。
+REQUIRED_FIELDS = (
+    "schema_version", "role", "student_id", "course_id", "capability",
+    "message", "last_observation", "teaching_state", "teaching_policy",
+    "permissions", "budget",
+)
+OPTIONAL_FIELDS = (
+    "personalization_context", "available_actions", "available_experts", "repair_error",
+)
+REQUIRED_STATE_FIELDS = (
+    "task", "capability", "goal", "constraints", "strategy", "scaffold",
+    "evidence", "pending", "version",
+)
+REQUIRED_POLICY_FIELDS = (
+    "answer_policy", "max_hint_rung", "hint_rung", "scaffold_level",
+    "recommended_strategy", "next_action",
+)
 
 
 def estimate_tokens(text: str) -> int:
@@ -38,14 +58,12 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
             dropped.append("personalization_context")
         if estimate() > max_tokens and isinstance(data.get("teaching_policy"), dict):
             policy = data["teaching_policy"]
-            protected = ("answer_policy", "max_hint_rung", "hint_rung", "scaffold_level", "recommended_strategy")
-            data["teaching_policy"] = {key: policy[key] for key in protected if key in policy}
+            data["teaching_policy"] = {key: policy[key] for key in REQUIRED_POLICY_FIELDS if key in policy}
             if data["teaching_policy"] != policy:
                 dropped.append("teaching_policy.details")
         if estimate() > max_tokens and isinstance(data.get("teaching_state"), dict):
             snapshot = data["teaching_state"]
-            required = ("task", "capability", "goal", "constraints", "strategy", "scaffold", "version")
-            data["teaching_state"] = {key: snapshot[key] for key in required if key in snapshot}
+            data["teaching_state"] = {key: snapshot[key] for key in REQUIRED_STATE_FIELDS if key in snapshot}
             if data["teaching_state"] != snapshot:
                 dropped.append("teaching_state.history")
         # 仍超限时只压缩工具说明，保留工具名和参数键，避免模型“看不到工具”只能收尾。
@@ -74,7 +92,42 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
                 data["message"] = trimmed
                 dropped.append("message")
     actual = estimate()
-    data["_context_budget"] = {"estimated_tokens": actual, "max_tokens": max_tokens,
-                               "trimmed": actual > max_tokens or bool(dropped),
-                               "fits": actual <= max_tokens, "dropped_fields": dropped}
+    required_kept = [key for key in REQUIRED_FIELDS if key in data]
+    missing_required = [key for key in REQUIRED_FIELDS if key not in data]
+    optional_kept = [key for key in OPTIONAL_FIELDS if key in data]
+    state = data.get("teaching_state") if isinstance(data.get("teaching_state"), dict) else {}
+    policy = data.get("teaching_policy") if isinstance(data.get("teaching_policy"), dict) else {}
+    data["_context_budget"] = {
+        "manifest_version": MANIFEST_VERSION,
+        "estimated_tokens": actual,
+        "max_tokens": max_tokens,
+        "trimmed": actual > max_tokens or bool(dropped),
+        "fits": actual <= max_tokens,
+        "dropped_fields": dropped,
+        "required_fields": required_kept,
+        "missing_required": missing_required,
+        "optional_kept": optional_kept,
+        "required_state_kept": [key for key in REQUIRED_STATE_FIELDS if key in state],
+        "required_policy_kept": [key for key in REQUIRED_POLICY_FIELDS if key in policy],
+        # 必填项自身超预算时不伪造裁剪成功；调用方应转程序收尾。
+        "program_finalize": actual > max_tokens,
+    }
     return data
+
+
+@dataclass(frozen=True)
+class ContextCompilation:
+    """教学输入投影：必填项优先，可选清单与丢弃原因可回放。"""
+
+    payload: dict[str, Any]
+    manifest: dict[str, Any]
+
+    @property
+    def fits(self) -> bool:
+        return bool(self.manifest.get("fits"))
+
+
+def compile_context(payload: dict[str, Any], *, max_tokens: int = 12000) -> ContextCompilation:
+    fitted = fit_payload(payload, max_tokens=max_tokens)
+    manifest = fitted.pop("_context_budget", {})
+    return ContextCompilation(payload=fitted, manifest=manifest)
