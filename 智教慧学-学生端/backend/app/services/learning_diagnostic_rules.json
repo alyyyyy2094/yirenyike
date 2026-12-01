@@ -13,7 +13,89 @@
       "convention": "按题面邻接顺序，入队时标记已发现。",
       "observable": "处理有共同邻点的顶点后填写队列顺序。",
       "support": "写出的队列精确等于延迟至出队标记时的复算结果。",
-      "refutation": "在同一规则口径下独立通过对应检查。"
+      "refutation": "在同一规则口径下独立通过对应检查。",
+      "candidates": [
+        {
+          "id": "bfs.mark_on_dequeue",
+          "claim": "把标记推迟到了出队",
+          "probe": "换一张有共同邻点的图，只核对下一次处理后的队列。",
+          "next_form": "visit_order",
+          "support": "队列精确等于延迟标记时的复算结果。",
+          "refutation": "在同一规则口径下独立通过队列状态检查。"
+        },
+        {
+          "id": "bfs.mark_on_visit",
+          "claim": "把访问与发现混为一谈，漏掉入队标记",
+          "probe": "换一张同层有多个邻点的图，核对完整访问顺序。",
+          "next_form": "visit_order",
+          "support": "访问顺序显示同层顶点被重复处理或遗漏。",
+          "refutation": "在同一规则口径下独立通过完整访问顺序。"
+        }
+      ]
+    },
+    {
+      "id": "bfs.front",
+      "topic": "bfs",
+      "form": "next_vertex",
+      "label": "BFS 下一次出队",
+      "hypothesis": "bfs.front_confusion",
+      "claim": "可能把队尾或最近入队节点当成了队首",
+      "probe": "换一张同层有多个顶点的图，只核对下一次出队节点。",
+      "hint": "先看队列的队首方向，再看哪个节点最早入队。",
+      "convention": "队列从队首到队尾，下一次出队取队首。",
+      "observable": "填写或点选下一次应从队首取出的顶点。",
+      "support": "选择的是队尾或最近入队节点。",
+      "refutation": "在同一规则口径下独立选出正确的队首节点。",
+      "candidates": [
+        {
+          "id": "bfs.front_confusion",
+          "claim": "把队尾或最近入队节点当成了队首",
+          "probe": "给一个同层有先后入队的图，只问下一次出队。",
+          "next_form": "next_vertex",
+          "support": "选中的是队尾或最近入队节点。",
+          "refutation": "在同一题面下独立选出正确的队首。"
+        },
+        {
+          "id": "bfs.skip_front",
+          "claim": "跳过当前队首，直接处理下一个未访问节点",
+          "probe": "给一个队首仍有未处理邻点的图，只核对下一步。",
+          "next_form": "next_vertex",
+          "support": "选中的是队首后面的节点。",
+          "refutation": "在同一题面下独立保留队首并处理其邻点。"
+        }
+      ]
+    },
+    {
+      "id": "bfs.order",
+      "topic": "bfs",
+      "form": "visit_order",
+      "label": "BFS 邻接处理顺序",
+      "hypothesis": "bfs.ignores_neighbor_order",
+      "claim": "可能没有按题面给定的邻接顺序处理邻点",
+      "probe": "换一张某个顶点有多个邻点的图，核对完整访问顺序。",
+      "hint": "先找到题面为当前顶点规定的邻点顺序，再逐个入队。",
+      "convention": "题面指定邻接顺序时按题面，未指定时按标签升序。",
+      "observable": "填写完整访问顺序。",
+      "support": "访问顺序等于按另一种邻接顺序处理的复算结果。",
+      "refutation": "在指定同一邻接顺序的新图上独立得到正确顺序。",
+      "candidates": [
+        {
+          "id": "bfs.ignores_neighbor_order",
+          "claim": "没有按题面给定的邻接顺序处理邻点",
+          "probe": "换一个邻点顺序会改变访问序列的图，只核对完整顺序。",
+          "next_form": "visit_order",
+          "support": "完整顺序与按标签升序（而非题面顺序）的复算结果一致。",
+          "refutation": "在指定邻接顺序的新图上独立得到正确顺序。"
+        },
+        {
+          "id": "bfs.order_marks_late",
+          "claim": "把入队标记推迟，导致访问顺序变化",
+          "probe": "换一张有共同邻点的图，核对完整访问顺序而不是单步队列。",
+          "next_form": "visit_order",
+          "support": "顺序里出现同一顶点被重复访问或被排到更晚位置。",
+          "refutation": "在入队即标记的口径下独立得到正确顺序。"
+        }
+      ]
     },
     {
       "id": "queue.circular_wrap",
@@ -27,7 +109,36 @@
       "convention": "用 count 判空满，指针下标按容量循环。",
       "observable": "执行一次会回绕的操作，记录 front、rear、count。",
       "support": "记录符合移动指针直接加一，且未按容量取模的结果。",
-      "refutation": "在同一规则口径下独立通过对应检查。"
+      "refutation": "在同一规则口径下独立通过对应检查。",
+      "candidates": [
+        {
+          "id": "queue.rear_plus_one",
+          "claim": "rear 移动时漏了按容量取模",
+          "probe": "把 rear 放到数组末尾，只核对下一次入队后的 rear。",
+          "next_form": "wraparound",
+          "next_field": "rear",
+          "support": "记录的 rear 等于末尾下标加一，没有回绕。",
+          "refutation": "在同一题面下独立得到回绕后的 rear。"
+        },
+        {
+          "id": "queue.front_not_wrapped",
+          "claim": "front 移动时漏了按容量取模",
+          "probe": "把 front 放到数组末尾，只核对一次成功出队后的 front。",
+          "next_form": "wraparound",
+          "next_field": "front",
+          "support": "记录的 front 等于末尾下标加一，没有回绕。",
+          "refutation": "在同一题面下独立得到回绕后的 front。"
+        },
+        {
+          "id": "queue.count_ignored",
+          "claim": "只看 front/rear，没有同步 count",
+          "probe": "换一个成功操作后 front/rear 会变化的队列，只核对 count。",
+          "next_form": "wraparound",
+          "next_field": "count",
+          "support": "count 与操作前后的元素个数不一致。",
+          "refutation": "在同一题面下独立得到正确的 count。"
+        }
+      ]
     },
     {
       "id": "queue.full",
@@ -41,7 +152,27 @@
       "convention": "用 count 判满，失败入队保留原状态。",
       "observable": "记录队满尝试入队后的 front、rear、count。",
       "support": "记录精确符合进行了入队状态更新的结果。",
-      "refutation": "在同一规则口径下独立通过对应检查。"
+      "refutation": "在同一规则口径下独立通过对应检查。",
+      "candidates": [
+        {
+          "id": "queue.updates_when_full",
+          "claim": "队满时仍按入队成功更新 rear 和 count",
+          "probe": "给一个已满队列，只核对尝试入队后的 count。",
+          "next_form": "full_rejection",
+          "next_field": "count",
+          "support": "count 变成容量加一，且 rear 前移。",
+          "refutation": "在同一题面下独立保留队满前的 count。"
+        },
+        {
+          "id": "queue.full_rear_only",
+          "claim": "只移动 rear，没有同步 count",
+          "probe": "给一个已满队列，先核对尝试入队后的 rear。",
+          "next_form": "full_rejection",
+          "next_field": "rear",
+          "support": "rear 前移但 count 仍等于容量。",
+          "refutation": "在同一题面下独立保留队满前的 rear 和 count。"
+        }
+      ]
     },
     {
       "id": "queue.empty",
@@ -55,7 +186,70 @@
       "convention": "用 count 判空，失败出队保留原状态。",
       "observable": "记录队空尝试出队后的 front、rear、count。",
       "support": "记录精确符合进行了出队状态更新的结果。",
-      "refutation": "在同一规则口径下独立通过对应检查。"
+      "refutation": "在同一规则口径下独立通过对应检查。",
+      "candidates": [
+        {
+          "id": "queue.updates_when_empty",
+          "claim": "队空时仍按出队成功移动 front 和 count",
+          "probe": "给一个空队列，只核对尝试出队后的 count。",
+          "next_form": "empty_rejection",
+          "next_field": "count",
+          "support": "count 变成负数或 front 前移。",
+          "refutation": "在同一题面下独立保留队空前的 count。"
+        },
+        {
+          "id": "queue.empty_front_only",
+          "claim": "只移动 front，没有同步 count",
+          "probe": "给一个空队列，先核对尝试出队后的 front。",
+          "next_form": "empty_rejection",
+          "next_field": "front",
+          "support": "front 前移但 count 仍为零。",
+          "refutation": "在同一题面下独立保留队空前的 front 和 count。"
+        }
+      ]
+    },
+    {
+      "id": "queue.state_update",
+      "topic": "circular_queue",
+      "form": "queue_trace",
+      "label": "循环队列成功操作后的状态更新",
+      "hypothesis": "queue.front_not_updated",
+      "claim": "成功入队或出队后，front/rear/count 可能没有同步更新",
+      "probe": "换一个成功操作会改变多个字段的队列，只核对其中一个字段。",
+      "hint": "先分别写出操作前的 front、rear、count，再逐步更新。",
+      "convention": "用 count 判空满；成功入队更新 rear 和 count，成功出队更新 front 和 count。",
+      "observable": "记录一次成功操作后的 front、rear、count，或单字段。",
+      "support": "记录与成功操作后的实际状态至少有一个字段不一致。",
+      "refutation": "在同一题面下独立得到完整状态。",
+      "candidates": [
+        {
+          "id": "queue.front_not_updated",
+          "claim": "成功出队后 front 没有移动",
+          "probe": "换一个成功出队的队列，只核对 front。",
+          "next_form": "queue_trace",
+          "next_field": "front",
+          "support": "front 仍是操作前的值。",
+          "refutation": "在同一题面下独立得到移动后的 front。"
+        },
+        {
+          "id": "queue.count_not_updated",
+          "claim": "成功操作后 count 没有更新",
+          "probe": "换一个成功入队或出队的队列，只核对 count。",
+          "next_form": "queue_trace",
+          "next_field": "count",
+          "support": "count 仍是操作前的值。",
+          "refutation": "在同一题面下独立得到更新后的 count。"
+        },
+        {
+          "id": "queue.rear_not_wrapped",
+          "claim": "成功入队后 rear 没有按容量取模",
+          "probe": "把 rear 放到数组末尾，只核对成功入队后的 rear。",
+          "next_form": "queue_trace",
+          "next_field": "rear",
+          "support": "rear 等于末尾下标加一，没有回绕。",
+          "refutation": "在同一题面下独立得到回绕后的 rear。"
+        }
+      ]
     },
     {
       "id": "quick_partition.equal",
@@ -69,7 +263,25 @@
       "convention": "挖坑法先向左扫 high，跳过大于等于枢轴的值。",
       "observable": "记录含相等元素的数组中 high 首次停位的下标。",
       "support": "停位恰好是错误地把第一个等值元素当作停止的位置。",
-      "refutation": "在同一规则口径下独立通过对应检查。"
+      "refutation": "在同一规则口径下独立通过对应检查。",
+      "candidates": [
+        {
+          "id": "quick.equal_stops_wrong_side",
+          "claim": "把等于枢轴当成了右指针的停位条件",
+          "probe": "换一个右侧有等值元素的数组，只核对 high 停位。",
+          "next_form": "equal_scan",
+          "support": "high 停在第一个等值元素。",
+          "refutation": "在同一题面下独立跳过等值元素。"
+        },
+        {
+          "id": "quick.pivot_moved",
+          "claim": "把枢轴当成普通元素交换，忘记最后归位",
+          "probe": "换一个划分后枢轴位置不等于原下标的数组，只核对枢轴归位下标。",
+          "next_form": "pivot_index",
+          "support": "枢轴归位下标与复算结果不一致。",
+          "refutation": "在同一题面下独立得到枢轴归位下标。"
+        }
+      ]
     },
     {
       "id": "kmp.next",
@@ -83,7 +295,33 @@
       "convention": "题面下标从 1 开始，next[1]=0，后续项是真前后缀长度加 1。",
       "observable": "提交完整的 next 数组。",
       "support": "除约定首项外，每项均等于实际最长真前后缀长度。",
-      "refutation": "在新模式串上按同一教材口径独立求得完整 next。"
+      "refutation": "在新模式串上按同一教材口径独立求得完整 next。",
+      "candidates": [
+        {
+          "id": "kmp.uses_prefix_length",
+          "claim": "把真前后缀长度直接当成了 next 值",
+          "probe": "换一个有重复前缀的模式串，只核对完整 next 数组。",
+          "next_form": "ask:array",
+          "support": "除首项外，每项等于真前后缀长度而不是加一后的值。",
+          "refutation": "在同一题面下按教材口径独立得到 next。"
+        },
+        {
+          "id": "kmp.next_shifted",
+          "claim": "next 数组整体错位，起算下标与题面不一致",
+          "probe": "换一个模式串，先确认下标从 1 还是从 0 开始再提交。",
+          "next_form": "ask:array",
+          "support": "数组整体等于 0 起始口径的 next。",
+          "refutation": "在同一题面下按 1 起始口径独立得到 next。"
+        },
+        {
+          "id": "kmp.fallback_wrong",
+          "claim": "失配后只回退一位，没有沿 next 继续跳转",
+          "probe": "换一个失配后需要连续回退的模式串，核对下一次比较位置。",
+          "next_form": "ask:array",
+          "support": "下一次比较位置只比失配位置少一。",
+          "refutation": "在同一模式串上独立按 next 连续回退。"
+        }
+      ]
     }
   ]
 }

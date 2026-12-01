@@ -2,10 +2,11 @@
 import hashlib
 import json
 import re
+from functools import lru_cache
 from itertools import zip_longest
 
 from app.services.learning_example_algorithms import bfs_trace
-from app.services.learning_exercise_features import queue_boundaries
+from app.services.learning_exercise_features import queue_boundaries, queue_misconception_state
 from app.services.learning_tool_service import ExampleInput, simulate_example
 
 
@@ -18,11 +19,14 @@ def spoken_change(message: str, base: dict) -> dict:
     """只有明确的改动和对照请求才进入版本比较。"""
     if not re.search(r"对比|对照|比较|变化|会怎样|会怎么样", message):
         return {}
-    if match := re.search(r"容量\s*(?:从\s*\d+\s*)?(?:改成|改为|换成|换为)\s*(\d+)", message):
+    algorithm = base.get("algorithm")
+    if algorithm in {"circular_queue", "queue"} and (
+            match := re.search(r"容量\s*(?:从\s*\d+\s*)?(?:改成|改为|换成|换为)\s*(\d+)", message)):
         return {"capacity": int(match[1])}
-    if match := re.search(r"(?:把)?起点\s*(?:改成|改为|换成|换为)\s*([A-Z\u3400-\u9fff])", message, re.I):
+    if algorithm in {"bfs", "dfs", "shortest_path", "prim", "topological", "critical_path"} and (
+            match := re.search(r"(?:把)?起点\s*(?:改成|改为|换成|换为)\s*([A-Z\u3400-\u9fff])", message, re.I)):
         return {"start": match[1].upper()}
-    if base.get("algorithm") == "bfs":
+    if algorithm == "bfs":
         edges = [tuple(edge) for edge in base.get("edges", [])]
         if match := re.search(r"(添加|增加|删掉|删除|去掉)(?:一条)?(?:边)?\s*([A-Z\u3400-\u9fff])\s*(?:->|→|到|与|[-－])\s*([A-Z\u3400-\u9fff])", message, re.I):
             edge = (match[2].upper(), match[3].upper())
@@ -74,9 +78,11 @@ def comparison(base: dict, changes: dict) -> dict:
     first = next((index for index, (old, new) in enumerate(
         zip_longest(before_case.get("steps", []), after_case.get("steps", [])), 1)
         if _frame(old) != _frame(new)), 0)
-    return {"before": before_case, "after": after_case, "parameters": public_parameters(after.model_dump(exclude_unset=True)),
+    parameters = public_parameters(after.model_dump(exclude_unset=True))
+    return {"before": before_case, "after": after_case, "parameters": parameters,
             "changes": {key: {"before": base.get(key), "after": value} for key, value in changes.items()},
             "before_parameters": public_parameters(before.model_dump(exclude_unset=True)),
+            "practice_forms": available_forms(parameters),
             "first": first}
 
 
@@ -103,6 +109,53 @@ _STATE_FIELDS = {
     "tree_inorder": ("order", "访问序列"),
 }
 
+_QUEUE_SKILLS = {
+    "full_rejection": "queue.full",
+    "empty_rejection": "queue.empty",
+    "wraparound": "queue.circular_wrap",
+    "insert_slot": "queue.circular_wrap",
+}
+_PRACTICE_FORMS = ("operation", "state", "fault", "order")
+
+
+_BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
+
+
+def _primary_boundary(boundaries: dict[str, int], default: int) -> int:
+    """优先用失败操作，其次回绕；没有边界时退回指定默认步骤。"""
+    return next((boundaries[form] for form in _BOUNDARY_PRIORITY if form in boundaries), default)
+
+
+def _queue_skill(boundaries: dict[str, int], index: int) -> str:
+    return next((_QUEUE_SKILLS[form] for form, step in boundaries.items()
+                 if step == index and form in _QUEUE_SKILLS), "")
+
+
+def _format_tokens(values: list[str]) -> str:
+    return " ".join(values) if values else "空"
+
+
+def _queue_candidate(form: str, expected: list[str], wrong: list[str]) -> str:
+    if form == "full_rejection":
+        return "queue.updates_when_full"
+    if form == "empty_rejection":
+        return "queue.updates_when_empty"
+    if form == "wraparound":
+        if expected[1] != wrong[1]:
+            return "queue.rear_plus_one"
+        if expected[0] != wrong[0]:
+            return "queue.front_not_wrapped"
+        if expected[2] != wrong[2]:
+            return "queue.count_ignored"
+    return ""
+
+
+def _bfs_alternative(arguments: ExampleInput, steps: list[dict]):
+    _, delayed = bfs_trace(arguments.edges or (), arguments.start or "",
+                           neighbor_order=arguments.neighbor_order, late_marking=True)
+    return next(((index, current, alternate) for index, (current, alternate)
+                 in enumerate(zip(steps, delayed), 1) if current["queue"] != alternate["queue"]), None)
+
 
 def exercise(base: dict, form: str) -> dict:
     arguments = ExampleInput.model_validate(base)
@@ -110,22 +163,81 @@ def exercise(base: dict, form: str) -> dict:
     steps = case.get("steps") or []
     description = case.get("description") or ""
     if form == "state" and arguments.algorithm == "bfs":
-        _, delayed = bfs_trace(arguments.edges, arguments.start, neighbor_order=arguments.neighbor_order, late_marking=True)
-        for index, (current, alternate) in enumerate(zip(steps, delayed), 1):
-            if current["queue"] != alternate["queue"]:
-                return {
-                    "prompt": f"{description}\n处理完第 {index - 1} 个出队节点，填写此时的队列（队首在左）。",
-                    "expected": _tokens(current["queue"]), "alternative": _tokens(alternate["queue"]),
-                    "field": "队列顺序", "form": form, "skill_id": "bfs.discovery",
-                }
-    if form == "state" and arguments.algorithm == "circular_queue" and steps:
+        if alternative := _bfs_alternative(arguments, steps):
+            index, current, alternate = alternative
+            return {
+                "prompt": f"{description}\n处理完第 {index - 1} 个出队节点，填写此时的队列（队首在左）。",
+                "expected": _tokens(current["queue"]), "alternative": _tokens(alternate["queue"]),
+                "field": "队列顺序", "form": form, "skill_id": "bfs.discovery",
+                "candidate_id": "bfs.mark_on_dequeue",
+            }
+    if form == "state" and arguments.algorithm == "circular_queue" and steps and arguments.operations:
         boundaries = queue_boundaries(arguments.capacity, arguments.operations, steps)
-        index = min(boundaries.values(), default=len(steps) - 1)
-        return {
+        index = _primary_boundary(boundaries, len(steps) - 1)
+        form_at = next((name for name, step in boundaries.items() if step == index), "")
+        alternative = queue_misconception_state(arguments.capacity, steps, index, form_at)
+        result = {
             "prompt": f"{description}\n用 count 判断队空与队满。填写第 {index + 1} 步后的 front、rear、count。",
             "expected": [str(steps[index][name]) for name in ("front", "rear", "count")],
             "field": "队列状态", "form": form,
         }
+        if skill := _queue_skill(boundaries, index):
+            result["skill_id"] = skill
+        if alternative and all(name in alternative for name in ("front", "rear", "count")):
+            wrong = [str(alternative[name]) for name in ("front", "rear", "count")]
+            result["alternative"] = wrong
+            if candidate := _queue_candidate(form_at, result["expected"], wrong):
+                result["candidate_id"] = candidate
+        return result
+    if form == "operation" and arguments.algorithm == "bfs":
+        nodes = sorted({vertex for edge in (arguments.edges or ()) for vertex in edge})
+        for index, frame in enumerate(steps, 1):
+            if active := frame.get("active"):
+                return {
+                    "prompt": f"{description}\n执行第 {index} 步时，应从队首取出哪个节点？",
+                    "expected": [str(active)], "field": "出队节点", "form": form,
+                    "choices": [{"id": f"node-{number}", "label": vertex}
+                                for number, vertex in enumerate(nodes, 1)] if len(nodes) > 1 else [],
+                }
+    if (form == "operation" and arguments.algorithm == "circular_queue" and arguments.operations
+            and len(steps) == len(arguments.operations)):
+        boundaries = queue_boundaries(arguments.capacity, arguments.operations, steps)
+        index = _primary_boundary(boundaries, len(arguments.operations) - 1)
+        expected = "出队" if arguments.operations[index] is None else "入队"
+        return {
+            "prompt": f"{description}\n执行第 {index + 1} 步时，这次操作是入队还是出队？",
+            "expected": [expected], "field": "操作类型", "form": form,
+            "choices": [{"id": "enqueue", "label": "入队"}, {"id": "dequeue", "label": "出队"}],
+        }
+    if form == "fault" and arguments.algorithm == "bfs":
+        if alternative := _bfs_alternative(arguments, steps):
+            index, current, alternate = alternative
+            expected, wrong = _tokens(current["queue"]), _tokens(alternate["queue"])
+            return {
+                "prompt": f"{description}\n有人在第 {index} 步记录的队列为「{_format_tokens(wrong)}」。纠正该记录。",
+                "expected": expected, "alternative": wrong,
+                "field": "队列顺序", "form": form, "skill_id": "bfs.discovery",
+                "candidate_id": "bfs.mark_on_dequeue",
+            }
+    if form == "fault" and arguments.algorithm == "circular_queue" and steps and arguments.operations:
+        boundaries = queue_boundaries(arguments.capacity, arguments.operations, steps)
+        index = _primary_boundary(boundaries, len(steps) - 1)
+        form_at = next((name for name, step in boundaries.items() if step == index), "")
+        alternative = queue_misconception_state(arguments.capacity, steps, index, form_at)
+        if alternative and all(name in alternative for name in ("front", "rear", "count")):
+            expected = [str(steps[index][name]) for name in ("front", "rear", "count")]
+            wrong = [str(alternative[name]) for name in ("front", "rear", "count")]
+            result = {
+                "prompt": (f"{description}\n有人在第 {index + 1} 步记录的状态为 "
+                           f"front={wrong[0]}、rear={wrong[1]}、count={wrong[2]}。纠正该记录。"),
+                "expected": expected, "alternative": wrong,
+                "field": "队列状态", "form": form,
+            }
+            if skill := _queue_skill(boundaries, index):
+                result["skill_id"] = skill
+            if candidate := _queue_candidate(form_at, expected, wrong):
+                result["candidate_id"] = candidate
+            return result
     if form == "order":
         candidates = [(index, frame["text"]) for index, frame in enumerate(steps, 1) if frame.get("text")]
         selected = list(dict.fromkeys(label for _, label in candidates))[:4]
@@ -140,17 +252,23 @@ def exercise(base: dict, form: str) -> dict:
     if form not in ("state", "operation", "fault"):
         raise ValueError("未知练法。")
     key, label = _STATE_FIELDS.get(case["algorithm"], ("", ""))
-    if form == "operation":
-        checks = [("current", "处理的节点"), ("vertex", "处理的节点"), ("value", "当前元素"),
-                  ("operation", "本次操作"), ("active", "当前节点"), (key, label)]
-    else:
-        checks = [(key, label), ("array", "数组"), ("visited", "已访问节点"),
-                  ("mid", "mid 下标"), ("count", "当前计数"), ("active_index", "当前下标")]
-    cells = [(index, name, _tokens(frame[field])) for index, frame in enumerate(steps, 1)
-             for field, name in checks if field in frame and _tokens(frame[field])]
+    operation_checks = [("operation", "本次操作"), ("current", "处理的节点"), ("vertex", "处理的节点"),
+                        ("value", "当前元素"), ("active", "当前节点")]
+    state_checks = [(key, label), ("array", "数组"), ("visited", "已访问节点"),
+                    ("mid", "mid 下标"), ("count", "当前计数"), ("active_index", "当前下标")]
+    operation_cells = [(index, name, _tokens(frame[field])) for index, frame in enumerate(steps, 1)
+                       for field, name in operation_checks if field in frame and _tokens(frame[field])]
+    state_cells = [(index, name, _tokens(frame[field])) for index, frame in enumerate(steps, 1)
+                   for field, name in state_checks if field in frame and _tokens(frame[field])]
+    cells = (operation_cells or state_cells) if form == "operation" else (state_cells or operation_cells)
     if not cells:
         raise ValueError("这个算例没有可独立核对的状态字段。")
-    index, name, expected = cells[0]
+    if form == "operation":
+        index, name, expected = cells[0]
+    elif form == "fault":
+        index, name, expected = cells[-1]
+    else:
+        index, name, expected = cells[len(cells) // 2]
     prompt = f"执行完第 {index} 步，填写{name}。多个值用空格分隔，空状态填「空」。"
     if form == "fault":
         wrong = "空" if expected != ["空"] else ("1" if expected != ["1"] else "0")
@@ -163,6 +281,25 @@ def exercise(base: dict, form: str) -> dict:
             prompt = f"执行第 {index} 步时，应从队首取出哪个节点？"
     return {"prompt": f"{description}\n{prompt}", "expected": expected, "field": name, "form": form,
             "choices": choices}
+
+
+@lru_cache(maxsize=256)
+def _available_forms_cached(key: str) -> tuple[str, ...]:
+    base = json.loads(key)
+    forms = []
+    for form in _PRACTICE_FORMS:
+        try:
+            exercise(base, form)
+        except ValueError:
+            continue
+        forms.append(form)
+    return tuple(forms)
+
+
+def available_forms(base: dict) -> list[str]:
+    """返回当前算例能生成可判分题面的练法；前端据此隐藏不可用按钮。"""
+    key = json.dumps(public_parameters(base), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return list(_available_forms_cached(key))
 
 
 def _tokens(value):
@@ -189,6 +326,7 @@ def licensed_example(reference_id: str) -> dict | None:
     source = inline_exercise_reference(reference_id)
     if parameters and source:
         return {"parameters": parameters, "title": "教材题型改编算例", "sources": [source],
+                "practice_forms": available_forms(parameters),
                 "guide": "保留原题涉及的规则，为操作带练补充具体的数据和步骤。"}
     return None
 

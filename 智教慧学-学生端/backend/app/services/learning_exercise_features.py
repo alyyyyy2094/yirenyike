@@ -37,6 +37,21 @@ def queue_boundaries(capacity: int, operations: list, steps: list[dict]) -> dict
     return result
 
 
+def queue_misconception_state(capacity: int, steps: list[dict], index: int, form: str) -> dict:
+    """返回边界步骤最典型的错误状态；只用于生成核对题，不写正式判分。"""
+    after = steps[index]
+    before = steps[index - 1] if index else {"front": 0, "rear": 0, "count": 0}
+    if form == "full_rejection":
+        return {**before, "rear": (before["rear"] + 1) % capacity, "count": capacity + 1}
+    if form == "empty_rejection":
+        return {**before, "front": (before["front"] + 1) % capacity, "count": -1}
+    if form == "wraparound" and after["rear"] < before["rear"]:
+        return {**after, "rear": before["rear"] + 1}
+    if form == "insert_slot":
+        return {"rear": before["front"] + before["count"]}
+    return {}
+
+
 def preferred_verification_case(source: dict, form: str) -> bool:
     facts = source.get("instance") or {}
     if form == "partition" and facts.get("method") == "quick_partition":

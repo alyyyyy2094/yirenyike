@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "course_name": "数据结构",
+  "graph_scope": "base",
+  "reviewed_at": "2026-12-01",
+  "note": "只读关联：微知识点指向现有图谱节点，不新增节点、边、掌握度或路线。",
+  "links": [
+    {
+      "micro_topic_id": "bfs.discovery",
+      "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+      "node_name": "广度优先搜索",
+      "section_code": "6.3",
+      "section_uid": "section.6.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=6.3 图的遍历"
+    },
+    {
+      "micro_topic_id": "queue.circular_wrap",
+      "node_uid": "e8fd1a96-4ff6-43d2-b4bc-10582069b791",
+      "node_name": "循环队列",
+      "section_code": "3.3",
+      "section_uid": "section.3.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=3.3 队列的定义与实现"
+    },
+    {
+      "micro_topic_id": "queue.full",
+      "node_uid": "e8fd1a96-4ff6-43d2-b4bc-10582069b791",
+      "node_name": "循环队列",
+      "section_code": "3.3",
+      "section_uid": "section.3.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；判满是循环队列的子能力"
+    },
+    {
+      "micro_topic_id": "queue.empty",
+      "node_uid": "e8fd1a96-4ff6-43d2-b4bc-10582069b791",
+      "node_name": "循环队列",
+      "section_code": "3.3",
+      "section_uid": "section.3.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；判空是循环队列的子能力"
+    },
+    {
+      "micro_topic_id": "quick_partition.equal",
+      "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+      "node_name": "快速排序",
+      "section_code": "8.3",
+      "section_uid": "section.8.3",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=8.3 交换排序"
+    },
+    {
+      "micro_topic_id": "quick_partition.equal",
+      "node_uid": "028c7fbe-d2b4-439f-9f80-60a84fe0ce16",
+      "node_name": "枢轴",
+      "section_code": "8.3",
+      "section_uid": "section.8.3",
+      "role": "supporting",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；等值停位与枢轴位置直接相关"
+    },
+    {
+      "micro_topic_id": "kmp.next",
+      "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+      "node_name": "KMP算法",
+      "section_code": "4.1",
+      "section_uid": "section.4.1",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=4.1 串"
+    }
+  ]
+}

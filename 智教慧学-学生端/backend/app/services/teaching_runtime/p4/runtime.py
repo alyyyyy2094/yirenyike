@@ -1483,7 +1483,9 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 if key not in {"prediction", "mode", "challenge", "comparison"}
             }
             if arguments.get("mode", "demonstrate") == "demonstrate" and state.get("artifact"):
-                state["artifact"]["data"]["parameters"] = interactive.public_parameters(arguments)
+                parameters = interactive.public_parameters(arguments)
+                state["artifact"]["data"]["parameters"] = parameters
+                state["artifact"]["data"]["practice_forms"] = interactive.available_forms(parameters)
         summary = str(state.get("text") or "")
         summary_limit = 2600 if name == "read_fact_card" else 1200
         if name == "read_visible_source":

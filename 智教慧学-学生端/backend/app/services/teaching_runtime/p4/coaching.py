@@ -481,13 +481,23 @@ class CoachingMixin:
         if question.practice_case:
             result["practice_case"] = question.practice_case
         if skill := skills.skill_for(method, question.field):
+            raw_answer = ",".join(answer)
+            matched_candidates = tuple(
+                value for value in [getattr(question, "candidate_answers", {}).get(raw_answer)] if value
+            )
             result["diagnostic"] = skills.observation(
                 skill, correct=correct, assisted=record.assisted, rule_version=question.rule_version,
                 shape=question.shape, difference=(difference or {}).get("label", ""),
-                matched=",".join(answer) in question.misconception_answers,
+                matched=raw_answer in question.misconception_answers,
+                matched_candidates=matched_candidates,
             )
-            if result["diagnostic"]["matches"]:
-                text += f"\n\n{skill.claim}。{skill.probe}"
+            matched = [item for item in result["diagnostic"]["matches"] if skill.candidate(item)]
+            if len(matched) > 1:
+                claims = "；".join(skill.candidate(item).claim for item in matched)
+                text += f"\n\n这次作答还不能区分：{claims}。下一步会用一道短题补足证据。"
+            elif matched:
+                candidate = skill.candidate(matched[0])
+                text += f"\n\n{candidate.claim}。{candidate.probe or skill.probe}"
         teaching = TeachingState.model_validate(state["teaching"])
         teaching.capability_state["external_practice"] = {"method": method, "form": question.field}
         add_evidence(teaching, kind="practice_feedback", ref=f"exercise:{turn.id}", summary=text, data=result)

@@ -8,6 +8,7 @@ from app.core.deps import get_current_user
 from app.schemas.learning_weakness import WeaknessProfile
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
 from app.services.learning_micro_topic_drills import public_micro_topic_drills
+from app.services.learning_micro_topic_graph_links import public_graph_links
 from app.services.learning_micro_topics import public_micro_topics
 from app.services.learning_weakness_profile import LearningWeaknessProfileService
 
@@ -37,12 +38,21 @@ async def read_learning_memory(
 
 
 @router.get("/learning/micro-topics")
-async def list_micro_topics(user=Depends(get_current_user)):
-    """微知识点试点目录与练习/验证投影；只读，不创建任务。"""
+async def list_micro_topics(
+    course_id: int | None = Query(default=None, gt=0, lt=2**63),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """微知识点试点目录、练习/验证投影与只读图谱关联；不创建任务或图谱节点。"""
+    topics = public_micro_topics()
+    graph_links, graph_link_status = await public_graph_links(db, course_id)
+    for topic in topics:
+        topic["graph_links"] = graph_links.get(topic["id"], [])
     return {
-        "topics": public_micro_topics(),
+        "topics": topics,
         "drills": public_micro_topic_drills(),
-        "note": "drills 复用现有审核题、选项误区和验证规则；不是第二套题库。",
+        "graph_link_status": graph_link_status,
+        "note": "drills 复用现有审核题、选项误区和验证规则；graph_links 只读关联现有图谱节点，不是第二套题库或图谱。",
     }
 
 

@@ -40,11 +40,26 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
         self.assertIn("facts", response.json()["note"])
 
     def test_micro_topics_lists_pilot_entries(self):
-        response = self.client.get("/api/learning/micro-topics")
+        with patch("app.api.learning_evidence.public_graph_links",
+                   AsyncMock(return_value=({}, "unavailable"))):
+            response = self.client.get("/api/learning/micro-topics")
         self.assertEqual(response.status_code, 200)
         ids = {item["id"] for item in response.json()["topics"]}
         self.assertIn("bfs.discovery", ids)
         self.assertIn("kmp.next", ids)
+        self.assertEqual(response.json()["graph_link_status"], "unavailable")
+
+    def test_micro_topics_attach_read_only_graph_links(self):
+        links = {"bfs.discovery": [{
+            "node_uid": "u-bfs", "node_name": "广度优先搜索", "section_code": "6.3",
+            "section_uid": "section.6.3", "role": "primary", "review_status": "confirmed", "status": "ok",
+        }]}
+        with patch("app.api.learning_evidence.public_graph_links", AsyncMock(return_value=(links, "ok"))):
+            response = self.client.get("/api/learning/micro-topics")
+        self.assertEqual(response.status_code, 200)
+        topic = next(item for item in response.json()["topics"] if item["id"] == "bfs.discovery")
+        self.assertEqual(topic["graph_links"][0]["node_uid"], "u-bfs")
+        self.assertEqual(response.json()["graph_link_status"], "ok")
 
     def test_learning_memory_is_read_only(self):
         with patch("app.services.learning_memory.LearningMemoryService.build",

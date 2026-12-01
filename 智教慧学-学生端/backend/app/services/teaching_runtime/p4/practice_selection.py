@@ -4,7 +4,9 @@ from random import Random
 import re
 
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace, quick_partition_trace
-from app.services.learning_exercise_features import bfs_duplicate_checkpoint, partition_case, queue_boundaries
+from app.services.learning_exercise_features import (
+    bfs_duplicate_checkpoint, partition_case, queue_boundaries, queue_misconception_state,
+)
 from app.services.learning_online_search import practice_search_term
 from app.services.learning_quick_partition_checks import boundary_instance
 from app.services.learning_verification_rules import checkpoint_structure, generate_variants, _optionize
@@ -18,7 +20,7 @@ QUEUE = "circular_queue"
 _ORDER = {
     QUICK: ("high_stop", "equal_scan", "left_fill", "pivot_index"),
     BFS: ("duplicate_enqueue", "next_vertex", "visit_order", "connectivity"),
-    QUEUE: ("full_rejection", "wraparound", "empty_rejection", "insert_slot"),
+    QUEUE: ("full_rejection", "wraparound", "empty_rejection", "insert_slot", "queue_trace"),
 }
 _LABELS = {
     "high_stop": "两侧都有元素时的右指针停位", "equal_scan": "遇到等值元素时的扫描停位",
@@ -27,6 +29,7 @@ _LABELS = {
     "visit_order": "完整访问顺序", "connectivity": "BFS 的连通性判断",
     "full_rejection": "队满时的入队判断", "wraparound": "下标回绕",
     "empty_rejection": "队空时的出队判断", "insert_slot": "队尾的写入下标",
+    "queue_trace": "成功操作后的状态更新",
 }
 
 
@@ -103,6 +106,13 @@ def select(target: NextPractice, seen: set[str], reference_ids: set[str] | None 
         return _queue(focus, target.field, seen)
     if method == BFS and focus in ("next_vertex", "visit_order", "queue_state"):
         return course.select_external_question(method, focus, "", seen)
+    if method == QUEUE and focus == "queue_trace":
+        if target.field and (question := _queue_success(target.field, seen)):
+            return question
+        question = course.select_external_question(method, focus, "", seen)
+        if question is not None and question.field == focus:
+            return question
+        return _queue_success("count", seen)
     if not focus:
         return None
     return course.select_question(method, focus, "contrast" if target.contrast else "practice", seen, strict_form=True)
@@ -113,12 +123,14 @@ def has_inline_target(target: NextPractice, seen: set[str]) -> bool:
 
 
 def _rule_question(instance, *, topic: str, form: str, case: str, description: str, explanation: str,
-                   expected: list, fields: list[str], hint: str, misconception_answers=()) -> course.RuleQuestion:
+                   expected: list, fields: list[str], hint: str, misconception_answers=(),
+                   candidate_answers=None) -> course.RuleQuestion:
     return course.RuleQuestion(
         topic=topic, field=form, practice_case=case, rule_id=instance.rule_id, rule_version=instance.rule_version,
         shape=checkpoint_structure(instance.source) or f"rule:{instance.signature}",
         description=description, explanation=explanation, answer_fields=fields,
         key=",".join(map(str, expected)), hint=hint, misconception_answers=list(misconception_answers),
+        candidate_answers=dict(candidate_answers or {}),
     )
 
 
@@ -160,7 +172,8 @@ def _quick(target: NextPractice, seen: set[str]) -> course.RuleQuestion | None:
     wrong_equal = [str(len(values) - 1)] if target.focus == "equal_scan" else []
     return _rule_question(item, topic=QUICK, form=target.focus, case=partition_case(values),
                           description=description, explanation=" ".join(frame["text"] for frame in frames),
-                          expected=expected, fields=fields, hint=item.hint, misconception_answers=wrong_equal)
+                          expected=expected, fields=fields, hint=item.hint, misconception_answers=wrong_equal,
+                          candidate_answers={item: "quick.equal_stops_wrong_side" for item in wrong_equal})
 
 
 def _bfs_duplicate(seen: set[str]) -> course.RuleQuestion | None:
@@ -188,14 +201,16 @@ def _bfs_duplicate(seen: set[str]) -> course.RuleQuestion | None:
         f"无向边 {'、'.join(f'{a}–{b}' for a, b in graph)}。从 1 开始 BFS，邻点按编号升序处理，入队即标记。"
         f"当前从队首到队尾是 {display(before['queue'])}。取出 {after['active']} 并处理其全部邻点后，队列是什么？"
     )
+    late_options = [option for option, value in choices.items()
+                    if value == display(late[index]["queue"])]
     return course.RuleQuestion(
         topic=BFS, field="duplicate_enqueue", practice_case="shared_neighbor",
         shape=checkpoint_structure(item.source), rule_id=item.rule_id, rule_version=item.rule_version,
         description=description, choices=choices, key=key,
         hint="从队首处理当前顶点。队里已有的顶点已标记，不能再次入队。",
         explanation=f"{after['text']} 此时队列是 {display(after['queue'])}。",
-        misconception_answers=[option for option, value in choices.items()
-                               if value == display(late[index]["queue"])],
+        misconception_answers=late_options,
+        candidate_answers={option: "bfs.mark_on_dequeue" for option in late_options},
     )
 
 
@@ -217,6 +232,92 @@ def _bfs_connectivity(seen: set[str]) -> course.RuleQuestion | None:
                           fields=["访问到的顶点数", "是否连通"],
                           explanation=f"从 1 到达的顶点是 {'、'.join(order)}，共 {len(order)} 个，图{'连通' if connected else '不连通'}。",
                           hint="先记录起点所在的连通分量，再与题面给出的总数比较。")
+
+
+def _answer(values: dict, fields: list[str]) -> str:
+    return ",".join(str(values[key]) for key in fields)
+
+
+def _queue_alternatives(capacity: int, before: dict, after: dict, focus: str) -> list[tuple[dict, str]]:
+    """为同一道队列题保留多个可观察错因；答案串在题面字段确定后再拼。"""
+    if focus == "full_rejection":
+        return [
+            ({**before, "rear": (before["rear"] + 1) % capacity, "count": capacity + 1},
+             "queue.updates_when_full"),
+            ({**before, "rear": (before["rear"] + 1) % capacity, "count": capacity},
+             "queue.full_rear_only"),
+        ]
+    if focus == "empty_rejection":
+        return [
+            ({**before, "front": (before["front"] + 1) % capacity, "count": -1},
+             "queue.updates_when_empty"),
+            ({**before, "front": (before["front"] + 1) % capacity, "count": 0},
+             "queue.empty_front_only"),
+        ]
+    if focus == "wraparound":
+        result = []
+        if after["rear"] < before["rear"]:
+            result.append(({**after, "rear": before["rear"] + 1}, "queue.rear_plus_one"))
+        if after["front"] < before["front"]:
+            result.append(({**after, "front": before["front"] + 1}, "queue.front_not_wrapped"))
+        if after["count"] != before["count"]:
+            result.append(({**after, "count": before["count"]}, "queue.count_ignored"))
+        return result
+    return []
+
+
+def _queue_success(field: str, seen: set[str]) -> course.RuleQuestion | None:
+    """一次成功操作后的单字段核对；用于区分 front/count/rear 未更新。"""
+    field = field if field in {"front", "rear", "count"} else "count"
+
+    def suitable(item) -> bool:
+        facts = item.source["instance"]
+        operations = [value for _, value in facts["operations"]]
+        steps = circular_queue_trace(facts["capacity"], operations)
+        prior = {"front": 0, "rear": 0, "count": 0}
+        for step in steps:
+            if (step["count"] != prior["count"] and step[field] != prior[field]
+                    and (field != "rear" or step["rear"] < prior["rear"])):
+                return True
+            prior = step
+        return False
+
+    rows = generate_variants("queue.circular_counter", 1, f"next-practice:queue-state:{field}",
+                             excluded=seen, suitable=suitable, minimum=0)
+    if not rows:
+        return None
+    item = rows[0]
+    facts = item.source["instance"]
+    capacity = facts["capacity"]
+    operations = [value for _, value in facts["operations"]]
+    steps = circular_queue_trace(capacity, operations)
+    prior = {"front": 0, "rear": 0, "count": 0}
+    chosen = None
+    for index, (operation, step) in enumerate(zip(operations, steps)):
+        if (step["count"] != prior["count"] and step[field] != prior[field]
+                and (field != "rear" or step["rear"] < prior["rear"])):
+            chosen = (index, operation, step, prior)
+            break
+        prior = step
+    if chosen is None:
+        return None
+    index, operation, after, before = chosen
+    label = field
+    description = (f"容量 {capacity} 的循环队列。操作前 front={before['front']}，rear={before['rear']}，"
+                   f"count={before['count']}。第 {index + 1} 步执行"
+                   f"{'出队' if operation is None else f'入队 {operation}'}，该操作成功。"
+                   f"请填写操作后的 {label}。")
+    candidate = {
+        "front": "queue.front_not_updated",
+        "rear": "queue.rear_not_wrapped",
+        "count": "queue.count_not_updated",
+    }[field]
+    wrong = str(before[field])
+    return _rule_question(item, topic=QUEUE, form="queue_trace", case="success_update",
+                          description=description, expected=[after[field]], fields=[label],
+                          explanation=f"{after.get('text', '')} 操作后 {label}={after[field]}。",
+                          hint="先写出操作前的三个字段，再按成功操作更新。",
+                          misconception_answers=[wrong], candidate_answers={wrong: candidate})
 
 
 def _queue(focus: str, field: str, seen: set[str]) -> course.RuleQuestion | None:
@@ -245,9 +346,13 @@ def _queue(focus: str, field: str, seen: set[str]) -> course.RuleQuestion | None
     if focus == "insert_slot":
         description = (f"容量为 {capacity} 的循环队列中，队头在下标 {before['front']}，"
                        f"已有 {before['count']} 个元素。下标从 0 开始。下一次成功入队写入哪个下标？")
+        alternative = queue_misconception_state(capacity, steps, index, focus)
+        mistaken = [str(alternative["rear"])] if alternative else []
+        candidates = {item: "queue.rear_plus_one" for item in mistaken}
         return _rule_question(item, topic=QUEUE, form=focus, case=focus, description=description,
                               expected=[before["rear"]], fields=["写入下标"], explanation=after["text"],
-                              hint="从队头向后数当前占用的位置，下标超过数组末尾时回绕。")
+                              hint="从队头向后数当前占用的位置，下标超过数组末尾时回绕。",
+                              misconception_answers=mistaken, candidate_answers=candidates)
     operation = "出队" if operations[index] is None else f"入队 {operations[index]}"
     fields = [field] if field else ["front", "rear", "count"]
     description = (
@@ -255,15 +360,15 @@ def _queue(focus: str, field: str, seen: set[str]) -> course.RuleQuestion | None
         f"count={before['count']}。front 指向队头，rear 指向下一写入位置，下标从 0 开始。"
         f"队满或队空时相应的操作失败，状态保持原样。现在尝试{operation}，请填写操作后的状态。"
     )
-    alternative = {}
-    if focus == "full_rejection":
-        alternative = {**before, "rear": (before["rear"] + 1) % capacity, "count": capacity + 1}
-    elif focus == "empty_rejection":
-        alternative = {**before, "front": (before["front"] + 1) % capacity, "count": -1}
-    elif focus == "wraparound" and after["rear"] < before["rear"]:
-        alternative = {**after, "rear": before["rear"] + 1}
-    mistaken = [",".join(str(alternative[key]) for key in fields)] if alternative else []
+    alternatives = _queue_alternatives(capacity, before, after, focus)
+    expected_answer = _answer(after, fields)
+    candidate_answers = {
+        _answer(alternative, fields): candidate
+        for alternative, candidate in alternatives
+        if alternative and _answer(alternative, fields) != expected_answer
+    }
+    mistaken = list(candidate_answers)
     return _rule_question(item, topic=QUEUE, form=focus, case=focus, description=description,
                           explanation=f"{after['text']} front={after['front']}，rear={after['rear']}，count={after['count']}。",
                           expected=[after[key] for key in fields], fields=fields, hint=item.hint,
-                          misconception_answers=mistaken)
+                          misconception_answers=mistaken, candidate_answers=candidate_answers)

@@ -159,6 +159,7 @@ class RuleQuestion(BaseModel):
     inline_source: bool = False
     practice_case: str = ""
     misconception_answers: list[str] = Field(default_factory=list)
+    candidate_answers: dict[str, str] = Field(default_factory=dict)
     checkpoint_content: dict = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -266,11 +267,15 @@ def select_question(topic_key: str, focus: str, stage: str, seen: set[str], *,
 
     content = instance_content(instance)
     alternatives = misconception_answers(skill, content) if skill and skill.hypothesis else []
+    candidate_answers = (
+        {item: skill.all_candidates[0].id for item in alternatives}
+        if alternatives and skill and skill.all_candidates else {}
+    )
     return RuleQuestion(topic=topic.key, shape=f"rule:{instance.signature}", field=form,
                         rule_id=instance.rule_id, rule_version=instance.rule_version, description=instance.description,
                         choices=instance.options if not instance.answer_fields else {}, answer_fields=list(instance.answer_fields),
                         key=instance.answer, hint=instance.hint, explanation=instance.explanation, practice_case=case,
-                        misconception_answers=alternatives,
+                        misconception_answers=alternatives, candidate_answers=candidate_answers,
                         checkpoint_content=content if checkpoint_method(content) else {})
 
 
@@ -326,6 +331,38 @@ def inline_question(method: str, seen: set[str], *, form: str = "",
     return None
 
 
+def _bfs_candidate_answers(form: str, content: dict) -> dict[str, str]:
+    """从 BFS 题面的错误选项生成可观察候选；不据此断言学生思路。"""
+    options = content.get("question_options") or {}
+    answer = content.get("question_answer")
+    wrong = [key for key in options if key != answer]
+    if form == "visit_order":
+        return {
+            key: ("bfs.order_marks_late" if len(str(options[key]).split()) != len(set(str(options[key]).split()))
+                  else "bfs.ignores_neighbor_order")
+            for key in wrong
+        }
+    if form != "next_vertex" or not wrong:
+        return {}
+    description = str(content.get("question_description") or "")
+    explanation = str(content.get("question_explanation") or "")
+    visited = re.search(r"已依次访问\s*([0-9、\s]+)", description)
+    last = visited[1].split("、")[-1].strip() if visited else ""
+    match = re.search(rf"访问\s*{re.escape(last)}\s*后，队列是\s*([^。\n]+)", explanation) if last else None
+    if match is None:
+        queues = re.findall(r"队列是\s*([^。\n]+)", explanation)
+        match = queues[-1] if queues else None
+    queue = [item.strip() for item in (match if isinstance(match, str) else match[1]).split("→")
+             if item.strip() and item.strip() != "空队列"] if match else []
+    if not queue:
+        return {}
+    result = {}
+    for key in wrong:
+        value = str(options[key]).strip()
+        result[key] = "bfs.skip_front" if value in queue[1:] else "bfs.front_confusion"
+    return result
+
+
 def select_external_question(method: str, focus: str, previous: str, seen: set[str], *,
                              prefer_inline: bool = False) -> RuleQuestion | None:
     """优先分配可站内作答的授权练习，其余复用课程规则与曝光去重。"""
@@ -359,10 +396,13 @@ def select_external_question(method: str, focus: str, previous: str, seen: set[s
         case = next((key for key, index in cases.items() if index + 1 == exercise["checkpoints"][0]), "")
     elif not reference:
         form = "result"
+    candidate_answers = _bfs_candidate_answers(form, content) if method == "bfs" else {}
     return RuleQuestion(
         topic=method, shape=checkpoint_structure(instance.source) or content["variant_id"], field=form,
         rule_id=instance.rule_id, rule_version=instance.rule_version, description=content["question_description"],
         choices=content["question_options"], answer_fields=content.get("answer_fields", []),
         key=content["question_answer"], hint=content["hint"], explanation=content["question_explanation"],
         reference_id=reference["id"] if reference else None, practice_case=case,
+        misconception_answers=list(candidate_answers) if candidate_answers else [],
+        candidate_answers=candidate_answers,
     )
