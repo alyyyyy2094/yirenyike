@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.services.learning_tool_registry import REGISTRY, LearningTool
+from app.services.learning_tool_registry import REGISTRY, SHARED_ASSISTANT_DEFINITIONS, LearningTool
 from app.services.teaching_runtime.catalog import (
     ANALYZE_QUANTITATIVE,
     COMPARE_TRACE,
@@ -47,6 +47,8 @@ class ToolRegistration:
     policy: ActionPolicy
     assistant: LearningTool | None
     p4: ToolDefinition | None
+    # 助手/P4 共用的同一个 ToolDefinition；None 表示仍按 surface 各自定义。
+    shared_definition: ToolDefinition | None = None
 
     @property
     def surfaces(self) -> frozenset[str]:
@@ -62,6 +64,7 @@ REGISTRATIONS: dict[str, ToolRegistration] = {
         policy=POLICIES[name],
         assistant=REGISTRY.get(name),
         p4=P4_DEFINITIONS.get(name),
+        shared_definition=SHARED_ASSISTANT_DEFINITIONS.get(name),
     )
     for name, spec in TOOL_SPECS.items()
 }

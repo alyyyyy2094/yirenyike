@@ -1,6 +1,6 @@
 # 更新日志
 
-- refactor（2026-12-01）：新增 `backend/app/services/tool_registry.py` 作为只读工具的唯一聚合索引，统一引用 `TOOL_SPECS`、`POLICIES`、助手 `REGISTRY` 和 P4 `ToolDefinition`；执行适配器和输入 Schema 仍按入口保留。见[接口](docs/interfaces/Agent工具注册表索引-2026-12-01.md)与[验收](docs/verification/Agent工具注册表索引验收-2026-12-01.md)。
+- refactor（2026-12-01）：新增 `backend/app/services/tool_registry.py` 作为只读工具的唯一聚合索引，统一引用 `TOOL_SPECS`、`POLICIES`、助手 `REGISTRY` 和 P4 `ToolDefinition`；`find_exercise`/`list_resumable_runs`/`simulate_example` 共用同一 `ToolDefinition`，其余仍按入口保留。见[接口](docs/interfaces/Agent工具注册表索引-2026-12-01.md)与[验收](docs/verification/Agent工具注册表索引验收-2026-12-01.md)。
 
 - refactor（2026-12-01）：`dispatch.ROUTES` 接入 planning/diagnosis/tutoring 三个入口，拆出已接/保留事件并用测试锁定；新增旧 `/plan`、旧角色契约和 `adapters/` 的退场评估，未删除任何兼容端点或模块。见[评估](docs/engineering/Agent旧契约退场评估-2026-12-01.md)。
 

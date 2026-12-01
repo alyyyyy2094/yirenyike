@@ -1,5 +1,5 @@
 """工具目录一致性：注册表、策略和 P4 动作清单不能各自漂移。"""
-from app.services.learning_tool_registry import REGISTRY
+from app.services.learning_tool_registry import REGISTRY, SHARED_ASSISTANT_DEFINITIONS
 from app.services.teaching_runtime.catalog import (
     ANALYZE_QUANTITATIVE, COMPARE_TRACE, DEMONSTRATE_METHOD, DEMONSTRATE_PROCESS, FIND_EXERCISE,
     FIND_REFERENCE, LIST_RESUMABLE_RUNS, READ_FACT_CARD, READ_LEARNING_EVIDENCE, READ_LEARNING_HISTORY,
@@ -56,6 +56,18 @@ def test_single_registry_index_covers_specs_and_surfaces():
         assert item.policy is POLICIES[name]
         assert ("assistant" in item.surfaces) == ("assistant" in item.spec.surfaces)
         assert ("p4" in item.surfaces) == bool(item.spec.surfaces & {"p4", "p3"})
+
+
+def test_shared_tools_use_one_tool_definition_for_both_surfaces():
+    assert set(SHARED_ASSISTANT_DEFINITIONS) == {
+        "find_exercise", "list_resumable_runs", "simulate_example",
+    }
+    for name, definition in SHARED_ASSISTANT_DEFINITIONS.items():
+        assert REGISTRATIONS[name].p4 is definition
+        assert REGISTRATIONS[name].shared_definition is definition
+    # 输入/输出契约仍有差异的工具保留 surface 各自定义。
+    assert REGISTRATIONS["find_reference"].shared_definition is None
+    assert REGISTRATIONS["read_learning_evidence"].shared_definition is None
 
 
 def test_specs_are_the_single_metadata_source():

@@ -19,6 +19,11 @@ from app.services.learning_internal_tools import INTERNAL_TOOLS
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_target_service import LearningTargetService
 from app.services.learning_tool_service import TOOLS
+from app.services.teaching_runtime.catalog import (
+    FIND_EXERCISE,
+    LIST_RESUMABLE_RUNS,
+    SIMULATE_EXAMPLE,
+)
 from app.services.teaching_runtime.contracts import (
     ErrorCategory,
     ErrorCode,
@@ -141,7 +146,18 @@ def _assistant_adapter(tool: LearningTool, db, student, binding):
     return adapter
 
 
+SHARED_ASSISTANT_DEFINITIONS: dict[str, ToolDefinition] = {
+    item.name: item for item in (
+        FIND_EXERCISE, LIST_RESUMABLE_RUNS, SIMULATE_EXAMPLE,
+    )
+}
+
+
 def _assistant_definition(tool: LearningTool) -> ToolDefinition:
+    shared = SHARED_ASSISTANT_DEFINITIONS.get(tool.name)
+    if shared is not None:
+        # 同一 ToolDefinition 同时供助手/P4 使用；输入模型是两面的公共超集。
+        return shared
     spec = TOOL_SPECS[tool.name]
     return ToolDefinition(
         name=tool.name, version=spec.version, description=tool.description,
