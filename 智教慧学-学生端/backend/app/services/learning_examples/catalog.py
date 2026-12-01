@@ -237,6 +237,18 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         input_kind="linear", tags=("双链表", "综合", "指针"), supports_practice=False,
     ),
     ExampleSpec(
+        id="shell-sort-01", title="希尔排序按增量分组", algorithm="shell_sort",
+        section_codes=("8.2",), methods=("shell_sort",),
+        arguments={"algorithm": "shell_sort", "values": [7, 3, 9, 1, 5, 2, 8], "mode": "demonstrate"},
+        input_kind="array", tags=("希尔排序", "增量", "分组"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="binary-insert-01", title="折半插入排序找位置", algorithm="binary_insert",
+        section_codes=("8.2",), methods=("binary_insert",),
+        arguments={"algorithm": "binary_insert", "values": [7, 3, 9, 1, 5, 2, 8], "mode": "demonstrate"},
+        input_kind="array", tags=("折半插入", "插入位置"), supports_practice=False,
+    ),
+    ExampleSpec(
         id="binary-search-01", title="折半查找比较过程", algorithm="binary_search",
         section_codes=("7.2",), methods=("binary_search",),
         arguments={"algorithm": "binary_search", "values": [1, 3, 5, 7, 9, 11],

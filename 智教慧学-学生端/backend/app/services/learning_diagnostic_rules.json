@@ -1051,6 +1051,92 @@
           "refutation": "在同一链表上独立核对操作前后长度。"
         }
       ]
+    },
+    {
+      "id": "shell_sort.gap",
+      "topic": "method:shell_sort",
+      "form": "scenario_operation",
+      "label": "希尔排序增量与分组",
+      "hypothesis": "shell_sort.no_shrink",
+      "claim": "增量没有逐趟缩小，或最后没有落到 1",
+      "probe": "只问某一趟使用的增量，以及最终一趟的增量。",
+      "hint": "增量按折半缩小，最后一趟必须是 1 才能保证整体有序。",
+      "convention": "按教材希尔排序：增量取 n/2、n/4……直到 1，每趟对相隔增量的子序列做插入排序。",
+      "observable": "回答当前增量，或填写该趟后的数组。",
+      "support": "增量保持不变或跳过了 1，最终数组仍有逆序。",
+      "refutation": "在同一数组上独立写出完整增量序列并完成最后一趟。",
+      "candidates": [
+        {
+          "id": "shell_sort.no_shrink",
+          "claim": "增量没有逐趟缩小",
+          "probe": "只问连续两趟的增量。",
+          "next_form": "scenario_operation",
+          "next_field": "增量",
+          "support": "连续两趟增量相同，数组没有继续变有序。",
+          "refutation": "在同一数组上独立写出递减的增量序列。"
+        },
+        {
+          "id": "shell_sort.group_not_sorted",
+          "claim": "只比较了相邻元素，没有按增量分组",
+          "probe": "只问相隔一个增量的两个元素是否已有序。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "该趟后相隔增量的子序列仍逆序。",
+          "refutation": "在同一数组上独立完成该增量的组内插入排序。"
+        },
+        {
+          "id": "shell_sort.missing_one",
+          "claim": "最后一趟没有用增量 1",
+          "probe": "只问最后一趟的增量。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "最后一趟增量大于 1，最终数组未整体有序。",
+          "refutation": "在同一数组上独立补做增量 1 的一趟。"
+        }
+      ]
+    },
+    {
+      "id": "binary_insert.position",
+      "topic": "method:binary_insert",
+      "form": "scenario_operation",
+      "label": "折半插入排序找位置",
+      "hypothesis": "binary_insert.boundary",
+      "claim": "折半边界写错，插入位置偏左或偏右",
+      "probe": "只问当前元素应插入的下标。",
+      "hint": "折半查找结束时 low 就是插入位置；相等元素通常放在后面保持稳定。",
+      "convention": "按教材折半插入：在已排序前缀中折半查找，low 为插入位置，再后移元素插入。",
+      "observable": "回答当前元素的插入下标，或填写插入后的数组。",
+      "support": "插入位置与 low 不一致，或相等元素被放到了前面。",
+      "refutation": "在同一数组上独立折半找到插入位置并后移。",
+      "candidates": [
+        {
+          "id": "binary_insert.boundary",
+          "claim": "折半边界写错，插入位置偏移",
+          "probe": "只问一个等于前缀元素的插入位置。",
+          "next_form": "scenario_operation",
+          "next_field": "插入位置",
+          "support": "相等元素被插到前面，或位置比正确值小 1/大 1。",
+          "refutation": "在同一数组上独立按 low 得到插入位置。"
+        },
+        {
+          "id": "binary_insert.no_shift",
+          "claim": "找到位置后没有后移元素",
+          "probe": "只问插入后的数组前几个元素。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "插入覆盖了原元素，数组长度减少或顺序错。",
+          "refutation": "在同一数组上独立完成后移和插入。"
+        },
+        {
+          "id": "binary_insert.wrong_prefix",
+          "claim": "只在未排序区间折半",
+          "probe": "只问折半范围是否包含已排序前缀。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "折半范围跳过了已排序元素，插入位置明显偏移。",
+          "refutation": "在同一数组上独立在已排序前缀中折半。"
+        }
+      ]
     }
   ]
 }

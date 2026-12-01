@@ -72,6 +72,8 @@ class ExampleInput(ToolInput):
         "hash_trace",
         "avl_rotate",
         "doubly_linked",
+        "shell_sort",
+        "binary_insert",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -227,6 +229,47 @@ def simulate_example(args: ExampleInput) -> dict:
         expected = "空" if top is None else top
         correct = prediction in {"空", "空栈", "栈空"} if top is None else prediction == expected
         return {**base, "feedback": {"correct": correct, "expected": expected}, "steps": steps}
+    if args.algorithm in {"shell_sort", "binary_insert"}:
+        if args.values is None:
+            raise ValueError("排序演算需要 values 数组，长度 2～12。")
+        values = list(args.values)
+        steps = []
+        if args.algorithm == "shell_sort":
+            gap = len(values) // 2
+            steps.append({"gap": len(values), "values": list(values), "text": f"初始数组：{'、'.join(map(str, values))}。"})
+            while gap > 0:
+                for index in range(gap, len(values)):
+                    current = values[index]
+                    position = index
+                    while position >= gap and values[position - gap] > current:
+                        values[position] = values[position - gap]
+                        position -= gap
+                    values[position] = current
+                steps.append({
+                    "gap": gap, "values": list(values),
+                    "text": f"增量 {gap} 的组内插入排序后：{'、'.join(map(str, values))}。",
+                })
+                gap //= 2
+            description = f"希尔排序，初始数组 {args.values}，按增量折半分组做插入排序。"
+        else:
+            for index in range(1, len(values)):
+                key = values[index]
+                low, high = 0, index
+                while low < high:
+                    mid = (low + high) // 2
+                    if key < values[mid]:
+                        high = mid
+                    else:
+                        low = mid + 1
+                position = low
+                values.pop(index)
+                values.insert(position, key)
+                steps.append({
+                    "key": key, "position": position, "low": 0, "high": index, "values": list(values),
+                    "text": f"插入 {key}：折半找到位置 {position}，数组变为 {'、'.join(map(str, values))}。",
+                })
+            description = f"折半插入排序，初始数组 {args.values}，逐个元素折半查找插入位置。"
+        return {"algorithm": args.algorithm, "description": description, "steps": steps}
     if args.algorithm == "doubly_linked":
         if not args.list_values or args.doubly_operation is None or not args.doubly_target:
             raise ValueError("双向链表演算需要 list_values、doubly_operation 和 doubly_target。")

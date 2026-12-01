@@ -254,6 +254,26 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；primary_section_uid=2.4 双链表"
+    },
+    {
+      "micro_topic_id": "shell_sort.gap",
+      "node_uid": "b904ace8-b061-445f-ad3a-d68b12d0fa6a",
+      "node_name": "希尔排序",
+      "section_code": "8.2",
+      "section_uid": "section.8.2",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=8.2 插入排序"
+    },
+    {
+      "micro_topic_id": "binary_insert.position",
+      "node_uid": "78553c9f-9d52-40cb-9ff6-9ee85e57899a",
+      "node_name": "折半插入排序",
+      "section_code": "8.2",
+      "section_uid": "section.8.2",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=8.2 插入排序"
     }
   ]
 }

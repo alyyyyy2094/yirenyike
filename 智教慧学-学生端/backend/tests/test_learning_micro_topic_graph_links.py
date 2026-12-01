@@ -53,6 +53,10 @@ def fake_graph():
          "uid": "1d6a6b2e-c6b4-42f6-82b1-606262a6e1f0", "primary_section_uid": "2.4 双链表"},
         {"id": "dlist", "name": "双链表", "type": "DataStructure",
          "uid": "ef73eafb-7bf0-40ae-9cc2-aa61269efa9f", "primary_section_uid": "2.4 双链表"},
+        {"id": "shell", "name": "希尔排序", "type": "Algorithm",
+         "uid": "b904ace8-b061-445f-ad3a-d68b12d0fa6a", "primary_section_uid": "8.2 插入排序"},
+        {"id": "binsert", "name": "折半插入排序", "type": "Algorithm",
+         "uid": "78553c9f-9d52-40cb-9ff6-9ee85e57899a", "primary_section_uid": "8.2 插入排序"},
     ], "edges": []}
 
 

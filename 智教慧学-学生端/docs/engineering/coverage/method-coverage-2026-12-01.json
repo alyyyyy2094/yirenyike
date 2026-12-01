@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 20,
+    "trace_ready": 22,
     "visual_only": 15,
-    "rule_only": 9,
+    "rule_only": 7,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 27,
+    "examples": 29,
     "section_examples": 4,
-    "diagnostic_rules": 27,
-    "micro_topics": 22,
-    "graph_links": 25,
+    "diagnostic_rules": 29,
+    "micro_topics": 24,
+    "graph_links": 27,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 27,
-    "micro_topics": 22,
+    "diagnostic_rules": 29,
+    "micro_topics": 24,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -40,7 +40,9 @@
       "avl_rotate.balance",
       "doubly_insert.pointers",
       "doubly_delete.pointers",
-      "doubly_links.pointers"
+      "doubly_links.pointers",
+      "shell_sort.gap",
+      "binary_insert.position"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -432,17 +434,36 @@
       "label": "希尔排序",
       "capability_id": "section.8.2",
       "section_code": "8.2",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.8.2.shell_sort.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 shell-sort-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "shell-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.8.2.shell_sort.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "shell_sort.gap"
+      ],
+      "micro_topic_ids": [
+        "shell_sort.gap"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "shell_sort.gap",
+          "node_uid": "b904ace8-b061-445f-ad3a-d68b12d0fa6a",
+          "node_name": "希尔排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -450,17 +471,36 @@
       "label": "折半插入排序",
       "capability_id": "section.8.2",
       "section_code": "8.2",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.8.2.binary_insert.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 binary-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "binary-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.8.2.binary_insert.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "binary_insert.position"
+      ],
+      "micro_topic_ids": [
+        "binary_insert.position"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "binary_insert.position",
+          "node_uid": "78553c9f-9d52-40cb-9ff6-9ee85e57899a",
+          "node_name": "折半插入排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1365,8 +1405,6 @@
       "levelorder",
       "bracket_match",
       "binary_number",
-      "shell_sort",
-      "binary_insert",
       "expression_eval",
       "number_base_out",
       "number_base_in",

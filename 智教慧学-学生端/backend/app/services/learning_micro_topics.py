@@ -374,6 +374,34 @@ MICRO_TOPICS: tuple[MicroTopic, ...] = (
             {"id": "doubly_links.length", "claim": "操作后链表长度与预期不符"},
         ),
     ),
+    MicroTopic(
+        id="shell_sort.gap",
+        label="希尔排序增量与分组",
+        section_code="8.2",
+        section_name="8.2 插入排序",
+        capability_id="section.8.2",
+        method="shell_sort",
+        description="增量折半缩小到 1，每趟对相隔增量的子序列做插入排序。",
+        misconceptions=(
+            {"id": "shell_sort.no_shrink", "claim": "增量没有逐趟缩小"},
+            {"id": "shell_sort.group_not_sorted", "claim": "只比较相邻元素，没有按增量分组"},
+            {"id": "shell_sort.missing_one", "claim": "最后一趟没有用增量 1"},
+        ),
+    ),
+    MicroTopic(
+        id="binary_insert.position",
+        label="折半插入排序找位置",
+        section_code="8.2",
+        section_name="8.2 插入排序",
+        capability_id="section.8.2",
+        method="binary_insert",
+        description="在已排序前缀中折半查找，low 为插入位置，再后移元素。",
+        misconceptions=(
+            {"id": "binary_insert.boundary", "claim": "折半边界写错，插入位置偏移"},
+            {"id": "binary_insert.no_shift", "claim": "找到位置后没有后移元素"},
+            {"id": "binary_insert.wrong_prefix", "claim": "只在未排序区间折半"},
+        ),
+    ),
 )
 
 MICRO_TOPIC_BY_ID = {item.id: item for item in MICRO_TOPICS}

@@ -113,6 +113,8 @@ _STATE_FIELDS = {
     "hash_trace": ("slots", "哈希表"),
     "avl_rotate": ("values", "中序序列"),
     "doubly_linked": ("order", "链表顺序"),
+    "shell_sort": ("values", "数组"),
+    "binary_insert": ("values", "数组"),
 }
 
 _QUEUE_SKILLS = {
@@ -126,6 +128,7 @@ _SORT_ALGORITHMS = {"heap_sort", "merge_sort_full", "radix_sort_full"}
 _HASH_ALGORITHMS = {"hash_trace"}
 _AVL_ALGORITHMS = {"avl_rotate"}
 _DOUBLY_ALGORITHMS = {"doubly_linked"}
+_INSERT_SORT_ALGORITHMS = {"shell_sort", "binary_insert"}
 
 
 _BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
@@ -299,6 +302,49 @@ def exercise(base: dict, form: str) -> dict:
                       "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
             return {"prompt": prompt, "expected": expected, "alternative": wrong,
                     "field": "距离表", "form": form}
+    if arguments.algorithm in _INSERT_SORT_ALGORITHMS and steps:
+        if form == "operation":
+            index = max(1, (len(steps) + 1) // 2)
+            frame = steps[index - 1]
+            if arguments.algorithm == "shell_sort":
+                field = "增量"
+                expected = [str(frame["gap"])]
+                prompt = f"第 {index} 步使用的增量是多少？"
+                choices = [{"id": f"gap-{gap}", "label": str(gap)}
+                           for gap in dict.fromkeys(item["gap"] for item in steps)]
+            else:
+                field = "插入位置"
+                expected = [str(frame["position"])]
+                prompt = f"第 {index} 个元素 {frame['key']} 应插入哪个下标？"
+                choices = [{"id": f"position-{position}", "label": str(position)}
+                           for position in range(len(frame["values"]))]
+            return {"prompt": f"{description}\n{prompt}", "expected": expected,
+                    "field": field, "form": form, "choices": choices}
+        if form in ("state", "fault") and steps:
+            index = len(steps) // 2 if form == "state" else len(steps)
+            frame = steps[index - 1]
+            expected = _tokens(frame["values"])
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n第 {index} 步后，按数组顺序填写当前数组。",
+                    "expected": expected, "field": "数组", "form": form,
+                }
+            wrong = list(expected)
+            for left in range(len(wrong)):
+                for right in range(left + 1, len(wrong)):
+                    if wrong[left] != wrong[right]:
+                        wrong[left], wrong[right] = wrong[right], wrong[left]
+                        break
+                else:
+                    continue
+                break
+            else:
+                wrong[0] = "0" if wrong[0] != "0" else "1"
+            return {
+                "prompt": (f"{description}\n有人在第 {index} 步记录的数组为 "
+                           f"{'、'.join(wrong)}。请纠正该记录。"),
+                "expected": expected, "alternative": wrong, "field": "数组", "form": form,
+            }
     if arguments.algorithm in _DOUBLY_ALGORITHMS and steps:
         if form == "operation":
             pointers = [frame["pointer"] for frame in steps if frame.get("pointer") != "完成"]

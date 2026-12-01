@@ -154,5 +154,25 @@ class TreeAndLinkedListPracticeTests(unittest.TestCase):
                 self.assertNotEqual(fault["expected"], fault["alternative"])
 
 
+class InsertionSortPracticeTests(unittest.TestCase):
+    def test_shell_and_binary_insert_have_four_forms(self):
+        expects = {
+            "shell-sort-01": "增量",
+            "binary-insert-01": "插入位置",
+        }
+        for example_id, field in expects.items():
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+                operation = exercise(base, "operation")
+                self.assertEqual(operation["field"], field)
+                self.assertTrue(operation["expected"])
+                state = exercise(base, "state")
+                self.assertEqual(len(state["expected"]), 7)
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()
