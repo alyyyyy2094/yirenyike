@@ -394,9 +394,19 @@ class PracticeMixin:
         successful = {item["form"] for item in recent if item.get("method") == method and item.get("form")
                       and item.get("correct") and not item.get("assisted")}
         check = grade.get("diagnostic") or {}
-        known_cause = check.get("matches") and skills.resolve_skill(check["skill_id"])
-        if known_cause and not grade["correct"]:
-            return practice_selection.NextPractice(known_cause.topic, known_cause.form, known_cause.probe, previous_shape=shape)
+        skill = skills.resolve_skill(check["skill_id"]) if check.get("skill_id") else None
+        matched = [item for item in check.get("matches", ()) if skill and skill.candidate(item)]
+        if skill and matched and not grade["correct"]:
+            candidates = [skill.candidate(item) for item in matched]
+            chosen = next((item for item in candidates if item.next_form and item.next_form != form),
+                          candidates[0])
+            reason = (chosen.probe or skill.probe) if len(candidates) == 1 else (
+                "先用一道短题区分：" + " / ".join(item.claim for item in candidates)
+            )
+            return practice_selection.NextPractice(
+                skill.topic, chosen.next_form or skill.form, reason,
+                field=chosen.next_field, previous_shape=shape,
+            )
         target = practice_selection.next_practice(method, form, case, grade, successful)
         return replace(target, previous_shape=shape)
 
@@ -509,6 +519,7 @@ class PracticeMixin:
             data["diagnostic"] = skills.observation(
                 skill, correct=correct, assisted=True, rule_version="scenario.v1",
                 shape=interactive.example_shape(practice["parameters"]), difference=difference, matched=matched,
+                matched_candidates=(practice["candidate_id"],) if matched and practice.get("candidate_id") else (),
             )
             if matched and not correct:
                 note += f"{skill.claim}。{skill.probe}"
@@ -611,6 +622,11 @@ class PracticeMixin:
         if grade["correct"] and assisted:
             reply += " 这次用过提示，可以换一道同类题自己试一遍。"
         diagnostic = skills.resource_skill({"source": question.source}, f"section.{question.section_code}", question.method)
+        matched_candidates = ()
+        if diagnostic and not grade["correct"]:
+            bound = question.option_misconceptions.get(answer, {})
+            if bound.get("id") and diagnostic.candidate(str(bound["id"])):
+                matched_candidates = (str(bound["id"]),)
         return self._finish_with_artifact(
             state, f"{reply}\n\n{grade['explanation']}" if grade["explanation"] else reply,
             "practice_feedback", {"question_id": question.question_id, "section_code": question.section_code,
@@ -619,6 +635,7 @@ class PracticeMixin:
                                       diagnostic, correct=grade["correct"], assisted=assisted,
                                       rule_version=str(question.source.get("rule_version", question.rule_id)),
                                       shape=f"rule:{question.structure_signature}",
+                                      matched_candidates=matched_candidates,
                                   )} if diagnostic else {})},
         )
 

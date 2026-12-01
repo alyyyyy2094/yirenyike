@@ -135,6 +135,21 @@ def _format_tokens(values: list[str]) -> str:
     return " ".join(values) if values else "空"
 
 
+def _queue_candidate(form: str, expected: list[str], wrong: list[str]) -> str:
+    if form == "full_rejection":
+        return "queue.updates_when_full"
+    if form == "empty_rejection":
+        return "queue.updates_when_empty"
+    if form == "wraparound":
+        if expected[1] != wrong[1]:
+            return "queue.rear_plus_one"
+        if expected[0] != wrong[0]:
+            return "queue.front_not_wrapped"
+        if expected[2] != wrong[2]:
+            return "queue.count_ignored"
+    return ""
+
+
 def _bfs_alternative(arguments: ExampleInput, steps: list[dict]):
     _, delayed = bfs_trace(arguments.edges or (), arguments.start or "",
                            neighbor_order=arguments.neighbor_order, late_marking=True)
@@ -154,6 +169,7 @@ def exercise(base: dict, form: str) -> dict:
                 "prompt": f"{description}\n处理完第 {index - 1} 个出队节点，填写此时的队列（队首在左）。",
                 "expected": _tokens(current["queue"]), "alternative": _tokens(alternate["queue"]),
                 "field": "队列顺序", "form": form, "skill_id": "bfs.discovery",
+                "candidate_id": "bfs.mark_on_dequeue",
             }
     if form == "state" and arguments.algorithm == "circular_queue" and steps and arguments.operations:
         boundaries = queue_boundaries(arguments.capacity, arguments.operations, steps)
@@ -168,7 +184,10 @@ def exercise(base: dict, form: str) -> dict:
         if skill := _queue_skill(boundaries, index):
             result["skill_id"] = skill
         if alternative and all(name in alternative for name in ("front", "rear", "count")):
-            result["alternative"] = [str(alternative[name]) for name in ("front", "rear", "count")]
+            wrong = [str(alternative[name]) for name in ("front", "rear", "count")]
+            result["alternative"] = wrong
+            if candidate := _queue_candidate(form_at, result["expected"], wrong):
+                result["candidate_id"] = candidate
         return result
     if form == "operation" and arguments.algorithm == "bfs":
         nodes = sorted({vertex for edge in (arguments.edges or ()) for vertex in edge})
@@ -198,6 +217,7 @@ def exercise(base: dict, form: str) -> dict:
                 "prompt": f"{description}\n有人在第 {index} 步记录的队列为「{_format_tokens(wrong)}」。纠正该记录。",
                 "expected": expected, "alternative": wrong,
                 "field": "队列顺序", "form": form, "skill_id": "bfs.discovery",
+                "candidate_id": "bfs.mark_on_dequeue",
             }
     if form == "fault" and arguments.algorithm == "circular_queue" and steps and arguments.operations:
         boundaries = queue_boundaries(arguments.capacity, arguments.operations, steps)
@@ -215,6 +235,8 @@ def exercise(base: dict, form: str) -> dict:
             }
             if skill := _queue_skill(boundaries, index):
                 result["skill_id"] = skill
+            if candidate := _queue_candidate(form_at, expected, wrong):
+                result["candidate_id"] = candidate
             return result
     if form == "order":
         candidates = [(index, frame["text"]) for index, frame in enumerate(steps, 1) if frame.get("text")]

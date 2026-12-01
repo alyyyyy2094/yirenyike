@@ -460,6 +460,17 @@ export interface DiagnosticCheck {
     difference: string
   }
   hypothesis?: { claim: string; status: 'mixed' | 'tentative'; support: string[]; counter: string[] } | null
+  candidates?: Array<{
+    id: string
+    claim: string
+    status: 'mixed' | 'tentative'
+    support: string[]
+    counter: string[]
+    probe?: string
+    next_form?: string
+    next_field?: string
+  }>
+  matched_candidates?: string[]
 }
 
 export interface EvidenceSnapshot {

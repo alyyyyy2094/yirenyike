@@ -15,6 +15,7 @@ from app.services.learning_skill_diagnostics import (
     resolve_skill,
     skill_for,
     summarize,
+    topic_diagnostics,
 )
 from app.services.teaching_runtime.p4 import (
     course_checkpoints,
@@ -119,3 +120,73 @@ class SkillDiagnosticsTests(unittest.TestCase):
         self.assertEqual(spoken_change("把起点改成 C 对比", QUEUE_BASE), {})
         self.assertEqual(spoken_change("把容量改成 4 对比", QUEUE_BASE), {"capacity": 4})
         self.assertEqual(spoken_change("把起点改成 C 对比", BFS_BASE), {"start": "C"})
+
+    def test_multi_candidate_rules_keep_each_supported_cause(self):
+        skill = resolve_skill("queue.full")
+        self.assertEqual([item.id for item in skill.all_candidates],
+                         ["queue.updates_when_full", "queue.full_rear_only"])
+        row = observation(skill, correct=False, assisted=False, rule_version="v1", shape="case-a",
+                          matched_candidates=("queue.updates_when_full", "queue.full_rear_only"))
+        summary = summarize([{**row, "ref": "turn:1"}])[0]
+        self.assertEqual(summary["matched_candidates"],
+                         ["queue.updates_when_full", "queue.full_rear_only"])
+        self.assertEqual([item["id"] for item in summary["candidates"]],
+                         ["queue.updates_when_full", "queue.full_rear_only"])
+        self.assertEqual(summary["candidates"][0]["support"], ["turn:1"])
+        self.assertEqual(summary["candidates"][1]["support"], ["turn:1"])
+
+    def test_multiple_candidate_causes_choose_discriminating_field(self):
+        from app.services.teaching_runtime.p4.practice import PracticeMixin
+
+        question = practice_selection.select(
+            practice_selection.NextPractice("circular_queue", "full_rejection", ""), set())
+        wait = pilot.PilotWait(case_id="case", mode="fixed", question=question,
+                               stage="practice", focus="full_rejection", standalone=True)
+        target = PracticeMixin()._next_practice_target(
+            {"checkpoint_pilot": wait.model_dump()},
+            {"correct": False, "diagnostic": {
+                "skill_id": "queue.full",
+                "matches": ["queue.updates_when_full", "queue.full_rear_only"],
+            }},
+            [],
+        )
+        self.assertEqual(target.method, "circular_queue")
+        self.assertEqual(target.field, "count")
+        self.assertIn("先用一道短题区分", target.reason)
+        next_question = practice_selection.select(target, set())
+        self.assertEqual(next_question.answer_fields, ["count"])
+
+    def test_new_bfs_and_queue_rules_generate_selectable_questions(self):
+        self.assertEqual(len(topic_diagnostics()), 9)
+        for skill_id in ("bfs.front", "bfs.order", "queue.state_update"):
+            skill = resolve_skill(skill_id)
+            self.assertIsNotNone(skill)
+            self.assertGreaterEqual(len(skill.all_candidates), 2)
+
+        next_vertex = practice_selection.select(
+            practice_selection.NextPractice("bfs", "next_vertex", ""), set())
+        self.assertIsNotNone(next_vertex)
+        self.assertTrue(next_vertex.candidate_answers)
+        self.assertLessEqual(set(next_vertex.candidate_answers), set(next_vertex.choices))
+
+        visit_order = practice_selection.select(
+            practice_selection.NextPractice("bfs", "visit_order", ""), set())
+        self.assertIsNotNone(visit_order)
+        self.assertTrue(visit_order.candidate_answers)
+
+        for field in ("front", "count", "rear"):
+            with self.subTest(field=field):
+                question = practice_selection.select(
+                    practice_selection.NextPractice("circular_queue", "queue_trace", "", field=field), set())
+                self.assertIsNotNone(question)
+                self.assertEqual(question.field, "queue_trace")
+                self.assertEqual(question.answer_fields, [field])
+                self.assertTrue(question.candidate_answers)
+                self.assertNotIn(question.key, question.candidate_answers)
+
+        full = practice_selection.select(
+            practice_selection.NextPractice("circular_queue", "full_rejection", ""), set())
+        self.assertGreaterEqual(len(full.candidate_answers), 2)
+        self.assertIn("queue.updates_when_full", full.candidate_answers.values())
+        self.assertIn("queue.full_rear_only", full.candidate_answers.values())
+        self.assertNotIn(full.key, full.candidate_answers)

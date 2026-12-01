@@ -15,6 +15,19 @@ from app.services.learning_two_evidence import evidence_family, form_key
 
 
 @dataclass(frozen=True)
+class Candidate:
+    """同一题面下的一个候选错因；只记录可观察支持/反证，不写死学生思路。"""
+
+    id: str
+    claim: str
+    probe: str = ""
+    next_form: str = ""
+    next_field: str = ""
+    support: str = ""
+    refutation: str = ""
+
+
+@dataclass(frozen=True)
 class Skill:
     id: str
     topic: str
@@ -28,12 +41,33 @@ class Skill:
     observable: str = ""
     support: str = ""
     refutation: str = ""
+    candidates: tuple[Candidate, ...] = ()
+
+    @property
+    def all_candidates(self) -> tuple[Candidate, ...]:
+        if self.candidates:
+            return self.candidates
+        if not self.hypothesis:
+            return ()
+        return (Candidate(
+            self.hypothesis, self.claim, self.probe, self.form, "",
+            self.support, self.refutation,
+        ),)
+
+    def candidate(self, candidate_id: str) -> Candidate | None:
+        return next((item for item in self.all_candidates if item.id == candidate_id), None)
+
+
+def _skill(entry: dict) -> Skill:
+    values = dict(entry)
+    candidates = tuple(Candidate(**item) for item in values.pop("candidates", ()))
+    return Skill(**values, candidates=candidates)
 
 
 @lru_cache(maxsize=1)
 def _rules() -> tuple[str, dict]:
     definition = json.loads(Path(__file__).with_name("learning_diagnostic_rules.json").read_text(encoding="utf-8"))
-    rules = [Skill(**entry) for entry in definition["skills"]]
+    rules = [_skill(entry) for entry in definition["skills"]]
     return definition["version"], {(rule.topic, rule.form): rule for rule in rules}
 
 
@@ -164,11 +198,17 @@ def misconception_answers(skill: Skill, content: dict) -> list[str]:
 
 
 def observation(skill: Skill, *, correct: bool, assisted: bool, rule_version: str, shape: str,
-                difference: str = "", matched: bool = False) -> dict:
+                difference: str = "", matched: bool = False,
+                matched_candidates: tuple[str, ...] | list[str] = ()) -> dict:
+    matches = [str(item) for item in matched_candidates if item]
+    if not matches and skill.hypothesis and matched and not correct:
+        matches = [skill.hypothesis]
+    if correct:
+        matches = []
     return {
         "skill_id": skill.id, "rule_version": rule_version, "catalog_version": _rules()[0],
         "shape": shape, "correct": correct, "assisted": assisted, "difference": difference[:180],
-        "matches": [skill.hypothesis] if skill.hypothesis and matched and not correct else [],
+        "matches": matches,
     }
 
 
@@ -281,18 +321,29 @@ def summarize(checks: list[dict]) -> list[dict]:
         current = [row for row in rows if row["catalog_version"] == latest["catalog_version"]]
         # 错误模型的支持与反证仅比较同一登记口径。
         comparable = [row for row in current if row["rule_version"] == latest["rule_version"]]
-        support = [row["ref"] for row in comparable if skill.hypothesis in row["matches"]]
         refute = [row["ref"] for row in comparable if row["correct"] and not row["assisted"]]
         independent = bool(latest["correct"] and not latest["assisted"])
         wrong = [row for row in current if not row["correct"]]
+        candidates = []
+        for candidate in skill.all_candidates:
+            support = [row["ref"] for row in comparable if candidate.id in row.get("matches", ())]
+            if support:
+                candidates.append(dict(
+                    id=candidate.id, claim=candidate.claim, support=support, counter=refute,
+                    status="mixed" if refute else "tentative", probe=candidate.probe,
+                    next_form=candidate.next_form, next_field=candidate.next_field,
+                    support_rule=candidate.support, refutation_rule=candidate.refutation,
+                ))
+        support = next((item["support"] for item in candidates if item["id"] == skill.hypothesis), [])
         result.append(dict(
             skill_id=skill.id, topic=skill.topic, form=skill.form, label=skill.label, section=section,
             status="independent" if independent else "pending" if latest["correct"] else "observed",
-            next_probe=skill.probe, latest=latest, count=len(rows),
+            next_probe=skill.probe, latest=latest, count=len(rows), matched_candidates=latest.get("matches", []),
             convention=skill.convention, observable=skill.observable,
             wrong_shapes=len({row["shape"] for row in wrong}),
             wrong_refs=[row["ref"] for row in wrong],
             independent_shapes=len({row["shape"] for row in current if row["correct"] and not row["assisted"]}),
+            candidates=candidates,
             hypothesis=(dict(id=skill.hypothesis, claim=skill.claim, support=support, counter=refute,
                              status="mixed" if refute else "tentative", support_rule=skill.support,
                              refutation_rule=skill.refutation) if support else None),

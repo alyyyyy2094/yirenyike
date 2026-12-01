@@ -53,7 +53,12 @@ async function openCatalog(event: Event) {
     <details v-for="check in shown" :key="check.skill_id" class="diagnostic-check">
       <summary>{{ check.label }} · {{ statuses[check.status] }}</summary>
       <p>独立通过的题目结构 {{ check.independent_shapes }} 种<span v-if="check.latest.difference"> · 首处差异 {{ check.latest.difference }}</span></p>
-      <p v-if="check.hypothesis">候选错因 {{ check.hypothesis.claim }} · 支持 {{ check.hypothesis.support.length }} 条 · 反证 {{ check.hypothesis.counter.length }} 条</p>
+      <p v-if="check.hypothesis && !check.candidates?.length">候选错因 {{ check.hypothesis.claim }} · 支持 {{ check.hypothesis.support.length }} 条 · 反证 {{ check.hypothesis.counter.length }} 条</p>
+      <ul v-if="check.candidates?.length" class="candidate-list">
+        <li v-for="candidate in check.candidates" :key="candidate.id">
+          {{ candidate.claim }} · 支持 {{ candidate.support.length }} 条 · 反证 {{ candidate.counter.length }} 条
+        </li>
+      </ul>
       <p v-else-if="check.status === 'observed'">现有作答还无法区分错因。</p>
       <p v-if="check.convention">{{ check.convention }}</p>
       <p>{{ check.next_probe }}</p>
@@ -86,6 +91,7 @@ async function openCatalog(event: Event) {
 .diagnostic-panel h4, .diagnostic-panel p { margin: 6px 0; }
 .diagnostic-check { border-block-start: 1px solid var(--bg-divider); padding-block: 8px; }
 .diagnostic-check summary { cursor: pointer; }
+.candidate-list { margin: 6px 0; padding-inline-start: 1.2rem; }
 .diagnostic-links { display: flex; gap: 12px; }
 .diagnostic-panel a { color: var(--color-primary); text-decoration: underline; }
 .diagnostic-topics { max-height: 16rem; overflow: auto; padding-inline-start: 1.5rem; }
