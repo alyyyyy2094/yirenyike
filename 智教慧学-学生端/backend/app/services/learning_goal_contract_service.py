@@ -4,9 +4,10 @@ from __future__ import annotations
 import logging
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from app.models.learning_run import LearningGoalContract
+from app.models.study_plan import LearningStudyPlan
 from app.schemas.learning_agent_contracts import (
     Anchor,
     GoalContract,
@@ -27,6 +28,26 @@ def _dedupe(values: list[str], limit: int) -> list[str]:
 class LearningGoalContractService:
     """把已确认目标冻结成合同、锚点和路线；同一会话版本只建一次。"""
 
+    async def _supersede_previous(self, db, student: int, course_id: int) -> None:
+        """新目标版本确认后，旧合同和旧合同路线失效；旧任务本身保持可读。"""
+        previous = (await db.execute(select(LearningGoalContract).where(
+            LearningGoalContract.stu_id == student,
+            LearningGoalContract.course_id == course_id,
+            LearningGoalContract.status == "confirmed",
+        ))).scalars().all()
+        if not previous:
+            return
+        for row in previous:
+            row.status = "superseded"
+        # 只失效由合同自动生成的路线；学生手工草案不因换目标被覆盖。
+        await db.execute(update(LearningStudyPlan).where(
+            LearningStudyPlan.stu_id == student,
+            LearningStudyPlan.course_id == course_id,
+            LearningStudyPlan.status.in_(("active", "draft")),
+            LearningStudyPlan.request_id.like("contract:%"),
+        ).values(status="superseded", ended_at=func.now()))
+        await db.flush()
+
     async def ensure(self, db, student: int, course, session_id: str,
                      confirmed: ConfirmedGoal, route: ConfirmedGoalRoute) -> LearningGoalContract:
         goal_id = f"goal:{session_id}:{confirmed.version}"
@@ -41,6 +62,7 @@ class LearningGoalContractService:
             student=student, course_id=course.course_id, session_id=session_id,
             confirmed=confirmed, confirmed_route=route,
         )
+        await self._supersede_previous(db, student, course.course_id)
         row = LearningGoalContract(
             id=f"goal-contract-{uuid4().hex[:24]}",
             stu_id=student,
@@ -188,8 +210,8 @@ class LearningGoalContractService:
                                  and item.section_uid == step.section_uid
                                  and (item.method or "") == (step.method or "")), None)
             # 没有显式安排时，路线步骤直接引用微知识点锚点；显式安排仍保留原锚点。
-            route_anchor_id = (micro_anchor.anchor_id
-                               if micro_anchor is not None and not step.action_option_id else anchor_id)
+            route_anchor = micro_anchor if micro_anchor is not None and not step.action_option_id else None
+            route_anchor_id = route_anchor.anchor_id if route_anchor is not None else anchor_id
             step_id = f"route:{session_id}:{confirmed.version}:{index}"
             steps.append(RouteStep(
                 step_id=step_id,
@@ -197,8 +219,9 @@ class LearningGoalContractService:
                 anchor_id=route_anchor_id,
                 capability="tutor" if reading_only else "practice",
                 action=(step.reason or f"{step.title}：{step.method or '完成本节'}")[:120],
-                resource_refs=resource_refs,
-                verification_rule=rule,
+                resource_refs=list(route_anchor.resource_refs) if route_anchor is not None else resource_refs,
+                verification_rule=(route_anchor.verification_rule
+                                   if route_anchor is not None else rule),
                 can_verify=can_verify,
                 estimated_minutes=step.minutes,
                 depends_on=[previous] if plan.ordered and previous else [],

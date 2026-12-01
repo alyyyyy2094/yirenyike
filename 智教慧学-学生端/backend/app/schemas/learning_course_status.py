@@ -128,6 +128,7 @@ class SectionEvidence(BaseModel):
     wrong_items: list[EvidenceItem] = Field(default_factory=list)
     stuck_items: list[EvidenceItem] = Field(default_factory=list)
     mistake_items: list[EvidenceItem] = Field(default_factory=list)
+    first_evidence_at: datetime | None = None
     last_evidence_at: datetime | None = None
     run_ids: list[str] = Field(default_factory=list)
     refs: list[str] = Field(default_factory=list)

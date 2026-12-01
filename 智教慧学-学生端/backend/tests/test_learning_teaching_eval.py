@@ -74,6 +74,57 @@ class TeachingEvalTests(unittest.TestCase):
         self.assertEqual(summary.delayed_rate, 1.0)
         self.assertEqual(summary.avg_hint_calls, 1.0)
 
+    def test_three_arm_comparison_groups_without_causal_claim(self):
+        eval_set = load_eval_set(DS_FIXTURE)
+        transcripts = [
+            TeachingTranscript(
+                scenario_id="bfs-marking", persona_id="p-bfs-novice", arm="no_card",
+                hint_calls=3, independent_passed=False, transfer_passed=False,
+            ),
+            TeachingTranscript(
+                scenario_id="bfs-marking", persona_id="p-bfs-novice", arm="card_only",
+                hint_calls=2, independent_passed=True, transfer_passed=False,
+            ),
+            TeachingTranscript(
+                scenario_id="bfs-marking", persona_id="p-bfs-novice", arm="card_tools",
+                hint_calls=1, independent_passed=True, transfer_passed=True,
+                pre_test_score=0.2, post_test_score=0.8,
+            ),
+        ]
+        summary = summarize(eval_set, transcripts)
+        self.assertEqual([item.arm for item in summary.by_arm],
+                         ["card_only", "card_tools", "no_card"])
+        by_arm = {item.arm: item for item in summary.by_arm}
+        self.assertEqual(by_arm["no_card"].passed, 0)
+        self.assertEqual(by_arm["card_only"].passed, 0)
+        self.assertEqual(by_arm["card_tools"].passed, 1)
+        self.assertAlmostEqual(by_arm["card_tools"].learning_gain, 0.6)
+        summary_text = summary.model_dump_json()
+        self.assertNotIn("因果", summary_text)
+
+    def test_calibration_and_hint_dependence_are_optional_metrics(self):
+        eval_set = load_eval_set(DS_FIXTURE)
+        rows = [
+            TeachingTranscript(
+                scenario_id="bfs-marking", persona_id="p-bfs-novice",
+                hint_calls=3, independent_passed=True, transfer_passed=True,
+                predicted_success=0.8,
+            ),
+            TeachingTranscript(
+                scenario_id="circular-wrap", persona_id="p-queue-slow",
+                hint_calls=1, independent_passed=False,
+                predicted_success=0.2,
+            ),
+        ]
+        summary = summarize(eval_set, rows)
+        self.assertAlmostEqual(summary.brier_score, 0.04)
+        self.assertAlmostEqual(summary.ece, 0.2)
+        self.assertEqual(summary.calibration_samples, 2)
+        self.assertEqual(summary.hints_per_independent, 4.0)
+        empty = summarize(eval_set, [TeachingTranscript(scenario_id="bfs-marking")])
+        self.assertIsNone(empty.brier_score)
+        self.assertIsNone(empty.ece)
+
     def test_persona_mismatch_fails(self):
         eval_set = load_eval_set(DS_FIXTURE)
         case = next(item for item in eval_set.cases if item.id == "bfs-marking")

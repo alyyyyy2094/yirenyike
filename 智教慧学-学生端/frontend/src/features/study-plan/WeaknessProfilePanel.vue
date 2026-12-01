@@ -52,6 +52,10 @@ const strengths = computed(() => (profile.value?.strengths ?? []).slice(0, 3))
 const unknowns = computed(() => (profile.value?.unknowns ?? []).slice(0, 4))
 const notes = computed(() => (profile.value?.teaching_notes ?? []).slice(0, 4))
 
+function dayLabel(value: string | null) {
+  return value ? value.slice(0, 10) : ''
+}
+
 async function load() {
   if (!props.courseId) {
     profile.value = null
@@ -195,6 +199,8 @@ function goItem(item: WeaknessItem) {
             <span v-if="item.method_label">· {{ item.method_label }}</span>
             <span>证据 {{ item.evidence_refs.length }} 条</span>
             <span>置信度 {{ confidenceLabel(item.confidence) }}</span>
+            <span v-if="item.first_seen">首次 {{ dayLabel(item.first_seen) }}</span>
+            <span v-if="item.last_seen">最近 {{ dayLabel(item.last_seen) }}</span>
             <span>下一步：{{ item.next_probe }}</span>
           </div>
           <div class="weakness-actions">

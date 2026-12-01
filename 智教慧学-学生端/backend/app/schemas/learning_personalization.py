@@ -61,6 +61,8 @@ class LearnerWeakness(BaseModel):
     method_label: str | None = Field(default=None, max_length=80)
     node_name: str | None = Field(default=None, max_length=160)
     evidence_refs: list[str] = Field(default_factory=list, max_length=16)
+    first_seen: datetime | None = None
+    last_seen: datetime | None = None
     next_probe: str = Field(default="完成一次独立验证", max_length=160)
     resolved_by: str | None = Field(default=None, max_length=80)
 

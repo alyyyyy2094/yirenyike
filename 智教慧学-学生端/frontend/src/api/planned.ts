@@ -105,7 +105,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'DELETE', path: '/learning/memory-nodes/{node_id}', desc: '软删除记忆节点；原始学习账本不受影响', status: 'live' },
   { method: 'GET', path: '/practice/questions/{question_id}/calibration', desc: '单题难度校准（CTT p 值）；只读统计，不改题库难度', status: 'live' },
   { method: 'GET', path: '/practice/calibration', desc: '课程题目难度校准汇总；只读，不自动改题', status: 'live' },
-  { method: 'GET', path: '/learning/micro-topics', desc: '微知识点试点目录：BFS 标记、循环队列回绕、快排相等元素、KMP next；只返回教材/验证就绪情况，不建任务', status: 'planned' },
+  { method: 'GET', path: '/learning/micro-topics', desc: '微知识点试点目录与练习/验证投影：BFS 标记、循环队列回绕、快排相等元素、KMP next；复用现有审核题、选项误区和验证规则，不建任务', status: 'live' },
   { method: 'GET', path: '/learning/goals/contracts/current', desc: '本人该课程最近一份已确认目标合同；只读，不创建任务；学情页已接合同卡', status: 'live' },
   { method: 'GET', path: '/learning/goals/contracts/{goal_id}', desc: '本人已确认目标合同、锚点和冻结路线；只读，不建任务', status: 'live' },
   { method: 'POST', path: '/learning/goals/contracts/{goal_id}/route-proposal', desc: '按本人弱点和合同锚点生成只读路线草案；不创建任务、不写账本；学情页已接生成按钮', status: 'live' },

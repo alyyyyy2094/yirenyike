@@ -59,7 +59,9 @@ class LearnerStateProjectionTests(unittest.TestCase):
             summary=WeaknessSummary(active=1, pending=1, resolved=1),
             weaknesses=[
                 WeaknessItem(weakness_id="w1", status="active", claim="BFS 入队标记",
-                             section_uid="s1", section_name="6.3 图的遍历"),
+                             section_uid="s1", section_name="6.3 图的遍历",
+                             first_seen=datetime(2026, 11, 20, 9, 0),
+                             last_seen=datetime(2026, 11, 25, 10, 0)),
                 WeaknessItem(weakness_id="w2", status="pending", claim="DFS 访问顺序",
                              section_uid="s1", section_name="6.3 图的遍历"),
                 WeaknessItem(weakness_id="w3", status="resolved", claim="已解决",
@@ -68,6 +70,8 @@ class LearnerStateProjectionTests(unittest.TestCase):
         )
         items = weakness_items(profile)
         self.assertEqual([item.weakness_id for item in items], ["w1", "w2"])
+        self.assertEqual(items[0].first_seen, datetime(2026, 11, 20, 9, 0))
+        self.assertEqual(items[0].last_seen, datetime(2026, 11, 25, 10, 0))
 
     def test_stuck_items_and_course_nodes(self):
         stuck = SimpleNamespace(id="stuck:1", title="入队后忘了标记", detail="开放卡点")

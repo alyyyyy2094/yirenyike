@@ -1,5 +1,9 @@
 # 更新日志
 
+- feat（2026-12-01）：教学效果评测 P3 第一人称 harness：12 画像/12 场景按隐藏 mastery/误区、提示上限和退出原因展开多轮对话；`TeachingTranscript` 增加 `dialogue`/`exit_reason`，汇总增加 `exit_reasons`、`hints_per_independent` 和可选 Brier/ECE；新增 `tools/run_first_person_eval.py`，输出可交给现有 `run_teaching_eval.py`。模拟 7/12 通过、5 个 stuck、平均提示 0.58，标注为确定性 harness，不是真人增益。见[验收](docs/verification/教学效果评测P3第一人称-2026-12-01.md)。
+- test（2026-12-01）：第一人称 harness/教学评测/14 天模拟/答案泄漏定向 23 项、32 子测试通过；无迁移。
+- feat（2026-12-01）：目标合同与学习记忆 P1/P2 收口：新目标版本使旧合同和旧合同自动路线失效，旧任务保持可读；弱点画像增加首次/最近证据时间；合同校验补验证规则一致性，复合目标可先插入先修步骤；4 个微知识点全部可验证，`GET /learning/micro-topics` 增加只读 drills。见[验收](docs/verification/目标合同与学习记忆P1P2收口验收-2026-12-01.md)。
+- test（2026-12-01）：目标确认全链路 80 项/257 子测试、合同/路线/弱点/学生卡/课程学情定向 72 项/159 子测试、合同/路线/微知识点补跑 22 项通过；前端 `vue-tsc`、38 文件/302 项和生产构建通过；无迁移。真实学生、教师审校、真机和目标生产环境仍待外部验收。
 - feat（2026-12-01）：三阶段教学细化补口：练习前热身答错时最多追加一次同目标练习（`POST /api/learning/activities/{activity_id}/warmup-check`，服务端校验、幂等、复用补练候选题、不计分）；错答检查点反馈只带到下一项阅读/练习，不进入独立验证；小节问答/辅导新增可选 `checkpoint_feedback`。见[接口](docs/interfaces/三阶段教学细化-热身补练与检查点反馈-2026-12-01.md)与[验收](docs/verification/三阶段教学细化-热身补练与检查点反馈验收-2026-12-01.md)。
 - feat（2026-12-01）：检查点扩到双链表指针、单链头插/尾插、顺序栈、中序线索化和排序的写回位置/指针停位/下一趟范围/稳定性；排序预览保留原问法与模式。后端检查点/反馈/热身/写入口/小节辅导定向 58 项、`test_learning_goal_phase_a.py` 79 项/257 子测试、前端 302 项和 Agent 7 项通过。
 - docs（2026-12-01）：新增三阶段教学细化补口接口与验收，更新 README、Agent README、STATUS 与 CHANGELOG；真实模型、真人试学、教师审校、真机和目标生产环境仍是外部验收项。

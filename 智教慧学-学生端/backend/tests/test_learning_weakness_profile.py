@@ -32,7 +32,9 @@ def _section(uid: str, name: str, status: str, *, verified: bool = False,
              weak_nodes: list[NodeMastery] | None = None,
              strong_nodes: list[NodeMastery] | None = None,
              checkpoint: CheckpointFeedback | None = None,
-             methods: list[MethodProgress] | None = None) -> SectionStatus:
+             methods: list[MethodProgress] | None = None,
+             first_seen: datetime | None = None,
+             last_seen: datetime | None = None) -> SectionStatus:
     flags = EvidenceFlags(
         verified=verified,
         observed_difficulty=bool(wrong_total or open_stuck or active_mistakes),
@@ -67,6 +69,8 @@ def _section(uid: str, name: str, status: str, *, verified: bool = False,
         strong_nodes=strong_nodes or [],
         refs=refs,
         checkpoint_feedback=checkpoint,
+        first_evidence_at=first_seen,
+        last_evidence_at=last_seen,
     )
     return SectionStatus(
         section_uid=uid, section_name=name, chapter_uid="ch-1", chapter_name="第一章",
@@ -102,6 +106,8 @@ def _status() -> CourseStatus:
                          answered=5, recent_answered=4, recent_accuracy=0.25,
                          mastery_degree=1.2, mastery_band="weak", evidence_strength="medium",
                          weak_nodes=[weak_node], checkpoint=checkpoint,
+                         first_seen=datetime(2026, 11, 20, 9, 0),
+                         last_seen=datetime(2026, 11, 25, 10, 0),
                          methods=[
                              MethodProgress(
                                  method="bfs_queue", label="BFS 队列", capability_id="section.6.3",
@@ -157,6 +163,16 @@ class WeaknessProfileTests(unittest.TestCase):
         resolved = next(item for item in self.profile.weaknesses
                         if item.weakness_id == "weakness:section:s1")
         self.assertEqual(resolved.resolved_by, "independent_verification")
+
+    def test_weakness_has_cross_session_lifecycle_dates(self):
+        active = next(item for item in self.profile.weaknesses
+                      if item.weakness_id == "weakness:section:s2")
+        self.assertEqual(active.first_seen, datetime(2026, 11, 20, 9, 0))
+        self.assertEqual(active.last_seen, datetime(2026, 11, 25, 10, 0))
+        node = next(item for item in self.profile.weaknesses
+                    if item.weakness_id.startswith("weakness:node:s2:"))
+        self.assertEqual(node.first_seen, datetime(2026, 11, 20, 9, 0))
+        self.assertEqual(node.last_seen, datetime(2026, 11, 25, 10, 0))
 
     def test_node_and_checkpoint_are_separate_views(self):
         node = next(item for item in self.profile.weaknesses

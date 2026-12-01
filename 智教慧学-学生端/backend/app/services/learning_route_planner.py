@@ -67,16 +67,19 @@ def _section_status(profile: WeaknessProfile) -> dict[str, str]:
     return result
 
 
-def _prerequisite_state(anchor: Anchor, profile: WeaknessProfile) -> tuple[list[str], bool, str]:
-    """返回（需要提示的先修引用、是否应阻断、理由）。"""
-    code = section_code(anchor.section_name, anchor.label)
+def _prerequisite_codes(code: str | None) -> list[str]:
     if not code:
-        return [], False, ""
-    # 直接先修优先展示，再补闭包中的更底层先修；排除当前小节本身。
+        return []
     direct = list(prerequisites_for(code))
     transitive = [item for item in closure([code])
                   if item != code and item not in direct]
-    prereqs = [*direct, *transitive]
+    return [*direct, *transitive]
+
+
+def _prerequisite_state(anchor: Anchor, profile: WeaknessProfile) -> tuple[list[str], bool, str]:
+    """返回（需要提示的先修引用、是否应阻断、理由）。"""
+    code = section_code(anchor.section_name, anchor.label)
+    prereqs = _prerequisite_codes(code)
     if not prereqs:
         return [], False, ""
     status = _section_status(profile)
@@ -164,16 +167,52 @@ def propose_route(contract: GoalContract, anchors: list[Anchor],
     ranked = sorted(
         ((anchor, _match(anchor, profile.weaknesses)) for anchor in anchors),
         key=lambda pair: _priority(*pair),
-    )[:max_steps]
+    )
+    status_map = _section_status(profile)
+    anchor_by_code: dict[str, Anchor] = {}
+    for anchor in anchors:
+        code = section_code(anchor.section_name, anchor.label)
+        if code:
+            anchor_by_code.setdefault(code, anchor)
+
+    # 复合目标里先修锚点已在合同中时，先插入一个可执行先修步骤；
+    # 单目标没有先修锚点，仍只提示 prerequisite_refs 并在需要时标 blocked。
+    ordered: list[tuple[Anchor, WeaknessItem | None, bool, str]] = []
+    seen: set[str] = set()
+    handled: set[str] = set()
+    for anchor, weakness in ranked:
+        code = section_code(anchor.section_name, anchor.label)
+        for prereq_code in _prerequisite_codes(code):
+            state = status_map.get(prereq_code)
+            if state not in ("active", "pending"):
+                continue
+            prereq_anchor = anchor_by_code.get(prereq_code)
+            if prereq_anchor is None or prereq_anchor.anchor_id in seen:
+                continue
+            if prereq_anchor.anchor_id == anchor.anchor_id:
+                continue
+            ordered.append((prereq_anchor, _match(prereq_anchor, profile.weaknesses),
+                            True, prereq_code))
+            seen.add(prereq_anchor.anchor_id)
+            handled.add(prereq_code)
+        if anchor.anchor_id in seen:
+            continue
+        ordered.append((anchor, weakness, False, code or ""))
+        seen.add(anchor.anchor_id)
+
     budget = contract.time_budget_minutes
     steps: list[RouteStep] = []
     previous: str | None = None
     total_minutes = 0
     skipped_for_budget = 0
-    for anchor, weakness in ranked:
+    for anchor, weakness, is_prereq, anchor_code in ordered:
+        if len(steps) >= max_steps:
+            break
         prereq_refs, prereq_blocked, prereq_reason = _prerequisite_state(anchor, profile)
         review_refs = _review_refs(weakness)
         why_parts = []
+        if is_prereq:
+            why_parts.append(f"先修：{anchor_code} 尚未通过或待验证，先补这一节")
         if weakness is not None:
             why_parts.append(f"弱点：{weakness.claim}（{weakness.status}）")
         if prereq_reason:
@@ -185,10 +224,12 @@ def propose_route(contract: GoalContract, anchors: list[Anchor],
             skipped_for_budget += 1
             continue
         reading_only = not anchor.can_verify and anchor.can_teach
+        unhandled = [code for code in _prerequisite_codes(anchor_code) if code not in handled]
+        blocked = prereq_blocked and not is_prereq and bool(unhandled)
         step = _step(
             anchor, len(steps), weakness, previous, reading_only=reading_only,
             prerequisite_refs=prereq_refs, review_due_refs=review_refs,
-            why=why, blocked=prereq_blocked,
+            why=why, blocked=blocked,
         )
         steps.append(step)
         previous = step.step_id

@@ -117,6 +117,14 @@ class AgentContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_contract_bundle(_goal(), [_anchor()], _route("goal:other"))
 
+    def test_bundle_rejects_step_verification_rule_mismatch(self):
+        route = _route()
+        broken = route.model_copy(update={"steps": [
+            route.steps[0].model_copy(update={"verification_rule": "another:rule"}),
+        ]})
+        with self.assertRaises(ValueError):
+            validate_contract_bundle(_goal(), [_anchor()], broken)
+
 
 if __name__ == "__main__":
     unittest.main()

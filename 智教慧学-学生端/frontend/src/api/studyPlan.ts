@@ -535,6 +535,8 @@ export interface WeaknessItem {
   node_name: string | null
   evidence_refs: string[]
   evidence: WeaknessEvidenceSummary
+  first_seen: string | null
+  last_seen: string | null
   next_probe: string
   resolved_by: string | null
 }

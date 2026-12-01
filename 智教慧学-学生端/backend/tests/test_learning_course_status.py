@@ -244,6 +244,19 @@ class CourseStatusTests(unittest.TestCase):
         self.assertEqual(evidence.weak_nodes[0].node_name, name)
         self.assertFalse(flags.missing_records)
 
+    def test_section_evidence_keeps_first_and_last_lifecycle(self):
+        name = "6.3 图的遍历"
+        first = CAPTURED - timedelta(days=12)
+        rows = EvidenceRowSet(
+            records={name: [(1, 451, "BFS 入队标记", False, CAPTURED - timedelta(days=2))]},
+            mistake_lifecycle={name: (first, CAPTURED - timedelta(days=1))},
+        )
+        evidence, _, _ = _section_evidence(
+            rows, {"uid": "u-6.3", "name": name}, None, [], CAPTURED, 30,
+        )
+        self.assertEqual(evidence.first_evidence_at, first)
+        self.assertEqual(evidence.last_evidence_at, CAPTURED - timedelta(days=1))
+
     def test_explanation_payload_only_carries_summary_evidence(self):
         status, _ = _course_status(
             evidence_by_uid={"u-6.3": _evidence(
