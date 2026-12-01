@@ -173,6 +173,7 @@ class ToolDefinition:
     requires_personalization: bool = False
     guard_policy: GuardPolicy = GuardPolicy.ALLOW
     timeout_seconds: float = 10.0
+    output_exclude_none: bool = False
 
 
 class ArtifactRef(BaseModel):

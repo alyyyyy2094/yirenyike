@@ -113,7 +113,7 @@ class ToolExecutor:
             version=call.version,
             ok=True,
             read_only=definition.read_only,
-            data=output.model_dump(mode="json"),
+            data=output.model_dump(mode="json", exclude_none=definition.output_exclude_none),
             duration_ms=self._elapsed(started),
         )
 

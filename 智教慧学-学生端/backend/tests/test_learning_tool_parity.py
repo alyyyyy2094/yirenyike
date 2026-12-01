@@ -60,14 +60,14 @@ def test_single_registry_index_covers_specs_and_surfaces():
 
 def test_shared_tools_use_one_tool_definition_for_both_surfaces():
     assert set(SHARED_ASSISTANT_DEFINITIONS) == {
-        "find_exercise", "list_resumable_runs", "simulate_example",
+        "find_reference", "find_exercise", "list_resumable_runs",
+        "read_learning_evidence", "simulate_example",
     }
     for name, definition in SHARED_ASSISTANT_DEFINITIONS.items():
         assert REGISTRATIONS[name].p4 is definition
         assert REGISTRATIONS[name].shared_definition is definition
-    # 输入/输出契约仍有差异的工具保留 surface 各自定义。
-    assert REGISTRATIONS["find_reference"].shared_definition is None
-    assert REGISTRATIONS["read_learning_evidence"].shared_definition is None
+    # 仅助手可用的目标核验没有 P4 ToolDefinition。
+    assert REGISTRATIONS["resolve_learning_target"].shared_definition is None
 
 
 def test_specs_are_the_single_metadata_source():

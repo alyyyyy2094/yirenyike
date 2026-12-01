@@ -21,7 +21,9 @@ from app.services.learning_target_service import LearningTargetService
 from app.services.learning_tool_service import TOOLS
 from app.services.teaching_runtime.catalog import (
     FIND_EXERCISE,
+    FIND_REFERENCE,
     LIST_RESUMABLE_RUNS,
+    READ_LEARNING_EVIDENCE,
     SIMULATE_EXAMPLE,
 )
 from app.services.teaching_runtime.contracts import (
@@ -148,7 +150,8 @@ def _assistant_adapter(tool: LearningTool, db, student, binding):
 
 SHARED_ASSISTANT_DEFINITIONS: dict[str, ToolDefinition] = {
     item.name: item for item in (
-        FIND_EXERCISE, LIST_RESUMABLE_RUNS, SIMULATE_EXAMPLE,
+        FIND_EXERCISE, FIND_REFERENCE, LIST_RESUMABLE_RUNS, READ_LEARNING_EVIDENCE,
+        SIMULATE_EXAMPLE,
     )
 }
 

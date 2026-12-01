@@ -122,7 +122,11 @@ class LearningEvidenceRecentError(BaseModel):
 
 
 class LearningEvidenceOutput(BaseModel):
-    """只保留证据与就绪字段；题面、选项、标准答案和讲解不进入本动作输出。"""
+    """只保留证据与就绪字段；题面、选项、标准答案和讲解不进入本动作输出。
+
+    助手 MCP 的既有投影还包含 diagnostics；这里显式保留该只读字段，同时
+    继续用 extra="ignore" 丢弃题面/答案等未知字段。
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -141,6 +145,7 @@ class LearningEvidenceOutput(BaseModel):
     mistake_patterns: list[dict[str, Any]] = Field(default_factory=list)
     prerequisites: list[dict[str, Any]] = Field(default_factory=list)
     learner_evidence: EvidenceSnapshot | None = None
+    diagnostics: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class LearningEvidencePort(Protocol):
@@ -660,7 +665,8 @@ class PortAdapter:
         return await self._port.read(ctx, args)
 
 
-def _tool_definition(name: str, input_model: type[BaseModel], output_model: type[BaseModel]) -> ToolDefinition:
+def _tool_definition(name: str, input_model: type[BaseModel], output_model: type[BaseModel],
+                     *, exclude_none: bool = False) -> ToolDefinition:
     spec = TOOL_SPECS[name]
     return ToolDefinition(
         name=name, version=spec.version, description=spec.catalog_description,
@@ -673,10 +679,12 @@ def _tool_definition(name: str, input_model: type[BaseModel], output_model: type
                       if spec.allow_during_independent_check
                       else GuardPolicy.DENY_DURING_INDEPENDENT_CHECK),
         timeout_seconds=spec.timeout_seconds,
+        output_exclude_none=exclude_none,
     )
 
 
-FIND_REFERENCE = _tool_definition("find_reference", FindReferenceInput, FindReferenceOutput)
+FIND_REFERENCE = _tool_definition("find_reference", FindReferenceInput, FindReferenceOutput,
+                                  exclude_none=True)
 FIND_EXERCISE = _tool_definition("find_exercise", ExerciseInput, ExerciseOutput)
 SIMULATE_EXAMPLE = _tool_definition("simulate_example", ExampleInput, ExampleOutput)
 DEMONSTRATE_METHOD = _tool_definition("demonstrate_method", MethodInput, MethodOutput)
