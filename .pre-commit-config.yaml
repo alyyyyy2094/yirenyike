@@ -1,0 +1,10 @@
+# 本地提交前的轻量守卫；完整检查仍以 .github/workflows/agent-ci.yml 为准。
+# 安装：pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        name: ruff 硬错误（E9,F63,F7,F82）
+        args: ["--select", "E9,F63,F7,F82"]
+        files: ^智教慧学-学生端/(agents/learning_agent/.*\.py|backend/app/services/teaching_runtime/p4/.*\.py|backend/app/services/(tool_specs|learning_tool_registry|planning_client)\.py)$

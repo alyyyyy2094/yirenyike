@@ -14,9 +14,10 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import SecretStr
 
+from .body_limit import BodySizeLimitMiddleware
 from .capability_router import RouteCapabilityInput, decide_capability_route
 from .drawing_intent import DrawingIntentContext, DrawingIntentInput, DrawingIntentRun, LlmDrawingIntentAgent
 from .generic_planning import GenericContext, GenericModelInput, GenericPlanningAgent, GenericRun
@@ -27,7 +28,7 @@ from .llm_diagnosis import DiagnosisContext, DiagnosisModelInput, DiagnosisRun, 
 from .llm_planning import DeepSeekTransport, LlmPlanningAgent, ModelPlanningInput, ModelPlanningRun, SharedModelClient
 from .llm_tutoring import LlmTutoringAgent, TutoringContext, TutoringModelInput, TutoringRun
 from .local_replanning import LlmLocalReplanner, LocalReplanContext, LocalReplanInput, LocalReplanRun
-from .metrics import record_route, record_route_cache, render_metrics
+from .metrics import record_legacy_plan, record_route, record_route_cache, render_metrics
 from .rate_limit import StudentRateLimiter
 from .route_cache import RouteCache
 from .role_registry import describe_service
@@ -103,7 +104,8 @@ class DrawingServiceRequest(Contract):
 
 def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_agent=None,
                tutoring_agent=None, goal_agent=None, section_qa_agent=None,
-               section_tutoring_agent=None, drawing_agent=None, tool_agent=None):
+               section_tutoring_agent=None, drawing_agent=None, tool_agent=None,
+               previous_token: SecretStr | None = None):
     provider = SharedModelClient(settings)
     shared_transport = DeepSeekTransport(settings, client_provider=provider)
 
@@ -134,9 +136,13 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
     local_planner = LlmLocalReplanner(settings, shared_transport)
 
     def require_service(x_service_token: str = Header(default="")) -> None:
-        """所有业务端点共用的服务令牌校验；不再逐端点复制比较逻辑。"""
-        expected = token.get_secret_value()
-        if not expected or not hmac.compare_digest(x_service_token, expected):
+        """所有业务端点共用的服务令牌校验；支持新旧双令牌轮换。"""
+        candidates = [token.get_secret_value()]
+        if previous_token is not None:
+            candidates.append(previous_token.get_secret_value())
+        provided = x_service_token.encode("utf-8")
+        if not any(expected and hmac.compare_digest(provided, expected.encode("utf-8"))
+                   for expected in candidates if expected):
             raise HTTPException(401, "服务认证失败")
 
     def verify_student(expected: str, actual: str) -> None:
@@ -165,18 +171,6 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
                     request.method, request.url.path, response.status_code, duration_ms,
                     request.headers.get("x-request-id", ""))
         return response
-
-    @app.middleware("http")
-    async def limit_request_body(request: Request, call_next):
-        length = request.headers.get("content-length")
-        if length:
-            try:
-                size = int(length)
-            except ValueError:
-                size = 0
-            if size > settings.max_request_bytes:
-                return JSONResponse(status_code=413, content={"detail": "请求体超过 Agent 上限"})
-        return await call_next(request)
 
     @app.post("/choose-learning-tool")
     async def choose_tool(payload: ToolDecisionRequest, _: None = Depends(require_service),
@@ -334,12 +328,24 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
 
     @app.get("/capabilities")
     async def capabilities(_: None = Depends(require_service)):
-        return {**describe_service(), "legacy_plan_calls": len(app.state.legacy_plan_calls)}
+        return {
+            **describe_service(),
+            "legacy_plan_calls": len(app.state.legacy_plan_calls),
+            "legacy_plan_enabled": settings.legacy_plan_enabled,
+        }
 
     @app.post("/plan", response_model=ModelPlanningRun, deprecated=True)
     async def plan(payload: PlanningServiceRequest, request: Request, response: Response,
                    _: None = Depends(require_service), x_student_id: str = Header(default="")):
         verify_student(payload.context.student_id, x_student_id)
+        if not settings.legacy_plan_enabled:
+            record_legacy_plan("blocked")
+            deprecation_logger.warning(
+                "legacy_plan_blocked endpoint=/plan student_id=%s trace_id=%s",
+                payload.context.student_id, payload.context.trace_id)
+            raise HTTPException(410, "旧 /plan 端点已停用，请改用 /v2/plan",
+                                headers={"Deprecation": "true"})
+        record_legacy_plan("accepted")
         caller = (request.headers.get("x-caller") or request.headers.get("user-agent") or "unknown")[:200]
         record = {
             "endpoint": "/plan",
@@ -359,6 +365,8 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
         response.headers["X-Agent-Capability"] = "planning.legacy_plan"
         return await planner.plan(payload.model_input, payload.context.trusted())
 
+    # 放在最后添加，确保它在最外层先于 JSON 解析读取正文并计数。
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
     return app
 
 
@@ -370,11 +378,13 @@ def main():
     args = parser.parse_args()
     values = dict(dotenv_values(args.env_file, interpolate=False))
     values.update(os.environ)
-    token = SecretStr(values.get("PLANNING_SERVICE_TOKEN") or "")
+    token = SecretStr((values.get("PLANNING_SERVICE_TOKEN") or "").strip())
+    previous_token = SecretStr((values.get("PLANNING_SERVICE_TOKEN_PREVIOUS") or "").strip())
     if not token.get_secret_value():
         raise SystemExit("请在工程外配置 PLANNING_SERVICE_TOKEN")
     import uvicorn
-    uvicorn.run(create_app(ModelSettings.from_environment(args.env_file), token),
+    uvicorn.run(create_app(ModelSettings.from_environment(args.env_file), token,
+                           previous_token=previous_token if previous_token.get_secret_value() else None),
                 host=args.host, port=args.port)
 
 

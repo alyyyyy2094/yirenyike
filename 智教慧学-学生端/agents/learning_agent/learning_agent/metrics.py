@@ -14,6 +14,7 @@ _ROUTE_RULES: Counter[str] = Counter()
 _MODEL_CALLS: Counter[tuple[str, str, str]] = Counter()
 _MODEL_TOKENS: Counter[tuple[str, str]] = Counter()
 _ROUTE_CACHE: Counter[str] = Counter()
+_LEGACY_PLAN: Counter[str] = Counter()
 
 
 def _label(value: str) -> str:
@@ -30,6 +31,12 @@ def record_route(capability: str, rule_ids: list[str]) -> None:
 def record_route_cache(hit: bool) -> None:
     with _LOCK:
         _ROUTE_CACHE["hit" if hit else "miss"] += 1
+
+
+def record_legacy_plan(result: str) -> None:
+    """旧 /plan 的退场指标：accepted 表示仍提供服务，blocked 表示已停用。"""
+    with _LOCK:
+        _LEGACY_PLAN[str(result)] += 1
 
 
 def record_model_call(
@@ -70,6 +77,10 @@ def render_metrics() -> list[str]:
             f'learning_agent_route_cache_total{{result="{_label(result)}"}} {count}'
             for result, count in sorted(_ROUTE_CACHE.items())
         )
+        lines.extend(
+            f'learning_agent_legacy_plan_calls_total{{result="{_label(result)}"}} {count}'
+            for result, count in sorted(_LEGACY_PLAN.items())
+        )
         return lines
 
 
@@ -81,3 +92,4 @@ def reset_metrics() -> None:
         _MODEL_CALLS.clear()
         _MODEL_TOKENS.clear()
         _ROUTE_CACHE.clear()
+        _LEGACY_PLAN.clear()
