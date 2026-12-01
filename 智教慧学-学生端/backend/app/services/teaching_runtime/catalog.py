@@ -59,6 +59,7 @@ from app.services.teaching_runtime.contracts import (
     ToolScope,
 )
 from app.services.teaching_runtime.executor import ToolAdapter, ToolExecutor
+from app.services.teaching_runtime.policy import POLICIES
 from app.services.tool_specs import TOOL_SPECS
 from app.services.learning_process_demo import ProcessDemo
 
@@ -680,6 +681,7 @@ def _tool_definition(name: str, input_model: type[BaseModel], output_model: type
                       else GuardPolicy.DENY_DURING_INDEPENDENT_CHECK),
         timeout_seconds=spec.timeout_seconds,
         output_exclude_none=exclude_none,
+        policy=POLICIES[name],
     )
 
 

@@ -44,11 +44,17 @@ P4_DEFINITIONS: dict[str, ToolDefinition] = {
 @dataclass(frozen=True)
 class ToolRegistration:
     spec: ToolSpec
-    policy: ActionPolicy
     assistant: LearningTool | None
     p4: ToolDefinition | None
     # 助手/P4 共用的同一个 ToolDefinition；None 表示仍按 surface 各自定义。
     shared_definition: ToolDefinition | None = None
+
+    @property
+    def policy(self) -> ActionPolicy:
+        # 只读策略已并入 ToolDefinition；助手专用的目标核验从 POLICIES 取同一对象。
+        if self.p4 is not None and self.p4.policy is not None:
+            return self.p4.policy
+        return POLICIES[self.spec.name]
 
     @property
     def surfaces(self) -> frozenset[str]:
@@ -61,7 +67,6 @@ class ToolRegistration:
 REGISTRATIONS: dict[str, ToolRegistration] = {
     name: ToolRegistration(
         spec=spec,
-        policy=POLICIES[name],
         assistant=REGISTRY.get(name),
         p4=P4_DEFINITIONS.get(name),
         shared_definition=SHARED_ASSISTANT_DEFINITIONS.get(name),

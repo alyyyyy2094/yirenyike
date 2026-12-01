@@ -11,6 +11,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .policy import ActionPolicy
+
 CONTRACT_VERSION = "teaching-runtime/1.0.0"
 ACTION_PROTOCOL_VERSION = "action/1.0.0"
 
@@ -174,6 +176,7 @@ class ToolDefinition:
     guard_policy: GuardPolicy = GuardPolicy.ALLOW
     timeout_seconds: float = 10.0
     output_exclude_none: bool = False
+    policy: ActionPolicy | None = None
 
 
 class ArtifactRef(BaseModel):
