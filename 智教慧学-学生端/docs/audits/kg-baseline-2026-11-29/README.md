@@ -1,6 +1,6 @@
 # 知识图谱边基线数据包（2026-11-29）
 
-> 类型：审计附件 | 状态：AI 预标完成；依赖边两批、边合同 v2 回填与 15 张事实卡已写入，人工复核与剩余证据待续 | 创建：2026-11-29 | 更新：2026-11-30 | 负责人：项目维护者
+> 类型：审计附件 | 状态：AI 子 Agent 完成 124 条复核/裁决；84 条证据复核、结构异常修复执行、边合同 v2 与 20 张事实卡已写入；真人/教师审校仍未完成 | 创建：2026-11-29 | 更新：2026-12-01 | 负责人：项目维护者
 > 关联：[基线抽样说明](../知识图谱边基线抽样-2026-11-29.md) · [修复计划](../../plans/一人一课-知识图谱可信地基修复计划-2026-11-29.md) · [标注指南](labeling-guide.md)
 > 边界：只读抽样与标注材料；不修改图谱、业务表或教学账本。
 
@@ -30,6 +30,14 @@
 | `fact-cards-apply-2026-11-30.json` | 5 张试点事实卡写入 AGE 的执行日志 |
 | `fact-cards-core-2026-11-30.json` | 15 张核心事实卡（逐字教材引文 + `review_status=unreviewed`） |
 | `fact-cards-core-2026-11-30-apply.json` | 15 张核心事实卡写入 AGE 的执行日志 |
+| `annotator-B-subagent-2026-12-01.md` | 124 条独立 AI 子 Agent 复核（不是真人） |
+| `annotator-final-subagent-2026-12-01.json` / `result-final-subagent-2026-12-01.md` | 124 条 A/B 不一致的 AI 子 Agent 裁决与最终统计 |
+| `edge-review-part1/2-subagent-2026-12-01.json` | 84 条自动证据的子 Agent 复核决策 |
+| `edge-review-*-apply-2026-12-01.json` | 证据/结构修复的 before/after 执行日志 |
+| `structural-edge-review-subagent-2026-12-01.json` | 8 条方向异常、2 组反向、6 条启发式反向、8 条分类伪装的裁决（已应用版为幂等 keep/uncertain，另存 `structural-edge-review-applied-decisions-2026-12-01.json`） |
+| `fact-cards-p0-2026-12-01.json` / `fact-cards-p0-2026-12-01-apply.json` | 新增 5 张事实卡（顺序表/单链表/栈/队列/二叉树遍历）与写入日志，合计 20 张 |
+| `kg-integrity-after-p0-final-2026-12-01.json` | P0 执行后的最终只读审计：362 节点 / 778 边 |
+| `primary-section-final-2026-12-01.json` | `primary_section_uid`/`chapter_kind` 回填结果（343/362 有主归属） |
 | `dependency-fix-log-2026-11-30.json` | 依赖边修复执行日志（逐条旧边/新边/删除创建数） |
 | [依赖边修复执行记录](../依赖边修复执行记录-2026-11-30.md) | 执行前后统计、残留 uncertain 与回滚边界 |
 | [依赖边证据抽检](../依赖边证据抽检-AI复核-2026-11-30.md) | AI 抽检 20 条自动证据、84 条初筛与 57 条空证据清单 |
@@ -44,9 +52,9 @@
 ## 怎么用
 
 1. 先读[基线抽样说明](../知识图谱边基线抽样-2026-11-29.md)与[标注指南](labeling-guide.md)。
-2. 当前 `annotator-A.md` 标记为 AI 预标完成、待人工复核；预标统计只用于排修边优先级，不是真人基线。
-3. 人工复核优先看 30 条 `依赖`、15 条 `uncertain`、30 条 `wrong`（去重后约 60～70 条），不必从 124 条重头看。
-4. 复核确认后再计算正确/错误/不确定分布；AI 预标不能替代人工结论。
+2. 当前 `annotator-A.md` 是 AI 预标；`annotator-B-subagent-2026-12-01.md` 是独立 AI 子 Agent 复核；`result-final-subagent-2026-12-01.md` 是 AI 子 Agent 裁决。三者都不是真人基线。
+3. 人工复核优先看 30 条 `依赖`、15 条 `uncertain`、33 条 `wrong`（去重后约 60～70 条），不必从 124 条重头看。
+4. 复核确认后再计算正确/错误/不确定分布；AI 子 Agent 复核不能替代真人/教师结论。
 
 ## 复现边界
 
