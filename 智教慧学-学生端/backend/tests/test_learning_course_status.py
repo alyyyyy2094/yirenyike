@@ -222,7 +222,7 @@ class CourseStatusTests(unittest.TestCase):
     def test_section_evidence_adds_node_mastery_and_trend(self):
         name = "6.3 图的遍历"
         rows = EvidenceRowSet(
-            mastery={name: [(4, 3, 2.2, CAPTURED - timedelta(days=2), CAPTURED)]},
+            mastery={name: [(4, 3, 2.2, CAPTURED - timedelta(days=2), CAPTURED, "uid-6.3")]},
             records={name: [
                 (5, 451, "BFS 入队标记", False, CAPTURED - timedelta(days=2)),
                 (4, 450, "BFS 访问序列", True, CAPTURED - timedelta(days=5)),
@@ -241,6 +241,7 @@ class CourseStatusTests(unittest.TestCase):
         self.assertEqual(evidence.accuracy_delta, -0.6667)
         self.assertEqual(len(evidence.nodes), 1)
         self.assertEqual(evidence.nodes[0].mastery_band, "developing")
+        self.assertEqual(evidence.nodes[0].node_uid, "uid-6.3")
         self.assertEqual(evidence.weak_nodes[0].node_name, name)
         self.assertFalse(flags.missing_records)
 

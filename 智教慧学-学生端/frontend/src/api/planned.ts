@@ -44,12 +44,12 @@ export const LEARNING_ASSISTANT_ENDPOINTS: EndpointSpec[] = [
 ]
 
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/learning/receipts/{request_id}', desc: '本人普通练习/操作题/自评的持久回执；前端新恢复入口待接入', status: 'planned' },
-  { method: 'POST', path: '/learning/receipts/{request_id}/recover', desc: '只重试未同步效果，不重判；题源变化返回 blocked；前端待接入', status: 'planned' },
-  { method: 'GET', path: '/learning/mastery/evidence', desc: '本人课程图谱节点的原账本与有界证据，只读；前端待接入', status: 'planned' },
+  { method: 'GET', path: '/learning/receipts/{request_id}', desc: '本人普通练习/操作题/自评的持久回执；练习、操作和复习页已接稳定请求号与刷新恢复', status: 'live' },
+  { method: 'POST', path: '/learning/receipts/{request_id}/recover', desc: '只重试未同步效果，不重判；题源变化返回 blocked；练习、操作和复习页已接恢复提示', status: 'live' },
+  { method: 'GET', path: '/learning/mastery/evidence', desc: '本人课程图谱节点的原账本与有界证据，只读；学情页知识点卡已接“看依据”', status: 'live' },
   { method: 'GET', path: '/learning/catalogs/{course_id}/readiness', desc: '审核专题题源数量及本人未曝光题预检；前端待接入', status: 'planned' },
   { method: 'GET', path: '/learning/sources/operation-records/{record_id}', desc: '本人操作记录及稳定身份快照核验，接任务来源；前端待接入', status: 'planned' },
-  { method: 'GET', path: '/review/{item_id}/study', desc: '先回忆再揭示参考内容；专门复测须走 recall；前端待接入', status: 'planned' },
+  { method: 'GET', path: '/review/{item_id}/study', desc: '先回忆再揭示参考内容；复习页已接“先回忆→再核对→自评”，专门复测仍走 recall', status: 'live' },
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'POST', path: '/learning/goals/understand', desc: '自由目标理解：越权守卫、清单/摘要两段 Agent、缺失条件/排除项强制进 constraints 并返回审计；前端已接入理解入口，未接入专题只展示理解结果并允许手动选可用专题', status: 'live' },
   { method: 'POST', path: '/learning/goals/sessions', desc: '目标澄清会话：保存原话、问答及目标草案，顺序目标用 plan.clauses 保留每步；最多 6 轮/会话、12 轮/24h；需确认后才能按该会话建任务', status: 'live' },

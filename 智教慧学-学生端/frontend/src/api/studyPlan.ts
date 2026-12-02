@@ -28,6 +28,7 @@ export interface EvidenceItem {
 
 export interface NodeMastery {
   node_name: string
+  node_uid?: string | null
   mastery_degree: number
   mastery_band: MasteryBand
   mastery_label: string

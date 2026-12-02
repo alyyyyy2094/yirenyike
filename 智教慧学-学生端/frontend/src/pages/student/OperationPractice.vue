@@ -7,7 +7,7 @@
  * 错步出卡点候选——确认制，学生点「记入」才落 stuck_points）。
  * AI 出题：草稿勾选确认入库（LLM 草稿 → 校验器把关 → ingest 二次校验）。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -24,6 +24,12 @@ import {
   type OperationSubmitResult,
 } from '@/api/operation'
 import { createStuckPoint } from '@/api/consolidation'
+import { readLearningReceipt, recoverLearningReceipt, type LearningWriteReceipt } from '@/api/learningReliability'
+import LearningReceiptNotice from '@/features/learning-runs/LearningReceiptNotice.vue'
+import {
+  forgetPendingReceipt, newReceiptRequestId, pendingReceiptId, receiptNeedsAttention,
+  rememberPendingReceipt,
+} from '@/features/learning-runs/learningReceipt'
 import { applyStep, describeAction, stepCheck } from '@/utils/operationMachine'
 import OperationCanvas from '@/components/practice/OperationCanvas.vue'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
@@ -50,6 +56,8 @@ const finished = ref(false)
 const submitting = ref(false)
 const submitFailed = ref(false)
 const result = ref<OperationSubmitResult | null>(null)
+const receiptNotice = ref<LearningWriteReceipt | null>(null)
+const receiptBusy = ref(false)
 // 一次通过星芒（shader 高光时刻；onUnmounted 前清理由页面卸载自然结束，timer 挂 window）
 const perfectFlash = ref(false)
 let perfectTimer: number | null = null
@@ -94,6 +102,7 @@ function startQuestion(idx: number) {
   submitting.value = false
   submitFailed.value = false
   result.value = null
+  receiptNotice.value = null
   showHint.value = false
   allDone.value = false
   pickedRecorded.value = false
@@ -157,13 +166,74 @@ function onPick(value: string) {
   }
 }
 
+/** 操作题回执：同一请求号重试不重复写操作记录；刷新后按请求号恢复结算快照。 */
+function restoreOperationReceipt() {
+  const question = q.value
+  if (!question) return
+  const requestId = pendingReceiptId('operation', question.id)
+  if (!requestId) return
+  readLearningReceipt<OperationSubmitResult>(requestId).then((saved) => {
+    if (saved.receipt.kind !== 'operation') {
+      forgetPendingReceipt('operation', question.id)
+      return
+    }
+    result.value = saved.result
+    finished.value = true
+    if (receiptNeedsAttention(saved.receipt)) receiptNotice.value = saved.receipt
+    else {
+      receiptNotice.value = null
+      forgetPendingReceipt('operation', question.id)
+    }
+  }).catch(() => {
+    forgetPendingReceipt('operation', question.id)
+  })
+}
+
+async function recoverOperationReceipt() {
+  const requestId = receiptNotice.value?.request_id
+  const question = q.value
+  if (!requestId || !question || receiptBusy.value) return
+  receiptBusy.value = true
+  try {
+    const saved = await recoverLearningReceipt<OperationSubmitResult>(requestId)
+    result.value = saved.result
+    finished.value = true
+    if (receiptNeedsAttention(saved.receipt)) {
+      receiptNotice.value = saved.receipt
+      ElMessage.warning('仍有记录未同步，可稍后再试')
+      return
+    }
+    receiptNotice.value = null
+    forgetPendingReceipt('operation', question.id)
+    ElMessage.success('未同步的学习记录已恢复')
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.detail || '恢复失败，请稍后重试')
+  } finally {
+    receiptBusy.value = false
+  }
+}
+
+watch(() => q.value?.id, () => {
+  receiptNotice.value = null
+  void restoreOperationReceipt()
+})
+
 async function submit() {
   const question = q.value
   if (!question) return
   submitting.value = true
   submitFailed.value = false
+  const requestId = pendingReceiptId('operation', question.id) ?? newReceiptRequestId()
+  // 先落本机再提交：响应丢失后重试复用同一请求号。
+  rememberPendingReceipt('operation', question.id, requestId)
   try {
-    result.value = await submitOperation(question.id, log.value.map((l) => l.action))
+    result.value = await submitOperation(question.id, log.value.map((l) => l.action), requestId)
+    if (result.value?.receipt && receiptNeedsAttention(result.value.receipt)) {
+      receiptNotice.value = result.value.receipt
+    } else {
+      receiptNotice.value = null
+      forgetPendingReceipt('operation', question.id)
+    }
     // 高光时刻：一次通过 → 结算面板星芒微闪一次（低频成就场景，1.8s 即熄）
     if (result.value?.perfect) {
       perfectFlash.value = true
@@ -173,9 +243,13 @@ async function submit() {
         perfectTimer = null
       }, 1800)
     }
-  } catch {
+  } catch (error: any) {
     submitFailed.value = true
-    ElMessage.error('提交判分失败，请重试')
+    if ([400, 401, 403, 404, 422].includes(error?.response?.status)) {
+      // 服务端明确拒绝，未生成可恢复回执；修正后换号重试。
+      forgetPendingReceipt('operation', question.id)
+    }
+    ElMessage.error(error?.response?.data?.detail || '提交判分失败，请重试')
   } finally {
     submitting.value = false
   }
@@ -433,6 +507,7 @@ onMounted(async () => {
                 </p>
                 <p v-else class="settle-title mismatch">与服务器判定不一致，以服务器为准</p>
                 <p v-if="result.mastery_recorded" class="mastery-line">✓ 已计入「{{ q.kg_node_name }}」掌握度</p>
+                <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverOperationReceipt" />
                 <div class="step-chips">
                   <span
                     v-for="s in result.steps"

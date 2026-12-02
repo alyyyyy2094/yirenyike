@@ -5,6 +5,10 @@
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 268 / partial 138 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
 
+## 统一学习任务服务口径对照与 Q2/Q3/Q4 接线（2026-12-02，负责人：实施 AI Agent，分支 `feat/learning-task-q1-q4-20261202`）
+- [x] 新增只读[计划口径对照](audits/统一学习任务服务计划口径对照-2026-12-02.md)：步骤 1～8 已交付、Q1～Q4 仅部分工程入口具备、A/K 场景没有整组验收；计划文档保持只读，进度以本页和验收文档为准。
+- [x] Q2/Q3/Q4 前端接线：普通练习、操作题、复习自评接稳定请求号、分项回执与恢复提示；复习页新增“先回忆→核对→自评”；学情知识点新增“看依据”只读证据抽屉；`planned.ts` 的 receipts、mastery/evidence、review/study 转 live。
+- [x] Q1 首批盘点：新增 `audit_topic_resources.py` 与[高频专题资源盘点](audits/高频专题资源盘点-2026-12-02.md)，22 个高频小节中 16 个教学路径完整、6 个 partial（8.4 缺简单选择排序演示，其余为评分口径）；8.4 演示、教师审校、步骤 9、A/K 整组、AgentArts 云端和外部验收仍未做。
 ## 工作台矩阵接线与章节练习补充（2026-12-02，负责人：实施 AI Agent，分支 `feat/workbench-matrix-section-gaps-20261202`）
 - [x] 矩阵 `1.1.0` 已消费方法级 `practice_forms` 和图谱先修快照，并让发布闸门检查方法级 `missing/visual_only/rule_only` 与注册表一致性：47×10 为 **ready 268 / partial 138 / review 49 / n/a 15**（先修 review 39）；带练 ready 26、典型题型 ready 26、演示 ready 26；工程 PASS，完整发布就绪仍 NO。
 - [x] 首批章节练习：4.1 KMP 步骤排序、4.2 稀疏矩阵、4.3 广义表、2.3 单链表、2.8 二路合并、5.7 并查集已转为结构化带练；新增 3 个确定性演算、5 个示例。验证 **49 项/90 子测试**、定向 **12 项/102 子测试**与 `import app.main` 通过；无迁移。见[验收](verification/工作台矩阵接线与章节练习补充验收-2026-12-02.md)。

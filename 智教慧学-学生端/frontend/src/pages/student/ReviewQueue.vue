@@ -13,11 +13,18 @@ import {
   fetchReviewDue,
   fetchReviewForecast,
   gradeReviewItem,
+  readReviewStudy,
   removeReviewItem,
   type ReviewItem,
+  type ReviewStudy,
 } from '@/api/consolidation'
+import { recoverLearningReceipt, type LearningWriteReceipt } from '@/api/learningReliability'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
+import LearningReceiptNotice from '@/features/learning-runs/LearningReceiptNotice.vue'
 import ReviewRecallCard from '@/features/learning-runs/ReviewRecallCard.vue'
+import {
+  forgetPendingReceipt, newReceiptRequestId, receiptNeedsAttention, rememberPendingReceipt,
+} from '@/features/learning-runs/learningReceipt'
 import { useAuthStore } from '@/stores/auth'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 import { reviewTaskRoute } from '@/utils/learningSourceRoutes'
@@ -32,6 +39,15 @@ const loading = ref(true)
 const items = ref<ReviewItem[]>([])
 const forecast = ref<{ date: string; count: number }[]>([])
 const gradingId = ref<number | null>(null)
+const receiptNotice = ref<LearningWriteReceipt | null>(null)
+const receiptScope = ref<string | null>(null)
+const receiptBusy = ref(false)
+const gradeRequest = ref<{ itemId: number; rating: 'forget' | 'hard' | 'good'; requestId: string } | null>(null)
+const studyOpen = ref(false)
+const studyItem = ref<ReviewItem | null>(null)
+const study = ref<ReviewStudy | null>(null)
+const studyLoading = ref(false)
+const studyError = ref('')
 
 /** 拍板：卡与题分区——题/知识点跳练习，卡在复习页翻卡闭环 */
 const practiceItems = computed(() => items.value.filter((i) => i.target_type !== 'card'))
@@ -154,16 +170,112 @@ function itemMeta(it: ReviewItem): string {
 async function grade(it: ReviewItem, rating: 'forget' | 'hard' | 'good') {
   if (gradingId.value !== null) return
   gradingId.value = it.id
+  const scope = `${it.id}:${rating}`
+  // 同一次自评重试复用请求号；换评分档位则换号，由 expected_due_date 防止重复排期。
+  const requestId = gradeRequest.value?.itemId === it.id && gradeRequest.value.rating === rating
+    ? gradeRequest.value.requestId
+    : newReceiptRequestId()
+  gradeRequest.value = { itemId: it.id, rating, requestId }
+  rememberPendingReceipt('review_grade', scope, requestId)
   try {
-    await gradeReviewItem(it.id, rating)
+    const updated = await gradeReviewItem(it.id, rating, { requestId, expectedDueDate: it.due_date })
+    if (updated.receipt && receiptNeedsAttention(updated.receipt)) {
+      receiptNotice.value = updated.receipt
+      receiptScope.value = scope
+    } else {
+      receiptNotice.value = null
+      receiptScope.value = null
+    }
+    forgetPendingReceipt('review_grade', scope)
+    gradeRequest.value = null
     const label = rating === 'forget' ? '忘了' : rating === 'hard' ? '费劲' : '顺利'
     ElMessage.success(`「${label}」已记录——${rating === 'forget' ? '明天重来' : '已排入下一间隔'}`)
     await load()
   } catch (e: any) {
+    // 4xx 明确未落库时换号；网络超时和 409 保留原号，让同一档位重试沿用原命令。
+    if ([400, 401, 403, 404, 422].includes(e?.response?.status)) {
+      forgetPendingReceipt('review_grade', scope)
+      gradeRequest.value = null
+    }
     ElMessage.error(e?.response?.data?.detail || '评分失败')
   } finally {
     gradingId.value = null
   }
+}
+
+async function recoverReviewReceipt() {
+  const requestId = receiptNotice.value?.request_id
+  const scope = receiptScope.value
+  if (!requestId || receiptBusy.value) return
+  receiptBusy.value = true
+  try {
+    const saved = await recoverLearningReceipt(requestId)
+    if (receiptNeedsAttention(saved.receipt)) {
+      receiptNotice.value = saved.receipt
+      ElMessage.warning('仍有记录未同步，可稍后再试')
+      return
+    }
+    receiptNotice.value = null
+    receiptScope.value = null
+    if (scope) forgetPendingReceipt('review_grade', scope)
+    ElMessage.success('未同步的复习记录已恢复')
+    await load()
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.detail || '恢复失败，请稍后重试')
+  } finally {
+    receiptBusy.value = false
+  }
+}
+
+/** 普通到期项：先只看题干回忆，再揭示参考内容，最后按真实感受自评。 */
+function openStudy(it: ReviewItem) {
+  if (it.target_type === 'card') {
+    toggleFlip(it.id)
+    return
+  }
+  studyItem.value = it
+  study.value = null
+  studyError.value = ''
+  studyOpen.value = true
+  void loadStudy(false)
+}
+
+async function loadStudy(reveal: boolean) {
+  const it = studyItem.value
+  if (!it || studyLoading.value) return
+  studyLoading.value = true
+  studyError.value = ''
+  try {
+    study.value = await readReviewStudy(it.id, reveal)
+  } catch (error: any) {
+    studyError.value = error?.response?.data?.detail || '复习内容读取失败，请重试'
+  } finally {
+    studyLoading.value = false
+  }
+}
+
+function closeStudy() {
+  studyOpen.value = false
+  studyItem.value = null
+  study.value = null
+  studyError.value = ''
+}
+
+async function gradeFromStudy(rating: 'forget' | 'hard' | 'good') {
+  const it = studyItem.value
+  if (!it) return
+  await grade(it, rating)
+  closeStudy()
+}
+
+function studySwapLabel(it: ReviewItem): string {
+  return it.target_type === 'question' ? '带入学习任务，换题验证' : '去练该知识点的同类题'
+}
+
+function studySwap(it: ReviewItem) {
+  closeStudy()
+  if (it.target_type === 'question') goLearningTask(it)
+  else goPractice(it)
 }
 
 /** 概念卡移除（拍板：复用 DELETE /review/{id} 既有语义）——破坏性操作加确认 */
@@ -259,6 +371,8 @@ function goPractice(it: ReviewItem) {
         <ReviewRecallCard v-for="item in recallItems" :key="item.id" :item="item" @done="load" />
       </section>
 
+      <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverReviewReceipt" />
+
       <div class="review-layout">
         <!-- 到期项：一个面板内的紧凑行，不再一条一张卡 -->
         <section class="home-panel due-panel">
@@ -318,6 +432,7 @@ function goPractice(it: ReviewItem) {
                 <div class="due-meta">
                   <span>{{ itemMeta(it) }}</span>
                   <span v-if="it.target_type === 'question' && it.kg_node_name" class="task-node">{{ it.kg_node_name }}</span>
+                  <button class="meta-link" type="button" @click="openStudy(it)">先回忆</button>
                   <button class="meta-link" type="button" @click="goLearningTask(it)">带入学习</button>
                 </div>
               </div>
@@ -404,6 +519,60 @@ function goPractice(it: ReviewItem) {
         </aside>
       </div>
     </div>
+
+    <Teleport to="body">
+      <Transition name="study-fade">
+        <div v-if="studyOpen" class="study-backdrop" @click.self="closeStudy">
+          <section class="study-card" role="dialog" aria-modal="true" :aria-label="`先回忆：${studyItem ? itemTitle(studyItem) : ''}`">
+            <header class="study-head">
+              <div>
+                <p class="study-kicker mono">先回忆 · 再核对</p>
+                <h2>{{ studyItem ? itemTitle(studyItem) : '复习' }}</h2>
+              </div>
+              <button class="study-close" type="button" aria-label="关闭" @click="closeStudy">×</button>
+            </header>
+
+            <div v-if="studyLoading" class="study-loading" role="status">正在准备回忆内容…</div>
+            <div v-else-if="studyError" class="study-error" role="alert">
+              <p>{{ studyError }}</p>
+              <button class="aly-btn-ghost" type="button" @click="loadStudy(false)">重新读取</button>
+            </div>
+            <template v-else-if="study">
+              <p class="study-step">第一步 · 只看题干，先自己回忆</p>
+              <p class="study-prompt">{{ study.prompt }}</p>
+
+              <template v-if="study.stage === 'recall'">
+                <div class="study-actions">
+                  <button class="aly-btn" type="button" :disabled="studyLoading" @click="loadStudy(true)">显示参考内容</button>
+                  <button class="aly-btn-ghost" type="button" @click="closeStudy">先不看了</button>
+                </div>
+              </template>
+              <template v-else>
+                <div class="study-reference">
+                  <p v-if="study.reference?.text"><strong>参考内容：</strong>{{ study.reference.text }}</p>
+                  <p v-if="study.reference?.explanation"><strong>解释：</strong>{{ study.reference.explanation }}</p>
+                  <p v-if="study.reference?.chapter_path" class="study-source">{{ study.reference.chapter_path }}</p>
+                  <p v-else-if="study.stage === 'reference_unavailable'" class="study-source">
+                    暂无可用参考内容；请按真实感受自评，不会因此伪造掌握度或完成记录。
+                  </p>
+                </div>
+
+                <p class="study-step">第二步 · 核对后按真实感受自评</p>
+                <div class="study-grade">
+                  <button class="grade-btn forget" type="button" :disabled="gradingId !== null" @click="gradeFromStudy('forget')">忘了</button>
+                  <button class="grade-btn hard" type="button" :disabled="gradingId !== null" @click="gradeFromStudy('hard')">费劲</button>
+                  <button class="grade-btn good" type="button" :disabled="gradingId !== null" @click="gradeFromStudy('good')">顺利</button>
+                </div>
+                <div class="study-actions">
+                  <button class="aly-btn-ghost" type="button" @click="studyItem && studySwap(studyItem)">{{ studyItem ? studySwapLabel(studyItem) : '换题验证' }}</button>
+                  <button class="aly-btn-ghost" type="button" @click="closeStudy">稍后再评</button>
+                </div>
+              </template>
+            </template>
+          </section>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -1222,6 +1391,155 @@ function goPractice(it: ReviewItem) {
     justify-content: space-between;
     width: 100%;
     margin-top: 2px;
+  }
+}
+/* 先回忆 → 再核对 → 自评 */
+.study-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.study-card {
+  width: min(640px, 100%);
+  max-height: 82vh;
+  overflow: auto;
+  padding: 20px 22px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+}
+
+.study-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+
+  h2 {
+    margin: 3px 0 0;
+    font-size: 16px;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+}
+
+.study-kicker {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+}
+
+.study-close {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.study-close:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-border);
+}
+
+.study-loading,
+.study-error {
+  padding: 18px 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.study-error p {
+  margin: 0 0 10px;
+}
+
+.study-step {
+  margin: 14px 0 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+.study-prompt {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 10px;
+  background: var(--bg-container);
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.study-reference {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0 0 6px;
+  }
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.study-source {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.study-grade,
+.study-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.study-fade-enter-active,
+.study-fade-leave-active {
+  transition: opacity 0.16s ease;
+}
+
+.study-fade-enter-from,
+.study-fade-leave-to {
+  opacity: 0;
+}
+
+@media (max-width: 560px) {
+  .study-backdrop {
+    align-items: flex-end;
+    padding: 12px;
+  }
+
+  .study-card {
+    max-height: 88vh;
   }
 }
 </style>
