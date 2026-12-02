@@ -9,7 +9,7 @@
 - [x] Q2/Q3/Q4 前端接线：普通练习、操作题、复习自评接稳定请求号、分项回执与恢复提示；复习页新增“先回忆→核对→自评”；学情知识点新增“看依据”只读证据抽屉；`planned.ts` 的 receipts、mastery/evidence、review/study 转 live。
 - [x] Q1 首批盘点：新增 `audit_topic_resources.py` 与[高频专题资源盘点](audits/高频专题资源盘点-2026-12-02.md)，22 个高频小节中 17 个教学路径完整、5 个 partial（3.2/5.7/6.3/6.6/7.3 为概念/证明/编程评分口径）；8.4 已补简单选择排序逐趟示例，操作练习结算面板已接发起学习任务；见[验收](verification/学习回执复习回忆与掌握度依据验收-2026-12-02.md)。A01～A15 工程整组 **15/15** 通过（见[A01～A15验收](verification/A01-A15整组验收-2026-12-02.md)）；教师审校、最后整体验收、AgentArts 云端和真实浏览器/真机等外部验收仍未做。
 - 矩阵接线、学科授权与全链留出集的已完成流水见[STATUS 历史快照](engineering/STATUS历史快照-截至-2026-12-02.md)；当前矩阵 ready 269 / partial 137 / review 49 / n/a 15。
-## 默认入口发布预检、观察与旧会话清理（2026-12-02，负责人：实施 AI Agent，分支 `feat/entry-prod-rollout-20261202`）
+## 默认入口发布预检、观察与旧会话清理（2026-12-02，负责人：实施 AI Agent，分支 `feat/entry-prod-rollout-20261202`，[PR #147](https://github.com/alyyyyy2094/yirenyike/pull/147)）
 - [x] 新增只读发布预检 `check_release_target.py` 与观察 `observe_runtime_rollout.py`、[发布与回滚 Runbook](engineering/目标环境发布与回滚Runbook-2026-12-02.md)；本机 `chuma` 264 小时回看 272 个终态回合，完成率 93.01%、错误率 2.57%、未过期等待 0、`unknown` 0，23 个过期等待告警；任务完成率样本不足。见[本机观察与回退演练](verification/目标环境观察与回退演练-2026-12-02.md)。
 - [x] 旧会话清理：任务内自测改走 `attempts/{id}/workspace-coaching`；删除旧 `/learning/workspace/conversation`、`/workspace/discussion` 路由/服务/前端 API；迁移 058 归档 `learning_discussion_turns` 并复制历史变式签名。本机业务库备份后 `057→058`，隔离库 `057→058→057→058`；发布工具 4 项、受影响后端 87 项/133 子测试、前端 310 项与 `vue-tsc` 通过，新代码临时实例旧路由 404。
 - [ ] 外部边界：目标生产主机/LB/TLS、多主机滚动发布/回退、发布后连续 7 天观察、弱网/真机、真实模型费用、上一版前端构建实际回退、23 个过期等待逐个学生确认仍未做；本机历史回看不能替代生产观察。
