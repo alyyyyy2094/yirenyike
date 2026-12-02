@@ -1,5 +1,45 @@
 # 更新日志
 
+- feat（2026-12-02）：方法级 B/C 工程收口：新增哈夫曼解码、一般树/森林遍历、BFS 无权最短路 3 个可编辑方法，并补齐 BFS 2 条、循环队列 3 条旧规则的微知识点。当前 44 个非 n/a 方法全部 `trace_ready`，51 个微知识点与 51 条诊断规则一一对应，52 条图谱关联；`visual_only`、`rule_only` 均清零，仅保留 3 个 `not_applicable`。
+- test（2026-12-02）：最终方法覆盖/微知识点/诊断/图谱关联/证据 API/教学运行时/图示定向 **134 项、387 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 52 条全部 `ok`。
+- docs（2026-12-02）：新增最终验收数据并收口全课程可编辑算例与诊断闭环计划；明确工程完成不等于教师审校、真人试学、生产发布或教学质量。
+- feat（2026-12-02）：B 层新增稀疏矩阵三元组、稀疏矩阵十字链表、多路归并、置换—选择、败者树 5 个方法：新增 `payload` 输入和 5 个示例，覆盖三元组/十字链表挂接、逐次取最小队首、归并段生成、败者树冠军与比较次数；`trace_ready` 36→41，预置示例 43→48。同步新增 5 组诊断规则、5 个微知识点和 5 条图谱关联，当前 43 个微知识点 / 48 条规则 / 46 条关联，41 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：稀疏矩阵/多路归并/外部排序/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **133 项、373 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 46 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；仅剩 `huffman_decode` visual_only、2 个 rule_only 和 3 个 not_applicable。
+- feat（2026-12-02）：B 层新增 Floyd 逐轮矩阵、括号匹配、表达式求值、十进制转其他进制、其他进制转十进制 5 个方法：新增 `floyd_each` 矩阵视图、`bracket_match`/`expression_eval`/`number_base_out`/`number_base_in` 演算和 5 个示例；`trace_ready` 31→36，预置示例 38→43。同步新增 5 组诊断规则、5 个微知识点和 5 条图谱关联，当前 38 个微知识点 / 43 条规则 / 41 条关联，36 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：Floyd 矩阵/基础栈方法/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **132 项、358 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 41 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 36 个、剩余 11 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：B 层新增非递归先序、非递归中序、非递归后序、中序线索化 4 个方法：新增 `tree_iterative` 演算和 4 个示例，分别给出显式栈/线索后继步骤；4 个示例支持 `operation/state/fault/order`，`trace_ready` 27→31，预置示例 34→38。同步新增 4 组诊断规则、4 个微知识点和 4 条图谱关联，当前 33 个微知识点 / 38 条规则 / 36 条关联，31 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：非递归遍历/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **131 项、343 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 36 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 31 个、剩余 16 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：B 层新增先序、后序、层次遍历 3 个方法：`tree_traversal` 增加 `tree_variant` 和层次遍历输出，新增 3 个示例，支持 `operation/state/fault`；`trace_ready` 24→27，预置示例 31→34。同步新增 3 组诊断规则、3 个微知识点和 3 条图谱关联，当前 29 个微知识点 / 34 条规则 / 32 条关联，27 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：树遍历/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **130 项、331 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 32 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 27 个、剩余 20 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：B 层新增 B 树、B+ 树真实插入与分裂轨迹：新增 `learning_tree_insert.py` 和 `btree_insert`/`bplus_insert` 演算，区分 B 树中位提升与 B+ 树叶层复制分隔键；2 个示例支持 `operation/state/fault/order`，`trace_ready` 22→24，预置示例 29→31。同步新增 2 组诊断规则、2 个微知识点和 2 条图谱关联，当前 26 个微知识点 / 31 条规则 / 29 条关联，24 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：B 树/B+ 树/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **129 项、322 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 29 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 24 个、剩余 23 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：B 层新增希尔排序、折半插入排序 2 个方法：新增 `shell_sort` 和 `binary_insert` 演算，2 个示例均支持 `operation/state/fault/order`；`trace_ready` 20→22，预置示例 27→29。同步新增 2 组诊断规则、2 个微知识点和 2 条图谱关联，当前 24 个微知识点 / 29 条规则 / 27 条关联，22 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：插入排序/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **128 项、316 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 27 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 22 个、剩余 25 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：B 层新增 AVL 旋转、双链表插入、双链表删除、双链表综合指针 4 个方法：新增 `avl_rotate` 和 `doubly_linked` 演算，4 个示例均支持 `operation/state/fault/order`；`trace_ready` 16→20，预置示例 23→27。同步新增 4 组诊断规则、4 个微知识点和 4 条图谱关联，当前 22 个微知识点 / 27 条规则 / 25 条关联，20 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：AVL/双链表/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **127 项、310 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 25 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 20 个、剩余 27 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：B 层新增链地址法、二次探测、双重散列、再散列 4 个哈希方法：新增 `hash_trace` 演算和 4 个示例，支持 `operation/state/fault/order`；`trace_ready` 12→16，预置示例 19→23。同步新增 4 组诊断规则、4 个微知识点和 4 条图谱关联，当前 18 个微知识点 / 23 条规则 / 21 条关联，16 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：哈希算例/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **125 项、299 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 21 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 16 个、剩余 31 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：B 层新增堆排序、二路归并排序、基数排序三个可编辑算例：复用现有 `heap_sort_steps`/`merge_steps`/`radix_steps`，补 `operation/state/fault`（堆/归并另有 `order`）；`trace_ready` 9→12，预置示例 16→19。同步新增 3 组诊断规则、3 个微知识点和 3 条图谱关联，当前 14 个微知识点 / 19 条规则 / 17 条关联，12 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：排序算例/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **124 项、287 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 17 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 12 个、剩余 35 个方法级行没有可编辑轨迹。
+- feat（2026-12-02）：C 层诊断扩到 **11 个微知识点 / 16 条诊断规则 / 14 条图谱关联**：新增 DFS、Dijkstra、Floyd、中序、Prim、关键路径、哈夫曼编码 7 组规则与候选错因；9 个 `trace_ready` 方法全部有诊断规则和图谱关联。BFS 2 条、循环队列 3 条规则仍无微知识点，保留为下一批候选。
+- test（2026-12-02）：微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时定向 **115 项、262 子测试**通过；`audit_micro_topic_graph_links` 真实 base 图 14 条全部 `ok`；`audit_method_coverage.py --strict` 仍为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空。
+- docs（2026-12-02）：更新方法覆盖矩阵、验收、STATUS 与 CHANGELOG；明确 C 层覆盖 9 个可编辑方法，其余 38 个方法级行仍无轨迹。
+- docs（2026-12-02）：统一方法覆盖与知识图谱口径：矩阵改为“47 个方法级行 = 45 个方法项 + 2 个细目标”，生成器按实际生成日期更新；B/C 计划追加实施补充；Agent 交接补 PR #136～#140、当前工作区与 Docker 构建事实；KG 交接/STATUS 统一边合同 941/941。
+- feat（2026-12-02）：新增全课程方法级只读覆盖矩阵：`learning_method_coverage.py` + `tools/audit_method_coverage.py` 汇总 45 个方法项 + 2 个细目标的示例、练法、图示、验证规则、诊断规则、微知识点和图谱关联；当前 `trace_ready` 9、`visual_only` 23、`rule_only` 12、`not_applicable` 3、`missing` 0。见[矩阵](docs/engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](docs/engineering/coverage/method-coverage-2026-12-01.json)。
+- feat（2026-12-02）：Dijkstra 与 Floyd 复用现有确定性最短路径轨迹，补 `operation/state/fault` 三种可判分练法；新增 `graph-floyd-01` 示例，Floyd 问法改为“允许经过哪个顶点”。树遍历仍只把中序算作方法级覆盖，不把通用排序题冒充先序/后序。
+- feat（2026-12-02）：BFS/快排对话小测的最终独立题回执接入 `diagnostic`（仍 `recorded_grade=false`，不写掌握度）；KMP 课程检查点按 `kmp.next` 归属；新增 `public_diagnostic_rules()` 供矩阵和注册表校验。
+- test（2026-12-02）：方法覆盖/诊断/证据 API/教学运行时定向 **108 项、255 子测试**通过；`audit_method_coverage.py --strict` 与 `import app.main` 通过；无迁移。
+- docs（2026-12-02）：新增全课程方法覆盖矩阵、JSON 和验收记录；更新 STATUS、README、测试文档与 CHANGELOG，明确 C 层仍只覆盖 4 个专题、7 个已有轨迹方法无诊断、真实学生/教师/真机/生产未验。
+
 - feat（2026-12-01）：新增对话工作台 47 小节 × 10 项能力矩阵，覆盖教材引用、先修、典型题型、可用输入、演示步骤、带练、错步核对、评分、独立验证和复习；新增外部阅读/练习来源逐节许可矩阵，区分 `approved` 与 `link_only`；新增数学/自然科学/人文/语言四类学科适配器与确定性夹具；新增发布前工程自检，把矩阵、外部来源和四类夹具合成只读闸门。见[接口](docs/interfaces/工作台完整体工程底座-2026-12-01.md)、[矩阵](docs/audits/工作台47节十项能力矩阵-2026-12-01.md)、[外部来源](docs/audits/外部资源逐节许可矩阵-2026-12-01.md)与[自检](docs/audits/工作台发布前工程自检-2026-12-01.md)。
 - test（2026-12-01）：矩阵/外部来源/学科夹具/发布闸门新增 19 项测试通过；检查点与可视化定向 16 项、105 子测试通过；`check_visual_input_coverage --strict` 与 `check_curriculum_coverage` 通过；无迁移。子 Agent 审校后修正数学条件语义、语言影子工具、人文跨材料过度声明、先修静态快照和带练判定，并修复 P6 审校清单先修列为空的问题；完整发布就绪仍为 NO（221 partial/15 review）。
 - docs（2026-12-01）：新增工作台完整体工程底座接口与验收，更新 STATUS、README、技术文档和 CHANGELOG；明确 47 个先修格、221 个 partial、4.1/4.2/4.3 练习入口、教师签字、真人试学、真机/弱网、并行取证、真实模型全链和目标生产仍是外部边界。

@@ -473,7 +473,13 @@ class PracticeMixin:
             return self._finish_with_artifact(
                 state, "这个算例缺少可核对的对应步骤。可以选择其他练法。", "teaching_response", {},
             )
-        topic = course_checkpoints.exercise_topic({"method": base["algorithm"]}, "")
+        topic = course_checkpoints.exercise_topic(
+            {
+                "method": base["algorithm"], "tree_variant": base.get("tree_variant", ""),
+                "path_method": base.get("path_method", ""), "floyd_view": base.get("floyd_view", ""),
+            },
+            "",
+        )
         await self._event(turn, "teaching_state_updated", {
             "kind": "scenario_exercise", "form": form,
             "trigger": "workbench_command" if base_turn_id else "message_intent",

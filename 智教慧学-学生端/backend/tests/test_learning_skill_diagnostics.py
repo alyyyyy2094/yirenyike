@@ -171,11 +171,106 @@ class SkillDiagnosticsTests(unittest.TestCase):
         self.assertEqual(next_question.answer_fields, ["count"])
 
     def test_new_bfs_and_queue_rules_generate_selectable_questions(self):
-        self.assertEqual(len(topic_diagnostics()), 9)
+        self.assertEqual(len(topic_diagnostics()), 51)
         for skill_id in ("bfs.front", "bfs.order", "queue.state_update"):
             skill = resolve_skill(skill_id)
             self.assertIsNotNone(skill)
             self.assertGreaterEqual(len(skill.all_candidates), 2)
+
+        for skill_id in (
+            "dfs.discovery", "dijkstra.relax", "floyd.round", "inorder.order",
+            "prim.selection", "critical_path.ve_vl", "huffman_code.prefix",
+        ):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertGreaterEqual(len(skill.all_candidates), 2)
+                target = practice_selection.next_practice(
+                    skill.topic, skill.form, "", {"correct": False}, set(),
+                )
+                self.assertIsNotNone(practice_selection.select(target, set()))
+
+        for skill_id in ("heap_sort.sift", "merge_sort.pass", "radix_sort.digit"):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertTrue(skill.form.startswith("scenario_"))
+                self.assertGreaterEqual(len(skill.all_candidates), 2)
+
+        for skill_id in ("hash_chain.collision", "hash_quadratic.path", "hash_double.step", "hash_rehash.resize"):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertEqual(skill.form, "scenario_state")
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in ("avl_rotate.balance", "doubly_insert.pointers", "doubly_delete.pointers", "doubly_links.pointers"):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertTrue(skill.form.startswith("scenario_"))
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in ("shell_sort.gap", "binary_insert.position"):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertEqual(skill.form, "scenario_operation")
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in ("btree_insert.split", "bplus_insert.split"):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertEqual(skill.form, "scenario_operation")
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in ("preorder.order", "postorder.order", "levelorder.order"):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertEqual(skill.form, "scenario_state")
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in (
+            "preorder_iterative.stack", "inorder_iterative.stack",
+            "postorder_iterative.flag", "threaded_inorder.successor",
+        ):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertTrue(skill.form.startswith("scenario_"))
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in (
+            "floyd_each.matrix", "bracket_match.stack", "expression_eval.stack",
+            "number_base_out.remainder", "number_base_in.weight",
+        ):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertEqual(skill.form, "scenario_state")
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in (
+            "sparse_triple.entry", "sparse_cross.links", "multiway_merge.source",
+            "replacement_selection.run", "loser_tree.compare",
+        ):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertEqual(skill.form, "scenario_state")
+                self.assertGreaterEqual(len(skill.all_candidates), 3)
+
+        for skill_id in (
+            "huffman_decode.code", "tree.forest.traversal.order",
+            "graph.bfs.unweighted_shortest_path.layer",
+            "bfs.front", "bfs.order", "queue.full", "queue.empty", "queue.state_update",
+        ):
+            with self.subTest(skill_id=skill_id):
+                skill = resolve_skill(skill_id)
+                self.assertIsNotNone(skill)
+                self.assertGreaterEqual(len(skill.all_candidates), 2)
 
         next_vertex = practice_selection.select(
             practice_selection.NextPractice("bfs", "next_vertex", ""), set())

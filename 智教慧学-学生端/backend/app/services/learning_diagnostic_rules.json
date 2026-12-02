@@ -322,6 +322,1767 @@
           "refutation": "在同一模式串上独立按 next 连续回退。"
         }
       ]
+    },
+    {
+      "id": "dfs.discovery",
+      "topic": "method:dfs",
+      "form": "method:dfs",
+      "label": "DFS 访问与回溯次序",
+      "hypothesis": "dfs.visit_on_pop",
+      "claim": "可能把出栈当成访问时机，导致序列按栈序而不是发现顺序展开",
+      "probe": "换一张有分叉的图，只核对第一个分叉顶点之后的访问顺序。",
+      "hint": "先标出每个顶点第一次被发现的时刻，再看它在序列中的位置。",
+      "convention": "按题面邻接顺序深度优先；顶点第一次被发现时立即访问。",
+      "observable": "填写从起点出发的完整 DFS 访问序列。",
+      "support": "访问序列与“出栈时才记录”的复算结果一致，且与“发现即记录”不一致。",
+      "refutation": "在同一张图和同一邻接顺序下独立写出发现即记录的序列。",
+      "candidates": [
+        {
+          "id": "dfs.visit_on_pop",
+          "claim": "把出栈当成访问时机，序列按栈序展开",
+          "probe": "选一个有两个以上邻点的顶点，只问它后面紧跟哪个顶点。",
+          "next_form": "method:dfs",
+          "next_field": "访问序列",
+          "support": "后续顶点与栈顶顺序一致，而不是与邻接顺序一致。",
+          "refutation": "在同一图独立得到发现即记录的序列。"
+        },
+        {
+          "id": "dfs.neighbor_order_lost",
+          "claim": "没有按题面声明的邻接顺序展开",
+          "probe": "固定邻接顺序，只改写一个顶点的邻点次序，观察序列是否跟着变。",
+          "next_form": "method:dfs",
+          "next_field": "访问序列",
+          "support": "序列只符合标签升序，不符合题面给出的邻接顺序。",
+          "refutation": "在同一邻接顺序下独立得到正确序列。"
+        }
+      ]
+    },
+    {
+      "id": "dijkstra.relax",
+      "topic": "method:dijkstra",
+      "form": "ask:distance",
+      "label": "Dijkstra 松弛与已确定集合",
+      "hypothesis": "dijkstra.no_relax",
+      "claim": "可能只记录直连距离，没有用当前顶点松弛更短的绕行路径",
+      "probe": "换一个必须经过中间点才最短的目标，只核对最终距离。",
+      "hint": "每次确定一个顶点后，检查它能否把邻点的当前距离改小。",
+      "convention": "按教材 Dijkstra，每次选当前距离最小的未确定顶点并松弛其邻边。",
+      "observable": "填写指定顶点到目标的最短距离或最短路径。",
+      "support": "目标距离等于直连边权，且忽略了经过已确定顶点的更短路径。",
+      "refutation": "在同一带权图上独立得到经过中间点的更短距离。",
+      "candidates": [
+        {
+          "id": "dijkstra.no_relax",
+          "claim": "没有用当前顶点松弛邻点的距离",
+          "probe": "选一个需要两段路才更短的目标，只问最终距离。",
+          "next_form": "ask:distance",
+          "next_field": "最短距离",
+          "support": "距离停在直连边权，没有更新为绕行后的更小值。",
+          "refutation": "在同一图上独立得到绕行后的更短距离。"
+        },
+        {
+          "id": "dijkstra.pick_largest",
+          "claim": "每次选了当前距离最大的未确定顶点",
+          "probe": "只问第一步应确定哪个顶点。",
+          "next_form": "ask:path",
+          "next_field": "路径首步",
+          "support": "首个确定顶点不是当前距离最小的未确定顶点。",
+          "refutation": "在同一图上独立选出当前距离最小的顶点。"
+        },
+        {
+          "id": "dijkstra.stale_pred",
+          "claim": "距离更新了但前驱没有同步更新",
+          "probe": "只问最短路径经过的前一个顶点。",
+          "next_form": "ask:path",
+          "next_field": "前驱",
+          "support": "距离正确但前驱仍指向旧路径。",
+          "refutation": "在同一图上独立写出距离和对应前驱。"
+        }
+      ]
+    },
+    {
+      "id": "floyd.round",
+      "topic": "method:floyd",
+      "form": "mode:cell",
+      "label": "Floyd 逐轮矩阵更新",
+      "hypothesis": "floyd.skip_round",
+      "claim": "可能把逐轮矩阵当成一次全量计算，漏掉中间顶点逐轮放宽",
+      "probe": "只问允许经过第一个中间顶点后的某个矩阵单元。",
+      "hint": "每轮只允许经过一个新的中间顶点，比较直达和绕行两条路。",
+      "convention": "按教材 Floyd，第 k 轮允许经过顶点 k，矩阵单元取直达与绕行的较小值。",
+      "observable": "填写第 k 轮后指定行列的最短距离。",
+      "support": "矩阵单元只保留直达值，没有随中间顶点放宽。",
+      "refutation": "在同一图上独立得到该轮放宽后的矩阵单元。",
+      "candidates": [
+        {
+          "id": "floyd.skip_round",
+          "claim": "没有按中间顶点逐轮放宽矩阵",
+          "probe": "固定一轮，只问一个需要绕行的矩阵单元。",
+          "next_form": "mode:cell",
+          "next_field": "矩阵单元",
+          "support": "该单元仍是直达值，没有变成绕行后的更小值。",
+          "refutation": "在同一图上独立得到该轮更新后的单元。"
+        },
+        {
+          "id": "floyd.transpose",
+          "claim": "把矩阵的行和列写反了",
+          "probe": "只问从 i 到 j 的单元，再问从 j 到 i 的单元。",
+          "next_form": "mode:first_final",
+          "next_field": "行列顺序",
+          "support": "答案与转置矩阵一致，且与有向边方向不符。",
+          "refutation": "在同一图上独立写出两个方向的不同结果。"
+        },
+        {
+          "id": "floyd.infinity",
+          "claim": "把不可达当成 0 或普通数值参与比较",
+          "probe": "选一个当前不可达的单元，只问本轮是否更新。",
+          "next_form": "mode:cell",
+          "next_field": "不可达单元",
+          "support": "不可达单元被写成 0 或被当成可相加的数值。",
+          "refutation": "在同一图上独立保留不可达并说明不参与更新。"
+        }
+      ]
+    },
+    {
+      "id": "inorder.order",
+      "topic": "method:inorder",
+      "form": "ask:full",
+      "label": "中序左根右次序",
+      "hypothesis": "inorder.root_first",
+      "claim": "可能先访问根再访问左子树，把中序写成了先序",
+      "probe": "换一棵左子树不为空的树，只问根前面的最后一个顶点。",
+      "hint": "中序先走完左子树，再访问根，最后走右子树。",
+      "convention": "按教材中序：左子树、根、右子树。",
+      "observable": "填写整棵树的中序访问序列。",
+      "support": "序列中根出现在左子树之前，或与先序结果相同。",
+      "refutation": "在同一棵树上独立写出左根右序列。",
+      "candidates": [
+        {
+          "id": "inorder.root_first",
+          "claim": "先访问根，把中序写成了先序",
+          "probe": "选一个左子树非空的根，只问根前面访问谁。",
+          "next_form": "ask:full",
+          "next_field": "根前驱",
+          "support": "根前面没有左子树顶点，序列与先序一致。",
+          "refutation": "在同一棵树上独立指出根的前驱在左子树。"
+        },
+        {
+          "id": "inorder.skip_right",
+          "claim": "访问完根后漏掉右子树",
+          "probe": "选一个有右子树的根，只问序列最后几个顶点。",
+          "next_form": "ask:kth",
+          "next_field": "第 k 个顶点",
+          "support": "序列长度不足或右子树顶点没有出现。",
+          "refutation": "在同一棵树上独立写出包含右子树的完整序列。"
+        }
+      ]
+    },
+    {
+      "id": "prim.selection",
+      "topic": "method:prim",
+      "form": "mode:edges_total",
+      "label": "Prim 候选边与成环判断",
+      "hypothesis": "prim.cycle_edge",
+      "claim": "可能选了两端都已入树的边，导致成环",
+      "probe": "换一个最小边会成环的图，只问下一条应选的边。",
+      "hint": "候选边必须一端在树内、一端在树外。",
+      "convention": "按教材 Prim，从起点开始，每次选连接树内与树外的最小边。",
+      "observable": "填写依次选入的边或最小生成树总权。",
+      "support": "选中的边两端都已在树内，或总权因此偏小/成环。",
+      "refutation": "在同一图上独立选出不成环的最小边序列。",
+      "candidates": [
+        {
+          "id": "prim.cycle_edge",
+          "claim": "选了两端都已入树的边",
+          "probe": "只问当前树内集合下一条可选的边。",
+          "next_form": "mode:prefix_total",
+          "next_field": "下一条边",
+          "support": "选中的边两端都在已入树集合中。",
+          "refutation": "在同一图上独立选出跨树内外的边。"
+        },
+        {
+          "id": "prim.ignore_update",
+          "claim": "新顶点入树后没有更新候选边",
+          "probe": "只问新顶点入树后，下一条最小候选边。",
+          "next_form": "mode:edges_total",
+          "next_field": "候选边",
+          "support": "仍沿用旧候选边，没有加入新顶点的邻边。",
+          "refutation": "在同一图上独立更新候选边后再选。"
+        }
+      ]
+    },
+    {
+      "id": "critical_path.ve_vl",
+      "topic": "method:critical_path",
+      "form": "ask:latest",
+      "label": "关键路径 ve/vl 方向",
+      "hypothesis": "critical_path.vl_forward",
+      "claim": "可能把最迟开始时间也按正向计算，导致关键活动判定反了",
+      "probe": "换一个有多条路径的 AOE 图，只问汇点的最迟时间。",
+      "hint": "ve 从源点正向取最大，vl 从汇点反向取最小。",
+      "convention": "按教材 AOE：ve 正向取最大，vl 反向取最小，ve=vl 的活动为关键活动。",
+      "observable": "填写指定顶点的 ve、vl 或关键路径长度。",
+      "support": "vl 沿正向计算，或关键活动集合与 ve=vl 不一致。",
+      "refutation": "在同一 AOE 图上独立完成正向和反向两遍计算。",
+      "candidates": [
+        {
+          "id": "critical_path.vl_forward",
+          "claim": "vl 也按正向取最大计算",
+          "probe": "只问汇点前一个顶点的 vl。",
+          "next_form": "ask:latest",
+          "next_field": "最迟时间",
+          "support": "vl 与 ve 相同或沿正向递增。",
+          "refutation": "在同一 AOE 图上独立从汇点反向计算 vl。"
+        },
+        {
+          "id": "critical_path.length_only",
+          "claim": "只算了工期，没有核对关键活动",
+          "probe": "只问某条活动是否在关键路径上。",
+          "next_form": "ask:length",
+          "next_field": "关键活动",
+          "support": "工期正确但关键活动集合包含 ve≠vl 的活动。",
+          "refutation": "在同一 AOE 图上独立用 ve=vl 判定关键活动。"
+        }
+      ]
+    },
+    {
+      "id": "huffman_code.prefix",
+      "topic": "method:huffman_code",
+      "form": "ask:longest",
+      "label": "哈夫曼编码左右分支",
+      "hypothesis": "huffman_code.branch_swapped",
+      "claim": "可能把左右子树的 0/1 约定写反，导致编码整体互换",
+      "probe": "换一组权值，只问最长编码或某个字符的编码长度。",
+      "hint": "先固定左 0、右 1，再检查从根到叶的路径。",
+      "convention": "按教材约定左分支 0、右分支 1；同权值合并顺序不影响 WPL。",
+      "observable": "填写指定字符的编码、最长编码长度或 WPL。",
+      "support": "编码与左 0/右 1 的路径相反，或最长编码长度与树深不符。",
+      "refutation": "在同一棵哈夫曼树上独立按左 0/右 1 写出编码。",
+      "candidates": [
+        {
+          "id": "huffman_code.branch_swapped",
+          "claim": "左右分支的 0/1 约定写反",
+          "probe": "只问一个叶子的编码首位或末位。",
+          "next_form": "ask:random",
+          "next_field": "字符编码",
+          "support": "编码逐位与左 0/右 1 的路径相反。",
+          "refutation": "在同一棵树上独立写出至少两个字符的编码。"
+        },
+        {
+          "id": "huffman_code.length_wpl",
+          "claim": "把编码长度和 WPL 混为一谈",
+          "probe": "只问最长编码长度，再问 WPL。",
+          "next_form": "ask:longest",
+          "next_field": "最长编码",
+          "support": "把加权路径长度直接当成最长编码位数。",
+          "refutation": "在同一组权值上独立区分最长编码和 WPL。"
+        }
+      ]
+    },
+    {
+      "id": "heap_sort.sift",
+      "topic": "method:heap_sort",
+      "form": "scenario_state",
+      "label": "堆排序建堆与取顶调整",
+      "hypothesis": "heap_sort.no_sift",
+      "claim": "取出堆顶后没有向下调整，剩余区间不再是大根堆",
+      "probe": "换一组数组，只核对取顶后中间状态的根和较大孩子。",
+      "hint": "每次取走堆顶后，把末尾元素放到根，再沿较大的孩子向下调整。",
+      "convention": "按教材堆排序：先建大根堆，每次取堆顶后对剩余区间向下调整。",
+      "observable": "填写某一趟后的数组或当前阶段。",
+      "support": "取顶后根不是剩余区间的最大值，或数组没有沿较大孩子下沉。",
+      "refutation": "在同一数组上独立完成一次取顶和向下调整。",
+      "candidates": [
+        {
+          "id": "heap_sort.no_sift",
+          "claim": "取走堆顶后没有向下调整",
+          "probe": "只问取顶后数组的根和较大孩子。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "根位置仍是末尾换上的小值，没有与较大孩子交换。",
+          "refutation": "在同一数组上独立完成取顶后的下沉。"
+        },
+        {
+          "id": "heap_sort.min_heap",
+          "claim": "建成了小根堆而不是大根堆",
+          "probe": "只问建堆后根是不是最大值。",
+          "next_form": "scenario_operation",
+          "next_field": "阶段",
+          "support": "建堆后根是最小值，取顶顺序与升序结果相反。",
+          "refutation": "在同一数组上独立建出大根堆。"
+        },
+        {
+          "id": "heap_sort.wrong_child",
+          "claim": "下沉时选了较小的孩子交换",
+          "probe": "选一个两个孩子都存在的根，只问与哪个孩子交换。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "交换后父结点仍小于另一个孩子。",
+          "refutation": "在同一数组上独立选择较大孩子交换。"
+        }
+      ]
+    },
+    {
+      "id": "merge_sort.pass",
+      "topic": "method:merge_sort_full",
+      "form": "scenario_state",
+      "label": "二路归并逐趟合并",
+      "hypothesis": "merge_sort.wrong_pass",
+      "claim": "没有按归并长度逐趟扩大，跨趟合并了尚未排好的区间",
+      "probe": "只问第 1 趟合并后的相邻两个元素。",
+      "hint": "第 1 趟每两个元素一组，之后每组长度翻倍。",
+      "convention": "按教材二路归并：从长度 1 开始，每趟把相邻两个有序段合并，长度翻倍。",
+      "observable": "填写某一趟后的数组或当前归并趟次。",
+      "support": "第 1 趟就出现了长度大于 2 的有序段，或跨过了未排序区间。",
+      "refutation": "在同一数组上独立完成前两趟合并。",
+      "candidates": [
+        {
+          "id": "merge_sort.wrong_pass",
+          "claim": "没有按归并长度逐趟扩大",
+          "probe": "只问第 1 趟后的数组。",
+          "next_form": "scenario_operation",
+          "next_field": "归并趟次",
+          "support": "第 1 趟后的有序段长度超过 2。",
+          "refutation": "在同一数组上独立写出第 1 趟结果。"
+        },
+        {
+          "id": "merge_sort.merge_without_copy",
+          "claim": "合并时直接在原数组上覆盖，丢失未比较元素",
+          "probe": "选两个都有剩余元素的区间，只问合并后的前几个元素。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "合并结果缺少某个区间的尾部元素。",
+          "refutation": "在同一数组上独立合并两个有序段。"
+        },
+        {
+          "id": "merge_sort.lose_tail",
+          "claim": "一个区间用完后漏掉另一个区间的尾部",
+          "probe": "只问合并结果的最后两个元素。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "结果长度小于原区间总长度。",
+          "refutation": "在同一数组上独立写出完整合并结果。"
+        }
+      ]
+    },
+    {
+      "id": "radix_sort.digit",
+      "topic": "method:radix_sort_full",
+      "form": "scenario_state",
+      "label": "基数排序按位分配收集",
+      "hypothesis": "radix_sort.high_first",
+      "claim": "从高位开始分配，导致后续低位无法纠正顺序",
+      "probe": "只问第 1 趟按哪一位分配。",
+      "hint": "基数排序从最低位开始，逐位向高位。",
+      "convention": "按教材基数排序：从个位开始，按位分配后按桶顺序收集，再处理十位。",
+      "observable": "填写某一趟后的数组或当前处理的位。",
+      "support": "第 1 趟处理的是十位或更高位，最终结果没有按低位稳定排序。",
+      "refutation": "在同一数组上独立完成个位和十位两趟。",
+      "candidates": [
+        {
+          "id": "radix_sort.high_first",
+          "claim": "从高位而不是低位开始分配",
+          "probe": "只问第 1 趟处理的位。",
+          "next_form": "scenario_operation",
+          "next_field": "基数位",
+          "support": "第 1 趟按十位或百位分配。",
+          "refutation": "在同一数组上独立从个位开始。"
+        },
+        {
+          "id": "radix_sort.unstable",
+          "claim": "同一个桶内改变了原有相对顺序",
+          "probe": "选个位相同的两个数，只问它们在收集后的先后。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "同桶元素的相对顺序与分配前相反。",
+          "refutation": "在同一数组上独立保持同桶先进先出。"
+        },
+        {
+          "id": "radix_sort.wrong_digit",
+          "claim": "取错了当前位的数字",
+          "probe": "只问某个数在当前位应进入哪个桶。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "该数进入的桶与当前位数字不符。",
+          "refutation": "在同一数组上独立写出该数的当前位数字。"
+        }
+      ]
+    },
+    {
+      "id": "hash_chain.collision",
+      "topic": "method:hash_chain",
+      "form": "scenario_state",
+      "label": "链地址法同槽冲突",
+      "hypothesis": "hash_chain.overwrite_slot",
+      "claim": "同槽新关键字覆盖了原有链，而不是头插或尾插到链上",
+      "probe": "换一组同槽关键字，只核对同槽链上的元素个数。",
+      "hint": "先算每个关键字的槽号，再把同槽关键字串成一条链。",
+      "convention": "按教材链地址法：槽号 = key mod 表长，同槽用链表保存，头插时新元素在链首。",
+      "observable": "按槽位顺序填写哈希表，同槽多个关键字用箭头连接。",
+      "support": "同槽只剩最后一个关键字，或链上元素个数少于实际插入数。",
+      "refutation": "在同一组关键字上独立写出完整同槽链。",
+      "candidates": [
+        {
+          "id": "hash_chain.overwrite_slot",
+          "claim": "同槽新关键字覆盖了原有链",
+          "probe": "只问同槽链上的元素个数。",
+          "next_form": "scenario_fault",
+          "next_field": "哈希表",
+          "support": "同槽链只剩最后一个插入的关键字。",
+          "refutation": "在同一组关键字上独立保留全部同槽元素。"
+        },
+        {
+          "id": "hash_chain.no_mod",
+          "claim": "槽号没有对表长取模",
+          "probe": "只问一个大于表长的关键字应放在哪个槽。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "关键字被放到大于等于表长的下标。",
+          "refutation": "在同一组关键字上独立算出取模后的槽号。"
+        },
+        {
+          "id": "hash_chain.tail_order",
+          "claim": "同槽插入顺序与题面约定相反",
+          "probe": "只问同槽链首是哪个关键字。",
+          "next_form": "scenario_state",
+          "next_field": "哈希表",
+          "support": "链首是最早插入的关键字，而题面要求头插。",
+          "refutation": "在同一组关键字上独立按头插写出链。"
+        }
+      ]
+    },
+    {
+      "id": "hash_quadratic.path",
+      "topic": "method:hash_quadratic",
+      "form": "scenario_state",
+      "label": "二次探测找空槽",
+      "hypothesis": "hash_quadratic.linear",
+      "claim": "把二次探测当成了线性探测，每次只加 1",
+      "probe": "选一个首址被占的关键字，只问第二步探测的下标。",
+      "hint": "第 k 次探测的位置是首址加 k² 再对表长取模。",
+      "convention": "按教材二次探测：d_i = (h(key) + i²) mod 表长，i 从 0 开始。",
+      "observable": "按槽位顺序填写哈希表，或回答某个关键字写入的下标。",
+      "support": "探测路径是首址、首址+1、首址+2，而不是首址、首址+1、首址+4。",
+      "refutation": "在同一组关键字上独立写出带平方项的探测路径。",
+      "candidates": [
+        {
+          "id": "hash_quadratic.linear",
+          "claim": "把二次探测当成了线性探测",
+          "probe": "只问首址冲突后的第二个探测位置。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "探测路径按 +1 递增，没有出现 +4。",
+          "refutation": "在同一组关键字上独立写出 +1、+4 的路径。"
+        },
+        {
+          "id": "hash_quadratic.repeat_same",
+          "claim": "每次都从首址重新开始，没有累加平方项",
+          "probe": "只问连续冲突三次后的下标。",
+          "next_form": "scenario_fault",
+          "next_field": "哈希表",
+          "support": "多次探测得到同一个下标。",
+          "refutation": "在同一组关键字上独立写出三个不同的探测下标。"
+        },
+        {
+          "id": "hash_quadratic.overwrite",
+          "claim": "撞到已占槽时直接覆盖",
+          "probe": "只问已占槽里的原关键字是否还在。",
+          "next_form": "scenario_state",
+          "next_field": "哈希表",
+          "support": "已占槽的原关键字被新关键字替换。",
+          "refutation": "在同一组关键字上独立保留原关键字并继续探测。"
+        }
+      ]
+    },
+    {
+      "id": "hash_double.step",
+      "topic": "method:hash_double",
+      "form": "scenario_state",
+      "label": "双重散列步长",
+      "hypothesis": "hash_double.step_one",
+      "claim": "第二散列固定成 1，实际退化成线性探测",
+      "probe": "选一个首址冲突的关键字，只问第二步的下标差。",
+      "hint": "第二散列决定步长，步长通常与表长互质。",
+      "convention": "按教材双重散列：d_i = (h1(key) + i·h2(key)) mod 表长。",
+      "observable": "按槽位顺序填写哈希表，或回答某个关键字写入的下标。",
+      "support": "所有冲突都按 +1 移动，步长没有随关键字变化。",
+      "refutation": "在同一组关键字上独立算出不同的第二散列步长。",
+      "candidates": [
+        {
+          "id": "hash_double.step_one",
+          "claim": "第二散列固定成 1",
+          "probe": "只问两个不同关键字冲突后的步长。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "两个关键字的探测步长都为 1。",
+          "refutation": "在同一组关键字上独立得到不同的步长。"
+        },
+        {
+          "id": "hash_double.zero_step",
+          "claim": "第二散列算出 0，探测原地打转",
+          "probe": "只问某个关键字的第二散列值。",
+          "next_form": "scenario_fault",
+          "next_field": "哈希表",
+          "support": "冲突后下标不变，或始终停在首址。",
+          "refutation": "在同一组关键字上独立得到非零步长。"
+        },
+        {
+          "id": "hash_double.overwrite",
+          "claim": "撞到已占槽时直接覆盖",
+          "probe": "只问已占槽的原关键字是否还在。",
+          "next_form": "scenario_state",
+          "next_field": "哈希表",
+          "support": "已占槽的原关键字被新关键字替换。",
+          "refutation": "在同一组关键字上独立保留原关键字并继续探测。"
+        }
+      ]
+    },
+    {
+      "id": "hash_rehash.resize",
+      "topic": "method:hash_rehash",
+      "form": "scenario_state",
+      "label": "再散列扩容与重插",
+      "hypothesis": "hash_rehash.old_capacity",
+      "claim": "扩容后仍按旧表长计算槽号",
+      "probe": "只问扩容后的新表长度和某个关键字的新下标。",
+      "hint": "扩容后所有旧关键字都要按新表长重新计算槽号。",
+      "convention": "按教材再散列：表满或负载因子超限时扩到更大的质数表长，旧关键字全部重插。",
+      "observable": "填写新表长度或某个关键字重插后的下标。",
+      "support": "新表长度仍等于旧表长，或关键字下标仍按旧表长计算。",
+      "refutation": "在同一组关键字上独立按新表长重算全部下标。",
+      "candidates": [
+        {
+          "id": "hash_rehash.old_capacity",
+          "claim": "扩容后仍按旧表长计算槽号",
+          "probe": "只问一个关键字在新表中的下标。",
+          "next_form": "scenario_operation",
+          "next_field": "写入下标",
+          "support": "新下标与按旧表长计算的结果一致。",
+          "refutation": "在同一组关键字上独立按新表长计算。"
+        },
+        {
+          "id": "hash_rehash.non_prime",
+          "claim": "新表长没有取质数",
+          "probe": "只问扩容后的新表长度。",
+          "next_form": "scenario_fault",
+          "next_field": "新表长度",
+          "support": "新表长是合数，冲突明显增多。",
+          "refutation": "在同一组关键字上独立选出大于旧表长的质数。"
+        },
+        {
+          "id": "hash_rehash.lose_keys",
+          "claim": "只重插了部分旧关键字",
+          "probe": "只问新表中旧关键字的个数。",
+          "next_form": "scenario_state",
+          "next_field": "新表长度",
+          "support": "新表缺少旧关键字，个数少于原表。",
+          "refutation": "在同一组关键字上独立保留全部旧关键字。"
+        }
+      ]
+    },
+    {
+      "id": "avl_rotate.balance",
+      "topic": "method:avl_rotate",
+      "form": "scenario_operation",
+      "label": "AVL 旋转类型与平衡",
+      "hypothesis": "avl_rotate.wrong_type",
+      "claim": "旋转类型判错，把 LL/RR 与 LR/RL 混用",
+      "probe": "换一个插入后失衡的 AVL，只问应做哪种旋转。",
+      "hint": "先找最小失衡子树，再看新节点落在内侧还是外侧。",
+      "convention": "按教材 AVL：最小失衡子树上，外侧用单旋 LL/RR，内侧用双旋 LR/RL。",
+      "observable": "回答某次插入触发的旋转类型，或填写旋转后的中序序列。",
+      "support": "旋转类型与最小失衡子树的方向不符，旋转后中序或父子关系仍不平衡。",
+      "refutation": "在同一插入序列上独立找出最小失衡子树并选出旋转类型。",
+      "candidates": [
+        {
+          "id": "avl_rotate.wrong_type",
+          "claim": "把单旋和双旋的类型判错",
+          "probe": "只问新节点落在最小失衡子树的哪一侧。",
+          "next_form": "scenario_operation",
+          "next_field": "旋转类型",
+          "support": "插入在左子树的右侧却选了 LL，或相反。",
+          "refutation": "在同一插入序列上独立判断内外侧并选旋转。"
+        },
+        {
+          "id": "avl_rotate.value_only",
+          "claim": "只交换了结点值，没有改父子指针",
+          "probe": "只问旋转后根和左右孩子分别是谁。",
+          "next_form": "scenario_state",
+          "next_field": "中序序列",
+          "support": "中序序列正确但树形仍偏高，或父子关系与旋转结果不符。",
+          "refutation": "在同一棵树上独立写出旋转后的父子关系。"
+        },
+        {
+          "id": "avl_rotate.no_height",
+          "claim": "旋转后没有更新高度/平衡因子",
+          "probe": "只问下一次插入前根的高度。",
+          "next_form": "scenario_fault",
+          "next_field": "中序序列",
+          "support": "下一次插入明明未失衡却继续旋转，或该转时没转。",
+          "refutation": "在同一插入序列上独立更新高度后再判断。"
+        }
+      ]
+    },
+    {
+      "id": "doubly_insert.pointers",
+      "topic": "method:doubly_insert",
+      "form": "scenario_operation",
+      "label": "双链表插入指针",
+      "hypothesis": "doubly_insert.one_direction",
+      "claim": "只改了 next 指针，没有同步改 prev 指针",
+      "probe": "只问插入后新结点和前驱、后继之间的四条指针。",
+      "hint": "新结点要同时接上前驱和后继，后继的 prev 也要改。",
+      "convention": "按教材双链表插入：先接新结点的 next/prev，再改前驱的 next 和后继的 prev。",
+      "observable": "回答某一步应更新哪个指针，或填写操作后的链表顺序。",
+      "support": "只更新了 next 方向，反向遍历时断链或跳过新结点。",
+      "refutation": "在同一链表上独立写出 next 和 prev 两个方向的更新。",
+      "candidates": [
+        {
+          "id": "doubly_insert.one_direction",
+          "claim": "只改 next，没有同步改 prev",
+          "probe": "只问后继结点的 prev 应指向谁。",
+          "next_form": "scenario_operation",
+          "next_field": "指针更新",
+          "support": "后继的 prev 仍指向旧前驱或为空。",
+          "refutation": "在同一链表上独立写出两个方向的指针。"
+        },
+        {
+          "id": "doubly_insert.order",
+          "claim": "先改后继的 prev，导致旧链提前断开",
+          "probe": "只问第一步应先更新哪个指针。",
+          "next_form": "scenario_fault",
+          "next_field": "链表顺序",
+          "support": "更新顺序导致找不到旧后继，链表少一个结点。",
+          "refutation": "在同一链表上独立按安全顺序更新四条指针。"
+        },
+        {
+          "id": "doubly_insert.tail",
+          "claim": "在表尾插入时仍去改不存在的后继",
+          "probe": "只问在最后一个结点后插入时新结点的 next 是什么。",
+          "next_form": "scenario_state",
+          "next_field": "链表顺序",
+          "support": "把表尾插入当成中间插入，出现空指针访问。",
+          "refutation": "在同一链表上独立处理表尾的 NULL 后继。"
+        }
+      ]
+    },
+    {
+      "id": "doubly_delete.pointers",
+      "topic": "method:doubly_delete",
+      "form": "scenario_operation",
+      "label": "双链表删除指针",
+      "hypothesis": "doubly_delete.one_direction",
+      "claim": "只改前驱的 next，没有改后继的 prev",
+      "probe": "只问删除后后继的 prev 应指向谁。",
+      "hint": "删除要同时跨过被删结点，next 和 prev 两个方向都要接上。",
+      "convention": "按教材双链表删除：前驱.next = 后继，后继.prev = 前驱，再释放被删结点。",
+      "observable": "回答某一步应更新哪个指针，或填写操作后的链表顺序。",
+      "support": "后继的 prev 仍指向被删结点，反向遍历回到已删结点。",
+      "refutation": "在同一链表上独立写出两个方向的删除更新。",
+      "candidates": [
+        {
+          "id": "doubly_delete.one_direction",
+          "claim": "只改 next，没有同步改 prev",
+          "probe": "只问后继的 prev 应指向谁。",
+          "next_form": "scenario_operation",
+          "next_field": "指针更新",
+          "support": "后继的 prev 仍指向被删结点。",
+          "refutation": "在同一链表上独立写出两个方向的删除更新。"
+        },
+        {
+          "id": "doubly_delete.wrong_node",
+          "claim": "删除的是前驱或后继，不是目标结点",
+          "probe": "只问删除后链表少了哪个结点。",
+          "next_form": "scenario_fault",
+          "next_field": "链表顺序",
+          "support": "链表缺少的结点不是题目指定的目标。",
+          "refutation": "在同一链表上独立定位目标结点再删除。"
+        },
+        {
+          "id": "doubly_delete.no_release",
+          "claim": "删除后没有把被删结点的指针置空/释放",
+          "probe": "只问被删结点的 next/prev 最终状态。",
+          "next_form": "scenario_state",
+          "next_field": "链表顺序",
+          "support": "被删结点仍能沿旧指针回到链表。",
+          "refutation": "在同一链表上独立完成断链和释放。"
+        }
+      ]
+    },
+    {
+      "id": "doubly_links.pointers",
+      "topic": "method:doubly_links",
+      "form": "scenario_state",
+      "label": "双链表插入删除综合指针",
+      "hypothesis": "doubly_links.boundary",
+      "claim": "只处理中间结点，表头/表尾边界仍按中间逻辑更新",
+      "probe": "换一个在表头或表尾插入/删除的例子，只问最终链表顺序。",
+      "hint": "先判断目标是否有前驱和后继，再决定要改几条指针。",
+      "convention": "按教材双链表：中间结点改四条指针，表头/表尾少一条边界指针。",
+      "observable": "填写操作后的链表顺序，或回答某一步的指针更新。",
+      "support": "表头/表尾操作后链表多一个空结点、少一个结点或顺序反转。",
+      "refutation": "在同一链表上独立处理边界并写出最终顺序。",
+      "candidates": [
+        {
+          "id": "doubly_links.boundary",
+          "claim": "表头/表尾边界仍按中间结点更新",
+          "probe": "只问表尾插入后新结点的 next。",
+          "next_form": "scenario_operation",
+          "next_field": "指针更新",
+          "support": "表尾新结点的 next 指向不存在的结点，或表头 prev 未置空。",
+          "refutation": "在同一链表上独立处理边界指针。"
+        },
+        {
+          "id": "doubly_links.order",
+          "claim": "插入和删除的更新顺序混用，提前断链",
+          "probe": "只问第一步应先保存哪个指针。",
+          "next_form": "scenario_fault",
+          "next_field": "链表顺序",
+          "support": "更新顺序导致找不到后继或前驱。",
+          "refutation": "在同一链表上独立按安全顺序更新。"
+        },
+        {
+          "id": "doubly_links.length",
+          "claim": "操作后链表长度与预期不符",
+          "probe": "只问操作前后链表长度。",
+          "next_form": "scenario_state",
+          "next_field": "链表顺序",
+          "support": "插入后长度没有加一，或删除后没有减一。",
+          "refutation": "在同一链表上独立核对操作前后长度。"
+        }
+      ]
+    },
+    {
+      "id": "shell_sort.gap",
+      "topic": "method:shell_sort",
+      "form": "scenario_operation",
+      "label": "希尔排序增量与分组",
+      "hypothesis": "shell_sort.no_shrink",
+      "claim": "增量没有逐趟缩小，或最后没有落到 1",
+      "probe": "只问某一趟使用的增量，以及最终一趟的增量。",
+      "hint": "增量按折半缩小，最后一趟必须是 1 才能保证整体有序。",
+      "convention": "按教材希尔排序：增量取 n/2、n/4……直到 1，每趟对相隔增量的子序列做插入排序。",
+      "observable": "回答当前增量，或填写该趟后的数组。",
+      "support": "增量保持不变或跳过了 1，最终数组仍有逆序。",
+      "refutation": "在同一数组上独立写出完整增量序列并完成最后一趟。",
+      "candidates": [
+        {
+          "id": "shell_sort.no_shrink",
+          "claim": "增量没有逐趟缩小",
+          "probe": "只问连续两趟的增量。",
+          "next_form": "scenario_operation",
+          "next_field": "增量",
+          "support": "连续两趟增量相同，数组没有继续变有序。",
+          "refutation": "在同一数组上独立写出递减的增量序列。"
+        },
+        {
+          "id": "shell_sort.group_not_sorted",
+          "claim": "只比较了相邻元素，没有按增量分组",
+          "probe": "只问相隔一个增量的两个元素是否已有序。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "该趟后相隔增量的子序列仍逆序。",
+          "refutation": "在同一数组上独立完成该增量的组内插入排序。"
+        },
+        {
+          "id": "shell_sort.missing_one",
+          "claim": "最后一趟没有用增量 1",
+          "probe": "只问最后一趟的增量。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "最后一趟增量大于 1，最终数组未整体有序。",
+          "refutation": "在同一数组上独立补做增量 1 的一趟。"
+        }
+      ]
+    },
+    {
+      "id": "binary_insert.position",
+      "topic": "method:binary_insert",
+      "form": "scenario_operation",
+      "label": "折半插入排序找位置",
+      "hypothesis": "binary_insert.boundary",
+      "claim": "折半边界写错，插入位置偏左或偏右",
+      "probe": "只问当前元素应插入的下标。",
+      "hint": "折半查找结束时 low 就是插入位置；相等元素通常放在后面保持稳定。",
+      "convention": "按教材折半插入：在已排序前缀中折半查找，low 为插入位置，再后移元素插入。",
+      "observable": "回答当前元素的插入下标，或填写插入后的数组。",
+      "support": "插入位置与 low 不一致，或相等元素被放到了前面。",
+      "refutation": "在同一数组上独立折半找到插入位置并后移。",
+      "candidates": [
+        {
+          "id": "binary_insert.boundary",
+          "claim": "折半边界写错，插入位置偏移",
+          "probe": "只问一个等于前缀元素的插入位置。",
+          "next_form": "scenario_operation",
+          "next_field": "插入位置",
+          "support": "相等元素被插到前面，或位置比正确值小 1/大 1。",
+          "refutation": "在同一数组上独立按 low 得到插入位置。"
+        },
+        {
+          "id": "binary_insert.no_shift",
+          "claim": "找到位置后没有后移元素",
+          "probe": "只问插入后的数组前几个元素。",
+          "next_form": "scenario_state",
+          "next_field": "数组",
+          "support": "插入覆盖了原元素，数组长度减少或顺序错。",
+          "refutation": "在同一数组上独立完成后移和插入。"
+        },
+        {
+          "id": "binary_insert.wrong_prefix",
+          "claim": "只在未排序区间折半",
+          "probe": "只问折半范围是否包含已排序前缀。",
+          "next_form": "scenario_fault",
+          "next_field": "数组",
+          "support": "折半范围跳过了已排序元素，插入位置明显偏移。",
+          "refutation": "在同一数组上独立在已排序前缀中折半。"
+        }
+      ]
+    },
+    {
+      "id": "btree_insert.split",
+      "topic": "method:btree_order",
+      "form": "scenario_operation",
+      "label": "B 树插入与分裂",
+      "hypothesis": "btree_insert.late_split",
+      "claim": "结点关键字超过上限才分裂，或分裂时提升错了中位关键字",
+      "probe": "只问某次插入是否分裂，以及提升的关键字。",
+      "hint": "阶为 m 的 B 树最多 m−1 个关键字；分裂时中间关键字上移。",
+      "convention": "按教材 B 树：结点关键字数超过 m−1 时分裂，中位关键字提升到父结点。",
+      "observable": "回答分裂提升的关键字，或填写叶子层关键字。",
+      "support": "分裂后父结点没有中位关键字，或左右子树关键字数不符合阶数。",
+      "refutation": "在同一插入序列上独立完成一次分裂并提升中位关键字。",
+      "candidates": [
+        {
+          "id": "btree_insert.late_split",
+          "claim": "结点超过上限才分裂，分裂时机偏晚",
+          "probe": "只问第 m 个关键字插入后是否分裂。",
+          "next_form": "scenario_operation",
+          "next_field": "分裂提升关键字",
+          "support": "第 m 个关键字插入后结点仍保留 m 个关键字。",
+          "refutation": "在同一序列上独立在超过 m−1 时分裂。"
+        },
+        {
+          "id": "btree_insert.wrong_promote",
+          "claim": "提升的不是中位关键字",
+          "probe": "只问分裂时哪个关键字上移。",
+          "next_form": "scenario_fault",
+          "next_field": "叶子层关键字",
+          "support": "父结点关键字不在左右子树的分界位置。",
+          "refutation": "在同一序列上独立选出中位关键字提升。"
+        },
+        {
+          "id": "btree_insert.children_lost",
+          "claim": "内部结点分裂时没有重新分配孩子",
+          "probe": "只问分裂后左右子树的孩子数量。",
+          "next_form": "scenario_state",
+          "next_field": "叶子层关键字",
+          "support": "分裂后某些孩子丢失或重复。",
+          "refutation": "在同一棵树上独立按分界重新分配孩子。"
+        }
+      ]
+    },
+    {
+      "id": "bplus_insert.split",
+      "topic": "method:bplus_order",
+      "form": "scenario_operation",
+      "label": "B+ 树插入与分裂",
+      "hypothesis": "bplus_insert.no_copy",
+      "claim": "叶子分裂时没有把右叶首关键字复制到父结点",
+      "probe": "只问叶子分裂后父结点新增哪个分隔关键字。",
+      "hint": "B+ 树所有关键字都在叶子；内部结点只保存分隔关键字的副本。",
+      "convention": "按教材 B+ 树：叶子分裂后右叶首关键字复制到父结点，内部结点分裂时中位关键字上移。",
+      "observable": "回答分裂提升的关键字，或填写叶子层关键字。",
+      "support": "父结点缺少右叶首关键字，或叶层关键字少于实际插入数。",
+      "refutation": "在同一插入序列上独立完成叶子分裂和分隔键复制。",
+      "candidates": [
+        {
+          "id": "bplus_insert.no_copy",
+          "claim": "叶子分裂没有复制右叶首关键字到父结点",
+          "probe": "只问父结点新增的分隔关键字。",
+          "next_form": "scenario_operation",
+          "next_field": "分裂提升关键字",
+          "support": "父结点分隔键不是右叶最小关键字。",
+          "refutation": "在同一序列上独立复制右叶首关键字。"
+        },
+        {
+          "id": "bplus_insert.remove_leaf",
+          "claim": "把叶子分裂当成 B 树，把中位关键字从叶子移走",
+          "probe": "只问叶层关键字个数。",
+          "next_form": "scenario_state",
+          "next_field": "叶子层关键字",
+          "support": "叶层关键字比插入总数少。",
+          "refutation": "在同一序列上独立保留全部叶子关键字。"
+        },
+        {
+          "id": "bplus_insert.internal_keep",
+          "claim": "内部结点分裂时把中位关键字同时留在子结点",
+          "probe": "只问内部结点分裂后父结点和左右孩子的关键字。",
+          "next_form": "scenario_fault",
+          "next_field": "叶子层关键字",
+          "support": "同一个分隔关键字在父子结点重复出现。",
+          "refutation": "在同一棵树上独立把中位关键字上移。"
+        }
+      ]
+    },
+    {
+      "id": "preorder.order",
+      "topic": "method:preorder",
+      "form": "scenario_state",
+      "label": "先序遍历根左右",
+      "hypothesis": "preorder.left_first",
+      "claim": "先访问左子树再访问根，把先序写成了中序",
+      "probe": "换一棵左子树非空的树，只问根是不是第一个。",
+      "hint": "先序先访问根，再递归左子树，最后右子树。",
+      "convention": "按教材先序：根、左子树、右子树。",
+      "observable": "填写整棵树的先序访问序列。",
+      "support": "根不是序列第一个，或序列与中序相同。",
+      "refutation": "在同一棵树上独立写出根在前的先序序列。",
+      "candidates": [
+        {
+          "id": "preorder.left_first",
+          "claim": "先访问左子树再访问根",
+          "probe": "只问根是不是第一个访问。",
+          "next_form": "scenario_state",
+          "next_field": "遍历序列",
+          "support": "根前面还有左子树节点。",
+          "refutation": "在同一棵树上独立把根放在首位。"
+        },
+        {
+          "id": "preorder.skip_right",
+          "claim": "访问完左子树后漏掉右子树",
+          "probe": "只问序列最后几个节点。",
+          "next_form": "scenario_operation",
+          "next_field": "遍历节点",
+          "support": "序列长度不足或右子树节点没有出现。",
+          "refutation": "在同一棵树上独立写出包含右子树的完整序列。"
+        },
+        {
+          "id": "preorder.confuse_inorder",
+          "claim": "把先序和中序混为一谈",
+          "probe": "只问根和左子树谁先。",
+          "next_form": "scenario_fault",
+          "next_field": "遍历序列",
+          "support": "序列与中序完全一致。",
+          "refutation": "在同一棵树上独立区分根先与左先。"
+        }
+      ]
+    },
+    {
+      "id": "postorder.order",
+      "topic": "method:postorder",
+      "form": "scenario_state",
+      "label": "后序遍历左右根",
+      "hypothesis": "postorder.root_first",
+      "claim": "根提前访问，把后序写成了先序",
+      "probe": "换一棵左子树非空的树，只问根是不是最后一个。",
+      "hint": "后序先左子树，再右子树，最后根。",
+      "convention": "按教材后序：左子树、右子树、根。",
+      "observable": "填写整棵树的后序访问序列。",
+      "support": "根不是序列最后一个，或序列与先序相同。",
+      "refutation": "在同一棵树上独立写出根在最后的后序序列。",
+      "candidates": [
+        {
+          "id": "postorder.root_first",
+          "claim": "根提前访问，把后序写成先序",
+          "probe": "只问根是不是最后一个。",
+          "next_form": "scenario_state",
+          "next_field": "遍历序列",
+          "support": "根出现在序列首位或中间。",
+          "refutation": "在同一棵树上独立把根放在最后。"
+        },
+        {
+          "id": "postorder.swap_children",
+          "claim": "先右子树再左子树",
+          "probe": "只问左子树最后一个节点和右子树第一个节点。",
+          "next_form": "scenario_operation",
+          "next_field": "遍历节点",
+          "support": "左、右子树的相对顺序与题目约定相反。",
+          "refutation": "在同一棵树上独立按左右根的顺序写。"
+        },
+        {
+          "id": "postorder.skip_root",
+          "claim": "写完左右子树后漏掉根",
+          "probe": "只问序列最后一个节点。",
+          "next_form": "scenario_fault",
+          "next_field": "遍历序列",
+          "support": "序列最后一个不是根，长度少一。",
+          "refutation": "在同一棵树上独立补上根。"
+        }
+      ]
+    },
+    {
+      "id": "levelorder.order",
+      "topic": "method:levelorder",
+      "form": "scenario_state",
+      "label": "层次遍历队列",
+      "hypothesis": "levelorder.use_stack",
+      "claim": "用栈代替队列，遍历退化成深度优先",
+      "probe": "换一棵有分叉的树，只问第二层节点的先后。",
+      "hint": "层次遍历用队列，按层从左到右。",
+      "convention": "按教材层次遍历：队列保存待访问节点，按层从左到右。",
+      "observable": "填写整棵树的层次遍历序列。",
+      "support": "序列先走完一条分支再回来，不是逐层展开。",
+      "refutation": "在同一棵树上独立用队列写出逐层序列。",
+      "candidates": [
+        {
+          "id": "levelorder.use_stack",
+          "claim": "用栈而不是队列，退化成深度优先",
+          "probe": "只问第二层两个节点的先后。",
+          "next_form": "scenario_state",
+          "next_field": "遍历序列",
+          "support": "第二层只出现一个分支，另一分支被推迟到更深层。",
+          "refutation": "在同一棵树上独立用队列逐层展开。"
+        },
+        {
+          "id": "levelorder.reverse",
+          "claim": "同一层从右到左访问",
+          "probe": "只问同一层左右两个节点的先后。",
+          "next_form": "scenario_operation",
+          "next_field": "遍历节点",
+          "support": "同层节点顺序与题面约定的左到右相反。",
+          "refutation": "在同一棵树上独立按左到右写出同层顺序。"
+        },
+        {
+          "id": "levelorder.duplicate",
+          "claim": "入队时没有标记，节点重复出现",
+          "probe": "只问序列长度和某个节点出现次数。",
+          "next_form": "scenario_fault",
+          "next_field": "遍历序列",
+          "support": "序列长度大于节点数或某节点重复。",
+          "refutation": "在同一棵树上独立保证每个节点只出现一次。"
+        }
+      ]
+    },
+    {
+      "id": "preorder_iterative.stack",
+      "topic": "method:preorder_iterative",
+      "form": "scenario_state",
+      "label": "先序非递归栈顺序",
+      "hypothesis": "preorder_iterative.push_left_first",
+      "claim": "先压左孩子再压右孩子，出栈顺序变成右子树优先",
+      "probe": "换一棵有左右子树的树，只问根的右孩子何时访问。",
+      "hint": "栈后进先出；要先生左子树，就先把右孩子压栈。",
+      "convention": "按教材先序非递归：访问根后先压右孩子、再压左孩子。",
+      "observable": "填写某一步后的已访问序列，或回答下一步访问谁。",
+      "support": "右子树在左子树之前被访问，或栈顶不是左孩子。",
+      "refutation": "在同一棵树上独立按右后左前的顺序压栈。",
+      "candidates": [
+        {
+          "id": "preorder_iterative.push_left_first",
+          "claim": "先压左孩子再压右孩子",
+          "probe": "只问根访问后栈顶是谁。",
+          "next_form": "scenario_operation",
+          "next_field": "访问节点",
+          "support": "栈顶是右孩子，下一步访问右子树。",
+          "refutation": "在同一棵树上独立先压右再压左。"
+        },
+        {
+          "id": "preorder_iterative.pop_without_visit",
+          "claim": "出栈后没有立即访问",
+          "probe": "只问出栈节点是否出现在已访问序列。",
+          "next_form": "scenario_state",
+          "next_field": "已访问序列",
+          "support": "已访问序列缺少刚出栈的节点。",
+          "refutation": "在同一棵树上独立做到出栈即访问。"
+        },
+        {
+          "id": "preorder_iterative.empty_stack",
+          "claim": "空栈时继续出栈或漏掉右子树",
+          "probe": "只问遍历结束条件。",
+          "next_form": "scenario_fault",
+          "next_field": "已访问序列",
+          "support": "序列提前结束或出现空栈错误。",
+          "refutation": "在同一棵树上独立在栈空时结束。"
+        }
+      ]
+    },
+    {
+      "id": "inorder_iterative.stack",
+      "topic": "method:inorder_iterative",
+      "form": "scenario_state",
+      "label": "中序非递归左链入栈",
+      "hypothesis": "inorder_iterative.partial_left",
+      "claim": "没有沿左链一路入栈，漏掉最左节点",
+      "probe": "只问第一步访问哪个节点。",
+      "hint": "先把当前节点及其所有左孩子压栈，再出栈访问并转向右子树。",
+      "convention": "按教材中序非递归：左链全部入栈，出栈访问后转向右子树。",
+      "observable": "填写某一步后的已访问序列，或回答下一步访问谁。",
+      "support": "第一步不是最左节点，或左链节点顺序错。",
+      "refutation": "在同一棵树上独立沿左链入栈到最左。",
+      "candidates": [
+        {
+          "id": "inorder_iterative.partial_left",
+          "claim": "没有沿左链一路入栈",
+          "probe": "只问第一步访问哪个节点。",
+          "next_form": "scenario_operation",
+          "next_field": "访问节点",
+          "support": "第一步访问的不是最左节点。",
+          "refutation": "在同一棵树上独立入栈到最左再访问。"
+        },
+        {
+          "id": "inorder_iterative.no_right",
+          "claim": "出栈访问后没有转向右子树",
+          "probe": "只问某个节点访问后下一步去哪。",
+          "next_form": "scenario_state",
+          "next_field": "已访问序列",
+          "support": "右子树节点整段缺失。",
+          "refutation": "在同一棵树上独立在访问后转向右子树。"
+        },
+        {
+          "id": "inorder_iterative.repush",
+          "claim": "右子树处理时重复压入已访问节点",
+          "probe": "只问已访问序列长度和重复节点。",
+          "next_form": "scenario_fault",
+          "next_field": "已访问序列",
+          "support": "某节点在序列中重复出现。",
+          "refutation": "在同一棵树上独立保证每个节点只访问一次。"
+        }
+      ]
+    },
+    {
+      "id": "postorder_iterative.flag",
+      "topic": "method:postorder_iterative",
+      "form": "scenario_state",
+      "label": "后序非递归访问标记",
+      "hypothesis": "postorder_iterative.no_last",
+      "claim": "没有记录上一个访问节点，右子树被重复处理或根提前访问",
+      "probe": "只问根在什么时候访问。",
+      "hint": "用 last 记录上一个访问节点，判断右子树是否已经处理完。",
+      "convention": "按教材后序非递归：左子树、右子树都处理完后再访问根，用 last 或访问标记避免重复。",
+      "observable": "填写某一步后的已访问序列，或回答下一步访问谁。",
+      "support": "根在右子树之前访问，或右子树被重复入栈。",
+      "refutation": "在同一棵树上独立用 last 标记后序访问。",
+      "candidates": [
+        {
+          "id": "postorder_iterative.no_last",
+          "claim": "没有记录 last，右子树重复处理",
+          "probe": "只问根访问前右子树是否已访问。",
+          "next_form": "scenario_operation",
+          "next_field": "访问节点",
+          "support": "右子树节点重复出现，根被推迟或提前。",
+          "refutation": "在同一棵树上独立记录 last 再判断。"
+        },
+        {
+          "id": "postorder_iterative.root_early",
+          "claim": "左子树处理完就访问根",
+          "probe": "只问根和右子树的先后。",
+          "next_form": "scenario_state",
+          "next_field": "已访问序列",
+          "support": "根出现在右子树之前。",
+          "refutation": "在同一棵树上独立等右子树完成后再访问根。"
+        },
+        {
+          "id": "postorder_iterative.lost_right",
+          "claim": "右子树没有入栈或整段丢失",
+          "probe": "只问已访问序列是否包含右子树节点。",
+          "next_form": "scenario_fault",
+          "next_field": "已访问序列",
+          "support": "序列缺少右子树节点。",
+          "refutation": "在同一棵树上独立保留右子树。"
+        }
+      ]
+    },
+    {
+      "id": "threaded_inorder.successor",
+      "topic": "method:threaded_inorder",
+      "form": "scenario_state",
+      "label": "中序线索化后继",
+      "hypothesis": "threaded_inorder.right_child",
+      "claim": "把右孩子当成中序后继，没有区分线索和真实右孩子",
+      "probe": "选一个右孩子为空的节点，只问它的中序后继。",
+      "hint": "右指针为空时才是线索；有右孩子时后继在右子树的最左端。",
+      "convention": "按教材中序线索：右指针为空时指向后继，否则后继是右子树最左节点。",
+      "observable": "回答某个节点的中序后继，或填写中序序列。",
+      "support": "把有右孩子的节点直接指向右孩子，或把线索误当成真实孩子。",
+      "refutation": "在同一棵树上独立区分线索与真实右孩子。",
+      "candidates": [
+        {
+          "id": "threaded_inorder.right_child",
+          "claim": "把右孩子直接当成中序后继",
+          "probe": "只问一个有右孩子的节点的后继。",
+          "next_form": "scenario_operation",
+          "next_field": "中序后继",
+          "support": "后继等于右孩子，而不是右子树最左节点。",
+          "refutation": "在同一棵树上独立找右子树最左端。"
+        },
+        {
+          "id": "threaded_inorder.null_successor",
+          "claim": "右孩子为空时仍返回空，没有使用线索",
+          "probe": "只问最后一个节点之外的空右指针节点。",
+          "next_form": "scenario_state",
+          "next_field": "中序序列",
+          "support": "该节点的后继被写成空。",
+          "refutation": "在同一棵树上独立沿线索找到后继。"
+        },
+        {
+          "id": "threaded_inorder.head",
+          "claim": "带头结点时把中序第一个节点或头结点混用",
+          "probe": "只问中序第一个节点和最后一个节点的后继。",
+          "next_form": "scenario_fault",
+          "next_field": "中序序列",
+          "support": "第一个节点的前驱或最后一个节点的后继指向错误。",
+          "refutation": "在同一棵树上独立处理头结点边界。"
+        }
+      ]
+    },
+    {
+      "id": "floyd_each.matrix",
+      "topic": "method:floyd_each",
+      "form": "scenario_state",
+      "label": "Floyd 逐轮矩阵单元",
+      "hypothesis": "floyd_each.skip_update",
+      "claim": "某一轮没有把绕行路径与当前矩阵单元比较",
+      "probe": "只问某轮后一个会变化的矩阵单元。",
+      "hint": "第 k 轮比较直达 d[i][j] 与 d[i][k]+d[k][j]。",
+      "convention": "按教材 Floyd：第 k 轮允许经过 k，矩阵单元取直达与绕行的较小值。",
+      "observable": "填写某轮后指定行列的最短距离。",
+      "support": "该单元仍是上一轮的值，没有随中间顶点放宽。",
+      "refutation": "在同一张图上独立完成该轮比较。",
+      "candidates": [
+        {
+          "id": "floyd_each.skip_update",
+          "claim": "漏掉某轮的矩阵更新",
+          "probe": "只问该轮后一个应变化的单元。",
+          "next_form": "scenario_state",
+          "next_field": "矩阵单元",
+          "support": "单元值与上一轮相同。",
+          "refutation": "在同一张图上独立更新该单元。"
+        },
+        {
+          "id": "floyd_each.transpose",
+          "claim": "行列写反",
+          "probe": "只问 i→j 和 j→i 两个单元。",
+          "next_form": "scenario_operation",
+          "next_field": "中间顶点",
+          "support": "答案与转置矩阵一致。",
+          "refutation": "在同一张图上独立区分两个方向。"
+        },
+        {
+          "id": "floyd_each.infinity",
+          "claim": "把不可达当成 0 参与比较",
+          "probe": "只问当前不可达单元是否更新。",
+          "next_form": "scenario_fault",
+          "next_field": "矩阵单元",
+          "support": "不可达被记为 0 或被当成可相加。",
+          "refutation": "在同一张图上独立保留不可达。"
+        }
+      ]
+    },
+    {
+      "id": "bracket_match.stack",
+      "topic": "method:bracket_match",
+      "form": "scenario_state",
+      "label": "括号匹配栈",
+      "hypothesis": "bracket_match.pop_empty",
+      "claim": "栈空时仍弹出，或右括号不匹配也弹出",
+      "probe": "只问一个多余右括号或错配右括号的步骤。",
+      "hint": "右括号只能和栈顶同类型左括号匹配；栈空说明多余右括号。",
+      "convention": "按教材括号匹配：左括号入栈，右括号与栈顶匹配后出栈。",
+      "observable": "填写某步后的栈，或回答该字符的动作。",
+      "support": "错配右括号仍使栈变浅，或栈空时继续弹出。",
+      "refutation": "在同一括号串上独立保留不匹配的栈顶。",
+      "candidates": [
+        {
+          "id": "bracket_match.pop_empty",
+          "claim": "栈空时仍弹出",
+          "probe": "只问多余右括号时的栈状态。",
+          "next_form": "scenario_state",
+          "next_field": "栈",
+          "support": "空栈继续弹出或出现负长度。",
+          "refutation": "在同一括号串上独立判断多余右括号。"
+        },
+        {
+          "id": "bracket_match.wrong_type",
+          "claim": "不检查括号类型就匹配",
+          "probe": "只问一个 () 与 [] 错配的位置。",
+          "next_form": "scenario_operation",
+          "next_field": "栈动作",
+          "support": "错配右括号被当成匹配并出栈。",
+          "refutation": "在同一括号串上独立核对括号类型。"
+        },
+        {
+          "id": "bracket_match.left_over",
+          "claim": "扫描结束后没有检查栈是否为空",
+          "probe": "只问扫描结束后的栈。",
+          "next_form": "scenario_fault",
+          "next_field": "栈",
+          "support": "仍有左括号但判为匹配成功。",
+          "refutation": "在同一括号串上独立检查最终栈空。"
+        }
+      ]
+    },
+    {
+      "id": "expression_eval.stack",
+      "topic": "method:expression_eval",
+      "form": "scenario_state",
+      "label": "后缀表达式求值栈",
+      "hypothesis": "expression_eval.operand_order",
+      "claim": "运算符弹出两个操作数时左右顺序反了",
+      "probe": "只问一个减法的两个操作数顺序。",
+      "hint": "后缀表达式先弹出的是右操作数，后弹出的是左操作数。",
+      "convention": "按教材后缀求值：遇数字入栈，遇运算符弹出右、左操作数计算后入栈。",
+      "observable": "填写某步后的操作数栈，或回答当前 token。",
+      "support": "减法/除法结果与正确左右顺序相反。",
+      "refutation": "在同一表达式上独立按右、左顺序计算。",
+      "candidates": [
+        {
+          "id": "expression_eval.operand_order",
+          "claim": "运算符操作数左右顺序反了",
+          "probe": "只问一个减法的结果。",
+          "next_form": "scenario_state",
+          "next_field": "操作数栈",
+          "support": "a−b 被算成 b−a。",
+          "refutation": "在同一表达式上独立先弹右操作数。"
+        },
+        {
+          "id": "expression_eval.prefix_mix",
+          "claim": "把后缀当成前缀读",
+          "probe": "只问第一个运算符处理的数字。",
+          "next_form": "scenario_operation",
+          "next_field": "当前 token",
+          "support": "从左到右先读运算符。",
+          "refutation": "在同一表达式上独立从左到右读后缀。"
+        },
+        {
+          "id": "expression_eval.leftover",
+          "claim": "结束时栈里还有多个值",
+          "probe": "只问最终栈的大小和值。",
+          "next_form": "scenario_fault",
+          "next_field": "操作数栈",
+          "support": "最终栈长度不为 1。",
+          "refutation": "在同一表达式上独立检查最终栈。"
+        }
+      ]
+    },
+    {
+      "id": "number_base_out.remainder",
+      "topic": "method:number_base_out",
+      "form": "scenario_state",
+      "label": "十进制转其他进制",
+      "hypothesis": "number_base_out.forward",
+      "claim": "余数按正序拼接，没有倒序",
+      "probe": "只问最终进制串的最高位。",
+      "hint": "除基取余，最后把余数倒序读出。",
+      "convention": "按教材数制转换：不断除以基数取余，余数倒序排列。",
+      "observable": "填写某步余数或最终进制串。",
+      "support": "最终串与余数正序一致，最高位是最早的余数。",
+      "refutation": "在同一数值上独立把余数倒序。",
+      "candidates": [
+        {
+          "id": "number_base_out.forward",
+          "claim": "余数正序拼接",
+          "probe": "只问最终串的最高位。",
+          "next_form": "scenario_state",
+          "next_field": "进制结果",
+          "support": "最高位等于第一次余数。",
+          "refutation": "在同一数值上独立倒序余数。"
+        },
+        {
+          "id": "number_base_out.wrong_base",
+          "claim": "除基时用了错误基数",
+          "probe": "只问某一步的除数。",
+          "next_form": "scenario_operation",
+          "next_field": "本步余数",
+          "support": "余数范围超过基数−1或商与基数不符。",
+          "refutation": "在同一数值上独立使用目标基数。"
+        },
+        {
+          "id": "number_base_out.missing_zero",
+          "claim": "商为 0 时漏掉最后一位或前导零",
+          "probe": "只问最终串位数。",
+          "next_form": "scenario_fault",
+          "next_field": "进制结果",
+          "support": "最终串缺少最后余数或长度不符。",
+          "refutation": "在同一数值上独立补到最后商为 0。"
+        }
+      ]
+    },
+    {
+      "id": "number_base_in.weight",
+      "topic": "method:number_base_in",
+      "form": "scenario_state",
+      "label": "其他进制转十进制",
+      "hypothesis": "number_base_in.forward_weight",
+      "claim": "位权从右往左递增写反，最高位权最小",
+      "probe": "只问最高位的位权。",
+      "hint": "最高位权是长度减一，向右递减到 0。",
+      "convention": "按教材位权展开：最高位权为 n−1，逐位乘基数幂后求和。",
+      "observable": "填写某位贡献或最终十进制值。",
+      "support": "最高位权为 0，或总和不等于逐位贡献之和。",
+      "refutation": "在同一数字串上独立从最高位权开始展开。",
+      "candidates": [
+        {
+          "id": "number_base_in.forward_weight",
+          "claim": "位权方向写反",
+          "probe": "只问最高位和最低位的位权。",
+          "next_form": "scenario_state",
+          "next_field": "十进制值",
+          "support": "最高位权小于最低位权。",
+          "refutation": "在同一数字串上独立标出位权。"
+        },
+        {
+          "id": "number_base_in.wrong_base",
+          "claim": "用了错误的基数计算幂",
+          "probe": "只问某一位的贡献。",
+          "next_form": "scenario_operation",
+          "next_field": "本步贡献",
+          "support": "贡献与目标基数不符。",
+          "refutation": "在同一数字串上独立用目标基数。"
+        },
+        {
+          "id": "number_base_in.accumulate",
+          "claim": "累计求和时漏位或重复",
+          "probe": "只问最终值与逐位贡献之和。",
+          "next_form": "scenario_fault",
+          "next_field": "十进制值",
+          "support": "最终值不等于逐位贡献之和。",
+          "refutation": "在同一数字串上独立逐位累加。"
+        }
+      ]
+    },
+    {
+      "id": "sparse_triple.entry",
+      "topic": "method:sparse_triple",
+      "form": "scenario_state",
+      "label": "稀疏矩阵三元组",
+      "hypothesis": "sparse_triple.row_major",
+      "claim": "没有按行优先顺序记录非零元素",
+      "probe": "只问两个非零元素在三元组表中的先后。",
+      "hint": "三元组按行优先排列，同一行再按列递增。",
+      "convention": "按教材三元组表：只存非零元素的行、列、值，按行优先排列。",
+      "observable": "填写三元组或回答第 k 个非零元素。",
+      "support": "同一行内列号逆序，或不同行顺序颠倒。",
+      "refutation": "在同一矩阵上独立按行优先列出三元组。",
+      "candidates": [
+        {
+          "id": "sparse_triple.row_major",
+          "claim": "没有按行优先顺序记录",
+          "probe": "只问两个不同行元素的先后。",
+          "next_form": "scenario_operation",
+          "next_field": "三元组",
+          "support": "行号大的元素排在行号小的前面。",
+          "refutation": "在同一矩阵上独立按行号排序。"
+        },
+        {
+          "id": "sparse_triple.zero_stored",
+          "claim": "把零元素也存进三元组",
+          "probe": "只问三元组个数。",
+          "next_form": "scenario_state",
+          "next_field": "三元组",
+          "support": "三元组数量大于非零元素数量。",
+          "refutation": "在同一矩阵上独立只保留非零元素。"
+        },
+        {
+          "id": "sparse_triple.row_col_swap",
+          "claim": "行列写反",
+          "probe": "只问一个非对称元素的行列。",
+          "next_form": "scenario_fault",
+          "next_field": "三元组",
+          "support": "三元组中的行列与矩阵位置相反。",
+          "refutation": "在同一矩阵上独立核对行列。"
+        }
+      ]
+    },
+    {
+      "id": "sparse_cross.links",
+      "topic": "method:sparse_cross",
+      "form": "scenario_state",
+      "label": "稀疏矩阵十字链表",
+      "hypothesis": "sparse_cross.one_direction",
+      "claim": "只挂行链表或只挂列链表",
+      "probe": "只问某个元素是否同时出现在行链表和列链表。",
+      "hint": "每个非零元素要同时挂到所在行和所在列。",
+      "convention": "按教材十字链表：每个非零元素同时属于行链表和列链表。",
+      "observable": "填写行链表或列链表，或回答挂接动作。",
+      "support": "某元素只出现在一个方向的链表中。",
+      "refutation": "在同一矩阵上独立检查行、列两个方向。",
+      "candidates": [
+        {
+          "id": "sparse_cross.one_direction",
+          "claim": "只挂一个方向",
+          "probe": "只问某元素在行、列链表中的出现。",
+          "next_form": "scenario_state",
+          "next_field": "行链表",
+          "support": "行链表有、列链表没有（或相反）。",
+          "refutation": "在同一矩阵上独立挂两个方向。"
+        },
+        {
+          "id": "sparse_cross.wrong_row",
+          "claim": "行号或列号挂错",
+          "probe": "只问某元素所在行链表的行号。",
+          "next_form": "scenario_operation",
+          "next_field": "挂接动作",
+          "support": "元素挂到了相邻行/列。",
+          "refutation": "在同一矩阵上独立核对行列号。"
+        },
+        {
+          "id": "sparse_cross.order",
+          "claim": "同一链表内没有按列/行递增",
+          "probe": "只问同一行链表的列号顺序。",
+          "next_form": "scenario_fault",
+          "next_field": "行链表",
+          "support": "同一行链表列号非递增。",
+          "refutation": "在同一矩阵上独立按列号插入。"
+        }
+      ]
+    },
+    {
+      "id": "multiway_merge.source",
+      "topic": "method:multiway_merge",
+      "form": "scenario_state",
+      "label": "多路归并取最小队首",
+      "hypothesis": "multiway_merge.first_list",
+      "claim": "只按第一路取，或没有比较所有路队首",
+      "probe": "只问某一步最小队首来自第几路。",
+      "hint": "每一步比较所有非空路的队首，取全局最小。",
+      "convention": "按教材多路归并：每步从所有非空路队首中取最小值。",
+      "observable": "填写归并输出，或回答来源路。",
+      "support": "输出顺序不是全局非降序，或总从第一路取。",
+      "refutation": "在同一组有序表上独立比较所有队首。",
+      "candidates": [
+        {
+          "id": "multiway_merge.first_list",
+          "claim": "只按第一路取",
+          "probe": "只问某一步是否取了其他路的更小值。",
+          "next_form": "scenario_operation",
+          "next_field": "来源路",
+          "support": "其他路有更小值却先取了第一路。",
+          "refutation": "在同一组表上独立比较所有队首。"
+        },
+        {
+          "id": "multiway_merge.skip_empty",
+          "claim": "没有跳过空路",
+          "probe": "只问某一路取空后的下一步。",
+          "next_form": "scenario_state",
+          "next_field": "归并输出",
+          "support": "对空路取队首导致错误。",
+          "refutation": "在同一组表上独立跳过空路。"
+        },
+        {
+          "id": "multiway_merge.order",
+          "claim": "输出没有保持非降序",
+          "probe": "只问相邻两个输出值。",
+          "next_form": "scenario_fault",
+          "next_field": "归并输出",
+          "support": "输出序列出现逆序。",
+          "refutation": "在同一组表上独立检查全局顺序。"
+        }
+      ]
+    },
+    {
+      "id": "replacement_selection.run",
+      "topic": "method:replacement_selection",
+      "form": "scenario_state",
+      "label": "置换—选择生成归并段",
+      "hypothesis": "replacement_selection.small_output",
+      "claim": "输出小于当前段尾的值，导致归并段提前结束",
+      "probe": "只问某一步输出是否还能留在当前段。",
+      "hint": "只有大于等于当前段尾的值才能继续留在同一归并段。",
+      "convention": "按教材置换—选择：输出不小于段尾的元素留在当前段，否则进入下一段。",
+      "observable": "填写当前归并段，或回答某步输出。",
+      "support": "当前段出现逆序，或段长明显短于内存容量。",
+      "refutation": "在同一输入上独立按段尾阈值分段。",
+      "candidates": [
+        {
+          "id": "replacement_selection.small_output",
+          "claim": "把小于段尾的值留在当前段",
+          "probe": "只问段内是否保持非降序。",
+          "next_form": "scenario_state",
+          "next_field": "当前归并段",
+          "support": "当前段出现逆序。",
+          "refutation": "在同一输入上独立按段尾阈值输出。"
+        },
+        {
+          "id": "replacement_selection.no_pending",
+          "claim": "没有把不满足阈值的元素挂起",
+          "probe": "只问下一段的候选来源。",
+          "next_form": "scenario_operation",
+          "next_field": "输出值",
+          "support": "下一段缺少被挂起的元素。",
+          "refutation": "在同一输入上独立保留 pending。"
+        },
+        {
+          "id": "replacement_selection.run_count",
+          "claim": "归并段数量或平均长度算错",
+          "probe": "只问最终归并段数量和平均长度。",
+          "next_form": "scenario_fault",
+          "next_field": "当前归并段",
+          "support": "段数与平均长度和输入不符。",
+          "refutation": "在同一输入上独立统计段数。"
+        }
+      ]
+    },
+    {
+      "id": "loser_tree.compare",
+      "topic": "method:loser_tree",
+      "form": "scenario_state",
+      "label": "败者树冠军与比较次数",
+      "hypothesis": "loser_tree.winner_loser",
+      "claim": "把败者记成冠军，或更新时没有沿路径重赛",
+      "probe": "只问某一步的冠军和比较次数。",
+      "hint": "败者树记录败者，冠军沿根向上；更新叶子后只需重走一条路径。",
+      "convention": "按教材败者树：内部结点存败者，冠军在根；更新一个叶子需 log2(k) 次比较。",
+      "observable": "填写当前冠军，或回答比较次数。",
+      "support": "冠军值不是最小，或比较次数超过树高。",
+      "refutation": "在同一叶子上独立重走一条比较路径。",
+      "candidates": [
+        {
+          "id": "loser_tree.winner_loser",
+          "claim": "把败者记成冠军",
+          "probe": "只问当前冠军值。",
+          "next_form": "scenario_state",
+          "next_field": "当前冠军",
+          "support": "冠军不是所有叶子中的最小值。",
+          "refutation": "在同一棵树上独立找最小叶子。"
+        },
+        {
+          "id": "loser_tree.full_rebuild",
+          "claim": "更新时整树重建，比较次数偏多",
+          "probe": "只问一次更新的比较次数。",
+          "next_form": "scenario_operation",
+          "next_field": "比较次数",
+          "support": "比较次数大于 log2(叶子数)。",
+          "refutation": "在同一棵树上独立只重走一条路径。"
+        },
+        {
+          "id": "loser_tree.leaf_index",
+          "claim": "更新了错误的叶子",
+          "probe": "只问被更新的叶子下标和新值。",
+          "next_form": "scenario_fault",
+          "next_field": "当前冠军",
+          "support": "叶子值未变但冠军变了，或相反。",
+          "refutation": "在同一棵树上独立定位目标叶子。"
+        }
+      ]
+    },
+    {
+      "id": "huffman_decode.code",
+      "topic": "method:huffman_decode",
+      "form": "scenario_state",
+      "label": "哈夫曼解码码表匹配",
+      "hypothesis": "huffman_decode.greedy_too_long",
+      "claim": "没有按前缀码逐位匹配，读到了更长的码串",
+      "probe": "只问某一步最先匹配到哪个字符。",
+      "hint": "哈夫曼编码是前缀码，读到第一个完整码字就立即解出一个字符。",
+      "convention": "按教材哈夫曼解码：从左到右逐位读，命中码表即输出字符并清空当前码串。",
+      "observable": "填写某步匹配的编码，或最终解码结果。",
+      "support": "解码结果与按前缀码逐位匹配不一致，或读入长度超过码字。",
+      "refutation": "在同一码表和编码串上独立逐位匹配。",
+      "candidates": [
+        {
+          "id": "huffman_decode.greedy_too_long",
+          "claim": "没有及时在第一个完整码字处截断",
+          "probe": "只问第一步应解出哪个字符。",
+          "next_form": "scenario_operation",
+          "next_field": "当前编码",
+          "support": "第一步读到的码字比实际匹配更长。",
+          "refutation": "在同一编码串上独立在第一个完整码字处截断。"
+        },
+        {
+          "id": "huffman_decode.branch_swapped",
+          "claim": "左右分支 0/1 与编码时相反",
+          "probe": "只问一个只差一位的码字。",
+          "next_form": "scenario_state",
+          "next_field": "解码结果",
+          "support": "解出的字符与码表左右约定相反。",
+          "refutation": "在同一码表上独立按左 0/右 1 解码。"
+        },
+        {
+          "id": "huffman_decode.tail",
+          "claim": "末尾残余码字没有处理",
+          "probe": "只问解码结果长度和最后一个字符。",
+          "next_form": "scenario_fault",
+          "next_field": "解码结果",
+          "support": "解码结果比预期少一个字符。",
+          "refutation": "在同一编码串上独立处理末尾码字。"
+        }
+      ]
+    },
+    {
+      "id": "tree.forest.traversal.order",
+      "topic": "tree.forest.traversal",
+      "form": "scenario_state",
+      "label": "一般树与森林遍历",
+      "hypothesis": "tree.forest.traversal.child_order",
+      "claim": "没有按从左到右的孩子顺序遍历",
+      "probe": "只问根的第一个孩子和最后一个孩子。",
+      "hint": "一般树先序先访问根，再按从左到右依次遍历每个孩子。",
+      "convention": "按教材一般树遍历：孩子按从左到右的顺序处理。",
+      "observable": "填写先序序列，或回答某个位置访问谁。",
+      "support": "孩子顺序与题面声明相反，或漏掉某个孩子。",
+      "refutation": "在同一棵树上独立按从左到右写出先序序列。",
+      "candidates": [
+        {
+          "id": "tree.forest.traversal.child_order",
+          "claim": "没有按从左到右的孩子顺序",
+          "probe": "只问根的第一个孩子。",
+          "next_form": "scenario_operation",
+          "next_field": "先序节点",
+          "support": "先访问了右边的孩子。",
+          "refutation": "在同一棵树上独立按左到右处理。"
+        },
+        {
+          "id": "tree.forest.traversal.skip_leaf",
+          "claim": "漏掉叶子孩子",
+          "probe": "只问序列长度和最后几个节点。",
+          "next_form": "scenario_state",
+          "next_field": "先序序列",
+          "support": "序列长度小于节点数。",
+          "refutation": "在同一棵树上独立数清节点。"
+        },
+        {
+          "id": "tree.forest.traversal.forest_root",
+          "claim": "森林遍历时漏掉后一棵树的根",
+          "probe": "只问森林中第二棵树的根。",
+          "next_form": "scenario_fault",
+          "next_field": "先序序列",
+          "support": "第二棵树的根没有出现。",
+          "refutation": "在同一森林上独立逐棵树遍历。"
+        }
+      ]
+    },
+    {
+      "id": "graph.bfs.unweighted_shortest_path.layer",
+      "topic": "graph.bfs.unweighted_shortest_path",
+      "form": "scenario_state",
+      "label": "BFS 无权最短路分层",
+      "hypothesis": "graph.bfs.unweighted_shortest_path.skip_layer",
+      "claim": "距离按出队次数而不是层数累加，跳过了一层",
+      "probe": "只问目标顶点到起点的最短距离。",
+      "hint": "BFS 中每个顶点第一次被发现时的层数就是最短距离。",
+      "convention": "按教材 BFS 无权最短路：起点距离 0，邻点距离为当前顶点加一。",
+      "observable": "填写指定顶点的最短距离，或出队节点。",
+      "support": "距离与层数不符，或同层顶点距离不同。",
+      "refutation": "在同一张图上独立按层标记距离。",
+      "candidates": [
+        {
+          "id": "graph.bfs.unweighted_shortest_path.skip_layer",
+          "claim": "距离跳过一层",
+          "probe": "只问目标顶点的距离。",
+          "next_form": "scenario_state",
+          "next_field": "最短距离",
+          "support": "目标距离比实际层数少一或多一。",
+          "refutation": "在同一张图上独立按层计算。"
+        },
+        {
+          "id": "graph.bfs.unweighted_shortest_path.count_dequeue",
+          "claim": "按出队次数累加距离",
+          "probe": "只问同层两个顶点的距离。",
+          "next_form": "scenario_operation",
+          "next_field": "出队节点",
+          "support": "同层顶点得到不同距离。",
+          "refutation": "在同一张图上独立给同层顶点相同距离。"
+        },
+        {
+          "id": "graph.bfs.unweighted_shortest_path.revisit",
+          "claim": "没有在入队时标记，重复更新距离",
+          "probe": "只问某个已发现顶点的距离是否被改大。",
+          "next_form": "scenario_fault",
+          "next_field": "最短距离",
+          "support": "已发现顶点的距离被再次改写。",
+          "refutation": "在同一张图上独立做到入队即标记。"
+        }
+      ]
     }
   ]
 }

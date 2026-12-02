@@ -101,6 +101,11 @@ def request(message: str) -> tuple[str, tuple[str, ...], bool] | None:
 
 def exercise_topic(scope: dict[str, str], message: str) -> str:
     topics, aliases, _ = course_registry()
+    variant = scope.get("tree_variant", "")
+    if variant in {"preorder", "postorder", "levelorder"}:
+        return f"method:{variant}"
+    if scope.get("floyd_view") == "matrix":
+        return "method:floyd_each"
     method, section = scope.get("method", ""), scope.get("section_code", "")
     text = _text(message)
     # 完整登记名优先，避免把「拓扑排序与关键路径」压成单一方法。
@@ -112,6 +117,14 @@ def exercise_topic(scope: dict[str, str], message: str) -> str:
         return "circular_queue" if key == "section:3.3" else key
     if method in EXERCISE_TOPICS:
         return method
+    if method == "btree_insert":
+        return "method:btree_order"
+    if method == "bplus_insert":
+        return "method:bplus_order"
+    if method == "forest_traversal":
+        return "tree.forest.traversal"
+    if method == "bfs_shortest":
+        return "graph.bfs.unweighted_shortest_path"
     if f"method:{method}" in topics:
         return f"method:{method}"
     if method in topics:

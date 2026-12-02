@@ -1,0 +1,1894 @@
+{
+  "generated_at": "2026-12-02",
+  "scope": "数据结构 45 个方法项 + 2 个细目标",
+  "summary": {
+    "total": 47,
+    "trace_ready": 44,
+    "visual_only": 0,
+    "rule_only": 0,
+    "not_applicable": 3,
+    "missing": 0,
+    "examples": 51,
+    "section_examples": 6,
+    "diagnostic_rules": 51,
+    "micro_topics": 51,
+    "graph_links": 52,
+    "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
+  },
+  "registry": {
+    "diagnostic_rules": 51,
+    "micro_topics": 51,
+    "shared_ids": [
+      "bfs.discovery",
+      "queue.circular_wrap",
+      "quick_partition.equal",
+      "kmp.next",
+      "dfs.discovery",
+      "dijkstra.relax",
+      "floyd.round",
+      "inorder.order",
+      "prim.selection",
+      "critical_path.ve_vl",
+      "huffman_code.prefix",
+      "heap_sort.sift",
+      "merge_sort.pass",
+      "radix_sort.digit",
+      "hash_chain.collision",
+      "hash_quadratic.path",
+      "hash_double.step",
+      "hash_rehash.resize",
+      "avl_rotate.balance",
+      "doubly_insert.pointers",
+      "doubly_delete.pointers",
+      "doubly_links.pointers",
+      "shell_sort.gap",
+      "binary_insert.position",
+      "btree_insert.split",
+      "bplus_insert.split",
+      "preorder.order",
+      "postorder.order",
+      "levelorder.order",
+      "preorder_iterative.stack",
+      "inorder_iterative.stack",
+      "postorder_iterative.flag",
+      "threaded_inorder.successor",
+      "floyd_each.matrix",
+      "bracket_match.stack",
+      "expression_eval.stack",
+      "number_base_out.remainder",
+      "number_base_in.weight",
+      "sparse_triple.entry",
+      "sparse_cross.links",
+      "multiway_merge.source",
+      "replacement_selection.run",
+      "loser_tree.compare",
+      "huffman_decode.code",
+      "tree.forest.traversal.order",
+      "graph.bfs.unweighted_shortest_path.layer",
+      "bfs.front",
+      "bfs.order",
+      "queue.full",
+      "queue.empty",
+      "queue.state_update"
+    ],
+    "micro_without_rule": [],
+    "rule_without_micro": [],
+    "micro_without_graph_link": [],
+    "ok": true
+  },
+  "methods": [
+    {
+      "method": "bfs",
+      "label": "BFS 手推",
+      "capability_id": "section.6.3",
+      "section_code": "6.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-bfs-next-01、graph-bfs-queue-01、graph-bfs-discovery-01、graph-bfs-demo-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "graph-bfs-next-01",
+        "graph-bfs-queue-01",
+        "graph-bfs-discovery-01",
+        "graph-bfs-demo-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.6.3.v1",
+      "diagnostic_rule_ids": [
+        "bfs.discovery",
+        "bfs.front",
+        "bfs.order"
+      ],
+      "micro_topic_ids": [
+        "bfs.discovery",
+        "bfs.front",
+        "bfs.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "bfs.discovery",
+          "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+          "node_name": "广度优先搜索",
+          "role": "primary",
+          "review_status": "confirmed"
+        },
+        {
+          "micro_topic_id": "bfs.front",
+          "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+          "node_name": "广度优先搜索",
+          "role": "supporting",
+          "review_status": "confirmed"
+        },
+        {
+          "micro_topic_id": "bfs.order",
+          "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+          "node_name": "广度优先搜索",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": true
+    },
+    {
+      "method": "dfs",
+      "label": "DFS",
+      "capability_id": "section.6.3",
+      "section_code": "6.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-dfs-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "graph-dfs-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.6.3.v1",
+      "diagnostic_rule_ids": [
+        "dfs.discovery"
+      ],
+      "micro_topic_ids": [
+        "dfs.discovery"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "dfs.discovery",
+          "node_uid": "10a8e675-73c6-427a-bce5-82afbfd49a0c",
+          "node_name": "深度优先搜索",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "floyd",
+      "label": "Floyd 距离矩阵",
+      "capability_id": "section.6.5",
+      "section_code": "6.5",
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-floyd-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "graph-floyd-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.6.5.floyd.v1",
+      "diagnostic_rule_ids": [
+        "floyd.round"
+      ],
+      "micro_topic_ids": [
+        "floyd.round"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "floyd.round",
+          "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+          "node_name": "Floyd算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "dijkstra",
+      "label": "Dijkstra",
+      "capability_id": "section.6.5",
+      "section_code": "6.5",
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-shortest-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "graph-shortest-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.6.5.v1",
+      "diagnostic_rule_ids": [
+        "dijkstra.relax"
+      ],
+      "micro_topic_ids": [
+        "dijkstra.relax"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "dijkstra.relax",
+          "node_uid": "bf01eef5-b38a-4e8f-9824-05923c585a8c",
+          "node_name": "Dijkstra 算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "floyd_each",
+      "label": "Floyd 逐轮矩阵",
+      "capability_id": "section.6.5",
+      "section_code": "6.5",
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-floyd-each-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "graph-floyd-each-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.6.5.floyd_each.v1",
+      "diagnostic_rule_ids": [
+        "floyd_each.matrix"
+      ],
+      "micro_topic_ids": [
+        "floyd_each.matrix"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "floyd_each.matrix",
+          "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+          "node_name": "Floyd算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "preorder",
+      "label": "先序遍历",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-preorder-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "tree-preorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.5.3.preorder.v1",
+      "diagnostic_rule_ids": [
+        "preorder.order"
+      ],
+      "micro_topic_ids": [
+        "preorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "preorder.order",
+          "node_uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df",
+          "node_name": "先序遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "inorder",
+      "label": "中序遍历",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-traversal-01；可用练法 order。",
+      "example_ids": [
+        "tree-traversal-01"
+      ],
+      "practice_forms": [
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.5.3.inorder.v1",
+      "diagnostic_rule_ids": [
+        "inorder.order"
+      ],
+      "micro_topic_ids": [
+        "inorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "inorder.order",
+          "node_uid": "19301622-2158-41d1-b760-396a8a8a5447",
+          "node_name": "中序遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "postorder",
+      "label": "后序遍历",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-postorder-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "tree-postorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.5.3.postorder.v1",
+      "diagnostic_rule_ids": [
+        "postorder.order"
+      ],
+      "micro_topic_ids": [
+        "postorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "postorder.order",
+          "node_uid": "db80a1dd-caab-4920-ba4a-71e021803c07",
+          "node_name": "后序遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "levelorder",
+      "label": "层次遍历",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-levelorder-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "tree-levelorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.5.3.levelorder.v1",
+      "diagnostic_rule_ids": [
+        "levelorder.order"
+      ],
+      "micro_topic_ids": [
+        "levelorder.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "levelorder.order",
+          "node_uid": "280fab0b-79c9-4ff1-9379-94ffe3a425c4",
+          "node_name": "层次遍历",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "bracket_match",
+      "label": "括号匹配",
+      "capability_id": "section.3.2",
+      "section_code": "3.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 bracket-match-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "bracket-match-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.3.2.bracket_match.v1",
+      "diagnostic_rule_ids": [
+        "bracket_match.stack"
+      ],
+      "micro_topic_ids": [
+        "bracket_match.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "bracket_match.stack",
+          "node_uid": "4812e4e4-1172-4c37-8668-1fc994b9ec1b",
+          "node_name": "括号匹配",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "binary_number",
+      "label": "二叉树编号与结点数",
+      "capability_id": "section.5.2",
+      "section_code": "5.2",
+      "status": "not_applicable",
+      "reason": "二叉树编号与结点数计算，适合规则题，不需要逐节点操作轨迹。",
+      "example_ids": [],
+      "practice_forms": [],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.5.2.binary_number.v1",
+      "diagnostic_rule_ids": [],
+      "micro_topic_ids": [],
+      "graph_links": [],
+      "graph_link_status": "none",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "quick_partition",
+      "label": "快速排序划分",
+      "capability_id": "section.8.3",
+      "section_code": "8.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 quick-partition-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "quick-partition-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.8.3.quick_partition.v1",
+      "diagnostic_rule_ids": [
+        "quick_partition.equal"
+      ],
+      "micro_topic_ids": [
+        "quick_partition.equal"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "quick_partition.equal",
+          "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+          "node_name": "快速排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        },
+        {
+          "micro_topic_id": "quick_partition.equal",
+          "node_uid": "028c7fbe-d2b4-439f-9f80-60a84fe0ce16",
+          "node_name": "枢轴",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": true
+    },
+    {
+      "method": "prim",
+      "label": "Prim 最小生成树",
+      "capability_id": "section.6.4",
+      "section_code": "6.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-prim-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "graph-prim-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.6.4.prim.v1",
+      "diagnostic_rule_ids": [
+        "prim.selection"
+      ],
+      "micro_topic_ids": [
+        "prim.selection"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "prim.selection",
+          "node_uid": "71aa76ff-06ed-404a-8c9b-f94c250b9e11",
+          "node_name": "Prim算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "shell_sort",
+      "label": "希尔排序",
+      "capability_id": "section.8.2",
+      "section_code": "8.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 shell-sort-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "shell-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.8.2.shell_sort.v1",
+      "diagnostic_rule_ids": [
+        "shell_sort.gap"
+      ],
+      "micro_topic_ids": [
+        "shell_sort.gap"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "shell_sort.gap",
+          "node_uid": "b904ace8-b061-445f-ad3a-d68b12d0fa6a",
+          "node_name": "希尔排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "binary_insert",
+      "label": "折半插入排序",
+      "capability_id": "section.8.2",
+      "section_code": "8.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 binary-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "binary-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.8.2.binary_insert.v1",
+      "diagnostic_rule_ids": [
+        "binary_insert.position"
+      ],
+      "micro_topic_ids": [
+        "binary_insert.position"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "binary_insert.position",
+          "node_uid": "78553c9f-9d52-40cb-9ff6-9ee85e57899a",
+          "node_name": "折半插入排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "heap_sort",
+      "label": "堆排序",
+      "capability_id": "section.8.4",
+      "section_code": "8.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 heap-sort-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "heap-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "binary_tree",
+      "verification_rule": "section.8.4.heap_sort.v1",
+      "diagnostic_rule_ids": [
+        "heap_sort.sift"
+      ],
+      "micro_topic_ids": [
+        "heap_sort.sift"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "heap_sort.sift",
+          "node_uid": "ba27b97a-7ebf-4f84-94c3-25034521d62d",
+          "node_name": "堆排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "expression_eval",
+      "label": "表达式求值",
+      "capability_id": "section.3.2",
+      "section_code": "3.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 expression-eval-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "expression-eval-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.3.2.expression_eval.v1",
+      "diagnostic_rule_ids": [
+        "expression_eval.stack"
+      ],
+      "micro_topic_ids": [
+        "expression_eval.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "expression_eval.stack",
+          "node_uid": "66e211ba-64d4-4bcb-a91b-5e907137d4cf",
+          "node_name": "表达式求值",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "number_base_out",
+      "label": "十进制转其他进制",
+      "capability_id": "section.3.2",
+      "section_code": "3.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 number-base-out-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "number-base-out-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.3.2.number_base_out.v1",
+      "diagnostic_rule_ids": [
+        "number_base_out.remainder"
+      ],
+      "micro_topic_ids": [
+        "number_base_out.remainder"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "number_base_out.remainder",
+          "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+          "node_name": "数制转换",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "number_base_in",
+      "label": "其他进制转十进制",
+      "capability_id": "section.3.2",
+      "section_code": "3.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 number-base-in-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "number-base-in-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.3.2.number_base_in.v1",
+      "diagnostic_rule_ids": [
+        "number_base_in.weight"
+      ],
+      "micro_topic_ids": [
+        "number_base_in.weight"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "number_base_in.weight",
+          "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+          "node_name": "数制转换",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "hash_chain",
+      "label": "链地址法散列",
+      "capability_id": "section.7.4",
+      "section_code": "7.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-chain-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-chain-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.7.4.hash_chain.v1",
+      "diagnostic_rule_ids": [
+        "hash_chain.collision"
+      ],
+      "micro_topic_ids": [
+        "hash_chain.collision"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_chain.collision",
+          "node_uid": "0eec289a-f8a0-4358-81ff-7babd4de14ac",
+          "node_name": "链地址法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "hash_quadratic",
+      "label": "二次探测散列",
+      "capability_id": "section.7.4",
+      "section_code": "7.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-quadratic-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-quadratic-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.7.4.hash_quadratic.v1",
+      "diagnostic_rule_ids": [
+        "hash_quadratic.path"
+      ],
+      "micro_topic_ids": [
+        "hash_quadratic.path"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_quadratic.path",
+          "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+          "node_name": "开放定址法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "hash_double",
+      "label": "双重散列",
+      "capability_id": "section.7.4",
+      "section_code": "7.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-double-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-double-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.7.4.hash_double.v1",
+      "diagnostic_rule_ids": [
+        "hash_double.step"
+      ],
+      "micro_topic_ids": [
+        "hash_double.step"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_double.step",
+          "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+          "node_name": "开放定址法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "hash_rehash",
+      "label": "再散列",
+      "capability_id": "section.7.4",
+      "section_code": "7.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 hash-rehash-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "hash-rehash-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.7.4.hash_rehash.v1",
+      "diagnostic_rule_ids": [
+        "hash_rehash.resize"
+      ],
+      "micro_topic_ids": [
+        "hash_rehash.resize"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "hash_rehash.resize",
+          "node_uid": "91a195c7-835d-4383-9a76-9f09d4df8428",
+          "node_name": "再哈希法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "inorder_iterative",
+      "label": "非递归中序遍历",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-inorder-iterative-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-inorder-iterative-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "binary_tree",
+      "verification_rule": "section.5.3.inorder_iterative.v1",
+      "diagnostic_rule_ids": [
+        "inorder_iterative.stack"
+      ],
+      "micro_topic_ids": [
+        "inorder_iterative.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "inorder_iterative.stack",
+          "node_uid": "19301622-2158-41d1-b760-396a8a8a5447",
+          "node_name": "中序遍历",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "preorder_iterative",
+      "label": "非递归先序遍历",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-preorder-iterative-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-preorder-iterative-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "binary_tree",
+      "verification_rule": "section.5.3.preorder_iterative.v1",
+      "diagnostic_rule_ids": [
+        "preorder_iterative.stack"
+      ],
+      "micro_topic_ids": [
+        "preorder_iterative.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "preorder_iterative.stack",
+          "node_uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df",
+          "node_name": "先序遍历",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "huffman_decode",
+      "label": "哈夫曼解码",
+      "capability_id": "tree.huffman_wpl",
+      "section_code": "5.6",
+      "status": "trace_ready",
+      "reason": "可编辑示例 huffman-decode-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "huffman-decode-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "tree.huffman_wpl.huffman_decode.v1",
+      "diagnostic_rule_ids": [
+        "huffman_decode.code"
+      ],
+      "micro_topic_ids": [
+        "huffman_decode.code"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "huffman_decode.code",
+          "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+          "node_name": "哈夫曼编码",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "merge_sort_full",
+      "label": "完整二路归并排序",
+      "capability_id": "section.8.5",
+      "section_code": "8.5",
+      "status": "trace_ready",
+      "reason": "可编辑示例 merge-sort-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "merge-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.8.5.merge_sort.v1",
+      "diagnostic_rule_ids": [
+        "merge_sort.pass"
+      ],
+      "micro_topic_ids": [
+        "merge_sort.pass"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "merge_sort.pass",
+          "node_uid": "f7826309-06f1-495c-becf-6a44c4f3ce92",
+          "node_name": "归并排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "radix_sort_full",
+      "label": "基数排序多趟",
+      "capability_id": "section.8.6",
+      "section_code": "8.6",
+      "status": "trace_ready",
+      "reason": "可编辑示例 radix-sort-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "radix-sort-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.8.6.radix_sort.v1",
+      "diagnostic_rule_ids": [
+        "radix_sort.digit"
+      ],
+      "micro_topic_ids": [
+        "radix_sort.digit"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "radix_sort.digit",
+          "node_uid": "c64798cd-d4c1-4211-a852-72350ec2c439",
+          "node_name": "基数排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "traversal_space",
+      "label": "遍历算法空间复杂度",
+      "capability_id": "section.1.5",
+      "section_code": "1.5",
+      "status": "not_applicable",
+      "reason": "遍历算法的空间复杂度分析，没有可逐步编辑的数据结构状态。",
+      "example_ids": [],
+      "practice_forms": [],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.1.5.traversal_space.v1",
+      "diagnostic_rule_ids": [],
+      "micro_topic_ids": [],
+      "graph_links": [],
+      "graph_link_status": "none",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "sparse_triple",
+      "label": "稀疏矩阵三元组",
+      "capability_id": "section.4.2",
+      "section_code": "4.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 sparse-triple-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "sparse-triple-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.4.2.sparse_triple.v1",
+      "diagnostic_rule_ids": [
+        "sparse_triple.entry"
+      ],
+      "micro_topic_ids": [
+        "sparse_triple.entry"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "sparse_triple.entry",
+          "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+          "node_name": "稀疏矩阵",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "sparse_cross",
+      "label": "稀疏矩阵十字链表",
+      "capability_id": "section.4.2",
+      "section_code": "4.2",
+      "status": "trace_ready",
+      "reason": "可编辑示例 sparse-cross-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "sparse-cross-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.4.2.sparse_cross.v1",
+      "diagnostic_rule_ids": [
+        "sparse_cross.links"
+      ],
+      "micro_topic_ids": [
+        "sparse_cross.links"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "sparse_cross.links",
+          "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+          "node_name": "稀疏矩阵",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "threaded_inorder",
+      "label": "中序线索化",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-threaded-inorder-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-threaded-inorder-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "binary_tree",
+      "verification_rule": "section.5.3.threaded_inorder.v1",
+      "diagnostic_rule_ids": [
+        "threaded_inorder.successor"
+      ],
+      "micro_topic_ids": [
+        "threaded_inorder.successor"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "threaded_inorder.successor",
+          "node_uid": "57704c36-1d38-44ce-b965-034a7ef4fadb",
+          "node_name": "中序线索二叉树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "postorder_iterative",
+      "label": "非递归后序遍历",
+      "capability_id": "section.5.3",
+      "section_code": "5.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 tree-postorder-iterative-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "tree-postorder-iterative-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "binary_tree",
+      "verification_rule": "section.5.3.postorder_iterative.v1",
+      "diagnostic_rule_ids": [
+        "postorder_iterative.flag"
+      ],
+      "micro_topic_ids": [
+        "postorder_iterative.flag"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "postorder_iterative.flag",
+          "node_uid": "db80a1dd-caab-4920-ba4a-71e021803c07",
+          "node_name": "后序遍历",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "huffman_optimality",
+      "label": "哈夫曼最优性",
+      "capability_id": "tree.huffman_wpl",
+      "section_code": "5.6",
+      "status": "not_applicable",
+      "reason": "哈夫曼最优性证明，观察对象是证明步骤而不是结构状态。",
+      "example_ids": [],
+      "practice_forms": [],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "tree.huffman_wpl.optimality.v1",
+      "diagnostic_rule_ids": [],
+      "micro_topic_ids": [],
+      "graph_links": [],
+      "graph_link_status": "none",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "critical_path",
+      "label": "关键路径",
+      "capability_id": "section.6.6",
+      "section_code": "6.6",
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-critical-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "graph-critical-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "timeline",
+      "verification_rule": "section.6.6.critical_path.v1",
+      "diagnostic_rule_ids": [
+        "critical_path.ve_vl"
+      ],
+      "micro_topic_ids": [
+        "critical_path.ve_vl"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "critical_path.ve_vl",
+          "node_uid": "09efccdc-f30f-46ef-ac1c-53b038769bb4",
+          "node_name": "关键路径",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "avl_rotate",
+      "label": "AVL 旋转",
+      "capability_id": "section.7.3",
+      "section_code": "7.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 avl-rotate-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "avl-rotate-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "rotation",
+      "verification_rule": "section.7.3.avl_rotate.v1",
+      "diagnostic_rule_ids": [
+        "avl_rotate.balance"
+      ],
+      "micro_topic_ids": [
+        "avl_rotate.balance"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "avl_rotate.balance",
+          "node_uid": "76fad29e-d4af-4f46-819b-dcbd39472211",
+          "node_name": "平衡二叉树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "btree_order",
+      "label": "B 树阶与关键字",
+      "capability_id": "section.7.3",
+      "section_code": "7.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 btree-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "btree-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.7.3.btree_order.v1",
+      "diagnostic_rule_ids": [
+        "btree_insert.split"
+      ],
+      "micro_topic_ids": [
+        "btree_insert.split"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "btree_insert.split",
+          "node_uid": "06e5792a-6ab6-4f9b-84c6-fb00e9691183",
+          "node_name": "B树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "bplus_order",
+      "label": "B+ 树阶与关键字",
+      "capability_id": "section.7.3",
+      "section_code": "7.3",
+      "status": "trace_ready",
+      "reason": "可编辑示例 bplus-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "bplus-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.7.3.bplus_order.v1",
+      "diagnostic_rule_ids": [
+        "bplus_insert.split"
+      ],
+      "micro_topic_ids": [
+        "bplus_insert.split"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "bplus_insert.split",
+          "node_uid": "b3d63a36-1e2b-41a0-81da-db21ddca7503",
+          "node_name": "B+树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "multiway_merge",
+      "label": "多路归并",
+      "capability_id": "section.8.5",
+      "section_code": "8.5",
+      "status": "trace_ready",
+      "reason": "可编辑示例 multiway-merge-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "multiway-merge-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.8.5.multiway_merge.v1",
+      "diagnostic_rule_ids": [
+        "multiway_merge.source"
+      ],
+      "micro_topic_ids": [
+        "multiway_merge.source"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "multiway_merge.source",
+          "node_uid": "807716b0-4556-49eb-b81e-9b4622595fc5",
+          "node_name": "多路归并",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "replacement_selection",
+      "label": "置换—选择",
+      "capability_id": "section.8.7",
+      "section_code": "8.7",
+      "status": "trace_ready",
+      "reason": "可编辑示例 replacement-selection-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "replacement-selection-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.8.7.replacement_selection.v1",
+      "diagnostic_rule_ids": [
+        "replacement_selection.run"
+      ],
+      "micro_topic_ids": [
+        "replacement_selection.run"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "replacement_selection.run",
+          "node_uid": "c7ca4b57-a4a0-4e7f-a156-398e85ba53c4",
+          "node_name": "置换—选择排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "loser_tree",
+      "label": "败者树",
+      "capability_id": "section.8.7",
+      "section_code": "8.7",
+      "status": "trace_ready",
+      "reason": "可编辑示例 loser-tree-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "loser-tree-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": true,
+      "visual_diagram": "table",
+      "verification_rule": "section.8.7.loser_tree.v1",
+      "diagnostic_rule_ids": [
+        "loser_tree.compare"
+      ],
+      "micro_topic_ids": [
+        "loser_tree.compare"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "loser_tree.compare",
+          "node_uid": "b0901d5d-27a9-45ba-b9d7-c57c6b66c1ea",
+          "node_name": "败者树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "huffman_code",
+      "label": "哈夫曼编码",
+      "capability_id": "tree.huffman_wpl",
+      "section_code": "5.6",
+      "status": "trace_ready",
+      "reason": "可编辑示例 huffman-01；可用练法 order。",
+      "example_ids": [
+        "huffman-01"
+      ],
+      "practice_forms": [
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "tree.huffman_wpl.huffman_code.v2",
+      "diagnostic_rule_ids": [
+        "huffman_code.prefix"
+      ],
+      "micro_topic_ids": [
+        "huffman_code.prefix"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "huffman_code.prefix",
+          "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+          "node_name": "哈夫曼编码",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "doubly_insert",
+      "label": "双链表插入指针",
+      "capability_id": "section.2.4",
+      "section_code": "2.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 doubly-insert-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "doubly-insert-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.2.4.doubly_insert.v1",
+      "diagnostic_rule_ids": [
+        "doubly_insert.pointers"
+      ],
+      "micro_topic_ids": [
+        "doubly_insert.pointers"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "doubly_insert.pointers",
+          "node_uid": "0e61025e-4b56-4ce0-b0e4-f4b86198d6a5",
+          "node_name": "双链表插入",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "doubly_delete",
+      "label": "双链表删除指针",
+      "capability_id": "section.2.4",
+      "section_code": "2.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 doubly-delete-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "doubly-delete-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.2.4.doubly_delete.v1",
+      "diagnostic_rule_ids": [
+        "doubly_delete.pointers"
+      ],
+      "micro_topic_ids": [
+        "doubly_delete.pointers"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "doubly_delete.pointers",
+          "node_uid": "1d6a6b2e-c6b4-42f6-82b1-606262a6e1f0",
+          "node_name": "双链表删除",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "doubly_links",
+      "label": "双链表插入和删除指针",
+      "capability_id": "section.2.4",
+      "section_code": "2.4",
+      "status": "trace_ready",
+      "reason": "可编辑示例 doubly-links-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "doubly-links-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "section.2.4.doubly_links.v1",
+      "diagnostic_rule_ids": [
+        "doubly_links.pointers"
+      ],
+      "micro_topic_ids": [
+        "doubly_links.pointers"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "doubly_links.pointers",
+          "node_uid": "ef73eafb-7bf0-40ae-9cc2-aa61269efa9f",
+          "node_name": "双链表",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "tree.forest.traversal",
+      "label": "一般树与森林遍历",
+      "capability_id": "tree.forest.traversal",
+      "section_code": "5.5",
+      "status": "trace_ready",
+      "reason": "可编辑示例 forest-traversal-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "forest-traversal-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "tree.forest.traversal.v1",
+      "diagnostic_rule_ids": [
+        "tree.forest.traversal.order"
+      ],
+      "micro_topic_ids": [
+        "tree.forest.traversal.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "tree.forest.traversal.order",
+          "node_uid": "655d7e14-a2ea-436c-9ab1-f3a1a9e7c472",
+          "node_name": "一般树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    },
+    {
+      "method": "graph.bfs.unweighted_shortest_path",
+      "label": "用 BFS 求无权图最短路径",
+      "capability_id": "graph.bfs.unweighted_shortest_path",
+      "section_code": "6.5",
+      "status": "trace_ready",
+      "reason": "可编辑示例 bfs-shortest-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "bfs-shortest-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "visual": false,
+      "visual_diagram": "",
+      "verification_rule": "graph.bfs.unweighted_shortest_path.v1",
+      "diagnostic_rule_ids": [
+        "graph.bfs.unweighted_shortest_path.layer"
+      ],
+      "micro_topic_ids": [
+        "graph.bfs.unweighted_shortest_path.layer"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "graph.bfs.unweighted_shortest_path.layer",
+          "node_uid": "41ee010b-f2d2-497e-ab58-130a85b6d1ef",
+          "node_name": "BFS",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
+      "pilot_diagnostic": false
+    }
+  ],
+  "section_examples": [
+    {
+      "example_id": "graph-topological-01",
+      "title": "拓扑排序",
+      "algorithm": "topological",
+      "section_codes": [
+        "6.6"
+      ],
+      "methods": [
+        "topological"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    },
+    {
+      "example_id": "circular-queue-01",
+      "title": "循环队列 front/rear/count",
+      "algorithm": "circular_queue",
+      "section_codes": [
+        "3.3"
+      ],
+      "methods": [
+        "circular_queue"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    },
+    {
+      "example_id": "stack-01",
+      "title": "栈的后进先出",
+      "algorithm": "stack",
+      "section_codes": [
+        "3.1"
+      ],
+      "methods": [
+        "stack"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    },
+    {
+      "example_id": "forest-traversal-01",
+      "title": "一般树与森林遍历",
+      "algorithm": "forest_traversal",
+      "section_codes": [
+        "5.5"
+      ],
+      "methods": [
+        "tree.forest.traversal"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    },
+    {
+      "example_id": "bfs-shortest-01",
+      "title": "BFS 无权图最短路径",
+      "algorithm": "bfs_shortest",
+      "section_codes": [
+        "6.5"
+      ],
+      "methods": [
+        "graph.bfs.unweighted_shortest_path"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    },
+    {
+      "example_id": "binary-search-01",
+      "title": "折半查找比较过程",
+      "algorithm": "binary_search",
+      "section_codes": [
+        "7.2"
+      ],
+      "methods": [
+        "binary_search"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    }
+  ],
+  "gaps": {
+    "no_trace": [
+      "binary_number",
+      "traversal_space",
+      "huffman_optimality"
+    ],
+    "trace_without_diagnostic": [],
+    "trace_without_graph_link": []
+  }
+}
