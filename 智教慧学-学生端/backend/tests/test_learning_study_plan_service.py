@@ -23,7 +23,7 @@ from app.schemas.learning_course_status import (
 from app.schemas.learning_target import TargetReadiness
 from app.services.learning_course_status_service import (
     CourseContext, LearningCourseStatusService, LearningStudyPlanService,
-    build_course_status,
+    build_course_status, split_week_steps,
 )
 from app.services.learning_target_service import build_index
 from fastapi import HTTPException
@@ -92,6 +92,12 @@ class SessionAdapter:
 
     async def execute(self, statement):
         return self.session.execute(statement)
+
+    async def scalar(self, statement):
+        return self.session.execute(statement).scalar()
+
+    async def scalars(self, statement):
+        return self.session.execute(statement).scalars()
 
     def add(self, instance):
         self.session.add(instance)
@@ -298,6 +304,23 @@ class NavigationServiceTests(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertEqual(missing.exception.status_code, 409)
         self.assertEqual(mismatch.exception.status_code, 409)
+
+
+class SplitWeekStepsTest(unittest.TestCase):
+    """本周建议最多 5 步，且不超过每周分钟预算。"""
+
+    def test_caps_steps_and_respects_budget(self):
+        steps = [SimpleNamespace(estimated_minutes=20, position=i) for i in range(1, 9)]
+        this_week, later = split_week_steps(steps, weekly_minutes=120)
+        self.assertEqual(len(this_week), 5)
+        self.assertEqual(len(later), 3)
+        self.assertEqual(sum(step.estimated_minutes for step in this_week), 100)
+
+    def test_budget_stops_before_cap(self):
+        steps = [SimpleNamespace(estimated_minutes=40, position=i) for i in range(1, 5)]
+        this_week, later = split_week_steps(steps, weekly_minutes=100)
+        self.assertEqual([step.position for step in this_week], [1, 2])
+        self.assertEqual([step.position for step in later], [3, 4])
 
 
 if __name__ == "__main__":

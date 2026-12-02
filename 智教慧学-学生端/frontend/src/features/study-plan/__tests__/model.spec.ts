@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { CourseStatusLearner, StudyPlanRead, StudyPlanStep } from '@/api/studyPlan'
 import {
-  bandForScore, categoryCards, evidenceCoverageText, evidenceStrengthLabels,
+  accuracyTrendText, bandForScore, canShowMastery, canShowTrend, categoryCards,
+  evidenceCoverageText, evidenceStrengthLabels,
   formatPercent, formatPoints, hasAnyRecords, masteryBandLabels, masteryScore,
   navigationLocation, planNextStepText, planProgressText, planStatusLabels,
+  planStepLocation, queryList, reviewIdsFromRefs, reviewLocationFromRefs,
   scheduleTone, sectionNavigationLocation, stepReadinessText, stepReasonText, trendTone,
   verificationCoverageText, weeklyMinutesLabel,
 } from '../model'
@@ -143,6 +145,46 @@ describe('study plan model', () => {
     expect(masteryScore(null)).toBe('—')
     expect(evidenceCoverageText(learner())).toBe('10/47 节有记录')
     expect(verificationCoverageText(learner())).toBe('2/47 节独立通过')
+  })
+
+  it('applies low-sample thresholds to mastery and trend copy', () => {
+    expect(canShowMastery(2, false)).toBe(false)
+    expect(canShowMastery(3, false)).toBe(true)
+    expect(canShowMastery(0, true)).toBe(true)
+    expect(canShowTrend(4, 8)).toBe(false)
+    expect(canShowTrend(5, 5)).toBe(true)
+    expect(accuracyTrendText(0.2, 4, 8)).toBe('样本不足，暂不比较趋势')
+    expect(accuracyTrendText(0.2, 5, 5)).toContain('提升 20 个百分点')
+  })
+
+  it('extracts review ids and builds section-focused review links', () => {
+    expect(reviewIdsFromRefs(['run:x', 'review:9', 'review:10'])).toEqual(['9', '10'])
+    expect(reviewLocationFromRefs(['review:9'], '6.3 图的遍历')).toEqual({
+      path: '/student/review',
+      query: { focus_items: '9', section_name: '6.3 图的遍历' },
+    })
+    expect(reviewLocationFromRefs([], '6.3 图的遍历')).toEqual({
+      path: '/student/review',
+      query: { section_name: '6.3 图的遍历' },
+    })
+  })
+
+  it('routes review plan steps to the review page with stable ids', () => {
+    const reviewStep = step({
+      action: 'review',
+      evidence_snapshot: { evidence: { refs: ['review:9', 'review:10'] } } as any,
+    })
+    expect(planStepLocation(plan(), reviewStep)).toEqual({
+      path: '/student/review',
+      query: { focus_items: '9,10', section_name: '6.3 图的遍历' },
+    })
+    expect(planStepLocation(plan(), step()).path).toBe('/student/plan')
+  })
+
+  it('parses comma-separated focus queries', () => {
+    expect(queryList('9, 10,,11')).toEqual(['9', '10', '11'])
+    expect(queryList(['9,10', '11'])).toEqual(['9', '10', '11'])
+    expect(queryList(undefined)).toEqual([])
   })
 
   it('explains trend and schedule without overclaiming', () => {

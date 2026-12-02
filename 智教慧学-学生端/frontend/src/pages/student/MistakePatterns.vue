@@ -6,12 +6,14 @@
  * 软证据明牌仅供参考，不落库、不影响统计与掌握度）。
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchMistakePatterns, fetchMistakeInsight, fetchMistakePatternBook, confirmMistakePattern, patchMistakePattern, removeMistakePattern, type MistakePattern, type MistakeInsightItem, type MistakePatternEntry } from '@/api/mistakes'
 import { formatUtcDate } from '@/utils/datetime'
 import { stateTypeLabel } from '@/utils/stateDetails'
+import { queryList } from '@/features/study-plan/model'
 
+const route = useRoute()
 const router = useRouter()
 
 const loading = ref(false)
@@ -37,6 +39,37 @@ type MistakeFilter = 'high' | 'medium' | 'low' | 'all'
 const mistakeFilter = ref<MistakeFilter>('high')
 const patternSearch = ref('')
 const listLimit = ref(24)
+
+const focusNodes = computed(() => new Set(queryList(route.query.focus_nodes)))
+const focusActive = computed(() => focusNodes.value.size > 0)
+const focusSectionName = computed(() =>
+  typeof route.query.section_name === 'string' ? route.query.section_name : '')
+const focusFoundCount = computed(() =>
+  items.value.filter(item => item.node_name && focusNodes.value.has(item.node_name)).length)
+
+function isFocusedNode(name: string | null) {
+  return Boolean(name && focusNodes.value.has(name))
+}
+
+function clearFocus() {
+  void router.replace({
+    query: { ...route.query, focus_nodes: undefined, section_name: undefined },
+  })
+  mistakeFilter.value = highItems.value.length ? 'high' : 'all'
+  listLimit.value = 24
+}
+
+async function applyFocus() {
+  if (!focusActive.value) return
+  activeTab.value = 'patterns'
+  mistakeFilter.value = 'all'
+  patternSearch.value = ''
+  listLimit.value = 100
+  await nextTick()
+  document.querySelector('.pattern-row.focus')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+watch(() => route.query.focus_nodes, () => { void applyFocus() })
 
 const highItems = computed(() => items.value.filter((p) => p.wrong_question_count >= 3))
 const mediumItems = computed(() => items.value.filter((p) => p.wrong_question_count === 2))
@@ -224,6 +257,7 @@ const load = async () => {
     // 客观统计刷新后旧归纳过期
     insightMap.value = new Map()
     insightNote.value = ''
+    await applyFocus()
   } catch (err: any) {
     console.error('获取错题统计失败:', err)
     // 401 由请求层统一清除 token 并跳登录页，这里兜接口/网络错误
@@ -296,6 +330,18 @@ onMounted(() => {
               <strong class="mono">{{ bookItems.length }}</strong>
             </div>
           </div>
+        </section>
+
+        <section v-if="focusActive" class="home-panel focus-banner">
+          <div>
+            <strong>已从课程学情定位</strong>
+            <p>
+              {{ focusSectionName || '相关知识点' }} ·
+              <template v-if="focusFoundCount">找到 {{ focusFoundCount }} 个错题知识点，已高亮。</template>
+              <template v-else>当前错题列表没有对应知识点，可能已解决或尚无记录。</template>
+            </p>
+          </div>
+          <button class="aly-btn-ghost" type="button" @click="clearFocus">显示全部错题共性</button>
         </section>
 
         <!-- 单面板双标签：薄弱知识点 / 共性本 -->
@@ -404,6 +450,7 @@ onMounted(() => {
                 v-for="p in visiblePatterns"
                 :key="`${p.course_id}-${p.kg_id}-${p.node_name ?? 'none'}`"
                 class="pattern-row"
+                :class="{ focus: isFocusedNode(p.node_name) }"
               >
                 <div class="row-main" :title="p.summary">
                   <div class="row-title-line">
@@ -1030,6 +1077,36 @@ onMounted(() => {
   &.is-resolved {
     opacity: 0.55;
   }
+
+  &.focus {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+}
+
+.focus-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-color: var(--accent-border);
+  background:
+    linear-gradient(135deg, var(--accent-soft), transparent 60%),
+    var(--bg-container);
+}
+
+.focus-banner strong {
+  font-size: 12px;
+  color: var(--color-primary);
+}
+
+.focus-banner p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
 }
 
 .row-main {

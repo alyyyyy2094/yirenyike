@@ -5,8 +5,8 @@
  * 到期清单与闪卡分区呈现（拍板：做题跳练习面板、翻卡在本页闭环，交互不同不混排）。
  * 入队来源：做题判分后自动入队（错题立即到期）/ 图谱节点「加入复习」生成概念卡（次日到期）。
  */
-import { computed, onActivated, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import {
@@ -28,12 +28,51 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 import { reviewTaskRoute } from '@/utils/learningSourceRoutes'
+import { queryList } from '@/features/study-plan/model'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('review')
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+
+const focusIds = computed(() => queryList(route.query.focus_items))
+const focusSectionName = computed(() =>
+  typeof route.query.section_name === 'string' ? route.query.section_name : '')
+const focusSet = computed(() => {
+  if (focusIds.value.length) return new Set(focusIds.value)
+  const section = focusSectionName.value
+  if (!section) return new Set<string>()
+  const code = section.split(/\s+/)[0]
+  return new Set(items.value
+    .filter(item => item.kg_node_name && (
+      item.kg_node_name === section
+      || item.kg_node_name.includes(section)
+      || section.includes(item.kg_node_name)
+      || item.kg_node_name.startsWith(code)))
+    .map(item => String(item.id)))
+})
+const focusActive = computed(() => focusSet.value.size > 0 || Boolean(focusSectionName.value))
+const focusFoundCount = computed(() =>
+  items.value.filter(item => focusSet.value.has(String(item.id))).length)
+
+function isFocused(id: number) {
+  return focusSet.value.has(String(id))
+}
+
+function clearFocus() {
+  void router.replace({
+    query: { ...route.query, focus_items: undefined, section_name: undefined },
+  })
+  dueLimit.value = 12
+}
+
+async function scrollToFocus() {
+  await nextTick()
+  document.querySelector('.due-row.focus, .flash-card.focus')
+    ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 
 const loading = ref(true)
 const items = ref<ReviewItem[]>([])
@@ -93,7 +132,7 @@ const remainingDue = computed(() => Math.max(0, filteredDueItems.value.length - 
 const overduePercent = (count: number) => dueTotal.value ? `${(count / dueTotal.value) * 100}%` : '0%'
 
 watch([dueFilter, dueSearch], () => {
-  dueLimit.value = 12
+  if (!focusActive.value) dueLimit.value = 12
 })
 
 function setDueFilter(kind: DueFilter) {
@@ -126,6 +165,15 @@ async function load() {
     }
     const dueIds = new Set(due.items.map((i) => i.id))
     flippedIds.value = new Set([...flippedIds.value].filter((id) => dueIds.has(id)))
+    if (focusActive.value) {
+      dueFilter.value = 'all'
+      dueSearch.value = ''
+      const positions = practiceItems.value
+        .map((item, index) => (focusSet.value.has(String(item.id)) ? index : -1))
+        .filter(index => index >= 0)
+      if (positions.length) dueLimit.value = Math.max(12, Math.max(...positions) + 1)
+      void scrollToFocus()
+    }
   } catch (e: any) {
     if (account && !isCurrentAccount(account)) return
     const detail = e?.response?.data?.detail
@@ -360,6 +408,18 @@ function goPractice(it: ReviewItem) {
         </div>
       </section>
 
+      <section v-if="focusActive && !loading" class="home-panel focus-banner">
+        <div>
+          <strong>已从课程学情定位</strong>
+          <p>
+            {{ focusSectionName || '相关小节' }} ·
+            <template v-if="focusFoundCount">找到 {{ focusFoundCount }} 项到期复习，已高亮。</template>
+            <template v-else>当前到期列表没有对应复习项，可能已复习或尚未到期。</template>
+          </p>
+        </div>
+        <button class="aly-btn-ghost" type="button" @click="clearFocus">显示全部复习项</button>
+      </section>
+
       <!-- 独立复习：需要换一组操作复验的卡，单独成区，不和普通到期项混排 -->
       <section v-if="recallItems.length" class="home-panel recall-panel">
         <header class="panel-head">
@@ -420,7 +480,7 @@ function goPractice(it: ReviewItem) {
             <span>{{ dueSearch ? '没有匹配的复习项，换个关键词试试。' : '这组已清空，换个分组继续。' }}</span>
           </div>
           <ul v-else class="due-list">
-            <li v-for="it in visibleDueItems" :key="it.id" class="due-row">
+            <li v-for="it in visibleDueItems" :key="it.id" class="due-row" :class="{ focus: isFocused(it.id) }">
               <span
                 class="type-mark"
                 :class="it.target_type"
@@ -494,7 +554,7 @@ function goPractice(it: ReviewItem) {
               <span class="count-chip mono">{{ cardItems.length }}</span>
             </header>
             <div class="card-grid">
-              <div v-for="it in cardItems" :key="it.id" class="flash-card" :class="{ flipped: flippedIds.has(it.id) }">
+              <div v-for="it in cardItems" :key="it.id" class="flash-card" :class="{ flipped: flippedIds.has(it.id), focus: isFocused(it.id) }">
                 <div class="flash-inner" @click="toggleFlip(it.id)">
                   <div class="flash-face flash-front">
                     <span class="flash-round mono">{{ itemMeta(it) }}</span>
@@ -948,6 +1008,36 @@ function goPractice(it: ReviewItem) {
   &:hover {
     background: var(--bg-container);
   }
+
+  &.focus {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+}
+
+.focus-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-color: var(--accent-border);
+  background:
+    linear-gradient(135deg, var(--accent-soft), transparent 60%),
+    var(--bg-container);
+}
+
+.focus-banner strong {
+  font-size: 12px;
+  color: var(--color-primary);
+}
+
+.focus-banner p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
 }
 
 .type-mark {
@@ -1181,6 +1271,12 @@ function goPractice(it: ReviewItem) {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.flash-card.focus .flash-inner {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 3px;
+  border-radius: 12px;
 }
 
 .flash-inner {

@@ -86,6 +86,26 @@ export function formatPoints(delta: number | null | undefined): string {
   return `较上一时段${points > 0 ? '提升' : '下降'} ${Math.abs(points)} 个百分点`
 }
 
+/** 低样本门槛：本节至少 3 题或已独立验证才展示掌握度。 */
+export function canShowMastery(answered: number, verified: boolean): boolean {
+  return answered >= 3 || verified
+}
+
+/** 低样本门槛：前后两段各至少 5 题才比较正确率趋势。 */
+export function canShowTrend(recentAnswered: number, previousAnswered: number): boolean {
+  return recentAnswered >= 5 && previousAnswered >= 5
+}
+
+export function accuracyTrendText(
+  delta: number | null | undefined,
+  recentAnswered: number,
+  previousAnswered: number,
+): string {
+  return canShowTrend(recentAnswered, previousAnswered)
+    ? formatPoints(delta)
+    : '样本不足，暂不比较趋势'
+}
+
 export function trendTone(delta: number | null | undefined): string {
   if (delta == null) return 'muted'
   const points = Math.round(delta * 100)
@@ -214,6 +234,45 @@ export function navigationLocation(plan: StudyPlanRead, step: StudyPlanStep) {
       ...(step.method ? { method: step.method } : {}),
     },
   }
+}
+
+/** 从证据引用里提取复习项 ID；入口只带稳定 ID，不带题面或作答正文。 */
+export function reviewIdsFromRefs(refs: string[] | null | undefined): string[] {
+  return (refs ?? [])
+    .filter(ref => ref.startsWith('review:'))
+    .map(ref => ref.slice('review:'.length))
+    .filter(Boolean)
+}
+
+export function reviewLocationFromRefs(
+  refs: string[] | null | undefined,
+  sectionName?: string | null,
+) {
+  const ids = reviewIdsFromRefs(refs)
+  return {
+    path: '/student/review',
+    query: {
+      ...(ids.length ? { focus_items: ids.join(',') } : {}),
+      ...(sectionName ? { section_name: sectionName } : {}),
+    },
+  }
+}
+
+/** 路线复习步骤优先去复习页；其余步骤仍进入对话工作台确认目标。 */
+export function planStepLocation(plan: StudyPlanRead, step: StudyPlanStep) {
+  if (step.action === 'review') {
+    return reviewLocationFromRefs(step.evidence_snapshot?.evidence.refs, step.section_name)
+  }
+  return navigationLocation(plan, step)
+}
+
+/** 解析逗号分隔的路由查询；兼容重复参数和空值。 */
+export function queryList(value: unknown): string[] {
+  const rows = Array.isArray(value) ? value : [value]
+  return rows
+    .flatMap(row => typeof row === 'string' ? row.split(',') : [])
+    .map(row => row.trim())
+    .filter(Boolean)
 }
 
 export function sectionNavigationLocation(courseId: number, section: {
