@@ -7,9 +7,10 @@ import {
 import PlanAdjustDrawer from '@/features/study-plan/PlanAdjustDrawer.vue'
 import PlanDetailDrawer from '@/features/study-plan/PlanDetailDrawer.vue'
 import RouteHistoryDrawer from '@/features/study-plan/RouteHistoryDrawer.vue'
+import RouteVerificationDialog from '@/features/study-plan/RouteVerificationDialog.vue'
 import {
   actionLabels, formatDate, formatCapturedAt, planStatusLabels, planStepTitle,
-  stepReasonText, weeklyMinutesLabel,
+  quickVerificationAvailable, stepReasonText, weeklyMinutesLabel,
 } from '@/features/study-plan/model'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import type { StudyPlanStep } from '@/api/studyPlan'
@@ -27,6 +28,8 @@ const ending = ref(false)
 const showAdjust = ref(false)
 const showDetail = ref(false)
 const showHistory = ref(false)
+const showVerification = ref(false)
+const verificationStep = ref<StudyPlanStep | null>(null)
 
 const plan = computed(() => visiblePlan.value)
 const pageLoading = computed(() =>
@@ -87,6 +90,12 @@ function stepClass(step: StudyPlanStep) {
 function openStep(step: StudyPlanStep) {
   if (!plan.value || isDraft.value || !activePlan.value || step.completed || !step.available) return
   openPlanStep(plan.value, step.id)
+}
+
+function openVerification(step: StudyPlanStep) {
+  if (!plan.value || isDraft.value || !activePlan.value || !quickVerificationAvailable(step)) return
+  verificationStep.value = step
+  showVerification.value = true
 }
 
 async function generate() {
@@ -272,8 +281,12 @@ onMounted(async () => {
             </div>
             <div v-if="nextOutsideWeek" class="aly-panel next-card">
               <div><small>下一步</small><h3>{{ planStepTitle(nextOutsideWeek) }}</h3><p>{{ stepReasonText(nextOutsideWeek) }}</p></div>
-              <button class="aly-btn" type="button" :disabled="isDraft || !activePlan || nextOutsideWeek.completed || !nextOutsideWeek.available"
-                @click="openStep(nextOutsideWeek)">{{ nextActionLabel }} <ArrowRight :size="16" /></button>
+              <div class="next-actions">
+                <button v-if="!isDraft && activePlan && quickVerificationAvailable(nextOutsideWeek)"
+                  class="aly-btn-ghost" type="button" @click="openVerification(nextOutsideWeek)">我会了，先考我</button>
+                <button class="aly-btn" type="button" :disabled="isDraft || !activePlan || nextOutsideWeek.completed || !nextOutsideWeek.available"
+                  @click="openStep(nextOutsideWeek)">{{ nextActionLabel }} <ArrowRight :size="16" /></button>
+              </div>
             </div>
             <ol v-if="weekly.length" class="week-list">
               <li v-for="step in weekly" :key="step.id" class="week-item" :class="stepClass(step)">
@@ -285,11 +298,15 @@ onMounted(async () => {
                     <p>{{ stepReasonText(step) }}</p>
                     <small>{{ step.chapter_name }} · 约 {{ step.estimated_minutes }} 分钟</small>
                   </div>
-                  <button :class="step.id === nextStep?.id ? 'aly-btn next-btn' : 'aly-btn-ghost week-action'"
-                    type="button" :disabled="isDraft || !activePlan || step.completed || !step.available" @click="openStep(step)">
-                    {{ step.id === nextStep?.id ? nextActionLabel : stepAction(step) }}
-                    <ArrowRight v-if="step.id === nextStep?.id" :size="16" />
-                  </button>
+                  <div class="week-actions">
+                    <button v-if="!isDraft && activePlan && quickVerificationAvailable(step)"
+                      class="aly-btn-ghost week-action" type="button" @click="openVerification(step)">我会了，先考我</button>
+                    <button :class="step.id === nextStep?.id ? 'aly-btn next-btn' : 'aly-btn-ghost week-action'"
+                      type="button" :disabled="isDraft || !activePlan || step.completed || !step.available" @click="openStep(step)">
+                      {{ step.id === nextStep?.id ? nextActionLabel : stepAction(step) }}
+                      <ArrowRight v-if="step.id === nextStep?.id" :size="16" />
+                    </button>
+                  </div>
                 </div>
               </li>
             </ol>
@@ -301,8 +318,12 @@ onMounted(async () => {
                   <span class="week-index" aria-hidden="true">{{ step.position }}</span>
                   <div class="week-content">
                     <div class="week-body"><h3>{{ planStepTitle(step) }}</h3><p>{{ stepReasonText(step) }}</p></div>
-                    <button class="aly-btn-ghost week-action" type="button"
-                      :disabled="isDraft || !activePlan || step.completed || !step.available" @click="openStep(step)">{{ stepAction(step) }}</button>
+                    <div class="week-actions">
+                      <button v-if="!isDraft && activePlan && quickVerificationAvailable(step)"
+                        class="aly-btn-ghost week-action" type="button" @click="openVerification(step)">我会了，先考我</button>
+                      <button class="aly-btn-ghost week-action" type="button"
+                        :disabled="isDraft || !activePlan || step.completed || !step.available" @click="openStep(step)">{{ stepAction(step) }}</button>
+                    </div>
                   </div>
                 </li>
               </ol>
@@ -366,6 +387,12 @@ onMounted(async () => {
       :items="history"
       @close="showHistory = false"
     />
+    <RouteVerificationDialog
+      :open="showVerification"
+      :plan-id="plan?.plan_id ?? null"
+      :step="verificationStep"
+      @close="showVerification = false"
+    />
   </div>
 </template>
 
@@ -412,6 +439,8 @@ onMounted(async () => {
 .step-unavailable .week-content { border-style: dashed; }
 .current-label,.next-card small { color: var(--color-primary); font-size: 12px; font-weight: 720; }
 .week-action { min-height: 37px; padding-inline: 10px; }
+.week-actions,.next-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.next-actions { justify-content: flex-end; }
 .later-block { padding-top: 3px; }
 .later-block summary { cursor: pointer; color: var(--text-primary); font-size: 14px; font-weight: 670; padding: 7px 0; }
 .later-block .week-list { margin-top: 7px; }

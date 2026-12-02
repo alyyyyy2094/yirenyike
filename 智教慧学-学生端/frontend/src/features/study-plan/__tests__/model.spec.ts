@@ -5,7 +5,7 @@ import {
   evidenceCoverageText, evidenceStrengthLabels,
   formatPercent, formatPoints, hasAnyRecords, masteryBandLabels, masteryScore,
   navigationLocation, planNextStepText, planProgressText, planStatusLabels,
-  planStepLocation, queryList, reviewIdsFromRefs, reviewLocationFromRefs,
+  planStepLocation, queryList, quickVerificationAvailable, reviewIdsFromRefs, reviewLocationFromRefs,
   scheduleTone, sectionNavigationLocation, stepReadinessText, stepReasonText, trendTone,
   verificationCoverageText, weeklyMinutesLabel,
 } from '../model'
@@ -185,6 +185,14 @@ describe('study plan model', () => {
     expect(queryList('9, 10,,11')).toEqual(['9', '10', '11'])
     expect(queryList(['9,10', '11'])).toEqual(['9', '10', '11'])
     expect(queryList(undefined)).toEqual([])
+  })
+
+  it('opens quick verification only for queue-to-BFS steps that are usable', () => {
+    expect(quickVerificationAvailable(step({ section_name: '3.3 循环队列' }))).toBe(true)
+    expect(quickVerificationAvailable(step({ section_name: '6.3 图的遍历' }))).toBe(true)
+    expect(quickVerificationAvailable(step({ section_name: '8.3 快速排序' }))).toBe(false)
+    expect(quickVerificationAvailable(step({ section_name: '6.3 图的遍历', completed: true }))).toBe(false)
+    expect(quickVerificationAvailable(step({ section_name: '6.3 图的遍历', available: false }))).toBe(false)
   })
 
   it('explains trend and schedule without overclaiming', () => {

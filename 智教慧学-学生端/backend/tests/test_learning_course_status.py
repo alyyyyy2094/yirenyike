@@ -466,6 +466,9 @@ class ApiRegistrationTests(unittest.TestCase):
             "/api/learning/study-plans/{plan_id}",
             "/api/learning/study-plans/{plan_id}/archive",
             "/api/learning/study-plans/{plan_id}/end",
+            "/api/learning/study-plans/{plan_id}/verification",
+            "/api/learning/study-plans/{plan_id}/verification/{verification_id}/hint",
+            "/api/learning/study-plans/{plan_id}/verification/{verification_id}/submit",
         ):
             self.assertIn(path, paths)
 
