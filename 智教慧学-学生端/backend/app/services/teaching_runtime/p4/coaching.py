@@ -289,9 +289,13 @@ class CoachingMixin:
                 if exposure is None:
                     await reservation.rollback()
                     return self._checkpoint_pilot_result(state, "这道题的曝光状态无法确认，请稍后重试。", method)
+        causes = pilot.initial_causes(method) if method in pilot.TOPICS else {}
+        if prior_focus and prior_focus in causes:
+            causes[prior_focus] = 1
         record = contract.freeze(pilot.PilotWait(
             case_id=case_id, mode=mode, question=question, stage=stage,
             focus=question.field if isinstance(question, course_checkpoints.RuleQuestion) else focus,
+            causes=causes,
             seen=list(dict.fromkeys([*seen, shape])), probes=probes + int(stage == "probe"),
             prior_focus=prior_focus, recall_origin=recall_origin, standalone=standalone,
             action=action,
@@ -405,6 +409,9 @@ class CoachingMixin:
         direction_needed = (record.stage == "probe" and record.probes < 2
                             and pilot.needs_direction_check(record.question, answer))
         focus = pilot.focus_for(record.question, answer)
+        causes = pilot.update_causes(record.causes, focus, correct)
+        record = record.model_copy(update={"causes": causes})
+        focus = pilot.preferred_focus(causes, focus)
         decision = actions.next_pilot_action(
             stage=record.stage, focus=record.focus, correct=correct,
             direction_needed=direction_needed, probes=record.probes,
@@ -414,6 +421,7 @@ class CoachingMixin:
             "stage": record.stage, "field": record.question.field, "correct": correct, "assisted": record.assisted,
             "format_retry": record.format_retry, "prior_checkpoint_used": record.prior_focus is not None,
             "action": decision.action, "action_reason": decision.reason, "focus": focus,
+            "candidate_causes": dict(causes),
             "diagnostic": self._pilot_diagnostic(record, correct, focus=focus).get("diagnostic"),
             "response_elapsed_ms": pilot.response_elapsed_ms(record),
             **contract.summary(record),
