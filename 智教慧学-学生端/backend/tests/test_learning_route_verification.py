@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """学生主动核验：未见短题、提示不计独立通过、版本变化与调整草案。"""
 from __future__ import annotations
 
@@ -17,16 +16,22 @@ from app.models.learning_route_verification import LearningRouteVerification
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.schemas.learning_chapter import ChapterProgress, ChapterSectionProgress
 from app.schemas.learning_course_status import (
-    ChapterStatus, CourseStatusLearner, EvidenceFlags, SectionEvidence,
-    SectionRecommendation, SectionStatus, StudyCategoryCounts,
+    ChapterStatus,
+    EvidenceFlags,
+    SectionEvidence,
+    SectionRecommendation,
+    SectionStatus,
+    StudyCategoryCounts,
 )
 from app.schemas.learning_route_verification import (
-    RouteVerificationHintRequest, RouteVerificationIssueRequest,
+    RouteVerificationHintRequest,
+    RouteVerificationIssueRequest,
     RouteVerificationSubmitRequest,
 )
 from app.schemas.learning_target import TargetReadiness
 from app.services.learning_course_status_service import (
-    CourseContext, build_course_status,
+    CourseContext,
+    build_course_status,
 )
 from app.services.learning_route_verification import LearningRouteVerificationService
 from app.services.learning_target_service import build_index

@@ -13,7 +13,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.models.learning_route_verification import LearningRouteVerification
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
