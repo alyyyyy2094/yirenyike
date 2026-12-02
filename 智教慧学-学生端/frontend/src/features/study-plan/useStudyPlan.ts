@@ -5,7 +5,7 @@ import {
   studyPlanApi, type CourseStatus, type EvidenceSnapshot, type PlanRevisionProposal,
   type StudyPlanHistoryItem, type StudyPlanRead, type StudyStatusExplanation,
 } from '@/api/studyPlan'
-import { navigationLocation, sectionNavigationLocation } from './model'
+import { planStepLocation, sectionNavigationLocation } from './model'
 
 function messageOf(error: unknown, fallback: string): string {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -36,6 +36,8 @@ export function useStudyPlan() {
   const explaining = ref(false)
   const explainError = ref('')
   const loading = ref(false)
+  const coursesLoading = ref(false)
+  const planLoading = ref(false)
   const statusError = ref('')
   const planError = ref('')
   const generating = ref(false)
@@ -50,6 +52,7 @@ export function useStudyPlan() {
   const canGenerate = computed(() => Boolean(courseId.value) && !generating.value && !loading.value)
 
   async function loadCourses() {
+    coursesLoading.value = true
     try {
       const rows = await learningRunsApi.catalogs()
       courses.value = rows.map(row => ({ course_id: row.course_id, course_name: row.course_name }))
@@ -61,6 +64,8 @@ export function useStudyPlan() {
       }
     } catch (error) {
       planError.value = messageOf(error, '课程目录读取失败，请稍后重试。')
+    } finally {
+      coursesLoading.value = false
     }
   }
 
@@ -121,6 +126,7 @@ export function useStudyPlan() {
   async function loadPlan() {
     if (!courseId.value) return
     const course = courseId.value
+    planLoading.value = true
     planError.value = ''
     try {
       const result = await studyPlanApi.current(course)
@@ -129,6 +135,8 @@ export function useStudyPlan() {
       draftPlan.value = result.draft
     } catch (error) {
       if (courseId.value === course) planError.value = messageOf(error, '学习路线读取失败，请稍后重试。')
+    } finally {
+      if (courseId.value === course) planLoading.value = false
     }
   }
 
@@ -153,6 +161,11 @@ export function useStudyPlan() {
   function setWindowDays(days: number) {
     if (windowDays.value === days) return
     windowDays.value = days
+    explanation.value = null
+    explainError.value = ''
+  }
+
+  function clearExplanation() {
     explanation.value = null
     explainError.value = ''
   }
@@ -253,7 +266,7 @@ export function useStudyPlan() {
   function openPlanStep(plan: StudyPlanRead, stepId: number) {
     const step = plan.steps.find(item => item.id === stepId) ?? plan.next_step
     if (!step) return
-    void router.push(navigationLocation(plan, step))
+    void router.push(planStepLocation(plan, step))
   }
 
   function openSection(section: {
@@ -295,9 +308,10 @@ export function useStudyPlan() {
   return {
     router, courses, courseId, status, evidence, proposal, currentPlan, draftPlan, history, windowDays,
     explanation, explaining, explainError, evidenceLoading, evidenceError, proposalLoading, proposalError,
-    activePlan, visiblePlan, hasPlan, nextStep, capturedAt, loading, statusError,
-    planError, generating, confirming, loaded, canGenerate,
-    loadCourses, loadStatus, loadEvidence, loadProposal, loadPlan, loadHistory, loadAll, setWindowDays, explainStatus,
+    activePlan, visiblePlan, hasPlan, nextStep, capturedAt, loading, coursesLoading, planLoading,
+    statusError, planError, generating, confirming, loaded, canGenerate,
+    loadCourses, loadStatus, loadEvidence, loadProposal, loadPlan, loadHistory, loadAll, setWindowDays,
+    clearExplanation, explainStatus,
     generateDraft, confirmPlan, archiveDraft, endPlan,
     openPlanStep, openSection, openChapter,
   }

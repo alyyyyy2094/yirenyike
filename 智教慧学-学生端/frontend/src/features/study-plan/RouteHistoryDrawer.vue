@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import type { StudyPlanHistoryItem } from '@/api/studyPlan'
 import { formatDate, planStatusLabels, weeklyMinutesLabel } from './model'
@@ -10,9 +10,23 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: [] }>()
 
+const closeBtn = ref<HTMLButtonElement>()
+let lastFocused: HTMLElement | null = null
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.open) emit('close')
 }
+
+watch(() => props.open, async open => {
+  if (open) {
+    lastFocused = document.activeElement as HTMLElement | null
+    await nextTick()
+    closeBtn.value?.focus()
+  } else {
+    await nextTick()
+    lastFocused?.focus()
+  }
+})
 
 onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
@@ -20,8 +34,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
 <template>
   <Teleport to="body">
-    <Transition name="history">
-      <div v-if="open" class="history-backdrop" @click.self="emit('close')">
+    <div v-if="open" class="history-backdrop" @click.self="emit('close')">
         <aside class="history-drawer" role="dialog" aria-modal="true" aria-label="路线版本历史">
           <header class="history-head">
             <div>
@@ -29,7 +42,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
               <h2>版本历史</h2>
               <p>保留每次草案和已确认路线；只读，不影响当前任务。</p>
             </div>
-            <button class="history-close" type="button" aria-label="关闭" @click="emit('close')">
+            <button ref="closeBtn" class="history-close" type="button" aria-label="关闭" @click="emit('close')">
               <X :size="20" />
             </button>
           </header>
@@ -64,7 +77,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           </div>
         </aside>
       </div>
-    </Transition>
   </Teleport>
 </template>
 

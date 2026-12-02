@@ -5,6 +5,7 @@ import {
   ArrowRight, CheckCircle2, History, RefreshCw, Route, SlidersHorizontal,
 } from 'lucide-vue-next'
 import PlanAdjustDrawer from '@/features/study-plan/PlanAdjustDrawer.vue'
+import PlanDetailDrawer from '@/features/study-plan/PlanDetailDrawer.vue'
 import RouteHistoryDrawer from '@/features/study-plan/RouteHistoryDrawer.vue'
 import {
   actionLabels, formatDate, formatCapturedAt, planStatusLabels, planStepTitle,
@@ -15,7 +16,8 @@ import type { StudyPlanStep } from '@/api/studyPlan'
 
 const {
   router, courses, courseId, visiblePlan, activePlan, history,
-  loading, planError, generating, confirming, proposal, proposalLoading, proposalError,
+  coursesLoading, planLoading, planError, generating, confirming,
+  proposal, proposalLoading, proposalError,
   loadCourses, loadPlan, loadHistory, loadProposal, generateDraft, confirmPlan,
   archiveDraft, endPlan: endCurrentPlan, openPlanStep,
 } = useStudyPlan()
@@ -23,9 +25,12 @@ const {
 const form = reactive({ goal: '', weeklyMinutes: 120, deadline: '' })
 const ending = ref(false)
 const showAdjust = ref(false)
+const showDetail = ref(false)
 const showHistory = ref(false)
 
 const plan = computed(() => visiblePlan.value)
+const pageLoading = computed(() =>
+  (coursesLoading.value && !courses.value.length) || (planLoading.value && !plan.value))
 const isDraft = computed(() => plan.value?.status === 'draft')
 const nextStep = computed(() => plan.value?.next_step ?? null)
 const weekly = computed(() => plan.value?.this_week ?? [])
@@ -53,7 +58,7 @@ const evidenceText = computed(() => plan.value?.evidence_captured_at
   : '依据生成时的学情快照')
 const nextActionLabel = computed(() => {
   if (!nextStep.value) return '查看路线'
-  if (!activePlan.value) return '确认路线后开始'
+  if (isDraft.value || !activePlan.value) return '确认路线后开始'
   return actionLabels[nextStep.value.action]
 })
 
@@ -66,7 +71,7 @@ watch(() => plan.value, value => {
 
 function stepAction(step: StudyPlanStep): string {
   if (step.completed) return '已通过'
-  if (!activePlan.value) return '确认后开始'
+  if (isDraft.value || !activePlan.value) return '确认后开始'
   return actionLabels[step.action]
 }
 
@@ -79,7 +84,7 @@ function stepClass(step: StudyPlanStep) {
 }
 
 function openStep(step: StudyPlanStep) {
-  if (!plan.value || !activePlan.value || step.completed || !step.available) return
+  if (!plan.value || isDraft.value || !activePlan.value || step.completed || !step.available) return
   openPlanStep(plan.value, step.id)
 }
 
@@ -138,6 +143,15 @@ function openAdjust() {
   if (!proposal.value) void loadProposal()
 }
 
+function openDetail() {
+  showDetail.value = true
+}
+
+function openContract() {
+  showDetail.value = false
+  void router.push({ path: '/student/evidence', query: { tab: 'contract' } })
+}
+
 function openHistory() {
   showHistory.value = true
   void loadHistory()
@@ -176,8 +190,8 @@ onMounted(async () => {
               </option>
             </select>
           </label>
-          <button class="aly-btn-ghost" type="button" :disabled="loading" @click="refresh">
-            <RefreshCw :size="14" /> {{ loading ? '刷新中…' : '刷新' }}
+          <button class="aly-btn-ghost" type="button" :disabled="coursesLoading || planLoading" @click="refresh">
+            <RefreshCw :size="14" /> {{ coursesLoading || planLoading ? '刷新中…' : '刷新' }}
           </button>
           <router-link class="aly-btn-ghost" to="/student/study">
             <Route :size="14" /> 看课程学情
@@ -185,12 +199,17 @@ onMounted(async () => {
         </div>
       </header>
 
-      <section v-if="!courses.length" class="aly-panel empty-state">
+      <section v-if="pageLoading" class="aly-panel loading-state" role="status">
+        <span class="loading-spinner" />
+        <p>{{ coursesLoading && !courses.length ? '正在读取课程目录…' : '正在读取学习路线…' }}</p>
+      </section>
+
+      <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
         <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
       </section>
 
-      <section v-else-if="!plan && !loading" class="route-empty aly-panel">
+      <section v-else-if="!plan" class="route-empty aly-panel">
         <div class="empty-copy">
           <p class="empty-eyebrow mono">开始规划</p>
           <h2>生成一条可确认的学习路线</h2>
@@ -224,7 +243,7 @@ onMounted(async () => {
             </label>
           </div>
           <div class="empty-actions">
-            <button class="aly-btn" type="button" :disabled="generating || loading" @click="generate">
+            <button class="aly-btn" type="button" :disabled="generating || pageLoading" @click="generate">
               {{ generating ? '正在生成路线草案…' : '生成学习路线草案' }}
               <ArrowRight v-if="!generating" :size="15" />
             </button>
@@ -246,8 +265,9 @@ onMounted(async () => {
               <span v-if="plan.plan_version" class="hero-version mono">版本 {{ plan.plan_version }}</span>
               <span class="hero-evidence">{{ evidenceText }}</span>
               <router-link class="hero-evidence-link" to="/student/study">看完整学情</router-link>
+              <button class="hero-detail-link" type="button" @click="openDetail">路线说明</button>
             </div>
-            <h2 class="hero-title">{{ plan.summary || plan.message || '按当前证据安排学习顺序。' }}</h2>
+            <h2 class="hero-title">{{ plan.message || plan.summary || '按当前证据安排学习顺序。' }}</h2>
             <p class="hero-goal" v-if="plan.goal_text">目标：{{ plan.goal_text }}</p>
             <p class="hero-schedule">{{ scheduleLine }}</p>
           </div>
@@ -261,6 +281,25 @@ onMounted(async () => {
           <div v-if="plan.evidence_changed" class="evidence-changed">
             <span>学情已有更新；进展会按新证据重算。</span>
             <button type="button" @click="openAdjust">查看调整建议 <ArrowRight :size="13" /></button>
+          </div>
+        </section>
+
+        <section v-if="isDraft" class="draft-banner aly-panel">
+          <div class="draft-copy">
+            <p class="draft-eyebrow mono">待确认草案</p>
+            <h2>先确认这条路线，再开始下一步</h2>
+            <p>
+              确认后才会成为当前路线；确认前不会改任务、掌握度或已有路线。
+              <template v-if="activePlan"> 当前生效的是版本 {{ activePlan.plan_version }}。</template>
+            </p>
+          </div>
+          <div class="draft-actions">
+            <button class="aly-btn" type="button" :disabled="confirming" @click="confirm">
+              {{ confirming ? '正在确认…' : '确认这条路线' }} <CheckCircle2 v-if="!confirming" :size="15" />
+            </button>
+            <button class="aly-btn-ghost" type="button" :disabled="confirming" @click="archive">
+              放弃草案
+            </button>
           </div>
         </section>
 
@@ -278,7 +317,7 @@ onMounted(async () => {
           <button
             class="aly-btn next-btn"
             type="button"
-            :disabled="!activePlan || nextStep.completed || !nextStep.available"
+            :disabled="isDraft || !activePlan || nextStep.completed || !nextStep.available"
             @click="openStep(nextStep)"
           >
             {{ nextActionLabel }} <ArrowRight :size="15" />
@@ -308,7 +347,7 @@ onMounted(async () => {
               <button
                 class="week-action"
                 type="button"
-                :disabled="!activePlan || step.completed || !step.available"
+                :disabled="isDraft || !activePlan || step.completed || !step.available"
                 @click="openStep(step)"
               >
                 {{ stepAction(step) }}
@@ -329,7 +368,7 @@ onMounted(async () => {
                 <button
                   class="week-action"
                   type="button"
-                  :disabled="!activePlan || step.completed || !step.available"
+                  :disabled="isDraft || !activePlan || step.completed || !step.available"
                   @click="openStep(step)"
                 >
                   {{ stepAction(step) }}
@@ -340,15 +379,7 @@ onMounted(async () => {
         </section>
 
         <section class="route-actions">
-          <template v-if="isDraft">
-            <button class="aly-btn" type="button" :disabled="confirming" @click="confirm">
-              {{ confirming ? '正在确认…' : '确认这条路线' }} <CheckCircle2 v-if="!confirming" :size="15" />
-            </button>
-            <button class="aly-btn-ghost" type="button" :disabled="confirming" @click="archive">
-              放弃草案
-            </button>
-          </template>
-          <template v-else>
+          <template v-if="!isDraft">
             <button class="aly-btn-ghost" type="button" @click="openAdjust">
               <SlidersHorizontal :size="14" /> 调整路线
             </button>
@@ -381,6 +412,12 @@ onMounted(async () => {
       @close="showAdjust = false"
       @retry="loadProposal"
       @regenerate="regenerate"
+    />
+    <PlanDetailDrawer
+      :open="showDetail"
+      :plan="plan"
+      @close="showDetail = false"
+      @contract="openContract"
     />
     <RouteHistoryDrawer
       :open="showHistory"
@@ -596,6 +633,18 @@ onMounted(async () => {
 
 .hero-evidence-link:hover {
   text-decoration: underline;
+}
+
+.hero-detail-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.hero-detail-link:hover {
+  color: var(--color-primary);
 }
 
 .hero-title {
@@ -975,6 +1024,69 @@ onMounted(async () => {
   margin-left: auto;
   font-size: 10px;
   color: var(--text-tertiary);
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.loading-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-divider);
+  border-top-color: var(--color-primary);
+  animation: route-spin .9s linear infinite;
+}
+
+@keyframes route-spin {
+  to { transform: rotate(360deg); }
+}
+
+.draft-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 20px 24px;
+  border-color: var(--accent-border);
+  background:
+    linear-gradient(135deg, var(--accent-soft), transparent 60%),
+    var(--bg-secondary);
+}
+
+.draft-eyebrow {
+  margin: 0 0 5px;
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--color-primary);
+}
+
+.draft-copy h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.draft-copy p:not(.draft-eyebrow) {
+  margin: 5px 0 0;
+  max-width: 620px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.draft-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .empty-state {

@@ -5,13 +5,14 @@ import AttentionList from '@/features/study-plan/AttentionList.vue'
 import CourseMap from '@/features/study-plan/CourseMap.vue'
 import SectionEvidenceDrawer from '@/features/study-plan/SectionEvidenceDrawer.vue'
 import StudyHeadline from '@/features/study-plan/StudyHeadline.vue'
-import { sectionNavigationLocation } from '@/features/study-plan/model'
+import { reviewLocationFromRefs, sectionNavigationLocation } from '@/features/study-plan/model'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import type { CourseAttentionItem, SectionStatus } from '@/api/studyPlan'
 
 const {
-  router, courses, courseId, status, loading, statusError,
-  loadCourses, loadStatus, evidence, loadEvidence,
+  router, courses, courseId, status, loading, coursesLoading, statusError,
+  loadCourses, loadStatus, evidence, evidenceLoading, evidenceError, loadEvidence,
+  explanation, explaining, explainError, clearExplanation, explainStatus,
 } = useStudyPlan()
 
 const attention = computed(() => status.value?.attention ?? [])
@@ -33,7 +34,7 @@ function findSection(uid: string | null): SectionStatus | null {
 
 function openAttention(item: CourseAttentionItem) {
   if (item.target === 'review') {
-    void router.push('/student/review')
+    void router.push(reviewLocationFromRefs(item.evidence_refs, item.section_uid ? item.title : null))
     return
   }
   if (item.target === 'route') {
@@ -57,9 +58,39 @@ function openAttention(item: CourseAttentionItem) {
   void router.push('/student/route')
 }
 
+function reviewAttention(item: CourseAttentionItem) {
+  void router.push(reviewLocationFromRefs(item.evidence_refs, item.title))
+}
+
+function archiveAttention(item: CourseAttentionItem) {
+  void router.push({
+    path: '/student/evidence',
+    query: {
+      tab: 'weakness',
+      ...(item.section_uid ? { section_uid: item.section_uid } : {}),
+    },
+  })
+}
+
+function openArchiveSection(section: SectionStatus) {
+  drawerOpen.value = false
+  void router.push({
+    path: '/student/evidence',
+    query: {
+      tab: 'weakness',
+      ...(section.section_uid ? { section_uid: section.section_uid } : {}),
+    },
+  })
+}
+
+function openArchiveSelected() {
+  if (selected.value) openArchiveSection(selected.value)
+}
+
 function openEvidence(item: CourseAttentionItem) {
   const section = findSection(item.section_uid)
   if (section) {
+    clearExplanation()
     selected.value = section
     drawerOpen.value = true
     return
@@ -68,6 +99,7 @@ function openEvidence(item: CourseAttentionItem) {
 }
 
 function openSection(section: SectionStatus) {
+  clearExplanation()
   selected.value = section
   drawerOpen.value = true
 }
@@ -93,8 +125,9 @@ function practiceNode(nodeName: string) {
 }
 
 function openReview() {
+  const section = selected.value
   drawerOpen.value = false
-  void router.push('/student/review')
+  void router.push(reviewLocationFromRefs(section?.evidence.refs, section?.section_name))
 }
 
 function openStuck(id: string) {
@@ -103,8 +136,19 @@ function openStuck(id: string) {
 }
 
 function openMistakes() {
+  const section = selected.value
+  const nodes = (section?.evidence.nodes ?? [])
+    .map(node => node.node_name)
+    .filter(Boolean)
+    .slice(0, 12)
   drawerOpen.value = false
-  void router.push('/student/mistakes')
+  void router.push({
+    path: '/student/mistakes',
+    query: {
+      ...(nodes.length ? { focus_nodes: nodes.join(',') } : {}),
+      ...(section?.section_name ? { section_name: section.section_name } : {}),
+    },
+  })
 }
 
 function openRoute() {
@@ -149,8 +193,8 @@ onMounted(async () => {
               </option>
             </select>
           </label>
-          <button class="aly-btn-ghost" type="button" :disabled="loading" @click="refresh">
-            <RefreshCw :size="14" /> {{ loading ? '刷新中…' : '刷新' }}
+          <button class="aly-btn-ghost" type="button" :disabled="loading || coursesLoading" @click="refresh">
+            <RefreshCw :size="14" /> {{ loading || coursesLoading ? '刷新中…' : '刷新' }}
           </button>
           <router-link class="aly-btn-ghost" to="/student/route">
             <Route :size="14" /> 学习路线
@@ -158,7 +202,12 @@ onMounted(async () => {
         </div>
       </header>
 
-      <section v-if="!courses.length" class="aly-panel empty-state">
+      <section v-if="coursesLoading && !courses.length" class="aly-panel loading-state" role="status">
+        <span class="loading-spinner" />
+        <p>正在读取课程目录…</p>
+      </section>
+
+      <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
         <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
       </section>
@@ -179,6 +228,8 @@ onMounted(async () => {
             :loading="loading"
             @open="openAttention"
             @evidence="openEvidence"
+            @review="reviewAttention"
+            @archive="archiveAttention"
             @route="router.push('/student/route')"
           />
 
@@ -209,12 +260,22 @@ onMounted(async () => {
       :section="selected"
       :diagnostics="evidence?.course_id === courseId && evidence.personalization_enabled ? evidence.diagnostics ?? [] : null"
       :course-id="courseId"
+      :captured-at="status?.captured_at"
+      :window-days="status?.window_days"
+      :snapshot="evidence?.course_id === courseId ? evidence : null"
+      :snapshot-loading="evidenceLoading"
+      :snapshot-error="evidenceError"
+      :explanation="explanation"
+      :explaining="explaining"
+      :explain-error="explainError"
       @close="drawerOpen = false"
       @open-section="openFromDrawer"
       @practice="practiceNode"
       @review="openReview"
       @stuck="openStuck"
       @mistakes="openMistakes"
+      @archive="openArchiveSelected"
+      @explain="explainStatus"
       @route="openRoute"
     />
   </div>
@@ -300,6 +361,28 @@ onMounted(async () => {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.loading-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-divider);
+  border-top-color: var(--color-primary);
+  animation: study-spin .9s linear infinite;
+}
+
+@keyframes study-spin {
+  to { transform: rotate(360deg); }
 }
 
 .empty-state {

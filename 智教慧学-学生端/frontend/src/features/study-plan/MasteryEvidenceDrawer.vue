@@ -89,8 +89,10 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 let previousOverflow = ''
+let lastFocused: HTMLElement | null = null
 watch(() => [props.open, props.nodeUid, props.courseId], async ([open]) => {
   if (open) {
+    lastFocused = document.activeElement as HTMLElement | null
     await nextTick()
     closeBtn.value?.focus()
     previousOverflow = document.body.style.overflow
@@ -100,6 +102,8 @@ watch(() => [props.open, props.nodeUid, props.courseId], async ([open]) => {
     document.body.style.overflow = previousOverflow
     evidence.value = null
     error.value = ''
+    await nextTick()
+    lastFocused?.focus()
   }
 })
 
@@ -112,8 +116,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <Transition name="mastery-drawer">
-      <div v-if="open" class="mastery-backdrop" @click.self="close">
+    <div v-if="open" class="mastery-backdrop" @click.self="close">
         <aside class="mastery-drawer" role="dialog" aria-modal="true" :aria-label="`${nodeName} 掌握度依据`">
           <header class="mastery-head">
             <div>
@@ -251,7 +254,6 @@ onBeforeUnmount(() => {
           </footer>
         </aside>
       </div>
-    </Transition>
   </Teleport>
 </template>
 

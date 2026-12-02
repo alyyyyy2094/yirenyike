@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
 import {
   AlertTriangle, ArrowRight, CheckCircle2, Clock, Play, RotateCcw, Sparkles,
 } from 'lucide-vue-next'
 import type { AttentionKind, CourseAttentionItem } from '@/api/studyPlan'
+import { reviewIdsFromRefs } from './model'
 
-defineProps<{
+const props = defineProps<{
   items: CourseAttentionItem[]
   loading?: boolean
 }>()
 const emit = defineEmits<{
   open: [item: CourseAttentionItem]
   evidence: [item: CourseAttentionItem]
+  review: [item: CourseAttentionItem]
+  archive: [item: CourseAttentionItem]
   route: []
 }>()
 
@@ -27,8 +30,32 @@ const kindMeta: Record<AttentionKind, {
   start: { label: '可以开始', icon: Sparkles, tone: 'start' },
 }
 
+const isNarrow = ref(false)
+const showAll = ref(false)
+let media: MediaQueryList | null = null
+
+function syncNarrow(event: MediaQueryList | MediaQueryListEvent) {
+  isNarrow.value = event.matches
+  if (!event.matches) showAll.value = true
+}
+
+onMounted(() => {
+  media = window.matchMedia('(max-width: 720px)')
+  syncNarrow(media)
+  media.addEventListener('change', syncNarrow)
+})
+
+onBeforeUnmount(() => media?.removeEventListener('change', syncNarrow))
+
+const visibleItems = computed(() =>
+  isNarrow.value && !showAll.value ? props.items.slice(0, 2) : props.items)
+
 function metaOf(item: CourseAttentionItem) {
   return kindMeta[item.kind]
+}
+
+function hasReviewRefs(item: CourseAttentionItem) {
+  return reviewIdsFromRefs(item.evidence_refs).length > 0
 }
 </script>
 
@@ -62,7 +89,7 @@ function metaOf(item: CourseAttentionItem) {
 
     <div v-else class="attention-list">
       <article
-        v-for="(item, index) in items"
+        v-for="(item, index) in visibleItems"
         :key="`${item.kind}:${item.section_uid || item.title}`"
         class="attention-card"
         :class="`tone-${metaOf(item).tone}`"
@@ -91,16 +118,38 @@ function metaOf(item: CourseAttentionItem) {
           >
             {{ item.action_label }} <ArrowRight :size="14" />
           </button>
-          <button
-            v-if="item.section_uid"
-            class="attention-link"
-            type="button"
-            @click="emit('evidence', item)"
-          >
-            看证据
-          </button>
+          <details v-if="item.section_uid || hasReviewRefs(item)" class="attention-more">
+            <summary>更多</summary>
+            <div class="attention-menu">
+              <button
+                v-if="item.section_uid"
+                type="button"
+                @click="emit('evidence', item)"
+              >
+                看证据
+              </button>
+              <button
+                v-if="hasReviewRefs(item)"
+                type="button"
+                @click="emit('review', item)"
+              >
+                去复习
+              </button>
+              <button type="button" @click="emit('archive', item)">
+                学习档案
+              </button>
+            </div>
+          </details>
         </div>
       </article>
+      <button
+        v-if="isNarrow && items.length > 2"
+        class="attention-expand"
+        type="button"
+        @click="showAll = !showAll"
+      >
+        {{ showAll ? '收起，只显示前 2 条' : `显示全部 ${items.length} 项` }}
+      </button>
     </div>
   </section>
 </template>
@@ -296,6 +345,70 @@ function metaOf(item: CourseAttentionItem) {
 
 .attention-link:hover {
   color: var(--color-primary);
+}
+
+.attention-more {
+  position: relative;
+}
+
+.attention-more summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  text-align: right;
+}
+
+.attention-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.attention-more summary::after {
+  content: ' ▾';
+}
+
+.attention-more[open] summary::after {
+  content: ' ▴';
+}
+
+.attention-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 110px;
+  padding: 4px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .22);
+}
+
+.attention-menu button {
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: left;
+}
+
+.attention-menu button:hover {
+  background: var(--bg-content);
+  color: var(--color-primary);
+}
+
+.attention-expand {
+  align-self: center;
+  padding: 6px 12px;
+  border: 1px dashed var(--bg-divider);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
 }
 
 .attention-empty {

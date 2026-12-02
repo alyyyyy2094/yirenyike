@@ -1,18 +1,32 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  AlertTriangle, ArrowRight, BookOpen, CheckCircle2, RotateCcw, Target, X,
+  AlertTriangle, ArrowRight, BookOpen, CheckCircle2, RotateCcw, Sparkles, Target, X,
 } from 'lucide-vue-next'
 import DiagnosticPracticePanel from './DiagnosticPracticePanel.vue'
 import MasteryEvidenceDrawer from './MasteryEvidenceDrawer.vue'
-import type { DiagnosticCheck, EvidenceItem, MethodProgress, NodeMastery, SectionStatus } from '@/api/studyPlan'
-import { actionLabels, formatPercent, masteryScore, statusLabels } from './model'
+import type {
+  DiagnosticCheck, EvidenceItem, EvidenceSnapshot, MethodProgress, NodeMastery,
+  SectionStatus, StudyStatusExplanation,
+} from '@/api/studyPlan'
+import {
+  accuracyTrendText, actionLabels, canShowMastery, formatCapturedAt, formatPercent,
+  masteryScore, statusLabels,
+} from './model'
 
 const props = defineProps<{
   open: boolean
   section: SectionStatus | null
   courseId: number | null
   diagnostics?: DiagnosticCheck[] | null
+  capturedAt?: string | null
+  windowDays?: number | null
+  snapshot?: EvidenceSnapshot | null
+  snapshotLoading?: boolean
+  snapshotError?: string
+  explanation?: StudyStatusExplanation | null
+  explaining?: boolean
+  explainError?: string
 }>()
 const emit = defineEmits<{
   close: []
@@ -21,12 +35,15 @@ const emit = defineEmits<{
   review: []
   stuck: [id: string]
   mistakes: []
+  archive: []
+  explain: []
   route: []
 }>()
 
 const closeBtn = ref<HTMLButtonElement>()
 const evidenceNode = ref<NodeMastery | null>(null)
 const evidenceOpen = ref(false)
+let lastFocused: HTMLElement | null = null
 const section = computed(() => props.section)
 const methods = computed(() => (section.value?.methods ?? []).slice(0, 6))
 const nodes = computed(() => (section.value?.evidence.nodes ?? []).slice(0, 6))
@@ -37,7 +54,8 @@ const evidenceItems = computed<EvidenceItem[]>(() => section.value
   : [])
 const stuckItem = computed(() => section.value?.evidence.stuck_items?.[0] ?? null)
 const showMastery = computed(() => Boolean(section.value
-  && (section.value.evidence.answered >= 3 || section.value.progress.verification_status === 'verified')))
+  && canShowMastery(section.value.evidence.answered,
+    section.value.progress.verification_status === 'verified')))
 const recentAccuracy = computed(() => {
   if (!section.value || section.value.evidence.answered < 3) return '样本不足'
   if (section.value.evidence.recent_accuracy == null) return '近期无判分'
@@ -58,6 +76,21 @@ const masteryText = computed(() => {
     ? `${section.value.evidence.mastery_label} ${masteryScore(section.value.evidence.mastery_degree)}`
     : '掌握度记录不足'
 })
+const evidenceMeta = computed(() => {
+  const current = section.value
+  if (!current) return ''
+  const parts = []
+  if (props.capturedAt) parts.push(`采集于 ${formatCapturedAt(props.capturedAt)}`)
+  if (props.windowDays) parts.push(`近 ${props.windowDays} 天窗口`)
+  parts.push(`${current.evidence.sources.length} 类来源 · ${current.evidence.refs.length} 条引用`)
+  return parts.join(' · ')
+})
+const sectionUnknowns = computed(() => {
+  const uid = section.value?.section_uid
+  return (props.snapshot?.unknowns ?? []).filter(item => !uid || item.section_uid === uid).slice(0, 3)
+})
+const topFacts = computed(() => (props.snapshot?.facts ?? []).slice(0, 3))
+const topHypotheses = computed(() => (props.snapshot?.hypotheses ?? []).slice(0, 2))
 
 function methodStatus(item: MethodProgress): string {
   if (item.progress.verification_status === 'verified') return '已独立验证'
@@ -119,12 +152,15 @@ function onKeydown(event: KeyboardEvent) {
 let previousOverflow = ''
 watch(() => props.open, async value => {
   if (value) {
+    lastFocused = document.activeElement as HTMLElement | null
     await nextTick()
     closeBtn.value?.focus()
     previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
   } else {
     document.body.style.overflow = previousOverflow
+    await nextTick()
+    lastFocused?.focus()
   }
 })
 
@@ -137,8 +173,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <Transition name="drawer">
-      <div v-if="open && section" class="drawer-backdrop" @click.self="close">
+    <div v-if="open && section" class="drawer-backdrop" @click.self="close">
         <aside class="drawer" role="dialog" aria-modal="true" :aria-label="section.section_name">
           <header class="drawer-head">
             <div>
@@ -163,6 +198,7 @@ onBeforeUnmount(() => {
 
           <div class="drawer-scroll">
             <p class="drawer-conclusion">{{ section.conclusion }}</p>
+            <p class="drawer-meta">{{ evidenceMeta }}</p>
 
             <div class="drawer-primary">
               <button class="aly-btn" type="button" @click="primary">
@@ -173,11 +209,24 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
+            <div class="drawer-ai">
+              <button class="more-link" type="button" :disabled="explaining" @click="emit('explain')">
+                <Sparkles :size="13" /> {{ explaining ? '正在生成只读解释…' : '让 AI 解释这份学情' }}
+              </button>
+              <p class="drawer-ai-note">只把已有规则结论交给模型；不新增证据、不写评级或掌握度。</p>
+              <p v-if="explainError" class="drawer-ai-error" role="alert">{{ explainError }}</p>
+              <p v-else-if="explanation" class="drawer-ai-result">{{ explanation.explanation }}</p>
+            </div>
+
             <div class="drawer-metrics">
               <div class="metric">
                 <span>近期正确率</span>
                 <strong>{{ recentAccuracy }}</strong>
-                <small>{{ section.evidence.answered }} 题记录</small>
+                <small>
+                  {{ section.evidence.answered }} 题记录 ·
+                  {{ accuracyTrendText(section.evidence.accuracy_delta,
+                    section.evidence.recent_answered, section.evidence.previous_answered) }}
+                </small>
               </div>
               <div class="metric">
                 <span>错题</span>
@@ -261,6 +310,41 @@ onBeforeUnmount(() => {
               当前没有可展开的错题、卡点或错题共性；可先完成一次练习或任务。
             </p>
 
+            <details class="drawer-details">
+              <summary>事实 / 假设 / 未知（整课快照）</summary>
+              <p v-if="snapshotLoading" class="drawer-note">正在读取证据快照…</p>
+              <p v-else-if="snapshotError" class="drawer-note" role="alert">{{ snapshotError }}</p>
+              <template v-else-if="snapshot">
+                <div class="snapshot-group">
+                  <strong>事实</strong>
+                  <ul v-if="topFacts.length">
+                    <li v-for="fact in topFacts" :key="fact.ref">{{ fact.label }}<span v-if="fact.detail"> · {{ fact.detail }}</span></li>
+                  </ul>
+                  <p v-else class="drawer-note">暂无已落库事实。</p>
+                </div>
+                <div class="snapshot-group">
+                  <strong>观察假设</strong>
+                  <ul v-if="topHypotheses.length">
+                    <li v-for="item in topHypotheses" :key="item.id">{{ item.claim }}</li>
+                  </ul>
+                  <p v-else class="drawer-note">暂无观察假设。</p>
+                </div>
+                <div class="snapshot-group">
+                  <strong>本节未知</strong>
+                  <ul v-if="sectionUnknowns.length">
+                    <li v-for="item in sectionUnknowns" :key="`${item.section_uid}:${item.method || ''}`">
+                      {{ item.section_name }}<span v-if="item.method"> · {{ item.method }}</span>：{{ item.reason }}
+                    </li>
+                  </ul>
+                  <p v-else class="drawer-note">本节没有登记未知项。</p>
+                </div>
+                <button class="more-link" type="button" @click="emit('archive')">
+                  查看完整证据与学习档案 <ArrowRight :size="13" />
+                </button>
+              </template>
+              <p v-else class="drawer-note">证据快照暂不可用。</p>
+            </details>
+
             <div class="drawer-more">
               <button v-if="section.evidence.review_due" type="button" class="more-link" @click="emit('review')">
                 <RotateCcw :size="13" /> 去复习
@@ -287,7 +371,6 @@ onBeforeUnmount(() => {
             :section-uid="section.section_uid" :section-name="section.section_name" />
         </aside>
       </div>
-    </Transition>
   </Teleport>
 
   <MasteryEvidenceDrawer
@@ -410,10 +493,81 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
 }
 
+.drawer-meta {
+  margin: -8px 0 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
 .drawer-primary {
   display: flex;
   gap: 9px;
   flex-wrap: wrap;
+}
+
+.drawer-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px dashed var(--bg-divider);
+  border-radius: var(--radius-sm);
+  background: var(--bg-container);
+}
+
+.drawer-ai-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.drawer-ai-result {
+  margin: 4px 0 0;
+  padding-top: 7px;
+  border-top: 1px dashed var(--bg-divider);
+  font-size: 11px;
+  line-height: 1.75;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+.drawer-ai-error {
+  margin: 4px 0 0;
+  color: var(--red);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.snapshot-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 9px;
+}
+
+.snapshot-group strong {
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.snapshot-group ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.snapshot-group li {
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.snapshot-group .more-link {
+  margin-top: 8px;
 }
 
 .drawer-metrics {

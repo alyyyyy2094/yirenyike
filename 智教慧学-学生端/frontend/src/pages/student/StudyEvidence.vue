@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   Archive, ArrowLeft, Brain, ChartNoAxesCombined, FileText, RefreshCw, Sparkles, Target,
 } from 'lucide-vue-next'
@@ -18,18 +19,22 @@ const tabs = [
   { key: 'memory' as const, label: '学习记忆', icon: Brain, hint: '细节记忆与最近记录' },
   { key: 'contract' as const, label: '目标合同', icon: FileText, hint: '目标原话与成功证据' },
 ]
-const activeTab = ref<TabKey>('overview')
+const route = useRoute()
+const validTab = (value: unknown): value is TabKey =>
+  typeof value === 'string' && tabs.some(tab => tab.key === value)
+const activeTab = ref<TabKey>(validTab(route.query.tab) ? route.query.tab : 'overview')
 const activeMeta = computed(() => tabs.find(tab => tab.key === activeTab.value) ?? tabs[0])
 const aiResultOpen = ref(false)
 
 const {
-  router, courses, courseId, status, statusError, explaining, explanation, explainError,
-  evidence, evidenceLoading, evidenceError,
+  router, courses, courseId, status, coursesLoading, statusError,
+  explaining, explanation, explainError, evidence, evidenceLoading, evidenceError,
   loadCourses, loadStatus, loadEvidence, explainStatus,
 } = useStudyPlan()
 
 function selectTab(key: TabKey) {
   activeTab.value = key
+  void router.replace({ query: { ...route.query, tab: key } })
 }
 
 function onCourseChange() {
@@ -93,7 +98,12 @@ onMounted(async () => {
 
       <p v-if="statusError && !aiResultOpen" class="status-error" role="alert">{{ statusError }}</p>
 
-      <section v-if="!courses.length" class="aly-panel empty-state">
+      <section v-if="coursesLoading && !courses.length" class="aly-panel loading-state" role="status">
+        <span class="loading-spinner" />
+        <p>正在读取课程目录…</p>
+      </section>
+
+      <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
         <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
       </section>
@@ -357,6 +367,28 @@ onMounted(async () => {
   font-size: 10px;
   line-height: 1.6;
   color: var(--text-tertiary);
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.loading-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-divider);
+  border-top-color: var(--color-primary);
+  animation: evidence-spin .9s linear infinite;
+}
+
+@keyframes evidence-spin {
+  to { transform: rotate(360deg); }
 }
 
 .empty-state {

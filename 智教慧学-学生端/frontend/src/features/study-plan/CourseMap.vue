@@ -1,11 +1,54 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChapterStatus, SectionStatus } from '@/api/studyPlan'
 import { statusLabels } from './model'
 
-defineProps<{
+const props = defineProps<{
   chapters: ChapterStatus[]
 }>()
 const emit = defineEmits<{ select: [section: SectionStatus] }>()
+
+const isNarrow = ref(false)
+const openChapters = ref<Set<string>>(new Set())
+let media: MediaQueryList | null = null
+
+function syncNarrow(event: MediaQueryList | MediaQueryListEvent) {
+  isNarrow.value = event.matches
+}
+
+function ensureFirstChapter() {
+  if (!openChapters.value.size && props.chapters.length) {
+    openChapters.value = new Set([props.chapters[0].chapter_uid])
+  }
+}
+
+function toggleChapter(uid: string) {
+  const next = new Set(openChapters.value)
+  if (next.has(uid)) next.delete(uid)
+  else next.add(uid)
+  openChapters.value = next
+}
+
+function chapterOpen(uid: string) {
+  return !isNarrow.value || openChapters.value.has(uid)
+}
+
+onMounted(() => {
+  media = window.matchMedia('(max-width: 780px)')
+  syncNarrow(media)
+  ensureFirstChapter()
+  media.addEventListener('change', syncNarrow)
+})
+
+onBeforeUnmount(() => media?.removeEventListener('change', syncNarrow))
+
+watch(
+  () => props.chapters.map(chapter => chapter.chapter_uid).join('|'),
+  () => {
+    openChapters.value = new Set(
+      props.chapters.length ? [props.chapters[0].chapter_uid] : [])
+  },
+)
 
 const legend = [
   { tone: 'verified', label: '已独立通过' },
@@ -88,8 +131,17 @@ function chapterPercent(chapter: ChapterStatus): number {
           <div class="chapter-bar" aria-hidden="true">
             <span :style="{ width: chapterPercent(chapter) + '%' }" />
           </div>
+          <button
+            v-if="isNarrow"
+            class="chapter-toggle"
+            type="button"
+            :aria-expanded="chapterOpen(chapter.chapter_uid)"
+            @click="toggleChapter(chapter.chapter_uid)"
+          >
+            {{ chapterOpen(chapter.chapter_uid) ? '收起' : '展开' }}
+          </button>
         </div>
-        <div class="map-cells">
+        <div v-if="chapterOpen(chapter.chapter_uid)" class="map-cells">
           <button
             v-for="section in chapter.sections"
             :key="section.section_uid"
@@ -232,6 +284,21 @@ function chapterPercent(chapter: ChapterStatus): number {
   border-radius: inherit;
   background: linear-gradient(90deg, var(--color-primary), var(--green));
   transition: width .3s ease;
+}
+
+.chapter-toggle {
+  padding: 3px 9px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: var(--bg-content);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.chapter-toggle:hover {
+  color: var(--color-primary);
+  border-color: var(--accent-border);
 }
 
 .map-cells {

@@ -63,6 +63,7 @@ STEP_MINUTES = 20
 REVIEW_MINUTES = 15
 MAX_SUGGESTIONS = 5
 MAX_REFS_PER_KIND = 3
+MAX_WEEK_STEPS = 5
 EVIDENCE_WINDOW_DEFAULT = 30
 
 def _naive(value: datetime | None) -> datetime | None:
@@ -1146,6 +1147,24 @@ def build_plan_steps(status: CourseStatus, index: GraphIndex, goal: str,
     return steps, scope_label
 
 
+def split_week_steps(remaining: list[StudyPlanStep], weekly_minutes: int,
+                     max_steps: int = MAX_WEEK_STEPS) -> tuple[list[StudyPlanStep], list[StudyPlanStep]]:
+    """本周只排 3～5 步，宁少不挤；剩余步骤留到后续周。"""
+    this_week: list[StudyPlanStep] = []
+    later: list[StudyPlanStep] = []
+    used = 0
+    for step in remaining:
+        if len(this_week) >= max_steps:
+            later.append(step)
+            continue
+        if not this_week or used + step.estimated_minutes <= weekly_minutes:
+            this_week.append(step)
+            used += step.estimated_minutes
+        else:
+            later.append(step)
+    return this_week, later
+
+
 def _plan_schedule(remaining: list[StudyPlanStep], weekly_minutes: int,
                     deadline: date | None, today: date) -> StudySchedule:
     """按每周可用时间推算剩余路线；只预测，不改步骤或完成状态。"""
@@ -1254,15 +1273,7 @@ def _plan_read(plan: LearningStudyPlan, rows: list[LearningStudyPlanStep],
     if next_step is None:
         next_step = remaining[0] if remaining else None
 
-    this_week: list[StudyPlanStep] = []
-    later: list[StudyPlanStep] = []
-    used = 0
-    for step in remaining:
-        if not this_week or used + step.estimated_minutes <= plan.weekly_minutes:
-            this_week.append(step)
-            used += step.estimated_minutes
-        else:
-            later.append(step)
+    this_week, later = split_week_steps(remaining, plan.weekly_minutes)
 
     schedule = _plan_schedule(remaining, plan.weekly_minutes, plan.deadline, now().date())
     evidence_changed = bool(plan.evidence_version and plan.evidence_version != context.status.evidence_version)
