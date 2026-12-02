@@ -20,6 +20,7 @@ from app.services.learning_example_algorithms import (
 )
 from app.services.learning_external_exercises import exercise_candidates
 from app.services.learning_public_resources import public_exercise_collections
+from app.services.learning_generalized_list import generalized_list_trace
 from app.services.learning_graph_drawing import (
     critical_path_trace,
     dfs_trace,
@@ -49,6 +50,7 @@ from app.services.learning_method_support import (
 from app.services.learning_reference_search import search_references
 from app.services.learning_trace_evidence import TreeChildren, inorder_trace
 from app.services.learning_tree_insert import bplus_insert_trace, btree_insert_trace
+from app.services.learning_union_find import union_find_trace
 
 
 class ToolInput(BaseModel):
@@ -95,7 +97,10 @@ class ExampleInput(ToolInput):
         "number_base_in",
         "sparse_triple",
         "sparse_cross",
+        "generalized_list",
+        "union_find",
         "multiway_merge",
+        "two_way_merge",
         "replacement_selection",
         "loser_tree",
         "huffman_decode",
@@ -630,12 +635,22 @@ def simulate_example(args: ExampleInput) -> dict:
             "description": f"稀疏矩阵十字链表，{len(entries)} 个非零元素分别挂到行链表和列链表。",
             "steps": steps,
         }
-    if args.algorithm == "multiway_merge":
+    if args.algorithm == "generalized_list":
+        if args.text is None or args.mode != "demonstrate":
+            raise ValueError("广义表演示需要 text 和 demonstrate 模式。")
+        return generalized_list_trace(args.text)
+    if args.algorithm == "union_find":
+        if args.payload is None:
+            raise ValueError("并查集演算需要 payload.parents 和 payload.operations。")
+        return union_find_trace(args.payload)
+    if args.algorithm in {"multiway_merge", "two_way_merge"}:
         if args.payload is None or not isinstance(args.payload.get("lists"), list):
             raise ValueError("多路归并需要 payload.lists。")
         lists = [[int(value) for value in row] for row in args.payload["lists"]]
         if len(lists) < 2 or any(not row for row in lists):
             raise ValueError("多路归并至少需要两个非空有序表。")
+        if args.algorithm == "two_way_merge" and len(lists) != 2:
+            raise ValueError("二路归并需要恰好两个非空有序表。")
         remaining = [list(row) for row in lists]
         output: list[int] = []
         steps = []

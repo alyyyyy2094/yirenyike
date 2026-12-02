@@ -42,9 +42,17 @@ def build_release_report() -> dict:
     matrix = build_matrix()
     external = build_external()
     adapter_errors = _adapter_errors()
+    method_summary = (matrix.get("method_coverage") or {}).get("summary") or {}
     errors = []
     if matrix["summary"]["missing_cells"]:
         errors.append(f"能力矩阵仍有 {matrix['summary']['missing_cells']} 个 missing")
+    if method_summary.get("missing"):
+        errors.append(f"方法级矩阵仍有 {method_summary['missing']} 个 missing")
+    for status in ("visual_only", "rule_only"):
+        if method_summary.get(status):
+            errors.append(f"方法级矩阵仍有 {method_summary[status]} 个 {status}")
+    if not (matrix.get("method_coverage") or {}).get("registry_ok"):
+        errors.append("方法级注册表一致性未通过")
     if external["summary"]["missing"]:
         errors.append(f"外部来源仍有 {external['summary']['missing']} 个 missing")
     errors.extend(f"学科夹具：{item}" for item in adapter_errors)
@@ -57,12 +65,14 @@ def build_release_report() -> dict:
         and external["summary"]["zero_approved_sections"] == 0
     )
     return {
-        "schema_version": "workbench-release-audit/1.0.0",
+        "schema_version": "workbench-release-audit/1.1.0",
         "engineering": {
             "passed": engineering_passed,
             "release_ready": release_ready,
             "errors": errors,
             "matrix": matrix["summary"],
+            "method_coverage": method_summary,
+            "graph_prerequisites": matrix.get("graph_prerequisites") or {},
             "external": external["summary"],
             "subjects": [item["subject"] for item in evaluate_all()],
         },
@@ -73,9 +83,9 @@ def build_release_report() -> dict:
 def to_markdown(report: dict) -> str:
     engineering = report["engineering"]
     lines = [
-        "# 对话工作台发布前工程自检（2026-12-01）",
+        "# 对话工作台发布前工程自检（2026-12-02）",
         "",
-        "> 类型：审计 | 状态：只读工程闸门 | 创建：2026-12-01 | 更新：2026-12-01 | 负责人：实施 AI Agent",
+        "> 类型：审计 | 状态：只读工程闸门 | 创建：2026-12-01 | 更新：2026-12-02 | 负责人：实施 AI Agent",
         "> 工程通过不等于 G6/G8 教学/生产通过。",
         "",
         "## 工程闸门",
@@ -83,6 +93,8 @@ def to_markdown(report: dict) -> str:
         f"- 结果：{'PASS' if engineering['passed'] else 'FAIL'}",
         f"- 完整发布就绪：{'YES' if engineering.get('release_ready') else 'NO'}（partial/review 未清零）",
         f"- 能力矩阵：{engineering['matrix']}",
+        f"- 方法级矩阵：{engineering.get('method_coverage')}",
+        f"- 图谱先修快照：{engineering.get('graph_prerequisites')}",
         f"- 外部来源：{engineering['external']}",
         f"- 学科夹具：{'、'.join(engineering['subjects'])}",
         f"- 外部来源 teaching_ready：{engineering['external'].get('teaching_ready')}；无 approved 小节：{engineering['external'].get('zero_approved_sections')}",

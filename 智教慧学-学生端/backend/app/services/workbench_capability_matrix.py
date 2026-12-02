@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -56,9 +57,20 @@ STATUS_LABELS = {
 }
 DETERMINISTIC_MODES = frozenset({"single_choice", "fill_blank", "operation_sequence", "trace_steps"})
 RUBRIC_MODES = frozenset({"concept_rubric", "proof_rubric", "programming_static"})
+# 方法级可编辑算例的练法 → 矩阵题型/判分口径。只映射已有可判分形式，不把演示当成判分。
+PRACTICE_FORM_MODES = {
+    "operation": "operation_sequence",
+    "state": "fill_blank",
+    "fault": "single_choice",
+    "order": "operation_sequence",
+}
 DEFAULT_COVERAGE = (
     Path(__file__).resolve().parents[3]
     / "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json"
+)
+GRAPH_PREREQUISITES = (
+    Path(__file__).resolve().parents[3]
+    / "docs/engineering/coverage/graph-prerequisites-2026-12-02.json"
 )
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -118,11 +130,74 @@ def _demo_by_section() -> dict[str, dict[str, Any]]:
     return result
 
 
+@lru_cache(maxsize=1)
+def _method_coverage() -> dict[str, Any]:
+    """读取 12-02 方法级矩阵；放在函数内避免与运行时模块形成导入环。"""
+    from app.services.learning_method_coverage import build_method_coverage
+
+    return build_method_coverage()
+
+
+def _interactive_by_section() -> dict[str, dict[str, Any]]:
+    """把方法级练法、示例和诊断规则按小节聚合，供逐节矩阵消费。
+
+    只读聚合，不把方法级 `trace_ready` 直接等同于小节级 ready；
+    小节是否 ready 仍由 `_practice_status` 结合审核题和证据判断。
+    """
+    coverage = _method_coverage()
+    result: dict[str, dict[str, Any]] = defaultdict(
+        lambda: {
+            "methods": set(),
+            "practice_forms": set(),
+            "example_ids": set(),
+            "diagnostic_rule_ids": set(),
+        }
+    )
+    for row in coverage.get("methods") or ():
+        code = str(row.get("section_code") or "")
+        if not code:
+            continue
+        result[code]["methods"].add(str(row.get("method") or ""))
+        result[code]["practice_forms"].update(row.get("practice_forms") or ())
+        result[code]["example_ids"].update(row.get("example_ids") or ())
+        result[code]["diagnostic_rule_ids"].update(row.get("diagnostic_rule_ids") or ())
+    for row in coverage.get("section_examples") or ():
+        for code in row.get("section_codes") or ():
+            code = str(code or "")
+            if not code:
+                continue
+            result[code]["practice_forms"].update(row.get("practice_forms") or ())
+            if row.get("example_id"):
+                result[code]["example_ids"].add(str(row["example_id"]))
+    return {
+        code: {
+            "methods": sorted(value for value in item["methods"] if value),
+            "practice_forms": sorted(value for value in item["practice_forms"] if value),
+            "example_ids": sorted(value for value in item["example_ids"] if value),
+            "diagnostic_rule_ids": sorted(value for value in item["diagnostic_rule_ids"] if value),
+        }
+        for code, item in result.items()
+    }
+
+
 def _checkpoint_rules() -> frozenset[str]:
     try:
         return checkpoint_rule_ids()
     except Exception:
         return frozenset()
+
+
+@lru_cache(maxsize=1)
+def _graph_prerequisites() -> tuple[dict[str, list[dict]], dict[str, Any]]:
+    """读取只读图谱先修快照；文件不存在时退回静态先修表。"""
+    if not GRAPH_PREREQUISITES.exists():
+        return {}, {}
+    data = json.loads(GRAPH_PREREQUISITES.read_text(encoding="utf-8"))
+    rows = {
+        str(code): list(item.get("incoming") or ())
+        for code, item in (data.get("sections") or {}).items()
+    }
+    return rows, data.get("summary") or {}
 
 
 def _verification_status(item: dict, method_rows: list[dict]) -> MatrixCell:
@@ -140,10 +215,20 @@ def _verification_status(item: dict, method_rows: list[dict]) -> MatrixCell:
                  "backend/app/services/learning_verification_rules.py")
 
 
-def _scoring_status(modes: Iterable[str], method_rows: list[dict]) -> MatrixCell:
+def _practice_modes(interactive: dict[str, Any]) -> set[str]:
+    return {
+        PRACTICE_FORM_MODES[form]
+        for form in interactive.get("practice_forms") or ()
+        if form in PRACTICE_FORM_MODES
+    }
+
+
+def _scoring_status(modes: Iterable[str], method_rows: list[dict],
+                    interactive: dict[str, Any]) -> MatrixCell:
     values = {str(mode) for mode in modes if mode}
     for row in method_rows:
         values.update(str(mode) for mode in row.get("evaluation_modes") or () if mode)
+    values.update(_practice_modes(interactive))
     deterministic = values & DETERMINISTIC_MODES
     rubric = values & RUBRIC_MODES
     if deterministic and not rubric:
@@ -187,7 +272,8 @@ def _approved_inline(code: str) -> int:
     return count
 
 
-def _practice_status(item: dict, external: list[dict], demos: dict[str, Any]) -> MatrixCell:
+def _practice_status(item: dict, external: list[dict], demos: dict[str, Any],
+                     interactive: dict[str, Any]) -> MatrixCell:
     reviewed = int((item.get("practice") or {}).get("reviewed_question_count") or 0)
     live = int((item.get("practice") or {}).get("live_total") or 0)
     practice_examples = [
@@ -196,21 +282,35 @@ def _practice_status(item: dict, external: list[dict], demos: dict[str, Any]) ->
                for example in all_examples())
     ]
     approved_inline = _approved_inline(str(item.get("section_code") or ""))
-    if reviewed and (practice_examples or approved_inline):
+    interactive_forms = list(interactive.get("practice_forms") or ())
+    interactive_examples = list(interactive.get("example_ids") or ())
+    has_practice_path = bool(practice_examples or interactive_forms or approved_inline)
+    if reviewed and has_practice_path:
         return _cell(
             "ready",
             f"审核题 {reviewed} 道；可带练示例 {len(practice_examples)} 个；"
+            f"方法级练法 {('/'.join(interactive_forms) or '无')}；"
             f"approved inline {approved_inline} 条；外部入口 {len(external)} 条（含 link_only）。",
             "backend/app/services/learning_reviewed_questions.py",
             "backend/app/services/learning_examples/catalog.py",
+            "backend/app/services/learning_method_coverage.py",
             "backend/app/services/learning_source_review.py",
         )
-    if reviewed or live or external or practice_examples:
+    if reviewed or live or external or practice_examples or interactive_forms:
+        detail = (
+            f"审核题 {reviewed}、实库题 {live}、可带练示例 {len(practice_examples)}、"
+            f"方法级练法 {('/'.join(interactive_forms) or '无')}、"
+            f"approved inline {approved_inline}、外部入口 {len(external)}"
+        )
+        if interactive_forms and not reviewed:
+            detail += "；已有确定性练法，但缺审核题或教师审校"
+        else:
+            detail += "；题源/许可/方法匹配仍需复核"
         return _cell(
             "partial",
-            f"审核题 {reviewed}、实库题 {live}、可带练示例 {len(practice_examples)}、"
-            f"approved inline {approved_inline}、外部入口 {len(external)}；题源/许可/方法匹配仍需复核。",
+            detail + "。",
             "backend/app/services/learning_reviewed_questions.py",
+            "backend/app/services/learning_method_coverage.py",
             "backend/app/services/learning_external_exercises.py",
         )
     return _cell("missing", "没有直接关联题或外部练习入口。",
@@ -249,10 +349,12 @@ def _input_status(item: dict) -> MatrixCell:
     return _cell("n/a", section_read_only_reason(code), "backend/app/services/learning_visual_inputs.py")
 
 
-def _question_types_status(item: dict, method_rows: list[dict]) -> MatrixCell:
+def _question_types_status(item: dict, method_rows: list[dict],
+                           interactive: dict[str, Any]) -> MatrixCell:
     modes = {str(mode) for mode in item.get("evaluation_modes") or () if mode}
     for row in method_rows:
         modes.update(str(mode) for mode in row.get("evaluation_modes") or () if mode)
+    modes.update(_practice_modes(interactive))
     if not modes:
         return _cell("missing", "没有登记题型/评价方式。",
                      "backend/app/services/learning_evaluation_methods.py")
@@ -260,7 +362,8 @@ def _question_types_status(item: dict, method_rows: list[dict]) -> MatrixCell:
         return _cell("partial", f"目前只有 {next(iter(modes))}，题型覆盖偏窄。",
                      "backend/app/services/learning_evaluation_methods.py")
     return _cell("ready", "已登记多种题型/评价方式：" + "、".join(sorted(modes)) + "。",
-                 "backend/app/services/learning_evaluation_methods.py")
+                 "backend/app/services/learning_evaluation_methods.py",
+                 "backend/app/services/learning_method_coverage.py")
 
 
 def _textbook_status(item: dict) -> MatrixCell:
@@ -277,8 +380,18 @@ def _textbook_status(item: dict) -> MatrixCell:
     return _cell("missing", "教材中没有定位到本节。", source)
 
 
-def _prerequisite_status(prerequisites: list[str]) -> MatrixCell:
+def _prerequisite_status(prerequisites: list[str], graph_edges: list[dict]) -> MatrixCell:
     values = [str(item) for item in prerequisites if str(item).strip()]
+    if graph_edges:
+        sources = sorted({str(row.get("source_section") or "") for row in graph_edges if row.get("source_section")})
+        return _cell(
+            "review",
+            (f"静态先修快照：{'、'.join(values) or '未登记'}；"
+             f"图谱先修边 {len(graph_edges)} 条已登记（来源小节 {'、'.join(sources)}）；"
+             "教师/教材前置确认待做。"),
+            "backend/app/services/learning_prerequisites.py",
+            "docs/engineering/coverage/graph-prerequisites-2026-12-02.json",
+        )
     if values:
         return _cell(
             "partial",
@@ -305,18 +418,21 @@ def _review_status(item: dict) -> MatrixCell:
 
 
 def _section_matrix(item: dict, *, external: dict[str, list[dict]], demos: dict[str, dict[str, Any]],
-                    checkpoints: frozenset[str], prerequisites: list[str]) -> dict[str, Any]:
+                    checkpoints: frozenset[str], prerequisites: list[str],
+                    interactive: dict[str, dict[str, Any]],
+                    graph_prerequisites: dict[str, list[dict]]) -> dict[str, Any]:
     method_rows = list(item.get("method_items") or ())
     code = str(item.get("section_code") or "")
+    interaction = interactive.get(code, {})
     values = {
         "textbook": _textbook_status(item),
-        "prerequisite": _prerequisite_status(prerequisites),
-        "question_types": _question_types_status(item, method_rows),
+        "prerequisite": _prerequisite_status(prerequisites, graph_prerequisites.get(code, [])),
+        "question_types": _question_types_status(item, method_rows, interaction),
         "input": _input_status(item),
         "demo": _demo_status(item, demos.get(code, {}), method_rows),
-        "practice": _practice_status(item, external.get(code, []), demos.get(code, {})),
+        "practice": _practice_status(item, external.get(code, []), demos.get(code, {}), interaction),
         "misstep": _misstep_status(item, method_rows, checkpoints),
-        "scoring": _scoring_status(item.get("evaluation_modes") or (), method_rows),
+        "scoring": _scoring_status(item.get("evaluation_modes") or (), method_rows, interaction),
         "verification": _verification_status(item, method_rows),
         "review": _review_status(item),
     }
@@ -328,6 +444,18 @@ def _section_matrix(item: dict, *, external: dict[str, list[dict]], demos: dict[
             {"method": row.get("method"), "label": row.get("label"), "reading_only": row.get("reading_only")}
             for row in method_rows
         ],
+        "interactive": {
+            **interaction,
+            "modes": sorted(_practice_modes(interaction)),
+        },
+        "graph_prerequisites": {
+            "incoming": len(graph_prerequisites.get(code, [])),
+            "sources": sorted({
+                str(row.get("source_section") or "")
+                for row in graph_prerequisites.get(code, [])
+                if row.get("source_section")
+            }),
+        },
         "dimensions": {name: values[name].public() for name in DIMENSIONS},
         "gaps": [
             {"dimension": name, "status": values[name].status, "reason": values[name].reason}
@@ -360,10 +488,13 @@ def build_matrix(coverage_path: str | Path | None = None) -> dict[str, Any]:
     external = _external_by_section()
     demos = _demo_by_section()
     checkpoints = _checkpoint_rules()
+    interactive = _interactive_by_section()
+    graph_prerequisites, graph_summary = _graph_prerequisites()
     sections = [
         _section_matrix(
             item, external=external, demos=demos, checkpoints=checkpoints,
             prerequisites=list(SECTION_PREREQUISITES.get(str(item.get("section_code") or ""), ())),
+            interactive=interactive, graph_prerequisites=graph_prerequisites,
         )
         for item in sorted(data["items"], key=_section_sort_key)
     ]
@@ -379,9 +510,19 @@ def build_matrix(coverage_path: str | Path | None = None) -> dict[str, Any]:
         {"section_code": section["section_code"], **item}
         for section in sections for item in section["review_queue"]
     ]
+    coverage = _method_coverage()
     return {
-        "schema_version": "workbench-capability-matrix/1.0.0",
+        "schema_version": "workbench-capability-matrix/1.1.0",
         "source": _relative(path),
+        "method_coverage_source": "backend/app/services/learning_method_coverage.py",
+        "method_coverage": {
+            "summary": coverage.get("summary") or {},
+            "registry_ok": bool((coverage.get("registry") or {}).get("ok")),
+        },
+        "graph_prerequisites": {
+            "source": "docs/engineering/coverage/graph-prerequisites-2026-12-02.json",
+            **(graph_summary or {}),
+        },
         "dimensions": [
             {"id": name, "label": DIMENSION_LABELS[name], "counts": dict(counts[name])}
             for name in DIMENSIONS
@@ -412,11 +553,13 @@ def _status_text(value: str) -> str:
 
 def to_markdown(report: dict[str, Any]) -> str:
     """生成适合 docs/audits 阅读的宽表。"""
+    method_summary = (report.get("method_coverage") or {}).get("summary") or {}
+    graph_summary = report.get("graph_prerequisites") or {}
     lines = [
-        "# 对话工作台 47 小节 × 10 项能力矩阵（2026-12-01）",
+        "# 对话工作台 47 小节 × 10 项能力矩阵（2026-12-02）",
         "",
-        "> 类型：审计 | 状态：工程盘点 | 创建：2026-12-01 | 更新：2026-12-01 | 负责人：实施 AI Agent",
-        "> 来源：`docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json`",
+        "> 类型：审计 | 状态：工程盘点 | 创建：2026-12-01 | 更新：2026-12-02 | 负责人：实施 AI Agent",
+        "> 来源：`docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json`；方法级练法来自 `learning_method_coverage.py`。",
         "> 边界：只读聚合；`ready` 表示仓库内已有实现/登记，不代表教师签核、真人试学或生产发布通过。",
         "",
         "## 汇总",
@@ -437,6 +580,18 @@ def to_markdown(report: dict[str, Any]) -> str:
         f"{summary['sections'] * summary['dimensions']} 格；ready {summary['ready_cells']}、"
         f"partial {summary['partial_cells']}、missing {summary['missing_cells']}、"
         f"review {summary['review_cells']}、n/a {summary['na_cells']}。",
+        "",
+        (
+            f"方法级接线：{method_summary.get('trace_ready', 0)}/{method_summary.get('total', 0)} "
+            f"行 trace_ready、{method_summary.get('not_applicable', 0)} 行 n/a；"
+            f"{method_summary.get('diagnostic_rules', 0)} 条诊断规则。"
+            "方法级练法已计入逐节“典型题型/带练/评分”，但不把方法可编辑直接写成小节教学验收。"
+        ),
+        (
+            f"先修接线：图谱快照 {graph_summary.get('sections_with_incoming', 0)} 节、"
+            f"{graph_summary.get('mapped_edges', 0)} 条已映射边；有图谱边的小节标 `review`，"
+            "教师/教材前置确认仍未完成。"
+        ),
         "",
         "## 逐节矩阵",
         "",

@@ -23,6 +23,12 @@ class ToolSpec:
     timeout_seconds: float = 10.0
     surfaces: frozenset[str] = field(default_factory=frozenset)
     version: str = "1.0.0"
+    # 学科适用性由 SubjectAdapter.tool_allowlist 唯一声明；这里登记运行状态与合同边界。
+    status: str = "active"
+    side_effects: str = "read_only"
+    retryable: bool = True
+    budget: str = "single_call"
+    acceptance: str = "工具合同、权限与输出 Schema 回归"
     action_description: str = ""
     assistant_description: str = ""
     arguments: str = ""

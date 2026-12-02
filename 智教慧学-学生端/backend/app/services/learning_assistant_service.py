@@ -15,6 +15,7 @@ from app.services.course_scope import load_scope
 from app.services.learning_catalog import digest
 from app.services.learning_receipt_service import LearningReceiptService
 from app.services.learning_run_service import LearningRunService
+from app.services.subject_adapters import subject_for_course_name
 from app.services.learning_target_service import build_index, direct_sections
 from app.services.learning_tool_registry import REGISTRY, execute_tool, guard_independent
 from app.services.planning_client import PlanningClient
@@ -42,8 +43,9 @@ async def bind_scope(db, student, course_id, section_uid):
     nodes = {str(n["uid"]) for n in graph.get("nodes", []) if n.get("uid") and
              any(s.get("uid") == section_uid for s in direct_sections(index, n))}
     nodes.add(section_uid)
-    return dict(course_id=course_id, kg_id=course.kg_id, section_uid=section_uid,
-                section_name=section["name"], node_uids=sorted(nodes), graph_version=digest(graph))
+    return dict(course_id=course_id, course_name=course.course_name, kg_id=course.kg_id,
+                section_uid=section_uid, section_name=section["name"], node_uids=sorted(nodes),
+                graph_version=digest(graph), subject_id=subject_for_course_name(course.course_name))
 
 
 def _result(row):

@@ -18,6 +18,7 @@ from app.schemas.learning_target import ResolveTarget
 from app.services.learning_internal_tools import INTERNAL_TOOLS
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_target_service import LearningTargetService
+from app.services.subject_adapters import subject_for_course_name
 from app.services.learning_tool_service import TOOLS
 from app.services.teaching_runtime.catalog import (
     FIND_EXERCISE,
@@ -234,9 +235,14 @@ async def execute_tool(name, arguments, db, student, binding=None):
             if exc.status_code != 409:
                 raise
             independent_check_active = True
+    subject_id = (
+        str(binding.get("subject_id") or subject_for_course_name(binding.get("course_name")))
+        if binding else "data_structures"
+    )
     ctx = ToolContext(
         student_id=student,
         course_id=binding["course_id"] if binding else None,
+        subject_id=subject_id,
         section_uid=binding["section_uid"] if binding else None,
         node_uids=tuple(binding.get("node_uids") or ()) if binding else (),
         independent_check_active=independent_check_active,
