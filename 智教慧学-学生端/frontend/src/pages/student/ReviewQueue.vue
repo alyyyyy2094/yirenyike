@@ -128,7 +128,6 @@ const filteredDueItems = computed(() => {
 
 const visibleDueItems = computed(() => filteredDueItems.value.slice(0, dueLimit.value))
 const remainingDue = computed(() => Math.max(0, filteredDueItems.value.length - visibleDueItems.value.length))
-const overduePercent = (count: number) => dueTotal.value ? `${(count / dueTotal.value) * 100}%` : '0%'
 
 watch([dueFilter, dueSearch], () => {
   if (!focusActive.value) dueLimit.value = 12
@@ -421,16 +420,16 @@ function goPractice(it: ReviewItem) {
               <span class="visual-title">逾期分布</span>
               <span class="visual-sub">共 {{ dueTotal }} 项</span>
             </div>
-            <div class="dist-bar" aria-hidden="true">
-              <span class="dist-seg urgent" :style="{ width: overduePercent(urgentItems.length) }" />
-              <span class="dist-seg week" :style="{ width: overduePercent(weekItems.length) }" />
-              <span class="dist-seg recent" :style="{ width: overduePercent(recentItems.length) }" />
+            <div class="status-distribution" aria-hidden="true">
+              <span v-if="urgentItems.length" class="chart-fill chart-high" :style="{ flexGrow: urgentItems.length }" />
+              <span v-if="weekItems.length" class="chart-fill chart-medium" :style="{ flexGrow: weekItems.length }" />
+              <span v-if="recentItems.length" class="chart-fill chart-low" :style="{ flexGrow: recentItems.length }" />
             </div>
             <div class="visual-foot">
               <div class="filter-chips" role="group" aria-label="按逾期时间筛选">
-                <button class="filter-chip urgent" :class="{ active: !dueSearch && dueFilter === 'urgent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'urgent'" @click="setDueFilter('urgent')">30+ 天 <span>{{ urgentItems.length }}</span></button>
-                <button class="filter-chip week" :class="{ active: !dueSearch && dueFilter === 'week' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'week'" @click="setDueFilter('week')">7-29 天 <span>{{ weekItems.length }}</span></button>
-                <button class="filter-chip recent" :class="{ active: !dueSearch && dueFilter === 'recent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'recent'" @click="setDueFilter('recent')">0-6 天 <span>{{ recentItems.length }}</span></button>
+                <button class="filter-chip chart-high" :class="{ active: !dueSearch && dueFilter === 'urgent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'urgent'" @click="setDueFilter('urgent')"><i class="chart-key chart-fill chart-high" aria-hidden="true" />30+ 天 <span>{{ urgentItems.length }}</span></button>
+                <button class="filter-chip chart-medium" :class="{ active: !dueSearch && dueFilter === 'week' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'week'" @click="setDueFilter('week')"><i class="chart-key chart-fill chart-medium" aria-hidden="true" />7-29 天 <span>{{ weekItems.length }}</span></button>
+                <button class="filter-chip chart-low" :class="{ active: !dueSearch && dueFilter === 'recent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'recent'" @click="setDueFilter('recent')"><i class="chart-key chart-fill chart-low" aria-hidden="true" />0-6 天 <span>{{ recentItems.length }}</span></button>
                 <button class="filter-chip" :class="{ active: !dueSearch && dueFilter === 'all' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'all'" @click="setDueFilter('all')">全部 <span>{{ dueTotal }}</span></button>
               </div>
               <div class="toolbar-search">
@@ -833,31 +832,13 @@ function goPractice(it: ReviewItem) {
 
 .visual-title {
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .visual-sub {
   color: var(--text-tertiary);
-  font-size: 9.5px;
-}
-
-.dist-bar {
-  display: flex;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--bg-content);
-  overflow: hidden;
-}
-
-.dist-seg {
-  display: block;
-  height: 100%;
-  min-width: 0;
-
-  &.urgent { background: var(--orange); }
-  &.week { background: var(--color-primary); }
-  &.recent { background: var(--border-strong); }
+  font-size: 12px;
 }
 
 .visual-foot {
@@ -878,61 +859,20 @@ function goPractice(it: ReviewItem) {
 .filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 9px;
-  border: 0;
-  border-radius: 999px;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
-  color: var(--text-tertiary);
-  font-family: var(--font-sans);
-  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
 
-  &::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--text-tertiary);
-    flex-shrink: 0;
-  }
-
-  span {
-    opacity: 0.8;
-    font-family: var(--font-code);
-    font-size: 9px;
-  }
-
-  &:hover {
-    color: var(--text-primary);
-    background: var(--bg-secondary);
-  }
-
-  &.urgent::before { background: var(--orange); }
-  &.week::before { background: var(--color-primary); }
-  &.recent::before { background: var(--border-strong); }
-
-  &.urgent.active {
-    color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 12%, transparent);
-  }
-
-  &.week.active {
-    color: var(--color-primary);
-    background: var(--accent-soft);
-  }
-
-  &.recent.active {
-    color: var(--text-primary);
-    background: var(--bg-content);
-  }
-
-  &.active {
-    color: var(--color-primary);
-    background: var(--accent-soft);
-  }
+  span { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  &:hover { background: var(--bg-secondary); }
+  &.active { border-color: var(--chart-fill, var(--color-primary)); background: var(--bg-secondary); }
 }
 
 .toolbar-search {
