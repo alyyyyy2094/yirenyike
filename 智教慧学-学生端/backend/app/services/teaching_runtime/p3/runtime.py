@@ -1703,7 +1703,7 @@ class TeachingRuntime:
                     ),
                     timeout=self._call_timeout(state, settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS),
                 )
-            except (asyncio.TimeoutError, TimeoutError):
+            except TimeoutError:
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value,
                     "message": "模型步超过本次回合剩余时间，已保留已完成结果，请稍后重试。",
@@ -1985,7 +1985,7 @@ class TeachingRuntime:
                 executor.execute(call, ctx),
                 timeout=self._call_timeout(state, settings.TEACHING_RUNTIME_TOOL_TIMEOUT_SECONDS),
             )
-        except (asyncio.TimeoutError, TimeoutError):
+        except TimeoutError:
             await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
             error = {"code": ErrorCode.TOOL_TIMEOUT.value, "message": "工具调用超过本次回合剩余时间"}
             await self._event(turn, "tool_error", {"name": name, **error}, commit=False)

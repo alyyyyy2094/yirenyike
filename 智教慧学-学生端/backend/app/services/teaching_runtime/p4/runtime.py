@@ -1679,7 +1679,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 ),
                 timeout=self._call_timeout(state, settings.TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS),
             )
-        except (asyncio.TimeoutError, TimeoutError):
+        except TimeoutError:
             row.status = "failed"
             row.error_code = "EXPERT_TIMEOUT"
             row.error_message = "专家调用超过本次回合剩余时间"
