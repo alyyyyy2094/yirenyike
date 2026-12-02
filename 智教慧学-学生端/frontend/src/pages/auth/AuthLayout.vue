@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import brandMark from '@/assets/brand-mark.svg'
-import readingPrint from '@/assets/reading-print.webp'
+import readingOil from '@/assets/reading-oil.webp'
 
 defineProps<{ title: string }>()
 </script>
@@ -9,7 +9,7 @@ defineProps<{ title: string }>()
   <main class="auth-page">
     <div class="auth-panel">
       <div class="auth-visual">
-        <img :src="readingPrint" alt="" class="study-art" width="1254" height="1254" />
+        <img :src="readingOil" alt="" class="study-art" width="1254" height="1254" />
       </div>
       <section class="auth-content" aria-labelledby="auth-title">
         <div class="auth-content-inner">
@@ -31,7 +31,7 @@ defineProps<{ title: string }>()
   display: grid;
   place-items: center;
   padding: 32px 24px;
-  background: #f7f3ef;
+  background: #faf1f5;
   color: #302633;
   font-family: var(--font-sans);
 }
@@ -40,18 +40,18 @@ defineProps<{ title: string }>()
   width: min(100%, 1040px);
   min-height: 600px;
   display: grid;
-  grid-template-columns: 1.12fr 1fr;
+  grid-template-columns: 1.25fr 1fr;
   overflow: hidden;
-  border: 1px solid #e9dfd9;
+  border: 1px solid #eddde4;
   border-radius: 22px;
   background: #fffdfd;
-  box-shadow: 0 20px 60px -30px #4c312a45;
+  box-shadow: 0 20px 60px -30px #58294340;
 }
 
 .auth-visual {
   position: relative;
   overflow: hidden;
-  background: #f1d6ae;
+  background: #e4878b;
 }
 
 .study-art {
@@ -93,8 +93,7 @@ h1 {
 @media (max-width: 740px) {
   .auth-page { padding: 16px; }
   .auth-panel { min-height: 0; max-width: 480px; grid-template-columns: minmax(0, 1fr); border-radius: 20px; }
-  .auth-visual { height: clamp(132px, 40vw, 184px); }
-  .study-art { object-position: center 52%; }
+  .auth-visual { aspect-ratio: 10 / 7; }
   .auth-content { padding: 27px 24px; }
   .auth-heading { margin-bottom: 20px; }
   .auth-brand img { width: 32px; height: 32px; }

@@ -297,6 +297,10 @@ function handleLogout() {
   flex-shrink: 0;
 }
 
+html[data-theme='dark'] .logo_svg {
+  filter: brightness(1.65);
+}
+
 .logo_text {
   font-size: 16px;
   font-weight: 700;
