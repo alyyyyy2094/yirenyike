@@ -13,15 +13,16 @@ class TopicResourceAuditTests(unittest.TestCase):
 
     def test_high_frequency_sections_have_teaching_inventory(self):
         report = build_report()
-        self.assertGreaterEqual(report["summary"]["teaching_ready"], 16)
-        self.assertLessEqual(report["summary"]["teaching_partial"], 6)
+        self.assertGreaterEqual(report["summary"]["teaching_ready"], 17)
+        self.assertLessEqual(report["summary"]["teaching_partial"], 5)
         self.assertEqual(report["summary"]["review_ready"], 0)
 
-    def test_selection_sort_reports_demo_gap(self):
+    def test_selection_sort_is_teaching_ready(self):
         report = build_report()
         row = next(item for item in report["sections"] if item["section_code"] == "8.4")
-        self.assertFalse(row["teaching_ready"])
-        self.assertIn("演示步骤=partial", row["gaps"])
+        self.assertTrue(row["teaching_ready"])
+        self.assertNotIn("演示步骤=partial", row["gaps"])
+        self.assertEqual(row["statuses"]["demo"], "ready")
 
     def test_markdown_keeps_boundary(self):
         text = to_markdown(build_report())

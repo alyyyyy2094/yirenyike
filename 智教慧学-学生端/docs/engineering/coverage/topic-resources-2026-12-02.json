@@ -4,8 +4,8 @@
   "scope": "首链中序之外的高频专题首批盘点",
   "summary": {
     "sections": 22,
-    "teaching_ready": 16,
-    "teaching_partial": 6,
+    "teaching_ready": 17,
+    "teaching_partial": 5,
     "review_ready": 0,
     "missing_sections": []
   },
@@ -517,7 +517,7 @@
         "prerequisite": "review",
         "question_types": "ready",
         "input": "ready",
-        "demo": "partial",
+        "demo": "ready",
         "practice": "ready",
         "misstep": "ready",
         "scoring": "ready",
@@ -525,10 +525,9 @@
         "review": "partial"
       },
       "gaps": [
-        "演示步骤=partial",
         "复习=partial"
       ],
-      "teaching_ready": false,
+      "teaching_ready": true,
       "review_ready": false
     },
     {

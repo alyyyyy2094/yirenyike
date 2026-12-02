@@ -205,6 +205,12 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         input_kind="array", tags=("堆", "建堆", "取顶"), supports_practice=False,
     ),
     ExampleSpec(
+        id="selection-sort-01", title="简单选择排序逐趟选最小", algorithm="selection_sort",
+        section_codes=("8.4",), methods=(),
+        arguments={"algorithm": "selection_sort", "values": [5, 3, 8, 4, 2], "mode": "demonstrate"},
+        input_kind="array", tags=("选择排序", "选最小", "交换"), supports_practice=False,
+    ),
+    ExampleSpec(
         id="merge-sort-01", title="二路归并排序逐趟合并", algorithm="merge_sort_full",
         section_codes=("8.5",), methods=("merge_sort_full",),
         arguments={"algorithm": "merge_sort_full", "values": [5, 3, 8, 4, 2], "mode": "demonstrate"},

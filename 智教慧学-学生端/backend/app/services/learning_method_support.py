@@ -117,6 +117,27 @@ def heap_sort_first_pass(values: list[int]) -> list[int]:
     return result
 
 
+def selection_sort_steps(values: list[int]) -> list[dict]:
+    """简单选择排序：每趟在未排序区选最小元素，与未排序区首位交换。"""
+    result = list(values)
+    steps = [{"pass": 0, "values": list(result), "selected": None, "swapped": False}]
+    for start in range(len(result) - 1):
+        minimum = start
+        for index in range(start + 1, len(result)):
+            if result[index] < result[minimum]:
+                minimum = index
+        swapped = minimum != start
+        if swapped:
+            result[start], result[minimum] = result[minimum], result[start]
+        steps.append({
+            "pass": start + 1,
+            "values": list(result),
+            "selected": minimum,
+            "swapped": swapped,
+        })
+    return steps
+
+
 def heap_sort_steps(values: list[int]) -> list[dict]:
     result = build_max_heap(values)
     steps = [{"phase": "build", "values": list(result)}]

@@ -321,6 +321,10 @@ def _demo_status(item: dict, demos: dict[str, Any], method_rows: list[dict]) -> 
     code = str(item.get("section_code") or "")
     methods = set(demos.get("methods") or ())
     if code == "8.4" and methods == {"heap_sort"}:
+        if any("selection-sort" in str(item) for item in demos.get("examples", ())):
+            return _cell("ready", "已登记堆排序方法演示和简单选择排序逐趟示例。",
+                         "backend/app/services/learning_method_visuals.py",
+                         "backend/app/services/learning_examples/catalog.py")
         return _cell("partial", "只有堆排序演示，未覆盖本节主 action 的简单选择排序。",
                      "backend/app/services/learning_method_visuals.py")
     if demos.get("methods") or demos.get("examples") or method_rows:

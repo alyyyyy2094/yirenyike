@@ -33,6 +33,7 @@ from app.services.learning_method_support import (
     double_hash_probe,
     expression_steps,
     heap_sort_steps,
+    selection_sort_steps,
     huffman_codes,
     huffman_decode_steps,
     iterative_trace,
@@ -82,7 +83,8 @@ class ExampleInput(ToolInput):
     algorithm: Literal[
         "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
         "stack", "queue", "linked_list", "kmp_next", "quick_partition", "binary_search", "shortest_path",
-        "dfs", "prim", "topological", "critical_path", "heap_sort", "merge_sort_full", "radix_sort_full",
+        "dfs", "prim", "topological", "critical_path", "heap_sort", "selection_sort",
+        "merge_sort_full", "radix_sort_full",
         "hash_trace",
         "avl_rotate",
         "doubly_linked",
@@ -438,10 +440,23 @@ def simulate_example(args: ExampleInput) -> dict:
                 })
             description = f"再散列，原表长 {capacity}，扩容到 {new_size} 后重新插入 {keys}。"
         return {"algorithm": args.algorithm, "description": description, "steps": steps}
-    if args.algorithm in {"heap_sort", "merge_sort_full", "radix_sort_full"}:
+    if args.algorithm in {"heap_sort", "selection_sort", "merge_sort_full", "radix_sort_full"}:
         if args.values is None:
             raise ValueError("排序演算需要 values 数组，长度 2～12。")
-        if args.algorithm == "heap_sort":
+        if args.algorithm == "selection_sort":
+            raw = selection_sort_steps(args.values)
+            steps = []
+            for frame in raw:
+                values = "、".join(map(str, frame["values"]))
+                if frame["pass"] == 0:
+                    text = f"初始数组：{values}"
+                elif frame["swapped"]:
+                    text = f"第 {frame['pass']} 趟选最小元素后交换：{values}"
+                else:
+                    text = f"第 {frame['pass']} 趟最小值已在首位，无需交换：{values}"
+                steps.append({**frame, "pass_label": f"第{frame['pass']}趟", "text": text})
+            description = f"简单选择排序，初始数组 {args.values}，每趟在未排序区选最小元素放到首位。"
+        elif args.algorithm == "heap_sort":
             raw = heap_sort_steps(args.values)
             steps = []
             for index, frame in enumerate(raw):

@@ -31,6 +31,7 @@ import {
   rememberPendingReceipt,
 } from '@/features/learning-runs/learningReceipt'
 import { applyStep, describeAction, stepCheck } from '@/utils/operationMachine'
+import { operationTaskRoute } from '@/utils/learningSourceRoutes'
 import OperationCanvas from '@/components/practice/OperationCanvas.vue'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useStudyTimer } from '@/composables/useStudyTimer'
@@ -253,6 +254,13 @@ async function submit() {
   } finally {
     submitting.value = false
   }
+}
+
+/** 已判分的操作记录可作为持续学习任务来源；课程、专题和版本由服务端核对。 */
+function startLearningTask() {
+  const recordId = result.value?.record_id
+  if (!recordId) return
+  void router.push(operationTaskRoute(recordId))
 }
 
 async function recordStuck() {
@@ -538,6 +546,7 @@ onMounted(async () => {
               </template>
               <p v-else class="settle-title">正在提交判分…</p>
               <div v-if="result || submitFailed" class="settle-actions">
+                <button v-if="result?.record_id" class="aly-btn-ghost" @click="startLearningTask">用本题发起学习任务</button>
                 <button class="aly-btn-ghost" @click="retryQuestion">重做本题</button>
                 <button class="aly-btn" @click="nextQuestion">下一题 →</button>
               </div>
