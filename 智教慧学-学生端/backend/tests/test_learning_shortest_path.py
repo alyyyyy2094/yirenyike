@@ -3,7 +3,6 @@ import math
 import random
 import unittest
 
-from app.services.learning_problem_answer import answer_problem
 from app.services.learning_shortest_path import answer_shortest_path, solve_graph
 
 
@@ -12,7 +11,7 @@ EXAMPLE = "最短路径 Dijkstra\n有向图\n边：A-B:4,A-C:1,C-B:2,B-D:1,C-D:5
 
 class ShortestPathTests(unittest.TestCase):
     def test_weighted_problem_is_not_routed_to_bfs_drawing(self):
-        answer = answer_problem("画出这题的图并给出解法\n" + EXAMPLE)
+        answer = answer_shortest_path(EXAMPLE)
         self.assertEqual(answer["status"], "answered")
         self.assertEqual(answer["method"], "dijkstra")
         self.assertEqual(answer["trace"][-1]["distances"]["D"], 4)

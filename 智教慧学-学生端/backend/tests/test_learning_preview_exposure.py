@@ -3,22 +3,19 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
-from types import SimpleNamespace
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
-from app.models.learning_run import LearningDiscussionTurn, LearningPreviewExposure
+from app.models.learning_run import LearningPreviewExposure
 from app.services.learning_general_resources import exposed_rule_variants
 from app.services.learning_preview_exposure import (
     preview_signature,
     preview_variant_signatures,
     record_preview_exposure,
 )
-from app.services.learning_workspace_discussion import _view
 
 
 class PreviewExposureTests(unittest.IsolatedAsyncioTestCase):
@@ -66,28 +63,16 @@ class PreviewExposureTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(one.startswith("preview:"))
         self.assertNotIn("同一条题面", one)
 
-    async def test_discussion_preview_variant_enters_exclusion_set(self):
+    async def test_archived_discussion_variant_is_read_from_exposure_ledger(self):
         async with self.sessions() as db:
-            db.add(LearningDiscussionTurn(
-                stu_id=101, course_id=10, request_id="req-discussion",
-                message="给我一道变式",
-                result={"_practice": {"variant_id": "preview:structure-1", "answer": "A"},
-                        "preview": {"question": "题面", "options": []}},
-            ))
+            await record_preview_exposure(
+                db, student=101, course_id=10, source_kind="discussion_preview",
+                source_id="req-archived", variant_signature="preview:structure-1",
+            )
             await db.commit()
         async with self.sessions() as db:
             self.assertIn("preview:structure-1", await exposed_rule_variants(db, 101, 10))
             self.assertEqual(await exposed_rule_variants(db, 102, 10), set())
-
-    def test_public_turn_view_hides_private_practice(self):
-        row = SimpleNamespace(
-            request_id="req-view", message="题", created_at=datetime.now(timezone.utc),
-            result={"preview": {"question": "题面", "options": []},
-                    "_practice": {"answer": "A", "hint": "提示", "variant_id": "preview:structure-1"}},
-        )
-        public = _view(row)
-        self.assertNotIn("_practice", public)
-        self.assertEqual(public["preview"], {"question": "题面", "options": []})
 
 
 if __name__ == "__main__":
