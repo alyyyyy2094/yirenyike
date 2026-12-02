@@ -16,6 +16,7 @@ import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type W
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
+import LearningIcon, { type LearningIconName } from '@/components/LearningIcon.vue'
 import LearningSpineCard from '@/features/study-plan/LearningSpineCard.vue'
 import request from '@/utils/request'
 import { accountSnapshot, accountStorageKey, isCurrentAccount } from '@/utils/accountSession'
@@ -439,16 +440,16 @@ const weekdayText = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format
 interface StatCard {
   label: string
   value: string
-  icon: string
+  icon: LearningIconName
   to?: string
   nudge?: boolean
 }
 
 const stats = computed<StatCard[]>(() => [
-  { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', to: '/student/review', nudge: (dueCount.value ?? 0) > 0 },
-  { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', to: '/student/stuck', nudge: (openStuckCount.value ?? 0) > 0 },
-  { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8', to: '/student/study' },
-  { label: '知识图谱', value: graphCount.value === null ? '--' : String(graphCount.value), icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6', to: '/student/knowledge' },
+  { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'review', to: '/student/review', nudge: (dueCount.value ?? 0) > 0 },
+  { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'stuck', to: '/student/stuck', nudge: (openStuckCount.value ?? 0) > 0 },
+  { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'status', to: '/student/study' },
+  { label: '知识图谱', value: graphCount.value === null ? '--' : String(graphCount.value), icon: 'graph', to: '/student/knowledge' },
 ])
 
 /** 今日学习时长（页面可见时长近似口径，来自日历接口最后一天；时长埋点自 2026-10-11 起积累） */
@@ -532,18 +533,18 @@ const weeklyNote = '「新掌握」为练过且当前已掌握的近似口径；
 interface QuickLink {
   path: string
   title: string
-  icon: string
+  icon: LearningIconName
 }
 
 const quickLinks: QuickLink[] = [
-  { path: '/student/practice', title: '题目练习', icon: 'M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
-  { path: '/student/review', title: '今日复习', icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
-  { path: '/student/plan', title: '对话学习', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
-  { path: '/student/knowledge', title: '知识图谱', icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6' },
-  { path: '/student/library', title: '知识库', icon: 'M12 3c4.97 0 9 1.34 9 3s-4.03 3-9 3-9-1.34-9-3 4.03-3 9-3zM3 6v12c0 1.66 4.03 3 9 3s9-1.34 9-3V6M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3' },
-  { path: '/student/stuck', title: '卡点本', icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
-  { path: '/student/chat', title: 'AI 助学', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
-  { path: '/student/mistakes', title: '错题共性', icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3' },
+  { path: '/student/practice', title: '题目练习', icon: 'practice' },
+  { path: '/student/review', title: '今日复习', icon: 'review' },
+  { path: '/student/plan', title: '对话学习', icon: 'workbench' },
+  { path: '/student/knowledge', title: '知识图谱', icon: 'graph' },
+  { path: '/student/library', title: '知识库', icon: 'library' },
+  { path: '/student/stuck', title: '卡点本', icon: 'stuck' },
+  { path: '/student/chat', title: 'AI 助学', icon: 'chat' },
+  { path: '/student/mistakes', title: '错题共性', icon: 'mistakes' },
 ]
 </script>
 
@@ -615,7 +616,7 @@ const quickLinks: QuickLink[] = [
             @click="goStat(s)"
           >
             <span class="metric-ico" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path :d="s.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <LearningIcon :name="s.icon" />
             </span>
             <span class="metric-body">
               <span class="metric-label">{{ s.label }}</span>
@@ -875,7 +876,7 @@ const quickLinks: QuickLink[] = [
             @click="router.push(f.path)"
           >
             <span class="quick-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path :d="f.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <LearningIcon :name="f.icon" />
             </span>
             <span class="quick-title">{{ f.title }}</span>
           </button>
@@ -1938,6 +1939,17 @@ const quickLinks: QuickLink[] = [
   svg {
     width: 16px;
     height: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-item,
+  .quick-icon {
+    transition: none;
+  }
+
+  .quick-item:hover {
+    transform: none;
   }
 }
 

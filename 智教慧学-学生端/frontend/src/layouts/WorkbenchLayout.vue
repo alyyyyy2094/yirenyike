@@ -16,6 +16,8 @@ import { ElMessageBox, ElMessage } from 'element-plus'
 import { theme, toggleTheme } from '@/theme'
 import { useAuthStore } from '@/stores/auth'
 import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
+import brandMark from '@/assets/brand-mark.svg'
+import LearningIcon, { type LearningIconName } from '@/components/LearningIcon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -49,6 +51,7 @@ const canGoBack = computed(() => {
 /** 展开状态（点击底部按钮切换，不随悬停变化） */
 const expanded = ref(localStorage.getItem('ui.sidenav') === 'pinned')
 const mobileNavOpen = ref(false)
+const showLabels = computed(() => expanded.value || mobileNavOpen.value)
 
 function toggleExpanded() {
   expanded.value = !expanded.value
@@ -63,7 +66,7 @@ interface NavItem {
   label: string
   /** 命中激活的路由前缀 */
   match: string[]
-  icon: string
+  icon: LearningIconName
   /** planned = 待接入模块，导航上以橙点提示 */
   planned?: boolean
 }
@@ -78,47 +81,47 @@ const navGroups: NavGroup[] = [
     title: '概览',
     items: [
       // 主页已合并原学习仪表盘（2026-10-09），旧 /student/dashboard 路由重定向到主页
-      { path: '/student/home', label: '主页', match: ['/student/home', '/student/dashboard'], icon: 'M3 10.5L12 3l9 7.5M5 9.5V21h5v-6h4v6h5V9.5' },
-      { path: '/student/study', label: '课程学情', match: ['/student/study'], icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
-      { path: '/student/route', label: '学习路线', match: ['/student/route'], icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
-      { path: '/student/evidence', label: '学习档案', match: ['/student/evidence'], icon: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5' },
-      { path: '/student/plan', label: '对话工作台', match: ['/student/plan', '/preview/learning'], icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
+      { path: '/student/home', label: '主页', match: ['/student/home', '/student/dashboard'], icon: 'home' },
+      { path: '/student/study', label: '课程学情', match: ['/student/study'], icon: 'status' },
+      { path: '/student/route', label: '学习路线', match: ['/student/route'], icon: 'route' },
+      { path: '/student/evidence', label: '学习档案', match: ['/student/evidence'], icon: 'evidence' },
+      { path: '/student/plan', label: '对话工作台', match: ['/student/plan', '/preview/learning'], icon: 'workbench' },
     ],
   },
   {
     title: '知识',
     items: [
-      { path: '/student/library', label: '知识库', match: ['/student/library'], icon: 'M12 3c4.97 0 9 1.34 9 3s-4.03 3-9 3-9-1.34-9-3 4.03-3 9-3zM3 6v12c0 1.66 4.03 3 9 3s9-1.34 9-3V6M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3' },
-      { path: '/student/knowledge', label: '知识图谱', match: ['/student/knowledge'], icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6' },
+      { path: '/student/library', label: '知识库', match: ['/student/library'], icon: 'library' },
+      { path: '/student/knowledge', label: '知识图谱', match: ['/student/knowledge'], icon: 'graph' },
     ],
   },
   {
     title: '练习',
     items: [
-      { path: '/student/practice', label: '题目练习', match: ['/student/practice'], icon: 'M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
-      { path: '/student/mistakes', label: '错题共性', match: ['/student/mistakes'], icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3' },
+      { path: '/student/practice', label: '题目练习', match: ['/student/practice'], icon: 'practice' },
+      { path: '/student/mistakes', label: '错题共性', match: ['/student/mistakes'], icon: 'mistakes' },
     ],
   },
   {
     title: 'AI 助学',
     items: [
-      { path: '/student/chat', label: 'AI 对话', match: ['/student/chat'], icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
-      { path: '/student/runtime', label: '运行时实验', match: ['/student/runtime'], icon: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l2.5 2.5m9 9L19 19M19 5l-2.5 2.5m-9 9L5 19' },
-      { path: '/student/methods', label: '方法演示', match: ['/student/methods'], icon: 'M4 5h16M4 12h10M4 19h7M17 12l3 3-3 3' },
+      { path: '/student/chat', label: 'AI 对话', match: ['/student/chat'], icon: 'chat' },
+      { path: '/student/runtime', label: '运行时实验', match: ['/student/runtime'], icon: 'runtime' },
+      { path: '/student/methods', label: '方法演示', match: ['/student/methods'], icon: 'methods' },
     ],
   },
   {
     title: '巩固',
     items: [
-      { path: '/student/rescue', label: '期末急救', match: ['/student/rescue'], icon: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l2.5 2.5m9 9L19 19M19 5l-2.5 2.5m-9 9L5 19' },
-      { path: '/student/review', label: '今日复习', match: ['/student/review'], icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
-      { path: '/student/stuck', label: '卡点本', match: ['/student/stuck'], icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
+      { path: '/student/rescue', label: '期末急救', match: ['/student/rescue'], icon: 'rescue' },
+      { path: '/student/review', label: '今日复习', match: ['/student/review'], icon: 'review' },
+      { path: '/student/stuck', label: '卡点本', match: ['/student/stuck'], icon: 'stuck' },
     ],
   },
   {
     title: '设置',
     items: [
-      { path: '/student/preferences', label: '偏好设置', match: ['/student/preferences'], icon: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6M9 8h6m2 8h6' },
+      { path: '/student/preferences', label: '偏好设置', match: ['/student/preferences'], icon: 'preferences' },
     ],
   },
 ]
@@ -155,31 +158,28 @@ function handleLogout() {
           <svg viewBox="0 0 24 24" class="nav_icon" aria-hidden="true">
             <path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
-          <span v-if="expanded" class="nav_label">返回</span>
+          <span v-if="showLabels" class="nav_label">返回</span>
         </button>
 
-        <RouterLink to="/student/home" class="logo">
-          <svg viewBox="0 0 24 24" class="logo_svg" aria-hidden="true">
-            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5zm0 2.3L18.6 8 12 11.7 5.4 8 12 4.3zM5 9.7l6 3.4v6.6l-6-3.4V9.7zm8 10V13.1l6-3.4v6.6l-6 3.4z" fill="currentColor" />
-          </svg>
-          <span v-if="expanded" class="logo_text">一人一课</span>
+        <RouterLink to="/student/home" class="logo" aria-label="一人一课主页">
+          <img :src="brandMark" class="logo_svg" alt="" width="32" height="32" />
+          <span v-if="showLabels" class="logo_text">一人一课</span>
         </RouterLink>
 
         <nav class="nav">
           <template v-for="group in navGroups" :key="group.title">
-            <div v-if="expanded" class="nav_group">{{ group.title }}</div>
+            <div v-if="showLabels" class="nav_group">{{ group.title }}</div>
             <RouterLink
               v-for="item in group.items"
               :key="item.path"
               :to="item.path"
               class="nav_item"
               :class="{ active: isActive(item) }"
-              :title="expanded ? undefined : item.label"
+              :title="showLabels ? undefined : item.label"
+              :aria-label="item.label"
             >
-              <svg viewBox="0 0 24 24" class="nav_icon" aria-hidden="true">
-                <path :d="item.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span v-if="expanded" class="nav_label">{{ item.label }}</span>
+              <LearningIcon :name="item.icon" class="nav_icon" />
+              <span v-if="showLabels" class="nav_label">{{ item.label }}</span>
               <span v-if="item.planned" class="nav_dot" title="待接入" />
             </RouterLink>
           </template>
@@ -193,14 +193,14 @@ function handleLogout() {
             <svg v-else viewBox="0 0 24 24" class="nav_icon" aria-hidden="true">
               <path d="M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0-13V2m0 20v-2m10-8h-2M4 12H2m16.5-6.5L17 7M7 17l-1.5 1.5m13 0L17 17M7 7L5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
             </svg>
-            <span v-if="expanded" class="nav_label">{{ theme === 'dark' ? '白色主题' : '深色主题' }}</span>
+            <span v-if="showLabels" class="nav_label">{{ theme === 'dark' ? '白色主题' : '深色主题' }}</span>
           </button>
 
           <button class="nav_item" title="退出登录" @click="handleLogout">
             <svg viewBox="0 0 24 24" class="nav_icon" aria-hidden="true">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span v-if="expanded" class="nav_label">退出登录</span>
+            <span v-if="showLabels" class="nav_label">退出登录</span>
           </button>
 
           <button class="collapse_btn" :title="expanded ? '收起侧栏' : '展开侧栏'" @click="toggleExpanded">
@@ -292,10 +292,9 @@ function handleLogout() {
 }
 
 .logo_svg {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-  color: var(--color-primary);
 }
 
 .logo_text {
@@ -367,6 +366,20 @@ function handleLogout() {
   &.active {
     color: var(--color-primary);
     background: var(--accent-soft);
+
+    &::before {
+      position: absolute;
+      inset: 9px auto 9px 0;
+      width: 2px;
+      border-radius: 2px;
+      background: currentColor;
+      content: '';
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
   }
 }
 
@@ -472,6 +485,14 @@ function handleLogout() {
     transform: translateX(0);
   }
 
+  .sidenav:not(.mobile-open) {
+    visibility: hidden;
+  }
+
+  .collapse_btn {
+    display: none;
+  }
+
   .mobile-nav-toggle {
     position: fixed;
     top: 12px;
@@ -507,6 +528,15 @@ function handleLogout() {
     width: 100%;
     padding-top: 52px;
     box-sizing: border-box;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidenav,
+  .nav_item,
+  .collapse_btn,
+  .collapse_btn .nav_icon {
+    transition: none;
   }
 }
 </style>
