@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-02）：Agent 生产边界补口：新增 backend→Agent HMAC-SHA256 请求签名、时间窗和 nonce 防重放（支持 Redis 跨实例共享）；新增 Nginx 网关限流（IP 120r/m、学生 30r/m，`/metrics` 只在内部 9091）；新增 Prometheus/Grafana/Alertmanager 本地观测栈、5 条告警规则和 `Learning Agent 概览` 面板；DeepSeek 真实模型 120 条留出集 120/120，健康检查 200/20 并发 140.36 req/s，网关+签名下单学生 10 次真实路由 10/10。见[签名](docs/interfaces/Agent请求签名与防重放-2026-12-02.md)、[网关](docs/interfaces/Agent网关限流-2026-12-02.md)、[监控](docs/interfaces/Agent监控告警部署-2026-12-02.md)与[120 条验收](docs/verification/Agent真实模型120条与分层压测-2026-12-02.md)。
+- refactor（2026-12-02）：删除 Agent 旧契约：`POST /plan`、`roles/diagnosis.py`、`roles/tutoring.py`、`adapters/`、`diagnosis_samples.py` 和 4 份旧角色 Schema；移除 `PLANNING_LEGACY_PLAN_ENABLED`、旧 `/plan` 指标和 `/capabilities` 旧字段。backend `PlanningClient` 只向 `/v2/plan` 发送 v0.2，历史 v0.1 重新规划返回 410，历史任务保留只读。Agent 262 项、backend 定向 30 项 + 2 子测试通过，Schema 67→63。见[删除记录](docs/engineering/Agent旧契约删除-2026-12-02.md)与[验收](docs/verification/Agent旧契约删除验收-2026-12-02.md)。
 - feat（2026-12-02）：方法级 B/C 工程收口：新增哈夫曼解码、一般树/森林遍历、BFS 无权最短路 3 个可编辑方法，并补齐 BFS 2 条、循环队列 3 条旧规则的微知识点。当前 44 个非 n/a 方法全部 `trace_ready`，51 个微知识点与 51 条诊断规则一一对应，52 条图谱关联；`visual_only`、`rule_only` 均清零，仅保留 3 个 `not_applicable`。
 - test（2026-12-02）：最终方法覆盖/微知识点/诊断/图谱关联/证据 API/教学运行时/图示定向 **134 项、387 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 52 条全部 `ok`。
 - docs（2026-12-02）：新增最终验收数据并收口全课程可编辑算例与诊断闭环计划；明确工程完成不等于教师审校、真人试学、生产发布或教学质量。

@@ -7,10 +7,7 @@ import json
 from pathlib import Path
 
 from .contracts import PlanningInput, PlanningProposal
-from .diagnosis_samples import DIAGNOSIS_SAMPLE_NAMES, inspect_diagnosis_sample
 from .role_registry import describe_roles, describe_service
-from .roles.diagnosis import DiagnosisInput, DiagnosisResult
-from .roles.tutoring import TutoringInput, TutoringResult
 from .samples import ROOT, SAMPLE_NAMES, check_samples, run_sample
 from .shared import CallRecord
 
@@ -44,7 +41,7 @@ def export_schemas(destination: Path) -> None:
         WorkspaceDecision, WorkspaceStepInput,
     )
     destination.mkdir(parents=True, exist_ok=True)
-    for model in (ToolDecision, ToolDecisionContext, ToolDecisionRequest, LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
+    for model in (ToolDecision, ToolDecisionContext, ToolDecisionRequest, LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, CallRecord,
                   ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun,
                   GenericModelInput, GenericProposal, GenericRun, GenericContext,
                   DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext,
@@ -74,8 +71,6 @@ def main() -> int:
     commands.add_parser("export-schemas", help="导出规划、诊断、辅导及调用记录契约")
     commands.add_parser("describe-roles", help="查看三个角色当前实现状态")
     commands.add_parser("describe-capabilities", help="查看角色—能力—端点注册表")
-    diagnosis = commands.add_parser("diagnosis-sample", help="查看诊断契约示例，不执行诊断")
-    diagnosis.add_argument("name", choices=DIAGNOSIS_SAMPLE_NAMES)
     model_sample = commands.add_parser("llm-sample", help="显式调用配置的真实模型，输入仍为合成样例")
     model_sample.add_argument("name", choices=SAMPLE_NAMES)
     model_sample.add_argument("--env-file", type=Path)
@@ -92,9 +87,6 @@ def main() -> int:
         return 0
     if args.command == "describe-capabilities":
         print(json.dumps(describe_service(), ensure_ascii=False, indent=2))
-        return 0
-    if args.command == "diagnosis-sample":
-        print(json.dumps(inspect_diagnosis_sample(args.name), ensure_ascii=False, indent=2))
         return 0
     if args.command == "llm-sample":
         from .llm_planning import LlmPlanningAgent

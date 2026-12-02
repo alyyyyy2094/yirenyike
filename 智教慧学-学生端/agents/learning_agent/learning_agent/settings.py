@@ -31,12 +31,22 @@ class ModelSettings(Contract):
     route_cache_ttl_seconds: int = Field(default=0, ge=0, le=3600)
     route_cache_max_entries: int = Field(default=256, ge=1, le=4096)
     agent_enabled: bool = True
-    # 旧 /plan 退场开关；关闭后只返回 410，不再调用模型。默认保留兼容。
-    legacy_plan_enabled: bool = True
     # 请求体上限只用于防御异常大载荷，正常教学上下文远低于该值。
     max_request_bytes: int = Field(default=512_000, ge=16_384, le=8_000_000)
     # 部署时写入构建标识，供 /version 与发布核对使用；不参与业务判断。
     build_id: str = Field(default="unknown", min_length=1, max_length=80)
+    # 服务间请求签名；留空时只校验服务令牌，兼容本机/旧部署。
+    signing_secret: SecretStr = Field(default_factory=lambda: SecretStr(""), repr=False)
+    signature_skew_seconds: int = Field(default=300, ge=30, le=3600)
+    signing_nonce_ttl_seconds: int = Field(default=600, ge=60, le=86400)
+    # 多实例 shared nonce；为空时使用进程内去重。
+    signing_nonce_redis_url: str = ""
+
+    @model_validator(mode="after")
+    def validate_signing(self):
+        if self.signing_nonce_ttl_seconds < self.signature_skew_seconds * 2:
+            raise ValueError("nonce TTL 必须至少等于签名时间窗的两倍")
+        return self
 
     @model_validator(mode="after")
     def validate_url(self):
@@ -68,8 +78,10 @@ class ModelSettings(Contract):
             route_cache_max_entries=int(values.get("PLANNING_ROUTE_CACHE_MAX_ENTRIES") or "256"),
             agent_enabled=(values.get("PLANNING_AGENT_ENABLED") or "true").strip().lower()
             not in {"0", "false", "no", "off"},
-            legacy_plan_enabled=(values.get("PLANNING_LEGACY_PLAN_ENABLED") or "true").strip().lower()
-            not in {"0", "false", "no", "off"},
             max_request_bytes=int(values.get("PLANNING_MAX_REQUEST_BYTES") or "512000"),
             build_id=values.get("PLANNING_BUILD_ID") or "unknown",
+            signing_secret=SecretStr(values.get("PLANNING_SIGNING_SECRET") or ""),
+            signature_skew_seconds=int(values.get("PLANNING_SIGNATURE_SKEW_SECONDS") or "300"),
+            signing_nonce_ttl_seconds=int(values.get("PLANNING_SIGNING_NONCE_TTL_SECONDS") or "600"),
+            signing_nonce_redis_url=values.get("PLANNING_SIGNING_NONCE_REDIS_URL") or "",
         )

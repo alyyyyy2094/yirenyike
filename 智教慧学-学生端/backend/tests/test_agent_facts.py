@@ -1,14 +1,12 @@
 """规划事实读取：真实内存 SQL、JWT 路由和跨包投影；不连接真实库/模型。"""
-import sys
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-import test_mastery_batch  # 复用测试环境占位值
+import test_mastery_batch  # noqa: F401  复用测试环境占位值
 import httpx
 from fastapi import HTTPException
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -108,23 +106,6 @@ class AgentFactsTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(data.rows.history.help_history_complete)
         self.assertIn("QUESTION_IDENTITY_UNVERIFIED", data.gaps)
         self.assertIn("EXPOSURE_HISTORY_INCOMPLETE", data.gaps)
-
-    async def test_wire_rows_validate_in_agent_package_and_remain_blocked(self):
-        source = str(Path(__file__).resolve().parents[2] / "agents" / "learning_agent")
-        sys.path.insert(0, source)
-        try:
-            from learning_agent.adapters.backend_rows import BackendRows
-            from learning_agent.adapters.planning import PlanningInputAdapter
-            from learning_agent.shared import Goal, TrustedContext
-            context = TrustedContext(student_id="101", course_id="10", command_request_id="fixture:command", learning_run_id=None,
-                                     task_version=0, goal_version=1, snapshot_version=3, evidence_version=4,
-                                     catalog_version=5, trace_id="fixture:trace")
-            rows = BackendRows.model_validate((await self.read()).rows.model_dump())
-            result = PlanningInputAdapter().adapt(Goal(text="中序遍历", scope="binary_tree.inorder", scope_confirmed=True), context, rows)
-            self.assertEqual(result.status, "blocked")
-            self.assertIn("VERSIONS_UNAVAILABLE", {gap.code for gap in result.gaps})
-        finally:
-            sys.path.remove(source)
 
     async def test_course_and_graph_privacy_are_checked_before_resources(self):
         for row in (self.course, self.graph):

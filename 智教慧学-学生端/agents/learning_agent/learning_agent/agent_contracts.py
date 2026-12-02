@@ -25,8 +25,6 @@ AGENT_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/version"),
     ("GET", "/metrics"),
     ("GET", "/capabilities"),
-    # 历史兼容入口；仍注册但标记 deprecated。
-    ("POST", "/plan"),
 )
 
 __all__ = [

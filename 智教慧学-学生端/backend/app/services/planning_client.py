@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import HTTPException
 from app.core.config import settings
+from app.services.agent_signing import signature_headers
 
 
 _shared_client: httpx.AsyncClient | None = None
@@ -46,11 +47,20 @@ class PlanningClient:
                     max_bytes: int, label: str) -> dict:
         if not settings.PLANNING_AGENT_URL:
             raise HTTPException(503, f"{label}尚未配置")
-        headers = {"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)}
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "X-Service-Token": settings.AI_SERVICE_TOKEN,
+            "X-Student-ID": str(student),
+            **signature_headers(
+                settings.PLANNING_AGENT_SIGNING_SECRET.get_secret_value(),
+                "POST", path, body,
+            ),
+        }
         try:
             async with _client_scope() as client:
                 response = await client.post(
-                    settings.PLANNING_AGENT_URL.rstrip("/") + path, json=payload,
+                    settings.PLANNING_AGENT_URL.rstrip("/") + path, content=body,
                     headers=headers, timeout=_timeout(timeout))
                 if response.status_code in (401, 403):
                     raise HTTPException(response.status_code, "Agent 委托鉴权失败，已停止本次建议")
@@ -92,14 +102,25 @@ class PlanningClient:
         """P4 协调者单步决策；只返回结构化建议，不提交业务命令。"""
         if not settings.PLANNING_AGENT_URL:
             raise HTTPException(503, "教学协调者尚未配置")
-        headers = {"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)}
+        path = "/teaching/step"
+        body = json.dumps({**payload, "student_id": str(student)},
+                          ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "X-Service-Token": settings.AI_SERVICE_TOKEN,
+            "X-Student-ID": str(student),
+            **signature_headers(
+                settings.PLANNING_AGENT_SIGNING_SECRET.get_secret_value(),
+                "POST", path, body,
+            ),
+        }
         if on_chunk:
             headers["Accept"] = "application/x-ndjson"
         try:
             async with _client_scope() as client:
                 async with client.stream(
-                    "POST", settings.PLANNING_AGENT_URL.rstrip("/") + "/teaching/step",
-                    json={**payload, "student_id": str(student)}, headers=headers,
+                    "POST", settings.PLANNING_AGENT_URL.rstrip("/") + path,
+                    content=body, headers=headers,
                     timeout=_timeout(settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS),
                 ) as response:
                     if response.status_code != 200:
@@ -198,9 +219,10 @@ class PlanningClient:
         return result
 
     async def plan(self, payload):
+        if payload["model_input"]["schema_version"] != "learning-planning-model.v0.2":
+            raise HTTPException(410, "旧版规划任务已停止支持，请重新创建学习任务")
         result = await self._post(
-            "/v2/plan" if payload["model_input"]["schema_version"] == "learning-planning-model.v0.2" else "/plan",
-            payload, student=payload["context"]["student_id"],
+            "/v2/plan", payload, student=payload["context"]["student_id"],
             timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=2_000_000,
             label="规划 Agent")
         if not isinstance(result, dict) or type(result.get("success")) is not bool:

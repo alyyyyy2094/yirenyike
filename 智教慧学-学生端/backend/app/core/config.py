@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str
     AI_SERVICE_TOKEN: str  # 必须与 ai/app/config.py 中的 SERVICE_TOKEN 一致
     PLANNING_AGENT_URL: str = "http://127.0.0.1:8081"
+    # 与 Agent 的 PLANNING_SIGNING_SECRET 一致；留空时只发送服务令牌。
+    PLANNING_AGENT_SIGNING_SECRET: SecretStr = SecretStr("")
     # 必须大于 Agent 内部模型超时（默认 30 秒），否则后端会先放弃并重试。
     PLANNING_AGENT_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=180)
     PLANNING_AGENT_CONNECT_TIMEOUT_SECONDS: float = Field(default=5.0, ge=0.5, le=30)

@@ -4,7 +4,11 @@
 
 **传输与限流（2026-11-30）**：对 429/500/502/503/504 做有界指数退避（默认最多 2 次，支持 `Retry-After`；流式正文一旦发布不重试）；新增按学生分钟级滑动窗口限流和 `PLANNING_AGENT_ENABLED` kill switch。限流是进程内计数，多实例部署时按实例生效，不冒充全局配额。新增配置见下方“显式调用 DeepSeek”表。
 
-**2026-12-01 收尾**：请求体上限改为 ASGI 层按实际字节计数，分块请求也不能绕过；服务令牌支持 `PLANNING_SERVICE_TOKEN_PREVIOUS` 双令牌轮换；旧 `/plan` 增加 `PLANNING_LEGACY_PLAN_ENABLED` 退场开关，关闭后返回 410 且不调用模型，`/metrics` 记录 accepted/blocked；新增容器镜像、构建标识注入和夜间压测流水线。容器与轮换步骤见下方“容器与滚动发布”。
+**2026-12-01 收尾**：请求体上限改为 ASGI 层按实际字节计数，分块请求也不能绕过；服务令牌支持 `PLANNING_SERVICE_TOKEN_PREVIOUS` 双令牌轮换；新增容器镜像、构建标识注入和夜间压测流水线。容器与轮换步骤见下方“容器与滚动发布”。
+
+**2026-12-02 旧契约删除**：`POST /plan`、`roles/diagnosis.py`、`roles/tutoring.py`、`adapters/` 和 `diagnosis_samples.py` 已删除；`PLANNING_LEGACY_PLAN_ENABLED`、旧 `/plan` 指标和 `/capabilities` 旧字段同步移除。backend `PlanningClient` 只向 `/v2/plan` 发送 v0.2；历史 v0.1 任务仍可只读查看，但重新规划会返回 410，需重新创建任务。Schema 从 67 份降到 63 份。详见[旧契约删除记录](../../docs/engineering/Agent旧契约删除-2026-12-02.md)与[验收](../../docs/verification/Agent旧契约删除验收-2026-12-02.md)。
+
+**2026-12-02 生产边界补口**：新增可选服务间请求签名/防重放（HMAC-SHA256 + 时间窗 + nonce，Redis 共享去重）、Nginx 网关限流和 Prometheus/Grafana/Alertmanager 本地观测栈。请求签名默认关闭，设置 `PLANNING_SIGNING_SECRET` 后生效；网关与监控启动见 `local-run/docker-compose.observability.yml`。真实 DeepSeek 120 条留出集已跑通 120/120。见[签名接口](../../docs/interfaces/Agent请求签名与防重放-2026-12-02.md)、[网关接口](../../docs/interfaces/Agent网关限流-2026-12-02.md)、[监控接口](../../docs/interfaces/Agent监控告警部署-2026-12-02.md)与[120 条验收](../../docs/verification/Agent真实模型120条与分层压测-2026-12-02.md)。
 
 通用算法演示沿用 `/teaching/step`。当后端委托 `process_demo_request` 并提供唯一动作 `demonstrate_process` 时，Agent 提议简短的逐步状态或发起针对性澄清。后端验证步骤结构并以草稿展示，权限和判分仍由业务服务控制。见[工作台接口](../../docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md#2026-11-28-主动外部检索和通用算法过程)。
 
@@ -32,7 +36,7 @@ BFS 绘图意图（2026-11-15）：8081 新增受保护 `POST /extract-drawing-i
 
 目标理解提示（2026-11-13）：区分学生背景、教学偏好与学习对象；只有背景时追问学什么。保持原 Schema、调用额度及引文校验。工作台树图和判题由业务端规则生成，当前未通过 MCP 或外部搜索生成，见[目标确认贯穿执行](../../docs/interfaces/目标确认贯穿执行-2026-11-10.md)。
 
-角色与能力注册表增量（2026-11-12）：本包仍是**一个服务、三个产品角色、多个能力端点**。`role_registry.py` 统一维护角色—能力—端点表；8081 新增受服务令牌保护的 `GET /capabilities`，返回 `service/topology/roles/capabilities/service_endpoints/fallbacks/deprecated/legacy_plan_calls`。`planning.understand_goal` 是 planning 的前置能力，`planning.local_replan` 是 planning fallback，`tutoring.section_qa`/`tutoring.section_tutoring` 是 tutoring 专用能力。旧 `/plan` 标记 deprecated：调用后记录 warning 和调用方（学生 ID、trace、caller、User-Agent、request_id，进程内最多 100 条），响应头返回 `Deprecation: true`、`Warning: 299 - "POST /plan is deprecated; use /v2/plan"` 和 `X-Agent-Capability: planning.legacy_plan`；新规划只走 `/v2/plan`。接口与验收见[角色与能力注册表](../../docs/interfaces/Agent角色与能力注册表-2026-11-12.md)与[验收](../../docs/verification/Agent角色与能力注册表验收-2026-11-12.md)。
+角色与能力注册表增量（2026-11-12，2026-12-02 更新）：本包仍是**一个服务、三个产品角色、多个能力端点**。`role_registry.py` 统一维护角色—能力—端点表；8081 新增受服务令牌保护的 `GET /capabilities`，返回 `service/topology/roles/capabilities/service_endpoints/fallbacks/deprecated`。`planning.understand_goal` 是 planning 的前置能力，`planning.local_replan` 是 planning fallback，`tutoring.section_qa`/`tutoring.section_tutoring` 是 tutoring 专用能力。旧 `/plan` 及其 `planning.legacy_plan` 能力已于 2026-12-02 删除；新规划只走 `/v2/plan`。接口与验收见[角色与能力注册表](../../docs/interfaces/Agent角色与能力注册表-2026-11-12.md)与[验收](../../docs/verification/Agent角色与能力注册表验收-2026-11-12.md)。
 
 目标澄清会话增量（2026-11-09）：`GoalUnderstandInput` 新增可选 `clarifications`（最多 5 轮），原始目标与已保存回答共同作为引文池；`GoalSpan/GoalConstraint.quote` 必须逐字来自原目标或某条回答。澄清摘要只消费 `object/question`，单字对象（如“栈”）允许，漏问号时补齐且不产生“。？”；夹带的 `action/constraints/uncovered` 在契约层清空。Agent 仍为“清单 + 摘要”两次模型请求、零工具、无重试；会话持久化、轮次预算与幂等在后端 `learning_goal_sessions`/`learning_goal_session_turns`（迁移 040）完成。接口与验收见[目标澄清会话](../../docs/interfaces/目标澄清会话-2026-11-09.md)与[验收](../../docs/verification/目标澄清会话验收-2026-11-09.md)。
 
@@ -58,7 +62,7 @@ BFS 绘图意图（2026-11-15）：8081 新增受保护 `POST /extract-drawing-i
 
 有teaching_context的新栈诊断：运行时输出移除summary，模型证据移除assisted；Agent按可信观察及核验对错构造summary，后端逐字匹配，不以没有受助记录确认原因或排除审题。skill_gaps/hypotheses仍是待核验假设；旧自由请求和历史结果兼容，不改写既有审计。每次仍1模型/0工具，检索不提高答案权限或原调用额度。
 
-**运行契约（2026-11-05，2026-11-08 增加 `/understand-goal`，2026-11-09 增加 `/ask-section`、`/tutor-section`，2026-11-12 增加 `/capabilities`，2026-11-15 增加 `/extract-drawing-intent`）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`、`/understand-goal`、`/ask-section`、`/tutor-section`、`/extract-drawing-intent`、`/capabilities`；旧 `/plan` 保留只读兼容但已 deprecated。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
+**运行契约（2026-11-05，2026-11-08 增加 `/understand-goal`，2026-11-09 增加 `/ask-section`、`/tutor-section`，2026-11-12 增加 `/capabilities`，2026-11-15 增加 `/extract-drawing-intent`，2026-12-02 删除 `/plan`）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`、`/understand-goal`、`/ask-section`、`/tutor-section`、`/extract-drawing-intent`、`/capabilities`。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
 
 栈教学核验增量：诊断v0.1新增可选 `teaching_context`（程序复算观察、审核能力/前置描述、本人背景及已保存核验结果），输出可选 `skill_gaps`（能力ID、具体待核验假设、实际错答引用与不确定性）。模型可组织解释；运行时输出Schema只列尚未通过的能力并要求skill_gaps字段，能力ID、错答引用、正确焦点及已通过核验能力均双端复核。前置描述为教学目录，不冒充图谱先修边；背景为软证据，不能确定本题错因。后端另行生成/复算2～3个不计分小题，答案键不进入模型或未回答公开结果；保存核验本身零模型、零学习账本，主动更新诊断仍用原预算。无新配置或迁移，需配套部署后端及DiagnosisModelInput/DiagnosisProposal/DiagnosisRun三份Schema。契约及历史兼容见[教学核验接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md)，实际边界见[验收](../../docs/verification/Agent教学诊断与核验闭环验收-2026-11-05.md)。
 
@@ -70,7 +74,7 @@ BFS 绘图意图（2026-11-15）：8081 新增受保护 `POST /extract-drawing-i
 
 以下按日期倒序保留历史增量，不代表当前新增：
 
-**2026-11-03 诊断增量**：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，当时未含跨角色总预算，现行预算见页首。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 仍只是手写契约，不是真实推理入口。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。
+**2026-11-03 诊断增量**：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，当时未含跨角色总预算，现行预算见页首。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 手写契约已于 2026-12-02 随旧角色契约删除。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。
 
 **2026-11-03 通用框架增量**：8081 新增受保护 `/v2/plan`，后端提供专题策略及最小本人事实，中序遍历与栈的入栈出栈顺序已共用真实模型/采纳/执行服务。新增四份 Generic Schema，旧 11 份与 SDK 8080 样例兼容。详见[通用框架接口](../../docs/interfaces/Agent通用框架与双专题-2026-11-03.md)和[验收](../../docs/verification/Agent通用框架与双专题验收-2026-11-03.md)。模型 HTTPS 始终保持证书校验。
 
@@ -98,8 +102,6 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli check-samples
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli describe-roles
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli describe-capabilities
-& 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli diagnosis-sample stuck_after_help
-& 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli diagnosis-sample business_issue
 & 'E:\agentarts\.venv\Scripts\python.exe' -m unittest discover -s tests -v
 ```
 
@@ -145,7 +147,10 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
 | PLANNING_ROUTE_CACHE_MAX_ENTRIES | 256，允许 1～4096；路由缓存 LRU 上限 |
 | PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |
-| PLANNING_LEGACY_PLAN_ENABLED | true；false 时旧 `/plan` 返回 410，不再调用模型 |
+| PLANNING_SIGNING_SECRET | 空；设置后业务请求必须带 HMAC 签名，留空只校验服务令牌 |
+| PLANNING_SIGNATURE_SKEW_SECONDS | 300，允许 30～3600；请求时间戳允许的偏移秒数 |
+| PLANNING_SIGNING_NONCE_TTL_SECONDS | 600，允许 60～86400；nonce 去重保留时间，至少为时间窗两倍 |
+| PLANNING_SIGNING_NONCE_REDIS_URL | 空；多实例共享 nonce 时填写 Redis URL，留空为进程内去重 |
 | PLANNING_SERVICE_TOKEN_PREVIOUS | 空；令牌轮换期间接受的上一个服务令牌，轮换完成后删除 |
 | PLANNING_MAX_REQUEST_BYTES | 512000，允许 16384～8000000；ASGI 层按实际字节计数 |
 | PLANNING_BUILD_ID | unknown；部署时写入构建标识，供 `/version` 核对 |
@@ -189,6 +194,15 @@ python tools/load_test_service.py --method POST --path /route-capability \
 
 `.github/workflows/agent-nightly.yml` 夜间默认只做无模型健康压测；仓库变量 `ENABLE_REAL_MODEL_NIGHTLY=true` 且配置 `DEEPSEEK_API_KEY` 时才启动真实模型单条路由冒烟。压测脚本的延迟是客户端观测值，不是服务端 SLA；运行前确认测试账号和模型预算。
 
+## 网关限流与监控（2026-12-02）
+
+Agent 本身仍只绑本机或容器内端口；公网入口由 `local-run/nginx/agent-gateway.conf.template` 提供：
+
+- 按 IP 120 次/分钟、按学生 30 次/分钟，burst 只吸收短时突发；`/metrics` 只在 9091 内部监听，不挂公网端口。
+- 启动：`docker compose -f local-run/docker-compose.observability.yml up -d`，需设置 `PLANNING_SERVICE_TOKEN`；Agent 不在宿主机 8081 时设置 `AGENT_UPSTREAM`。
+- Prometheus 抓 `agent-gateway:9091/metrics`，Grafana 自动加载 `Learning Agent 概览`，Alertmanager 把告警发到本地 `alert-sink`。
+- 详见[网关接口](../../docs/interfaces/Agent网关限流-2026-12-02.md)与[监控接口](../../docs/interfaces/Agent监控告警部署-2026-12-02.md)。
+
 ## 一个服务、三个角色、多个能力端点
 
 ```text
@@ -202,11 +216,7 @@ learning_agent/
 ├── route_cache.py           /route-capability 的进程内短 TTL 缓存
 ├── execution.py             可信委托内共用的实际请求预算
 ├── settings.py              显式模型配置，凭据隐藏
-├── adapters/backend_http.py JWT 只读事实 HTTP 客户端
-├── roles/diagnosis.py       诊断输入输出、触发/证据校验及 Protocol
-├── roles/tutoring.py        辅导输入输出、答案权限边界及 Protocol
-├── role_registry.py         角色—能力—端点注册表、fallback/弃用标记
-└── diagnosis_samples.py     两组人工编写的诊断契约示例
+└── role_registry.py         角色—能力—端点注册表、fallback 标记
 ```
 
 | 角色 | 能力 | 端点 | 状态 |
@@ -215,7 +225,6 @@ learning_agent/
 | planning | `understand_goal` | `POST /understand-goal` | current（pre-planning） |
 | planning | `generic_plan` | `POST /v2/plan` | current |
 | planning | `local_replan` | `POST /replan-local` | fallback |
-| planning | `legacy_plan` | `POST /plan` | deprecated |
 | diagnosis | `attempt` | `POST /diagnose` | current |
 | tutoring | `activity` | `POST /tutor` | current |
 | tutoring | `section_qa` | `POST /ask-section` | specialized |
@@ -224,13 +233,9 @@ learning_agent/
 
 服务级端点为 `GET /health` 与受服务令牌保护的 `GET /capabilities`。三者共用一个运行包，不新增三个服务或 LLM 监督器；局部重规划是 planning 的 fallback，不是独立角色。后端确定性控制器掌握角色调用和业务推进；旧角色工具口仍是声明；新增 tool_decision 由后端工具循环实际执行，原 JWT MCP 与限时委托 MCP 共用执行器，不给模型业务写权限。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。`describe-roles` 查看三角色状态，`describe-capabilities` 查看完整注册表。
 
-## 后端数据输入适配
+## 后端数据输入适配（已退场）
 
-`adapters/backend_rows.py` 提供后端对象/查询映射的最小字段投影，`adapters/planning.py` 提供 `PlanningInputAdapter.adapt(goal, trusted_context, rows)` 与异步 `from_source`。返回规划输入和结构化缺口；本人/课程/版本/私人资源不符时拒绝，缺少来源版本或可用图时阻断，缺少审核/用途/时长等元数据时排除资源。
-
-普通作答记录只能证明曾接触该题，不能据“无作答”或最近 assisted=false 证明新颖性和从未用帮助。只有 A 可靠声明曝光与帮助历史均完整后，无记录的题才能作为 unseen；缺少树结构证明也不能保留独立验证权限。投影不复制答案、邮箱、资料正文，不猜图谱名字或制造业务版本。
-
-`HttpBackendReadPort(base_url, SecretStr(jwt), shared_budget)` 已实现异步 `BackendReadPort`，调用 backend 的 `GET /api/learning/agent-facts?course_id=...`。身份只能来自服务端 JWT，与可信上下文不符则拒绝。此准备接口提供未版本化的真实事实，始终 `adoption_ready=false`；适配器会因缺版本返回 blocked，不自动送入模型或编造准入。读取失败不转换成空历史。本包没有默认数据库连接或可让客户端传身份的业务 HTTP 入口。
+2026-12-02 已删除 `adapters/backend_http.py`、`adapters/backend_rows.py`、`adapters/planning.py` 及对应的 `test_backend_http.py`/`test_input_adapter.py`。这些是 A 线预研适配层，不是当前生产运行时；当前 Agent 不直接读取后端事实。后续 A 线若重新接入，需要按当时契约重新提供适配器，不能从旧分支直接恢复。backend 的 `GET /api/learning/agent-facts` 仍保留为只读准备接口，但没有 Agent 侧消费者。
 
 ## 样例及结果
 
@@ -253,7 +258,7 @@ learning_agent/
 
 局部规划仍只允许learn/practice；提示词及双端校验拒绝把补习练习称作“做/充当/算作独立验证”的已观察错误，原完成策略保持冻结。这类有限文本守卫不能证明所有理由都正确，真实模型建议仍需复核。
 
-`schemas/` 当前共 67 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图、教学协调者/能力路由/工作台副驾合同及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成；`tests/test_schema_snapshot.py` 会阻止仓库快照漂移。2026-12-01 小节问答/辅导新增可选 `checkpoint_feedback`（`label/hint/submitted_at`），只作为上一次检查点偏差的待核对线索，不写成确定错因或掌握结论。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+`schemas/` 当前共 63 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图、教学协调者/能力路由/工作台副驾合同及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。2026-12-02 已删除 `DiagnosisInput`、`DiagnosisResult`、`TutoringInput`、`TutoringResult` 四份旧角色契约快照，数量由 67 降到 63。用 `python -m learning_agent.cli export-schemas` 重新生成；`tests/test_schema_snapshot.py` 会阻止仓库快照漂移。2026-12-01 小节问答/辅导新增可选 `checkpoint_feedback`（`label/hint/submitted_at`），只作为上一次检查点偏差的待核对线索，不写成确定错因或掌握结论。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `local_replanning.py` 的 `LlmLocalReplanner` 只消费后端提供的已提交证据摘要、冻结策略、原活动锚点和合法候选，输出 `LocalDraft`（proposed/no_change/needs_resources）。最多选择两个 learn/practice，不生成试题或独立验证，不降低通过要求；校验总时间、版本和身份。`/replan-local` 与其他真实接口使用相同服务令牌/学生委托检查，缺 Key 零调用，非法输出不修补重发。完整 JSON 外壳与字段见关联接口。
 

@@ -1,0 +1,73 @@
+# 可选：Agent 网关限流 + Prometheus/Grafana/Alertmanager。
+# 启动前在 local-run/.env 或当前 shell 设置 PLANNING_SERVICE_TOKEN。
+# Agent 默认跑在宿主机 127.0.0.1:8081；如改端口，设置 AGENT_UPSTREAM。
+services:
+  agent-gateway:
+    image: docker.m.daocloud.io/library/nginx:1.25-alpine
+    container_name: chuma-agent-gateway
+    environment:
+      PLANNING_SERVICE_TOKEN: ${PLANNING_SERVICE_TOKEN:?请设置 PLANNING_SERVICE_TOKEN}
+      AGENT_UPSTREAM: ${AGENT_UPSTREAM:-host.docker.internal:8081}
+    ports:
+      - "8082:80"
+    volumes:
+      - ./nginx/agent-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  prometheus:
+    image: docker.m.daocloud.io/prom/prometheus:v2.55.1
+    container_name: chuma-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - chuma_prometheus_data:/prometheus
+    restart: unless-stopped
+
+  alertmanager:
+    image: docker.m.daocloud.io/prom/alertmanager:v0.27.0
+    container_name: chuma-alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    depends_on:
+      - alert-sink
+    restart: unless-stopped
+
+  alert-sink:
+    image: docker.m.daocloud.io/library/python:3.12-slim
+    container_name: chuma-alert-sink
+    command: ["python", "/app/alert_sink.py"]
+    volumes:
+      - ./monitoring/alert_sink.py:/app/alert_sink.py:ro
+    restart: unless-stopped
+
+  grafana:
+    image: docker.m.daocloud.io/grafana/grafana:11.3.1
+    container_name: chuma-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - chuma_grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  chuma_prometheus_data:
+  chuma_grafana_data:

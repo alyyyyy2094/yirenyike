@@ -1,0 +1,51 @@
+groups:
+  - name: learning-agent
+    rules:
+      - alert: LearningAgentDown
+        expr: up{job="learning_agent"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Learning Agent 不可达"
+          description: "Prometheus 连续 1 分钟抓不到 {{ $labels.instance }} 的 /metrics。"
+
+      - alert: LearningAgent5xx
+        expr: >
+          sum(rate(learning_agent_requests_total{status=~"5.."}[5m]))
+          / clamp_min(sum(rate(learning_agent_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Learning Agent 5xx 比例超过 5%"
+          description: "最近 5 分钟 5xx 比例持续超过 5%，请检查模型或依赖。"
+
+      - alert: LearningAgentLatencyHigh
+        expr: >
+          sum(rate(learning_agent_request_duration_ms_sum[5m]))
+          / clamp_min(sum(rate(learning_agent_request_duration_ms_count[5m])), 0.001) > 3000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Learning Agent 平均延迟超过 3 秒"
+          description: "最近 5 分钟平均请求延迟超过 3 秒，可能是模型排队或上游变慢。"
+
+      - alert: LearningAgentRateLimited
+        expr: sum(rate(learning_agent_rate_limited_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Learning Agent 持续触发按学生限流"
+          description: "最近 5 分钟持续有请求被 429，检查刷量或额度配置。"
+
+      - alert: LearningAgentModelErrors
+        expr: sum(rate(learning_agent_model_calls_total{status!="ok"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Learning Agent 模型调用持续失败"
+          description: "最近 5 分钟存在非 ok 的模型调用，检查 Key、配额或上游状态。"
