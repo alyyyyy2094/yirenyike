@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 31,
-    "visual_only": 9,
-    "rule_only": 4,
+    "trace_ready": 41,
+    "visual_only": 1,
+    "rule_only": 2,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 38,
+    "examples": 48,
     "section_examples": 4,
-    "diagnostic_rules": 38,
-    "micro_topics": 33,
-    "graph_links": 36,
+    "diagnostic_rules": 48,
+    "micro_topics": 43,
+    "graph_links": 46,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 38,
-    "micro_topics": 33,
+    "diagnostic_rules": 48,
+    "micro_topics": 43,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -51,7 +51,17 @@
       "preorder_iterative.stack",
       "inorder_iterative.stack",
       "postorder_iterative.flag",
-      "threaded_inorder.successor"
+      "threaded_inorder.successor",
+      "floyd_each.matrix",
+      "bracket_match.stack",
+      "expression_eval.stack",
+      "number_base_out.remainder",
+      "number_base_in.weight",
+      "sparse_triple.entry",
+      "sparse_cross.links",
+      "multiway_merge.source",
+      "replacement_selection.run",
+      "loser_tree.compare"
     ],
     "micro_without_rule": [],
     "rule_without_micro": [
@@ -221,17 +231,35 @@
       "label": "Floyd 逐轮矩阵",
       "capability_id": "section.6.5",
       "section_code": "6.5",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.6.5.floyd_each.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 graph-floyd-each-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "graph-floyd-each-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.6.5.floyd_each.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "floyd_each.matrix"
+      ],
+      "micro_topic_ids": [
+        "floyd_each.matrix"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "floyd_each.matrix",
+          "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+          "node_name": "Floyd算法",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -381,17 +409,36 @@
       "label": "括号匹配",
       "capability_id": "section.3.2",
       "section_code": "3.2",
-      "status": "rule_only",
-      "reason": "已有验证规则 section.3.2.bracket_match.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 bracket-match-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "bracket-match-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "section.3.2.bracket_match.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "bracket_match.stack"
+      ],
+      "micro_topic_ids": [
+        "bracket_match.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "bracket_match.stack",
+          "node_uid": "4812e4e4-1172-4c37-8668-1fc994b9ec1b",
+          "node_name": "括号匹配",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -608,17 +655,36 @@
       "label": "表达式求值",
       "capability_id": "section.3.2",
       "section_code": "3.2",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 expression-eval-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "expression-eval-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.3.2.expression_eval.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "expression_eval.stack"
+      ],
+      "micro_topic_ids": [
+        "expression_eval.stack"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "expression_eval.stack",
+          "node_uid": "66e211ba-64d4-4bcb-a91b-5e907137d4cf",
+          "node_name": "表达式求值",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -626,17 +692,36 @@
       "label": "十进制转其他进制",
       "capability_id": "section.3.2",
       "section_code": "3.2",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 number-base-out-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "number-base-out-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.3.2.number_base_out.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "number_base_out.remainder"
+      ],
+      "micro_topic_ids": [
+        "number_base_out.remainder"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "number_base_out.remainder",
+          "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+          "node_name": "数制转换",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -644,17 +729,36 @@
       "label": "其他进制转十进制",
       "capability_id": "section.3.2",
       "section_code": "3.2",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 number-base-in-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "number-base-in-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.3.2.number_base_in.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "number_base_in.weight"
+      ],
+      "micro_topic_ids": [
+        "number_base_in.weight"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "number_base_in.weight",
+          "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+          "node_name": "数制转换",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -993,17 +1097,35 @@
       "label": "稀疏矩阵三元组",
       "capability_id": "section.4.2",
       "section_code": "4.2",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 sparse-triple-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "sparse-triple-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.4.2.sparse_triple.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "sparse_triple.entry"
+      ],
+      "micro_topic_ids": [
+        "sparse_triple.entry"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "sparse_triple.entry",
+          "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+          "node_name": "稀疏矩阵",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1011,17 +1133,35 @@
       "label": "稀疏矩阵十字链表",
       "capability_id": "section.4.2",
       "section_code": "4.2",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 sparse-cross-01；可用练法 operation/state/fault。",
+      "example_ids": [
+        "sparse-cross-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.4.2.sparse_cross.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "sparse_cross.links"
+      ],
+      "micro_topic_ids": [
+        "sparse_cross.links"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "sparse_cross.links",
+          "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+          "node_name": "稀疏矩阵",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1269,17 +1409,36 @@
       "label": "多路归并",
       "capability_id": "section.8.5",
       "section_code": "8.5",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 multiway-merge-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "multiway-merge-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.8.5.multiway_merge.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "multiway_merge.source"
+      ],
+      "micro_topic_ids": [
+        "multiway_merge.source"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "multiway_merge.source",
+          "node_uid": "807716b0-4556-49eb-b81e-9b4622595fc5",
+          "node_name": "多路归并",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1287,17 +1446,36 @@
       "label": "置换—选择",
       "capability_id": "section.8.7",
       "section_code": "8.7",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 replacement-selection-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "replacement-selection-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.8.7.replacement_selection.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "replacement_selection.run"
+      ],
+      "micro_topic_ids": [
+        "replacement_selection.run"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "replacement_selection.run",
+          "node_uid": "c7ca4b57-a4a0-4e7f-a156-398e85ba53c4",
+          "node_name": "置换—选择排序",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1305,17 +1483,36 @@
       "label": "败者树",
       "capability_id": "section.8.7",
       "section_code": "8.7",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 loser-tree-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "loser-tree-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "section.8.7.loser_tree.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "loser_tree.compare"
+      ],
+      "micro_topic_ids": [
+        "loser_tree.compare"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "loser_tree.compare",
+          "node_uid": "b0901d5d-27a9-45ba-b9d7-c57c6b66c1ea",
+          "node_name": "败者树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1576,20 +1773,10 @@
   ],
   "gaps": {
     "no_trace": [
-      "floyd_each",
-      "bracket_match",
       "binary_number",
-      "expression_eval",
-      "number_base_out",
-      "number_base_in",
       "huffman_decode",
       "traversal_space",
-      "sparse_triple",
-      "sparse_cross",
       "huffman_optimality",
-      "multiway_merge",
-      "replacement_selection",
-      "loser_tree",
       "tree.forest.traversal",
       "graph.bfs.unweighted_shortest_path"
     ],

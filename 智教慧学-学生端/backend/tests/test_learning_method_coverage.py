@@ -251,5 +251,25 @@ class BasicMethodPracticeTests(unittest.TestCase):
                 self.assertNotEqual(fault["expected"], fault["alternative"])
 
 
+class AdvancedPracticeTests(unittest.TestCase):
+    def test_sparse_multiway_and_external_sort_examples(self):
+        expects = {
+            "sparse-triple-01": ["operation", "state", "fault"],
+            "sparse-cross-01": ["operation", "state", "fault"],
+            "multiway-merge-01": ["operation", "state", "fault", "order"],
+            "replacement-selection-01": ["operation", "state", "fault", "order"],
+            "loser-tree-01": ["operation", "state", "fault", "order"],
+        }
+        for example_id, forms in expects.items():
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), forms)
+                state = exercise(base, "state")
+                self.assertTrue(state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()

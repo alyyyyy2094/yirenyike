@@ -75,6 +75,14 @@ def fake_graph():
          "uid": "66e211ba-64d4-4bcb-a91b-5e907137d4cf", "primary_section_uid": "3.2 栈的应用"},
         {"id": "baseconv", "name": "数制转换", "type": "Algorithm",
          "uid": "29320c7c-e160-4ec4-9582-09f617adb873", "primary_section_uid": "3.2 栈的应用"},
+        {"id": "sparse", "name": "稀疏矩阵", "type": "Concept",
+         "uid": "ef33d9d7-8498-4328-bd2e-f807049cde54", "primary_section_uid": "4.2 数组与特殊矩阵的压缩存储"},
+        {"id": "multiway", "name": "多路归并", "type": "Algorithm",
+         "uid": "807716b0-4556-49eb-b81e-9b4622595fc5", "primary_section_uid": "8.5 归并排序"},
+        {"id": "replacement", "name": "置换—选择排序", "type": "Algorithm",
+         "uid": "c7ca4b57-a4a0-4e7f-a156-398e85ba53c4", "primary_section_uid": "8.7 外部排序"},
+        {"id": "loser", "name": "败者树", "type": "DataStructure",
+         "uid": "b0901d5d-27a9-45ba-b9d7-c57c6b66c1ea", "primary_section_uid": "8.7 外部排序"},
     ], "edges": []}
 
 

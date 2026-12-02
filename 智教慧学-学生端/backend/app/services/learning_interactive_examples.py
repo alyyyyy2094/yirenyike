@@ -139,6 +139,9 @@ _BTREE_ALGORITHMS = {"btree_insert", "bplus_insert"}
 _TREE_VARIANTS = {"preorder", "inorder", "postorder", "levelorder"}
 _ITERATIVE_ALGORITHMS = {"tree_iterative"}
 _BASIC_ALGORITHMS = {"bracket_match", "expression_eval", "number_base_out", "number_base_in"}
+_ADVANCED_ALGORITHMS = {
+    "sparse_triple", "sparse_cross", "multiway_merge", "replacement_selection", "loser_tree",
+}
 
 
 _BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
@@ -349,6 +352,59 @@ def exercise(base: dict, form: str) -> dict:
                       "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
             return {"prompt": prompt, "expected": expected, "alternative": wrong,
                     "field": "距离表", "form": form}
+    if arguments.algorithm in _ADVANCED_ALGORITHMS and steps:
+        if form == "operation":
+            index = max(1, (len(steps) + 1) // 2)
+            frame = steps[index - 1]
+            if arguments.algorithm == "sparse_triple":
+                field, expected = "三元组", [str(frame["entry"])]
+                prompt = f"第 {index} 个非零元素的三元组是什么？"
+            elif arguments.algorithm == "sparse_cross":
+                field, expected = "挂接动作", [str(frame["action"])]
+                prompt = f"第 {index} 个非零元素挂到哪一行/列链表？"
+            elif arguments.algorithm == "multiway_merge":
+                field, expected = "来源路", [str(frame["source"])]
+                prompt = f"第 {index} 步从第几路取元素？"
+            elif arguments.algorithm == "replacement_selection":
+                field, expected = "输出值", [str(frame.get("output"))]
+                prompt = f"第 {index} 步输出哪个值？"
+            else:
+                field, expected = "比较次数", [str(frame.get("comparisons"))]
+                prompt = f"第 {index} 步进行了多少次比较？"
+            return {"prompt": f"{description}\n{prompt}", "expected": expected,
+                    "field": field, "form": form}
+        if form in ("state", "fault"):
+            frame = steps[-1]
+            if arguments.algorithm == "sparse_triple":
+                expected, field = [str(frame["entry"])], "三元组"
+            elif arguments.algorithm == "sparse_cross":
+                expected, field = _tokens(frame["row_links"]), "行链表"
+            elif arguments.algorithm == "multiway_merge":
+                expected, field = _tokens(frame["output"]), "归并输出"
+            elif arguments.algorithm == "replacement_selection":
+                expected, field = _tokens(frame["current_text"]), "当前归并段"
+            else:
+                expected, field = _tokens(frame["winner_text"]), "当前冠军"
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n操作结束后填写{field}。",
+                    "expected": expected, "field": field, "form": form,
+                }
+            wrong = list(expected)
+            for left in range(len(wrong)):
+                for right in range(left + 1, len(wrong)):
+                    if wrong[left] != wrong[right]:
+                        wrong[left], wrong[right] = wrong[right], wrong[left]
+                        break
+                else:
+                    continue
+                break
+            else:
+                wrong[0] = "0" if wrong[0] != "0" else "1"
+            return {
+                "prompt": f"{description}\n有人记录的{field}为 {'、'.join(wrong)}。请纠正。",
+                "expected": expected, "alternative": wrong, "field": field, "form": form,
+            }
     if arguments.algorithm in _BASIC_ALGORITHMS and steps:
         if form == "operation":
             index = max(1, (len(steps) + 1) // 2)

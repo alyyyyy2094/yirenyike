@@ -33,11 +33,15 @@ from app.services.learning_method_support import (
     expression_steps,
     heap_sort_steps,
     iterative_trace,
+    loser_steps,
     merge_steps,
+    multiway_steps,
     number_base_in_steps,
     quadratic_probe,
     radix_steps,
     rehash_probe,
+    replacement_steps,
+    sparse_steps,
     threaded_steps,
 )
 from app.services.learning_reference_search import search_references
@@ -87,6 +91,11 @@ class ExampleInput(ToolInput):
         "expression_eval",
         "number_base_out",
         "number_base_in",
+        "sparse_triple",
+        "sparse_cross",
+        "multiway_merge",
+        "replacement_selection",
+        "loser_tree",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -98,6 +107,7 @@ class ExampleInput(ToolInput):
     path_method: Literal["dijkstra", "floyd", "bfs"] = "dijkstra"
     floyd_view: Literal["distance", "matrix"] | None = None
     base: Literal[2, 8, 16] | None = None
+    payload: dict | None = None
     directed: bool = True
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
     hash_method: Literal["chain", "quadratic", "double", "rehash"] | None = None
@@ -578,6 +588,107 @@ def simulate_example(args: ExampleInput) -> dict:
             result = total
             description = f"{args.base} 进制 {args.text} 转十进制，按位权展开求和。"
         return {"algorithm": args.algorithm, "description": description, "result": result, "steps": steps}
+    if args.algorithm in {"sparse_triple", "sparse_cross"}:
+        if args.payload is None or not isinstance(args.payload.get("entries"), list):
+            raise ValueError("稀疏矩阵演算需要 payload.entries。")
+        entries = [(int(row), int(col), int(value)) for row, col, value in args.payload["entries"]]
+        if args.algorithm == "sparse_triple":
+            raw = sparse_steps(entries)
+            steps = []
+            for index, frame in enumerate(raw, 1):
+                steps.append({
+                    **frame, "entry": f"({frame['row']},{frame['col']})={frame['value']}",
+                    "text": f"第 {index} 个非零元素：行 {frame['row']}、列 {frame['col']}、值 {frame['value']}。",
+                })
+            return {
+                "algorithm": args.algorithm,
+                "description": f"稀疏矩阵三元组表，按行优先记录 {len(entries)} 个非零元素。",
+                "steps": steps,
+            }
+        rows: dict[int, list[int]] = {}
+        cols: dict[int, list[int]] = {}
+        steps = []
+        for index, (row, col, value) in enumerate(entries, 1):
+            rows.setdefault(row, []).append(col)
+            cols.setdefault(col, []).append(row)
+            row_links = [f"{key}:{','.join(map(str, values))}" for key, values in sorted(rows.items())]
+            col_links = [f"{key}:{','.join(map(str, values))}" for key, values in sorted(cols.items())]
+            steps.append({
+                "row": row, "col": col, "value": value,
+                "row_links": row_links, "col_links": col_links,
+                "action": f"挂到第 {row} 行链表和第 {col} 列链表",
+                "text": (f"第 {index} 个非零元素 ({row},{col})={value}："
+                         f"挂到第 {row} 行链表和第 {col} 列链表。"),
+            })
+        return {
+            "algorithm": args.algorithm,
+            "description": f"稀疏矩阵十字链表，{len(entries)} 个非零元素分别挂到行链表和列链表。",
+            "steps": steps,
+        }
+    if args.algorithm == "multiway_merge":
+        if args.payload is None or not isinstance(args.payload.get("lists"), list):
+            raise ValueError("多路归并需要 payload.lists。")
+        lists = [[int(value) for value in row] for row in args.payload["lists"]]
+        if len(lists) < 2 or any(not row for row in lists):
+            raise ValueError("多路归并至少需要两个非空有序表。")
+        remaining = [list(row) for row in lists]
+        output: list[int] = []
+        steps = []
+        while any(remaining):
+            candidates = [(row[0], index) for index, row in enumerate(remaining) if row]
+            value, source = min(candidates)
+            remaining[source].pop(0)
+            output.append(value)
+            steps.append({
+                "value": value, "source": source + 1, "output": list(output),
+                "remaining": [list(row) for row in remaining],
+                "text": f"取第 {source + 1} 路队首 {value}，归并输出：{'、'.join(map(str, output))}。",
+            })
+        return {
+            "algorithm": args.algorithm,
+            "description": f"多路归并，{len(lists)} 路有序表逐次取最小队首。",
+            "steps": steps,
+        }
+    if args.algorithm == "replacement_selection":
+        if args.capacity is None or args.values is None:
+            raise ValueError("置换—选择需要 capacity（内存）和 values。")
+        raw = replacement_steps(args.capacity, args.values)
+        steps = []
+        for index, frame in enumerate(raw, 1):
+            steps.append({
+                **frame,
+                "current_text": [str(value) for value in frame.get("current") or []],
+                "text": (f"第 {index} 步：输出 {frame['output']}，当前归并段 "
+                         f"{'、'.join(map(str, frame.get('current') or [])) or '空'}。"
+                         if frame.get("phase") == "output" else
+                         f"第 {index} 步：第 {frame.get('run')} 段结束。"
+                         if frame.get("phase") == "run_end" else
+                         f"第 {index} 步：共生成 {frame.get('run')} 个归并段。"),
+            })
+        return {
+            "algorithm": args.algorithm,
+            "description": f"置换—选择，内存 {args.capacity}，输入 {args.values}。",
+            "steps": steps,
+        }
+    if args.algorithm == "loser_tree":
+        if args.capacity is None:
+            raise ValueError("败者树需要 capacity（叶子数，2 的幂）。")
+        raw = loser_steps(args.capacity)
+        steps = []
+        for index, frame in enumerate(raw, 1):
+            winner = frame.get("winner") or {}
+            steps.append({
+                **frame,
+                "winner_text": [f"冠军 {winner.get('value')}（第 {winner.get('index') + 1} 叶）"]
+                if winner else ["空"],
+                "text": (f"第 {index} 步：冠军 {winner.get('value')}，"
+                         f"比较次数 {frame.get('comparisons')}。"),
+            })
+        return {
+            "algorithm": args.algorithm,
+            "description": f"败者树，{args.capacity} 个叶子，记录建树和更新时的冠军与比较次数。",
+            "steps": steps,
+        }
     if args.algorithm == "tree_iterative":
         variants = {"preorder_iterative", "inorder_iterative", "postorder_iterative", "threaded_inorder"}
         if args.root is None or args.children is None or args.tree_variant not in variants:

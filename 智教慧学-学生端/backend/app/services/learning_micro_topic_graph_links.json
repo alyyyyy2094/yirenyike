@@ -414,6 +414,56 @@
       "role": "supporting",
       "review_status": "confirmed",
       "evidence": "base 图节点；数制转换"
+    },
+    {
+      "micro_topic_id": "sparse_triple.entry",
+      "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+      "node_name": "稀疏矩阵",
+      "section_code": "4.2",
+      "section_uid": "section.4.2",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；稀疏矩阵压缩存储"
+    },
+    {
+      "micro_topic_id": "sparse_cross.links",
+      "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+      "node_name": "稀疏矩阵",
+      "section_code": "4.2",
+      "section_uid": "section.4.2",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；稀疏矩阵十字链表"
+    },
+    {
+      "micro_topic_id": "multiway_merge.source",
+      "node_uid": "807716b0-4556-49eb-b81e-9b4622595fc5",
+      "node_name": "多路归并",
+      "section_code": "8.5",
+      "section_uid": "section.8.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；多路归并"
+    },
+    {
+      "micro_topic_id": "replacement_selection.run",
+      "node_uid": "c7ca4b57-a4a0-4e7f-a156-398e85ba53c4",
+      "node_name": "置换—选择排序",
+      "section_code": "8.7",
+      "section_uid": "section.8.7",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；外部排序"
+    },
+    {
+      "micro_topic_id": "loser_tree.compare",
+      "node_uid": "b0901d5d-27a9-45ba-b9d7-c57c6b66c1ea",
+      "node_name": "败者树",
+      "section_code": "8.5",
+      "section_uid": "section.8.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；primary_section_uid=8.5 归并排序"
     }
   ]
 }

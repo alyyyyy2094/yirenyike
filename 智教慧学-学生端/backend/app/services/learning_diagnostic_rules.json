@@ -1739,6 +1739,221 @@
           "refutation": "在同一数字串上独立逐位累加。"
         }
       ]
+    },
+    {
+      "id": "sparse_triple.entry",
+      "topic": "method:sparse_triple",
+      "form": "scenario_state",
+      "label": "稀疏矩阵三元组",
+      "hypothesis": "sparse_triple.row_major",
+      "claim": "没有按行优先顺序记录非零元素",
+      "probe": "只问两个非零元素在三元组表中的先后。",
+      "hint": "三元组按行优先排列，同一行再按列递增。",
+      "convention": "按教材三元组表：只存非零元素的行、列、值，按行优先排列。",
+      "observable": "填写三元组或回答第 k 个非零元素。",
+      "support": "同一行内列号逆序，或不同行顺序颠倒。",
+      "refutation": "在同一矩阵上独立按行优先列出三元组。",
+      "candidates": [
+        {
+          "id": "sparse_triple.row_major",
+          "claim": "没有按行优先顺序记录",
+          "probe": "只问两个不同行元素的先后。",
+          "next_form": "scenario_operation",
+          "next_field": "三元组",
+          "support": "行号大的元素排在行号小的前面。",
+          "refutation": "在同一矩阵上独立按行号排序。"
+        },
+        {
+          "id": "sparse_triple.zero_stored",
+          "claim": "把零元素也存进三元组",
+          "probe": "只问三元组个数。",
+          "next_form": "scenario_state",
+          "next_field": "三元组",
+          "support": "三元组数量大于非零元素数量。",
+          "refutation": "在同一矩阵上独立只保留非零元素。"
+        },
+        {
+          "id": "sparse_triple.row_col_swap",
+          "claim": "行列写反",
+          "probe": "只问一个非对称元素的行列。",
+          "next_form": "scenario_fault",
+          "next_field": "三元组",
+          "support": "三元组中的行列与矩阵位置相反。",
+          "refutation": "在同一矩阵上独立核对行列。"
+        }
+      ]
+    },
+    {
+      "id": "sparse_cross.links",
+      "topic": "method:sparse_cross",
+      "form": "scenario_state",
+      "label": "稀疏矩阵十字链表",
+      "hypothesis": "sparse_cross.one_direction",
+      "claim": "只挂行链表或只挂列链表",
+      "probe": "只问某个元素是否同时出现在行链表和列链表。",
+      "hint": "每个非零元素要同时挂到所在行和所在列。",
+      "convention": "按教材十字链表：每个非零元素同时属于行链表和列链表。",
+      "observable": "填写行链表或列链表，或回答挂接动作。",
+      "support": "某元素只出现在一个方向的链表中。",
+      "refutation": "在同一矩阵上独立检查行、列两个方向。",
+      "candidates": [
+        {
+          "id": "sparse_cross.one_direction",
+          "claim": "只挂一个方向",
+          "probe": "只问某元素在行、列链表中的出现。",
+          "next_form": "scenario_state",
+          "next_field": "行链表",
+          "support": "行链表有、列链表没有（或相反）。",
+          "refutation": "在同一矩阵上独立挂两个方向。"
+        },
+        {
+          "id": "sparse_cross.wrong_row",
+          "claim": "行号或列号挂错",
+          "probe": "只问某元素所在行链表的行号。",
+          "next_form": "scenario_operation",
+          "next_field": "挂接动作",
+          "support": "元素挂到了相邻行/列。",
+          "refutation": "在同一矩阵上独立核对行列号。"
+        },
+        {
+          "id": "sparse_cross.order",
+          "claim": "同一链表内没有按列/行递增",
+          "probe": "只问同一行链表的列号顺序。",
+          "next_form": "scenario_fault",
+          "next_field": "行链表",
+          "support": "同一行链表列号非递增。",
+          "refutation": "在同一矩阵上独立按列号插入。"
+        }
+      ]
+    },
+    {
+      "id": "multiway_merge.source",
+      "topic": "method:multiway_merge",
+      "form": "scenario_state",
+      "label": "多路归并取最小队首",
+      "hypothesis": "multiway_merge.first_list",
+      "claim": "只按第一路取，或没有比较所有路队首",
+      "probe": "只问某一步最小队首来自第几路。",
+      "hint": "每一步比较所有非空路的队首，取全局最小。",
+      "convention": "按教材多路归并：每步从所有非空路队首中取最小值。",
+      "observable": "填写归并输出，或回答来源路。",
+      "support": "输出顺序不是全局非降序，或总从第一路取。",
+      "refutation": "在同一组有序表上独立比较所有队首。",
+      "candidates": [
+        {
+          "id": "multiway_merge.first_list",
+          "claim": "只按第一路取",
+          "probe": "只问某一步是否取了其他路的更小值。",
+          "next_form": "scenario_operation",
+          "next_field": "来源路",
+          "support": "其他路有更小值却先取了第一路。",
+          "refutation": "在同一组表上独立比较所有队首。"
+        },
+        {
+          "id": "multiway_merge.skip_empty",
+          "claim": "没有跳过空路",
+          "probe": "只问某一路取空后的下一步。",
+          "next_form": "scenario_state",
+          "next_field": "归并输出",
+          "support": "对空路取队首导致错误。",
+          "refutation": "在同一组表上独立跳过空路。"
+        },
+        {
+          "id": "multiway_merge.order",
+          "claim": "输出没有保持非降序",
+          "probe": "只问相邻两个输出值。",
+          "next_form": "scenario_fault",
+          "next_field": "归并输出",
+          "support": "输出序列出现逆序。",
+          "refutation": "在同一组表上独立检查全局顺序。"
+        }
+      ]
+    },
+    {
+      "id": "replacement_selection.run",
+      "topic": "method:replacement_selection",
+      "form": "scenario_state",
+      "label": "置换—选择生成归并段",
+      "hypothesis": "replacement_selection.small_output",
+      "claim": "输出小于当前段尾的值，导致归并段提前结束",
+      "probe": "只问某一步输出是否还能留在当前段。",
+      "hint": "只有大于等于当前段尾的值才能继续留在同一归并段。",
+      "convention": "按教材置换—选择：输出不小于段尾的元素留在当前段，否则进入下一段。",
+      "observable": "填写当前归并段，或回答某步输出。",
+      "support": "当前段出现逆序，或段长明显短于内存容量。",
+      "refutation": "在同一输入上独立按段尾阈值分段。",
+      "candidates": [
+        {
+          "id": "replacement_selection.small_output",
+          "claim": "把小于段尾的值留在当前段",
+          "probe": "只问段内是否保持非降序。",
+          "next_form": "scenario_state",
+          "next_field": "当前归并段",
+          "support": "当前段出现逆序。",
+          "refutation": "在同一输入上独立按段尾阈值输出。"
+        },
+        {
+          "id": "replacement_selection.no_pending",
+          "claim": "没有把不满足阈值的元素挂起",
+          "probe": "只问下一段的候选来源。",
+          "next_form": "scenario_operation",
+          "next_field": "输出值",
+          "support": "下一段缺少被挂起的元素。",
+          "refutation": "在同一输入上独立保留 pending。"
+        },
+        {
+          "id": "replacement_selection.run_count",
+          "claim": "归并段数量或平均长度算错",
+          "probe": "只问最终归并段数量和平均长度。",
+          "next_form": "scenario_fault",
+          "next_field": "当前归并段",
+          "support": "段数与平均长度和输入不符。",
+          "refutation": "在同一输入上独立统计段数。"
+        }
+      ]
+    },
+    {
+      "id": "loser_tree.compare",
+      "topic": "method:loser_tree",
+      "form": "scenario_state",
+      "label": "败者树冠军与比较次数",
+      "hypothesis": "loser_tree.winner_loser",
+      "claim": "把败者记成冠军，或更新时没有沿路径重赛",
+      "probe": "只问某一步的冠军和比较次数。",
+      "hint": "败者树记录败者，冠军沿根向上；更新叶子后只需重走一条路径。",
+      "convention": "按教材败者树：内部结点存败者，冠军在根；更新一个叶子需 log2(k) 次比较。",
+      "observable": "填写当前冠军，或回答比较次数。",
+      "support": "冠军值不是最小，或比较次数超过树高。",
+      "refutation": "在同一叶子上独立重走一条比较路径。",
+      "candidates": [
+        {
+          "id": "loser_tree.winner_loser",
+          "claim": "把败者记成冠军",
+          "probe": "只问当前冠军值。",
+          "next_form": "scenario_state",
+          "next_field": "当前冠军",
+          "support": "冠军不是所有叶子中的最小值。",
+          "refutation": "在同一棵树上独立找最小叶子。"
+        },
+        {
+          "id": "loser_tree.full_rebuild",
+          "claim": "更新时整树重建，比较次数偏多",
+          "probe": "只问一次更新的比较次数。",
+          "next_form": "scenario_operation",
+          "next_field": "比较次数",
+          "support": "比较次数大于 log2(叶子数)。",
+          "refutation": "在同一棵树上独立只重走一条路径。"
+        },
+        {
+          "id": "loser_tree.leaf_index",
+          "claim": "更新了错误的叶子",
+          "probe": "只问被更新的叶子下标和新值。",
+          "next_form": "scenario_fault",
+          "next_field": "当前冠军",
+          "support": "叶子值未变但冠军变了，或相反。",
+          "refutation": "在同一棵树上独立定位目标叶子。"
+        }
+      ]
     }
   ]
 }
