@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { fetchDailyToday, type DailyToday } from '@/api/daily'
-import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type WeeklyReport } from '@/api/insights'
+import type { LearningCalendar, WeeklyReport } from '@/api/insights'
 import { fetchDashboardNewQuestion, fetchDashboardRecordQuestion } from '@/api/practice'
 
-const props = defineProps<{ courseId: number | null }>()
+const props = defineProps<{ courseId: number | null; weekly: WeeklyReport | null; calendar: LearningCalendar | null }>()
 type PracticePreview = Awaited<ReturnType<typeof fetchDashboardNewQuestion>>
 const daily = ref<DailyToday | null>(null)
-const calendar = ref<LearningCalendar | null>(null)
-const weekly = ref<WeeklyReport | null>(null)
 const recommended = ref<PracticePreview | null>(null)
 const recent = ref<PracticePreview | null>(null)
 const loading = ref(true)
@@ -18,15 +16,13 @@ async function load(id: number | null, signal: AbortSignal) {
   loading.value = true
   failed.value = false
   const results = await Promise.allSettled([
-    fetchDailyToday(), fetchLearningCalendar(26), fetchWeeklyReport(0),
+    fetchDailyToday(),
     id ? fetchDashboardNewQuestion(id) : null,
     id ? fetchDashboardRecordQuestion(id) : null,
   ])
   if (signal.aborted) return
-  const [dailyResult, calendarResult, weeklyResult, recommendedResult, recentResult] = results
+  const [dailyResult, recommendedResult, recentResult] = results
   daily.value = dailyResult.status === 'fulfilled' ? dailyResult.value : null
-  calendar.value = calendarResult.status === 'fulfilled' ? calendarResult.value : null
-  weekly.value = weeklyResult.status === 'fulfilled' ? weeklyResult.value : null
   recommended.value = recommendedResult.status === 'fulfilled' ? recommendedResult.value : null
   recent.value = recentResult.status === 'fulfilled' ? recentResult.value : null
   failed.value = results.some(result => result.status === 'rejected')
@@ -39,13 +35,9 @@ watch(() => props.courseId, (id, _, cleanup) => {
   void load(id, request.signal)
 }, { immediate: true })
 
-const columns = computed(() => {
-  const days = calendar.value?.days ?? []
-  return Array.from({ length: Math.ceil(days.length / 7) }, (_, index) => days.slice(index * 7, index * 7 + 7))
-})
 const question = computed(() => daily.value?.question)
 const courseDaily = computed(() => daily.value?.profile?.courses.find(course => course.course_id === props.courseId))
-const todayMinutes = computed(() => calendar.value?.days.slice(-1)[0]?.minutes)
+const todayMinutes = computed(() => props.calendar?.days.slice(-1)[0]?.minutes)
 const previews = computed(() => [
   { label: '推荐练习', action: '去练习', result: recommended.value },
   { label: '继续巩固', action: '重做一道历史题', result: recent.value },
@@ -61,12 +53,6 @@ function weakRoute(name: string, courseId: number) {
   return { path: '/student/practice/panel', query: { mode: 'flow', module: String(courseId), names: name } }
 }
 
-function heatLevel(answered: number) {
-  if (answered >= 6) return 3
-  if (answered >= 3) return 2
-  return answered > 0 ? 1 : 0
-}
-
 function correctRate(answered: number, correct: number) {
   return answered > 0 ? Math.round(correct / answered * 100) + '%' : '暂无'
 }
@@ -77,20 +63,7 @@ function correctRate(answered: number, correct: number) {
   <div v-else class="insight-grid">
     <p v-if="failed" class="insight-note" role="status">部分记录暂不可用。</p>
     <section v-if="calendar || weekly" class="insight-section">
-      <header><h2>学习节奏</h2><span v-if="calendar">连续 {{ calendar.streak }} 天</span></header>
-      <div v-if="calendar && columns.length" class="calendar-wrap">
-        <div class="heatmap" role="img" aria-label="近 26 周每天的作答量，颜色越深表示作答越多">
-          <div v-for="(column, index) in columns" :key="index">
-            <span v-for="day in column" :key="day.date" class="heat-cell" :class="'heat-' + heatLevel(day.answered)"
-              :title="day.date + ' · 作答 ' + day.answered + ' 题 · 答对 ' + day.correct + ' 题'" />
-          </div>
-        </div>
-      </div>
-      <dl v-if="weekly" class="report">
-        <div><dt>本周做题</dt><dd>{{ weekly.this_week.answered }} 题</dd></div>
-        <div><dt>正确率</dt><dd>{{ correctRate(weekly.this_week.answered, weekly.this_week.correct) }}</dd></div>
-        <div><dt>学习时长</dt><dd>{{ weekly.this_week.minutes }} 分</dd></div>
-      </dl>
+      <header><h2>学习周报</h2></header>
       <p v-if="todayMinutes != null" class="insight-note">今日专注 {{ todayMinutes }} 分</p>
       <details v-if="weekly">
         <summary>完整周报</summary>
@@ -134,16 +107,6 @@ function correctRate(answered: number, correct: number) {
 .insight-section { border-top: 1px solid var(--bg-divider); padding-top: 13px; min-width: 0; }
 header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; }
 h2 { font-size: 16px; font-weight: 680; color: var(--text-primary); }
-.calendar-wrap { overflow-x: auto; padding-block: 10px; }
-.heatmap { display: grid; grid-auto-flow: column; width: max-content; gap: 3px; }
-.heatmap > div { display: grid; align-content: start; gap: 3px; }
-.heat-cell { width: 11px; height: 11px; border-radius: 2px; background: var(--bg-content-hover); border: 1px solid var(--bg-divider); }
-.heat-1 { background: color-mix(in srgb, var(--color-primary) 26%, var(--bg-secondary)); }
-.heat-2 { background: color-mix(in srgb, var(--color-primary) 55%, var(--bg-secondary)); }
-.heat-3 { background: var(--color-primary); }
-.report { display: flex; flex-wrap: wrap; gap: 12px 19px; }
-.report dt,.full-report,.insight-note { font-size: 13px; color: var(--text-tertiary); }
-.report dd { color: var(--text-primary); font-size: 17px; font-weight: 690; }
 .full-report > div { display: flex; gap: 7px; padding-block: 4px; }
 .insight-note,details,.study-link { margin-top: 8px; }
 summary { cursor: pointer; font-size: 14px; }

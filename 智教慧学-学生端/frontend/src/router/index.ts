@@ -38,7 +38,7 @@ const router = createRouter({
       component: () => import('@/layouts/WorkbenchLayout.vue'),
       redirect: '/student/home',
       children: [
-        // 首页展示课程章节、本人下一步和每周安排；旧仪表盘地址保留。
+        // 书桌首页展示学习书签、个人作答日历与课程进度；旧仪表盘地址保留。
         { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
         { path: 'dashboard', redirect: '/student/home' },
         // 课程学情只做证据解释；学习路线独立成页；任务仍进 /student/plan 对话工作台。
