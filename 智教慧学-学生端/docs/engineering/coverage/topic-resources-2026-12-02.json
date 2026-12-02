@@ -1,0 +1,585 @@
+{
+  "schema_version": "topic-resources/1.0.0",
+  "generated_at": "2026-12-02",
+  "scope": "首链中序之外的高频专题首批盘点",
+  "summary": {
+    "sections": 22,
+    "teaching_ready": 17,
+    "teaching_partial": 5,
+    "review_ready": 0,
+    "missing_sections": []
+  },
+  "sections": [
+    {
+      "section_code": "2.3",
+      "section_title": "单链表",
+      "chapter": 2,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "2.8",
+      "section_title": "线性表的应用：有序表合并",
+      "chapter": 2,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "3.1",
+      "section_title": "栈的定义与实现",
+      "chapter": 3,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "3.2",
+      "section_title": "栈的应用",
+      "chapter": 3,
+      "methods": [
+        "bracket_match",
+        "expression_eval",
+        "number_base_out",
+        "number_base_in"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "partial",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "评分=partial",
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": false,
+      "review_ready": false
+    },
+    {
+      "section_code": "3.3",
+      "section_title": "队列的定义与实现",
+      "chapter": 3,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "4.1",
+      "section_title": "串",
+      "chapter": 4,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "4.2",
+      "section_title": "数组与特殊矩阵的压缩存储",
+      "chapter": 4,
+      "methods": [
+        "sparse_triple",
+        "sparse_cross"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "4.3",
+      "section_title": "广义表",
+      "chapter": 4,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "5.3",
+      "section_title": "二叉树的遍历",
+      "chapter": 5,
+      "methods": [
+        "preorder",
+        "inorder",
+        "postorder",
+        "levelorder",
+        "inorder_iterative",
+        "preorder_iterative",
+        "threaded_inorder",
+        "postorder_iterative"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "partial",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "5.5",
+      "section_title": "树、森林与二叉树的转换",
+      "chapter": 5,
+      "methods": [
+        "forest"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "5.7",
+      "section_title": "并查集",
+      "chapter": 5,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "partial",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "评分=partial",
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": false,
+      "review_ready": false
+    },
+    {
+      "section_code": "6.3",
+      "section_title": "图的遍历",
+      "chapter": 6,
+      "methods": [
+        "dfs",
+        "bfs"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "partial",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "评分=partial",
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": false,
+      "review_ready": false
+    },
+    {
+      "section_code": "6.5",
+      "section_title": "最短路径",
+      "chapter": 6,
+      "methods": [
+        "dijkstra",
+        "floyd",
+        "floyd_each",
+        "unweighted_shortest_path"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "6.6",
+      "section_title": "拓扑排序与关键路径",
+      "chapter": 6,
+      "methods": [
+        "critical_path"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "partial",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "评分=partial",
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": false,
+      "review_ready": false
+    },
+    {
+      "section_code": "7.2",
+      "section_title": "线性表上的查找",
+      "chapter": 7,
+      "methods": [],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "7.3",
+      "section_title": "树形结构的查找",
+      "chapter": 7,
+      "methods": [
+        "avl_rotate",
+        "btree_order",
+        "bplus_order"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "partial",
+        "scoring": "partial",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "评分=partial",
+        "错步核对=partial",
+        "复习=partial"
+      ],
+      "teaching_ready": false,
+      "review_ready": false
+    },
+    {
+      "section_code": "7.4",
+      "section_title": "哈希表",
+      "chapter": 7,
+      "methods": [
+        "hash_chain",
+        "hash_quadratic",
+        "hash_double",
+        "hash_rehash"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "8.2",
+      "section_title": "插入排序",
+      "chapter": 8,
+      "methods": [
+        "shell_sort",
+        "binary_insert"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "8.3",
+      "section_title": "交换排序",
+      "chapter": 8,
+      "methods": [
+        "quick_partition"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "8.4",
+      "section_title": "选择排序",
+      "chapter": 8,
+      "methods": [
+        "heap_sort"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "8.5",
+      "section_title": "归并排序",
+      "chapter": 8,
+      "methods": [
+        "merge_sort_full",
+        "multiway_merge"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    },
+    {
+      "section_code": "8.6",
+      "section_title": "基数排序",
+      "chapter": 8,
+      "methods": [
+        "radix_sort_full"
+      ],
+      "statuses": {
+        "textbook": "ready",
+        "prerequisite": "review",
+        "question_types": "ready",
+        "input": "ready",
+        "demo": "ready",
+        "practice": "ready",
+        "misstep": "ready",
+        "scoring": "ready",
+        "verification": "ready",
+        "review": "partial"
+      },
+      "gaps": [
+        "复习=partial"
+      ],
+      "teaching_ready": true,
+      "review_ready": false
+    }
+  ]
+}

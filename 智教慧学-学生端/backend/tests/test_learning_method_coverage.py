@@ -7,6 +7,7 @@ from app.services.learning_interactive_examples import (
     exercise,
     public_parameters,
 )
+from app.services.learning_tool_service import ExampleInput, simulate_example
 from app.services.learning_method_coverage import (
     STATUSES,
     build_method_coverage,
@@ -65,6 +66,15 @@ class MethodCoverageTests(unittest.TestCase):
 
 
 class SectionExamplePracticeTests(unittest.TestCase):
+    def test_selection_sort_demo_recomputes_each_pass(self):
+        example = get_example("selection-sort-01")
+        result = simulate_example(ExampleInput(**example.arguments))
+        self.assertEqual(result["algorithm"], "selection_sort")
+        self.assertEqual(result["steps"][0]["values"], [5, 3, 8, 4, 2])
+        self.assertEqual(result["steps"][1]["values"], [2, 3, 8, 4, 5])
+        self.assertEqual(result["steps"][-1]["values"], [2, 3, 4, 5, 8])
+        self.assertIn("选最小元素", result["steps"][1]["text"])
+
     def test_kmp_example_offers_step_order_practice(self):
         example = get_example("kmp-next-01")
         base = public_parameters(dict(example.arguments))

@@ -102,6 +102,8 @@
                   <span v-if="milestoneNote" class="milestone-note">{{ milestoneNote }}</span>
                 </transition>
               </div>
+
+              <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverPracticeReceipt" />
               
               <!-- 单选题 -->
               <div v-if="currentQuestion.question_type === 'single_choice' || currentQuestion.question_type === 'choice'">
@@ -439,6 +441,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import katex from 'katex'
 import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, skipQuestion, type Question } from '@/api/practice'
+import {
+  readLearningReceipt, recoverLearningReceipt, readMasteryEvidence, type LearningWriteReceipt,
+} from '@/api/learningReliability'
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
 import { sendQuickMessage, sendGuidedHint, type ChatHistoryItem, type GuidedHintMeta } from '@/api/ai'
 import { ocrImageToText } from '@/api/ocr'
@@ -449,6 +454,11 @@ import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
 import SkillPathProgress from '@/components/practice/SkillPathProgress.vue'
 import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
+import LearningReceiptNotice from '@/features/learning-runs/LearningReceiptNotice.vue'
+import {
+  forgetPendingReceipt, newReceiptRequestId, pendingReceiptId, receiptNeedsAttention,
+  rememberPendingReceipt,
+} from '@/features/learning-runs/learningReceipt'
 import { useAuthStore } from '@/stores/auth'
 import { parseRound, rememberQuestion, roundKey, type PracticeRound } from '@/utils/practiceRound'
 import { useStudyTimer } from '@/composables/useStudyTimer'
@@ -463,6 +473,8 @@ const authStore = useAuthStore()
 const skillGoal = computed(() => readSkillPathGoal(route.query))
 const skillRevision = ref(0)
 const submitting = ref(false)
+const receiptNotice = ref<LearningWriteReceipt | null>(null)
+const receiptBusy = ref(false)
 
 const questions = ref<Question[]>([])
 const currentIndex = ref(0)
@@ -511,6 +523,7 @@ const flowScopeLabel = computed(() =>
 const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || null
 })
+
 const practiceNodeName = computed(() => {
   const value = route.query.kg_node_name ?? route.query.kgNodeName
   return typeof value === 'string' ? value.trim() : ''
@@ -545,6 +558,84 @@ const lastRecord = ref<{
   misconception?: string | null
   misconception_id?: string | null
 } | null>(null)
+
+/** 普通练习的持久回执：刷新或超时后按请求号恢复已保存的判分与待同步效果。 */
+function practiceReceiptScope(): number | null {
+  return currentQuestion.value?.question_id ?? null
+}
+
+async function restorePracticeReceipt() {
+  const question = currentQuestion.value
+  if (!question) return
+  const requestId = pendingReceiptId('practice', question.question_id)
+  if (!requestId) return
+  try {
+    const saved = await readLearningReceipt<Record<string, unknown>>(requestId)
+    if (saved.receipt.kind !== 'practice') {
+      forgetPendingReceipt('practice', question.question_id)
+      return
+    }
+    const result = saved.result as { question_id?: number; do_stu_answer?: string } | null
+    if (result && result.question_id === question.question_id) {
+      lastRecord.value = saved.result as typeof lastRecord.value
+      isAnswerSubmitted.value = true
+      submittedAnswer.value = result.do_stu_answer ?? submittedAnswer.value
+    }
+    if (receiptNeedsAttention(saved.receipt)) {
+      receiptNotice.value = saved.receipt
+    } else {
+      receiptNotice.value = null
+      forgetPendingReceipt('practice', question.question_id)
+    }
+  } catch {
+    // 404 或本机旧请求号：不再阻止当前作答；同知识点待同步由服务端 409 兜底。
+    forgetPendingReceipt('practice', question.question_id)
+  }
+}
+
+/** 同知识点在另一标签/设备留下待同步回执时，服务端 409 后用证据读口找回原请求号。 */
+async function restoreNodePendingReceipt(): Promise<boolean> {
+  const question = currentQuestion.value
+  if (!question?.kg_node_uid) return false
+  try {
+    const evidence = await readMasteryEvidence(question.course_id, question.kg_node_uid)
+    const pending = evidence.pending_receipts[0]
+    if (!pending) return false
+    const saved = await readLearningReceipt<Record<string, unknown>>(pending.request_id)
+    receiptNotice.value = saved.receipt
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function recoverPracticeReceipt() {
+  const requestId = receiptNotice.value?.request_id
+  const scope = practiceReceiptScope()
+  if (!requestId || scope === null || receiptBusy.value) return
+  receiptBusy.value = true
+  try {
+    const saved = await recoverLearningReceipt<Record<string, unknown>>(requestId)
+    if (receiptNeedsAttention(saved.receipt)) {
+      receiptNotice.value = saved.receipt
+      ElMessage.warning('仍有记录未同步，可稍后再试')
+      return
+    }
+    receiptNotice.value = null
+    forgetPendingReceipt('practice', scope)
+    ElMessage.success('未同步的学习记录已恢复')
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.detail || '恢复失败，请稍后重试')
+  } finally {
+    receiptBusy.value = false
+  }
+}
+
+watch(() => currentQuestion.value?.question_id, () => {
+  receiptNotice.value = null
+  void restorePracticeReceipt()
+})
+
 const verdictClass = computed(() => {
   if (!lastRecord.value) return ''
   if (lastRecord.value.do_isTrue === true) return 'correct'
@@ -1061,20 +1152,31 @@ const submitAnswer = async () => {
   // 保存学生答案，供 AI 个性化作答剖析使用
   submittedAnswer.value = answerStr
 
+  const question = currentQuestion.value
+  const requestId = pendingReceiptId('practice', question.question_id) ?? newReceiptRequestId()
+  // 先落本机再提交：响应丢失或刷新后用同一请求号恢复，不重复判分。
+  rememberPendingReceipt('practice', question.question_id, requestId)
+
   try {
     const record = await submitExerciseRecord({
-      question_id: currentQuestion.value.question_id,
-      course_id: currentQuestion.value.course_id,
-      kg_node_name: currentQuestion.value.kg_node_name || undefined,
-      question_type: currentQuestion.value.question_type,
-      question_difficulty: currentQuestion.value.question_difficulty,
+      question_id: question.question_id,
+      course_id: question.course_id,
+      kg_node_name: question.kg_node_name || undefined,
+      question_type: question.question_type,
+      question_difficulty: question.question_difficulty,
       do_stu_answer: answerStr,
       // P3 过程信号：本题用过的最高提示级别 / 是否看过讲解（仅标注，不进掌握度）
       hint_level: guidedLevel.value,
       used_lecture: usedLecture.value,
-    })
+    }, requestId)
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
+    if (record?.receipt && receiptNeedsAttention(record.receipt)) {
+      receiptNotice.value = record.receipt
+    } else {
+      receiptNotice.value = null
+      forgetPendingReceipt('practice', question.question_id)
+    }
     skillRevision.value++
     // 判定结论由常驻横幅展示（verdict-banner），不再叠加重复 toast
     // 高光时刻：连对里程碑扫光 / 掌握度破 0.7 星芒（判对才可能向上破档）
@@ -1109,7 +1211,14 @@ const submitAnswer = async () => {
     // 503 = 简答题 AI 评分不可用（失败=未提交，答案保留在输入框可直接重试）
     if (error?.response?.status === 503) {
       ElMessage.error(error?.response?.data?.detail || 'AI 评分暂不可用，本次提交未保存，请稍后重试')
+    } else if (error?.response?.status === 409) {
+      ElMessage.error(error?.response?.data?.detail || '该知识点已有待同步作答，正在读取原结果')
+      if (!(await restoreNodePendingReceipt())) await restorePracticeReceipt()
     } else {
+      // 4xx 明确未落库（除 409 待核对），换号重试；网络超时保留原号以便幂等恢复。
+      if ([400, 401, 403, 404, 422, 503].includes(error?.response?.status)) {
+        forgetPendingReceipt('practice', question.question_id)
+      }
       ElMessage.error('提交答案失败，请重试')
     }
   } finally {
@@ -1285,6 +1394,7 @@ const resetAnswer = () => {
   fillAnswers.value = []
   lastRecord.value = null
   isAnswerSubmitted.value = false
+  receiptNotice.value = null
   showAiAnalysis.value = false
   aiAnalysis.value = null
   aiLoading.value = false

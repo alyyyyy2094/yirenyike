@@ -36,11 +36,11 @@ export function useLearningWorkspace() {
   const returning = ref(false)
   const sourceDraftLabel = computed(() => ({
     skill_tree: '技能树目标草稿', stuck_point: '卡点目标草稿',
-    review_item: '复习目标草稿',
+    review_item: '复习目标草稿', operation_record: '操作记录目标草稿',
   }[sourceKind.value]))
   const returnDraftLabel = computed(() => ({
     skill_tree: '返回技能树', stuck_point: '返回卡点本',
-    review_item: '返回今日复习',
+    review_item: '返回今日复习', operation_record: '返回操作练习',
   }[sourceKind.value]))
   const returnRunLabel = computed(() => {
     const kind = currentRun.value?.source?.kind
@@ -73,6 +73,7 @@ export function useLearningWorkspace() {
   function returnDraft() {
     const draft = source.value
     if (draft?.source.kind === 'review_item') return router.push('/student/review')
+    if (draft?.source.kind === 'operation_record') return router.push('/student/practice/operation')
     if (draft?.source.kind === 'skill_tree') return returnToSkill({ ...draft.source, course_id: draft.course_id })
     const q = route.query
     if (typeof q.skillTargetUid === 'string' && Number.isSafeInteger(Number(q.module)) && Number(q.module) > 0

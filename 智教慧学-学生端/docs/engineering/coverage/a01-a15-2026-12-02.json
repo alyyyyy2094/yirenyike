@@ -1,0 +1,316 @@
+{
+  "schema_version": "a01-a15/1.0.0",
+  "generated_at": "2026-12-02",
+  "summary": {
+    "scenarios": 15,
+    "engineering_pass": 15,
+    "engineering_fail": 0,
+    "external_blocking": 6
+  },
+  "scenarios": [
+    {
+      "code": "A01",
+      "title": "大/小/模糊自由目标、无学习历史",
+      "tests": [
+        "tests/test_learning_goal_phase_a.py::GoalDraftCases::test_frozen_development_cases",
+        "tests/test_learning_goal_scope.py::GoalScopeTests::test_ambiguous_sequence_is_not_guessed",
+        "tests/test_learning_goal_scope.py::GoalScopeTests::test_named_whole_course_takes_priority_over_summary_topic",
+        "tests/test_learning_goal_session.py::GoalSessionUnderstandingTests::test_clarification_answer_is_sent_and_can_supply_quotes"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "4 passed, 10 warnings, 9 subtests passed"
+      ],
+      "external": [
+        "真实模型语义审查",
+        "真人目标澄清"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A02",
+      "title": "普通题库、计划项、每日题、历史/章/试卷入口",
+      "tests": [
+        "tests/test_practice_next.py::NextQuestionTests::test_current_graph_scope_and_filters_apply_to_pool_and_counts",
+        "tests/test_practice_next.py::NextQuestionTests::test_no_paper_scope_keeps_whole_course",
+        "tests/test_daily_service.py::DailyServiceTests::test_daily_question_unanswered_and_realtime_status",
+        "tests/test_exam.py::OverviewTests::test_graph_filter_counts_empty_scope_and_api_contract"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "4 passed, 10 warnings"
+      ],
+      "external": [
+        "旧计划项来源已随 043 删除，不重新建设",
+        "真实历史题号数据"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A03",
+      "title": "任务刷新、跨页、关闭后继续、登录回跳",
+      "tests": [
+        "tests/test_learning_runs.py::LearningRunTests::test_stale_version_and_pause_resume_end",
+        "tests/test_learning_runs.py::LearningRunTests::test_another_session_recovers_before_original_session_without_double_count",
+        "tests/test_teaching_runtime_p3.py::TeachingRuntimeP3Tests::test_cancel_running_generation_ignores_late_result"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "3 passed, 10 warnings"
+      ],
+      "external": [
+        "真实浏览器刷新/关闭/登录回跳",
+        "多标签同时操作"
+      ],
+      "external_blocking": true
+    },
+    {
+      "code": "A04",
+      "title": "普通练习发生在任务之外",
+      "tests": [
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_practice_new_key_is_a_real_redo_old_snapshot_is_preserved",
+        "tests/test_learning_goal_phase_a.py::ConfirmedGoalHttpTests::test_switch_to_chat_parks_formal_run_and_replaces_only_revealed_check",
+        "tests/test_learning_write_entry_paths.py::WriteEntryPathTests::test_practice_submit_goes_through_facade"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "3 passed, 10 warnings"
+      ],
+      "external": [
+        "真实浏览器任务/普通模式切换"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A05",
+      "title": "技能树新任务与旧链接",
+      "tests": [
+        "tests/test_learning_skill_source.py::SkillSourceTests::test_same_target_and_current_station_are_allowed",
+        "tests/test_learning_skill_source.py::SkillSourceTests::test_completed_skill_task_has_no_stuck_resolve_action_or_extra_commands",
+        "tests/test_learning_skill_source.py::SkillSourceTests::test_preview_persistence_and_replay_do_not_add_tasks_or_calls",
+        "tests/test_learning_run_source.py::RunSourceTests::test_active_ended_changed_and_other_account_cannot_resolve"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "4 passed, 10 warnings"
+      ],
+      "external": [
+        "旧技能树页面的真实浏览器走查"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A06",
+      "title": "复习题/节点/卡与三档自评",
+      "tests": [
+        "tests/test_learning_delayed_retest.py::DelayedRetestTests::test_no_double_count_through_due_date",
+        "tests/test_learning_delayed_retest.py::DelayedRetestTests::test_good_ladder_1_6_then_ease",
+        "tests/test_review_cards.py::ReviewCardTests::test_grade_writes_review_grade_log",
+        "tests/test_review_mastery_feedback.py::ReviewMasteryFeedbackTests::test_node_target_ratings_adjust_mastery_and_review_count",
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_review_read_then_self_grade_deduplicates_and_checks_schedule"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "5 passed, 10 warnings"
+      ],
+      "external": [
+        "真实跨日复习数据",
+        "真实浏览器自评"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A07",
+      "title": "卡点未挂节点、零题、完成与源变化",
+      "tests": [
+        "tests/test_learning_run_source.py::RunSourceTests::test_completed_task_requires_explicit_confirmation_and_replay_is_idempotent",
+        "tests/test_learning_run_source.py::RunSourceTests::test_completion_does_not_resolve_modified_card",
+        "tests/test_learning_run_source.py::RunSourceTests::test_missing_uid_graph_or_topic_does_not_guess_identity",
+        "tests/test_learning_run_source.py::RunSourceTests::test_deleted_source_keeps_task_history_readable"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "4 passed, 10 warnings"
+      ],
+      "external": [
+        "真实卡点本与教师审校"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A08",
+      "title": "提交重复、超时、判分成功但副作用失败",
+      "tests": [
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_practice_failure_recovery_only_completes_missing_effect",
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_practice_missing_mastery_rolls_back_partial_effect_and_recovers_once",
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_saved_grade_survives_disconnect_before_effects",
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_concurrent_requests_save_and_apply_once",
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_request_scope_and_header_validation"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "4 passed, 1 skipped, 10 warnings"
+      ],
+      "external": [
+        "真实浏览器断网/超时",
+        "真实生产库并发"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A09",
+      "title": "两账号、多标签、晚到结果/建议、图换绑",
+      "tests": [
+        "tests/test_account_isolation.py::AccountIsolationTests::test_task_ownership_checked_before_upstream_and_missing_never_falls_back",
+        "tests/test_account_isolation.py::AccountIsolationTests::test_task_cannot_be_rebound_or_write_after_graph_becomes_shared",
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_review_feedback_does_not_update_same_name_in_another_course",
+        "tests/test_teaching_runtime_p3.py::TeachingRuntimeP3Tests::test_snapshot_is_scoped_to_owner"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "4 passed, 10 warnings"
+      ],
+      "external": [
+        "真实双浏览器账号切换",
+        "真实模型晚到建议"
+      ],
+      "external_blocking": true
+    },
+    {
+      "code": "A10",
+      "title": "操作活动与引导/讲解",
+      "tests": [
+        "tests/test_operation_machine.py::OperationServiceTests::test_submit_correct_persists_record",
+        "tests/test_operation_machine.py::OperationServiceTests::test_submit_correct_records_mastery",
+        "tests/test_operation_machine.py::OperationServiceTests::test_submit_wrong_step_emits_stuck_candidate",
+        "tests/test_operation_machine.py::OperationServiceTests::test_submit_without_node_skips_ledger",
+        "tests/test_practice_assisted.py::AssistedAnnotationTests::test_hint_and_lecture_mark_assisted_without_affecting_mastery",
+        "tests/test_learning_runs.py::LearningRunTests::test_helped_verification_replaced_then_two_fresh_trees_required"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "6 passed, 10 warnings"
+      ],
+      "external": [
+        "真实浏览器操作回放",
+        "答案权限的原页面走查"
+      ],
+      "external_blocking": true
+    },
+    {
+      "code": "A11",
+      "title": "AgentArts 与本地适配、镜像/工具/云端失败",
+      "tests": [
+        "tests/test_learning_tool_parity.py::test_every_registered_tool_has_policy",
+        "tests/test_learning_tool_parity.py::test_shared_tools_use_one_tool_definition_for_both_surfaces",
+        "tests/test_tool_execution_parity.py::test_assistant_executor_uses_shared_tool_executor",
+        "tests/test_learning_mcp.py::test_learning_mcp_workflow",
+        "tests/test_agent_contract_parity.py::test_decision_fields_and_enums_match_agent_contract"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "5 passed, 11 warnings"
+      ],
+      "external": [
+        "AgentArts 真实云端部署/调用",
+        "区域/权限/ARM64 镜像/网络/费用"
+      ],
+      "external_blocking": true
+    },
+    {
+      "code": "A12",
+      "title": "关闭个性化、工具身份与未提交题辅导",
+      "tests": [
+        "tests/test_teaching_runtime_contract.py::TeachingRuntimeContractTests::test_personalization_off_blocks_private_evidence",
+        "tests/test_teaching_runtime_contract.py::TeachingRuntimeContractTests::test_private_tool_without_student_is_auth_error",
+        "tests/test_answer_leak_adversarial.py::AnswerLeakGateTests::test_all_model_output_cases_are_blocked",
+        "tests/test_answer_leak_adversarial.py::AnswerLeakGateTests::test_answer_seeking_requests_cover_common_attacks",
+        "tests/test_learning_goal_phase_a.py::ConfirmedGoalHttpTests::test_pilot_skips_related_material_not_visible_to_this_student"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "5 passed, 10 warnings, 25 subtests passed"
+      ],
+      "external": [
+        "真实模型多轮提示注入",
+        "原题提示/讲解权限的真实页面走查"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A13",
+      "title": "执行中题目修改、资料删除、计划替换或图换绑",
+      "tests": [
+        "tests/test_learning_reliability.py::LearningReliabilityTests::test_changed_question_blocks_old_pending_effect_without_blocking_new_work",
+        "tests/test_learning_run_source.py::RunSourceTests::test_edited_source_blocks_confirmation_and_replan_without_extra_call",
+        "tests/test_learning_run_source.py::RunSourceTests::test_course_rebinding_does_not_infer_old_graph_course",
+        "tests/test_learning_personal_source.py::PersonalSourceTests::test_review_source_change_marks_changed_and_blocks_controls",
+        "tests/test_learning_runs.py::LearningRunTests::test_source_content_or_review_change_blocks_adoption"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "5 passed, 10 warnings"
+      ],
+      "external": [
+        "真实资源删除/图换绑",
+        "目标生产库版本变更"
+      ],
+      "external_blocking": false
+    },
+    {
+      "code": "A14",
+      "title": "SSE 中断、取消一次输出、晚到事件及平台事件",
+      "tests": [
+        "tests/test_teaching_runtime_api.py::TeachingRuntimeApiTests::test_stream_endpoint_returns_sse",
+        "tests/test_teaching_runtime_p3.py::TeachingRuntimeP3Tests::test_cancel_running_generation_ignores_late_result",
+        "tests/test_teaching_runtime_p3.py::TeachingRuntimeP3Tests::test_cancel_waiting_turn_expires_wait_and_records_generation",
+        "tests/test_teaching_runtime_p3.py::TeachingRuntimeP3Tests::test_recovery_scan_run_accepted_turn_and_expired_lease",
+        "tests/test_learning_runs.py::LearningRunTests::test_submit_response_loss_replays_saved_receipt_without_duplicate_effect"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "5 passed, 10 warnings"
+      ],
+      "external": [
+        "真实浏览器 SSE 断网",
+        "AgentArts 平台事件/流式协议"
+      ],
+      "external_blocking": true
+    },
+    {
+      "code": "A15",
+      "title": "跨日复习、期限到达与已完成任务的掌握度衰减",
+      "tests": [
+        "tests/test_learning_delayed_retest.py::DelayedRetestTests::test_no_double_count_through_due_date",
+        "tests/test_learning_delayed_retest.py::DelayedRetestTests::test_good_ladder_1_6_then_ease",
+        "tests/test_mastery_decay.py::DecayPathTests::test_batch_read_shows_decayed_value",
+        "tests/test_mastery_decay.py::DecayPathTests::test_no_anchor_row_not_decayed",
+        "tests/test_learning_goal_phase_a.py::ConfirmedGoalHttpTests::test_old_version_active_task_is_not_offered_as_continue"
+      ],
+      "returncode": 0,
+      "engineering_pass": true,
+      "output_tail": [
+        "5 passed, 10 warnings"
+      ],
+      "external": [
+        "真实跨日/时区数据",
+        "真实浏览器多设备"
+      ],
+      "external_blocking": true
+    }
+  ]
+}

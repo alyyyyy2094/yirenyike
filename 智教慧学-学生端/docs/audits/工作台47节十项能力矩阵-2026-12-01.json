@@ -10,8 +10,8 @@
       "rule_only": 0,
       "not_applicable": 3,
       "missing": 0,
-      "examples": 56,
-      "section_examples": 11,
+      "examples": 57,
+      "section_examples": 12,
       "diagnostic_rules": 51,
       "micro_topics": 51,
       "graph_links": 52,
@@ -64,9 +64,9 @@
       "label": "演示步骤",
       "counts": {
         "n/a": 9,
-        "ready": 26,
+        "ready": 27,
         "review": 10,
-        "partial": 2
+        "partial": 1
       }
     },
     {
@@ -111,12 +111,12 @@
   "summary": {
     "sections": 47,
     "dimensions": 10,
-    "ready_cells": 268,
-    "partial_cells": 138,
+    "ready_cells": 269,
+    "partial_cells": 137,
     "missing_cells": 0,
     "review_cells": 49,
     "na_cells": 15,
-    "gaps": 138,
+    "gaps": 137,
     "review_queue": 49
   },
   "sections": [
@@ -5730,7 +5730,8 @@
           "state"
         ],
         "example_ids": [
-          "heap-sort-01"
+          "heap-sort-01",
+          "selection-sort-01"
         ],
         "diagnostic_rule_ids": [
           "heap_sort.sift"
@@ -5780,10 +5781,11 @@
           ]
         },
         "demo": {
-          "status": "partial",
-          "reason": "只有堆排序演示，未覆盖本节主 action 的简单选择排序。",
+          "status": "ready",
+          "reason": "已登记堆排序方法演示和简单选择排序逐趟示例。",
           "evidence": [
-            "backend/app/services/learning_method_visuals.py"
+            "backend/app/services/learning_method_visuals.py",
+            "backend/app/services/learning_examples/catalog.py"
           ]
         },
         "practice": {
@@ -5828,11 +5830,6 @@
         }
       },
       "gaps": [
-        {
-          "dimension": "demo",
-          "status": "partial",
-          "reason": "只有堆排序演示，未覆盖本节主 action 的简单选择排序。"
-        },
         {
           "dimension": "review",
           "status": "partial",
@@ -7144,12 +7141,6 @@
       "dimension": "review",
       "status": "partial",
       "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
-    },
-    {
-      "section_code": "8.4",
-      "dimension": "demo",
-      "status": "partial",
-      "reason": "只有堆排序演示，未覆盖本节主 action 的简单选择排序。"
     },
     {
       "section_code": "8.4",

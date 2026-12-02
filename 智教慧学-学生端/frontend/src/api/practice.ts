@@ -95,6 +95,7 @@ export interface Course {
 export interface Question {
   question_id: number;
   kg_id?: number | null;
+  kg_node_uid?: string | null;
   question_description: string;
   question_answer: string;
   question_options?: any;

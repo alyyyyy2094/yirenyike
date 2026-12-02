@@ -4,6 +4,7 @@ import {
   AlertTriangle, ArrowRight, BookOpen, CheckCircle2, RotateCcw, Target, X,
 } from 'lucide-vue-next'
 import DiagnosticPracticePanel from './DiagnosticPracticePanel.vue'
+import MasteryEvidenceDrawer from './MasteryEvidenceDrawer.vue'
 import type { DiagnosticCheck, EvidenceItem, MethodProgress, NodeMastery, SectionStatus } from '@/api/studyPlan'
 import { actionLabels, formatPercent, masteryScore, statusLabels } from './model'
 
@@ -24,6 +25,8 @@ const emit = defineEmits<{
 }>()
 
 const closeBtn = ref<HTMLButtonElement>()
+const evidenceNode = ref<NodeMastery | null>(null)
+const evidenceOpen = ref(false)
 const section = computed(() => props.section)
 const methods = computed(() => (section.value?.methods ?? []).slice(0, 6))
 const nodes = computed(() => (section.value?.evidence.nodes ?? []).slice(0, 6))
@@ -96,6 +99,12 @@ function openMethod(item: MethodProgress) {
 function practiceFirst() {
   const node = weakNodes.value[0] ?? nodes.value[0]
   if (node) emit('practice', node.node_name)
+}
+
+function openNodeEvidence(node: NodeMastery) {
+  if (!node.node_uid) return
+  evidenceNode.value = node
+  evidenceOpen.value = true
 }
 
 function openStuck() {
@@ -193,18 +202,29 @@ onBeforeUnmount(() => {
                 <span>点知识点去练同类题</span>
               </div>
               <div class="node-grid">
-                <button
+                <div
                   v-for="node in nodes"
                   :key="node.node_name"
-                  type="button"
                   class="node-card"
                   :class="nodeTone(node)"
-                  :title="`去练「${node.node_name}」同类题`"
-                  @click="emit('practice', node.node_name)"
                 >
-                  <span class="node-name">{{ node.node_name }}</span>
-                  <small>{{ showMastery ? `${node.mastery_label} · ${node.answered} 题` : `${node.answered} 题记录` }}</small>
-                </button>
+                  <button
+                    type="button"
+                    class="node-main"
+                    :title="`去练「${node.node_name}」同类题`"
+                    @click="emit('practice', node.node_name)"
+                  >
+                    <span class="node-name">{{ node.node_name }}</span>
+                    <small>{{ showMastery ? `${node.mastery_label} · ${node.answered} 题` : `${node.answered} 题记录` }}</small>
+                  </button>
+                  <button
+                    v-if="node.node_uid"
+                    type="button"
+                    class="node-evidence"
+                    :aria-label="`查看「${node.node_name}」掌握度依据`"
+                    @click="openNodeEvidence(node)"
+                  >看依据</button>
+                </div>
               </div>
             </section>
 
@@ -269,6 +289,14 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
   </Teleport>
+
+  <MasteryEvidenceDrawer
+    :open="evidenceOpen"
+    :course-id="courseId"
+    :node-name="evidenceNode?.node_name ?? ''"
+    :node-uid="evidenceNode?.node_uid ?? null"
+    @close="evidenceOpen = false"
+  />
 </template>
 
 <style scoped lang="scss">
@@ -452,14 +480,11 @@ onBeforeUnmount(() => {
 
 .node-card {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 9px 10px;
+  align-items: stretch;
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-sm);
   background: var(--bg-container);
-  text-align: left;
+  overflow: hidden;
   transition: border-color .16s ease, background .16s ease, transform .16s ease;
 }
 
@@ -469,14 +494,45 @@ onBeforeUnmount(() => {
   background: var(--bg-content);
 }
 
+.node-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.node-evidence {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border: 0;
+  border-left: 1px solid var(--bg-divider);
+  background: transparent;
+  font-size: 9px;
+  color: var(--color-primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.node-evidence:hover {
+  background: var(--accent-soft);
+}
+
 .node-name {
   font-size: 11px;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
-.node-card small {
+.node-main small {
   font-size: 9px;
   color: var(--text-tertiary);
 }

@@ -95,7 +95,7 @@ class EvidenceRowSet:
     展示所需的截断标题/说明，不返回作答正文。
     """
 
-    mastery: dict[str, list[tuple[int, int, float, datetime | None, datetime | None]]] = field(default_factory=dict)
+    mastery: dict[str, list[tuple[int, int, float, datetime | None, datetime | None, str | None]]] = field(default_factory=dict)
     records: dict[str, list[tuple[int, int, str, bool | None, datetime | None]]] = field(default_factory=dict)
     stuck: dict[str, list[tuple[int, str, datetime | None, datetime | None]]] = field(default_factory=dict)
     mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = field(default_factory=dict)
@@ -121,16 +121,17 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
         StudentKnowledgeMastery.kg_degree,
         StudentKnowledgeMastery.last_answered_at,
         StudentKnowledgeMastery.updated_at,
+        StudentKnowledgeMastery.kg_node_uid,
     ).where(
         StudentKnowledgeMastery.stu_id == student,
         StudentKnowledgeMastery.course_id == course.course_id,
     ))).all()
-    mastery: dict[str, list[tuple[int, int, float, datetime | None, datetime | None]]] = {}
-    for name, answered, correct, degree, last_answered, updated in mastery_rows:
+    mastery: dict[str, list[tuple[int, int, float, datetime | None, datetime | None, str | None]]] = {}
+    for name, answered, correct, degree, last_answered, updated, node_uid in mastery_rows:
         if name:
             mastery.setdefault(str(name), []).append(
                 (int(answered or 0), int(correct or 0), float(degree or 0),
-                 _naive(last_answered), _naive(updated))
+                 _naive(last_answered), _naive(updated), str(node_uid) if node_uid else None)
             )
 
     record_rows = (await db.execute(select(
@@ -349,8 +350,10 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
             *[row[3] or row[4] for row in node_mastery],
             *[row[4] for row in node_records],
         ])
+        uids = {row[5] for row in node_mastery if row[5]}
         node_entries.append(NodeMastery(
-            node_name=name, mastery_degree=n_degree, mastery_band=n_band,
+            node_name=name, node_uid=next(iter(uids)) if len(uids) == 1 else None,
+            mastery_degree=n_degree, mastery_band=n_band,
             mastery_label=n_label, answered=n_answered, correct=n_correct,
             accuracy=_recent_accuracy(n_answered, n_correct),
             last_answered_at=n_last,

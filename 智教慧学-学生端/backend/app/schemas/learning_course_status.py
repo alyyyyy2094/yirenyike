@@ -81,6 +81,7 @@ class NodeMastery(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
     node_name: str
+    node_uid: str | None = Field(default=None, max_length=36)
     mastery_degree: float = Field(default=0, ge=0, le=5)
     mastery_band: MasteryBand = "untracked"
     mastery_label: str = "暂无掌握度记录"
