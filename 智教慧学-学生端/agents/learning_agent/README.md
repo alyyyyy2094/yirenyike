@@ -8,6 +8,8 @@
 
 **2026-12-02 旧契约删除**：`POST /plan`、`roles/diagnosis.py`、`roles/tutoring.py`、`adapters/` 和 `diagnosis_samples.py` 已删除；`PLANNING_LEGACY_PLAN_ENABLED`、旧 `/plan` 指标和 `/capabilities` 旧字段同步移除。backend `PlanningClient` 只向 `/v2/plan` 发送 v0.2；历史 v0.1 任务仍可只读查看，但重新规划会返回 410，需重新创建任务。Schema 从 67 份降到 63 份。详见[旧契约删除记录](../../docs/engineering/Agent旧契约删除-2026-12-02.md)与[验收](../../docs/verification/Agent旧契约删除验收-2026-12-02.md)。
 
+**2026-12-02 生产边界补口**：新增可选服务间请求签名/防重放（HMAC-SHA256 + 时间窗 + nonce，Redis 共享去重）、Nginx 网关限流和 Prometheus/Grafana/Alertmanager 本地观测栈。请求签名默认关闭，设置 `PLANNING_SIGNING_SECRET` 后生效；网关与监控启动见 `local-run/docker-compose.observability.yml`。真实 DeepSeek 120 条留出集已跑通 120/120。见[签名接口](../../docs/interfaces/Agent请求签名与防重放-2026-12-02.md)、[网关接口](../../docs/interfaces/Agent网关限流-2026-12-02.md)、[监控接口](../../docs/interfaces/Agent监控告警部署-2026-12-02.md)与[120 条验收](../../docs/verification/Agent真实模型120条与分层压测-2026-12-02.md)。
+
 通用算法演示沿用 `/teaching/step`。当后端委托 `process_demo_request` 并提供唯一动作 `demonstrate_process` 时，Agent 提议简短的逐步状态或发起针对性澄清。后端验证步骤结构并以草稿展示，权限和判分仍由业务服务控制。见[工作台接口](../../docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md#2026-11-28-主动外部检索和通用算法过程)。
 
 `/route-capability` 在能确定方法的单动作中也可填写既有的 `actions[].method`。提示词要求保留学生提供的结点、方向、边权、数组及目标值。服务端按已知方法核对并优先使用学生原话，Agent 的方法候选只用于工具调用。
@@ -145,6 +147,10 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
 | PLANNING_ROUTE_CACHE_MAX_ENTRIES | 256，允许 1～4096；路由缓存 LRU 上限 |
 | PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |
+| PLANNING_SIGNING_SECRET | 空；设置后业务请求必须带 HMAC 签名，留空只校验服务令牌 |
+| PLANNING_SIGNATURE_SKEW_SECONDS | 300，允许 30～3600；请求时间戳允许的偏移秒数 |
+| PLANNING_SIGNING_NONCE_TTL_SECONDS | 600，允许 60～86400；nonce 去重保留时间，至少为时间窗两倍 |
+| PLANNING_SIGNING_NONCE_REDIS_URL | 空；多实例共享 nonce 时填写 Redis URL，留空为进程内去重 |
 | PLANNING_SERVICE_TOKEN_PREVIOUS | 空；令牌轮换期间接受的上一个服务令牌，轮换完成后删除 |
 | PLANNING_MAX_REQUEST_BYTES | 512000，允许 16384～8000000；ASGI 层按实际字节计数 |
 | PLANNING_BUILD_ID | unknown；部署时写入构建标识，供 `/version` 核对 |
@@ -187,6 +193,15 @@ python tools/load_test_service.py --method POST --path /route-capability \
 ```
 
 `.github/workflows/agent-nightly.yml` 夜间默认只做无模型健康压测；仓库变量 `ENABLE_REAL_MODEL_NIGHTLY=true` 且配置 `DEEPSEEK_API_KEY` 时才启动真实模型单条路由冒烟。压测脚本的延迟是客户端观测值，不是服务端 SLA；运行前确认测试账号和模型预算。
+
+## 网关限流与监控（2026-12-02）
+
+Agent 本身仍只绑本机或容器内端口；公网入口由 `local-run/nginx/agent-gateway.conf.template` 提供：
+
+- 按 IP 120 次/分钟、按学生 30 次/分钟，burst 只吸收短时突发；`/metrics` 只在 9091 内部监听，不挂公网端口。
+- 启动：`docker compose -f local-run/docker-compose.observability.yml up -d`，需设置 `PLANNING_SERVICE_TOKEN`；Agent 不在宿主机 8081 时设置 `AGENT_UPSTREAM`。
+- Prometheus 抓 `agent-gateway:9091/metrics`，Grafana 自动加载 `Learning Agent 概览`，Alertmanager 把告警发到本地 `alert-sink`。
+- 详见[网关接口](../../docs/interfaces/Agent网关限流-2026-12-02.md)与[监控接口](../../docs/interfaces/Agent监控告警部署-2026-12-02.md)。
 
 ## 一个服务、三个角色、多个能力端点
 

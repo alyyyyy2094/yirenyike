@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-02）：Agent 生产边界补口：新增 backend→Agent HMAC-SHA256 请求签名、时间窗和 nonce 防重放（支持 Redis 跨实例共享）；新增 Nginx 网关限流（IP 120r/m、学生 30r/m，`/metrics` 只在内部 9091）；新增 Prometheus/Grafana/Alertmanager 本地观测栈、5 条告警规则和 `Learning Agent 概览` 面板；DeepSeek 真实模型 120 条留出集 120/120，健康检查 200/20 并发 140.36 req/s，网关+签名下单学生 10 次真实路由 10/10。见[签名](docs/interfaces/Agent请求签名与防重放-2026-12-02.md)、[网关](docs/interfaces/Agent网关限流-2026-12-02.md)、[监控](docs/interfaces/Agent监控告警部署-2026-12-02.md)与[120 条验收](docs/verification/Agent真实模型120条与分层压测-2026-12-02.md)。
+- refactor（2026-12-02）：删除 Agent 旧契约：`POST /plan`、`roles/diagnosis.py`、`roles/tutoring.py`、`adapters/`、`diagnosis_samples.py` 和 4 份旧角色 Schema；移除 `PLANNING_LEGACY_PLAN_ENABLED`、旧 `/plan` 指标和 `/capabilities` 旧字段。backend `PlanningClient` 只向 `/v2/plan` 发送 v0.2，历史 v0.1 重新规划返回 410，历史任务保留只读。Agent 262 项、backend 定向 30 项 + 2 子测试通过，Schema 67→63。见[删除记录](docs/engineering/Agent旧契约删除-2026-12-02.md)与[验收](docs/verification/Agent旧契约删除验收-2026-12-02.md)。
 - feat（2026-12-02）：方法级 B/C 工程收口：新增哈夫曼解码、一般树/森林遍历、BFS 无权最短路 3 个可编辑方法，并补齐 BFS 2 条、循环队列 3 条旧规则的微知识点。当前 44 个非 n/a 方法全部 `trace_ready`，51 个微知识点与 51 条诊断规则一一对应，52 条图谱关联；`visual_only`、`rule_only` 均清零，仅保留 3 个 `not_applicable`。
 - test（2026-12-02）：最终方法覆盖/微知识点/诊断/图谱关联/证据 API/教学运行时/图示定向 **134 项、387 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 52 条全部 `ok`。
 - docs（2026-12-02）：新增最终验收数据并收口全课程可编辑算例与诊断闭环计划；明确工程完成不等于教师审校、真人试学、生产发布或教学质量。
@@ -40,7 +42,6 @@
 - test（2026-12-02）：方法覆盖/诊断/证据 API/教学运行时定向 **108 项、255 子测试**通过；`audit_method_coverage.py --strict` 与 `import app.main` 通过；无迁移。
 - docs（2026-12-02）：新增全课程方法覆盖矩阵、JSON 和验收记录；更新 STATUS、README、测试文档与 CHANGELOG，明确 C 层仍只覆盖 4 个专题、7 个已有轨迹方法无诊断、真实学生/教师/真机/生产未验。
 
-- refactor（2026-12-02）：删除 Agent 旧契约：`POST /plan`、`roles/diagnosis.py`、`roles/tutoring.py`、`adapters/`、`diagnosis_samples.py` 和 4 份旧角色 Schema；移除 `PLANNING_LEGACY_PLAN_ENABLED`、旧 `/plan` 指标和 `/capabilities` 旧字段。backend `PlanningClient` 只向 `/v2/plan` 发送 v0.2，历史 v0.1 重新规划返回 410，历史任务保留只读。Agent 262 项、backend 定向 30 项 + 2 子测试通过，Schema 67→63。见[删除记录](docs/engineering/Agent旧契约删除-2026-12-02.md)与[验收](docs/verification/Agent旧契约删除验收-2026-12-02.md)。
 - feat（2026-12-01）：新增对话工作台 47 小节 × 10 项能力矩阵，覆盖教材引用、先修、典型题型、可用输入、演示步骤、带练、错步核对、评分、独立验证和复习；新增外部阅读/练习来源逐节许可矩阵，区分 `approved` 与 `link_only`；新增数学/自然科学/人文/语言四类学科适配器与确定性夹具；新增发布前工程自检，把矩阵、外部来源和四类夹具合成只读闸门。见[接口](docs/interfaces/工作台完整体工程底座-2026-12-01.md)、[矩阵](docs/audits/工作台47节十项能力矩阵-2026-12-01.md)、[外部来源](docs/audits/外部资源逐节许可矩阵-2026-12-01.md)与[自检](docs/audits/工作台发布前工程自检-2026-12-01.md)。
 - test（2026-12-01）：矩阵/外部来源/学科夹具/发布闸门新增 19 项测试通过；检查点与可视化定向 16 项、105 子测试通过；`check_visual_input_coverage --strict` 与 `check_curriculum_coverage` 通过；无迁移。子 Agent 审校后修正数学条件语义、语言影子工具、人文跨材料过度声明、先修静态快照和带练判定，并修复 P6 审校清单先修列为空的问题；完整发布就绪仍为 NO（221 partial/15 review）。
 - docs（2026-12-01）：新增工作台完整体工程底座接口与验收，更新 STATUS、README、技术文档和 CHANGELOG；明确 47 个先修格、221 个 partial、4.1/4.2/4.3 练习入口、教师签字、真人试学、真机/弱网、并行取证、真实模型全链和目标生产仍是外部边界。

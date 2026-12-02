@@ -1,5 +1,8 @@
-"""服务层收尾：请求体上限和令牌轮换。"""
+"""服务层收尾：请求体上限、令牌轮换和请求签名。"""
+import json
+import time
 import unittest
+from unittest.mock import patch
 
 import httpx
 from pydantic import SecretStr
@@ -7,6 +10,7 @@ from pydantic import SecretStr
 from learning_agent.body_limit import BodySizeLimitMiddleware
 from learning_agent.service import create_app
 from learning_agent.settings import ModelSettings
+from learning_agent.signing import compute_signature
 
 
 class BodyLimitMiddlewareTests(unittest.IsolatedAsyncioTestCase):
@@ -116,3 +120,42 @@ class ServiceHardeningTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 200, response.text)
             denied = await client.get("/ready", headers={"X-Service-Token": "wrong"})
             self.assertEqual(denied.status_code, 401)
+
+    async def test_signed_business_route_rejects_missing_and_replay(self):
+        async def fake_route(settings, payload, transport=None):
+            return {
+                "capability": "practice", "confidence": 0.9, "reason": "",
+                "needs_clarification": False, "clarification": "", "actions": [],
+                "hints_only": False, "matched_rules": [],
+                "prompt_tokens": 1, "completion_tokens": 1,
+            }
+
+        secret = "fixture-signing-secret"
+        settings = ModelSettings(api_key=SecretStr("test-key"), signing_secret=SecretStr(secret))
+        app = create_app(settings, SecretStr("test-service"))
+        payload = {"student_id": "101", "course_id": 10, "message": "带我练一道题"}
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "X-Service-Token": "test-service", "X-Student-ID": "101",
+        }
+        timestamp = str(int(time.time()))
+        nonce = "0123456789abcdef"
+        headers.update({
+            "X-Agent-Timestamp": timestamp,
+            "X-Agent-Nonce": nonce,
+            "X-Agent-Signature": compute_signature(
+                secret, "POST", "/route-capability", timestamp, nonce, body,
+            ),
+        })
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            with patch("learning_agent.service.decide_capability_route", fake_route):
+                unsigned = await client.post("/route-capability", content=body, headers={
+                    "X-Service-Token": "test-service", "X-Student-ID": "101",
+                    "Content-Type": "application/json",
+                })
+                signed = await client.post("/route-capability", content=body, headers=headers)
+                replayed = await client.post("/route-capability", content=body, headers=headers)
+        self.assertEqual(unsigned.status_code, 401)
+        self.assertEqual(signed.status_code, 200, signed.text)
+        self.assertEqual(replayed.status_code, 401)

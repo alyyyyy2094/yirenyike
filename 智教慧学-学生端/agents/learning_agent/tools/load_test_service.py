@@ -13,11 +13,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import statistics
+import sys
 import time
 from pathlib import Path
 
 import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from learning_agent.signing import signature_headers  # noqa: E402
 
 
 def _percentile(values: list[float], ratio: float) -> float:
@@ -35,8 +40,11 @@ async def run(args) -> dict:
     if args.student_id:
         headers["X-Student-ID"] = args.student_id
     payload = None
+    body = None
     if args.payload:
         payload = json.loads(Path(args.payload).read_text(encoding="utf-8"))
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        headers["Content-Type"] = "application/json"
 
     semaphore = asyncio.Semaphore(args.concurrency)
     latencies: list[float] = []
@@ -52,9 +60,16 @@ async def run(args) -> dict:
         async def one() -> None:
             async with semaphore:
                 started = time.perf_counter()
+                request_headers = dict(headers)
+                if body is not None:
+                    # 每个请求必须使用新 nonce；复用同一签名会被防重放拒绝。
+                    request_headers.update(signature_headers(
+                        args.signing_secret, args.method, args.path, body,
+                    ))
                 try:
                     response = await client.request(
-                        args.method, args.path, headers=headers, json=payload
+                        args.method, args.path, headers=request_headers,
+                        content=body if body is not None else None,
                     )
                     statuses[str(response.status_code)] = statuses.get(str(response.status_code), 0) + 1
                     if response.status_code >= 400:
@@ -100,6 +115,8 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=10.0)
     parser.add_argument("--token", default="")
     parser.add_argument("--student-id", default="")
+    parser.add_argument("--signing-secret", default=os.environ.get("PLANNING_SIGNING_SECRET", ""),
+                        help="可选请求签名密钥；留空只发服务令牌")
     parser.add_argument("--payload", type=Path, default=None,
                         help="POST JSON 文件；不传则只压不调用模型的端点")
     parser.add_argument("--json-out", type=Path, default=None)

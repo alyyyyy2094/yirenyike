@@ -36,6 +36,9 @@ from .section_tutoring import (
     LlmSectionTutoringAgent, SectionTutoringContext, SectionTutoringInput, SectionTutoringRun,
 )
 from .settings import ModelSettings
+from .signing import (
+    SIGNATURE_EXEMPT_PATHS, MemoryNonceStore, RedisNonceStore, RequestSignatureVerifier,
+)
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, RoleRejected, TrustedContext
 from .teaching_step import TeachingStepInput, decide_teaching_step, stream_teaching_step
 from .tool_decision import ToolDecisionAgent, ToolDecisionRequest
@@ -101,6 +104,18 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
                previous_token: SecretStr | None = None):
     provider = SharedModelClient(settings)
     shared_transport = DeepSeekTransport(settings, client_provider=provider)
+    signing_secret = settings.signing_secret.get_secret_value()
+    nonce_store = None
+    if signing_secret:
+        if settings.signing_nonce_redis_url:
+            nonce_store = RedisNonceStore(
+                settings.signing_nonce_redis_url, ttl_seconds=settings.signing_nonce_ttl_seconds,
+            )
+        else:
+            nonce_store = MemoryNonceStore(ttl_seconds=settings.signing_nonce_ttl_seconds)
+    verifier = RequestSignatureVerifier(
+        signing_secret, skew_seconds=settings.signature_skew_seconds, nonce_store=nonce_store,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -109,6 +124,8 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
             yield
         finally:
             await provider.aclose()
+            if nonce_store is not None:
+                await nonce_store.aclose()
 
     app = FastAPI(title="学习 Agent 服务", lifespan=lifespan)
     app.state.metrics = {
@@ -126,8 +143,8 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
     tooler = tool_agent or ToolDecisionAgent(settings, shared_transport)
     local_planner = LlmLocalReplanner(settings, shared_transport)
 
-    def require_service(x_service_token: str = Header(default="")) -> None:
-        """所有业务端点共用的服务令牌校验；支持新旧双令牌轮换。"""
+    async def require_service(request: Request, x_service_token: str = Header(default="")) -> None:
+        """所有业务端点共用的服务令牌校验；支持新旧双令牌轮换和可选请求签名。"""
         candidates = [token.get_secret_value()]
         if previous_token is not None:
             candidates.append(previous_token.get_secret_value())
@@ -135,6 +152,15 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
         if not any(expected and hmac.compare_digest(provided, expected.encode("utf-8"))
                    for expected in candidates if expected):
             raise HTTPException(401, "服务认证失败")
+        if verifier.enabled and request.url.path not in SIGNATURE_EXEMPT_PATHS:
+            body = await request.body()
+            ok, reason = await verifier.verify(
+                request.method, request.url.path, request.headers, body,
+            )
+            if not ok:
+                logger.warning("request_signature_rejected path=%s reason=%s",
+                               request.url.path, reason)
+                raise HTTPException(401, "请求签名无效或已过期")
 
     def verify_student(expected: str, actual: str) -> None:
         if expected != actual:

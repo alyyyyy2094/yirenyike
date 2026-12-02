@@ -4,8 +4,10 @@ import asyncio
 import httpx
 import pytest
 from fastapi import HTTPException
+from pydantic import SecretStr
 
 from app.core.config import settings
+from app.services.agent_signing import compute_signature
 from app.services.planning_client import PlanningClient, set_shared_http_client
 
 
@@ -46,6 +48,39 @@ def test_plan_only_sends_v02_and_rejects_legacy_payload_without_request():
             await client.aclose()
 
     asyncio.run(run())
+
+
+def test_plan_signs_request_body_and_path_when_secret_configured(monkeypatch):
+    captured = {}
+
+    def handler(request):
+        captured["headers"] = request.headers
+        captured["body"] = request.content
+        return httpx.Response(200, json={"success": True})
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        set_shared_http_client(client)
+        try:
+            return await PlanningClient().plan({
+                "model_input": {"schema_version": "learning-planning-model.v0.2"},
+                "context": {"student_id": 101},
+            })
+        finally:
+            set_shared_http_client(None)
+            await client.aclose()
+
+    monkeypatch.setattr(settings, "PLANNING_AGENT_SIGNING_SECRET", SecretStr("fixture-signing-secret"))
+    result = asyncio.run(run())
+
+    assert result["success"] is True
+    headers = captured["headers"]
+    assert headers["x-agent-timestamp"]
+    assert headers["x-agent-nonce"]
+    assert headers["x-agent-signature"] == compute_signature(
+        "fixture-signing-secret", "POST", "/v2/plan",
+        headers["x-agent-timestamp"], headers["x-agent-nonce"], captured["body"],
+    )
 
 
 def test_workspace_step_uses_shared_client_and_validates_decision():
