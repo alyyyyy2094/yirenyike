@@ -8,13 +8,14 @@
 ## 学生端 UI 三轮优化（2026-12-03，负责人：实施 AI Agent，分支 `feat/student-ui-three-rounds-20261203`）
 - [x] 答题页短屏/手机堆叠与整页滚动、知识地图可滚动与默认全图总览、深色首页书签卡对比度、二级导航分组与运行时实验下线、无障碍标签、教材小节排序、工作台来源卡顺序、Element Plus 按需注册、图片响应式、Vite 分包，并从 `Practice.vue` 拆出 `PracticeAiReport.vue`；前端 **40 文件/317 项**、`vue-tsc`、生产构建通过，知识地图 Lighthouse 可访问性 82→95，入口 chunk 3.46MB→92.9KB。
 - [ ] 外部验收：真实手机/平板、Safari/Firefox、弱网、目标生产环境、真实学生和用户视觉验收未做；AI 分析回答内容未在浏览器触发真实模型。
+## Agent 回合接管、模型前路由与学生主动核验（2026-12-03，负责人：实施 AI Agent，分支 `feat/agent-optimization-verification-20261203`）
+- [x] P0 回合接管：`learning_turns.generation` 只作执行代际，接管时递增；取消/删除改用 `cancel_requested`/`deleted_at`；快照、教学状态、等待、事件和终态在事务内校验代际/租约 owner/执行尝试，旧执行器晚到写入返回 `ExecutionLost`，旧尝试标记 `EXECUTION_SUPERSEDED` 并保留快照；快照超限保留动作/预算/引用；模型/专家/工具共享回合截止时间，新增 `TEACHING_RUNTIME_TOOL_TIMEOUT_SECONDS=20`。P3 **19 项**、相关后端全量 **166 项/306 子测试**、PostgreSQL 双执行器 **3 项**通过。P1 模型前路由：`has_task=true` 的明确“继续本任务”直接路由 `task`，含糊/复合/无任务/跨课程仍走模型，响应新增 `route_path` 与指标；Agent 路由 **34 项**、service/metrics/cache **30 项**通过。P2 候选错因：`PilotWait.causes` 记录独立作答支持的错因候选，事件输出 `candidate_causes`；定向 **7 项**通过，离线复跑 BFS 600 场景中 248 个相同区分力减少推演、共节省 285 步，快排 0 收益。
+- [x] 学生主动核验「我会了，先考我」：迁移 **059** 新增 `learning_route_verifications`；`/student/route` 在队列到 BFS 步骤旁发起未见短题，提示后不算独立通过；两种题形独立通过后才生成移除该步骤的待确认草案；跨账号/跨课程、重复提交、重复曝光、退出和路线版本变化均有隔离。后端 **6 项**、学情/路线 **37 项**、前端 **39 文件/315 项**、`vue-tsc`、生产构建和隔离库 `空库→059→058→059` 通过。见[接口](interfaces/Agent回合接管路由与主动核验-接口-2026-12-03.md)与[验收](verification/Agent回合接管路由与主动核验验收-2026-12-03.md)。外部验收：真实学生理解/采用入口、节省重复练习、隔日无辅助保持、真人误诊率、教师审校、真实手机/弱网、Safari/Firefox、目标生产库与多主机/连接池并发未验；工程通过不代表教学效果或完整发布就绪。
 ## 课程学情与学习路线信息架构收口（2026-12-02，负责人：实施 AI Agent，分支 `feat/study-route-ia-closeout-20261202`）
-- [x] P2 入口上下文：复习页支持 `focus_items`/`section_name`，错题页支持 `focus_nodes`/`section_name`；学情优先项“更多”菜单接看证据、去复习和学习档案；路线 `action=review` 步骤优先进复习页并带证据引用。
-- [x] 路线页：新增“路线说明”抽屉（rationale、目标约束、期限推算、周预算）与目标合同深链；草案状态改为顶部确认横幅，确认前下一步和周步骤禁用；本周建议最多 5 步；页面级 `planLoading`/`coursesLoading` 收口。
+- [x] P2 入口上下文：复习页支持 `focus_items`/`section_name`，错题页支持 `focus_nodes`/`section_name`；学情优先项“更多”菜单接看证据、去复习和学习档案；路线 `action=review` 步骤优先进复习页并带证据引用。路线页新增“路线说明”抽屉（rationale、目标约束、期限推算、周预算）与目标合同深链；草案状态改为顶部确认横幅，确认前下一步和周步骤禁用；本周建议最多 5 步；页面级 `planLoading`/`coursesLoading` 收口。
 - [x] 学情抽屉：补采集时间、时间窗、来源/引用计数、事实/假设/未知快照和“让 AI 解释这份学情”入口；掌握度/趋势低样本门槛落地；390px 优先项前 2 条可展开、课程地图章节手风琴；抽屉焦点返回触发元素。
 - [x] 验证：后端定向 **43 项**、`import app.main`、前端 **39 文件/314 项**、`vue-tsc`、生产构建和文档自检通过；演示学生 66 走查学情抽屉/复习定位/错题定位/路线说明/目标合同/草案横幅与放弃；测试草案已按 plan_id 清理；无迁移、无新增写入口。见[收口验收](verification/课程学情与学习路线信息架构收口验收-2026-12-02.md)。
 - [ ] 外部验收：空账号起步、草案确认全流程、390px 真机/移动浏览器、1440px 复走、5 秒试用测试、真实学生试学/隔日保持、教师审校、Safari/Firefox、弱网和目标生产环境未验；AI 解释入口未点击真实模型。
-
 ## 统一学习任务服务口径对照与 Q2/Q3/Q4 接线（2026-12-02，负责人：实施 AI Agent，分支 `feat/learning-task-q1-q4-20261202`）
 - [x] 新增只读[计划口径对照](audits/统一学习任务服务计划口径对照-2026-12-02.md)：步骤 1～8 已交付、Q1～Q4 仅部分工程入口具备、A/K 场景没有整组验收；计划文档保持只读，进度以本页和验收文档为准。
 - [x] Q2/Q3/Q4 前端接线：普通练习、操作题、复习自评接稳定请求号、分项回执与恢复提示；复习页新增“先回忆→核对→自评”；学情知识点新增“看依据”只读证据抽屉；`planned.ts` 的 receipts、mastery/evidence、review/study 转 live。
@@ -24,7 +25,6 @@
 - [x] 新增只读发布预检 `check_release_target.py` 与观察 `observe_runtime_rollout.py`、[发布与回滚 Runbook](engineering/目标环境发布与回滚Runbook-2026-12-02.md)；本机 `chuma` 264 小时回看 272 个终态回合，完成率 93.01%、错误率 2.57%、未过期等待 0、`unknown` 0，23 个过期等待告警；任务完成率样本不足。见[本机观察与回退演练](verification/目标环境观察与回退演练-2026-12-02.md)。
 - [x] 旧会话清理：任务内自测改走 `attempts/{id}/workspace-coaching`；删除旧 `/learning/workspace/conversation`、`/workspace/discussion` 路由/服务/前端 API；迁移 058 归档 `learning_discussion_turns` 并复制历史变式签名。本机业务库备份后 `057→058`，隔离库 `057→058→057→058`；发布工具 4 项、受影响后端 87 项/133 子测试、前端 310 项与 `vue-tsc` 通过，新代码临时实例旧路由 404。
 - [ ] 外部边界：目标生产主机/LB/TLS、多主机滚动发布/回退、发布后连续 7 天观察、弱网/真机、真实模型费用、上一版前端构建实际回退、23 个过期等待逐个学生确认仍未做；本机历史回看不能替代生产观察。
-
 ## 全课程方法覆盖与诊断地基（2026-12-02，负责人：实施 AI Agent，分支 `feat/method-coverage-step1-20261201`）
 - [x] P0 只读矩阵：新增 `learning_method_coverage.py` 与 `tools/audit_method_coverage.py`，覆盖 45 个方法项 + 2 个细目标；当前 `trace_ready` 44、`visual_only` 0、`rule_only` 0、`not_applicable` 3、`missing` 0，预置示例 51、小节级示例 6。见[矩阵](engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](engineering/coverage/method-coverage-2026-12-01.json)。
 - [x] 诊断地基：BFS/快排 pilot 的最终独立题回执写入 `diagnostic`（`recorded_grade=false`，不写掌握度）；KMP 课程检查点按 `kmp.next` 归属；新增 `public_diagnostic_rules()`。C 层 **51 个微知识点 / 51 条诊断规则 / 52 条图谱关联**，规则与微知识点一一对应，已无“有规则无微知识点”的条目；44 个 `trace_ready` 方法全部有诊断规则和图谱关联。
