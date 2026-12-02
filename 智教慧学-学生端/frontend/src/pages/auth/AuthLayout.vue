@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import brandMark from '@/assets/brand-mark.svg'
-import studyByWindow from '@/assets/study-by-window.webp'
+import readingPrint from '@/assets/reading-print.webp'
 
 defineProps<{ title: string }>()
 </script>
@@ -9,7 +9,7 @@ defineProps<{ title: string }>()
   <main class="auth-page">
     <div class="auth-panel">
       <div class="auth-visual">
-        <img :src="studyByWindow" alt="" class="study-photo" width="1254" height="1254" />
+        <img :src="readingPrint" alt="" class="study-art" width="1254" height="1254" />
       </div>
       <section class="auth-content" aria-labelledby="auth-title">
         <div class="auth-content-inner">
@@ -51,10 +51,10 @@ defineProps<{ title: string }>()
 .auth-visual {
   position: relative;
   overflow: hidden;
-  background: #675148;
+  background: #f1d6ae;
 }
 
-.study-photo {
+.study-art {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -94,7 +94,7 @@ h1 {
   .auth-page { padding: 16px; }
   .auth-panel { min-height: 0; max-width: 480px; grid-template-columns: minmax(0, 1fr); border-radius: 20px; }
   .auth-visual { height: clamp(132px, 40vw, 184px); }
-  .study-photo { object-position: center 46%; }
+  .study-art { object-position: center 52%; }
   .auth-content { padding: 27px 24px; }
   .auth-heading { margin-bottom: 20px; }
   .auth-brand img { width: 32px; height: 32px; }
