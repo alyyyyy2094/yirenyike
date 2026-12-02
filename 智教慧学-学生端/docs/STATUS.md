@@ -6,11 +6,11 @@
 > - 47×10 能力矩阵：ready 219 / partial 221 / review 15 / n/a 15，`missing` 0 但发布就绪 NO。
 
 ## 全课程方法覆盖与诊断地基（2026-12-02，负责人：实施 AI Agent，分支 `feat/method-coverage-step1-20261201`）
-- [x] P0 只读矩阵：新增 `learning_method_coverage.py` 与 `tools/audit_method_coverage.py`，覆盖 45 个方法项 + 2 个细目标；当前 `trace_ready` 41、`visual_only` 1、`rule_only` 2、`not_applicable` 3、`missing` 0，预置示例 48、小节级示例 4。见[矩阵](engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](engineering/coverage/method-coverage-2026-12-01.json)。
-- [x] B 层扩到 41 个方法：排序、哈希、AVL、双链表、B 树/B+ 树、遍历、非递归、线索化、Floyd 逐轮矩阵、基础栈方法、稀疏矩阵、多路归并、置换—选择、败者树均有可编辑轨迹；均支持至少三种可判分练法。
-- [x] 诊断地基：BFS/快排 pilot 的最终独立题回执写入 `diagnostic`（`recorded_grade=false`，不写掌握度）；KMP 课程检查点按 `kmp.next` 归属；新增 `public_diagnostic_rules()`。C 层扩到 **43 个微知识点 / 48 条诊断规则 / 46 条图谱关联**：41 个 `trace_ready` 方法全部有诊断规则和图谱关联；另 5 条规则（BFS 2、循环队列 3）暂无微知识点，列为 C 层候选。
-- [x] 验证：方法覆盖/微知识点/图谱关联/诊断/证据 API/教学运行时/图示定向 **133 项、373 子测试**通过；`audit_method_coverage.py --strict`、`audit_micro_topic_graph_links`（46 条全部 ok）与 `import app.main` 通过；无迁移、无正式判分/掌握度变化。见[验收](verification/全课程方法覆盖与诊断地基验收-2026-12-02.md)。
-- [ ] 外部/后续：仅剩 `huffman_decode`（visual_only）、`tree.forest.traversal` 与 `graph.bfs.unweighted_shortest_path`（rule_only）和 3 个 `not_applicable`；真实学生、教师审校、真机/弱网、生产环境未验；仓库 `.env.example` 默认关闭 P4/P5。
+- [x] P0 只读矩阵：新增 `learning_method_coverage.py` 与 `tools/audit_method_coverage.py`，覆盖 45 个方法项 + 2 个细目标；当前 `trace_ready` 44、`visual_only` 0、`rule_only` 0、`not_applicable` 3、`missing` 0，预置示例 51、小节级示例 6。见[矩阵](engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](engineering/coverage/method-coverage-2026-12-01.json)。
+- [x] B 层工程收口：除 3 个 `not_applicable` 外，44 个方法级行全部有可编辑轨迹和至少三种可判分练法。
+- [x] 诊断地基：BFS/快排 pilot 的最终独立题回执写入 `diagnostic`（`recorded_grade=false`，不写掌握度）；KMP 课程检查点按 `kmp.next` 归属；新增 `public_diagnostic_rules()`。C 层 **51 个微知识点 / 51 条诊断规则 / 52 条图谱关联**，规则与微知识点一一对应，已无“有规则无微知识点”的条目；44 个 `trace_ready` 方法全部有诊断规则和图谱关联。
+- [x] 验证：方法覆盖/微知识点/图谱关联/诊断/证据 API/教学运行时/图示定向 **134 项、387 子测试**通过；`audit_method_coverage.py --strict`、`audit_micro_topic_graph_links`（52 条全部 ok）与 `import app.main` 通过；无迁移、无正式判分/掌握度变化。见[验收](verification/全课程方法覆盖与诊断地基验收-2026-12-02.md)。
+- [ ] 外部验收：教师/课程负责人逐方法审校、真实学生前测/后测/隔日复测、真机/弱网、Safari/Firefox、目标生产库和真实模型费用均未验；工程 PASS 不等于教学质量或完整发布就绪。
 - [x] 口径修正（2026-12-02）：方法矩阵统一为 45 方法项 + 2 细目标并更新生成日期；B/C 计划追加实施补充；Agent 交接补 #136～#140、当前工作区与 Docker 构建事实；KG 交接/STATUS 统一边合同 941/941。
 ## 工作台完整体工程底座（2026-12-01，负责人：实施 AI Agent，分支 `feat/workbench-complete-20261201`）
 - [x] 新增 47 小节 × 10 项能力矩阵（`missing` 0、`partial` 221、待审校 15；先修用 `learning_prerequisites.py` 静态快照，46 节 partial、1.1 n/a）与外部阅读/练习来源逐节许可矩阵（ready 44 / partial 3 / missing 0；59 条来源区分 `approved`/`link_only`，`teaching_ready` 仅 3.3/6.3，45 节无 approved 站内带练）。见[矩阵](audits/工作台47节十项能力矩阵-2026-12-01.md)与[许可矩阵](audits/外部资源逐节许可矩阵-2026-12-01.md)。

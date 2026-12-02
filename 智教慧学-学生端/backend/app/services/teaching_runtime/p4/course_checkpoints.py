@@ -121,6 +121,10 @@ def exercise_topic(scope: dict[str, str], message: str) -> str:
         return "method:btree_order"
     if method == "bplus_insert":
         return "method:bplus_order"
+    if method == "forest_traversal":
+        return "tree.forest.traversal"
+    if method == "bfs_shortest":
+        return "graph.bfs.unweighted_shortest_path"
     if f"method:{method}" in topics:
         return f"method:{method}"
     if method in topics:

@@ -1954,6 +1954,135 @@
           "refutation": "在同一棵树上独立定位目标叶子。"
         }
       ]
+    },
+    {
+      "id": "huffman_decode.code",
+      "topic": "method:huffman_decode",
+      "form": "scenario_state",
+      "label": "哈夫曼解码码表匹配",
+      "hypothesis": "huffman_decode.greedy_too_long",
+      "claim": "没有按前缀码逐位匹配，读到了更长的码串",
+      "probe": "只问某一步最先匹配到哪个字符。",
+      "hint": "哈夫曼编码是前缀码，读到第一个完整码字就立即解出一个字符。",
+      "convention": "按教材哈夫曼解码：从左到右逐位读，命中码表即输出字符并清空当前码串。",
+      "observable": "填写某步匹配的编码，或最终解码结果。",
+      "support": "解码结果与按前缀码逐位匹配不一致，或读入长度超过码字。",
+      "refutation": "在同一码表和编码串上独立逐位匹配。",
+      "candidates": [
+        {
+          "id": "huffman_decode.greedy_too_long",
+          "claim": "没有及时在第一个完整码字处截断",
+          "probe": "只问第一步应解出哪个字符。",
+          "next_form": "scenario_operation",
+          "next_field": "当前编码",
+          "support": "第一步读到的码字比实际匹配更长。",
+          "refutation": "在同一编码串上独立在第一个完整码字处截断。"
+        },
+        {
+          "id": "huffman_decode.branch_swapped",
+          "claim": "左右分支 0/1 与编码时相反",
+          "probe": "只问一个只差一位的码字。",
+          "next_form": "scenario_state",
+          "next_field": "解码结果",
+          "support": "解出的字符与码表左右约定相反。",
+          "refutation": "在同一码表上独立按左 0/右 1 解码。"
+        },
+        {
+          "id": "huffman_decode.tail",
+          "claim": "末尾残余码字没有处理",
+          "probe": "只问解码结果长度和最后一个字符。",
+          "next_form": "scenario_fault",
+          "next_field": "解码结果",
+          "support": "解码结果比预期少一个字符。",
+          "refutation": "在同一编码串上独立处理末尾码字。"
+        }
+      ]
+    },
+    {
+      "id": "tree.forest.traversal.order",
+      "topic": "tree.forest.traversal",
+      "form": "scenario_state",
+      "label": "一般树与森林遍历",
+      "hypothesis": "tree.forest.traversal.child_order",
+      "claim": "没有按从左到右的孩子顺序遍历",
+      "probe": "只问根的第一个孩子和最后一个孩子。",
+      "hint": "一般树先序先访问根，再按从左到右依次遍历每个孩子。",
+      "convention": "按教材一般树遍历：孩子按从左到右的顺序处理。",
+      "observable": "填写先序序列，或回答某个位置访问谁。",
+      "support": "孩子顺序与题面声明相反，或漏掉某个孩子。",
+      "refutation": "在同一棵树上独立按从左到右写出先序序列。",
+      "candidates": [
+        {
+          "id": "tree.forest.traversal.child_order",
+          "claim": "没有按从左到右的孩子顺序",
+          "probe": "只问根的第一个孩子。",
+          "next_form": "scenario_operation",
+          "next_field": "先序节点",
+          "support": "先访问了右边的孩子。",
+          "refutation": "在同一棵树上独立按左到右处理。"
+        },
+        {
+          "id": "tree.forest.traversal.skip_leaf",
+          "claim": "漏掉叶子孩子",
+          "probe": "只问序列长度和最后几个节点。",
+          "next_form": "scenario_state",
+          "next_field": "先序序列",
+          "support": "序列长度小于节点数。",
+          "refutation": "在同一棵树上独立数清节点。"
+        },
+        {
+          "id": "tree.forest.traversal.forest_root",
+          "claim": "森林遍历时漏掉后一棵树的根",
+          "probe": "只问森林中第二棵树的根。",
+          "next_form": "scenario_fault",
+          "next_field": "先序序列",
+          "support": "第二棵树的根没有出现。",
+          "refutation": "在同一森林上独立逐棵树遍历。"
+        }
+      ]
+    },
+    {
+      "id": "graph.bfs.unweighted_shortest_path.layer",
+      "topic": "graph.bfs.unweighted_shortest_path",
+      "form": "scenario_state",
+      "label": "BFS 无权最短路分层",
+      "hypothesis": "graph.bfs.unweighted_shortest_path.skip_layer",
+      "claim": "距离按出队次数而不是层数累加，跳过了一层",
+      "probe": "只问目标顶点到起点的最短距离。",
+      "hint": "BFS 中每个顶点第一次被发现时的层数就是最短距离。",
+      "convention": "按教材 BFS 无权最短路：起点距离 0，邻点距离为当前顶点加一。",
+      "observable": "填写指定顶点的最短距离，或出队节点。",
+      "support": "距离与层数不符，或同层顶点距离不同。",
+      "refutation": "在同一张图上独立按层标记距离。",
+      "candidates": [
+        {
+          "id": "graph.bfs.unweighted_shortest_path.skip_layer",
+          "claim": "距离跳过一层",
+          "probe": "只问目标顶点的距离。",
+          "next_form": "scenario_state",
+          "next_field": "最短距离",
+          "support": "目标距离比实际层数少一或多一。",
+          "refutation": "在同一张图上独立按层计算。"
+        },
+        {
+          "id": "graph.bfs.unweighted_shortest_path.count_dequeue",
+          "claim": "按出队次数累加距离",
+          "probe": "只问同层两个顶点的距离。",
+          "next_form": "scenario_operation",
+          "next_field": "出队节点",
+          "support": "同层顶点得到不同距离。",
+          "refutation": "在同一张图上独立给同层顶点相同距离。"
+        },
+        {
+          "id": "graph.bfs.unweighted_shortest_path.revisit",
+          "claim": "没有在入队时标记，重复更新距离",
+          "probe": "只问某个已发现顶点的距离是否被改大。",
+          "next_form": "scenario_fault",
+          "next_field": "最短距离",
+          "support": "已发现顶点的距离被再次改写。",
+          "refutation": "在同一张图上独立做到入队即标记。"
+        }
+      ]
     }
   ]
 }

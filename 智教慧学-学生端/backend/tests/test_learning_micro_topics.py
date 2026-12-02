@@ -22,7 +22,7 @@ class MicroTopicTests(unittest.TestCase):
 
     def test_match_by_section_and_method(self):
         rows = micro_topics_for("6.3 图的遍历", "bfs")
-        self.assertEqual([item.id for item in rows], ["bfs.discovery"])
+        self.assertEqual([item.id for item in rows], ["bfs.discovery", "bfs.front", "bfs.order"])
         self.assertEqual([item.id for item in micro_topics_for("6.3 图的遍历", "dfs")], ["dfs.discovery"])
 
     def test_each_pilot_has_question_and_verification_path(self):

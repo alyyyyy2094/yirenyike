@@ -1,5 +1,8 @@
 # 更新日志
 
+- feat（2026-12-02）：方法级 B/C 工程收口：新增哈夫曼解码、一般树/森林遍历、BFS 无权最短路 3 个可编辑方法，并补齐 BFS 2 条、循环队列 3 条旧规则的微知识点。当前 44 个非 n/a 方法全部 `trace_ready`，51 个微知识点与 51 条诊断规则一一对应，52 条图谱关联；`visual_only`、`rule_only` 均清零，仅保留 3 个 `not_applicable`。
+- test（2026-12-02）：最终方法覆盖/微知识点/诊断/图谱关联/证据 API/教学运行时/图示定向 **134 项、387 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 52 条全部 `ok`。
+- docs（2026-12-02）：新增最终验收数据并收口全课程可编辑算例与诊断闭环计划；明确工程完成不等于教师审校、真人试学、生产发布或教学质量。
 - feat（2026-12-02）：B 层新增稀疏矩阵三元组、稀疏矩阵十字链表、多路归并、置换—选择、败者树 5 个方法：新增 `payload` 输入和 5 个示例，覆盖三元组/十字链表挂接、逐次取最小队首、归并段生成、败者树冠军与比较次数；`trace_ready` 36→41，预置示例 43→48。同步新增 5 组诊断规则、5 个微知识点和 5 条图谱关联，当前 43 个微知识点 / 48 条规则 / 46 条关联，41 个 `trace_ready` 方法全部有诊断和关联。
 - test（2026-12-02）：稀疏矩阵/多路归并/外部排序/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **133 项、373 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 46 条全部 `ok`。
 - docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；仅剩 `huffman_decode` visual_only、2 个 rule_only 和 3 个 not_applicable。

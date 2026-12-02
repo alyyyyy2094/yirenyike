@@ -271,5 +271,20 @@ class AdvancedPracticeTests(unittest.TestCase):
                 self.assertNotEqual(fault["expected"], fault["alternative"])
 
 
+class FinalMethodPracticeTests(unittest.TestCase):
+    def test_final_three_examples_have_four_forms(self):
+        for example_id in ("huffman-decode-01", "forest-traversal-01", "bfs-shortest-01"):
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+                operation = exercise(base, "operation")
+                self.assertTrue(operation["expected"])
+                state = exercise(base, "state")
+                self.assertTrue(state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()

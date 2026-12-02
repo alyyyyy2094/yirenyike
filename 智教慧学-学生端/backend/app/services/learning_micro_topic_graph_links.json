@@ -464,6 +464,66 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；primary_section_uid=8.5 归并排序"
+    },
+    {
+      "micro_topic_id": "huffman_decode.code",
+      "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+      "node_name": "哈夫曼编码",
+      "section_code": "5.6",
+      "section_uid": "section.5.6",
+      "role": "supporting",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；哈夫曼解码复用编码码表"
+    },
+    {
+      "micro_topic_id": "tree.forest.traversal.order",
+      "node_uid": "655d7e14-a2ea-436c-9ab1-f3a1a9e7c472",
+      "node_name": "一般树",
+      "section_code": "5.5",
+      "section_uid": "section.5.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；一般树与森林遍历"
+    },
+    {
+      "micro_topic_id": "graph.bfs.unweighted_shortest_path.layer",
+      "node_uid": "41ee010b-f2d2-497e-ab58-130a85b6d1ef",
+      "node_name": "BFS",
+      "section_code": "6.5",
+      "section_uid": "section.6.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；BFS 无权图最短路径"
+    },
+    {
+      "micro_topic_id": "bfs.front",
+      "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+      "node_name": "广度优先搜索",
+      "section_code": "6.3",
+      "section_uid": "section.6.3",
+      "role": "supporting",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；BFS 下一次出队"
+    },
+    {
+      "micro_topic_id": "bfs.order",
+      "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+      "node_name": "广度优先搜索",
+      "section_code": "6.3",
+      "section_uid": "section.6.3",
+      "role": "supporting",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；BFS 邻接顺序"
+    },
+    {
+      "micro_topic_id": "queue.state_update",
+      "node_uid": "e8fd1a96-4ff6-43d2-b4bc-10582069b791",
+      "node_name": "循环队列",
+      "section_code": "3.3",
+      "section_uid": "section.3.3",
+      "role": "supporting",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；循环队列状态更新"
     }
   ]
 }

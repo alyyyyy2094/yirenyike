@@ -82,7 +82,11 @@ def fake_graph():
         {"id": "replacement", "name": "置换—选择排序", "type": "Algorithm",
          "uid": "c7ca4b57-a4a0-4e7f-a156-398e85ba53c4", "primary_section_uid": "8.7 外部排序"},
         {"id": "loser", "name": "败者树", "type": "DataStructure",
-         "uid": "b0901d5d-27a9-45ba-b9d7-c57c6b66c1ea", "primary_section_uid": "8.7 外部排序"},
+         "uid": "b0901d5d-27a9-45ba-b9d7-c57c6b66c1ea", "primary_section_uid": "8.5 归并排序"},
+        {"id": "generaltree", "name": "一般树", "type": "DataStructure",
+         "uid": "655d7e14-a2ea-436c-9ab1-f3a1a9e7c472", "primary_section_uid": "5.5 树、森林与二叉树的转换"},
+        {"id": "bfs65", "name": "BFS", "type": "Algorithm",
+         "uid": "41ee010b-f2d2-497e-ab58-130a85b6d1ef", "primary_section_uid": "6.5 最短路径"},
     ], "edges": []}
 
 

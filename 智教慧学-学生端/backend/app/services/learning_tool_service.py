@@ -32,6 +32,8 @@ from app.services.learning_method_support import (
     double_hash_probe,
     expression_steps,
     heap_sort_steps,
+    huffman_codes,
+    huffman_decode_steps,
     iterative_trace,
     loser_steps,
     merge_steps,
@@ -96,6 +98,9 @@ class ExampleInput(ToolInput):
         "multiway_merge",
         "replacement_selection",
         "loser_tree",
+        "huffman_decode",
+        "forest_traversal",
+        "bfs_shortest",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -687,6 +692,80 @@ def simulate_example(args: ExampleInput) -> dict:
         return {
             "algorithm": args.algorithm,
             "description": f"败者树，{args.capacity} 个叶子，记录建树和更新时的冠军与比较次数。",
+            "steps": steps,
+        }
+    if args.algorithm == "huffman_decode":
+        if args.values is None or args.text is None:
+            raise ValueError("哈夫曼解码需要 values 权值和 text 编码串。")
+        codes = huffman_codes(args.values)
+        raw = huffman_decode_steps(codes, args.text)
+        decoded = "".join(frame["char"] for frame in raw)
+        steps = []
+        for index, frame in enumerate(raw, 1):
+            steps.append({**frame, "text": f"第 {index} 步读到编码 {frame['code']}，解出 {frame['char']}。"})
+        return {
+            "algorithm": args.algorithm,
+            "description": f"哈夫曼解码，权值 {args.values}，编码串 {args.text}，逐段匹配码表。",
+            "codes": codes, "encoded": args.text, "decoded": decoded, "steps": steps,
+        }
+    if args.algorithm == "forest_traversal":
+        if args.payload is None or not isinstance(args.payload.get("children"), dict) or not args.payload.get("root"):
+            raise ValueError("一般树遍历需要 payload.root 和 payload.children。")
+        root = str(args.payload["root"])
+        children = {str(key): [str(item) for item in value] for key, value in args.payload["children"].items()}
+        preorder: list[str] = []
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            preorder.append(node)
+            stack.extend(reversed(children.get(node, [])))
+        levelorder: list[str] = []
+        queue = [root]
+        while queue:
+            node = queue.pop(0)
+            levelorder.append(node)
+            queue.extend(children.get(node, []))
+        steps = []
+        for index, node in enumerate(preorder, 1):
+            steps.append({
+                "node": node, "preorder": preorder[:index], "levelorder": levelorder,
+                "text": f"第 {index} 步先序访问 {node}；当前先序序列：{'、'.join(preorder[:index])}。",
+            })
+        return {
+            "algorithm": args.algorithm,
+            "description": f"一般树/森林遍历，根 {root}，先序和层次序列均按从左到右。",
+            "preorder": preorder, "levelorder": levelorder, "steps": steps,
+        }
+    if args.algorithm == "bfs_shortest":
+        if not args.edges or not args.start or not args.target_vertex:
+            raise ValueError("BFS 无权最短路需要 edges、start 和 target_vertex。")
+        adjacency: dict[str, list[str]] = {}
+        for left, right in args.edges:
+            adjacency.setdefault(left, []).append(right)
+            adjacency.setdefault(right, []).append(left)
+        for values in adjacency.values():
+            values.sort()
+        distances = {args.start: 0}
+        queue = [args.start]
+        steps = []
+        while queue:
+            node = queue.pop(0)
+            for neighbor in adjacency.get(node, []):
+                if neighbor not in distances:
+                    distances[neighbor] = distances[node] + 1
+                    queue.append(neighbor)
+            steps.append({
+                "active": node, "queue": list(queue), "distances": dict(distances),
+                "text": (f"从队首取出 {node}（距离 {distances[node]}），"
+                         f"队列：{'、'.join(queue) or '空'}。"),
+            })
+        if args.target_vertex not in distances:
+            raise ValueError("目标顶点不在连通分量中。")
+        return {
+            "algorithm": args.algorithm,
+            "description": f"用 BFS 求无权图最短路径，起点 {args.start}，目标 {args.target_vertex}。",
+            "distance": distances[args.target_vertex],
+            "distances": distances,
             "steps": steps,
         }
     if args.algorithm == "tree_iterative":

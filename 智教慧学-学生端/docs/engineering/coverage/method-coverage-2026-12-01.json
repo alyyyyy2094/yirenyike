@@ -3,21 +3,21 @@
   "scope": "数据结构 45 个方法项 + 2 个细目标",
   "summary": {
     "total": 47,
-    "trace_ready": 41,
-    "visual_only": 1,
-    "rule_only": 2,
+    "trace_ready": 44,
+    "visual_only": 0,
+    "rule_only": 0,
     "not_applicable": 3,
     "missing": 0,
-    "examples": 48,
-    "section_examples": 4,
-    "diagnostic_rules": 48,
-    "micro_topics": 43,
-    "graph_links": 46,
+    "examples": 51,
+    "section_examples": 6,
+    "diagnostic_rules": 51,
+    "micro_topics": 51,
+    "graph_links": 52,
     "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
   },
   "registry": {
-    "diagnostic_rules": 48,
-    "micro_topics": 43,
+    "diagnostic_rules": 51,
+    "micro_topics": 51,
     "shared_ids": [
       "bfs.discovery",
       "queue.circular_wrap",
@@ -61,16 +61,18 @@
       "sparse_cross.links",
       "multiway_merge.source",
       "replacement_selection.run",
-      "loser_tree.compare"
-    ],
-    "micro_without_rule": [],
-    "rule_without_micro": [
+      "loser_tree.compare",
+      "huffman_decode.code",
+      "tree.forest.traversal.order",
+      "graph.bfs.unweighted_shortest_path.layer",
       "bfs.front",
       "bfs.order",
       "queue.full",
       "queue.empty",
       "queue.state_update"
     ],
+    "micro_without_rule": [],
+    "rule_without_micro": [],
     "micro_without_graph_link": [],
     "ok": true
   },
@@ -103,7 +105,9 @@
         "bfs.order"
       ],
       "micro_topic_ids": [
-        "bfs.discovery"
+        "bfs.discovery",
+        "bfs.front",
+        "bfs.order"
       ],
       "graph_links": [
         {
@@ -111,6 +115,20 @@
           "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
           "node_name": "广度优先搜索",
           "role": "primary",
+          "review_status": "confirmed"
+        },
+        {
+          "micro_topic_id": "bfs.front",
+          "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+          "node_name": "广度优先搜索",
+          "role": "supporting",
+          "review_status": "confirmed"
+        },
+        {
+          "micro_topic_id": "bfs.order",
+          "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+          "node_name": "广度优先搜索",
+          "role": "supporting",
           "review_status": "confirmed"
         }
       ],
@@ -988,17 +1006,36 @@
       "label": "哈夫曼解码",
       "capability_id": "tree.huffman_wpl",
       "section_code": "5.6",
-      "status": "visual_only",
-      "reason": "已有确定性图示或步骤演示，但没有可编辑算例和判分练法。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 huffman-decode-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "huffman-decode-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": true,
       "visual_diagram": "table",
       "verification_rule": "tree.huffman_wpl.huffman_decode.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "huffman_decode.code"
+      ],
+      "micro_topic_ids": [
+        "huffman_decode.code"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "huffman_decode.code",
+          "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+          "node_name": "哈夫曼编码",
+          "role": "supporting",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1665,17 +1702,36 @@
       "label": "一般树与森林遍历",
       "capability_id": "tree.forest.traversal",
       "section_code": "5.5",
-      "status": "rule_only",
-      "reason": "已有验证规则 tree.forest.traversal.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 forest-traversal-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "forest-traversal-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "tree.forest.traversal.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "tree.forest.traversal.order"
+      ],
+      "micro_topic_ids": [
+        "tree.forest.traversal.order"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "tree.forest.traversal.order",
+          "node_uid": "655d7e14-a2ea-436c-9ab1-f3a1a9e7c472",
+          "node_name": "一般树",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     },
     {
@@ -1683,17 +1739,36 @@
       "label": "用 BFS 求无权图最短路径",
       "capability_id": "graph.bfs.unweighted_shortest_path",
       "section_code": "6.5",
-      "status": "rule_only",
-      "reason": "已有验证规则 graph.bfs.unweighted_shortest_path.v1；没有可编辑轨迹。",
-      "example_ids": [],
-      "practice_forms": [],
+      "status": "trace_ready",
+      "reason": "可编辑示例 bfs-shortest-01；可用练法 operation/state/fault/order。",
+      "example_ids": [
+        "bfs-shortest-01"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
       "visual": false,
       "visual_diagram": "",
       "verification_rule": "graph.bfs.unweighted_shortest_path.v1",
-      "diagnostic_rule_ids": [],
-      "micro_topic_ids": [],
-      "graph_links": [],
-      "graph_link_status": "none",
+      "diagnostic_rule_ids": [
+        "graph.bfs.unweighted_shortest_path.layer"
+      ],
+      "micro_topic_ids": [
+        "graph.bfs.unweighted_shortest_path.layer"
+      ],
+      "graph_links": [
+        {
+          "micro_topic_id": "graph.bfs.unweighted_shortest_path.layer",
+          "node_uid": "41ee010b-f2d2-497e-ab58-130a85b6d1ef",
+          "node_name": "BFS",
+          "role": "primary",
+          "review_status": "confirmed"
+        }
+      ],
+      "graph_link_status": "ok",
       "pilot_diagnostic": false
     }
   ],
@@ -1753,6 +1828,42 @@
       "status": "trace_ready"
     },
     {
+      "example_id": "forest-traversal-01",
+      "title": "一般树与森林遍历",
+      "algorithm": "forest_traversal",
+      "section_codes": [
+        "5.5"
+      ],
+      "methods": [
+        "tree.forest.traversal"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    },
+    {
+      "example_id": "bfs-shortest-01",
+      "title": "BFS 无权图最短路径",
+      "algorithm": "bfs_shortest",
+      "section_codes": [
+        "6.5"
+      ],
+      "methods": [
+        "graph.bfs.unweighted_shortest_path"
+      ],
+      "practice_forms": [
+        "operation",
+        "state",
+        "fault",
+        "order"
+      ],
+      "status": "trace_ready"
+    },
+    {
       "example_id": "binary-search-01",
       "title": "折半查找比较过程",
       "algorithm": "binary_search",
@@ -1774,11 +1885,8 @@
   "gaps": {
     "no_trace": [
       "binary_number",
-      "huffman_decode",
       "traversal_space",
-      "huffman_optimality",
-      "tree.forest.traversal",
-      "graph.bfs.unweighted_shortest_path"
+      "huffman_optimality"
     ],
     "trace_without_diagnostic": [],
     "trace_without_graph_link": []
