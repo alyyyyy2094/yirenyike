@@ -364,6 +364,56 @@
       "role": "primary",
       "review_status": "confirmed",
       "evidence": "base 图节点；中序线索化后继"
+    },
+    {
+      "micro_topic_id": "floyd_each.matrix",
+      "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+      "node_name": "Floyd算法",
+      "section_code": "6.5",
+      "section_uid": "section.6.5",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；Floyd 逐轮矩阵"
+    },
+    {
+      "micro_topic_id": "bracket_match.stack",
+      "node_uid": "4812e4e4-1172-4c37-8668-1fc994b9ec1b",
+      "node_name": "括号匹配",
+      "section_code": "3.2",
+      "section_uid": "section.3.2",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；栈的应用"
+    },
+    {
+      "micro_topic_id": "expression_eval.stack",
+      "node_uid": "66e211ba-64d4-4bcb-a91b-5e907137d4cf",
+      "node_name": "表达式求值",
+      "section_code": "3.2",
+      "section_uid": "section.3.2",
+      "role": "primary",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；栈的应用"
+    },
+    {
+      "micro_topic_id": "number_base_out.remainder",
+      "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+      "node_name": "数制转换",
+      "section_code": "3.2",
+      "section_uid": "section.3.2",
+      "role": "supporting",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；数制转换"
+    },
+    {
+      "micro_topic_id": "number_base_in.weight",
+      "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+      "node_name": "数制转换",
+      "section_code": "3.2",
+      "section_uid": "section.3.2",
+      "role": "supporting",
+      "review_status": "confirmed",
+      "evidence": "base 图节点；数制转换"
     }
   ]
 }

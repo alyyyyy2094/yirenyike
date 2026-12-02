@@ -231,5 +231,25 @@ class IterativeTraversalPracticeTests(unittest.TestCase):
                 self.assertNotEqual(fault["expected"], fault["alternative"])
 
 
+class BasicMethodPracticeTests(unittest.TestCase):
+    def test_floyd_each_and_basic_methods(self):
+        expects = {
+            "graph-floyd-each-01": ["operation", "state", "fault"],
+            "bracket-match-01": ["operation", "state", "fault", "order"],
+            "expression-eval-01": ["operation", "state", "fault", "order"],
+            "number-base-out-01": ["operation", "state", "fault", "order"],
+            "number-base-in-01": ["operation", "state", "fault", "order"],
+        }
+        for example_id, forms in expects.items():
+            with self.subTest(example_id=example_id):
+                example = get_example(example_id)
+                base = public_parameters(dict(example.arguments))
+                self.assertEqual(available_forms(base), forms)
+                state = exercise(base, "state")
+                self.assertTrue(state["expected"])
+                fault = exercise(base, "fault")
+                self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 if __name__ == "__main__":
     unittest.main()

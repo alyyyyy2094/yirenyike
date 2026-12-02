@@ -1,5 +1,8 @@
 # 更新日志
 
+- feat（2026-12-02）：B 层新增 Floyd 逐轮矩阵、括号匹配、表达式求值、十进制转其他进制、其他进制转十进制 5 个方法：新增 `floyd_each` 矩阵视图、`bracket_match`/`expression_eval`/`number_base_out`/`number_base_in` 演算和 5 个示例；`trace_ready` 31→36，预置示例 38→43。同步新增 5 组诊断规则、5 个微知识点和 5 条图谱关联，当前 38 个微知识点 / 43 条规则 / 41 条关联，36 个 `trace_ready` 方法全部有诊断和关联。
+- test（2026-12-02）：Floyd 矩阵/基础栈方法/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **132 项、358 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 41 条全部 `ok`。
+- docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 36 个、剩余 11 个方法级行没有可编辑轨迹。
 - feat（2026-12-02）：B 层新增非递归先序、非递归中序、非递归后序、中序线索化 4 个方法：新增 `tree_iterative` 演算和 4 个示例，分别给出显式栈/线索后继步骤；4 个示例支持 `operation/state/fault/order`，`trace_ready` 27→31，预置示例 34→38。同步新增 4 组诊断规则、4 个微知识点和 4 条图谱关联，当前 33 个微知识点 / 38 条规则 / 36 条关联，31 个 `trace_ready` 方法全部有诊断和关联。
 - test（2026-12-02）：非递归遍历/微知识点/诊断/图谱关联/方法覆盖/证据 API/教学运行时/图示定向 **131 项、343 子测试**通过；`audit_method_coverage.py --strict` 为 47 行、`missing=0`、`trace_without_diagnostic` 与 `trace_without_graph_link` 均为空；`audit_micro_topic_graph_links` 36 条全部 `ok`。
 - docs（2026-12-02）：更新矩阵、验收、STATUS 与 CHANGELOG；明确 `trace_ready` 31 个、剩余 16 个方法级行没有可编辑轨迹。

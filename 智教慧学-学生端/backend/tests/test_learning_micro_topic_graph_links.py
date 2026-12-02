@@ -69,6 +69,12 @@ def fake_graph():
          "uid": "280fab0b-79c9-4ff1-9379-94ffe3a425c4", "primary_section_uid": "5.3 二叉树的遍历"},
         {"id": "threaded", "name": "中序线索二叉树", "type": "DataStructure",
          "uid": "57704c36-1d38-44ce-b965-034a7ef4fadb", "primary_section_uid": "5.4 线索二叉树"},
+        {"id": "bracket", "name": "括号匹配", "type": "Algorithm",
+         "uid": "4812e4e4-1172-4c37-8668-1fc994b9ec1b", "primary_section_uid": "3.2 栈的应用"},
+        {"id": "expression", "name": "表达式求值", "type": "Algorithm",
+         "uid": "66e211ba-64d4-4bcb-a91b-5e907137d4cf", "primary_section_uid": "3.2 栈的应用"},
+        {"id": "baseconv", "name": "数制转换", "type": "Algorithm",
+         "uid": "29320c7c-e160-4ec4-9582-09f617adb873", "primary_section_uid": "3.2 栈的应用"},
     ], "edges": []}
 
 

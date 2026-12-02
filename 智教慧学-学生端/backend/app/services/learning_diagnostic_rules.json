@@ -1524,6 +1524,221 @@
           "refutation": "在同一棵树上独立处理头结点边界。"
         }
       ]
+    },
+    {
+      "id": "floyd_each.matrix",
+      "topic": "method:floyd_each",
+      "form": "scenario_state",
+      "label": "Floyd 逐轮矩阵单元",
+      "hypothesis": "floyd_each.skip_update",
+      "claim": "某一轮没有把绕行路径与当前矩阵单元比较",
+      "probe": "只问某轮后一个会变化的矩阵单元。",
+      "hint": "第 k 轮比较直达 d[i][j] 与 d[i][k]+d[k][j]。",
+      "convention": "按教材 Floyd：第 k 轮允许经过 k，矩阵单元取直达与绕行的较小值。",
+      "observable": "填写某轮后指定行列的最短距离。",
+      "support": "该单元仍是上一轮的值，没有随中间顶点放宽。",
+      "refutation": "在同一张图上独立完成该轮比较。",
+      "candidates": [
+        {
+          "id": "floyd_each.skip_update",
+          "claim": "漏掉某轮的矩阵更新",
+          "probe": "只问该轮后一个应变化的单元。",
+          "next_form": "scenario_state",
+          "next_field": "矩阵单元",
+          "support": "单元值与上一轮相同。",
+          "refutation": "在同一张图上独立更新该单元。"
+        },
+        {
+          "id": "floyd_each.transpose",
+          "claim": "行列写反",
+          "probe": "只问 i→j 和 j→i 两个单元。",
+          "next_form": "scenario_operation",
+          "next_field": "中间顶点",
+          "support": "答案与转置矩阵一致。",
+          "refutation": "在同一张图上独立区分两个方向。"
+        },
+        {
+          "id": "floyd_each.infinity",
+          "claim": "把不可达当成 0 参与比较",
+          "probe": "只问当前不可达单元是否更新。",
+          "next_form": "scenario_fault",
+          "next_field": "矩阵单元",
+          "support": "不可达被记为 0 或被当成可相加。",
+          "refutation": "在同一张图上独立保留不可达。"
+        }
+      ]
+    },
+    {
+      "id": "bracket_match.stack",
+      "topic": "method:bracket_match",
+      "form": "scenario_state",
+      "label": "括号匹配栈",
+      "hypothesis": "bracket_match.pop_empty",
+      "claim": "栈空时仍弹出，或右括号不匹配也弹出",
+      "probe": "只问一个多余右括号或错配右括号的步骤。",
+      "hint": "右括号只能和栈顶同类型左括号匹配；栈空说明多余右括号。",
+      "convention": "按教材括号匹配：左括号入栈，右括号与栈顶匹配后出栈。",
+      "observable": "填写某步后的栈，或回答该字符的动作。",
+      "support": "错配右括号仍使栈变浅，或栈空时继续弹出。",
+      "refutation": "在同一括号串上独立保留不匹配的栈顶。",
+      "candidates": [
+        {
+          "id": "bracket_match.pop_empty",
+          "claim": "栈空时仍弹出",
+          "probe": "只问多余右括号时的栈状态。",
+          "next_form": "scenario_state",
+          "next_field": "栈",
+          "support": "空栈继续弹出或出现负长度。",
+          "refutation": "在同一括号串上独立判断多余右括号。"
+        },
+        {
+          "id": "bracket_match.wrong_type",
+          "claim": "不检查括号类型就匹配",
+          "probe": "只问一个 () 与 [] 错配的位置。",
+          "next_form": "scenario_operation",
+          "next_field": "栈动作",
+          "support": "错配右括号被当成匹配并出栈。",
+          "refutation": "在同一括号串上独立核对括号类型。"
+        },
+        {
+          "id": "bracket_match.left_over",
+          "claim": "扫描结束后没有检查栈是否为空",
+          "probe": "只问扫描结束后的栈。",
+          "next_form": "scenario_fault",
+          "next_field": "栈",
+          "support": "仍有左括号但判为匹配成功。",
+          "refutation": "在同一括号串上独立检查最终栈空。"
+        }
+      ]
+    },
+    {
+      "id": "expression_eval.stack",
+      "topic": "method:expression_eval",
+      "form": "scenario_state",
+      "label": "后缀表达式求值栈",
+      "hypothesis": "expression_eval.operand_order",
+      "claim": "运算符弹出两个操作数时左右顺序反了",
+      "probe": "只问一个减法的两个操作数顺序。",
+      "hint": "后缀表达式先弹出的是右操作数，后弹出的是左操作数。",
+      "convention": "按教材后缀求值：遇数字入栈，遇运算符弹出右、左操作数计算后入栈。",
+      "observable": "填写某步后的操作数栈，或回答当前 token。",
+      "support": "减法/除法结果与正确左右顺序相反。",
+      "refutation": "在同一表达式上独立按右、左顺序计算。",
+      "candidates": [
+        {
+          "id": "expression_eval.operand_order",
+          "claim": "运算符操作数左右顺序反了",
+          "probe": "只问一个减法的结果。",
+          "next_form": "scenario_state",
+          "next_field": "操作数栈",
+          "support": "a−b 被算成 b−a。",
+          "refutation": "在同一表达式上独立先弹右操作数。"
+        },
+        {
+          "id": "expression_eval.prefix_mix",
+          "claim": "把后缀当成前缀读",
+          "probe": "只问第一个运算符处理的数字。",
+          "next_form": "scenario_operation",
+          "next_field": "当前 token",
+          "support": "从左到右先读运算符。",
+          "refutation": "在同一表达式上独立从左到右读后缀。"
+        },
+        {
+          "id": "expression_eval.leftover",
+          "claim": "结束时栈里还有多个值",
+          "probe": "只问最终栈的大小和值。",
+          "next_form": "scenario_fault",
+          "next_field": "操作数栈",
+          "support": "最终栈长度不为 1。",
+          "refutation": "在同一表达式上独立检查最终栈。"
+        }
+      ]
+    },
+    {
+      "id": "number_base_out.remainder",
+      "topic": "method:number_base_out",
+      "form": "scenario_state",
+      "label": "十进制转其他进制",
+      "hypothesis": "number_base_out.forward",
+      "claim": "余数按正序拼接，没有倒序",
+      "probe": "只问最终进制串的最高位。",
+      "hint": "除基取余，最后把余数倒序读出。",
+      "convention": "按教材数制转换：不断除以基数取余，余数倒序排列。",
+      "observable": "填写某步余数或最终进制串。",
+      "support": "最终串与余数正序一致，最高位是最早的余数。",
+      "refutation": "在同一数值上独立把余数倒序。",
+      "candidates": [
+        {
+          "id": "number_base_out.forward",
+          "claim": "余数正序拼接",
+          "probe": "只问最终串的最高位。",
+          "next_form": "scenario_state",
+          "next_field": "进制结果",
+          "support": "最高位等于第一次余数。",
+          "refutation": "在同一数值上独立倒序余数。"
+        },
+        {
+          "id": "number_base_out.wrong_base",
+          "claim": "除基时用了错误基数",
+          "probe": "只问某一步的除数。",
+          "next_form": "scenario_operation",
+          "next_field": "本步余数",
+          "support": "余数范围超过基数−1或商与基数不符。",
+          "refutation": "在同一数值上独立使用目标基数。"
+        },
+        {
+          "id": "number_base_out.missing_zero",
+          "claim": "商为 0 时漏掉最后一位或前导零",
+          "probe": "只问最终串位数。",
+          "next_form": "scenario_fault",
+          "next_field": "进制结果",
+          "support": "最终串缺少最后余数或长度不符。",
+          "refutation": "在同一数值上独立补到最后商为 0。"
+        }
+      ]
+    },
+    {
+      "id": "number_base_in.weight",
+      "topic": "method:number_base_in",
+      "form": "scenario_state",
+      "label": "其他进制转十进制",
+      "hypothesis": "number_base_in.forward_weight",
+      "claim": "位权从右往左递增写反，最高位权最小",
+      "probe": "只问最高位的位权。",
+      "hint": "最高位权是长度减一，向右递减到 0。",
+      "convention": "按教材位权展开：最高位权为 n−1，逐位乘基数幂后求和。",
+      "observable": "填写某位贡献或最终十进制值。",
+      "support": "最高位权为 0，或总和不等于逐位贡献之和。",
+      "refutation": "在同一数字串上独立从最高位权开始展开。",
+      "candidates": [
+        {
+          "id": "number_base_in.forward_weight",
+          "claim": "位权方向写反",
+          "probe": "只问最高位和最低位的位权。",
+          "next_form": "scenario_state",
+          "next_field": "十进制值",
+          "support": "最高位权小于最低位权。",
+          "refutation": "在同一数字串上独立标出位权。"
+        },
+        {
+          "id": "number_base_in.wrong_base",
+          "claim": "用了错误的基数计算幂",
+          "probe": "只问某一位的贡献。",
+          "next_form": "scenario_operation",
+          "next_field": "本步贡献",
+          "support": "贡献与目标基数不符。",
+          "refutation": "在同一数字串上独立用目标基数。"
+        },
+        {
+          "id": "number_base_in.accumulate",
+          "claim": "累计求和时漏位或重复",
+          "probe": "只问最终值与逐位贡献之和。",
+          "next_form": "scenario_fault",
+          "next_field": "十进制值",
+          "support": "最终值不等于逐位贡献之和。",
+          "refutation": "在同一数字串上独立逐位累加。"
+        }
+      ]
     }
   ]
 }

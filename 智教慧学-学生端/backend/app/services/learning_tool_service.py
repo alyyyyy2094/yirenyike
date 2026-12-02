@@ -28,10 +28,13 @@ from app.services.learning_graph_drawing import (
 )
 from app.services.learning_method_support import (
     avl_steps,
+    base_steps,
     double_hash_probe,
+    expression_steps,
     heap_sort_steps,
     iterative_trace,
     merge_steps,
+    number_base_in_steps,
     quadratic_probe,
     radix_steps,
     rehash_probe,
@@ -80,6 +83,10 @@ class ExampleInput(ToolInput):
         "btree_insert",
         "bplus_insert",
         "tree_iterative",
+        "bracket_match",
+        "expression_eval",
+        "number_base_out",
+        "number_base_in",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -89,6 +96,8 @@ class ExampleInput(ToolInput):
     target: Annotated[int, Field(strict=True, ge=-99, le=99)] | None = None
     target_vertex: Vertex | None = None
     path_method: Literal["dijkstra", "floyd", "bfs"] = "dijkstra"
+    floyd_view: Literal["distance", "matrix"] | None = None
+    base: Literal[2, 8, 16] | None = None
     directed: bool = True
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
     hash_method: Literal["chain", "quadratic", "double", "rehash"] | None = None
@@ -489,6 +498,86 @@ def simulate_example(args: ExampleInput) -> dict:
             "diagram": tree_diagram_from_children(args.root, children),
             "steps": steps,
         }
+    if args.algorithm == "bracket_match":
+        if args.text is None:
+            raise ValueError("括号匹配需要 text 字符串。")
+        pairs = {")": "(", "]": "[", "}": "{"}
+        stack: list[str] = []
+        steps = []
+        valid = True
+        for index, char in enumerate(args.text, 1):
+            if char in "([{":
+                stack.append(char)
+                action = f"左括号 {char} 入栈"
+            elif char in pairs:
+                if stack and stack[-1] == pairs[char]:
+                    stack.pop()
+                    action = f"右括号 {char} 与栈顶匹配，出栈"
+                else:
+                    valid = False
+                    action = f"右括号 {char} 与栈顶不匹配"
+            else:
+                raise ValueError("括号串只能包含 ()[]{}。")
+            steps.append({
+                "char": char, "index": index, "action": action, "stack": list(stack),
+                "text": f"第 {index} 个字符 {char}：{action}；栈：{'、'.join(stack) or '空'}。",
+            })
+        return {
+            "algorithm": args.algorithm,
+            "description": f"括号匹配，输入 {args.text}，左括号入栈，右括号与栈顶核对。",
+            "valid": valid and not stack,
+            "steps": steps,
+        }
+    if args.algorithm == "expression_eval":
+        if args.text is None:
+            raise ValueError("表达式求值需要 text 后缀表达式。")
+        raw = expression_steps(args.text)
+        steps = []
+        for index, frame in enumerate(raw, 1):
+            stack = "、".join(map(str, frame["stack"])) or "空"
+            steps.append({**frame, "text": f"第 {index} 个 token {frame['token']} 后，栈：{stack}。"})
+        result = raw[-1]["stack"][0] if raw and raw[-1]["stack"] else None
+        return {
+            "algorithm": args.algorithm,
+            "description": f"后缀表达式 {args.text}，遇数字入栈，遇运算符弹出两个数计算。",
+            "result": result,
+            "steps": steps,
+        }
+    if args.algorithm in {"number_base_out", "number_base_in"}:
+        if args.base not in (2, 8, 16):
+            raise ValueError("进制转换需要 base ∈ {2, 8, 16}。")
+        if args.algorithm == "number_base_out":
+            if args.target is None:
+                raise ValueError("十进制转其他进制需要 target 非负整数。")
+            raw = base_steps(args.target, args.base)
+            steps = []
+            remainders = []
+            for index, frame in enumerate(raw, 1):
+                remainders.append(frame["remainder"])
+                digits = "".join(format(value, "X") for value in reversed(remainders))
+                steps.append({
+                    **frame, "remainders": list(remainders),
+                    "text": f"第 {index} 步：{frame['value'] * args.base + frame['remainder']} ÷ {args.base} "
+                            f"= {frame['value']} 余 {frame['remainder']}；余数倒序 {digits or '0'}。",
+                })
+            result = "".join(format(value, "X") for value in reversed(remainders)) or "0"
+            description = f"十进制 {args.target} 转 {args.base} 进制，除基取余，余数倒序。"
+        else:
+            if args.text is None:
+                raise ValueError("其他进制转十进制需要 text 数字串。")
+            raw = number_base_in_steps(args.text, args.base)
+            steps = []
+            total = 0
+            for index, frame in enumerate(raw, 1):
+                total += frame["contribution"]
+                steps.append({
+                    **frame, "total": total,
+                    "text": f"第 {index} 位 {frame['digit']} × {args.base}^{frame['power']} "
+                            f"= {frame['contribution']}；累计 {total}。",
+                })
+            result = total
+            description = f"{args.base} 进制 {args.text} 转十进制，按位权展开求和。"
+        return {"algorithm": args.algorithm, "description": description, "result": result, "steps": steps}
     if args.algorithm == "tree_iterative":
         variants = {"preorder_iterative", "inorder_iterative", "postorder_iterative", "threaded_inorder"}
         if args.root is None or args.children is None or args.tree_variant not in variants:

@@ -117,6 +117,10 @@ _STATE_FIELDS = {
     "binary_insert": ("values", "数组"),
     "btree_insert": ("leaf_keys", "叶子层关键字"),
     "bplus_insert": ("leaf_keys", "叶子层关键字"),
+    "bracket_match": ("stack", "栈"),
+    "expression_eval": ("stack", "操作数栈"),
+    "number_base_out": ("remainder", "余数"),
+    "number_base_in": ("contribution", "位权贡献"),
 }
 
 _QUEUE_SKILLS = {
@@ -134,6 +138,7 @@ _INSERT_SORT_ALGORITHMS = {"shell_sort", "binary_insert"}
 _BTREE_ALGORITHMS = {"btree_insert", "bplus_insert"}
 _TREE_VARIANTS = {"preorder", "inorder", "postorder", "levelorder"}
 _ITERATIVE_ALGORITHMS = {"tree_iterative"}
+_BASIC_ALGORITHMS = {"bracket_match", "expression_eval", "number_base_out", "number_base_in"}
 
 
 _BOUNDARY_PRIORITY = ("full_rejection", "empty_rejection", "wraparound")
@@ -276,6 +281,41 @@ def exercise(base: dict, form: str) -> dict:
     if arguments.algorithm == "shortest_path" and steps:
         settled = [(index, frame) for index, frame in enumerate(steps, 1) if frame.get("selected")]
         floyd = case.get("method") == "floyd" or arguments.path_method == "floyd"
+        if floyd and arguments.floyd_view == "matrix":
+            matrix_steps = [(index, frame) for index, frame in enumerate(steps, 1) if frame.get("matrix")]
+            if matrix_steps:
+                position = max(0, (len(matrix_steps) - 1) // 2)
+                index, frame = matrix_steps[position]
+                previous = matrix_steps[position - 1][1]["matrix"] if position else None
+                cell = None
+                for source, row in frame["matrix"].items():
+                    for target, value in row.items():
+                        if source == target:
+                            continue
+                        if previous is None or previous.get(source, {}).get(target) != value:
+                            cell = (source, target, value)
+                            break
+                    if cell:
+                        break
+                if cell is None:
+                    source, row = next(iter(frame["matrix"].items()))
+                    target, value = next((key, val) for key, val in row.items() if key != source)
+                    cell = (source, target, value)
+                source, target, value = cell
+                expected = [str(value) if value is not None else "∞"]
+                if form == "state":
+                    return {
+                        "prompt": (f"{description}\n第 {index} 轮后，从 {source} 到 {target} "
+                                   "的最短距离是多少？不可达填 ∞。"),
+                        "expected": expected, "field": "矩阵单元", "form": form,
+                    }
+                if form == "fault":
+                    wrong = [str(int(value) + 1)] if value is not None else ["0"]
+                    return {
+                        "prompt": (f"{description}\n有人记录第 {index} 轮后从 {source} 到 {target} "
+                                   f"的距离为 {wrong[0]}。请纠正，不可达填 ∞。"),
+                        "expected": expected, "alternative": wrong, "field": "矩阵单元", "form": form,
+                    }
         if form == "operation" and settled:
             index, frame = settled[0]
             nodes = [str(vertex) for vertex in frame["distances"]]
@@ -309,6 +349,51 @@ def exercise(base: dict, form: str) -> dict:
                       "按顶点顺序纠正，格式如 A=0,B=2；无法到达写 ∞。")
             return {"prompt": prompt, "expected": expected, "alternative": wrong,
                     "field": "距离表", "form": form}
+    if arguments.algorithm in _BASIC_ALGORITHMS and steps:
+        if form == "operation":
+            index = max(1, (len(steps) + 1) // 2)
+            frame = steps[index - 1]
+            if arguments.algorithm == "bracket_match":
+                field, expected = "栈动作", [frame["action"]]
+                prompt = f"第 {index} 个字符 {frame['char']} 应做什么？"
+            elif arguments.algorithm == "expression_eval":
+                field, expected = "当前 token", [frame["token"]]
+                prompt = f"第 {index} 个 token 是什么？"
+            elif arguments.algorithm == "number_base_out":
+                field, expected = "本步余数", [str(frame["remainder"])]
+                prompt = f"第 {index} 步的余数是多少？"
+            else:
+                field, expected = "本步贡献", [str(frame["contribution"])]
+                prompt = f"第 {index} 位的位权贡献是多少？"
+            return {"prompt": f"{description}\n{prompt}", "expected": expected,
+                    "field": field, "form": form}
+        if form in ("state", "fault"):
+            if arguments.algorithm == "bracket_match":
+                expected = _tokens(steps[-1]["stack"])
+                field = "栈"
+            elif arguments.algorithm == "expression_eval":
+                expected = _tokens(steps[-1]["stack"])
+                field = "操作数栈"
+            elif arguments.algorithm == "number_base_out":
+                expected = ["".join(format(value, "X") for value in reversed(steps[-1]["remainders"])) or "0"]
+                field = "进制结果"
+            else:
+                expected = [str(steps[-1]["total"])]
+                field = "十进制值"
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n操作完成后填写{field}。",
+                    "expected": expected, "field": field, "form": form,
+                }
+            wrong = list(expected)
+            if wrong and len(wrong[0]) > 1:
+                wrong[0] = wrong[0][:-1] + ("0" if wrong[0][-1] != "0" else "1")
+            elif wrong:
+                wrong[0] = "0" if wrong[0] != "0" else "1"
+            return {
+                "prompt": f"{description}\n有人记录的{field}为 {'、'.join(wrong)}。请纠正。",
+                "expected": expected, "alternative": wrong, "field": field, "form": form,
+            }
     if arguments.algorithm in _ITERATIVE_ALGORITHMS and steps:
         if arguments.tree_variant == "threaded_inorder":
             sequence = [str(frame["node"]) for frame in steps]
