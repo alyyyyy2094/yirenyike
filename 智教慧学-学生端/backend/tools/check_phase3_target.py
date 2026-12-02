@@ -31,9 +31,6 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.core.security import create_access_token  # noqa: E402
-
-
 def asyncpg_url(value: str) -> str:
     return value.replace("postgresql+asyncpg://", "postgresql://")
 
@@ -59,6 +56,8 @@ async def auth_headers(args, base_url: str) -> tuple[dict, dict]:
         return ({"Authorization": f"Bearer {response.json()['access_token']}"},
                 {"source": "login", "student_id": response.json().get("user_id")})
     if args.student_id:
+        # 仅本机预检使用；目标环境应改用登录或显式 token，避免要求预检机持有 JWT 密钥。
+        from app.core.security import create_access_token
         token = create_access_token({"sub": str(args.student_id), "user_type": "student"})
         return {"Authorization": f"Bearer {token}"}, {"source": "local-jwt", "student_id": args.student_id}
     raise RuntimeError("需要 --token、--email/--password 或 --student-id 进行鉴权")
