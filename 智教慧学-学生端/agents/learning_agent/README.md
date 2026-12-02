@@ -273,6 +273,8 @@ learning_agent/
 
 2026-11-30 起，模型输出后的确定性兜底集中为 `ROUTE_RULES` 有序规则表（30 条，规则 ID、触发条件和作用集中可审计）；响应新增只读 `matched_rules`，访问日志记录 `rule_ids`，不记录学生原话。规则只做安全兜底，不替代模型语义判断，也不进入判分、掌握度或正式写权限。接口见[路由规则表](../../docs/interfaces/Agent路由规则表-2026-11-30.md)。
 
+2026-12-03 起，`/route-capability` 在缓存和模型前执行 `premodel_route`，首批只处理 `has_task=true` 的明确“继续本任务”（`task_continue_command`）；含糊、复合、无任务、旧题重答和跨课程请求仍交给模型。响应新增 `route_path=deterministic|model`，`/metrics` 新增 `learning_agent_route_path_total`。接口见[回合接管、路由与主动核验](../../docs/interfaces/Agent回合接管路由与主动核验-接口-2026-12-03.md)。
+
 `/teaching/step` 入参新增可选 `personalization_context`（只读学生卡摘要）和 `teaching_policy`（支架上限建议：`recommended_strategy`、`hint_rung`、`max_hint_rung`、`fade_rule`）。Agent 只读；独立验证时 `max_hint_rung` 不超过 2，不得给完整解。缺省兼容旧请求。2026-11-26 补全后，后端在答对/答错/求助时自动更新 `hint_rung` 和 `last_take_up`，并把上下文预算元信息作为 `context_budget` 传入；学生卡压缩体新增 `last_reflection`（阶段、0～3 分、建议、下一步提示），Agent 只读，不得把反思当掌握度。合同 Schema 与 14 条路由统一由 `learning_agent/agent_contracts.py` 导出，测试比对 `service.py` 防漂移。接口见[学生卡与学习主线](../../docs/interfaces/学生卡与学习主线-2026-11-26.md)与[个性化教学补全](../../docs/interfaces/个性化教学补全-2026-11-26.md)。
 
 ## 教学回复流

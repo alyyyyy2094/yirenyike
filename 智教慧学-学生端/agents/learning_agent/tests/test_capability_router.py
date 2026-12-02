@@ -106,6 +106,45 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["hints_only"])
         self.assertFalse(result["needs_clarification"])
 
+    async def test_deterministic_continue_task_skips_model(self):
+        fake = AsyncMock()
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(
+                student_id="101", course_id=10, message="继续刚才的任务", has_task=True,
+            ),
+            fake,
+        )
+        self.assertEqual(result["capability"], "task")
+        self.assertEqual(result["route_path"], "deterministic")
+        self.assertEqual(result["matched_rules"], ["task_continue_command"])
+        self.assertEqual(result["prompt_tokens"], 0)
+        fake.complete.assert_not_awaited()
+
+    async def test_deterministic_gate_leaves_ambiguous_and_cross_course_to_model(self):
+        cases = (
+            ("继续", {"has_task": False}),
+            ("继续讲讲这道题", {"has_task": True}),
+            ("继续，然后出一道题", {"has_task": True}),
+            ("继续操作系统任务", {"has_task": True}),
+            ("刚才那题重新来", {"has_task": True}),
+        )
+        for message, kwargs in cases:
+            with self.subTest(message=message):
+                fake = AsyncMock()
+                fake.complete.return_value = Completion(json.dumps({
+                    "capability": "tutor", "confidence": 0.8,
+                }), 1, 1)
+                result = await decide_capability_route(
+                    self.settings,
+                    RouteCapabilityInput(
+                        student_id="101", course_id=10, message=message, **kwargs,
+                    ),
+                    fake,
+                )
+                self.assertEqual(result["route_path"], "model")
+                self.assertEqual(fake.complete.await_count, 1)
+
     async def test_router_continues_current_capability_without_clarifying(self):
         fake = AsyncMock()
         fake.complete.return_value = Completion(json.dumps({

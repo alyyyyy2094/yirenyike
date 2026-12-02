@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import SecretStr
 
 from .body_limit import BodySizeLimitMiddleware
-from .capability_router import RouteCapabilityInput, decide_capability_route
+from .capability_router import RouteCapabilityInput, decide_capability_route, premodel_route
 from .drawing_intent import DrawingIntentContext, DrawingIntentInput, DrawingIntentRun, LlmDrawingIntentAgent
 from .generic_planning import GenericContext, GenericModelInput, GenericPlanningAgent, GenericRun
 from .goal_understanding import (
@@ -27,7 +27,7 @@ from .llm_diagnosis import DiagnosisContext, DiagnosisModelInput, DiagnosisRun, 
 from .llm_planning import DeepSeekTransport, SharedModelClient
 from .llm_tutoring import LlmTutoringAgent, TutoringContext, TutoringModelInput, TutoringRun
 from .local_replanning import LlmLocalReplanner, LocalReplanContext, LocalReplanInput, LocalReplanRun
-from .metrics import record_route, record_route_cache, render_metrics
+from .metrics import record_route, record_route_cache, record_route_path, render_metrics
 from .rate_limit import StudentRateLimiter
 from .route_cache import RouteCache
 from .role_registry import describe_service
@@ -284,10 +284,22 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
         verify_student(payload.student_id, x_student_id)
         if not settings.api_key.get_secret_value():
             raise HTTPException(503, "模型尚未配置")
+        deterministic = premodel_route(payload)
+        if deterministic is not None:
+            record_route(str(deterministic.get("capability") or ""),
+                         list(deterministic.get("matched_rules") or []))
+            record_route_path("deterministic")
+            logger.info(
+                "capability_route capability=%s course_id=%s rule_ids=%s path=deterministic",
+                deterministic.get("capability"), payload.course_id,
+                ",".join(deterministic.get("matched_rules") or []),
+            )
+            return {**deterministic, "cache_hit": False}
         cached = route_cache.get(payload)
         if cached is not None:
             record_route(str(cached.get("capability") or ""), list(cached.get("matched_rules") or []))
             record_route_cache(True)
+            record_route_path("cache")
             logger.info(
                 "capability_route capability=%s course_id=%s rule_ids=%s cache_hit=true",
                 cached.get("capability"), payload.course_id,
@@ -299,6 +311,7 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
             result = await decide_capability_route(settings, payload, transport=shared_transport)
             route_cache.put(payload, result)
             record_route(str(result.get("capability") or ""), list(result.get("matched_rules") or []))
+            record_route_path(str(result.get("route_path") or "model"))
             logger.info(
                 "capability_route capability=%s course_id=%s rule_ids=%s cache_hit=false",
                 result.get("capability"), payload.course_id,
