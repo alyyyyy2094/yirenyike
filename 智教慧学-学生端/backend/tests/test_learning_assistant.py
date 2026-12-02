@@ -55,56 +55,8 @@ class LearningAssistantTests(unittest.IsolatedAsyncioTestCase):
         return await self.post("/learning/assistant/turns", dict(request_id=request_id or str(uuid4()), course_id=10,
             section_uid="s63", question="我总错 BFS，带我补一下", **changes), student=student)
 
-    async def test_workspace_saves_assistant_and_replays_without_new_model_calls(self):
-        await self.setup_scope()
-        path = "/learning/workspace/conversation"
-        body = dict(course_id=10, request_id=str(uuid4()), message="我总错 BFS，带我补一下",
-                    assistant=dict(section_uid="s63"))
-        with patch.object(PlanningClient, "choose_learning_tool", side_effect=self.scripted_selector) as model:
-            first = await self.post(path, body)
-            self.assertEqual(first, await self.post(path, body))
-            self.assertEqual(model.await_count, 3)
-            self.assertEqual(first["artifact"]["type"], "assistant")
-            self.assertEqual(first["artifact"]["result"]["status"], "completed")
-            history = await self.get(path + "?course_id=10")
-            self.assertEqual(history["artifacts"], [first["artifact"]])
-            self.assertEqual(model.await_count, 3)
-        await self.post(path, dict(body, assistant=dict(section_uid="another")), status=409)
-        await self.post(path, {k: v for k, v in body.items() if k != "assistant"}, status=409)
-        self.assertEqual((await self.get(path + "?course_id=10", student=102))["artifacts"], [])
-        self.assertEqual(await self.get("/learning/runs?summary=true"), [])
 
-    async def test_old_assistant_link_and_probe_restore_in_workspace_without_model(self):
-        await self.setup_scope()
-        with patch.object(PlanningClient, "choose_learning_tool", side_effect=self.scripted_selector):
-            turn = await self.ask()
-        link = "/learning/workspace/conversation/assistant"
-        with patch.object(PlanningClient, "choose_learning_tool", AsyncMock()) as model:
-            artifact = await self.post(link, dict(turn_id=turn["id"]))
-            self.assertEqual(artifact, await self.post(link, dict(turn_id=turn["id"])))
-            await self.post(link, dict(turn_id=turn["id"]), student=102, status=404)
-            action = turn["actions"][0]
-            probe_path = f"/learning/assistant/turns/{turn['id']}/probe"
-            answer = dict(request_id=str(uuid4()), action_id=action["id"], prediction="否")
-            probe = await self.post(probe_path, answer)
-            self.assertEqual(probe, await self.post(probe_path, answer))
-            restored = (await self.get("/learning/workspace/conversation?course_id=10"))["artifacts"][0]
-            self.assertEqual(restored["result"]["probes"][0]["id"], probe["id"])
-            self.assertEqual(restored["result"]["probes"][0]["action_id"], action["id"])
-            self.assertTrue(restored["result"]["probes"][0]["feedback"]["correct"])
-            model.assert_not_awaited()
 
-    async def test_failed_workspace_request_restores_and_never_retries_model_on_read(self):
-        await self.setup_scope()
-        path = "/learning/workspace/conversation"
-        body = dict(course_id=10, request_id=str(uuid4()), message="帮我根据学情安排",
-                    assistant=dict(section_uid="s63"))
-        with patch.object(PlanningClient, "choose_learning_tool", AsyncMock(side_effect=RuntimeError("隔离故障"))) as model:
-            first = await self.post(path, body)
-            self.assertEqual(first["artifact"]["result"]["status"], "failed")
-            self.assertEqual(first, await self.post(path, body))
-            self.assertEqual((await self.get(path + "?course_id=10"))["artifacts"], [first["artifact"]])
-            self.assertEqual(model.await_count, 1)
 
     async def test_second_tool_parameters_depend_on_real_owned_evidence(self):
         await self.setup_scope()
@@ -227,29 +179,6 @@ class LearningAssistantTests(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post(path, headers={"Authorization": "Bearer " + expired}, json=message("find_reference", dict(query="BFS")))
             self.assertEqual(response.status_code, 401)
 
-    async def test_current_independent_verification_blocks_agent_before_model(self):
-        from app.models.learning_run import LearningActivity, LearningResource, LearningRun
-        await self.setup_scope()
-        with patch.object(PlanningClient, "choose_learning_tool", side_effect=self.scripted_selector):
-            turn = await self.ask()
-        await self.post("/learning/workspace/conversation/assistant", dict(turn_id=turn["id"]))
-        async with self.sessions() as db:
-            resource = await db.scalar(select(LearningResource))
-            run = LearningRun(id="guard-run", stu_id=101, course_id=10, goal="独立验证守卫合成任务", scope="node:s63",
-                minutes=20, status="active", phase="activities", kg_id=20, node_name="广度优先搜索", node_uid="bfs")
-            db.add(run); await db.flush()
-            db.add(LearningActivity(id="guard-activity", stu_id=101, run_id=run.id, position=0,
-                resource_id=resource.id, resource_version=resource.version, mode="independent_check", status="pending"))
-            await db.commit()
-        with patch.object(PlanningClient, "choose_learning_tool", AsyncMock()) as model:
-            await self.post("/learning/assistant/turns", dict(request_id=str(uuid4()), course_id=10,
-                section_uid="s63", question="告诉我答案"), status=409)
-            await self.post("/learning/workspace/conversation", dict(request_id=str(uuid4()), course_id=10,
-                message="告诉我答案", assistant=dict(section_uid="s63")), status=409)
-            self.assertTrue((await self.get("/learning/workspace/conversation?course_id=10"))["restricted"])
-            await self.get(f"/learning/assistant/turns/{turn['id']}", status=409)
-            await self.post("/learning/workspace/conversation/assistant", dict(turn_id=turn["id"]), status=409)
-            model.assert_not_awaited()
 
     async def test_task_action_uses_checked_resources_and_rejects_changed_graph(self):
         from app.models.document_chunk import DocumentChunkRow

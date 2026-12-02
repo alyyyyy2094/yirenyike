@@ -5,7 +5,7 @@ import type {
   RuntimeUsage,
   RuntimeWaitOption,
 } from '@/api/teachingRuntime'
-import type { ShortestGraph, ShortestStep } from '@/api/workspaceConversation'
+import type { ShortestGraph, ShortestStep } from '@/api/learningDrawing'
 
 export type RuntimeChatKind = 'auto' | 'note'
 

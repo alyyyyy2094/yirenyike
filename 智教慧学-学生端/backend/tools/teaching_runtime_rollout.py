@@ -24,15 +24,12 @@ import asyncpg
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
-from app.services.teaching_runtime.rollout import rollout_status  # noqa: E402
-
-
 def dsn(value: str) -> str:
     return value.replace("postgresql+asyncpg://", "postgresql://")
 
 
 def default_database_url() -> str:
+    from app.core.config import settings
     return settings.DATABASE_URL
 
 
@@ -125,6 +122,7 @@ async def main() -> None:
     else:
         if not args.student_id or not args.course_id:
             raise SystemExit("assign 需要 --student-id 和 --course-id")
+        from app.services.teaching_runtime.rollout import rollout_status
         result = rollout_status(f"course:{args.student_id}:{args.course_id}")
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
 

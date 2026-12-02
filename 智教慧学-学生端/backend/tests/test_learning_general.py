@@ -14,7 +14,7 @@ from app.models.learning_receipt import LearningReviewExposure
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis,
                                      LearningCatalog, LearningResource, LearnerCourseState, LearningGoalContract,
                                      LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
-                                     LearningDiscussionTurn, LearningTopic)
+                                     LearningTopic)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand
 from app.schemas.learning_target import TargetCandidate, TargetReadiness, TargetResolution
 from app.services.learning_capabilities import capability_for_id
@@ -71,7 +71,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
                   Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery, StudentCourseMastery, ReviewItem,
                   DailyProfile, LearningCatalog, LearningResource, LearnerCourseState,
                   LearningGoalContract, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
-                  LearningDiscussionTurn, LearningTopic, LearningReviewExposure)
+                  LearningTopic, LearningReviewExposure)
         for model in models:
             model.__table__.create(self.engine)
         self.session = Session(self.engine, expire_on_commit=False)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import GraphDiagram from './GraphDiagram.vue'
-import type { ShortestGraph, ShortestStep } from '@/api/workspaceConversation'
+import type { ShortestGraph, ShortestStep } from '@/api/learningDrawing'
 
 const props = defineProps<{ graph: ShortestGraph; trace: ShortestStep[]; compact?: boolean }>()
 const index = ref(0)

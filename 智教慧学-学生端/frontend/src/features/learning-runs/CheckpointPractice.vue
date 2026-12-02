@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { TraversalPreview } from '@/api/learningCoaching'
-import { askWorkspace } from '@/api/workspaceConversation'
+import { askCoaching, type TraversalPreview } from '@/api/learningCoaching'
 
 const props = defineProps<{ courseId: number; runId: string; attemptId: string; disabled: boolean }>()
 const preview = ref<TraversalPreview>()
@@ -17,16 +16,15 @@ async function send(answer?: string) {
   error.value = ''
   const requestId = crypto.randomUUID()
   try {
-    const result = await askWorkspace({
-      course_id: props.courseId, run_id: props.runId, attempt_id: props.attemptId, request_id: requestId,
-      message: answer ? `变式选 ${answer}` : '给我一道检查点变式。',
-      ...(answer ? { coaching_preview_id: previewId.value } : {}),
-    })
-    if (result.kind !== 'coaching') throw new Error('检查点自测未返回')
+    const result = await askCoaching(
+      props.attemptId,
+      answer ? `变式选 ${answer}` : '给我一道检查点变式。',
+      requestId,
+    )
     if (answer) {
-      feedback.value = result.turn.reply
-    } else if (result.turn.preview) {
-      preview.value = result.turn.preview
+      feedback.value = result.reply
+    } else if (result.preview) {
+      preview.value = result.preview
       previewId.value = requestId
       choice.value = ''
       feedback.value = ''

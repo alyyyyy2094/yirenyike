@@ -15,7 +15,7 @@ from app.core.account_scope import visible
 from app.models.consolidation import ReviewItem
 from app.services.consolidation_service import LEARNING_RECALL, METHOD_RECALL
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import (LearningActivity, LearningAttempt, LearningCatalog, LearningDiagnosis, LearningDiscussionTurn,
+from app.models.learning_run import (LearningActivity, LearningAttempt, LearningCatalog, LearningDiagnosis,
                                      LearningExposure, LearningResource, LearningRun)
 from app.models.question import Question
 from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
@@ -779,13 +779,7 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
     ))).scalars()
     for values in recalls:
         seen.update(values or [])
-    preview_variant = LearningDiscussionTurn.result["_practice"]["variant_id"].as_string()
-    previews = await db.scalars(select(preview_variant).where(
-        LearningDiscussionTurn.stu_id == student,
-        LearningDiscussionTurn.course_id == course_id,
-        preview_variant.is_not(None),
-    ))
-    seen.update(previews)
+    # 旧讨论预览已在迁移 058 归档前迁入曝光账本；这里只读曝光表，不再依赖旧会话表。
     seen.update(await preview_variant_signatures(db, student, course_id))
     return seen
 
