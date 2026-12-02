@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import brandMark from '@/assets/brand-mark.svg'
-import dataStructures from '@/assets/data-structures.svg'
+import learningJourney from '@/assets/learning-journey.svg'
 
 defineProps<{ title: string }>()
 </script>
@@ -9,11 +9,8 @@ defineProps<{ title: string }>()
   <main class="auth-page">
     <div class="auth-panel">
       <div class="auth-illustration">
-        <img :src="dataStructures" alt="" class="structure-art" />
-        <div class="illustration-copy">
-          <p class="course-title">数据结构</p>
-          <p class="course-tools">知识图谱 · 题目练习 · 学习路线</p>
-        </div>
+        <img :src="learningJourney" alt="" class="journey-art" />
+        <p class="illustration-copy">每个人，<br />都有自己的学法</p>
       </div>
       <section class="auth-content" aria-labelledby="auth-title">
         <div class="auth-content-inner">
@@ -60,7 +57,7 @@ defineProps<{ title: string }>()
   color: #fff1f8;
 }
 
-.structure-art {
+.journey-art {
   position: absolute;
   inset: auto 0 0;
   width: 100%;
@@ -72,22 +69,11 @@ defineProps<{ title: string }>()
 
 .illustration-copy {
   position: relative;
-  padding: 52px 44px;
-}
-
-.course-title {
   margin: 0;
-  font-size: clamp(36px, 4.5vw, 60px);
+  padding: 52px 44px 0;
+  font-size: clamp(30px, 4.1vw, 51px);
   font-weight: 700;
-  line-height: 1.14;
-  letter-spacing: .025em;
-}
-
-.course-tools {
-  margin: 15px 0 0;
-  color: #e7c5e1;
-  font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.24;
 }
 
 .auth-content {
@@ -122,15 +108,13 @@ h1 {
   .auth-page { padding: 16px; }
   .auth-panel { min-height: 0; max-width: 480px; grid-template-columns: minmax(0, 1fr); border-radius: 20px; }
   .auth-illustration { display: flex; align-items: center; min-height: 132px; }
-  .illustration-copy { padding: 22px 20px; }
-  .course-title { font-size: 30px; }
-  .course-tools { margin-top: 8px; font-size: 12px; }
-  .structure-art {
-    inset: 50% auto auto 44%;
-    width: 74%;
+  .illustration-copy { padding: 20px; font-size: clamp(20px, 5.8vw, 30px); }
+  .journey-art {
+    inset: 50% auto auto 43%;
+    width: 60%;
     height: auto;
-    transform: translateY(-54%);
-    mask-image: linear-gradient(to right, transparent, #000 52%);
+    transform: translateY(-63%);
+    mask-image: linear-gradient(to right, transparent, #000 36%);
   }
   .auth-content { padding: 27px 24px; }
   .auth-heading { margin-bottom: 20px; }
