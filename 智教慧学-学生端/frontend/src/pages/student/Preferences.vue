@@ -97,9 +97,9 @@ const capabilityNotes: { name: string; note: string }[] = [
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
+  <div class="aly-page">
     <div class="aly-container">
-      <header class="page-head">
+      <header class="page-head course-heading">
         <div>
           <h1 class="page-title">偏好设置</h1>
         </div>
@@ -109,17 +109,17 @@ const capabilityNotes: { name: string; note: string }[] = [
       <section class="section">
         <div class="form-card">
           <div class="form-row">
-            <label class="form-label">备考日期</label>
+            <label class="form-label" for="preference-exam-date">备考日期</label>
             <div class="form-body">
-              <input v-model="form.examDate" type="date" class="form-input" />
+              <input id="preference-exam-date" v-model="form.examDate" type="date" class="form-input" />
               <span class="form-hint">开启AI个性化后，新规划按剩余备考时间安排周期；日期已过时按普通周计划处理</span>
             </div>
           </div>
 
           <div class="form-row">
-            <label class="form-label">目标</label>
+            <label class="form-label" for="preference-goal">目标</label>
             <div class="form-body">
-              <input v-model="form.goal" type="text" maxlength="255" class="form-input" placeholder="如：期末数据结构 90 分以上 / 吃透第 1-8 章核心考点" />
+              <input id="preference-goal" v-model="form.goal" type="text" maxlength="255" class="form-input" placeholder="如：期末数据结构 90 分以上 / 吃透第 1-8 章核心考点" />
               <span class="form-hint">开启AI个性化后，对话会参考目标，不改写现有学习路线</span>
             </div>
           </div>
@@ -173,7 +173,7 @@ const capabilityNotes: { name: string; note: string }[] = [
           <div class="form-row">
             <label class="form-label">AI个性化开关</label>
             <div class="form-body">
-              <button class="switch" :class="{ on: form.personalization }" @click="form.personalization = !form.personalization">
+              <button class="switch" type="button" role="switch" aria-label="AI 个性化" :aria-checked="form.personalization" :class="{ on: form.personalization }" @click="form.personalization = !form.personalization">
                 <span class="switch-knob" />
               </button>
               <span class="form-hint">关闭后，AI对话使用普通讲法，不注入掌握度与历史卡点；备考日期和目标也不用于新规划</span>
@@ -257,6 +257,7 @@ const capabilityNotes: { name: string; note: string }[] = [
 
   .form-body {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -265,6 +266,8 @@ const capabilityNotes: { name: string; note: string }[] = [
 
 .form-input {
   max-width: 360px;
+  min-width: 0;
+  width: 100%;
   background: var(--bg-primary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-sm);
@@ -280,7 +283,7 @@ const capabilityNotes: { name: string; note: string }[] = [
 }
 
 .form-hint {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-tertiary);
 }
 
@@ -298,7 +301,8 @@ const capabilityNotes: { name: string; note: string }[] = [
   flex-direction: column;
   gap: 3px;
   text-align: left;
-  min-width: 170px;
+  flex: 1 1 150px;
+  min-width: 0;
   transition: all 0.2s ease;
 
   &:hover {
@@ -390,5 +394,14 @@ const capabilityNotes: { name: string; note: string }[] = [
     color: var(--text-tertiary);
     text-align: right;
   }
+}
+
+@media (max-width: 600px) {
+  .form-card,.config-card { padding-inline: 13px; }
+  .form-row { flex-direction: column; gap: 7px; }
+  .form-row .form-label { width: auto; }
+  .form-row .form-body { width: 100%; }
+  .config-row { align-items: flex-start; flex-wrap: wrap; }
+  .config-row .config-note { min-width: 120px; text-align: start; }
 }
 </style>

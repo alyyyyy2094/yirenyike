@@ -88,7 +88,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/evidence/snapshot', desc: 'P7/A701 本人学情证据快照：facts/hypotheses/unknowns；只读，不建第二套掌握度', status: 'live' },
   { method: 'GET', path: '/learning/weakness-profile', desc: '本人课程 active/pending/resolved 弱点、strengths、unknowns 与教学备注，带证据引用；只读，不建任务、不写掌握度；学情页已接弱点画像卡', status: 'live' },
   { method: 'GET', path: '/learning/learner-state', desc: '本人课程学生卡：薄弱知识点、弱点、误区、卡点、到期复习、提示依赖和偏好；只读投影，不写掌握度', status: 'live' },
-  { method: 'GET', path: '/learning/learning-spine', desc: '本人课程学习主线：目标、路线步骤、当前任务、到期复习和唯一下一步；只读，不创建任务', status: 'live' },
+  { method: 'GET', path: '/learning/learning-spine', desc: '本人课程学习主线：目标、路线步骤、当前任务、到期复习和唯一下一步；书桌首页用书签展示下一步，沿用任务与复习定位；只读，不创建任务', status: 'live' },
   { method: 'GET', path: '/learning/learning-memory', desc: '本人课程 L1 会话摘要、L2 计划节点和 L3 执行节点；只读，不返回答案或掌握度；学情页已接学习记忆卡', status: 'live' },
   { method: 'GET', path: '/learning/strategy-attempts', desc: '本人教学策略尝试历史（策略、支架等级、提示等级、结果、证据引用）；只读', status: 'live' },
   { method: 'GET', path: '/learning/strategy-attribution', desc: '按策略汇总尝试次数、独立通过和受助结果；只读，不做因果结论', status: 'live' },

@@ -333,7 +333,6 @@ const submitAnswer = computed(() => {
     text: submitText.value,
   })
 })
-const emptyPrompt = computed(() => task.value ? '关于当前任务，想先做什么？' : '有什么可以帮你？')
 const submitFieldLabels = computed(() => task.value?.answerFields ?? [])
 const submitOptions = computed(() => task.value?.answerOptions ?? [])
 const submitReady = computed(() => {
@@ -1266,11 +1265,15 @@ watch(() => props.taskContext?.attemptId, () => {
       </div>
     </ConversationHistoryDialog>
 
-    <div ref="log" class="runtime-chat-log" role="log" aria-live="polite">
+    <div ref="log" class="runtime-chat-log" :class="{ 'quiet-log': task && !messages.length && !historyBusy }" role="log" aria-live="polite">
       <button v-if="historyCursor" class="runtime-chat-icon" type="button" :disabled="historyBusy" @click="loadHistory(true)">
         {{ historyBusy ? '正在加载更早的消息…' : '加载更早的消息' }}
       </button>
-      <p v-if="!messages.length" class="runtime-chat-empty">{{ historyBusy ? '正在恢复对话…' : emptyPrompt }}</p>
+      <p v-if="historyBusy && !messages.length" class="runtime-chat-empty" role="status">正在恢复对话…</p>
+      <div v-else-if="!task && !messages.length" class="runtime-chat-empty">
+        <strong>从一个问题或学习目标开始</strong>
+        <p>可以提问，也可以指定一个小节开始带练。</p>
+      </div>
       <article v-for="item in messages" :key="item.id" class="runtime-chat-message" :class="item.role">
         <div class="runtime-chat-bubble">
           <time v-if="item.role === 'user' && item.at" class="runtime-message-time" :datetime="item.at">{{ formatUtcDateTime(item.at) }}</time>
@@ -1608,7 +1611,9 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-formal small { display: block; color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
 .runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin-block-start: 10px; }
 .runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
-.runtime-chat-empty { margin: auto; padding: 64px 0 40px; text-align: center; color: var(--text-secondary, #a6adc8); font-size: 22px; font-weight: 600; }
+.runtime-chat-empty { margin: auto; padding: 32px 14px 24px; text-align: center; color: var(--text-secondary); font-size: 15px; }
+.runtime-chat-empty strong { display: block; margin-bottom: 6px; color: var(--text-primary); font-size: clamp(20px, 2.6vw, 32px); font-weight: 730; }
+.runtime-chat-log.quiet-log { flex: none; min-height: 0; padding: 0; }
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
 .runtime-chat-message.user { flex-direction: row-reverse; }
 .runtime-chat-bubble { min-width: 0; max-width: min(100%, 70ch); color: var(--text-primary); }
@@ -1656,9 +1661,9 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-dock-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-block-end: 6px; }
 .runtime-chat-composer { padding: 0; }
 .runtime-reading-quote { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 10px; color: var(--text-secondary); font-size: 13px; }
-.runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 24px; background: var(--bg-container, #181825); }
+.runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-secondary); }
 .runtime-chat-composer .runtime-chat-row textarea { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
-.runtime-chat-composer .runtime-chat-row button { height: 34px; min-width: 58px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--color-primary, #f5c2e7); }
+.runtime-chat-composer .runtime-chat-row button { height: 40px; min-width: 58px; padding: 0 14px; border: 0; border-radius: var(--radius-sm); background: var(--color-primary); }
 .runtime-chat-composer small { display: block; margin-top: 6px; color: var(--text-secondary); }
 @media (max-width: 640px) {
   .runtime-chat-head { flex-direction: column; }

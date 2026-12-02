@@ -1,5 +1,9 @@
 <template>
-  <div class="aly-page dotgrid practice-page">
+  <div class="aly-page practice-page">
+    <header class="course-heading practice-heading">
+      <h1>{{ isFlowMode ? '刷题练习' : '题目练习' }}</h1>
+      <RouterLink class="aly-btn-ghost" to="/student/practice">练习首页</RouterLink>
+    </header>
     <SkillPathProgress :revision="skillRevision" :busy="submitting || flowLoading" :can-continue="isAnswerSubmitted || (flowExhausted && (flowStats?.total ?? 0) > 0)"
       @continue="continueSkillPractice" />
     <div class="practice-layout">
@@ -1443,7 +1447,9 @@ const parsedOptions = computed(() => {
 .practice-page {
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
+.practice-heading { display: flex; align-items: center; justify-content: space-between; }
 
 /* --- 题头题型/难度徽标 --- */
 .q-meta-tag {

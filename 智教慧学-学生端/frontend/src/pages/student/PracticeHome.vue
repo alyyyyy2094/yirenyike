@@ -14,7 +14,6 @@ import { fetchOperationStatus, type OperationStatus } from '@/api/operation'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 import CoveragePanel from '@/components/practice/CoveragePanel.vue'
-import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
@@ -115,19 +114,19 @@ const navigateToPanel = (course: Course) => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
+  <div class="aly-page">
     <div class="aly-container">
       <!-- 页头 -->
-      <header class="page-head">
+      <header class="page-head course-heading">
         <h1 class="page-title">题目练习</h1>
       </header>
 
       <!-- 标签行 -->
-      <div class="tab-row">
-        <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="switchTab('practice')">练习</button>
-        <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="switchTab('browse')">分类题库</button>
-        <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="switchTab('records')">做题记录</button>
-        <button class="tab-pill" :class="{ active: activeKey === 'coverage' }" @click="switchTab('coverage')">覆盖分析</button>
+      <div class="course-tabs" role="group" aria-label="练习分区">
+        <button class="course-tab" type="button" :aria-pressed="activeKey === 'practice'" :class="{ active: activeKey === 'practice' }" @click="switchTab('practice')">练习</button>
+        <button class="course-tab" type="button" :aria-pressed="activeKey === 'browse'" :class="{ active: activeKey === 'browse' }" @click="switchTab('browse')">分类题库</button>
+        <button class="course-tab" type="button" :aria-pressed="activeKey === 'records'" :class="{ active: activeKey === 'records' }" @click="switchTab('records')">做题记录</button>
+        <button class="course-tab" type="button" :aria-pressed="activeKey === 'coverage'" :class="{ active: activeKey === 'coverage' }" @click="switchTab('coverage')">覆盖分析</button>
       </div>
 
       <!-- 练习：模块网格（含三态统计与刷题入口） -->
@@ -137,16 +136,15 @@ const navigateToPanel = (course: Course) => {
           <div class="aly-empty"><span>正在加载课程…</span></div>
         </div>
         <template v-else>
-          <div
+          <article
             v-for="course in courses"
             :key="course.course_id"
             class="module-card"
-            @click="navigateToPanel(course)"
           >
             <span class="module-ico">
               <svg viewBox="0 0 24 24"><path :d="moduleIcons[course.course_name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
-            <span class="module-name">{{ course.course_name }}</span>
+            <h2 class="module-name">{{ course.course_name }}</h2>
             <!-- 三态统计：未做/做对/错题（做题情况一眼可读） -->
             <span v-if="courseStats[course.course_id]" class="module-stats mono">
               <span class="st-item">共 {{ courseStats[course.course_id].total }}</span>
@@ -154,23 +152,22 @@ const navigateToPanel = (course: Course) => {
               <span class="st-wrong">错 {{ courseStats[course.course_id].wrong }}</span>
               <span class="st-item">未做 {{ courseStats[course.course_id].untouched }}</span>
             </span>
-            <span class="module-actions" @click.stop>
-              <button class="aly-btn" @click="startFlow(course)">开始刷题 →</button>
-              <button class="aly-btn-ghost" @click="switchTab('browse')">分类题库</button>
-            </span>
-          </div>
+            <div class="module-actions">
+              <button class="aly-btn" type="button" @click="startFlow(course)">开始刷题</button>
+              <button class="aly-btn-ghost" type="button" @click="navigateToPanel(course)">进入题单</button>
+            </div>
+          </article>
           <div v-if="!courses.length" class="aly-empty module-empty">
-            <!-- 冷启动空态流云（shader 氛围层；不支持时安静降级为纯静态空态） -->
-            <ShaderAmbient variant="flow" />
-            <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+            <span>暂无课程题库。可先查看结构操作，或在学习资料中准备课程。</span>
+            <RouterLink class="aly-btn-ghost" to="/student/library">学习资料</RouterLink>
           </div>
 
           <!-- 结构操作：独立于课程的题型模块（过程性知识载体，M1 栈/队列） -->
-          <div class="module-card op-card" @click="startOperation">
+          <article class="module-card op-card">
             <span class="module-ico">
               <svg viewBox="0 0 24 24"><path :d="moduleIcons['结构操作']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
-            <span class="module-name">结构操作</span>
+            <h2 class="module-name">结构操作</h2>
             <span class="module-desc">栈 / 队列动手执行，逐步判分</span>
             <span v-if="opStats" class="module-stats mono">
               <span class="st-item">共 {{ opStats.total }}</span>
@@ -178,10 +175,10 @@ const navigateToPanel = (course: Course) => {
               <span class="st-wrong">错 {{ opStats.wrong }}</span>
               <span class="st-item">未做 {{ opStats.untouched }}</span>
             </span>
-            <span class="module-actions" @click.stop>
-              <button class="aly-btn" @click="startOperation">开始操作 →</button>
-            </span>
-          </div>
+            <div class="module-actions">
+              <button class="aly-btn-ghost" type="button" @click="startOperation">开始操作</button>
+            </div>
+          </article>
         </template>
       </section>
 
@@ -202,81 +199,28 @@ const navigateToPanel = (course: Course) => {
 </template>
 
 <style scoped lang="scss">
-.page-head {
-  margin-bottom: 20px;
-
-  .page-title {
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-}
-
-.tab-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-
-.tab-pill {
-  padding: 7px 16px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-tertiary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
-  transition: all 0.2s ease;
-
-  &:hover {
-    color: var(--text-primary);
-  }
-
-  &.active {
-    color: var(--color-primary);
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-  }
-}
-
 .module-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 16px;
 }
 
 .module-empty {
   grid-column: 1 / -1;
-  position: relative; /* shader 流云层的定位基准 */
-  padding: 28px 0;
-
-  /* 文字位于流云层（z-index:0）之上 */
-  > span {
-    position: relative;
-    z-index: 1;
-  }
+  background: var(--bg-secondary);
 }
 
 .module-card {
   background: var(--bg-secondary);
-  border: 1px solid transparent;
+  border: 1px solid var(--bg-divider);
   border-radius: var(--radius-md);
   padding: 24px 20px;
   min-height: 150px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   gap: 10px;
-  transition: all 0.2s ease;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--bg-content);
-    transform: translateY(-2px);
-    border-color: var(--accent-border);
-  }
 
   .module-ico {
     width: 38px;
@@ -295,20 +239,21 @@ const navigateToPanel = (course: Course) => {
   }
 
   .module-name {
-    font-size: 15px;
+    font-size: 19px;
     font-weight: 700;
     color: var(--text-primary);
   }
 
   .module-desc {
-    font-size: 11px;
+    font-size: 14px;
     color: var(--text-tertiary);
   }
 
   .module-stats {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
-    font-size: 11px;
+    font-size: 13px;
     color: var(--text-tertiary);
 
     .st-right {
@@ -322,13 +267,8 @@ const navigateToPanel = (course: Course) => {
 
   .module-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-
-    .aly-btn,
-    .aly-btn-ghost {
-      font-size: 12px;
-      padding: 5px 12px;
-    }
   }
 }
 </style>

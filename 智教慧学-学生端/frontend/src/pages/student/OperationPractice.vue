@@ -407,9 +407,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
+  <div class="aly-page">
     <div class="aly-container">
-      <header class="page-head">
+      <header class="page-head course-heading">
         <h1 class="page-title">结构操作</h1>
         <span class="page-sub">动手执行每一步——栈 / 队列 / 链表 / 树遍历（过程性练习）</span>
         <span class="spacer"></span>

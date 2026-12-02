@@ -177,11 +177,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid study-page">
+  <div class="aly-page study-page">
     <div class="aly-container study-shell">
-      <header class="study-topbar">
+      <header class="study-topbar course-heading">
         <div class="topbar-title">
-          <p class="topbar-eyebrow mono">学习诊断</p>
           <h1>课程学情</h1>
         </div>
         <div class="topbar-actions">
@@ -223,17 +222,18 @@ onMounted(async () => {
         />
 
         <template v-if="status">
-          <AttentionList
-            :items="attention"
-            :loading="loading"
-            @open="openAttention"
-            @evidence="openEvidence"
-            @review="reviewAttention"
-            @archive="archiveAttention"
-            @route="router.push('/student/route')"
-          />
-
-          <CourseMap :chapters="chapters" @select="openSection" />
+          <div class="course-status-grid">
+            <CourseMap :chapters="chapters" :next="status.next_step" @select="openSection" />
+            <AttentionList
+              :items="attention"
+              :loading="loading"
+              @open="openAttention"
+              @evidence="openEvidence"
+              @review="reviewAttention"
+              @archive="archiveAttention"
+              @route="router.push('/student/route')"
+            />
+          </div>
 
           <footer class="study-foot">
             <span>只解释已有证据；掌握度、判分和任务进度仍按原账本。</span>
@@ -282,6 +282,15 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
+.course-status-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(285px, .78fr);
+  align-items: start;
+  gap: 20px;
+}
+@media (max-width: 980px) {
+  .course-status-grid { grid-template-columns: minmax(0,1fr); }
+}
 .study-page {
   padding-top: 24px;
 }
@@ -411,7 +420,7 @@ onMounted(async () => {
 
 @media (max-width: 720px) {
   .study-page {
-    padding: 18px 14px 30px;
+    padding-inline: var(--page-gutter);
   }
 
   .study-topbar {

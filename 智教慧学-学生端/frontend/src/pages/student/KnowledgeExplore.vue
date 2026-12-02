@@ -1,15 +1,15 @@
 <template>
   <div class="aly-page kg-shell">
-    <header class="learning-map-heading">
+    <header class="learning-map-heading course-heading">
       <div>
         <h1>知识地图</h1>
         <p v-if="skillTreeMode">从前置知识已具备的知识点开始练习。也可以点选一个目标，查看需要先补哪几站。</p>
         <p v-else>按教材章节找到要学的内容，再查看可读材料、练习和验证要求。</p>
       </div>
-      <nav v-if="store.graphData" class="map-views" aria-label="知识地图视图">
-        <router-link class="aly-btn-ghost" :aria-current="showChapters ? 'page' : undefined" :to="{ query: { graphId: selectedGraphId } }">教材目录</router-link>
-        <router-link class="aly-btn-ghost" :aria-current="!showChapters && !skillTreeMode ? 'page' : undefined" :to="{ query: { view: 'graph', graphId: selectedGraphId } }">关系图</router-link>
-        <router-link class="aly-btn-ghost" :aria-current="skillTreeMode ? 'page' : undefined" :to="{ query: { view: 'skill', graphId: selectedGraphId } }">前置路径</router-link>
+      <nav v-if="store.graphData" class="map-views course-tabs" aria-label="知识地图视图">
+        <router-link class="course-tab" :aria-current="showChapters ? 'page' : undefined" :to="{ query: { graphId: selectedGraphId } }">教材目录</router-link>
+        <router-link class="course-tab" :aria-current="!showChapters && !skillTreeMode ? 'page' : undefined" :to="{ query: { view: 'graph', graphId: selectedGraphId } }">关系图</router-link>
+        <router-link class="course-tab" :aria-current="skillTreeMode ? 'page' : undefined" :to="{ query: { view: 'skill', graphId: selectedGraphId } }">前置路径</router-link>
       </nav>
     </header>
     <!-- 图谱选择器 -->
@@ -1204,7 +1204,7 @@ onMounted(async () => {
 .learning-map-heading p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
 .map-views, .textbook-chapter-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .map-views [aria-current="page"] { color: var(--color-primary); }
-.textbook-contents { max-width: 780px; width: 100%; margin: 0 auto; padding: 10px 16px 28px; overflow: auto; }
+.textbook-contents { max-width: var(--page-width); width: 100%; margin: 0 auto; padding: 10px 0 28px; overflow: auto; }
 .textbook-contents h2 { font-size: 19px; margin-bottom: 16px; }
 .textbook-chapter { padding: 16px 0; border-top: 1px solid var(--bg-divider); }
 .textbook-chapter-heading { justify-content: space-between; }

@@ -1,40 +1,34 @@
 <template>
-  <main class="login-wrapper">
-    <div class="form-container">
-      <header class="login-heading">
-        <span class="brand">一人一课</span>
-        <h1>登录</h1>
-      </header>
-      <form class="form" :aria-busy="loading" @submit.prevent="handleLogin">
-        <span class="input-span">
-          <label for="email" class="label">邮箱</label>
-          <input
-            type="email"
-            name="email"
-            id="email"
-            v-model="email"
-            autocomplete="username"
-            inputmode="email"
-            required
-          />
-        </span>
-        <span class="input-span">
-          <label for="password" class="label">密码</label>
-          <input
-            type="password"
-            name="password"
-            id="password"
-            v-model="password"
-            autocomplete="current-password"
-            required
-          />
-        </span>
-        <p v-if="loginError" class="login-error" role="alert">{{ loginError }}</p>
-        <button class="submit" type="submit" :disabled="loading">{{ loading ? '登录中…' : '登录' }}</button>
-        <span class="span">还没有账号？<router-link :to="{ path: '/register', query: { redirect: route.query.redirect } }">注册</router-link></span>
-      </form>
-    </div>
-  </main>
+  <AuthLayout title="登录">
+    <form class="form" :aria-busy="loading" @submit.prevent="handleLogin">
+      <span class="input-span">
+        <label for="email" class="label"><Mail aria-hidden="true" />邮箱</label>
+        <input
+          type="email"
+          name="email"
+          id="email"
+          v-model="email"
+          autocomplete="username"
+          inputmode="email"
+          required
+        />
+      </span>
+      <span class="input-span">
+        <label for="password" class="label"><LockKeyhole aria-hidden="true" />密码</label>
+        <input
+          type="password"
+          name="password"
+          id="password"
+          v-model="password"
+          autocomplete="current-password"
+          required
+        />
+      </span>
+      <p v-if="loginError" class="login-error" role="alert">{{ loginError }}</p>
+      <button class="submit" type="submit" :disabled="loading">{{ loading ? '登录中…' : '登录' }}</button>
+      <span class="span">还没有账号？<router-link :to="{ path: '/register', query: { redirect: route.query.redirect } }">注册</router-link></span>
+    </form>
+  </AuthLayout>
 </template>
 
 <script setup lang="ts">
@@ -42,8 +36,10 @@ import { onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ElMessage } from 'element-plus'
+import { LockKeyhole, Mail } from 'lucide-vue-next'
 import request from '@/utils/request'
 import { safeReturnPath } from '@/utils/authRedirect'
+import AuthLayout from './AuthLayout.vue'
 
 const router = useRouter()
 const route = useRoute()

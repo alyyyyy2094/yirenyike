@@ -23,16 +23,16 @@ interface LibTab {
 }
 
 const tabs: LibTab[] = [
+  { key: 'materials', label: '我的资料', comp: MaterialsPanel },
   { key: 'import', label: '导入建图', comp: ImportPanel },
   { key: 'graphs', label: '图谱清单', comp: GraphListPanel },
   { key: 'merge', label: '笔记合并', comp: MergePanel },
-  { key: 'materials', label: '我的资料', comp: MaterialsPanel },
   { key: 'video', label: '视频导入', comp: VideoNotePanel },
   { key: 'ocr', label: 'OCR 解析', comp: OcrPanel },
 ]
 
-const activeKey = ref('import')
-const activeComp = shallowRef<Component>(ImportPanel)
+const activeKey = ref('materials')
+const activeComp = shallowRef<Component>(MaterialsPanel)
 const activePanelRef = ref<{ startFromTask?: (taskId: string) => void } | null>(null)
 // 视频笔记一键合并的中转：切到 merge tab 后（组件挂载/唤醒）由 watcher 移交 startFromTask
 const pendingMergeTask = ref('')
@@ -43,7 +43,7 @@ function switchTab(t: LibTab) {
 }
 
 function goImport() {
-  switchTab(tabs[0])
+  switchTab(tabs[1])
 }
 
 function onMergeStarted(taskId: string) {
@@ -62,19 +62,25 @@ watch(activeKey, async () => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
-    <div class="aly-container narrow">
-      <header class="page-head">
-        <h1 class="page-title">知识库</h1>
+  <div class="aly-page">
+    <div class="aly-container">
+      <header class="page-head course-heading">
+        <div><h1>学习资料</h1><p>查阅教材目录和个人资料。</p></div>
+        <div class="library-actions">
+          <RouterLink class="aly-btn-ghost" to="/student/knowledge">教材目录</RouterLink>
+          <button class="aly-btn" type="button" @click="goImport">导入资料</button>
+        </div>
       </header>
 
       <!-- 标签行 -->
-      <div class="tab-row">
+      <div class="course-tabs" role="group" aria-label="资料分区">
         <button
           v-for="t in tabs"
           :key="t.key"
-          class="tab-pill"
+          class="course-tab"
+          type="button"
           :class="{ active: activeKey === t.key }"
+          :aria-pressed="activeKey === t.key"
           @click="switchTab(t)"
         >
           {{ t.label }}
@@ -89,42 +95,7 @@ watch(activeKey, async () => {
 </template>
 
 <style scoped lang="scss">
-.narrow {
-  max-width: 860px;
-}
-
-.page-head {
-  .page-title {
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-}
-
-.tab-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.tab-pill {
-  padding: 7px 16px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-tertiary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
-  transition: all 0.2s ease;
-
-  &:hover {
-    color: var(--text-primary);
-  }
-
-  &.active {
-    color: var(--color-primary);
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-  }
-}
+.page-head { display: flex; align-items: end; justify-content: space-between; }
+.page-head p { font-size: 14px; color: var(--text-tertiary); margin-top: 5px; }
+.library-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>

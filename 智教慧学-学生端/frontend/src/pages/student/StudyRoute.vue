@@ -35,12 +35,11 @@ const isDraft = computed(() => plan.value?.status === 'draft')
 const nextStep = computed(() => plan.value?.next_step ?? null)
 const weekly = computed(() => plan.value?.this_week ?? [])
 const later = computed(() => plan.value?.later ?? [])
+const courseName = computed(() => courses.value.find(course => course.course_id === courseId.value)?.course_name)
+const courseQuery = computed(() => courseId.value ? { course_id: String(courseId.value) } : {})
+const nextOutsideWeek = computed(() => nextStep.value && !weekly.value.some(step => step.id === nextStep.value?.id) ? nextStep.value : null)
 const weeklyMinutes = computed(() =>
   weekly.value.reduce((sum, step) => sum + step.estimated_minutes, 0))
-const progressPercent = computed(() => {
-  const total = plan.value?.progress.total ?? 0
-  return total ? Math.round(((plan.value?.progress.completed ?? 0) / total) * 100) : 0
-})
 const scheduleLine = computed(() => {
   const current = plan.value
   if (!current) return ''
@@ -58,6 +57,7 @@ const evidenceText = computed(() => plan.value?.evidence_captured_at
   : '依据生成时的学情快照')
 const nextActionLabel = computed(() => {
   if (!nextStep.value) return '查看路线'
+  if (!nextStep.value.available) return '暂不可用'
   if (isDraft.value || !activePlan.value) return '确认路线后开始'
   return actionLabels[nextStep.value.action]
 })
@@ -71,6 +71,7 @@ watch(() => plan.value, value => {
 
 function stepAction(step: StudyPlanStep): string {
   if (step.completed) return '已通过'
+  if (!step.available) return '暂不可用'
   if (isDraft.value || !activePlan.value) return '确认后开始'
   return actionLabels[step.action]
 }
@@ -149,7 +150,7 @@ function openDetail() {
 
 function openContract() {
   showDetail.value = false
-  void router.push({ path: '/student/evidence', query: { tab: 'contract' } })
+  void router.push({ path: '/student/evidence', query: { ...courseQuery.value, tab: 'contract' } })
 }
 
 function openHistory() {
@@ -158,7 +159,8 @@ function openHistory() {
 }
 
 async function refresh() {
-  await loadPlan()
+  if (!courseId.value) await loadCourses()
+  if (courseId.value) await loadPlan()
 }
 
 function onCourseChange() {
@@ -174,50 +176,42 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid route-page">
-    <div class="aly-container route-shell">
-      <header class="route-topbar">
-        <div class="topbar-title">
-          <p class="topbar-eyebrow mono">学习导航</p>
-          <h1>学习路线</h1>
-        </div>
+  <div class="aly-page route-page">
+    <div class="aly-container">
+      <header class="course-heading route-topbar">
+        <div><h1>学习路线</h1><p v-if="courseName">{{ courseName }}</p></div>
         <div class="topbar-actions">
-          <label v-if="courses.length" class="course-select">
-            <span>课程</span>
+          <label v-if="courses.length > 1" class="course-select">课程
             <select v-model="courseId" @change="onCourseChange">
-              <option v-for="course in courses" :key="course.course_id" :value="course.course_id">
-                {{ course.course_name }}
-              </option>
+              <option v-for="course in courses" :key="course.course_id" :value="course.course_id">{{ course.course_name }}</option>
             </select>
           </label>
           <button class="aly-btn-ghost" type="button" :disabled="coursesLoading || planLoading" @click="refresh">
-            <RefreshCw :size="14" /> {{ coursesLoading || planLoading ? '刷新中…' : '刷新' }}
+            <RefreshCw :size="15" /> {{ coursesLoading || planLoading ? '刷新中…' : '刷新' }}
           </button>
-          <router-link class="aly-btn-ghost" to="/student/study">
-            <Route :size="14" /> 看课程学情
-          </router-link>
+          <RouterLink class="aly-btn-ghost" :to="{ path: '/student/study', query: courseQuery }">
+            <Route :size="15" /> 课程学情
+          </RouterLink>
         </div>
       </header>
 
-      <section v-if="pageLoading" class="aly-panel loading-state" role="status">
-        <span class="loading-spinner" />
-        <p>{{ coursesLoading && !courses.length ? '正在读取课程目录…' : '正在读取学习路线…' }}</p>
+      <section v-if="pageLoading" class="aly-panel empty-state" role="status">
+        {{ coursesLoading ? '正在读取课程目录…' : '正在读取学习路线…' }}
       </section>
-
+      <section v-else-if="planError && !courses.length" class="aly-panel empty-state" role="alert">
+        <p>{{ planError }}</p>
+        <button class="aly-btn-ghost" type="button" @click="refresh">重新读取</button>
+      </section>
       <section v-else-if="!courses.length" class="aly-panel empty-state">
-        <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
-        <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
+        <p>暂无已就绪的课程。可先到学习资料准备课程图谱。</p>
+        <RouterLink class="aly-btn-ghost" to="/student/library">学习资料</RouterLink>
       </section>
-
-      <section v-else-if="!plan" class="route-empty aly-panel">
+      <section v-else-if="!plan" class="aly-panel route-empty">
         <div class="empty-copy">
-          <p class="empty-eyebrow mono">开始规划</p>
-          <h2>生成一条可确认的学习路线</h2>
-          <p>
-            路线只负责“先学什么、每周怎么排”；阅读、练习、独立验证和掌握度仍由对话工作台与现有账本决定。
-          </p>
+          <h2>制定学习路线</h2>
+          <p>选择每周可用时间。你也可以指定学习范围或期限，预览草案后再确认。</p>
         </div>
-        <div class="empty-form">
+        <form class="empty-form" @submit.prevent="generate">
           <label class="field">
             <span>这次想学什么（可选）</span>
             <input
@@ -243,163 +237,111 @@ onMounted(async () => {
             </label>
           </div>
           <div class="empty-actions">
-            <button class="aly-btn" type="button" :disabled="generating || pageLoading" @click="generate">
+            <button class="aly-btn" type="submit" :disabled="generating || pageLoading">
               {{ generating ? '正在生成路线草案…' : '生成学习路线草案' }}
               <ArrowRight v-if="!generating" :size="15" />
             </button>
-            <button class="aly-btn-ghost" type="button" @click="router.push('/student/study')">
+            <button class="aly-btn-ghost" type="button" @click="router.push({ path: '/student/study', query: courseQuery })">
               先看课程学情
             </button>
           </div>
           <p v-if="planError" class="inline-error" role="alert">{{ planError }}</p>
-        </div>
+        </form>
       </section>
 
-      <template v-else-if="plan">
-        <section class="route-hero aly-panel">
-          <div class="hero-main">
-            <div class="hero-kicker">
-              <span class="plan-status" :class="isDraft ? 'draft' : 'active'">
-                {{ planStatusLabels[plan.status] }}
-              </span>
-              <span v-if="plan.plan_version" class="hero-version mono">版本 {{ plan.plan_version }}</span>
-              <span class="hero-evidence">{{ evidenceText }}</span>
-              <router-link class="hero-evidence-link" to="/student/study">看完整学情</router-link>
-              <button class="hero-detail-link" type="button" @click="openDetail">路线说明</button>
-            </div>
-            <h2 class="hero-title">{{ plan.message || plan.summary || '按当前证据安排学习顺序。' }}</h2>
-            <p class="hero-goal" v-if="plan.goal_text">目标：{{ plan.goal_text }}</p>
-            <p class="hero-schedule">{{ scheduleLine }}</p>
+      <template v-else>
+        <section v-if="isDraft" class="aly-panel draft-banner">
+          <div>
+            <span class="pill draft">待确认草案</span>
+            <h2>确认路线后开始学习</h2>
+            <p v-if="activePlan">版本 {{ activePlan.plan_version }} 仍在使用。确认后会切换到这份路线。</p>
+            <p v-else>确认后，这些步骤会加入你的学习路线。</p>
           </div>
-          <div class="hero-progress">
-            <div class="progress-number mono">
-              {{ plan.progress.completed }}<small>/{{ plan.progress.total }}</small>
-            </div>
-            <span class="progress-label">步已完成</span>
-            <div class="progress-track"><span :style="{ width: progressPercent + '%' }" /></div>
-          </div>
-          <div v-if="plan.evidence_changed" class="evidence-changed">
-            <span>学情已有更新；进展会按新证据重算。</span>
-            <button type="button" @click="openAdjust">查看调整建议 <ArrowRight :size="13" /></button>
-          </div>
-        </section>
-
-        <section v-if="isDraft" class="draft-banner aly-panel">
-          <div class="draft-copy">
-            <p class="draft-eyebrow mono">待确认草案</p>
-            <h2>先确认这条路线，再开始下一步</h2>
-            <p>
-              确认后才会成为当前路线；确认前不会改任务、掌握度或已有路线。
-              <template v-if="activePlan"> 当前生效的是版本 {{ activePlan.plan_version }}。</template>
-            </p>
-          </div>
-          <div class="draft-actions">
+          <div class="action-row">
             <button class="aly-btn" type="button" :disabled="confirming" @click="confirm">
-              {{ confirming ? '正在确认…' : '确认这条路线' }} <CheckCircle2 v-if="!confirming" :size="15" />
+              {{ confirming ? '正在确认…' : '确认这条路线' }} <CheckCircle2 v-if="!confirming" :size="16" />
             </button>
-            <button class="aly-btn-ghost" type="button" :disabled="confirming" @click="archive">
-              放弃草案
-            </button>
+            <button class="aly-btn-ghost" type="button" :disabled="confirming" @click="archive">放弃草案</button>
           </div>
         </section>
 
-        <section v-if="nextStep" class="next-card">
-          <div class="next-copy">
-            <p class="next-eyebrow mono">下一步</p>
-            <h2>{{ planStepTitle(nextStep) }}</h2>
-            <p class="next-reason">{{ stepReasonText(nextStep) }}</p>
-            <div class="next-meta">
-              <span>约 {{ nextStep.estimated_minutes }} 分钟</span>
-              <span v-if="nextStep.method_label">{{ nextStep.method_label }}</span>
-              <span v-if="nextStep.completed">已完成</span>
+        <div class="route-grid">
+          <section class="route-steps">
+            <div class="step-heading">
+              <h2>本周安排</h2><span v-if="weeklyMinutes">约 {{ weeklyMinutes }} 分钟</span>
             </div>
-          </div>
-          <button
-            class="aly-btn next-btn"
-            type="button"
-            :disabled="isDraft || !activePlan || nextStep.completed || !nextStep.available"
-            @click="openStep(nextStep)"
-          >
-            {{ nextActionLabel }} <ArrowRight :size="15" />
-          </button>
-        </section>
-
-        <section class="week-block aly-panel">
-          <header class="week-head">
-            <div>
-              <p class="week-eyebrow mono">本周建议</p>
-              <h2>按顺序推进，不一次铺满</h2>
+            <div v-if="nextOutsideWeek" class="aly-panel next-card">
+              <div><small>下一步</small><h3>{{ planStepTitle(nextOutsideWeek) }}</h3><p>{{ stepReasonText(nextOutsideWeek) }}</p></div>
+              <button class="aly-btn" type="button" :disabled="isDraft || !activePlan || nextOutsideWeek.completed || !nextOutsideWeek.available"
+                @click="openStep(nextOutsideWeek)">{{ nextActionLabel }} <ArrowRight :size="16" /></button>
             </div>
-            <span class="week-total mono">约 {{ weeklyMinutes }} 分钟</span>
-          </header>
-
-          <ol v-if="weekly.length" class="week-list">
-            <li v-for="step in weekly" :key="step.id" class="week-item" :class="stepClass(step)">
-              <span class="week-index mono">{{ step.position }}</span>
-              <div class="week-body">
-                <h3>{{ planStepTitle(step) }}</h3>
-                <p>{{ stepReasonText(step) }}</p>
-                <div class="week-meta">
-                  <span>约 {{ step.estimated_minutes }} 分钟</span>
-                  <span v-if="step.method_label">{{ step.method_label }}</span>
+            <ol v-if="weekly.length" class="week-list">
+              <li v-for="step in weekly" :key="step.id" class="week-item" :class="stepClass(step)">
+                <span class="week-index" aria-hidden="true"><CheckCircle2 v-if="step.completed" :size="17" /><template v-else>{{ step.position }}</template></span>
+                <div class="week-content">
+                  <div class="week-body">
+                    <div v-if="step.id === nextStep?.id" class="current-label">下一步</div>
+                    <h3>{{ planStepTitle(step) }}</h3>
+                    <p>{{ stepReasonText(step) }}</p>
+                    <small>{{ step.chapter_name }} · 约 {{ step.estimated_minutes }} 分钟</small>
+                  </div>
+                  <button :class="step.id === nextStep?.id ? 'aly-btn next-btn' : 'aly-btn-ghost week-action'"
+                    type="button" :disabled="isDraft || !activePlan || step.completed || !step.available" @click="openStep(step)">
+                    {{ step.id === nextStep?.id ? nextActionLabel : stepAction(step) }}
+                    <ArrowRight v-if="step.id === nextStep?.id" :size="16" />
+                  </button>
                 </div>
-              </div>
-              <button
-                class="week-action"
-                type="button"
-                :disabled="isDraft || !activePlan || step.completed || !step.available"
-                @click="openStep(step)"
-              >
-                {{ stepAction(step) }}
-              </button>
-            </li>
-          </ol>
-          <p v-else class="week-empty">本周还没有安排；可以查看后续步骤或调整路线。</p>
-
-          <details v-if="later.length" class="later-block">
-            <summary>后续 {{ later.length }} 步</summary>
-            <ol class="later-list">
-              <li v-for="step in later" :key="step.id" :class="stepClass(step)">
-                <span class="later-index mono">{{ step.position }}</span>
-                <div class="later-body">
-                  <h3>{{ planStepTitle(step) }}</h3>
-                  <p>{{ stepReasonText(step) }}</p>
-                </div>
-                <button
-                  class="week-action"
-                  type="button"
-                  :disabled="isDraft || !activePlan || step.completed || !step.available"
-                  @click="openStep(step)"
-                >
-                  {{ stepAction(step) }}
-                </button>
               </li>
             </ol>
-          </details>
-        </section>
+            <p v-else class="aly-panel empty-state">本周暂无安排。</p>
+            <details v-if="later.length" class="later-block">
+              <summary>后续 {{ later.length }} 步</summary>
+              <ol class="week-list">
+                <li v-for="step in later" :key="step.id" class="week-item" :class="stepClass(step)">
+                  <span class="week-index" aria-hidden="true">{{ step.position }}</span>
+                  <div class="week-content">
+                    <div class="week-body"><h3>{{ planStepTitle(step) }}</h3><p>{{ stepReasonText(step) }}</p></div>
+                    <button class="aly-btn-ghost week-action" type="button"
+                      :disabled="isDraft || !activePlan || step.completed || !step.available" @click="openStep(step)">{{ stepAction(step) }}</button>
+                  </div>
+                </li>
+              </ol>
+            </details>
+          </section>
 
-        <section class="route-actions">
-          <template v-if="!isDraft">
-            <button class="aly-btn-ghost" type="button" @click="openAdjust">
-              <SlidersHorizontal :size="14" /> 调整路线
-            </button>
-            <button class="aly-btn-ghost danger" type="button" :disabled="ending" @click="endPlan">
-              {{ ending ? '正在结束…' : '结束当前路线' }}
-            </button>
-          </template>
-          <button class="aly-btn-ghost" type="button" @click="openHistory">
-            <History :size="14" /> 版本历史
-          </button>
-          <span class="route-note">路线只导航，不绑定任务；阅读、练习和验证仍在对话工作台。</span>
-        </section>
-
+          <aside class="route-aside" aria-label="路线概况">
+            <section class="aly-panel route-overview">
+              <h2>路线进度</h2>
+              <div class="overview-meta">
+                <span class="pill" :class="isDraft ? 'draft' : 'active'">{{ planStatusLabels[plan.status] }}</span>
+                <span v-if="plan.plan_version">版本 {{ plan.plan_version }}</span>
+                <span>{{ plan.progress.completed }} / {{ plan.progress.total }} 步</span>
+              </div>
+              <progress v-if="plan.progress.total" class="course-progress" :value="plan.progress.completed" :max="plan.progress.total" aria-label="路线完成步数" />
+              <dl v-if="plan.goal_text"><dt>学习目标</dt><dd>{{ plan.goal_text }}</dd></dl>
+              <p>{{ scheduleLine }}</p>
+            </section>
+            <section class="aly-panel route-overview">
+              <h2>安排依据</h2>
+              <p v-if="plan.message || plan.summary">{{ plan.message || plan.summary }}</p>
+              <small>{{ evidenceText }}</small>
+              <button class="evidence-button" type="button" @click="openDetail">路线说明 <ArrowRight :size="15" /></button>
+              <p v-if="plan.evidence_changed" class="update-note">学情已有更新，进度已重新计算。</p>
+              <button v-if="plan.evidence_changed && !isDraft" class="evidence-button" type="button" @click="openAdjust">查看调整建议</button>
+            </section>
+            <section class="route-actions">
+              <template v-if="!isDraft">
+                <button class="aly-btn-ghost" type="button" @click="openAdjust"><SlidersHorizontal :size="15" />调整路线</button>
+                <button class="aly-btn-ghost" type="button" :disabled="ending" @click="endPlan">
+                  {{ ending ? '正在结束…' : '结束当前路线' }}
+                </button>
+              </template>
+              <button class="aly-btn-ghost" type="button" @click="openHistory"><History :size="15" />版本历史</button>
+            </section>
+          </aside>
+        </div>
         <p v-if="planError" class="inline-error" role="alert">{{ planError }}</p>
       </template>
-
-      <section v-else-if="planError" class="aly-panel error-state" role="alert">
-        <p>{{ planError }}</p>
-        <button class="aly-btn-ghost" type="button" @click="refresh">重新读取</button>
-      </section>
     </div>
 
     <PlanAdjustDrawer
@@ -428,769 +370,64 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
-.route-page {
-  padding-top: 24px;
-}
-
-.route-shell {
-  gap: 16px;
-}
-
-.route-topbar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 0 2px;
-}
-
-.topbar-eyebrow {
-  margin: 0 0 3px;
-  font-size: 10px;
-  letter-spacing: .08em;
-  color: var(--text-tertiary);
-}
-
-.topbar-title h1 {
-  margin: 0;
-  font-size: 23px;
-  line-height: 1.2;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.course-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.course-select select {
-  border: 1px solid var(--bg-divider);
-  border-radius: 999px;
-  padding: 6px 10px;
-  background: var(--bg-content);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 11px;
-}
-
-.route-empty {
-  display: grid;
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
-  gap: 26px;
-  padding: 30px;
-  background:
-    radial-gradient(120% 140% at 0% 0%, var(--accent-soft), transparent 46%),
-    var(--bg-secondary);
-}
-
-.empty-copy h2 {
-  margin: 0 0 8px;
-  font-size: 24px;
-  line-height: 1.35;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.empty-eyebrow {
-  margin: 0 0 6px;
-  font-size: 10px;
-  letter-spacing: .08em;
-  color: var(--color-primary);
-}
-
-.empty-copy p:not(.empty-eyebrow) {
-  margin: 0;
-  max-width: 480px;
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-}
-
-.empty-form {
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-  padding: 18px;
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-md);
-  background: var(--bg-container);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-  min-width: 160px;
-}
-
-.field span {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.field input,
-.field select {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-  padding: 9px 10px;
-  background: var(--bg-content);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
-}
-
-.form-row {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.empty-actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-}
-
-.inline-error {
-  margin: 0;
-  color: var(--red);
-  font-size: 11px;
-}
-
-.route-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px;
-  gap: 18px;
-  align-items: center;
-  padding: 24px 26px;
-  background:
-    radial-gradient(110% 140% at 0% 0%, var(--accent-soft), transparent 50%),
-    var(--bg-secondary);
-}
-
-.hero-main {
-  min-width: 0;
-}
-
-.hero-kicker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.plan-status {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.plan-status.active {
-  color: var(--green);
-  background: rgba(69, 208, 158, .1);
-}
-
-.plan-status.draft {
-  color: var(--color-primary);
-  background: var(--accent-soft);
-}
-
-.hero-version {
-  font-size: 9px;
-  color: var(--text-tertiary);
-}
-
-.hero-evidence {
-  margin-left: auto;
-  font-size: 10px;
-}
-
-.hero-evidence-link {
-  color: var(--color-primary);
-  font-size: 10px;
-  text-decoration: none;
-}
-
-.hero-evidence-link:hover {
-  text-decoration: underline;
-}
-
-.hero-detail-link {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-tertiary);
-  font-size: 10px;
-}
-
-.hero-detail-link:hover {
-  color: var(--color-primary);
-}
-
-.hero-title {
-  margin: 9px 0 0;
-  font-size: 20px;
-  line-height: 1.55;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.hero-goal {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.hero-schedule {
-  margin: 7px 0 0;
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.hero-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  justify-self: end;
-  min-width: 130px;
-}
-
-.progress-number {
-  font-size: 32px;
-  line-height: 1;
-  font-weight: 800;
-  color: var(--color-primary);
-}
-
-.progress-number small {
-  font-size: 14px;
-  color: var(--text-tertiary);
-}
-
-.progress-label {
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.progress-track {
-  height: 5px;
-  border-radius: 999px;
-  background: var(--bg-divider);
-  overflow: hidden;
-}
-
-.progress-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--color-primary), var(--green));
-  transition: width .3s ease;
-}
-
-.evidence-changed {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 9px 11px;
-  border-radius: var(--radius-sm);
-  background: rgba(216, 102, 77, .08);
-  color: var(--orange);
-  font-size: 11px;
-}
-
-.evidence-changed button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.next-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-  padding: 22px 26px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg, var(--accent-soft), transparent 55%),
-    var(--bg-secondary);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .12);
-}
-
-.next-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.next-eyebrow {
-  margin: 0 0 5px;
-  font-size: 10px;
-  letter-spacing: .08em;
-  color: var(--color-primary);
-}
-
-.next-copy h2 {
-  margin: 0;
-  font-size: 19px;
-  line-height: 1.45;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.next-reason {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--text-secondary);
-}
-
-.next-meta {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.next-btn {
-  flex-shrink: 0;
-  padding: 10px 20px;
-}
-
-.week-block {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px 24px;
-}
-
-.week-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.week-eyebrow {
-  margin: 0 0 4px;
-  font-size: 10px;
-  letter-spacing: .08em;
-  color: var(--color-primary);
-}
-
-.week-head h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.week-total {
-  padding: 4px 10px;
-  border: 1px solid var(--bg-divider);
-  border-radius: 999px;
-  font-size: 10px;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.week-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.week-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 12px 12px 13px;
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-  background: var(--bg-container);
-  transition: border-color .16s ease, background .16s ease;
-}
-
-.week-item:hover {
-  border-color: var(--accent-border);
-  background: var(--bg-secondary);
-}
-
-.week-item.step-next {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-}
-
-.week-item.step-done {
-  opacity: .62;
-}
-
-.week-item.step-unavailable {
-  border-style: dashed;
-  opacity: .68;
-}
-
-.week-index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
-  border-radius: 50%;
-  background: var(--bg-content);
-  color: var(--text-tertiary);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.step-next .week-index {
-  background: var(--color-primary);
-  color: #fff;
-}
-
-.week-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.week-body h3 {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.week-body p {
-  margin: 3px 0 0;
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.week-meta {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 5px;
-  font-size: 9px;
-  color: var(--text-tertiary);
-}
-
-.week-action {
-  flex-shrink: 0;
-  padding: 5px 10px;
-  border: 1px solid var(--bg-divider);
-  border-radius: 999px;
-  background: var(--bg-content);
-  color: var(--text-secondary);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.week-action:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  color: var(--color-primary);
-}
-
-.week-action:disabled {
-  opacity: .55;
-}
-
-.week-empty {
-  margin: 0;
-  padding: 14px;
-  border: 1px dashed var(--bg-divider);
-  border-radius: var(--radius-sm);
-  text-align: center;
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.later-block {
-  border-top: 1px dashed var(--bg-divider);
-  padding-top: 10px;
-}
-
-.later-block summary {
-  cursor: pointer;
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.later-list {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.later-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 9px 10px;
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-  background: var(--bg-container);
-}
-
-.later-list li.step-done {
-  opacity: .62;
-}
-
-.later-index {
-  width: 22px;
-  flex: 0 0 22px;
-  text-align: center;
-  font-size: 9px;
-  color: var(--text-tertiary);
-  padding-top: 2px;
-}
-
-.later-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.later-body h3 {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.later-body p {
-  margin: 2px 0 0;
-  font-size: 10px;
-  line-height: 1.55;
-  color: var(--text-tertiary);
-}
-
-.route-actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-  padding: 2px 2px 10px;
-}
-
-.route-actions .danger {
-  color: var(--orange);
-  border-color: rgba(216, 102, 77, .3);
-}
-
-.route-note {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.loading-state {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 28px 20px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.loading-spinner {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid var(--bg-divider);
-  border-top-color: var(--color-primary);
-  animation: route-spin .9s linear infinite;
-}
-
-@keyframes route-spin {
-  to { transform: rotate(360deg); }
-}
-
-.draft-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  flex-wrap: wrap;
-  padding: 20px 24px;
-  border-color: var(--accent-border);
-  background:
-    linear-gradient(135deg, var(--accent-soft), transparent 60%),
-    var(--bg-secondary);
-}
-
-.draft-eyebrow {
-  margin: 0 0 5px;
-  font-size: 10px;
-  letter-spacing: .08em;
-  color: var(--color-primary);
-}
-
-.draft-copy h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.draft-copy p:not(.draft-eyebrow) {
-  margin: 5px 0 0;
-  max-width: 620px;
-  font-size: 11px;
-  line-height: 1.7;
-  color: var(--text-secondary);
-}
-
-.draft-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 40px 20px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-.error-state {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  color: var(--red);
-  font-size: 12px;
-}
-
-.error-state p {
-  margin: 0;
-}
-
-@media (max-width: 820px) {
-  .route-empty {
-    grid-template-columns: 1fr;
-    padding: 22px 18px;
-  }
-
-  .route-hero {
-    grid-template-columns: 1fr;
-    padding: 20px 18px;
-  }
-
-  .hero-progress {
-    justify-self: start;
-    width: 100%;
-  }
-
-  .hero-evidence {
-    margin-left: 0;
-  }
-
-  .next-card {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 18px;
-  }
-
-  .next-btn {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .week-block {
-    padding: 18px 16px;
-  }
-
-  .week-item {
-    flex-wrap: wrap;
-  }
-
-  .week-action {
-    margin-left: 38px;
-  }
-
-  .route-note {
-    margin-left: 0;
-    width: 100%;
-  }
-}
-
-@media (max-width: 720px) {
-  .route-page {
-    padding: 18px 14px 30px;
-  }
-
-  .route-topbar {
-    align-items: flex-start;
-  }
-
-  .topbar-actions {
-    width: 100%;
-  }
-
-  .course-select {
-    flex: 1;
-  }
-
-  .course-select select {
-    width: 100%;
-  }
-
-  .route-actions {
-    align-items: stretch;
-  }
-
-  .route-actions .aly-btn,
-  .route-actions .aly-btn-ghost {
-    flex: 1;
-    justify-content: center;
-  }
-}
+.route-topbar,.topbar-actions,.action-row,.empty-actions,.form-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.route-topbar { justify-content: space-between; }
+.route-topbar p { color: var(--text-tertiary); font-size: 14px; padding-top: 4px; }
+.course-select { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.course-select select,.field :is(input,select) {
+  min-width: 0; border: 1px solid var(--border-strong); background: var(--bg-secondary); color: var(--text-primary);
+  border-radius: var(--radius-sm); padding: 8px 10px; min-height: 40px; font-size: 14px;
+}
+.route-empty { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); gap: 23px; padding: clamp(16px, 3vw, 29px); }
+.empty-copy h2,.draft-banner h2 { color: var(--text-primary); font-size: 22px; font-weight: 740; }
+.empty-copy p,.draft-banner p { font-size: 14px; line-height: 1.65; margin-top: 6px; color: var(--text-secondary); }
+.empty-form { display: grid; gap: 13px; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; flex: 1 1 145px; min-width: 0; }
+.field :is(input,select) { width: 100%; }
+.empty-state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 21px; font-size: 14px; }
+.draft-banner,.next-card { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: var(--accent-soft); padding: 15px 17px; }
+.draft-banner .pill { margin-bottom: 6px; }
+.pill { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 12px; font-weight: 650; }
+.pill.draft { color: var(--color-primary); border: 1px solid var(--accent-border); }
+.pill.active { color: var(--green); background: var(--soft-right-bg); }
+.route-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(233px,287px); align-items: start; gap: clamp(16px,2.2vw,29px); }
+.route-steps,.route-aside { display: grid; gap: 14px; min-width: 0; }
+.step-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--bg-divider); padding-bottom: 9px; }
+.step-heading h2,.route-overview h2 { color: var(--text-primary); font-size: 18px; font-weight: 750; }
+.step-heading span,.overview-meta,.route-overview small { font-size: 13px; color: var(--text-tertiary); }
+.week-list { list-style: none; display: grid; position: relative; }
+.week-list::before { content: ''; position: absolute; inset: 21px auto 25px 14px; width: 1px; background: var(--border-strong); }
+.week-item { display: grid; grid-template-columns: 29px minmax(0,1fr); gap: 11px; position: relative; }
+.week-index { display: grid; place-items: center; height: 29px; margin-top: 10px; color: var(--text-secondary); background: var(--bg-primary); border: 1px solid var(--border-strong); border-radius: 50%; font-size: 13px; font-weight: 650; }
+.week-content { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px 13px; margin: 0 0 4px; padding: 10px 12px; border-bottom: 1px solid var(--bg-divider); }
+.week-body { flex: 1 1 170px; min-width: 0; }
+.week-body h3,.next-card h3 { color: var(--text-primary); font-size: 16px; font-weight: 690; overflow-wrap: anywhere; }
+.week-body p,.next-card p { font-size: 13px; margin: 4px 0; overflow-wrap: anywhere; }
+.week-body small { font-size: 12px; color: var(--text-tertiary); }
+.step-next .week-content { background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: var(--radius-md); }
+.step-next .week-index { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+.step-done .week-index { background: var(--soft-right-bg); color: var(--green); }
+.step-unavailable .week-content { border-style: dashed; }
+.current-label,.next-card small { color: var(--color-primary); font-size: 12px; font-weight: 720; }
+.week-action { min-height: 37px; padding-inline: 10px; }
+.later-block { padding-top: 3px; }
+.later-block summary { cursor: pointer; color: var(--text-primary); font-size: 14px; font-weight: 670; padding: 7px 0; }
+.later-block .week-list { margin-top: 7px; }
+.route-overview { display: grid; gap: 9px; padding: 16px; font-size: 14px; overflow-wrap: anywhere; }
+.route-overview h2 { border-bottom: 1px solid var(--bg-divider); padding-bottom: 8px; }
+.overview-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.overview-meta span:last-child { margin-left: auto; }
+.route-overview dt { color: var(--text-tertiary); font-size: 13px; }
+.route-overview dd { font-weight: 630; color: var(--text-primary); }
+.evidence-button { align-self: start; justify-self: start; display: inline-flex; gap: 5px; align-items: center; color: var(--color-primary); font-size: 13px; font-weight: 670; min-height: 34px; }
+.evidence-button:hover { text-decoration: underline; }
+.update-note { color: var(--orange); }
+.route-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.route-actions .aly-btn-ghost { background: var(--bg-secondary); }
+.inline-error { font-size: 14px; color: var(--red); }
+@media (max-width: 1060px) { .route-grid { grid-template-columns: minmax(0, 1fr) minmax(220px,245px); } }
+@media (max-width: 760px) { .route-grid,.route-empty { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 540px) { .week-item { gap: 6px; } .week-content { padding-inline: 9px; } .next-btn { width: 100%; } }
 </style>

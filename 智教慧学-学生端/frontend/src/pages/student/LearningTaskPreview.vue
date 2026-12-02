@@ -309,7 +309,7 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
 .time-picker button { border: 1px solid transparent; background: transparent; color: var(--text-secondary); border-radius: 6px; padding: 5px 9px; font-size: 10px; white-space: nowrap; }
 .time-picker button.selected { border-color: var(--accent-border); background: var(--accent-soft); color: var(--color-primary); }
 .primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 8px; font-size: 12px; padding: 10px 15px; white-space: nowrap; line-height: 1.5; transition: background .15s, transform .15s; }
-.primary-button { border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; font-weight: 600; }
+.primary-button { border: 1px solid var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
 :global(html[data-theme='dark']) .primary-button { color: #24151e; }
 .primary-button:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); }
 .secondary-button { background: var(--bg-secondary); color: var(--text-secondary); border: 1px solid var(--bg-divider); }

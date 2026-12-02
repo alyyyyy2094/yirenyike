@@ -57,15 +57,15 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid evidence-page">
+  <div class="aly-page evidence-page">
     <div class="aly-container evidence-shell">
-      <header class="evidence-topbar">
+      <header class="evidence-topbar course-heading">
         <div class="topbar-title">
           <button class="back-link" type="button" @click="router.push('/student/study')">
             <ArrowLeft :size="14" /> 返回课程学情
           </button>
           <h1>学习档案</h1>
-          <p class="topbar-sub">证据、弱点、策略、记忆与目标合同；只读，不进入日常学习首屏。</p>
+          <p class="topbar-sub">浏览学习证据、薄弱点、策略、记忆与目标。</p>
         </div>
         <div class="topbar-actions">
           <label v-if="courses.length" class="course-select">
@@ -109,14 +109,14 @@ onMounted(async () => {
       </section>
 
       <template v-else>
-        <nav class="archive-tabs" aria-label="学习档案分区">
+        <nav class="archive-tabs course-tabs" aria-label="学习档案分区">
           <button
             v-for="tab in tabs"
             :key="tab.key"
             type="button"
-            class="archive-tab"
+            class="archive-tab course-tab"
             :class="{ active: activeTab === tab.key }"
-            :aria-selected="activeTab === tab.key"
+            :aria-pressed="activeTab === tab.key"
             @click="selectTab(tab.key)"
           >
             <component :is="tab.icon" :size="15" />
@@ -403,7 +403,7 @@ onMounted(async () => {
 
 @media (max-width: 720px) {
   .evidence-page {
-    padding: 18px 14px 30px;
+    padding-inline: var(--page-gutter);
   }
 
   .evidence-topbar {

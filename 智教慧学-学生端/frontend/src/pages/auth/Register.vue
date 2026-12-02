@@ -1,45 +1,41 @@
 <template>
-  <main class="login-wrapper">
-    <div class="form-container">
-      <header class="login-heading">
-        <span class="brand">一人一课</span>
-        <h1>注册学生账号</h1>
-      </header>
-      <form class="form" :aria-busy="loading" @submit.prevent="handleRegister">
-        <span class="input-span">
-          <label for="stu_name" class="label">姓名</label>
-          <input type="text" name="stu_name" id="stu_name" v-model="stuName" autocomplete="name" required />
-        </span>
-        <span class="input-span">
-          <label for="email" class="label">邮箱（登录用）</label>
-          <input type="email" name="email" id="email" v-model="email" autocomplete="username" required />
-        </span>
-        <span class="input-span">
-          <label for="password" class="label">密码</label>
-          <input type="password" name="password" id="password" v-model="password" autocomplete="new-password" required minlength="6" />
-        </span>
-        <span class="input-span">
-          <label for="gender" class="label">性别（可选）</label>
-          <select name="gender" id="gender" v-model="gender" class="select-input">
-            <option value="">不填写</option>
-            <option value="男">男</option>
-            <option value="女">女</option>
-            <option value="保密">保密</option>
-          </select>
-        </span>
-        <p v-if="registerError" class="login-error" role="alert">{{ registerError }}</p>
-        <button class="submit" type="submit" :disabled="loading">{{ loading ? '注册中…' : '注册' }}</button>
-        <span class="span">已有账号？<router-link :to="loginDestination">去登录</router-link></span>
-      </form>
-    </div>
-  </main>
+  <AuthLayout title="注册学生账号">
+    <form class="form" :aria-busy="loading" @submit.prevent="handleRegister">
+      <span class="input-span">
+        <label for="stu_name" class="label"><UserRound aria-hidden="true" />姓名</label>
+        <input type="text" name="stu_name" id="stu_name" v-model="stuName" autocomplete="name" required />
+      </span>
+      <span class="input-span">
+        <label for="email" class="label"><Mail aria-hidden="true" />邮箱（登录用）</label>
+        <input type="email" name="email" id="email" v-model="email" autocomplete="username" required />
+      </span>
+      <span class="input-span">
+        <label for="password" class="label"><LockKeyhole aria-hidden="true" />密码</label>
+        <input type="password" name="password" id="password" v-model="password" autocomplete="new-password" required minlength="6" />
+      </span>
+      <span class="input-span">
+        <label for="gender" class="label"><CircleUserRound aria-hidden="true" />性别（可选）</label>
+        <select name="gender" id="gender" v-model="gender" class="select-input">
+          <option value="">不填写</option>
+          <option value="男">男</option>
+          <option value="女">女</option>
+          <option value="保密">保密</option>
+        </select>
+      </span>
+      <p v-if="registerError" class="login-error" role="alert">{{ registerError }}</p>
+      <button class="submit" type="submit" :disabled="loading">{{ loading ? '注册中…' : '注册' }}</button>
+      <span class="span">已有账号？<router-link :to="loginDestination">去登录</router-link></span>
+    </form>
+  </AuthLayout>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { CircleUserRound, LockKeyhole, Mail, UserRound } from 'lucide-vue-next'
 import request from '@/utils/request'
+import AuthLayout from './AuthLayout.vue'
 
 const router = useRouter()
 const route = useRoute()
