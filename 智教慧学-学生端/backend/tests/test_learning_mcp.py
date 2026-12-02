@@ -34,7 +34,8 @@ def test_learning_mcp_workflow(monkeypatch):
         assert client.get(url).status_code == 405
         assert {item["name"] for item in rpc("tools/list").json()["result"]["tools"]} == {
             "find_reference", "find_exercise", "simulate_example",
-            "read_learning_evidence", "list_resumable_runs", "resolve_learning_target",
+            "read_learning_evidence", "read_learning_memory", "list_resumable_runs",
+            "resolve_learning_target",
         }
         for name in ("read_learning_evidence", "list_resumable_runs"):
             result = rpc("tools/call", {"name": name, "arguments": {
