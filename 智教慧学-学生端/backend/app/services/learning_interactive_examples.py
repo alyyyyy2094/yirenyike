@@ -121,6 +121,7 @@ _STATE_FIELDS = {
     "expression_eval": ("stack", "操作数栈"),
     "number_base_out": ("remainder", "余数"),
     "number_base_in": ("contribution", "位权贡献"),
+    "union_find": ("parents", "父指针数组"),
 }
 
 _QUEUE_SKILLS = {
@@ -140,7 +141,8 @@ _TREE_VARIANTS = {"preorder", "inorder", "postorder", "levelorder"}
 _ITERATIVE_ALGORITHMS = {"tree_iterative"}
 _BASIC_ALGORITHMS = {"bracket_match", "expression_eval", "number_base_out", "number_base_in"}
 _ADVANCED_ALGORITHMS = {
-    "sparse_triple", "sparse_cross", "multiway_merge", "replacement_selection", "loser_tree",
+    "sparse_triple", "sparse_cross", "multiway_merge", "two_way_merge",
+    "replacement_selection", "loser_tree",
 }
 _FINAL_ALGORITHMS = {"huffman_decode", "forest_traversal", "bfs_shortest"}
 
@@ -395,6 +397,69 @@ def exercise(base: dict, form: str) -> dict:
                 "prompt": f"{description}\n有人记录的{field}为 {'、'.join(wrong)}。请纠正。",
                 "expected": expected, "alternative": wrong, "field": field, "form": form,
             }
+    if arguments.algorithm == "union_find" and steps:
+        if form == "operation":
+            index = max(1, (len(steps) + 1) // 2)
+            frame = steps[index - 1]
+            if str(frame["operation"]).startswith("find"):
+                node = frame["node"]
+                return {
+                    "prompt": f"{description}\nfind({node}) 的根结点是谁？",
+                    "expected": [str(frame["root"])], "field": "根结点", "form": form,
+                    "choices": [{"id": f"node-{item}", "label": str(item)}
+                                for item in range(len(frame["parents"]))],
+                }
+            left, right = frame["left"], frame["right"]
+            left_root, right_root = frame["left_root"], frame["right_root"]
+            if left_root == right_root:
+                expected = [f"同根 {left_root}"]
+            else:
+                small, large = sorted((left_root, right_root))
+                expected = [f"{large}->{small}"]
+            return {
+                "prompt": f"{description}\nunion({left},{right}) 后哪个根挂到哪个根？同根填「同根 x」。",
+                "expected": expected, "field": "合并方向", "form": form,
+            }
+        if form in ("state", "fault"):
+            expected = _tokens(steps[-1]["parents"])
+            field = "父指针数组"
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n操作结束后，按结点顺序填写父指针数组。",
+                    "expected": expected, "field": field, "form": form,
+                }
+            wrong = list(expected)
+            tail = int(wrong[-1]) if wrong[-1].isdigit() else 0
+            wrong[-1] = str(0 if tail != 0 else 1)
+            return {
+                "prompt": f"{description}\n有人记录的父指针数组为 {' '.join(wrong)}。请纠正。",
+                "expected": expected, "alternative": wrong, "field": field, "form": form,
+            }
+    if arguments.algorithm == "generalized_list" and steps:
+        final = steps[-1]
+        if form == "operation":
+            index = max(1, (len(steps) + 1) // 2)
+            frame = steps[index - 1]
+            return {
+                "prompt": f"{description}\n第 {index} 项是原子还是子表？",
+                "expected": [str(frame["kind"])], "field": "项类型", "form": form,
+                "choices": [{"id": "atom", "label": "原子"}, {"id": "list", "label": "子表"}],
+            }
+        if form in ("state", "fault"):
+            expected = [f"长度={final['length']}", f"深度={final['list_depth']}"]
+            field = "长度和深度"
+            if form == "state":
+                return {
+                    "prompt": f"{description}\n填写顶层长度和最大深度，格式如 长度=2,深度=1。",
+                    "expected": expected, "field": field, "form": form,
+                }
+            wrong = [f"长度={final['length'] + 1}", expected[1]]
+            if int(final["list_depth"]) > 1:
+                wrong = [expected[0], f"深度={int(final['list_depth']) - 1}"]
+            return {
+                "prompt": f"{description}\n有人记录的{field}为 {'、'.join(wrong)}。请纠正。",
+                "expected": expected, "alternative": wrong, "field": field, "form": form,
+            }
     if arguments.algorithm in _ADVANCED_ALGORITHMS and steps:
         if form == "operation":
             index = max(1, (len(steps) + 1) // 2)
@@ -405,7 +470,7 @@ def exercise(base: dict, form: str) -> dict:
             elif arguments.algorithm == "sparse_cross":
                 field, expected = "挂接动作", [str(frame["action"])]
                 prompt = f"第 {index} 个非零元素挂到哪一行/列链表？"
-            elif arguments.algorithm == "multiway_merge":
+            elif arguments.algorithm in {"multiway_merge", "two_way_merge"}:
                 field, expected = "来源路", [str(frame["source"])]
                 prompt = f"第 {index} 步从第几路取元素？"
             elif arguments.algorithm == "replacement_selection":
@@ -422,7 +487,7 @@ def exercise(base: dict, form: str) -> dict:
                 expected, field = [str(frame["entry"])], "三元组"
             elif arguments.algorithm == "sparse_cross":
                 expected, field = _tokens(frame["row_links"]), "行链表"
-            elif arguments.algorithm == "multiway_merge":
+            elif arguments.algorithm in {"multiway_merge", "two_way_merge"}:
                 expected, field = _tokens(frame["output"]), "归并输出"
             elif arguments.algorithm == "replacement_selection":
                 expected, field = _tokens(frame["current_text"]), "当前归并段"

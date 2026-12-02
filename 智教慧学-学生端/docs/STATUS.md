@@ -2,21 +2,22 @@
 
 > 口径速查（2026-12-02）：
 > - A 层：47/47 小节各有至少一个可判分检查点。
-> - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 9，尚无轨迹 38。
-> - 47×10 能力矩阵：ready 219 / partial 221 / review 15 / n/a 15，`missing` 0 但发布就绪 NO。
+> - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
+> - 47×10 能力矩阵：ready 268 / partial 138 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
+
+## 工作台矩阵接线与章节练习补充（2026-12-02，负责人：实施 AI Agent，分支 `feat/workbench-matrix-section-gaps-20261202`）
+- [x] 矩阵 `1.1.0` 已消费方法级 `practice_forms` 和图谱先修快照，并让发布闸门检查方法级 `missing/visual_only/rule_only` 与注册表一致性：47×10 为 **ready 268 / partial 138 / review 49 / n/a 15**（先修 review 39）；带练 ready 26、典型题型 ready 26、演示 ready 26；工程 PASS，完整发布就绪仍 NO。
+- [x] 首批章节练习：4.1 KMP 步骤排序、4.2 稀疏矩阵、4.3 广义表、2.3 单链表、2.8 二路合并、5.7 并查集已转为结构化带练；新增 3 个确定性演算、5 个示例。验证 **48 项/90 子测试**、定向 **12 项/102 子测试**与 `import app.main` 通过；无迁移。见[验收](verification/工作台矩阵接线与章节练习补充验收-2026-12-02.md)。
+- [ ] 外部边界：21 个概念/基础小节仍无结构化带练；39 节图谱先修待教师确认、7 节仅静态先修、47 节复习、45 节无 approved 外部练习、独立教师/真人试学/真机/弱网/目标生产环境未验；新增示例的教师审校和真实学生前测/后测未做。
 
 ## 全课程方法覆盖与诊断地基（2026-12-02，负责人：实施 AI Agent，分支 `feat/method-coverage-step1-20261201`）
 - [x] P0 只读矩阵：新增 `learning_method_coverage.py` 与 `tools/audit_method_coverage.py`，覆盖 45 个方法项 + 2 个细目标；当前 `trace_ready` 44、`visual_only` 0、`rule_only` 0、`not_applicable` 3、`missing` 0，预置示例 51、小节级示例 6。见[矩阵](engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](engineering/coverage/method-coverage-2026-12-01.json)。
-- [x] B 层工程收口：除 3 个 `not_applicable` 外，44 个方法级行全部有可编辑轨迹和至少三种可判分练法。
 - [x] 诊断地基：BFS/快排 pilot 的最终独立题回执写入 `diagnostic`（`recorded_grade=false`，不写掌握度）；KMP 课程检查点按 `kmp.next` 归属；新增 `public_diagnostic_rules()`。C 层 **51 个微知识点 / 51 条诊断规则 / 52 条图谱关联**，规则与微知识点一一对应，已无“有规则无微知识点”的条目；44 个 `trace_ready` 方法全部有诊断规则和图谱关联。
 - [x] 验证：方法覆盖/微知识点/图谱关联/诊断/证据 API/教学运行时/图示定向 **134 项、387 子测试**通过；`audit_method_coverage.py --strict`、`audit_micro_topic_graph_links`（52 条全部 ok）与 `import app.main` 通过；无迁移、无正式判分/掌握度变化。见[验收](verification/全课程方法覆盖与诊断地基验收-2026-12-02.md)。
 - [ ] 外部验收：教师/课程负责人逐方法审校、真实学生前测/后测/隔日复测、真机/弱网、Safari/Firefox、目标生产库和真实模型费用均未验；工程 PASS 不等于教学质量或完整发布就绪。
-- [x] 口径修正（2026-12-02）：方法矩阵统一为 45 方法项 + 2 细目标并更新生成日期；B/C 计划追加实施补充；Agent 交接补 #136～#140、当前工作区与 Docker 构建事实；KG 交接/STATUS 统一边合同 941/941。
 ## 工作台完整体工程底座（2026-12-01，负责人：实施 AI Agent，分支 `feat/workbench-complete-20261201`）
-- [x] 新增 47 小节 × 10 项能力矩阵（`missing` 0、`partial` 221、待审校 15；先修用 `learning_prerequisites.py` 静态快照，46 节 partial、1.1 n/a）与外部阅读/练习来源逐节许可矩阵（ready 44 / partial 3 / missing 0；59 条来源区分 `approved`/`link_only`，`teaching_ready` 仅 3.3/6.3，45 节无 approved 站内带练）。见[矩阵](audits/工作台47节十项能力矩阵-2026-12-01.md)与[许可矩阵](audits/外部资源逐节许可矩阵-2026-12-01.md)。
-- [x] 新增四类学科适配器与确定性夹具：数学、自然科学、人文、语言各 1 组，覆盖表达式等价/单位统计/单材料逐字引文/写作反馈真实契约；正式发布范围仍只数据结构。子 Agent 审校后修正数学条件语义、语言影子工具和人文跨材料过度声明，剩余运行时授权/多材料/实验证据见[审校](audits/学科夹具子Agent审校-2026-12-01.md)。见[接口](interfaces/工作台完整体工程底座-2026-12-01.md)。
-- [x] 新增发布前工程自检：矩阵无 missing、外部来源无缺节、四类夹具 4/4 通过才 PASS；另报完整发布就绪 `NO`（221 partial/15 review 未清零）。验证：矩阵/外部来源/学科夹具/发布闸门 19 项、检查点/可视化定向 16 项/105 子测试通过；`check_visual_input_coverage --strict` 与 `check_curriculum_coverage` 通过；无迁移。见[自检](audits/工作台发布前工程自检-2026-12-01.md)与[验收](verification/工作台完整体工程底座验收-2026-12-01.md)。
-- [ ] 外部边界：46 节先修待图谱/教师确认、221 个 partial（方法级题源/教师审校/真实未见题/延迟复测）、4.1/4.2/4.3 练习入口、独立教师签字、真人试学、真机/弱网、并行取证、真实模型全链留出、目标生产多实例与 G6/G8 仍未完成；子 Agent 审校不能替代教师签字。
+- [x] 2026-12-01 工程底座：新增 47×10 矩阵（当时 partial 221）、外部许可矩阵（59 条来源，approved 2 / link_only 57，45 节无 approved 带练）、四类学科夹具 4/4 和发布前自检（工程 PASS、发布就绪 NO）；验证 19 项 + 16 项/105 子测试，无迁移。见[矩阵](audits/工作台47节十项能力矩阵-2026-12-01.md)、[许可矩阵](audits/外部资源逐节许可矩阵-2026-12-01.md)、[自检](audits/工作台发布前工程自检-2026-12-01.md)与[验收](verification/工作台完整体工程底座验收-2026-12-01.md)。
+- [ ] 外部边界：39 节图谱先修待教师确认、7 节仅静态先修、138 个 partial（21 个概念/基础带练、方法级题源/教师审校/真实未见题/延迟复测）、独立教师签字、真人试学、真机/弱网、并行取证、真实模型全链留出、目标生产多实例与 G6/G8 仍未完成；子 Agent 审校不能替代教师签字。
 ## 逐步带练、多候选错因与图谱关联（2026-12-01，负责人：实施 AI Agent，分支 `feat/step-practice-diagnostics-20261201`）
 - [x] A 层 47/47 小节可判分检查点已验（含 3.1 栈题稳定 `ask:stack_top`/`ask:stack_sequence`）；BFS「填下一步操作」改为选实际出队节点，循环队列改为判断边界步骤的入队/出队；两者「找错」使用已登记典型误答并带 `skill_id`，演示/对照回执新增 `practice_forms`，微知识点 `drills` 修正 BFS 混入 DFS、快排指向冒泡排序的投影。
 - [x] 多候选错因：诊断规则 6→9 条，新增 BFS 下一次出队、BFS 邻接顺序、循环队列成功状态更新；规则可带 `candidates[]`，同一次错答保留多个候选，`observation.matches` 记录候选 ID，学情摘要返回 `candidates`/`matched_candidates`。多候选时优先换 `next_form`/`next_field` 出区分性短题，队列成功状态题可按 front/count/rear 单字段核对。
@@ -76,7 +77,7 @@
 - [ ] 阶段 2 已接入迁移 052、独立对话和主工作台恢复。隔离 PostgreSQL、本机双实例并发及 Edge 走查通过。本机业务库已备份并升到 052，实际移动设备和生产目标环境待验。见[独立会话验收](verification/对话工作台独立会话验收-2026-11-24.md)。
 - [ ] 阶段 3 已接有序动作、同会话原图续接、具体反问、原题提示和暂放入口。第二组真实模型样例为 10/12，独立 30 条为 26/30，已按缺口补“答完再讲”、答前限制及 Schema。工作台 P1 首批已接逐步限制、工具回看与 BFS 定向补练。对话小测后的正式验证通过原目标确认入口，复用次日复测。并行取证、更多专题接入和真人教学效果待验。见[优化清单](engineering/对话工作台后续优化清单-2026-11-24.md#p1-补齐执行和恢复)。
 - [ ] 阶段 4 已扩公开索引和练习目录，接入附件摘录、资料回链、数值复算、有限有理式核对、同单位表格统计与引文逐字核对。已接入在线长尾检索与六类开放题量表，49 个外部入口逐条核对并限定链接用途。正文许可、完整阅读、独立教师审校和四类全链验收继续跟踪。见[逐条核对](audits/工作台外部资料逐条核对-2026-11-24.md)和[真实检索与量表验收](verification/工作台在线资料与开放题反馈验收-2026-11-24.md)。
-- [ ] 阶段 5 已把站内 P6 审核题和方法演示接入主对话，复用原预览曝光。全课程教学验证链、外部定向题源、独立教师和真人试学待完成。
+- [ ] 阶段 5 已把站内 P6 审核题和方法演示接入主对话，复用原预览曝光；2026-12-02 矩阵接线后 47×10 为 ready 268 / partial 138 / review 49，带练 ready 26 / partial 21。全课程教学验证链、外部定向题源、独立教师和真人试学待完成。
 - [ ] 阶段 6 已完成本机部署和服务探针，真实全量评测、生产目标环境与多端验证待完成。按[完整体实施计划](plans/一人一课-对话工作台完整体与教学工具体系实施计划-2026-11-24.md)推进，界面与按钮取舍见[讨论记录](plans/一人一课-对话工作台体验与目标理解优化计划-2026-11-24.md)。
 - [x] P0～P3 + H1～H4 工程链路：7 个核心 Capability（tutor/practice/demo/diagnose/plan/review/task）注册表与公开 API；`AcceptRuntimeTurn.capability`/`visual_spec`/`example_id`；auto 路由委托 Agent `/route-capability`，低置信度/模型不可用回落 tutor 澄清；等待卡 `options`/`allow_free_text` 与 `selected_option`/`WAIT_OPTION_INVALID`；practice 作答前无步骤/预期答案、作答后确定性判分；demo 才展示完整步骤；随机示例池与图/树/线性/数组画布；删除 `_choice_intent` 意图分流，明确数据解析保留在 demo/practice 内部。H1 统一 envelope/usage/Activity Trace + 前端轨迹面板；H2 Mastery 阶段/题型评分/人工复核边界；H3 L1 会话摘要、薄弱概念、`read_learning_history`、多阶段题库出题；H4 上下文预算、untrusted 包装、只读历史/复习/路线工具。后端 Capability 11 项、质量模块 9 项、P4 35 项、P3/P5/API/合同 47 项、后端全量 1316 通过/1 跳过/558 子测试、Agent 231、前端 293、`vue-tsc` 与构建通过；输入覆盖 47 小节（42 有输入/5 只读）、26 方法、0 缺口；场景集 46 例。真实模型 HTTP 已验证 auto→practice 选项、随机示例、无效选项 422、换题、demo 完整步骤和画布 practice 作答判分；“相关资料呢”短追问修复为 tutor + 保留 6.5 范围 + 读可见教材，不再弹模式选择。业务 `:8006`/`:8081` 已重启加载本轮代码并通过 `/ready`、`/capabilities`、`/route-capability` 检查；测试回合已删除、演示学生 66 教学状态已重置。无数据库迁移，正式命令仍默认关闭。见[接口](interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)与[验收](verification/教学Agent-Capability层与意图路由验收-2026-11-23.md)。
 ## Agent 当前阶段与下一步

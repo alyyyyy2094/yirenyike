@@ -64,6 +64,28 @@ class MethodCoverageTests(unittest.TestCase):
         self.assertIn("| 方法 | 小节 | 状态 |", text)
 
 
+class SectionExamplePracticeTests(unittest.TestCase):
+    def test_kmp_example_offers_step_order_practice(self):
+        example = get_example("kmp-next-01")
+        base = public_parameters(dict(example.arguments))
+        self.assertEqual(available_forms(base), ["order"])
+        order = exercise(base, "order")
+        self.assertEqual(order["field"], "执行顺序")
+        self.assertTrue(order["expected"])
+
+    def test_generalized_list_example_offers_three_judgeable_forms(self):
+        example = get_example("generalized-list-01")
+        base = public_parameters(dict(example.arguments))
+        self.assertEqual(available_forms(base), ["operation", "state", "fault", "order"])
+        operation = exercise(base, "operation")
+        self.assertEqual(operation["field"], "项类型")
+        self.assertEqual(operation["expected"], ["子表"])
+        state = exercise(base, "state")
+        self.assertEqual(state["expected"], ["长度=3", "深度=3"])
+        fault = exercise(base, "fault")
+        self.assertNotEqual(fault["expected"], fault["alternative"])
+
+
 class ShortestPathPracticeTests(unittest.TestCase):
     def test_dijkstra_example_has_three_judgeable_forms(self):
         example = get_example("graph-shortest-01")

@@ -1,5 +1,5 @@
 {
-  "schema_version": "workbench-release-audit/1.0.0",
+  "schema_version": "workbench-release-audit/1.1.0",
   "engineering": {
     "passed": true,
     "release_ready": false,
@@ -7,13 +7,34 @@
     "matrix": {
       "sections": 47,
       "dimensions": 10,
-      "ready_cells": 219,
-      "partial_cells": 221,
+      "ready_cells": 268,
+      "partial_cells": 138,
       "missing_cells": 0,
-      "review_cells": 15,
+      "review_cells": 49,
       "na_cells": 15,
-      "gaps": 221,
-      "review_queue": 15
+      "gaps": 138,
+      "review_queue": 49
+    },
+    "method_coverage": {
+      "total": 47,
+      "trace_ready": 44,
+      "visual_only": 0,
+      "rule_only": 0,
+      "not_applicable": 3,
+      "missing": 0,
+      "examples": 56,
+      "section_examples": 11,
+      "diagnostic_rules": 51,
+      "micro_topics": 51,
+      "graph_links": 52,
+      "runtime_default": "仓库 .env.example 的 P4/P5 均为 false；本机 .env 可能单独开启，矩阵不读取运行环境。"
+    },
+    "graph_prerequisites": {
+      "source": "docs/engineering/coverage/graph-prerequisites-2026-12-02.json",
+      "edges": 185,
+      "mapped_edges": 147,
+      "unmapped_edges": 38,
+      "sections_with_incoming": 39
     },
     "external": {
       "sections": 47,

@@ -52,3 +52,27 @@ def test_workbench_matrix_keeps_review_queue_separate_from_missing():
     assert report["summary"]["review_cells"] > 0
     assert all(item["status"] == "review" for item in report["review_queue"])
     assert all(item["status"] in {"missing", "partial"} for item in report["gaps"])
+
+
+def test_workbench_matrix_consumes_graph_prerequisite_snapshot():
+    report = build_matrix()
+    assert report["graph_prerequisites"]["mapped_edges"] > 0
+    rows = {item["section_code"]: item for item in report["sections"]}
+    assert rows["5.2"]["dimensions"]["prerequisite"]["status"] == "review"
+    assert rows["5.2"]["graph_prerequisites"]["incoming"] > 0
+    # 没有图谱边的概念/比较节仍保留静态先修 partial，不伪造边。
+    assert rows["1.2"]["dimensions"]["prerequisite"]["status"] == "partial"
+
+
+def test_workbench_matrix_consumes_method_level_practice_forms():
+    report = build_matrix()
+    assert report["method_coverage"]["summary"]["trace_ready"] == 44
+    rows = {item["section_code"]: item for item in report["sections"]}
+    for code in ("4.1", "4.2", "4.3"):
+        section = rows[code]
+        assert section["dimensions"]["practice"]["status"] == "ready", code
+        assert section["interactive"]["practice_forms"], code
+        assert section["interactive"]["example_ids"], code
+    # 4.1/4.3 的小节级示例把题型从单一单选扩到步骤/填空。
+    assert rows["4.1"]["dimensions"]["question_types"]["status"] == "ready"
+    assert rows["4.3"]["dimensions"]["question_types"]["status"] == "ready"
