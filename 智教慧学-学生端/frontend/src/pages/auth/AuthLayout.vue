@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import brandMark from '@/assets/brand-mark.svg'
-import learningJourney from '@/assets/learning-journey.svg'
+import studyByWindow from '@/assets/study-by-window.webp'
 
 defineProps<{ title: string }>()
 </script>
@@ -8,9 +8,8 @@ defineProps<{ title: string }>()
 <template>
   <main class="auth-page">
     <div class="auth-panel">
-      <div class="auth-illustration">
-        <img :src="learningJourney" alt="" class="journey-art" />
-        <p class="illustration-copy">每个人，<br />都有自己的学法</p>
+      <div class="auth-visual">
+        <img :src="studyByWindow" alt="" class="study-photo" width="1254" height="1254" />
       </div>
       <section class="auth-content" aria-labelledby="auth-title">
         <div class="auth-content-inner">
@@ -32,7 +31,7 @@ defineProps<{ title: string }>()
   display: grid;
   place-items: center;
   padding: 32px 24px;
-  background: radial-gradient(ellipse at 12% 2%, #f2e3f1, transparent 58%), #faf5f7;
+  background: #f7f3ef;
   color: #302633;
   font-family: var(--font-sans);
 }
@@ -43,37 +42,24 @@ defineProps<{ title: string }>()
   display: grid;
   grid-template-columns: 1.12fr 1fr;
   overflow: hidden;
-  border: 1px solid #eddee8;
-  border-radius: 26px;
+  border: 1px solid #e9dfd9;
+  border-radius: 22px;
   background: #fffdfd;
-  box-shadow: 0 20px 60px -28px #6334514d;
+  box-shadow: 0 20px 60px -30px #4c312a45;
 }
 
-.auth-illustration {
+.auth-visual {
   position: relative;
-  isolation: isolate;
   overflow: hidden;
-  background: linear-gradient(145deg, #2a1d31, #38213a 70%, #241a2d);
-  color: #fff1f8;
+  background: #675148;
 }
 
-.journey-art {
+.study-photo {
   position: absolute;
-  inset: auto 0 0;
+  inset: 0;
   width: 100%;
-  height: 90%;
+  height: 100%;
   object-fit: cover;
-  object-position: center bottom;
-  pointer-events: none;
-}
-
-.illustration-copy {
-  position: relative;
-  margin: 0;
-  padding: 52px 44px 0;
-  font-size: clamp(30px, 4.1vw, 51px);
-  font-weight: 700;
-  line-height: 1.24;
 }
 
 .auth-content {
@@ -107,15 +93,8 @@ h1 {
 @media (max-width: 740px) {
   .auth-page { padding: 16px; }
   .auth-panel { min-height: 0; max-width: 480px; grid-template-columns: minmax(0, 1fr); border-radius: 20px; }
-  .auth-illustration { display: flex; align-items: center; min-height: 132px; }
-  .illustration-copy { padding: 20px; font-size: clamp(20px, 5.8vw, 30px); }
-  .journey-art {
-    inset: 50% auto auto 43%;
-    width: 60%;
-    height: auto;
-    transform: translateY(-63%);
-    mask-image: linear-gradient(to right, transparent, #000 36%);
-  }
+  .auth-visual { height: clamp(132px, 40vw, 184px); }
+  .study-photo { object-position: center 46%; }
   .auth-content { padding: 27px 24px; }
   .auth-heading { margin-bottom: 20px; }
   .auth-brand img { width: 32px; height: 32px; }
