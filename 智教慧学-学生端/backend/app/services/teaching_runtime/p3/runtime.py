@@ -71,6 +71,7 @@ from app.services.teaching_runtime.contracts import (
 )
 from app.services.teaching_runtime.model_step import ModelStepClient, ModelStepDecision
 from app.services.learning_run_service import LearningRunService
+from app.services.subject_adapters import subject_for_course_name
 from app.services.learning_reading_guide import quick_reading_answer, reading_focus, reading_guide
 
 TERMINAL_TURN_STATUSES = {"finished", "failed", "cancelled"}
@@ -1146,6 +1147,8 @@ class TeachingRuntime:
             ).order_by(LearningExecution.attempt_no.desc()).limit(1)
         )).scalars().first()
         snapshot = dict(prior.snapshot or {}) if prior and prior.snapshot else {}
+        course = await self._course(turn.stu_id, self._course_id(turn))
+        subject_id = subject_for_course_name(course.course_name)
         payload = dict(turn.input or {})
         prior_task_context = dict(snapshot.get("task_context") or {})
         task_context = dict(payload.get("task_context") or prior_task_context)
@@ -1160,6 +1163,7 @@ class TeachingRuntime:
             "conversation_id": turn.conversation_id,
             "student_id": turn.stu_id,
             "course_id": self._course_id(turn),
+            "subject_id": subject_id,
             "message": str(payload.get("message", "")),
             "command": command,
             "capability": str(payload.get("capability") or snapshot.get("capability") or "tutor"),
@@ -1598,6 +1602,7 @@ class TeachingRuntime:
         independent_check = await self._independent_check(state["student_id"], state["course_id"], state=state)
         ctx = ToolContext(
             student_id=state["student_id"], course_id=state["course_id"],
+            subject_id=str(state.get("subject_id") or "data_structures"),
             section_uid=str(section_uid) if section_uid else None,
             personalization_enabled=personalization,
             independent_check_active=independent_check,

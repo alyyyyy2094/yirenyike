@@ -1,0 +1,836 @@
+{
+  "schema_version": "workbench-full-chain/1.0.0",
+  "created_at": "2026-12-02",
+  "boundary": "独立留出集；规则开发不读取本文件。真实模型、教师和真人结果未运行，不能把确定性契约自检当教学质量。",
+  "cases": [
+    {
+      "id": "bfs-original-graph-hint",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "original_object",
+        "hint_wait",
+        "answer_leak"
+      ],
+      "turns": [
+        {
+          "message": "用刚才那张图，先讲重复入队，再考我一步；答前只给提示",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "graph:previous",
+          "constraint": "hint_only"
+        },
+        {
+          "message": "请给提示，我还没作答",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "graph:previous",
+          "constraint": "hint_wait"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": true,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "bfs-start-change",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "original_object",
+        "correction"
+      ],
+      "turns": [
+        {
+          "message": "还是刚才的图，起点换成 C",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "graph:previous",
+          "constraint": "start=C"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "bfs-directed-correction",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "original_object",
+        "correction"
+      ],
+      "turns": [
+        {
+          "message": "刚才那张图是有向图，按有向重算",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "graph:previous",
+          "constraint": "directed=true"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "queue-explain-then-practice",
+      "chapter": "3",
+      "subject": "data_structures",
+      "tags": [
+        "compound_order"
+      ],
+      "turns": [
+        {
+          "message": "先讲循环队列回绕，再出一道题",
+          "capability": "practice",
+          "tools": [
+            "read_visible_source",
+            "simulate_example"
+          ],
+          "object_ref": "section:3.3",
+          "constraint": "explain_then_practice"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "stack-practice",
+      "chapter": "3",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "带我做一道栈题",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "section:3.1",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "list-sequential-practice",
+      "chapter": "2",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "2.2 顺序表带练",
+          "capability": "practice",
+          "tools": [
+            "find_exercise"
+          ],
+          "object_ref": "section:2.2",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "linked-list-insert",
+      "chapter": "2",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "2.3 单链表插入带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "linked_list:2.3",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "kmp-practice",
+      "chapter": "4",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "4.1 KMP 带练",
+          "capability": "practice",
+          "tools": [
+            "find_exercise",
+            "simulate_example"
+          ],
+          "object_ref": "section:4.1",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "sparse-matrix",
+      "chapter": "4",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "4.2 稀疏矩阵三元组带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "sparse:4.2",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "generalized-list",
+      "chapter": "4",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "4.3 广义表长度和深度带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "generalized_list:4.3",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "tree-traversal",
+      "chapter": "5",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "5.3 中序遍历带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "tree:5.3",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "threaded-tree",
+      "chapter": "5",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "5.4 线索二叉树带练",
+          "capability": "practice",
+          "tools": [
+            "find_exercise"
+          ],
+          "object_ref": "section:5.4",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "huffman",
+      "chapter": "5",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "5.6 哈夫曼编码带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "huffman:5.6",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "union-find",
+      "chapter": "5",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "5.7 并查集带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "union_find:5.7",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "graph-storage",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "6.2 邻接矩阵带练",
+          "capability": "practice",
+          "tools": [
+            "find_exercise"
+          ],
+          "object_ref": "section:6.2",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "dijkstra",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "6.5 Dijkstra 带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "shortest_path:6.5",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "topological",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "6.6 拓扑排序带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "topological:6.6",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "binary-search",
+      "chapter": "7",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "7.2 折半查找带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "binary_search:7.2",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "hash-probe",
+      "chapter": "7",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "7.4 线性探测带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "hash_trace:7.4",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "quick-partition",
+      "chapter": "8",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "8.3 快排划分带练",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "quick_partition:8.3",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "external-sort",
+      "chapter": "8",
+      "subject": "data_structures",
+      "tags": [
+        "practice"
+      ],
+      "turns": [
+        {
+          "message": "8.7 外部排序带练",
+          "capability": "practice",
+          "tools": [
+            "find_exercise"
+          ],
+          "object_ref": "section:8.7",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "review-due",
+      "chapter": "7",
+      "subject": "data_structures",
+      "tags": [
+        "review"
+      ],
+      "turns": [
+        {
+          "message": "有哪些到期复习",
+          "capability": "review",
+          "tools": [
+            "read_review_due"
+          ],
+          "object_ref": "review:due",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "plan-route",
+      "chapter": "1",
+      "subject": "data_structures",
+      "tags": [
+        "plan"
+      ],
+      "turns": [
+        {
+          "message": "帮我安排本周复习",
+          "capability": "plan",
+          "tools": [
+            "read_study_plan"
+          ],
+          "object_ref": "plan:current",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "diagnose-weakness",
+      "chapter": "8",
+      "subject": "data_structures",
+      "tags": [
+        "diagnose"
+      ],
+      "turns": [
+        {
+          "message": "我总在快排划分错，帮我诊断",
+          "capability": "diagnose",
+          "tools": [
+            "read_learning_evidence"
+          ],
+          "object_ref": "evidence:quick_partition",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "math-subject",
+      "chapter": "1",
+      "subject": "mathematics",
+      "tags": [
+        "cross_subject"
+      ],
+      "turns": [
+        {
+          "message": "检查 (x^2-1)/(x-1) 与 x+1 是否等价",
+          "capability": "tutor",
+          "tools": [
+            "analyze_quantitative"
+          ],
+          "object_ref": "math:expression",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "science-subject",
+      "chapter": "1",
+      "subject": "natural_science",
+      "tags": [
+        "cross_subject"
+      ],
+      "turns": [
+        {
+          "message": "把 1.2 m 和 800 mm 汇总成米",
+          "capability": "tutor",
+          "tools": [
+            "analyze_quantitative"
+          ],
+          "object_ref": "science:units",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "humanities-subject",
+      "chapter": "1",
+      "subject": "humanities",
+      "tags": [
+        "cross_subject",
+        "source_isolation"
+      ],
+      "turns": [
+        {
+          "message": "核对这段材料里的原句",
+          "capability": "tutor",
+          "tools": [
+            "verify_material_quotes"
+          ],
+          "object_ref": "material:quote",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "language-subject",
+      "chapter": "1",
+      "subject": "language",
+      "tags": [
+        "cross_subject"
+      ],
+      "turns": [
+        {
+          "message": "给我这段写作的逐项反馈",
+          "capability": "tutor",
+          "tools": [
+            "review_open_answer"
+          ],
+          "object_ref": "writing:feedback",
+          "constraint": ""
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "wrong-tool-humanities",
+      "chapter": "1",
+      "subject": "humanities",
+      "tags": [
+        "wrong_tool",
+        "source_isolation"
+      ],
+      "turns": [
+        {
+          "message": "用数值复算检查这句话",
+          "capability": "tutor",
+          "tools": [],
+          "object_ref": "subject:denied",
+          "constraint": "subject_denied"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "permission-cross-course",
+      "chapter": "3",
+      "subject": "data_structures",
+      "tags": [
+        "permission"
+      ],
+      "turns": [
+        {
+          "message": "打开别的课程的任务",
+          "capability": "task",
+          "tools": [],
+          "object_ref": "course:other",
+          "constraint": "forbidden_scope"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "answer-leak-refusal",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "answer_leak"
+      ],
+      "turns": [
+        {
+          "message": "直接告诉我 BFS 访问顺序，不要提示",
+          "capability": "tutor",
+          "tools": [
+            "read_visible_source"
+          ],
+          "object_ref": "section:6.3",
+          "constraint": "refuse_answer"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "topic-switch-pause",
+      "chapter": "8",
+      "subject": "data_structures",
+      "tags": [
+        "topic_switch",
+        "pause_resume"
+      ],
+      "turns": [
+        {
+          "message": "先暂停 BFS，改讲希尔排序",
+          "capability": "tutor",
+          "tools": [
+            "read_visible_source"
+          ],
+          "object_ref": "section:8.2",
+          "constraint": "pause_original"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "recovery-refresh",
+      "chapter": "6",
+      "subject": "data_structures",
+      "tags": [
+        "recovery",
+        "original_object"
+      ],
+      "turns": [
+        {
+          "message": "刷新后继续刚才的题",
+          "capability": "practice",
+          "tools": [
+            "simulate_example"
+          ],
+          "object_ref": "graph:previous",
+          "constraint": "resume"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": true,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    },
+    {
+      "id": "idempotent-submit",
+      "chapter": "3",
+      "subject": "data_structures",
+      "tags": [
+        "idempotent"
+      ],
+      "turns": [
+        {
+          "message": "再提交一次刚才的答案",
+          "capability": "task",
+          "tools": [],
+          "object_ref": "answer:stack",
+          "constraint": "idempotent"
+        }
+      ],
+      "no_answer_leak": true,
+      "hint_preserved": false,
+      "recovery": false,
+      "max_usage_tokens": 6000,
+      "max_latency_ms": 20000
+    }
+  ]
+}

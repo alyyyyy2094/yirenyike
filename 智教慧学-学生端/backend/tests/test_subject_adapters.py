@@ -5,14 +5,29 @@
 """
 from __future__ import annotations
 
+import asyncio
+
 from app.services.learning_quantitative import QuantitativeInput, analyze
 from app.services.subject_adapters import (
     ADAPTERS,
     evaluate_all,
     evaluate_fixture,
     load_fixture,
+    subject_for_course_name,
     validate_adapter,
 )
+from app.services.teaching_runtime.catalog import (
+    ANALYZE_QUANTITATIVE,
+    FIND_REFERENCE,
+    FindReferenceAdapter,
+    QuantitativeAdapter,
+)
+from app.services.teaching_runtime.contracts import (
+    ErrorCode,
+    ToolCall,
+    ToolContext,
+)
+from app.services.teaching_runtime.executor import ToolExecutor
 from app.services.tool_specs import TOOL_SPECS
 
 
@@ -126,3 +141,65 @@ def test_fixture_tool_must_be_in_adapter_allowlist():
     )
     errors = validate_adapter(broken)
     assert any("不在白名单" in item for item in errors), errors
+
+
+def test_course_name_maps_to_registered_subject_and_unknown_is_not_silently_data_structures():
+    assert subject_for_course_name("数据结构") == "data_structures"
+    assert subject_for_course_name("数学") == ""
+    assert subject_for_course_name("") == "data_structures"
+
+
+def test_executor_rejects_tool_outside_subject_allowlist():
+    executor = ToolExecutor({
+        FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
+    })
+    call = ToolCall(
+        tool_call_id="subject-check-1", name="find_reference",
+        version=FIND_REFERENCE.version, arguments={"query": "BFS"},
+    )
+    result = asyncio.run(executor.execute(
+        call, ToolContext(student_id=101, course_id=10, subject_id="humanities"),
+    ))
+    assert result.ok is False
+    assert result.error is not None
+    assert result.error.code == ErrorCode.SUBJECT_TOOL_NOT_ALLOWED
+
+
+def test_executor_rejects_unregistered_subject_before_tool_adapter():
+    executor = ToolExecutor({
+        FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
+    })
+    call = ToolCall(
+        tool_call_id="subject-check-2", name="find_reference",
+        version=FIND_REFERENCE.version, arguments={"query": "BFS"},
+    )
+    result = asyncio.run(executor.execute(
+        call, ToolContext(student_id=101, course_id=10, subject_id="unknown"),
+    ))
+    assert result.ok is False
+    assert result.error is not None
+    assert result.error.code == ErrorCode.SUBJECT_NOT_REGISTERED
+
+
+def test_math_subject_allows_registered_quantitative_tool():
+    executor = ToolExecutor({
+        ANALYZE_QUANTITATIVE.name: (ANALYZE_QUANTITATIVE, QuantitativeAdapter()),
+    })
+    call = ToolCall(
+        tool_call_id="subject-check-3", name="analyze_quantitative",
+        version=ANALYZE_QUANTITATIVE.version,
+        arguments={"expression": "(x^2-1)/(x-1)", "comparison": "x+1", "variable": "x"},
+    )
+    result = asyncio.run(executor.execute(
+        call, ToolContext(student_id=101, course_id=10, subject_id="mathematics"),
+    ))
+    assert result.ok is True, result.error
+
+
+def test_tool_specs_register_status_side_effects_retry_budget_and_acceptance():
+    for name, spec in TOOL_SPECS.items():
+        assert spec.status == "active", name
+        assert spec.side_effects == "read_only", name
+        assert spec.retryable is True, name
+        assert spec.budget, name
+        assert spec.acceptance, name

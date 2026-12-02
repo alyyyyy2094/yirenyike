@@ -12,6 +12,8 @@ from typing import Any, Callable, Protocol
 from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
 
+from app.services.subject_adapters import adapter_for
+from app.services.tool_specs import TOOL_SPECS
 from app.services.teaching_runtime.contracts import (
     ErrorCategory,
     ErrorCode,
@@ -120,6 +122,16 @@ class ToolExecutor:
     def _authorize(
         self, definition: ToolDefinition, arguments: dict[str, Any], ctx: ToolContext
     ) -> tuple[ErrorCode, ErrorCategory, str, str] | None:
+        # 合成测试工具不在 TOOL_SPECS 中，只对正式登记工具执行学科白名单；
+        # 未注册学科仍先拒绝，避免课程配置缺失时默认放行。
+        try:
+            adapter = adapter_for(ctx.subject_id)
+        except KeyError:
+            return (ErrorCode.SUBJECT_NOT_REGISTERED, ErrorCategory.PERMISSION,
+                    "当前课程没有登记学科适配器", "course")
+        if definition.name in TOOL_SPECS and definition.name not in adapter.tool_allowlist:
+            return (ErrorCode.SUBJECT_TOOL_NOT_ALLOWED, ErrorCategory.PERMISSION,
+                    f"工具 {definition.name} 不适用于当前学科", "tool")
         if definition.requires_student and ctx.student_id is None:
             return ErrorCode.AUTH_REQUIRED, ErrorCategory.AUTH, "动作缺少本人身份", "request"
         if definition.scope == ToolScope.CURRENT_STUDENT_COURSE:

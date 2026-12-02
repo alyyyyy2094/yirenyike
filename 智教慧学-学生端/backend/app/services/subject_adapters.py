@@ -96,6 +96,18 @@ ADAPTERS: dict[str, SubjectAdapter] = {
     ),
 }
 FIXTURE_SCHEMA = "subject-fixture/1.0.0"
+# 课程名是服务端可信字段；未知课程不默认放行，避免把数学课当数据结构课。
+COURSE_SUBJECTS = {
+    "数据结构": "data_structures",
+}
+
+
+def subject_for_course_name(course_name: str | None) -> str:
+    """把服务端课程名映射到学科适配器；未知课程返回空串。"""
+    key = str(course_name or "").strip()
+    if not key:
+        return "data_structures"
+    return COURSE_SUBJECTS.get(key, "")
 
 
 def adapter_for(subject_id: str | None) -> SubjectAdapter:

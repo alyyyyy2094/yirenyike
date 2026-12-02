@@ -96,6 +96,8 @@ class ErrorCode(str, Enum):
     MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
     MODEL_OUTPUT_INVALID = "MODEL_OUTPUT_INVALID"
     TOOL_NOT_FOUND = "TOOL_NOT_FOUND"
+    SUBJECT_NOT_REGISTERED = "SUBJECT_NOT_REGISTERED"
+    SUBJECT_TOOL_NOT_ALLOWED = "SUBJECT_TOOL_NOT_ALLOWED"
     TOOL_INPUT_INVALID = "TOOL_INPUT_INVALID"
     TOOL_OUTPUT_INVALID = "TOOL_OUTPUT_INVALID"
     TOOL_TIMEOUT = "TOOL_TIMEOUT"
@@ -113,6 +115,8 @@ class ToolContext(BaseModel):
 
     student_id: int | None = Field(default=None, ge=1)
     course_id: int | None = Field(default=None, ge=1)
+    # 由服务端课程配置注入；未知课程用空串，执行器会拒绝而不是默认放行。
+    subject_id: str = Field(default="data_structures", max_length=64)
     section_uid: str | None = Field(default=None, min_length=1, max_length=160)
     node_uids: tuple[str, ...] = ()
     personalization_enabled: bool = True

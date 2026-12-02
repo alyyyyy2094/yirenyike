@@ -9,6 +9,9 @@
 - [x] 矩阵 `1.1.0` 已消费方法级 `practice_forms` 和图谱先修快照，并让发布闸门检查方法级 `missing/visual_only/rule_only` 与注册表一致性：47×10 为 **ready 268 / partial 138 / review 49 / n/a 15**（先修 review 39）；带练 ready 26、典型题型 ready 26、演示 ready 26；工程 PASS，完整发布就绪仍 NO。
 - [x] 首批章节练习：4.1 KMP 步骤排序、4.2 稀疏矩阵、4.3 广义表、2.3 单链表、2.8 二路合并、5.7 并查集已转为结构化带练；新增 3 个确定性演算、5 个示例。验证 **49 项/90 子测试**、定向 **12 项/102 子测试**与 `import app.main` 通过；无迁移。见[验收](verification/工作台矩阵接线与章节练习补充验收-2026-12-02.md)。
 - [ ] 外部边界：21 个概念/基础小节仍无结构化带练；39 节图谱先修待教师确认、7 节仅静态先修、47 节复习、45 节无 approved 外部练习、独立教师/真人试学/真机/弱网/目标生产环境未验；新增示例的教师审校和真实学生前测/后测未做。
+## 工作台学科授权与全链留出集（2026-12-02，负责人：实施 AI Agent，分支 `feat/workbench-matrix-section-gaps-20261202`）
+- [x] 学科运行时授权：课程名 → `SubjectAdapter.tool_allowlist` → `ToolExecutor`；`ToolContext.subject_id` 由服务端注入，未注册学科返回 `SUBJECT_NOT_REGISTERED`、错用工具返回 `SUBJECT_TOOL_NOT_ALLOWED`；`ToolSpec` 增加状态/副作用/重试/预算/验收元数据。新增 34 例全链留出集和 `tools/run_workbench_eval.py`，覆盖 1～8 章、五类学科和原图/提示/纠正/暂停/权限/错工具/恢复/泄题/跨学科/幂等反例；无 transcript 只报 `not_run`。验证：学科+评测 19 项、合同 30 项、P3 26 项/102 子测试、助手 19 项通过。见[接口](interfaces/工作台学科运行时授权与全链评测-2026-12-02.md)与[验收](verification/工作台学科授权与全链留出集验收-2026-12-02.md)。
+- [ ] 外部边界：真实模型 34 例回放、教师签字、真人试学、隔日复测、真机/弱网和目标生产多实例未验；工程 PASS 不等于 G6/G8。
 
 ## 全课程方法覆盖与诊断地基（2026-12-02，负责人：实施 AI Agent，分支 `feat/method-coverage-step1-20261201`）
 - [x] P0 只读矩阵：新增 `learning_method_coverage.py` 与 `tools/audit_method_coverage.py`，覆盖 45 个方法项 + 2 个细目标；当前 `trace_ready` 44、`visual_only` 0、`rule_only` 0、`not_applicable` 3、`missing` 0，预置示例 51、小节级示例 6。见[矩阵](engineering/全课程方法覆盖矩阵-2026-12-01.md)与[JSON](engineering/coverage/method-coverage-2026-12-01.json)。
@@ -19,10 +22,7 @@
 - [x] 2026-12-01 工程底座：新增 47×10 矩阵（当时 partial 221）、外部许可矩阵（59 条来源，approved 2 / link_only 57，45 节无 approved 带练）、四类学科夹具 4/4 和发布前自检（工程 PASS、发布就绪 NO）；验证 19 项 + 16 项/105 子测试，无迁移。见[矩阵](audits/工作台47节十项能力矩阵-2026-12-01.md)、[许可矩阵](audits/外部资源逐节许可矩阵-2026-12-01.md)、[自检](audits/工作台发布前工程自检-2026-12-01.md)与[验收](verification/工作台完整体工程底座验收-2026-12-01.md)。
 - [ ] 外部边界：39 节图谱先修待教师确认、7 节仅静态先修、138 个 partial（21 个概念/基础带练、方法级题源/教师审校/真实未见题/延迟复测）、独立教师签字、真人试学、真机/弱网、并行取证、真实模型全链留出、目标生产多实例与 G6/G8 仍未完成；子 Agent 审校不能替代教师签字。
 ## 逐步带练、多候选错因与图谱关联（2026-12-01，负责人：实施 AI Agent，分支 `feat/step-practice-diagnostics-20261201`）
-- [x] A 层 47/47 小节可判分检查点已验（含 3.1 栈题稳定 `ask:stack_top`/`ask:stack_sequence`）；BFS「填下一步操作」改为选实际出队节点，循环队列改为判断边界步骤的入队/出队；两者「找错」使用已登记典型误答并带 `skill_id`，演示/对照回执新增 `practice_forms`，微知识点 `drills` 修正 BFS 混入 DFS、快排指向冒泡排序的投影。
-- [x] 多候选错因：诊断规则 6→9 条，新增 BFS 下一次出队、BFS 邻接顺序、循环队列成功状态更新；规则可带 `candidates[]`，同一次错答保留多个候选，`observation.matches` 记录候选 ID，学情摘要返回 `candidates`/`matched_candidates`。多候选时优先换 `next_form`/`next_field` 出区分性短题，队列成功状态题可按 front/count/rear 单字段核对。
-- [x] 微知识点图谱关联：新增只读 registry，BFS→广度优先搜索、循环队列三细项→循环队列、快排→快速排序+枢轴、KMP→KMP算法；UID 优先、唯一名字兜底，`GET /learning/micro-topics` 返回 `graph_links`/`graph_link_status`，不建节点边、不改 `Anchor`。真实 base 图审计 7 条全部 `ok`。
-- [x] 验证：诊断 11 项、图谱关联 3 项、微知识点 4 项、学情 API 9 项、回练/合同 17 项、运行时全文件 79 项通过；前端 38 文件/302 项、`vue-tsc` 与构建通过；无迁移、无正式判分/掌握度变化。B/C 全课程计划见[全课程可编辑算例与诊断闭环](plans/一人一课-全课程可编辑算例与诊断闭环-计划-2026-12-01.md)。外部验收：真实学生、弱网/真机、生产环境未验；候选与 `graph_links` 不代表教师审校或教学质量。
+- [x] 2026-12-01 逐步带练/多候选错因/图谱关联：A 层 47/47 检查点已验；诊断规则 6→9 条并保留候选；微知识点图谱关联真实 base 图 7 条全部 ok；验证诊断/图谱/微知识点/学情/回练/运行时 11+3+4+9+17+79 项、前端 302 项通过，无迁移。见[计划](plans/一人一课-全课程可编辑算例与诊断闭环-计划-2026-12-01.md)。外部验收：真实学生、弱网/真机和生产环境未验；候选与 `graph_links` 不代表教师审校或教学质量。
 ## Agent 工程硬化 P1 收尾（2026-12-01，负责人：实施 AI Agent，分支 `feat/agent-hardening-p1-20261201`，[PR #135](https://github.com/alyyyyy2094/yirenyike/pull/135)）
 - [x] 前序 [PR #133](https://github.com/alyyyyy2094/yirenyike/pull/133) 已落地路由规则表、统一执行器和 `ModelRunner`；本轮补口：服务令牌支持 `PLANNING_SERVICE_TOKEN_PREVIOUS` 双令牌轮换，请求体上限改为 ASGI 层按实际字节计数，旧 `/plan` 增加 `PLANNING_LEGACY_PLAN_ENABLED` 停用开关和 accepted/blocked 指标，新增 Agent `Dockerfile`/构建标识/滚动发布说明、只读 `backend/tools/report_agent_usage.py`、pre-commit ruff、分层压测脚本和夜间工作流（真实模型需仓库变量显式开启）。
 - [x] 验证：Agent 全量 **317 项通过**（含新增请求体/轮换/退场 6 项）；backend 用量汇总/预算/对话/工具/契约定向 33 项通过；`import app.main`、ruff 硬错误和 200 请求/20 并发健康压测通过；本机工程外配置 30 秒路由缓存，2 条消息各重复 4 次的受控样本 6 hit/2 miss（非生产命中率）。见[安全退场与部署接口](interfaces/Agent安全退场与部署-2026-12-01.md)、[收尾记录](engineering/Agent工程硬化收尾-2026-12-01.md)与[验收](verification/Agent工程硬化P1收尾验收-2026-12-01.md)。
