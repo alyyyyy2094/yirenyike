@@ -198,9 +198,10 @@ class PlanningClient:
         return result
 
     async def plan(self, payload):
+        if payload["model_input"]["schema_version"] != "learning-planning-model.v0.2":
+            raise HTTPException(410, "旧版规划任务已停止支持，请重新创建学习任务")
         result = await self._post(
-            "/v2/plan" if payload["model_input"]["schema_version"] == "learning-planning-model.v0.2" else "/plan",
-            payload, student=payload["context"]["student_id"],
+            "/v2/plan", payload, student=payload["context"]["student_id"],
             timeout=settings.PLANNING_AGENT_TIMEOUT_SECONDS, max_bytes=2_000_000,
             label="规划 Agent")
         if not isinstance(result, dict) or type(result.get("success")) is not bool:

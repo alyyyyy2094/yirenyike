@@ -2,6 +2,8 @@
 import asyncio
 
 import httpx
+import pytest
+from fastapi import HTTPException
 
 from app.core.config import settings
 from app.services.planning_client import PlanningClient, set_shared_http_client
@@ -12,6 +14,38 @@ def test_agent_timeouts_are_above_model_timeout():
     assert settings.PLANNING_AGENT_TIMEOUT_SECONDS > 30
     assert settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS > 30
     assert settings.TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS > 30
+
+
+def test_plan_only_sends_v02_and_rejects_legacy_payload_without_request():
+    async def run():
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, json={"success": True})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        set_shared_http_client(client)
+        try:
+            result = await PlanningClient().plan({
+                "model_input": {"schema_version": "learning-planning-model.v0.2"},
+                "context": {"student_id": 101},
+            })
+            assert result["success"] is True
+            assert str(seen[0].url).endswith("/v2/plan")
+
+            with pytest.raises(HTTPException) as caught:
+                await PlanningClient().plan({
+                    "model_input": {"schema_version": "learning-planning-model.v0.1"},
+                    "context": {"student_id": 101},
+                })
+            assert caught.value.status_code == 410
+            assert len(seen) == 1
+        finally:
+            set_shared_http_client(None)
+            await client.aclose()
+
+    asyncio.run(run())
 
 
 def test_workspace_step_uses_shared_client_and_validates_decision():

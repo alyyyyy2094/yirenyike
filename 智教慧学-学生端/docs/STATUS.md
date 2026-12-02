@@ -25,7 +25,7 @@
 ## Agent 工程硬化 P1 收尾（2026-12-01，负责人：实施 AI Agent，分支 `feat/agent-hardening-p1-20261201`，[PR #135](https://github.com/alyyyyy2094/yirenyike/pull/135)）
 - [x] 前序 [PR #133](https://github.com/alyyyyy2094/yirenyike/pull/133) 已落地路由规则表、统一执行器和 `ModelRunner`；本轮补口：服务令牌支持 `PLANNING_SERVICE_TOKEN_PREVIOUS` 双令牌轮换，请求体上限改为 ASGI 层按实际字节计数，旧 `/plan` 增加 `PLANNING_LEGACY_PLAN_ENABLED` 停用开关和 accepted/blocked 指标，新增 Agent `Dockerfile`/构建标识/滚动发布说明、只读 `backend/tools/report_agent_usage.py`、pre-commit ruff、分层压测脚本和夜间工作流（真实模型需仓库变量显式开启）。
 - [x] 验证：Agent 全量 **317 项通过**（含新增请求体/轮换/退场 6 项）；backend 用量汇总/预算/对话/工具/契约定向 33 项通过；`import app.main`、ruff 硬错误和 200 请求/20 并发健康压测通过；本机工程外配置 30 秒路由缓存，2 条消息各重复 4 次的受控样本 6 hit/2 miss（非生产命中率）。见[安全退场与部署接口](interfaces/Agent安全退场与部署-2026-12-01.md)、[收尾记录](engineering/Agent工程硬化收尾-2026-12-01.md)与[验收](verification/Agent工程硬化P1收尾验收-2026-12-01.md)。
-- [ ] 外部/运维边界：mTLS、请求签名/防重放、多实例 Prometheus 聚合/面板/告警/tracing、真实模型 120 条扩展与多模型、多主机滚动发布/回滚未做；`/plan`、旧角色契约和 `adapters/` 的实际删除需产品/接口负责人确认后单独提交；知识图谱先修边、教师审校和真实学生试学仍按内容侧计划跟踪。
+- [ ] 外部/运维边界：旧契约已于 2026-12-02 删除（`/plan`、旧角色契约、`adapters/`，Agent 262 项、backend 30 项 + 2 子测试通过，见[删除记录](engineering/Agent旧契约删除-2026-12-02.md)）；剩余生产 v0.1 流量统计、mTLS/请求签名/防重放、多实例 Prometheus 聚合/面板/告警/tracing、真实模型 120 条扩展与多模型、多主机滚动发布/回滚；知识图谱先修边、教师审校和真实学生试学仍按内容侧计划跟踪。
 ## 目标合同与学习记忆 P1/P2 收口（2026-12-01，负责人：实施 AI Agent，分支 `feat/personalization-plan-final-20261201`）
 - [x] P1-A 目标版本更替：新目标版本创建合同时，旧 `confirmed` 合同转 `superseded`；旧合同自动生成的 `active`/`draft` 学习路线同步失效，再由新合同生成新草案；学生手工路线不覆盖，旧任务保持可读。新增“确认 v1→建任务→修订 v2→建新任务”回归。
 - [x] P1-B 弱点生命周期：`SectionEvidence` 增加 `first_evidence_at`，错题共性读取 `mistake_patterns.first_seen/last_seen`；`WeaknessItem`/`LearnerWeakness` 和学生卡/弱点画像显示首次/最近时间。仍是只读投影，不建第二套弱点表。

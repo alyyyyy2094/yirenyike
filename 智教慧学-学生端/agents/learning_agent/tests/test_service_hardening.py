@@ -1,26 +1,12 @@
-"""服务层收尾：请求体上限、令牌轮换和旧 /plan 退场开关。"""
+"""服务层收尾：请求体上限和令牌轮换。"""
 import unittest
 
 import httpx
 from pydantic import SecretStr
 
 from learning_agent.body_limit import BodySizeLimitMiddleware
-from learning_agent.llm_samples import load_model_sample
-from learning_agent.metrics import reset_metrics
-from learning_agent.service import ServiceContext, create_app
+from learning_agent.service import create_app
 from learning_agent.settings import ModelSettings
-
-
-def _plan_payload() -> tuple[dict, str]:
-    request, context = load_model_sample("normal")
-    service_context = ServiceContext(
-        **{name: getattr(context, name) for name in ServiceContext.model_fields}
-    )
-    payload = {
-        "model_input": request.model_dump(mode="json"),
-        "context": service_context.model_dump(mode="json"),
-    }
-    return payload, context.student_id
 
 
 class BodyLimitMiddlewareTests(unittest.IsolatedAsyncioTestCase):
@@ -130,24 +116,3 @@ class ServiceHardeningTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 200, response.text)
             denied = await client.get("/ready", headers={"X-Service-Token": "wrong"})
             self.assertEqual(denied.status_code, 401)
-
-    async def test_legacy_plan_can_be_disabled_without_model_call(self):
-        reset_metrics()
-        payload, student_id = _plan_payload()
-
-        class ExplodingPlanner:
-            async def plan(self, *args, **kwargs):
-                raise AssertionError("旧 /plan 停用后不应调用模型")
-
-        settings = ModelSettings(api_key=SecretStr("test-key"), legacy_plan_enabled=False)
-        app = create_app(settings, SecretStr("test-service"), ExplodingPlanner())
-        headers = {"X-Service-Token": "test-service", "X-Student-ID": student_id}
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.post("/plan", json=payload, headers=headers)
-            self.assertEqual(response.status_code, 410, response.text)
-            capabilities = await client.get("/capabilities", headers=headers)
-            metrics = await client.get("/metrics", headers=headers)
-        self.assertFalse(capabilities.json()["legacy_plan_enabled"])
-        self.assertIn(
-            'learning_agent_legacy_plan_calls_total{result="blocked"} 1', metrics.text
-        )

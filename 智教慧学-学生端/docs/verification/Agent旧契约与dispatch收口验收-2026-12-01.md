@@ -1,8 +1,8 @@
 # Agent 旧契约与 dispatch 收口验收（2026-12-01）
 
-> 类型：验收 | 状态：工程验收通过；删除动作未执行 | 创建：2026-12-01 | 更新：2026-12-01 | 负责人：实施 AI Agent
-> 关联：[退场评估](../engineering/Agent旧契约退场评估-2026-12-01.md) · [Agent 架构硬化接口](../interfaces/Agent架构硬化-2026-11-30.md) · [STATUS](../STATUS.md)
-> 边界：只验证 dispatch 接线、事件集合和兼容回归；不代表 `/plan`、旧角色契约或 `adapters/` 已删除。
+> 类型：验收 | 状态：工程验收通过；删除动作已于 2026-12-02 执行 | 创建：2026-12-01 | 更新：2026-12-02 | 负责人：实施 AI Agent
+> 关联：[退场评估](../engineering/Agent旧契约退场评估-2026-12-01.md) · [删除记录](../engineering/Agent旧契约删除-2026-12-02.md) · [Agent 架构硬化接口](../interfaces/Agent架构硬化-2026-11-30.md) · [STATUS](../STATUS.md)
+> 边界：本页只验证 2026-12-01 的 dispatch 接线、事件集合和兼容回归；删除结果见[旧契约删除验收](Agent旧契约删除验收-2026-12-02.md)。
 
 ## 1. 本轮改动
 
@@ -24,11 +24,11 @@
 ## 3. 边界
 
 - `/plan` 仍保留并标记 deprecated；v0.1 `PlanningClient` 和历史任务仍可能使用。
-- `roles/diagnosis.py`、`roles/tutoring.py`、`adapters/` 仍保留，供离线样例/CLI/测试使用；未删除。
+- `roles/diagnosis.py`、`roles/tutoring.py`、`adapters/` 在 2026-12-01 仍保留，供离线样例/CLI/测试使用；2026-12-02 已删除。
 - `verification_failed`/`effects_failed` 仍为保留事件，没有直接 Agent 模型入口。
 - 本轮不改变教学语义、判分、掌握度或正式写权限。
 
 ## 4. 未完成
 
-- `/plan` 流量与 v0.1 任务存量统计、CLI/样例迁移、`adapters/` 外部依赖盘点。
+- `/plan` 流量与 v0.1 任务存量统计、CLI/样例迁移、`adapters/` 外部依赖盘点（删除后仍需在发布前核对生产存量）。
 - 实际删除旧端点/模块需产品/接口负责人确认，并单独提交、单独回归。

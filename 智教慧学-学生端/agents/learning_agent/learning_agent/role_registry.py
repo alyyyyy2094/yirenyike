@@ -1,7 +1,7 @@
 """一个 Agent 服务、三个产品角色、多个能力端点的静态注册表。
 
-这里只描述当前实现，不自动调用模型或工具。`/plan` 为旧规划协议，保留只读兼容，
-新调用应使用 `/v2/plan`；局部重规划是 planning 的 fallback 能力，不是独立角色。
+这里只描述当前实现，不自动调用模型或工具。新规划只走 `/v2/plan`；
+局部重规划是 planning 的 fallback 能力，不是独立角色。
 """
 from dataclasses import asdict, dataclass
 from typing import Literal
@@ -73,11 +73,6 @@ CAPABILITY_DEFINITIONS = (
         "planning.local_replan", "planning", "POST", "/replan-local", "fallback",
         "LocalReplanInput", "LocalReplanRun",
         "受阻后的局部补练建议，属于 planning fallback，不是独立角色。",
-    ),
-    CapabilityDefinition(
-        "planning.legacy_plan", "planning", "POST", "/plan", "deprecated",
-        "ModelPlanningInput", "ModelPlanningRun",
-        "旧 v0.1 规划协议，仅保留旧调用兼容；调用会记录 warning 和调用方。",
     ),
     CapabilityDefinition(
         "diagnosis.attempt", "diagnosis", "POST", "/diagnose", "current",
