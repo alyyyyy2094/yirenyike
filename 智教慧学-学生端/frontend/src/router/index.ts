@@ -2,8 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { setupGuards } from './guards'
 
 /**
- * 路由表 —— 工作台外壳（WorkbenchLayout），全部页面为 aly 深色风格。
- * EP 组件经 Element Plus 暗色变量（html.dark + aly.scss 令牌映射）融入主题。
+ * 登录与注册使用品牌入口。学生页共用课程路线外壳与浅色、深色主题。
  */
 const router = createRouter({
   // from_stuck仅传卡点标识；课程/来源由后端核验，focus_stuck补读并高亮本人原卡（含已解决）。
@@ -39,7 +38,7 @@ const router = createRouter({
       component: () => import('@/layouts/WorkbenchLayout.vue'),
       redirect: '/student/home',
       children: [
-        // 概览（主页已合并原学习仪表盘，旧路径重定向防书签失效）
+        // 首页展示课程章节、本人下一步和每周安排；旧仪表盘地址保留。
         { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
         { path: 'dashboard', redirect: '/student/home' },
         // 课程学情只做证据解释；学习路线独立成页；任务仍进 /student/plan 对话工作台。

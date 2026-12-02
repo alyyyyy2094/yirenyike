@@ -80,12 +80,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="method-gallery">
-    <header class="head">
+  <section class="method-gallery aly-page">
+    <header class="head course-heading">
       <div>
-        <p class="eyebrow">P6 · A602</p>
         <h1>方法演示</h1>
-        <p class="sub">26 个新增方法的确定性步骤与图示；只读，不写学习账本。</p>
+        <p class="sub">选择一个方法，逐步查看算法过程与图示。</p>
       </div>
       <select v-model="selected" class="picker" aria-label="选择方法" @change="load(selected)">
         <optgroup v-for="(items, section) in grouped" :key="section" :label="section">
@@ -159,7 +158,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.method-gallery { max-width: 1180px; margin: 0 auto; padding: 24px; color: var(--text-primary); }
+.method-gallery { max-width: calc(var(--page-width) + 2 * var(--page-gutter)); margin: 0 auto; color: var(--text-primary); }
 .head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
 .eyebrow { margin: 0; color: var(--color-primary); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
 h1 { margin: 4px 0; font-size: 28px; }

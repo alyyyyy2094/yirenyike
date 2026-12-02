@@ -1,14 +1,15 @@
 <template>
-  <div class="not-found-page">
-    <div class="not-found-card">
-      <h1 class="code">404</h1>
-      <p class="message">页面未找到</p>
-      <el-button type="primary" @click="$router.push('/')">返回首页</el-button>
-    </div>
-  </div>
+  <main class="not-found-page aly-font">
+    <section class="not-found-card aly-panel">
+      <img :src="brandMark" width="45" height="45" alt="一人一课" />
+      <h1>页面未找到</h1>
+      <RouterLink to="/student/home" class="aly-btn">返回学习首页</RouterLink>
+    </section>
+  </main>
 </template>
 
 <script setup lang="ts">
+import brandMark from '@/assets/brand-mark.svg'
 </script>
 
 <style scoped>
@@ -17,23 +18,21 @@
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background: #f0f2f5;
+  padding: 16px;
+  background: var(--bg-primary);
 }
 
 .not-found-card {
-  text-align: center;
-  padding: 60px 48px;
+  display: grid;
+  justify-items: start;
+  gap: 17px;
+  width: min(100%, 420px);
+  padding: 33px;
 }
 
-.code {
-  font-size: 5rem;
-  margin: 0;
-  color: #dcdfe6;
-}
-
-.message {
-  font-size: 1.1rem;
-  color: #999;
-  margin: 16px 0 32px;
+h1 {
+  color: var(--text-primary);
+  font-size: var(--heading-size);
+  font-weight: 750;
 }
 </style>

@@ -275,9 +275,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid patterns-page">
+  <div class="aly-page patterns-page">
     <div class="aly-container patterns-container">
-      <header class="page-head">
+      <header class="page-head course-heading">
         <div class="page-heading">
           <h1 class="page-title">错题共性</h1>
           <p class="page-sub">按当前错题找薄弱知识点；AI 归纳只作参考，不改变统计与掌握度。</p>
@@ -564,7 +564,7 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .patterns-page {
-  padding: 28px 36px 44px;
+  padding-inline: var(--page-gutter);
 }
 
 .patterns-container {
@@ -614,8 +614,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 24px;
   padding: 18px 24px;
-  background:
-    linear-gradient(135deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--color-primary) 4%, var(--bg-secondary)) 100%);
+  background: var(--bg-secondary);
 }
 
 .overview-copy {
@@ -1395,7 +1394,7 @@ onMounted(() => {
 /* 响应式 */
 @media (max-width: 900px) {
   .patterns-page {
-    padding: 24px 24px 40px;
+    padding-inline: var(--page-gutter);
   }
 
   .page-head {
@@ -1431,7 +1430,7 @@ onMounted(() => {
 
 @media (max-width: 740px) {
   .patterns-page {
-    padding: 16px 16px 32px;
+    padding-inline: var(--page-gutter);
   }
 
   .home-panel {

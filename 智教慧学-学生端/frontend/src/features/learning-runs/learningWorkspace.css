@@ -405,9 +405,9 @@
 .workspace-header-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; }
 .learning-workspace.conversation-workspace {
   --conversation-side: 282px;
-  --conversation-gutter: clamp(16px, 3vw, 40px);
-  --conversation-gap: clamp(20px, 2.6vw, 38px);
-  --conversation-width: 1120px;
+  --conversation-gutter: var(--page-gutter);
+  --conversation-gap: clamp(16px, 2.4vw, 30px);
+  --conversation-width: var(--page-width);
   overflow: hidden;
   padding: 0;
   background: var(--bg-primary);
@@ -416,7 +416,7 @@
 .conversation-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 24px var(--conversation-gutter) 20px; scrollbar-gutter: stable; display: flex; flex-direction: column; }
 .conversation-heading {
   flex: none;
-  padding: 9px var(--conversation-gutter);
+  padding: clamp(13px, 2.1vw, 24px) var(--conversation-gutter);
   border-bottom: 1px solid var(--bg-divider);
 }
 .conversation-heading-inner {
@@ -429,15 +429,19 @@
 }
 .workspace-end-confirm { max-width: var(--conversation-width); margin: 8px auto 0; }
 .workspace-end-confirm p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.conversation-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.conversation-title { display: grid; gap: 5px; min-width: 0; }
+.lesson-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.lesson-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; }
+.lesson-breadcrumb a,.material-link { color: var(--color-primary); }
+.lesson-breadcrumb a:hover,.material-link:hover { text-decoration: underline; }
 .conversation-title h1 {
   max-width: min(54vw, 720px);
   margin: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: clamp(20px, 2.5vw, 33px);
+  font-weight: 730;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -455,6 +459,16 @@
 .conversation-workspace[data-has-run="false"] .conversation-grid { grid-template-columns: minmax(0, 740px); justify-content: center; }
 .conversation-workspace[data-has-run="false"] .conversation-welcome { margin-top: clamp(18px, 9vh, 86px); }
 .conversation-thread, .conversation-sidebar { min-width: 0; display: grid; gap: 18px; }
+.lesson-context { display: grid; gap: 12px; min-width: 0; }
+.conversation-grid.with-lesson { width: 100%; }
+.lesson-context .ws-card { padding: 14px 15px; }
+.lesson-context .ws-card h2 { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--bg-divider); font-size: 16px; }
+.lesson-context .confirmed-route-steps { margin-top: 7px; }
+.material-link { display: flex; min-height: 32px; align-items: center; gap: 5px; font-size: 13px; }
+.material-link svg:last-child { margin-left: auto; }
+@container workspace (min-width: 850px) {
+  .conversation-grid.with-lesson { grid-template-columns: minmax(0, 1fr) minmax(215px, 270px); }
+}
 .conversation-sidebar { position: static; align-self: start; gap: 12px; display: none; }
 .conversation-workspace button.conversation-route-toggle { display: inline-flex; }
 .conversation-workspace[data-mobile-tab="route"] .conversation-thread { display: none; }
@@ -777,13 +791,15 @@ html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); 
   .conversation-workspace[data-mobile-tab="route"] .conversation-composer-wrap { display: none; }
 }
 @media (max-width: 520px) {
-  .conversation-workspace { --conversation-gutter: 13px; }
+  .conversation-workspace { --conversation-gutter: var(--page-gutter); }
   .conversation-scroll { padding-top: 14px; scrollbar-gutter: auto; }
   .conversation-heading { padding-block: 7px; }
   .conversation-workspace[data-has-run="true"] .conversation-heading-inner { flex-wrap: wrap; row-gap: 6px; }
   .conversation-workspace[data-has-run="true"] .conversation-title { flex-basis: 100%; }
   .conversation-heading .ws-btn { padding: 7px 8px; min-height: 40px; }
-  .conversation-title h1 { max-width: 44vw; font-size: 15px; }
+  .conversation-title h1 { max-width: 75vw; font-size: 19px; }
+  .lesson-breadcrumb { font-size: 12px; }
+  .lesson-title { flex-wrap: wrap; }
   .ws-plan-link { display: none; }
   .conversation-keyhint { display: none; }
   .conversation-starters { grid-template-columns: minmax(0, 1fr); }

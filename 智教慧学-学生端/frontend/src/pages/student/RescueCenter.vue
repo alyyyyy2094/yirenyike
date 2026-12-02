@@ -50,19 +50,20 @@ function goPath() {
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
-    <div class="aly-container narrow">
-      <header class="page-head">
+  <div class="aly-page">
+    <div class="aly-container">
+      <header class="page-head course-heading">
         <h1 class="page-title">期末急救</h1>
         <p class="page-sub">上传往年卷 → 考点归类 → 按考频×分值×薄弱排出复习路径，把时间花在最提分的地方</p>
       </header>
 
-      <div class="tab-row">
+      <div class="course-tabs" role="group" aria-label="期末急救分区">
         <button
           v-for="t in tabs"
           :key="t.key"
-          class="tab-pill"
+          class="course-tab" type="button"
           :class="{ active: activeKey === t.key }"
+          :aria-pressed="activeKey === t.key"
           @click="switchTab(t)"
         >
           {{ t.label }}
@@ -77,49 +78,5 @@ function goPath() {
 </template>
 
 <style scoped lang="scss">
-.narrow {
-  max-width: 860px;
-}
-
-.page-head {
-  .page-title {
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .page-sub {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--text-tertiary);
-  }
-}
-
-.tab-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.tab-pill {
-  padding: 7px 16px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-tertiary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
-  transition: all 0.2s ease;
-
-  &:hover {
-    color: var(--text-primary);
-  }
-
-  &.active {
-    color: var(--color-primary);
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-  }
-}
+.page-sub { margin-top: 5px; font-size: 14px; color: var(--text-tertiary); }
 </style>

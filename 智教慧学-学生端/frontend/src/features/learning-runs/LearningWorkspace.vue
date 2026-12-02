@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowRight, History, ListChecks } from 'lucide-vue-next'
+import { ArrowRight, BookOpen, ChevronRight, History, ListChecks } from 'lucide-vue-next'
 import GoalConversation from './GoalConversation.vue'
 import GoalCard from './GoalCard.vue'
 import ConfirmedRoutePanel from './ConfirmedRoutePanel.vue'
@@ -26,7 +26,7 @@ const {
   busy, busyText, disabled, pending, loading, reading, requestedTask, resumableRun, mobileTab,
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, closeHistory, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
-  studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
+  studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId, courses,
   view, activityOptions, goal, endConfirm, end,
 } = workspace
 
@@ -110,9 +110,18 @@ const studySectionLabels: Record<string, string> = {
   pending_verification: '待独立验证', unevaluated: '尚未评估',
 }
 
-const goalTitle = computed(() =>
-  (chatTaskMode.value ? currentRun.value?.goal : '') || goalSession.value?.original_goal || '学习对话',
-)
+const contextualCourseId = computed(() => currentRun.value?.course_id ?? studyNavigation.value?.course_id ?? courseId.value)
+const selectedScope = computed(() => currentRun.value?.confirmed_goal?.plan.scope ?? studyNavigation.value?.target)
+const courseName = computed(() => studyNavigation.value?.course_name
+  || courses.value.find(course => course.course_id === contextualCourseId.value)?.course_name)
+const chapterName = computed(() => selectedScope.value?.chapter_name ?? studyNavigation.value?.chapter_name)
+const sectionName = computed(() => selectedScope.value?.section_name ?? studyNavigation.value?.section?.section_name)
+const goalTitle = computed(() => (chatTaskMode.value ? currentRun.value?.goal : '')
+  || goalSession.value?.original_goal || sectionName.value || '学习工作台')
+const courseQuery = computed(() => contextualCourseId.value ? { course_id: String(contextualCourseId.value) } : {})
+const completedActivities = computed(() => currentRun.value?.activities.filter(activity => activity.status === 'completed').length ?? 0)
+const resumedFromRoute = computed(() => !!currentRun.value
+  && studyNavigation.value?.existing_run?.id === currentRun.value.id)
 const drawerOpen = computed(() => diagnosisOpen.value || historyOpen.value)
 const routePanel = ref<HTMLElement | null>(null)
 const routeToggle = ref<HTMLButtonElement | null>(null)
@@ -212,10 +221,16 @@ onBeforeUnmount(() => {
       <header class="conversation-heading">
         <div class="conversation-heading-inner">
           <div class="conversation-title">
-            <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
-            <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
-              {{ statusLabel(currentRun) }}
-            </span>
+            <nav v-if="courseName || chapterName" class="lesson-breadcrumb" aria-label="课程位置">
+              <RouterLink :to="{ path: '/student/route', query: courseQuery }">{{ courseName || '学习路线' }}</RouterLink>
+              <template v-if="chapterName"><ChevronRight :size="13" /><span>{{ chapterName }}</span></template>
+            </nav>
+            <div class="lesson-title">
+              <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
+              <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
+                {{ statusLabel(currentRun) }}
+              </span>
+            </div>
           </div>
           <div class="workspace-header-actions">
             <button v-if="resumableRun && !currentRun" class="ws-btn" @click="tasks.open(resumableRun)">
@@ -229,7 +244,7 @@ onBeforeUnmount(() => {
             </button>
             <button v-if="currentRun && !['completed', 'ended'].includes(currentRun.status)" type="button"
               class="ws-btn" :disabled="disabled || endConfirm" @click="endConfirm = true">结束任务</button>
-            <router-link class="ws-btn ws-plan-link" to="/student/route">
+            <router-link class="ws-btn ws-plan-link" :to="{ path: '/student/route', query: courseQuery }">
               学习路线
             </router-link>
             <button v-if="currentRun && chatTaskMode" ref="routeToggle" class="ws-btn conversation-route-toggle"
@@ -270,7 +285,7 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="(loading || reading) && !currentRun" class="ws-muted" role="status">正在读取学习任务…</p>
 
-      <section v-if="studyNavigationLoading || studyNavigationError || studyNavigation"
+      <section v-if="!resumedFromRoute && (studyNavigationLoading || studyNavigationError || studyNavigation)"
         class="ws-card study-navigation-card" aria-label="来自学习路线">
         <p v-if="studyNavigationLoading" class="ws-muted" role="status">正在读取学习路线导航…</p>
         <p v-else-if="studyNavigationError" class="ws-note ws-danger" role="alert">{{ studyNavigationError }}</p>
@@ -293,7 +308,7 @@ onBeforeUnmount(() => {
             已把「{{ studyNavigation.target.goal_text }}」填入下方目标；请核对并确认，只打开链接不会创建任务。
           </p>
           <div class="ws-actions">
-            <button type="button" @click="router.push('/student/study')">返回课程学情</button>
+            <button type="button" @click="router.push({ path: '/student/study', query: courseQuery })">返回课程学情</button>
           </div>
         </template>
       </section>
@@ -320,7 +335,7 @@ onBeforeUnmount(() => {
         @verify-bfs="prepareBfsVerification"
         @task-mode-change="syncChatTaskMode"
       >
-        <div v-if="currentRun || !requestedTask" class="conversation-grid">
+        <div v-if="currentRun || !requestedTask" class="conversation-grid" :class="{ 'with-lesson': currentRun && chatTaskMode }">
           <section class="conversation-thread" aria-label="学习对话">
             <div v-if="currentRun && chatTaskMode" class="conversation-activity">
               <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)"
@@ -329,6 +344,26 @@ onBeforeUnmount(() => {
             </div>
             <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
           </section>
+          <aside v-if="currentRun && chatTaskMode" class="lesson-context" aria-label="本节上下文">
+            <section class="ws-card">
+              <h2>本节步骤</h2>
+              <p v-if="currentRun.activities.length" class="ws-muted">已完成 {{ completedActivities }} / {{ currentRun.activities.length }} 步</p>
+              <ol v-if="currentRun.activities.length" class="confirmed-route-steps">
+                <li v-for="activity in currentRun.activities" :key="activity.id"
+                  :class="{ current: activity.id === currentActivity?.id, 'state-done': activity.status === 'completed' }">
+                  <div><strong>{{ activity.title }}</strong><small>{{ activity.id === currentActivity?.id ? '当前步骤' : activity.status === 'completed' ? '已完成' : '后续' }}</small></div>
+                </li>
+              </ol>
+              <p v-else class="ws-muted">完成学习目标确认后，步骤会显示在这里。</p>
+            </section>
+            <section class="ws-card">
+              <h2>本节资料</h2>
+              <RouterLink class="material-link" :to="{ path: '/student/knowledge', query: { module: contextualCourseId } }">
+                <BookOpen :size="16" /> 教材目录 <ChevronRight :size="15" />
+              </RouterLink>
+              <RouterLink class="material-link" :to="{ path: '/student/evidence', query: courseQuery }">学习档案 <ChevronRight :size="15" /></RouterLink>
+            </section>
+          </aside>
         </div>
       </RuntimeChatPanel>
 

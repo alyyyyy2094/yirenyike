@@ -42,8 +42,7 @@ const hasRecords = computed(() => Boolean(learner.value?.has_records))
           <Sparkles :size="13" />
           课程学情 · {{ status.course_name }}
         </p>
-        <h1 class="hero-title">{{ headline }}</h1>
-        <p class="hero-sub">先看结论，再选下一步；证据不足时不给精确结论。</p>
+        <h2 class="hero-title">{{ headline }}</h2>
         <p class="hero-meta">
           采集于 {{ formatCapturedAt(status.captured_at) }}
           <span v-if="status.window_days">· 近 {{ status.window_days }} 天窗口</span>
@@ -90,9 +89,7 @@ const hasRecords = computed(() => Boolean(learner.value?.has_records))
   flex-direction: column;
   gap: 22px;
   padding: 28px 30px;
-  background:
-    radial-gradient(120% 140% at 0% 0%, var(--accent-soft), transparent 48%),
-    linear-gradient(135deg, var(--bg-secondary), var(--bg-container));
+  background: var(--bg-secondary);
 }
 
 .hero-glow {

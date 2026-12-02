@@ -4,12 +4,8 @@ import ElementPlus from 'element-plus'
 
 import App from './App.vue'
 import router from './router'
-// aly 风格主题（需在挂载前应用，避免主题闪烁）
+// 在挂载前应用课程主题，避免主题闪烁。
 import './theme'
-import '@fontsource/quicksand/400.css'
-import '@fontsource/quicksand/500.css'
-import '@fontsource/quicksand/600.css'
-import '@fontsource/quicksand/700.css'
 import '@fontsource/inconsolata/400.css'
 import '@fontsource/inconsolata/600.css'
 import './styles/aly.scss'

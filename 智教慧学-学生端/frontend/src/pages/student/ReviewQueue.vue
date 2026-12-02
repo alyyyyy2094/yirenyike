@@ -19,7 +19,6 @@ import {
   type ReviewStudy,
 } from '@/api/consolidation'
 import { recoverLearningReceipt, type LearningWriteReceipt } from '@/api/learningReliability'
-import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import LearningReceiptNotice from '@/features/learning-runs/LearningReceiptNotice.vue'
 import ReviewRecallCard from '@/features/learning-runs/ReviewRecallCard.vue'
 import {
@@ -371,46 +370,18 @@ function goPractice(it: ReviewItem) {
 </script>
 
 <template>
-  <div class="aly-page dotgrid review-page">
+  <div class="aly-page review-page">
     <div class="aly-container review-container">
-      <header class="page-head">
+      <header class="page-head course-heading">
         <div class="page-heading">
           <h1 class="page-title">今日复习</h1>
-          <p class="page-sub">按 SM-2 排期清空到期项；复习后按真实感受自评，系统会安排下一次。</p>
+          <p class="page-sub">先回忆，再核对与自评。下一次复习会按自评结果安排。</p>
         </div>
       </header>
 
-      <!-- 概览：把到期总量、题型构成和最长逾期放在一条里，替代散落的统计卡 -->
-      <section class="home-panel overview-panel">
-        <div class="overview-copy">
-          <span class="overview-kicker">今日待清</span>
-          <div class="overview-number">
-            <strong class="mono">{{ dueTotal }}</strong>
-            <span>项</span>
-          </div>
-          <p class="overview-note">
-            {{ dueTotal ? (overdueMax > 0 ? `最长逾期 ${overdueMax} 天` : '都在今天到期') : '到期项已清空' }}
-          </p>
-        </div>
-        <div class="overview-metrics">
-          <div class="overview-metric">
-            <span>题目</span>
-            <strong class="mono">{{ dueQuestionCount }}</strong>
-          </div>
-          <div class="overview-metric">
-            <span>知识点</span>
-            <strong class="mono">{{ dueNodeCount }}</strong>
-          </div>
-          <div class="overview-metric">
-            <span>概念卡</span>
-            <strong class="mono">{{ cardItems.length }}</strong>
-          </div>
-        </div>
-      </section>
-
       <section v-if="focusActive && !loading" class="home-panel focus-banner">
         <div>
-          <strong>已从课程学情定位</strong>
+          <strong>已定位相关复习</strong>
           <p>
             {{ focusSectionName || '相关小节' }} ·
             <template v-if="focusFoundCount">找到 {{ focusFoundCount }} 项到期复习，已高亮。</template>
@@ -473,8 +444,7 @@ function goPractice(it: ReviewItem) {
             <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
           </div>
           <div v-else-if="!dueTotal" class="aly-empty due-empty">
-            <ShaderAmbient variant="flow" />
-            <span>今天没有到期的题目复习——做错的题会自动进入队列，明天回来看看。</span>
+            <span>今天没有到期的题目复习。做错的题会自动加入队列。</span>
           </div>
           <div v-else-if="!filteredDueItems.length" class="aly-empty compact-empty">
             <span>{{ dueSearch ? '没有匹配的复习项，换个关键词试试。' : '这组已清空，换个分组继续。' }}</span>
@@ -518,6 +488,32 @@ function goPractice(it: ReviewItem) {
         </section>
 
         <aside class="review-side">
+          <section class="home-panel overview-panel">
+            <div class="overview-copy">
+              <span class="overview-kicker">今日待清</span>
+              <div class="overview-number">
+                <strong class="mono">{{ dueTotal }}</strong>
+                <span>项</span>
+              </div>
+              <p class="overview-note">
+                {{ dueTotal ? (overdueMax > 0 ? `最长逾期 ${overdueMax} 天` : '都在今天到期') : '到期项已清空' }}
+              </p>
+            </div>
+            <div class="overview-metrics">
+              <div class="overview-metric">
+                <span>题目</span>
+                <strong class="mono">{{ dueQuestionCount }}</strong>
+              </div>
+              <div class="overview-metric">
+                <span>知识点</span>
+                <strong class="mono">{{ dueNodeCount }}</strong>
+              </div>
+              <div class="overview-metric">
+                <span>概念卡</span>
+                <strong class="mono">{{ cardItems.length }}</strong>
+              </div>
+            </div>
+          </section>
           <section class="home-panel forecast-panel">
             <header class="panel-head">
               <div class="panel-heading">
@@ -555,18 +551,18 @@ function goPractice(it: ReviewItem) {
             </header>
             <div class="card-grid">
               <div v-for="it in cardItems" :key="it.id" class="flash-card" :class="{ flipped: flippedIds.has(it.id), focus: isFocused(it.id) }">
-                <div class="flash-inner" @click="toggleFlip(it.id)">
-                  <div class="flash-face flash-front">
+                <button class="flash-inner" type="button" :aria-pressed="flippedIds.has(it.id)" @click="toggleFlip(it.id)">
+                  <span class="flash-face flash-front" :aria-hidden="flippedIds.has(it.id)">
                     <span class="flash-round mono">{{ itemMeta(it) }}</span>
                     <span class="flash-name">{{ it.kg_node_name }}</span>
                     <span class="flash-hint">点击翻面 · 先自己回忆</span>
-                  </div>
-                  <div class="flash-face flash-back">
+                  </span>
+                  <span class="flash-face flash-back" :aria-hidden="!flippedIds.has(it.id)">
                     <span class="flash-desc">{{ it.card_meta?.description || '生成时该节点暂无描述' }}</span>
                     <span v-if="it.card_meta?.chapter_path" class="flash-src">{{ it.card_meta.chapter_path }}</span>
                     <span class="flash-snap">生成时点快照 · 仅供参考</span>
-                  </div>
-                </div>
+                  </span>
+                </button>
                 <div class="flash-actions">
                   <button class="grade-btn forget" type="button" :disabled="gradingId !== null" @click.stop="grade(it, 'forget')">忘了</button>
                   <button class="grade-btn hard" type="button" :disabled="gradingId !== null" @click.stop="grade(it, 'hard')">费劲</button>
@@ -638,7 +634,7 @@ function goPractice(it: ReviewItem) {
 
 <style scoped lang="scss">
 .review-page {
-  padding: 28px 36px 44px;
+  padding-inline: var(--page-gutter);
 }
 
 .review-container {
@@ -719,12 +715,11 @@ function goPractice(it: ReviewItem) {
 /* 概览条 */
 .overview-panel {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 18px 24px;
-  background:
-    linear-gradient(135deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--color-primary) 4%, var(--bg-secondary)) 100%);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 13px;
+  padding: 17px;
+  background: var(--bg-secondary);
 }
 
 .overview-copy {
@@ -768,7 +763,7 @@ function goPractice(it: ReviewItem) {
 
 .overview-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(86px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   flex-shrink: 0;
 }
 
@@ -776,8 +771,10 @@ function goPractice(it: ReviewItem) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 0 22px;
+  padding: 0 10px;
   border-left: 1px solid var(--bg-divider);
+
+  &:first-child { padding-left: 0; border-left: 0; }
 
   span {
     font-size: 10.5px;
@@ -1417,7 +1414,7 @@ function goPractice(it: ReviewItem) {
 
 @media (max-width: 900px) {
   .review-page {
-    padding: 24px 24px 40px;
+    padding-inline: var(--page-gutter);
   }
 
   .overview-panel {
@@ -1443,7 +1440,7 @@ function goPractice(it: ReviewItem) {
 
 @media (max-width: 740px) {
   .review-page {
-    padding: 16px 16px 32px;
+    padding-inline: var(--page-gutter);
   }
 
   .home-panel {

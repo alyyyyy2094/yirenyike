@@ -223,9 +223,9 @@ async function doDistillConfirm() {
 </script>
 
 <template>
-  <div class="aly-page dotgrid stuck-page">
+  <div class="aly-page stuck-page">
     <div class="aly-container stuck-container">
-      <header class="page-head">
+      <header class="page-head course-heading">
         <div class="page-heading">
           <h1 class="page-title">卡点本</h1>
           <p class="page-sub">把对话中暴露的困惑按知识点收好；重做后即可标记解决。</p>
@@ -413,7 +413,7 @@ async function doDistillConfirm() {
 
 <style scoped lang="scss">
 .stuck-page {
-  padding: 28px 36px 44px;
+  padding-inline: var(--page-gutter);
 }
 
 .stuck-container {
@@ -504,8 +504,7 @@ async function doDistillConfirm() {
   justify-content: space-between;
   gap: 24px;
   padding: 18px 24px;
-  background:
-    linear-gradient(135deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--color-primary) 4%, var(--bg-secondary)) 100%);
+  background: var(--bg-secondary);
 }
 
 .overview-copy {
@@ -976,7 +975,7 @@ async function doDistillConfirm() {
 /* 响应式 */
 @media (max-width: 900px) {
   .stuck-page {
-    padding: 24px 24px 40px;
+    padding-inline: var(--page-gutter);
   }
 
   .page-head {
@@ -1007,7 +1006,7 @@ async function doDistillConfirm() {
 
 @media (max-width: 740px) {
   .stuck-page {
-    padding: 16px 16px 32px;
+    padding-inline: var(--page-gutter);
   }
 
   .home-panel {

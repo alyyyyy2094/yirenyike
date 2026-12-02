@@ -338,9 +338,9 @@ onBeforeUnmount(() => abortController?.abort())
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
+  <div class="aly-page">
     <div class="aly-container runtime-page">
-      <header class="page-head">
+      <header class="page-head course-heading">
         <div>
           <h1 class="page-title">教学运行时 <span class="p3-badge">P4</span></h1>
           <p class="page-sub">
