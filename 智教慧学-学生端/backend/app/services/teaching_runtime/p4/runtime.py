@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import re
 import time
@@ -24,9 +25,11 @@ from app.models.teaching_runtime import LearningExecution, LearningExpertCall, L
 from app.schemas.teaching_runtime import ResumeRuntimeWait, RuntimeTurnSnapshot
 from app.services.teaching_runtime.contracts import ErrorCode, WaitKind
 from app.services.teaching_runtime.p3.runtime import (
+    ExecutionLost,
     RuntimeGraphState,
     TeachingRuntime,
     TurnCancelled,
+    TurnDeadlineExceeded,
     iso,
     utcnow,
 )
@@ -264,6 +267,13 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         return build_p4_graph(self)
 
     async def _save_teaching(self, turn, state: RuntimeGraphState, *, event: dict[str, Any] | None = None) -> None:
+        owner = str(state.get("lease_owner") or turn.lease_owner or "")
+        generation = int(state.get("generation", 0))
+        await self._ensure_execution_right(
+            turn, generation, owner=owner, execution_id=turn.execution_id,
+        )
+        if not await self.renew_lease(turn.id, owner=owner, generation=generation):
+            raise ExecutionLost("租约续期失败，教学状态不再写入")
         context = await self._turn_context(turn)
         teaching = TeachingState.model_validate(state["teaching"])
         started = float((state.get("budget") or {}).get("started") or time.monotonic())
@@ -282,6 +292,16 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 "hypothesis_count": len(teaching.hypotheses),
             }, commit=False)
         await self.db.commit()
+
+    async def _coordinator_decide(self, *, student_id: int, payload: dict[str, Any],
+                                  timeout: float) -> tuple[TeachingDecision, dict[str, Any]]:
+        """兼容测试替身：只对声明 timeout 的端口传递统一回合剩余时间。"""
+        parameters = inspect.signature(self.coordinator.decide).parameters
+        if "timeout" in parameters:
+            return await self.coordinator.decide(
+                student_id=student_id, payload=payload, timeout=timeout,
+            )
+        return await self.coordinator.decide(student_id=student_id, payload=payload)
 
     def _remaining(self, state: RuntimeGraphState) -> dict[str, int]:
         used = state.get("budget") or {}
@@ -517,6 +537,8 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
     async def _node_decide(self, state: RuntimeGraphState) -> RuntimeGraphState:
         if not settings.TEACHING_RUNTIME_TEACHING_ENABLED:
             return await super().node_decide(state)
+        if self._remaining_seconds(state) <= 0:
+            raise TurnDeadlineExceeded("本次回合已到统一截止时间")
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         state = await self._sync_task_context(turn, state)
@@ -1172,6 +1194,14 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         self._bump(state, "model_calls")
         completed = "\n\n".join(state.get("partial_replies") or [])
         await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000]})
+        if not await self.renew_lease(
+            turn.id, owner=str(state.get("lease_owner") or turn.lease_owner or ""),
+            generation=int(state.get("generation", 0)),
+        ):
+            raise ExecutionLost("租约续期失败，协调者调用已停止")
+        model_timeout = self._call_timeout(
+            state, settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
+        )
         started = time.monotonic()
         try:
             if (isinstance(self.coordinator, TeachingStepClient) and capability == "tutor"
@@ -1181,9 +1211,12 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                              or model_attempts)):
                 decision, usage = await self._stream_student_reply(
                     turn, state, payload, teaching, message, completed, section_uid, finalize_only,
+                    timeout=model_timeout,
                 )
             else:
-                decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
+                decision, usage = await self._coordinator_decide(
+                    student_id=int(state["student_id"]), payload=payload, timeout=model_timeout,
+                )
         except CoordinatorError as exc:
             if focus:
                 return await self._reading_fallback(state, focus)
@@ -1284,6 +1317,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
     async def _stream_student_reply(
         self, turn, state: RuntimeGraphState, payload: dict[str, Any], teaching: TeachingState,
         message: str, completed: str, section_uid: str | None, finalize_only: bool,
+        *, timeout: float | None = None,
     ) -> tuple[TeachingDecision, dict[str, Any]]:
         """从已授权的普通讲解提取公开正文，终态仍以完整校验结果为准。"""
         document = ""
@@ -1321,7 +1355,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             published, last_publish = prefix, now
 
         return await self.coordinator.decide_streaming(
-            student_id=int(state["student_id"]), payload=payload, on_chunk=publish,
+            student_id=int(state["student_id"]), payload=payload, on_chunk=publish, timeout=timeout,
         )
 
     async def _apply_decision(self, turn, state: RuntimeGraphState,
@@ -1627,16 +1661,45 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                           execution_id=turn.execution_id, commit=False)
         row.status = "running"
         await self.db.commit()
+        if not await self.renew_lease(
+            turn.id, owner=str(state.get("lease_owner") or turn.lease_owner or ""),
+            generation=int(state.get("generation", 0)),
+        ):
+            raise ExecutionLost("租约续期失败，专家调用已停止")
         try:
             task_section = str((state.get("task_context") or {}).get("section_uid") or "")
-            result = await self.experts.run(
-                student_id=turn.stu_id, course_id=self._course_id(turn),
-                section_uid=task_section or self._section_uid or (
-                    teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
-                turn_id=turn.id, execution_id=turn.execution_id, step_no=int(state.get("steps", 0)),
-                role=role, purpose=purpose, input_refs=list(decision.get("input_refs") or []),
-                question=str(decision.get("question") or ""), state=teaching,
+            result = await asyncio.wait_for(
+                self.experts.run(
+                    student_id=turn.stu_id, course_id=self._course_id(turn),
+                    section_uid=task_section or self._section_uid or (
+                        teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
+                    turn_id=turn.id, execution_id=turn.execution_id, step_no=int(state.get("steps", 0)),
+                    role=role, purpose=purpose, input_refs=list(decision.get("input_refs") or []),
+                    question=str(decision.get("question") or ""), state=teaching,
+                ),
+                timeout=self._call_timeout(state, settings.TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS),
             )
+        except (asyncio.TimeoutError, TimeoutError):
+            row.status = "failed"
+            row.error_code = "EXPERT_TIMEOUT"
+            row.error_message = "专家调用超过本次回合剩余时间"
+            row.finished_at = utcnow()
+            await self.db.commit()
+            await self._event(turn, "expert_error", {
+                "expert_call_id": call_id, "role": role, "status": "failed",
+                "error_code": "EXPERT_TIMEOUT",
+            }, execution_id=turn.execution_id)
+            state["expert_result"] = {
+                "expert_call_id": call_id, "role": role, "purpose": purpose,
+                "status": "failed", "error_code": "EXPERT_TIMEOUT",
+            }
+            state["last_observation"] = {
+                "kind": "expert", "role": role, "status": "failed",
+                "summary": "专家调用超时，未采纳任何结论。",
+            }
+            state["steps"] = int(state.get("steps", 0)) + 1
+            await self._save_teaching(turn, state, event={"kind": "expert", "role": role})
+            return {**state, "phase": "tool_done"}
         except Exception:
             row.status = "failed"
             row.error_code = "EXPERT_UNAVAILABLE"

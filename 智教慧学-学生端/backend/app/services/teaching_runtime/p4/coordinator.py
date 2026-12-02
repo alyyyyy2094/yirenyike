@@ -156,18 +156,21 @@ class TeachingStepClient:
     def __init__(self, client: PlanningClient | None = None):
         self.client = client or PlanningClient()
 
-    async def decide(self, *, student_id: int, payload: dict[str, Any]) -> tuple[TeachingDecision, dict[str, Any]]:
-        return await self._decide(self.client.teaching_step(student_id, payload))
+    async def decide(self, *, student_id: int, payload: dict[str, Any],
+                     timeout: float | None = None) -> tuple[TeachingDecision, dict[str, Any]]:
+        return await self._decide(self.client.teaching_step(student_id, payload), timeout=timeout)
 
     async def decide_streaming(self, *, student_id: int, payload: dict[str, Any],
-                               on_chunk: Callable[[str], Awaitable[None]]) -> tuple[TeachingDecision, dict[str, Any]]:
-        return await self._decide(self.client.teaching_step(student_id, payload, on_chunk=on_chunk))
+                               on_chunk: Callable[[str], Awaitable[None]],
+                               timeout: float | None = None) -> tuple[TeachingDecision, dict[str, Any]]:
+        return await self._decide(self.client.teaching_step(student_id, payload, on_chunk=on_chunk), timeout=timeout)
 
-    async def _decide(self, request: Awaitable[dict]) -> tuple[TeachingDecision, dict[str, Any]]:
+    async def _decide(self, request: Awaitable[dict], *, timeout: float | None = None) -> tuple[TeachingDecision, dict[str, Any]]:
         try:
+            configured = timeout if timeout is not None else settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS
             raw = await asyncio.wait_for(
                 request,
-                timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
+                timeout=max(0.1, min(float(configured), settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS)),
             )
         except TimeoutError as exc:
             raise CoordinatorError("协调者调用超时", "MODEL_UNAVAILABLE") from exc

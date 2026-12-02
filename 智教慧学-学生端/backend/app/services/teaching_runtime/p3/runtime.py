@@ -8,10 +8,13 @@
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import logging
 import os
 import socket
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol, TypedDict
 from uuid import uuid4
@@ -77,6 +80,7 @@ from app.services.learning_reading_guide import quick_reading_answer, reading_fo
 TERMINAL_TURN_STATUSES = {"finished", "failed", "cancelled"}
 RUNNABLE_TURN_STATUSES = {"accepted", "running"}
 ConversationContext = LearningConversation | LearningWorkspaceContext
+logger = logging.getLogger(__name__)
 
 
 def utcnow() -> datetime:
@@ -100,7 +104,15 @@ def problem(status_code: int, code: ErrorCode | str, message: str) -> HTTPExcept
 
 
 class TurnCancelled(Exception):
-    """当前执行代际已取消；由运行器统一收尾。"""
+    """当前回合已取消、删除或超时；由运行器统一收尾。"""
+
+
+class ExecutionLost(Exception):
+    """租约已被新执行器接管；旧执行器不得再写快照、事件或终态。"""
+
+
+class TurnDeadlineExceeded(Exception):
+    """统一回合截止时间已到；保留已完成结果并说明需重试的步骤。"""
 
 
 class RuntimeGraphState(TypedDict, total=False):
@@ -129,6 +141,9 @@ class RuntimeGraphState(TypedDict, total=False):
     steps: int
     revision: int
     generation: int
+    # 执行权：generation/lease_owner 必须与数据库当前值一致；取消与删除不使用该代际。
+    lease_owner: str
+    deadline_at: float
     status: str
     cancelled: bool
     # P4：教学状态、按回合预算与最近观测；LangGraph 只传递 TypedDict 已声明字段。
@@ -168,6 +183,31 @@ class TeachingRuntime:
         self.db = db
         self.model_step = model_step or ModelStepClient()
         self.owner = f"{socket.gethostname()}:{os.getpid()}:{uuid4().hex[:8]}"
+        # 当前进程正在执行的回合；只用于给事件写入加执行权检查。
+        self._run_guard: tuple[str, int, str, str] | None = None
+
+    # ------------------------------------------------------------------ 回合时钟
+
+    @staticmethod
+    def _remaining_seconds(state: RuntimeGraphState) -> float:
+        deadline = state.get("deadline_at")
+        if not deadline:
+            return float(settings.TEACHING_RUNTIME_TURN_TIMEOUT_SECONDS)
+        try:
+            return max(0.0, float(deadline) - time.time())
+        except (TypeError, ValueError):
+            return float(settings.TEACHING_RUNTIME_TURN_TIMEOUT_SECONDS)
+
+    def _call_timeout(self, state: RuntimeGraphState, configured: float) -> float:
+        """单次模型/工具超时不得超过统一回合截止时间。"""
+        remaining = self._remaining_seconds(state)
+        if remaining <= 0:
+            raise TurnDeadlineExceeded("本次回合已到统一截止时间")
+        return max(0.1, min(float(configured), remaining))
+
+    @staticmethod
+    def _deadline_from_snapshot() -> float:
+        return time.time() + float(settings.TEACHING_RUNTIME_TURN_TIMEOUT_SECONDS)
 
     # ------------------------------------------------------------------ 会话与输入
 
@@ -378,6 +418,12 @@ class TeachingRuntime:
     ) -> int:
         if turn.deleted_at is not None:
             raise TurnCancelled("回合已删除")
+        # 运行期事件也纳入执行权检查；取消收尾本身允许写“late_result_ignored”。
+        if self._run_guard and self._run_guard[0] == turn.id and not turn.cancel_requested:
+            _, generation, owner, execution_id = self._run_guard
+            await self._ensure_execution_right(
+                turn, generation, owner=owner, execution_id=execution_id or None,
+            )
         context = context or await self._turn_context(turn)
         seq = await self._next_seq(context)
         event = LearningEvent(
@@ -868,12 +914,14 @@ class TeachingRuntime:
                 turn_id=turn.id, execution_id=execution.id, status=TurnStatus(turn.status),
                 generation=int(turn.generation or 0), cancel_requested=bool(turn.cancel_requested),
             )
+        # 取消不递增执行代际：代际只回答“谁拥有执行权”。取消是独立标记，
+        # 运行中的执行器看到它后自行收尾；接管后的新执行器仍会读到同一取消请求。
         turn.cancel_requested = True
-        turn.generation = int(turn.generation or 0) + 1
         turn.updated_at = utcnow()
         await self._event(
             turn, "cancel_requested",
-            {"execution_id": execution.id, "generation": turn.generation, "request_id": body.request_id},
+            {"execution_id": execution.id, "generation": int(turn.generation or 0),
+             "request_id": body.request_id},
             execution_id=execution.id, commit=False,
         )
         if turn.status in ("accepted", "waiting"):
@@ -965,37 +1013,79 @@ class TeachingRuntime:
     # ------------------------------------------------------------------ 租约与恢复
 
     async def claim_turn(self, turn_id: str, *, owner: str, lease_seconds: float | None = None) -> bool:
-        ttl = lease_seconds or settings.TEACHING_RUNTIME_LEASE_SECONDS
+        """取得执行权；新执行器接管时递增执行代际。
+
+        代际只表示“哪一次执行拥有写权”，不承载取消或删除版本。取消只写
+        `cancel_requested`，删除只写墓碑；这样接管不会把取消吞掉，取消也不会
+        让另一个进程误以为自己是新代际。
+        """
+        ttl = max(
+            float(lease_seconds or settings.TEACHING_RUNTIME_LEASE_SECONDS),
+            float(settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS) + 5,
+        )
         now = utcnow()
         expires = now + timedelta(seconds=ttl)
-        turn = (await self.db.execute(
-            select(LearningTurn).where(LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None))
-        )).scalars().first()
+        query = select(LearningTurn).where(
+            LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None)
+        )
+        if self.db.get_bind().dialect.name != "sqlite":
+            query = query.with_for_update()
+        turn = (await self.db.execute(query)).scalars().first()
         if turn is None or turn.status not in RUNNABLE_TURN_STATUSES:
             return False
         context = await self._turn_context(turn)
-        if context.lease_owner and context.lease_owner != owner and context.lease_expires_at and context.lease_expires_at > now:
+        same_owner = bool(
+            turn.lease_owner == owner
+            and turn.lease_expires_at is not None
+            and turn.lease_expires_at > now
+        )
+        context_blocks = bool(
+            context.lease_owner and context.lease_owner != owner
+            and context.lease_expires_at and context.lease_expires_at > now
+            # 本回合自己的租约已过期时允许接管，即使会话租约还未来得及清理；
+            # 没有本回合租约（新回合）则仍要尊重新回合的会话锁。
+            and (turn.lease_expires_at is None or turn.lease_expires_at > now)
+        )
+        if context_blocks:
             await self.db.rollback()
             return False
+        observed_generation = int(turn.generation or 0)
+        generation = observed_generation if same_owner else observed_generation + 1
+        if turn.status == TurnStatus.RUNNING.value and not same_owner and turn.execution_id:
+            # 旧执行器的快照保留供恢复读取，但执行尝试本身以 superseded 收口；
+            # 旧进程之后即使跑完，也会因代际/租约不匹配而无法提交。
+            await self.db.execute(
+                update(LearningExecution).where(
+                    LearningExecution.id == turn.execution_id,
+                    LearningExecution.generation == observed_generation,
+                    LearningExecution.status.in_(("running", "suspended")),
+                ).values(status="failed", error_code="EXECUTION_SUPERSEDED",
+                         error_message="租约到期后由新执行器接管",
+                         finished_at=now)
+            )
         context.lease_owner = owner
         context.lease_expires_at = expires
         context.updated_at = now
-        result = await self.db.execute(
-            update(LearningTurn).where(
-                LearningTurn.id == turn_id,
-                LearningTurn.deleted_at.is_(None),
-                or_(
-                    LearningTurn.status == TurnStatus.ACCEPTED.value,
-                    and_(
-                        LearningTurn.status == TurnStatus.RUNNING.value,
-                        or_(
-                            LearningTurn.lease_expires_at.is_(None),
-                            LearningTurn.lease_expires_at < now,
-                        ),
+        conditions = [
+            LearningTurn.id == turn_id,
+            LearningTurn.deleted_at.is_(None),
+            LearningTurn.generation == observed_generation,
+        ]
+        if not same_owner:
+            conditions.append(or_(
+                LearningTurn.status == TurnStatus.ACCEPTED.value,
+                and_(
+                    LearningTurn.status == TurnStatus.RUNNING.value,
+                    or_(
+                        LearningTurn.lease_expires_at.is_(None),
+                        LearningTurn.lease_expires_at < now,
                     ),
                 ),
-            ).values(
+            ))
+        result = await self.db.execute(
+            update(LearningTurn).where(*conditions).values(
                 status=TurnStatus.RUNNING.value,
+                generation=generation,
                 lease_owner=owner,
                 lease_expires_at=expires,
                 started_at=func.coalesce(LearningTurn.started_at, now),
@@ -1008,7 +1098,45 @@ class TeachingRuntime:
         await self.db.commit()
         return True
 
-    async def _release_lease(self, turn: LearningTurn, owner: str) -> None:
+    async def renew_lease(self, turn_id: str, *, owner: str, generation: int,
+                          lease_seconds: float | None = None) -> bool:
+        """用同一执行代际续租；失去执行权时返回 False。"""
+        ttl = max(
+            float(lease_seconds or settings.TEACHING_RUNTIME_LEASE_SECONDS),
+            float(settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS) + 5,
+        )
+        now = utcnow()
+        expires = now + timedelta(seconds=ttl)
+        result = await self.db.execute(
+            update(LearningTurn).where(
+                LearningTurn.id == turn_id,
+                LearningTurn.deleted_at.is_(None),
+                LearningTurn.status == TurnStatus.RUNNING.value,
+                LearningTurn.generation == generation,
+                LearningTurn.lease_owner == owner,
+            ).values(lease_expires_at=expires, updated_at=now)
+        )
+        if result.rowcount != 1:
+            await self.db.rollback()
+            return False
+        turn = (await self.db.execute(
+            select(LearningTurn).where(LearningTurn.id == turn_id)
+        )).scalars().first()
+        if turn is not None:
+            context = await self._turn_context(turn)
+            if context.lease_owner == owner:
+                context.lease_expires_at = expires
+                context.updated_at = now
+        await self.db.commit()
+        return True
+
+    async def _release_lease(self, turn: LearningTurn, owner: str, *, generation: int | None = None) -> None:
+        turn_conditions = [
+            LearningTurn.id == turn.id,
+            LearningTurn.lease_owner == owner,
+        ]
+        if generation is not None:
+            turn_conditions.append(LearningTurn.generation == generation)
         if turn.conversation_id.startswith("chat-"):
             statement = update(LearningConversation).where(
                 LearningConversation.id == turn.conversation_id, LearningConversation.lease_owner == owner,
@@ -1021,9 +1149,7 @@ class TeachingRuntime:
             )
         await self.db.execute(statement.values(lease_owner=None, lease_expires_at=None, updated_at=utcnow()))
         await self.db.execute(
-            update(LearningTurn).where(
-                LearningTurn.id == turn.id, LearningTurn.lease_owner == owner
-            ).values(lease_owner=None, lease_expires_at=None)
+            update(LearningTurn).where(*turn_conditions).values(lease_owner=None, lease_expires_at=None)
         )
         await self.db.commit()
 
@@ -1039,7 +1165,6 @@ class TeachingRuntime:
                         or_(
                             LearningTurn.lease_expires_at.is_(None),
                             LearningTurn.lease_expires_at < now,
-                            LearningTurn.cancel_requested.is_(True),
                         ),
                     ),
                 ),
@@ -1063,35 +1188,82 @@ class TeachingRuntime:
             return None
         turn = None
         final: RuntimeGraphState = {}
+        generation = 0
+        execution: LearningExecution | None = None
         try:
             turn = (await self.db.execute(
                 select(LearningTurn).where(LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None))
             )).scalars().first()
             if turn is None:
                 return None
+            generation = int(turn.generation or 0)
+            # 新执行尝试尚未创建，先不绑定 execution_id，避免把上一次尝试的 ID
+            # 带进 turn_started 事件检查。
+            self._run_guard = (turn.id, generation, owner, "")
             if turn.cancel_requested:
                 execution = await self.db.get(LearningExecution, turn.execution_id) if turn.execution_id else None
-                await self._finalize_cancelled(turn, execution)
+                await self._finalize_cancelled(
+                    turn, execution, expected_generation=generation, owner=owner,
+                )
+                await self.db.refresh(turn)
                 return self._snapshot(turn)
             execution = await self._begin_execution(turn)
+            self._run_guard = (turn.id, generation, owner, execution.id)
             state = await self._initial_state(turn)
+            if self._remaining_seconds(state) <= 0:
+                raise TurnDeadlineExceeded("本次回合已到统一截止时间")
             graph = self._build_graph()
             final = state
             async for value in graph.astream(state, stream_mode="values"):
                 final = value  # type: ignore[assignment]
+                await self._ensure_execution_right(
+                    turn, generation, owner=owner, execution_id=execution.id,
+                )
+                if str(turn.status or "") in TERMINAL_TURN_STATUSES:
+                    # 终态已由 node_finish/node_fail 在事务内写入；此时不再覆盖快照，
+                    # 但必须让图继续完成路由，不能在 decide 的 failed 中间态提前 break。
+                    if execution.status in ("running", "suspended"):
+                        await self._save_snapshot(turn, execution, final)
+                    break
                 await self._save_snapshot(turn, execution, final)
-                await self._ensure_not_cancelled(turn, int(turn.generation or 0))
+                await self._ensure_not_cancelled(turn, generation)
+                if self._remaining_seconds(final) <= 0:
+                    raise TurnDeadlineExceeded("本次回合已到统一截止时间")
             await self._close_after_graph(turn, execution, final)
             await self.db.refresh(turn)
             return self._snapshot(turn)
-        except TurnCancelled:
-            execution = await self.db.get(LearningExecution, turn.execution_id) if turn and turn.execution_id else None
+        except ExecutionLost as exc:
+            # 新执行器已经接管；旧进程不得覆盖快照、事件或终态。
+            logger.warning("teaching_runtime_execution_lost turn=%s generation=%s: %s",
+                           turn_id, generation, exc)
+            await self.db.rollback()
+            return None
+        except TurnDeadlineExceeded as exc:
+            await self.db.rollback()
+            if turn is None:
+                return None
+            turn = await self.db.get(LearningTurn, turn_id)
+            if turn is not None and turn.execution_id:
+                execution = await self.db.get(LearningExecution, turn.execution_id)
             if turn is not None:
-                await self._finalize_cancelled(turn, execution)
+                await self._finalize_failed(
+                    turn, execution, "TURN_DEADLINE_EXCEEDED", str(exc), state=final,
+                    expected_generation=generation, owner=owner,
+                )
                 await self.db.refresh(turn)
                 return self._snapshot(turn)
             return None
+        except TurnCancelled:
+            if turn is None:
+                return None
+            execution = await self.db.get(LearningExecution, turn.execution_id) if turn.execution_id else None
+            finalized = await self._finalize_cancelled(
+                turn, execution, expected_generation=generation, owner=owner,
+            )
+            await self.db.refresh(turn)
+            return self._snapshot(turn) if finalized else None
         except Exception as exc:
+            logger.exception("teaching_runtime_turn_failed turn=%s", turn_id)
             await self.db.rollback()
             execution = None
             if turn is not None:
@@ -1099,13 +1271,25 @@ class TeachingRuntime:
                 if turn is not None and turn.execution_id:
                     execution = await self.db.get(LearningExecution, turn.execution_id)
             if turn is not None:
-                await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, str(exc)[:500], state=final)
+                finalized = await self._finalize_failed(
+                    turn, execution, ErrorCode.INTERNAL, str(exc)[:500], state=final,
+                    expected_generation=generation, owner=owner,
+                )
+                if not finalized:
+                    return None
                 await self.db.refresh(turn)
                 return self._snapshot(turn)
             raise
         finally:
+            self._run_guard = None
             if turn is not None:
-                await self._release_lease(turn, owner)
+                try:
+                    # 回滚后 ORM 属性可能已过期；按主键重新取一次再释放租约。
+                    fresh = await self.db.get(LearningTurn, turn_id)
+                    if fresh is not None:
+                        await self._release_lease(fresh, owner, generation=generation)
+                except Exception:
+                    await self.db.rollback()
 
     async def _begin_execution(self, turn: LearningTurn) -> LearningExecution:
         count = await self.db.scalar(
@@ -1138,11 +1322,12 @@ class TeachingRuntime:
         return execution
 
     async def _initial_state(self, turn: LearningTurn) -> RuntimeGraphState:
+        # 接管后的新执行器要能继续上一个执行器已保存的步骤；代际只决定写权，
+        # 不把已完成的工具结果和预算丢掉。最新快照若属于更早回合仍按 turn_id 隔离。
         prior = (await self.db.execute(
             select(LearningExecution).where(
                 LearningExecution.turn_id == turn.id,
                 LearningExecution.id != turn.execution_id,
-                LearningExecution.generation == int(turn.generation or 0),
                 LearningExecution.snapshot.is_not(None),
             ).order_by(LearningExecution.attempt_no.desc()).limit(1)
         )).scalars().first()
@@ -1187,6 +1372,8 @@ class TeachingRuntime:
             ),
             "revision": int(turn.revision or 0),
             "generation": int(turn.generation or 0),
+            "lease_owner": str(turn.lease_owner or ""),
+            "deadline_at": float(snapshot.get("deadline_at") or self._deadline_from_snapshot()),
             "status": turn.status,
         }
         if (snapshot.get("phase") == "decided" and (snapshot.get("decision") or {}).get("kind") == "next_action"
@@ -1206,16 +1393,86 @@ class TeachingRuntime:
 
         return build_runtime_graph(self)
 
+    @staticmethod
+    def _compact_snapshot(state: RuntimeGraphState) -> dict[str, Any]:
+        """按上限裁剪快照，但保留恢复所需的动作、预算与引用。
+
+        旧实现超限时只剩 phase/status，接管后只能从头猜。这里先保留可恢复字段，
+        再逐步缩短正文、观测与教学状态；`text`/`tool_result` 等可从事件或账本重读。
+        """
+        limit = int(settings.TEACHING_RUNTIME_SNAPSHOT_MAX_BYTES)
+        important = (
+            "turn_id", "conversation_id", "phase", "status", "capability", "capability_source",
+            "steps", "generation", "lease_owner", "deadline_at", "revision",
+            "budget", "pending_actions", "current_action", "plan_hints_only", "hints_only",
+            "artifacts", "partial_replies", "tool_history", "task_context", "task_context_provided",
+            "teaching_version", "wait_id", "scaffold_processed_turn", "decision", "error",
+        )
+        data = {key: state[key] for key in important if key in state}
+        data["truncated"] = True
+        data["reason"] = "snapshot_too_large"
+        if "last_observation" in state and isinstance(state["last_observation"], dict):
+            observation = dict(state["last_observation"])
+            if "summary" in observation:
+                observation["summary"] = str(observation["summary"])[:600]
+            data["last_observation"] = observation
+        # 教学状态可由上下文重建；正文/工具原始结果已写入事件，按需重读。
+        for candidate in ("teaching", "tool_result", "message", "text", "resume", "command"):
+            value = state.get(candidate)
+            if value not in (None, "", {}, []):
+                data.setdefault(candidate, value)
+        for key in ("teaching", "tool_result", "message", "text", "resume", "command"):
+            encoded = json.dumps(data, ensure_ascii=False, default=str)
+            if len(encoded.encode("utf-8")) <= limit:
+                break
+            if key in data:
+                if key == "teaching" or key == "tool_result":
+                    del data[key]
+                else:
+                    data[key] = str(data[key])[:800] if isinstance(data[key], str) else data[key]
+        # 最后仍超限时只裁可重建的观测/教学字段，不丢动作和预算。
+        for key in ("last_observation", "teaching", "tool_result", "text", "message"):
+            encoded = json.dumps(data, ensure_ascii=False, default=str)
+            if len(encoded.encode("utf-8")) <= limit:
+                break
+            data.pop(key, None)
+        return data
+
     async def _save_snapshot(self, turn: LearningTurn, execution: LearningExecution, state: RuntimeGraphState) -> None:
         if turn.deleted_at is not None:
             raise TurnCancelled("回合已删除")
+        generation = state.get("generation")
+        if generation is None:
+            generation = int(turn.generation or execution.generation or 0)
+        owner = state.get("lease_owner") or turn.lease_owner or execution.lease_owner
+        await self._ensure_execution_right(
+            turn, int(generation), owner=str(owner) if owner else None,
+            execution_id=execution.id,
+        )
         data = dict(state)
         encoded = json.dumps(data, ensure_ascii=False, default=str)
         if len(encoded.encode("utf-8")) > settings.TEACHING_RUNTIME_SNAPSHOT_MAX_BYTES:
-            data = {
-                "turn_id": turn.id, "phase": data.get("phase"), "status": data.get("status"),
-                "truncated": True, "reason": "snapshot_too_large",
-            }
+            data = self._compact_snapshot(state)  # type: ignore[assignment]
+        lease_filter = (
+            LearningExecution.lease_owner == str(owner)
+            if owner else LearningExecution.lease_owner.is_(None)
+        )
+        result = await self.db.execute(
+            update(LearningExecution).where(
+                LearningExecution.id == execution.id,
+                LearningExecution.turn_id == turn.id,
+                LearningExecution.generation == int(generation),
+                lease_filter,
+                LearningExecution.status.in_(("running", "suspended")),
+            ).values(
+                snapshot=data,
+                schema_version=CONTRACT_VERSION,
+                checkpoint_ref=f"snapshot:{turn.id}:{execution.attempt_no}",
+            )
+        )
+        if result.rowcount != 1:
+            await self.db.rollback()
+            raise ExecutionLost("执行尝试已被新代际接管")
         execution.snapshot = data
         execution.schema_version = CONTRACT_VERSION
         execution.checkpoint_ref = f"snapshot:{turn.id}:{execution.attempt_no}"
@@ -1224,6 +1481,11 @@ class TeachingRuntime:
     async def _close_after_graph(
         self, turn: LearningTurn, execution: LearningExecution, state: RuntimeGraphState
     ) -> None:
+        await self._ensure_execution_right(
+            turn, int(state.get("generation", 0)),
+            owner=str(state.get("lease_owner") or turn.lease_owner or ""),
+            execution_id=execution.id,
+        )
         phase = state.get("phase")
         if turn.status in TERMINAL_TURN_STATUSES:
             if execution.status == "running":
@@ -1244,18 +1506,73 @@ class TeachingRuntime:
         # 图没有给出终态：保守失败，避免回合永久 running。
         await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, "运行时未产生终态", state=state)
 
+    async def _ensure_execution_right(
+        self, turn: LearningTurn, generation: int, *, owner: str | None = None,
+        execution_id: str | None = None, allow_cancelled: bool = False,
+    ) -> None:
+        """在写事务内重新读取并检查执行权。
+
+        PostgreSQL 上 `with_for_update` 会锁住宿主行直到本次提交，后续快照、
+        教学状态、等待与终态写入都在同一把锁内完成；代际变化即视为失去执行权。
+        """
+        query = select(LearningTurn).where(
+            LearningTurn.id == turn.id, LearningTurn.deleted_at.is_(None)
+        )
+        if self.db.get_bind().dialect.name != "sqlite":
+            query = query.with_for_update()
+        fresh = (await self.db.execute(query)).scalars().first()
+        if fresh is None or fresh.deleted_at is not None:
+            raise TurnCancelled("回合已删除")
+        if fresh.cancel_requested and not allow_cancelled:
+            raise TurnCancelled("回合已取消")
+        if int(fresh.generation or 0) != int(generation):
+            raise ExecutionLost("执行代际已被接管")
+        if owner and str(fresh.lease_owner or "") != owner:
+            raise ExecutionLost("租约已转移给新执行器")
+        if execution_id and str(fresh.execution_id or "") != execution_id:
+            raise ExecutionLost("执行尝试已被新执行器替换")
+        # 把最新代际/租约写回 ORM 对象，避免后续快照使用旧值。
+        turn.generation = fresh.generation
+        turn.lease_owner = fresh.lease_owner
+        turn.lease_expires_at = fresh.lease_expires_at
+        turn.execution_id = fresh.execution_id
+        turn.cancel_requested = fresh.cancel_requested
+        turn.deleted_at = fresh.deleted_at
+        turn.status = fresh.status
+
     async def _ensure_not_cancelled(self, turn: LearningTurn, generation: int) -> None:
         await self.db.refresh(turn)
         if turn.deleted_at is not None:
             raise TurnCancelled("回合已删除")
-        if turn.cancel_requested or int(turn.generation or 0) != generation:
-            raise TurnCancelled("执行代际已取消")
+        if turn.cancel_requested:
+            raise TurnCancelled("执行已取消")
+        # `generation` 是执行代际；新执行器接管后旧进程必须立即停止。
+        owner = None
+        execution_id = None
+        if self._run_guard and self._run_guard[0] == turn.id:
+            _, guard_generation, owner, execution_id = self._run_guard
+            if guard_generation != int(generation):
+                raise ExecutionLost("本地执行代际与状态不一致")
+        await self._ensure_execution_right(
+            turn, generation, owner=owner, execution_id=execution_id or None,
+        )
 
     async def _finalize_cancelled(
-        self, turn: LearningTurn, execution: LearningExecution | None, *, commit: bool = True
-    ) -> None:
+        self, turn: LearningTurn, execution: LearningExecution | None, *, commit: bool = True,
+        expected_generation: int | None = None, owner: str | None = None,
+    ) -> bool:
         if turn.status == TurnStatus.CANCELLED.value:
-            return
+            return True
+        if expected_generation is not None:
+            try:
+                await self._ensure_execution_right(
+                    turn, expected_generation, owner=owner,
+                    execution_id=execution.id if execution else None,
+                    allow_cancelled=True,
+                )
+            except (ExecutionLost, TurnCancelled):
+                await self.db.rollback()
+                return False
         turn.status = TurnStatus.CANCELLED.value
         turn.finished_at = utcnow()
         turn.updated_at = utcnow()
@@ -1275,17 +1592,30 @@ class TeachingRuntime:
                 turn, "turn_finished", {"status": "cancelled"},
                 execution_id=execution.id if execution else None, commit=False,
             )
-        except TurnCancelled:
+        except (TurnCancelled, ExecutionLost):
             pass
         if commit:
             await self.db.commit()
+        return True
 
     async def _finalize_failed(
         self, turn: LearningTurn, execution: LearningExecution | None, code: ErrorCode | str, message: str,
-        *, state: RuntimeGraphState | None = None,
-    ) -> None:
+        *, state: RuntimeGraphState | None = None, expected_generation: int | None = None,
+        owner: str | None = None,
+    ) -> bool:
         if turn.status in TERMINAL_TURN_STATUSES:
-            return
+            return True
+        if expected_generation is not None:
+            try:
+                await self._ensure_execution_right(
+                    turn, expected_generation, owner=owner,
+                    execution_id=execution.id if execution else None,
+                )
+            except (ExecutionLost, TurnCancelled) as exc:
+                logger.warning("teaching_runtime_finalize_blocked turn=%s generation=%s: %s",
+                               turn.id, expected_generation, exc)
+                await self.db.rollback()
+                return False
         code_value = code.value if isinstance(code, ErrorCode) else str(code)
         error = {"code": code_value, "message": message[:500]}
         turn.status = TurnStatus.FAILED.value
@@ -1318,6 +1648,7 @@ class TeachingRuntime:
             execution_id=execution.id if execution else None, commit=False,
         )
         await self.db.commit()
+        return True
 
     # ------------------------------------------------------------------ 图节点
 
@@ -1360,11 +1691,23 @@ class TeachingRuntime:
                             "当前可用只读动作验证事件、等待和恢复，不会创建任务或写学习账本。",
                     "artifact_type": "runtime_note", "artifact_status": "draft",
                 }}
+            await self.renew_lease(
+                turn.id, owner=str(state.get("lease_owner") or turn.lease_owner or ""),
+                generation=int(state.get("generation", 0)),
+            )
             try:
-                decision = await self.model_step.decide(
-                    student=state["student_id"], course_id=state["course_id"],
-                    message=state.get("message", ""), command=command,
+                decision = await asyncio.wait_for(
+                    self.model_step.decide(
+                        student=state["student_id"], course_id=state["course_id"],
+                        message=state.get("message", ""), command=command,
+                    ),
+                    timeout=self._call_timeout(state, settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS),
                 )
+            except (asyncio.TimeoutError, TimeoutError):
+                return {**state, "phase": "failed", "error": {
+                    "code": ErrorCode.MODEL_UNAVAILABLE.value,
+                    "message": "模型步超过本次回合剩余时间，已保留已完成结果，请稍后重试。",
+                }}
             except Exception as exc:  # 模型不可用不伪装成教学结论
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value,
@@ -1492,6 +1835,11 @@ class TeachingRuntime:
     async def _wait_state(
         self, turn: LearningTurn, state: RuntimeGraphState, wait_decision: dict[str, Any]
     ) -> RuntimeGraphState:
+        await self._ensure_execution_right(
+            turn, int(state.get("generation", 0)),
+            owner=str(state.get("lease_owner") or turn.lease_owner or ""),
+            execution_id=turn.execution_id,
+        )
         wait_id = f"wait-{uuid4().hex[:20]}"
         binding = dict(wait_decision.get("binding") or {})
         payload = dict(wait_decision.get("wait_payload") or {})
@@ -1627,7 +1975,22 @@ class TeachingRuntime:
             name=name, version="1.0.0", arguments=arguments,
         )
         await self._event(turn, "tool_started", {"name": name, "arguments": arguments}, commit=True)
-        result: ToolResult = await executor.execute(call, ctx)
+        if not await self.renew_lease(
+            turn.id, owner=str(state.get("lease_owner") or turn.lease_owner or ""),
+            generation=int(state.get("generation", 0)),
+        ):
+            raise ExecutionLost("租约续期失败，执行权已转移")
+        try:
+            result: ToolResult = await asyncio.wait_for(
+                executor.execute(call, ctx),
+                timeout=self._call_timeout(state, settings.TEACHING_RUNTIME_TOOL_TIMEOUT_SECONDS),
+            )
+        except (asyncio.TimeoutError, TimeoutError):
+            await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+            error = {"code": ErrorCode.TOOL_TIMEOUT.value, "message": "工具调用超过本次回合剩余时间"}
+            await self._event(turn, "tool_error", {"name": name, **error}, commit=False)
+            return {**state, "phase": "tool_done", "tool_error": error,
+                    "steps": int(state.get("steps", 0)) + 1}
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         if not result.ok:
             error = result.error.model_dump(mode="json") if result.error else {
@@ -1914,5 +2277,7 @@ class TeachingRuntime:
         execution = await self.db.get(LearningExecution, turn.execution_id) if turn.execution_id else None
         await self._finalize_failed(
             turn, execution, error.get("code", ErrorCode.INTERNAL.value), error.get("message", "运行时失败"), state=state,
+            expected_generation=int(state.get("generation", 0)),
+            owner=str(state.get("lease_owner") or turn.lease_owner or ""),
         )
         return {**state, "phase": "failed", "status": TurnStatus.FAILED.value, "error": error}
