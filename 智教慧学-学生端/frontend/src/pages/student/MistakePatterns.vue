@@ -578,7 +578,7 @@ onMounted(() => {
 
   .page-title {
     margin: 0;
-    font-size: 24px;
+    font-size: var(--page-heading-size);
     font-weight: 700;
     color: var(--text-primary);
     display: flex;

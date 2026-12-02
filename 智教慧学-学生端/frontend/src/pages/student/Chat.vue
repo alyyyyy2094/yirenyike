@@ -2,7 +2,7 @@
   <div class="chat-page aly-font">
     <div class="chat-header course-heading">
       <div>
-        <h1>AI 助学</h1>
+        <h1>AI 答疑</h1>
         <span class="mode-description">{{ currentModeDesc }}</span>
       </div>
       <div class="header-actions">
@@ -39,8 +39,8 @@
         <div class="chat-messages " ref="messagesRef" @scroll="handleMessagesScroll">
           <div v-if="messages.length === 0" class="empty-state">
             <svg viewBox="0 0 24 24" class="empty-ico"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <p>开始向 AI 助学提问吧！</p>
-            <p class="hint">AI 助学将展示任务规划、资料查询和答案生成进度</p>
+            <p>有问题？先问 AI 答疑。</p>
+            <p class="hint">适合快速问概念、查资料；需要带练或规划时，请去学习工作台。</p>
             <div class="suggest-row">
               <button v-for="q in suggestions" :key="q" class="suggest-chip" @click="fillQuestion(q)">{{ q }}</button>
             </div>

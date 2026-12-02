@@ -53,6 +53,26 @@ function cell(value: unknown) {
   return String(value)
 }
 
+const fieldLabels: Record<string, string> = {
+  mode: '方式',
+  space: '空间',
+  note: '说明',
+  step: '步骤',
+  action: '操作',
+  result: '结果',
+  value: '值',
+  complexity: '复杂度',
+  status: '状态',
+}
+const diagramTypeLabels: Record<string, string> = {
+  table: '对照表',
+  tree: '树形图',
+  timeline: '时间线',
+  graph: '关系图',
+}
+const headerLabel = (key: string) => fieldLabels[key] ?? key
+const diagramTypeLabel = (value: string) => diagramTypeLabels[value] ?? value
+
 async function load(method: string) {
   if (!method) return
   selected.value = method
@@ -102,7 +122,7 @@ onMounted(async () => {
       <aside class="panel steps-panel">
         <div class="panel-head">
           <h2>{{ detail.section_code }} {{ detail.label }}</h2>
-          <span class="chip">{{ detail.diagram_type }}</span>
+          <span class="chip">{{ diagramTypeLabel(detail.diagram_type) }}</span>
         </div>
         <p class="summary">{{ detail.summary }}</p>
         <p v-if="detail.limitations" class="limit">限制：{{ detail.limitations }}</p>
@@ -115,7 +135,7 @@ onMounted(async () => {
               <span class="step-index">{{ index + 1 }}</span>
               <span class="step-body">
                 <span v-for="key in stepHeaders" :key="key" class="kv">
-                  <b>{{ key }}</b><span>{{ cell((step as Record<string, unknown>)[key]) }}</span>
+                  <b>{{ headerLabel(key) }}</b><span>{{ cell((step as Record<string, unknown>)[key]) }}</span>
                 </span>
               </span>
             </button>
@@ -126,12 +146,12 @@ onMounted(async () => {
       <section class="panel visual-panel">
         <div class="panel-head">
           <h2>图示</h2>
-          <span class="mono">{{ detail.rule_id || detail.capability_id }}</span>
+          <span class="mono">逐步对照</span>
         </div>
         <LearningTree v-if="treeDiagram" :diagram="treeDiagram" :label="`${detail.label} 树形图`" />
         <div v-else-if="activeDiagram?.kind === 'table'" class="table-wrap">
           <table>
-            <thead><tr><th v-for="header in activeDiagram.headers" :key="header">{{ header }}</th></tr></thead>
+            <thead><tr><th v-for="header in activeDiagram.headers" :key="header">{{ headerLabel(header) }}</th></tr></thead>
             <tbody>
               <tr v-for="(row, index) in activeDiagram.rows" :key="index" :class="{ active: index === selectedStep }">
                 <td v-for="(value, column) in row" :key="column">{{ value }}</td>
@@ -161,7 +181,7 @@ onMounted(async () => {
 .method-gallery { max-width: calc(var(--page-width) + 2 * var(--page-gutter)); margin: 0 auto; color: var(--text-primary); }
 .head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
 .eyebrow { margin: 0; color: var(--color-primary); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
-h1 { margin: 4px 0; font-size: 28px; }
+h1 { margin: 4px 0; font-size: var(--page-heading-size); }
 .sub, .muted { color: var(--text-secondary); }
 .picker { min-width: 240px; padding: 9px 12px; border: 1px solid var(--bg-divider); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); }
 .workspace { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; align-items: start; }
@@ -169,7 +189,7 @@ h1 { margin: 4px 0; font-size: 28px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 h2 { margin: 0; font-size: 17px; }
 .summary { line-height: 1.65; }
-.limit { color: var(--color-warn, #d08a2e); font-size: 13px; line-height: 1.55; }
+.limit { color: var(--orange); font-size: 13px; line-height: 1.55; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .chip { padding: 3px 8px; border: 1px solid var(--bg-divider); border-radius: 999px; font-size: 12px; }
 .chip.soft { color: var(--text-secondary); }
@@ -187,6 +207,7 @@ h2 { margin: 0; font-size: 17px; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th, td { padding: 7px 9px; border-bottom: 1px solid var(--bg-divider); text-align: left; vertical-align: top; }
 th { color: var(--text-secondary); font-weight: 600; }
+.visual-panel th:first-child, .visual-panel td:first-child { white-space: nowrap; }
 tr.active td { background: var(--accent-soft, rgba(220, 90, 150, .12)); }
 .timeline { display: grid; gap: 10px; padding: 0; margin: 14px 0; list-style: none; }
 .timeline li { display: flex; align-items: center; gap: 9px; font-size: 13px; }

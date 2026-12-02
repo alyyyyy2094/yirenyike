@@ -1,4 +1,10 @@
-/* 学生端课程路线主题。保留既有 aly 组件变量名，供题目、画布和抽屉复用。 */
+/* 学生端课程路线主题。保留既有 aly 组件变量名，供题目、画布和抽屉复用。
+ *
+ * 页面基线（2026-12-03）：
+ * - .aly-page 默认整页滚动；只有对话/工作台类页面使用视口锁定布局。
+ * - 新代码断点：1100px（紧凑桌面）、900px（平板/双栏改单栏）、640px（手机）。
+ * - 页面 h1 使用 --page-heading-size；首页书桌与登录页可使用 --heading-size 的编辑式大字。
+ */
 :root {
   color-scheme: light;
   --color-primary: #973760;
@@ -42,6 +48,7 @@
   --page-gutter: clamp(22px, 3.8vw, 56px);
   --page-width: 1228px;
   --heading-size: clamp(27px, 3.1vw, 41px);
+  --page-heading-size: clamp(26px, 2.4vw, 32px);
 }
 
 html[data-theme='dark'] {
@@ -206,7 +213,7 @@ button:not(:disabled) {
 
 .course-main .course-heading h1 {
   color: var(--text-primary);
-  font-size: var(--heading-size);
+  font-size: var(--page-heading-size);
   font-weight: 750;
   letter-spacing: -.025em;
   line-height: 1.2;

@@ -6,7 +6,7 @@ import { ChevronDown, LogOut, Moon, Sun } from 'lucide-vue-next'
 import { theme, toggleTheme } from '@/theme'
 import { useAuthStore } from '@/stores/auth'
 import LearningIcon from '@/components/LearningIcon.vue'
-import { primaryNavigation, secondaryNavigation, preferencesItem } from './studentNavigation'
+import { primaryNavigation, secondaryNavigation, secondaryNavigationGroups, preferencesItem } from './studentNavigation'
 import StudentProfile from './StudentProfile.vue'
 
 const props = defineProps<{ publicPreview: boolean }>()
@@ -53,10 +53,14 @@ function requestLogout() {
         <LearningIcon name="evidence" /><span>更多工具</span><ChevronDown :size="16" class="chevron" />
       </button>
       <div v-if="moreOpen" class="more-links">
-        <RouterLink v-for="item in secondaryNavigation" :key="item.path" :to="item.path" class="nav-item"
-          :class="{ active: isActive(item.path) }" @click="emit('navigate')">
-          <LearningIcon :name="item.icon" />{{ item.label }}
-        </RouterLink>
+        <div v-for="group in secondaryNavigationGroups" :key="group.label" class="nav-group">
+          <p class="nav-group-label">{{ group.label }}</p>
+          <RouterLink v-for="item in group.items" :key="item.path" :to="item.path" class="nav-item"
+            :class="{ active: isActive(item.path) }" :aria-current="isActive(item.path) ? 'page' : undefined"
+            @click="emit('navigate')">
+            <LearningIcon :name="item.icon" />{{ item.label }}
+          </RouterLink>
+        </div>
       </div>
     </div>
   </nav>
@@ -75,7 +79,7 @@ function requestLogout() {
 </template>
 
 <style scoped lang="scss">
-.student-nav { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.student-nav { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; scrollbar-gutter: stable; }
 .nav-item {
   position: relative;
   display: flex;
@@ -102,6 +106,15 @@ function requestLogout() {
 .more-toggle[aria-expanded='true'] .chevron { transform: rotate(180deg); }
 .more-links { padding-left: 12px; }
 .more-links .nav-item { font-size: 13px; min-height: 37px; }
+.nav-group + .nav-group { margin-top: 7px; }
+.nav-group-label {
+  margin: 3px 0 2px;
+  padding: 0 11px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
 .nav-footer { padding-top: 8px; border-top: 1px solid var(--bg-divider); }
 .account { display: flex; gap: 4px; align-items: center; padding: 7px 0 0; }
 .logout { flex: 0 0 35px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-tertiary); }

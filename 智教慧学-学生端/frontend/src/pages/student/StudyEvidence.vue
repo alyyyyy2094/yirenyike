@@ -187,7 +187,7 @@ onMounted(async () => {
 
 .topbar-title h1 {
   margin: 0;
-  font-size: 23px;
+  font-size: var(--page-heading-size);
   line-height: 1.25;
   font-weight: 800;
   color: var(--text-primary);
@@ -214,6 +214,11 @@ onMounted(async () => {
   gap: 6px;
   font-size: 11px;
   color: var(--text-tertiary);
+}
+
+.course-select > span {
+  flex: none;
+  white-space: nowrap;
 }
 
 .course-select select {
@@ -429,6 +434,8 @@ onMounted(async () => {
   .archive-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   }
 
   .archive-tab {

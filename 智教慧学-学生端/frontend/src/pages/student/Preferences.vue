@@ -206,7 +206,7 @@ const capabilityNotes: { name: string; note: string }[] = [
   gap: 16px;
 
   .page-title {
-    font-size: 20px;
+    font-size: var(--page-heading-size);
     font-weight: 700;
     color: var(--text-primary);
     display: flex;

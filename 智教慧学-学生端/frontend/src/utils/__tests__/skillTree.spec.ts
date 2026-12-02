@@ -11,6 +11,7 @@ import {
   computeSkillTreeLayout,
   computeChapterRootNames,
   chapterOrderOf,
+  compareSectionRank,
   type SkillNodeState,
 } from '../skillTree'
 import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
@@ -286,6 +287,20 @@ describe('computeSkillTreeLayout（M2 章序锚定布局，2026-10-12 拍板修�
     expect(chapterOrderOf('1.1 数据结构的基本概念')).toBeLessThan(chapterOrderOf('第2章 线性表'))
     // 无编号章仍在编号章之后
     expect(chapterOrderOf('我的排序笔记')).toBeGreaterThan(chapterOrderOf('第8章 排序'))
+  })
+
+  it('compareSectionRank：小节按教材编号排序，缺省小节排最前', () => {
+    const ordered = ['1.4 时间复杂度', '1.1 数据结构的基本概念', '1.3 算法及其特性', '1.5 空间复杂度', '1.2 逻辑结构与存储结构']
+      .sort(compareSectionRank)
+    expect(ordered).toEqual([
+      '1.1 数据结构的基本概念',
+      '1.2 逻辑结构与存储结构',
+      '1.3 算法及其特性',
+      '1.4 时间复杂度',
+      '1.5 空间复杂度',
+    ])
+    expect(compareSectionRank('1.10 扩展', '1.2 基础')).toBeGreaterThan(0)
+    expect(compareSectionRank(undefined, '1.1 数据结构')).toBeLessThan(0)
   })
 })
 

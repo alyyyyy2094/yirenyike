@@ -27,7 +27,7 @@ const canGoBack = computed(() => {
 })
 const locationTitle = computed(() => {
   const item = studentNavigation.find(item => route.path === item.path || route.path.startsWith(item.path + '/'))
-  return route.path === '/student/home' ? '我的课程' : item?.label ?? '学习工作台'
+  return route.path === '/student/home' ? '我的书桌' : item?.label ?? '学习工作台'
 })
 const dateLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())
 const isPreview = computed(() => route.path.startsWith('/preview/'))

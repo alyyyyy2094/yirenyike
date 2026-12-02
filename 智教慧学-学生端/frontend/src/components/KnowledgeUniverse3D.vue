@@ -292,8 +292,8 @@ defineExpose({ zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), resetView })
 </script>
 
 <style scoped>
-.universe-shell { position: relative; width: 100%; height: 100%; min-height: 520px; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #141b2c, #080c16 70%); border-radius: 12px; }
-.universe-canvas { width: 100%; height: 100%; min-height: 520px; }
+.universe-shell { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #141b2c, #080c16 70%); border-radius: 12px; }
+.universe-canvas { width: 100%; height: 100%; min-height: 0; }
 .universe-guide { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); color: #9caac4; font-size: 12px; padding: 10px 18px; border: 1px solid #263147; background: #0d1423dd; border-radius: 22px; pointer-events: none; white-space: nowrap; }
 .universe-label { position: absolute; top: 18px; left: 20px; color: #edf2ff; font-size: 16px; pointer-events: none; background: #0d1423e8; border: 1px solid #263147; padding: 12px 16px; border-radius: 10px; }
 .universe-label small { display: block; margin-top: 5px; color: #9caac4; font-size: 12px; }
@@ -308,7 +308,7 @@ defineExpose({ zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), resetView })
 .universe-panel button.active { border-color: #42516c; color: #e5edff; background: #1b2940; }
 .chapter-option { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 6px; font-size: 11px !important; text-align: left; }
 .chapter-option span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chapter-option small { color: #7d8da8; font-size: 10px; margin-left: auto; }
+.chapter-option small { color: #9daec8; font-size: 10px; margin-left: auto; }
 .universe-panel i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .universe-panel footer { border-top: 1px solid #263147; margin-top: 12px; padding-top: 10px; color: #8d9db8; font-size: 10px; line-height: 1.8; }
 .mastery-key { display: grid; gap: 14px; padding: 6px 3px; font-size: 11px; }
@@ -327,7 +327,7 @@ html[data-theme='light'] .universe-panel header small { color: #64748b; }
 html[data-theme='light'] .universe-panel button { color: #475569; }
 html[data-theme='light'] .universe-panel button.active { border-color: #cbd5e1; color: #0f172a; background: #f1f5f9; }
 html[data-theme='light'] .relation-toggle { border-color: #e2e8f0 !important; }
-html[data-theme='light'] .chapter-option small { color: #64748b; }
+html[data-theme='light'] .chapter-option small { color: #475569; }
 html[data-theme='light'] .universe-panel footer { border-color: #e2e8f0; color: #64748b; }
 html[data-theme='light'] .chapter-summary { border-color: #e2e8f0; }
 html[data-theme='light'] .chapter-summary p { color: #475569; }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import chickOriginal from '@/assets/ip/chick-original.jpg'
+import chickOriginal from '@/assets/ip/chick-640.jpg'
 import { BookOpen, CheckCircle2, MessageCircle, RotateCcw, Stethoscope } from 'lucide-vue-next'
 import { displayActivityTitle } from './displayTitle'
 import LearningMarkdown from './LearningMarkdown.vue'

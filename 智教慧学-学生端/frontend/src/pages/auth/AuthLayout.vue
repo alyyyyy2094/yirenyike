@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import brandMark from '@/assets/brand-mark.svg'
-import readingOil from '@/assets/reading-oil.webp'
+import readingOil from '@/assets/reading-oil-1200.webp'
+import readingOilSmall from '@/assets/reading-oil-640.webp'
 
 defineProps<{ title: string }>()
 </script>
@@ -9,7 +10,8 @@ defineProps<{ title: string }>()
   <main class="auth-page">
     <div class="auth-panel">
       <div class="auth-visual">
-        <img :src="readingOil" alt="" class="study-art" width="1254" height="1254" />
+        <img :src="readingOil" :srcset="`${readingOilSmall} 640w, ${readingOil} 1200w`"
+          sizes="(max-width: 740px) 100vw, 50vw" alt="" class="study-art" width="1200" height="1200" />
       </div>
       <section class="auth-content" aria-labelledby="auth-title">
         <div class="auth-content-inner">

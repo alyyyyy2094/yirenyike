@@ -17,6 +17,7 @@
       <el-select
         v-model="selectedGraphId"
         placeholder="选择图谱"
+        aria-label="选择知识图谱"
         size="default"
         style="width: 260px"
         @change="onGraphSelect"
@@ -70,11 +71,11 @@
             <h3>{{ chapter.label }}</h3>
             <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: '/student/plan', query: { chapter: chapter.label, course: currentCourseId } }">复习本章</router-link>
           </div>
-          <ul v-if="chapter.children?.length">
-            <li v-for="section in chapter.children" :key="section.value">
-              {{ section.label }}
-              <RouterLink v-if="currentCourseId" class="aly-btn-ghost"
-                :to="{ path: '/student/evidence', query: { course_id: currentCourseId, topic: section.label.split(' ')[0] } }">小节检查点</RouterLink>
+          <ul v-if="chapter.children?.length" class="textbook-sections">
+            <li v-for="section in chapter.children" :key="section.value" class="textbook-section">
+              <span class="textbook-section-name">{{ section.label }}</span>
+              <RouterLink v-if="currentCourseId" class="textbook-checkpoint"
+                :to="{ path: '/student/evidence', query: { course_id: currentCourseId, topic: section.label.split(' ')[0] } }">检查点 →</RouterLink>
             </li>
           </ul>
         </article>
@@ -90,6 +91,7 @@
               :props="chapterSelectorProps"
               clearable
               filterable
+              aria-label="选择章或节"
               size="small"
               placeholder="选择章 / 节"
               @change="onChapterPathChange"
@@ -100,6 +102,7 @@
               v-model="store.searchQuery"
               :fetch-suggestions="querySearch"
               placeholder="查找知识点"
+              aria-label="查找知识点"
               :prefix-icon="Search"
               clearable
               size="small"
@@ -108,8 +111,8 @@
           </div>
           <div class="kg-controls">
             <span v-if="drillPath.length || overviewMode" class="current-scope-summary">{{ currentScopeSummary }}</span>
-            <el-tooltip content="单击查看详情；双击章/节进入下一级；双击知识点查看关联子图">
-              <el-tag type="info" plain size="small">双击钻取</el-tag>
+            <el-tooltip content="单击查看详情；双击章节进入下一级；双击知识点查看关联子图">
+              <el-tag type="info" plain size="small">双击进入下一级</el-tag>
             </el-tooltip>
             <el-button
               size="small"
@@ -128,13 +131,15 @@
             <el-switch
               v-if="skillTreeMode"
               v-model="skillEdgesAll"
-              active-text="全部依赖边"
+              active-text="全部前置关系"
+              aria-label="显示全部前置关系"
               size="small"
             />
             <el-switch
               v-if="overviewMode"
               v-model="focusEssentials"
               active-text="聚焦重点"
+              aria-label="聚焦重点知识点"
               size="small"
               @change="onFocusEssentialsChange"
             />
@@ -153,27 +158,29 @@
               :plain="!weakOnly"
               @click="weakOnly = !weakOnly"
             >只看薄弱</el-button>
-            <el-switch v-model="showLabels" active-text="标签" size="small" />
+            <el-switch v-model="showLabels" active-text="标签" aria-label="显示节点标签" size="small" />
             <el-button-group size="small">
-              <el-button :icon="ZoomIn" @click="zoomIn" />
-              <el-button :icon="ZoomOut" @click="zoomOut" />
-              <el-button :icon="Refresh" @click="resetView" />
+              <el-button :icon="ZoomIn" aria-label="放大图谱" title="放大图谱" @click="zoomIn" />
+              <el-button :icon="ZoomOut" aria-label="缩小图谱" title="缩小图谱" @click="zoomOut" />
+              <el-button :icon="Refresh" aria-label="重置图谱视图" title="重置图谱视图" @click="resetView" />
             </el-button-group>
           </div>
         </div>
 
         <!-- 面包屑导航 -->
         <div v-if="drillPath.length > 0" class="kg-breadcrumb">
-          <span class="breadcrumb-item" @click="drillPath = []">全部章节</span>
+          <button type="button" class="breadcrumb-item" @click="drillPath = []">全部章节</button>
           <template v-for="(node, idx) in drillPath" :key="node.id">
             <span class="breadcrumb-sep">&gt;</span>
-            <span
+            <button
+              type="button"
               class="breadcrumb-item"
               :class="{ active: idx === drillPath.length - 1 }"
+              :aria-current="idx === drillPath.length - 1 ? 'page' : undefined"
               @click="drillPath = drillPath.slice(0, idx + 1)"
             >
               {{ node.name }}
-            </span>
+            </button>
           </template>
         </div>
 
@@ -183,7 +190,7 @@
         </div>
         <div v-else class="kg-legend">
           <div class="legend-item" style="cursor: default">
-            <span class="legend-label mastery-legend-title">节点按我的掌握度装水染色：</span>
+            <span class="legend-label mastery-legend-title">节点颜色表示掌握度：</span>
           </div>
           <div class="legend-item" style="cursor: default">
             <span class="legend-dot" :style="{ background: '#10B981' }" />
@@ -202,15 +209,15 @@
             <span class="legend-label">未学过</span>
           </div>
           <div v-if="skillTreeMode" class="legend-item" style="cursor: default">
-            <span class="legend-label">🔒 前置未掌握（锁定，可点节点强行去练）· 名字上色点 = 所属章</span>
+            <span class="legend-label legend-hint">灰色节点表示前置未掌握，可点开查看补齐路径；名字旁色点表示所属章</span>
           </div>
           <div v-if="skillTreeMode" class="legend-item" style="cursor: default">
-            <span class="legend-label">只画依赖/前提边：默认点亮悬停与前置链路，灰虚线 = 指向锁定知识点；「全部依赖边」开关看全量</span>
+            <span class="legend-label legend-hint">默认只点亮悬停节点和它的前置链路；灰色虚线表示尚未解锁；打开「全部前置关系」可看全量</span>
           </div>
           <!-- 学习状态角标图例（2026-10-17）：与掌握度染色并列的第二信息层 -->
           <div class="legend-item legend-divider" style="cursor: default" />
           <div class="legend-item" style="cursor: default">
-            <span class="legend-label mastery-legend-title">节点角标 = 我的待处理项：</span>
+            <span class="legend-label mastery-legend-title">节点角标表示我的待处理项：</span>
           </div>
           <div
             v-for="def in NODE_BADGE_DEFS"
@@ -227,7 +234,7 @@
             <span class="legend-label">{{ def.label }}</span>
           </div>
           <div class="legend-item" style="cursor: default">
-            <span class="legend-label legend-note">数字 = 条数；缩小到文字退场时角标只留图标</span>
+            <span class="legend-label legend-note legend-hint">数字表示条数；图谱缩小时只保留图标</span>
           </div>
           <template v-if="isKnowledgePointLevel">
             <div class="legend-item legend-divider" style="cursor: default" />
@@ -293,7 +300,7 @@
           <!-- 技能树面板（M2）：闯关进度摘要 + 可学清单（左侧，避让右侧详情面板） -->
           <div v-if="skillTreeMode && skillSummary" class="skill-panel">
             <div class="skill-head">
-              <h3>{{ prereqPath ? '学习顺序' : '现在可以学' }}</h3>
+              <h2>{{ prereqPath ? '学习顺序' : '现在可以学' }}</h2>
               <el-button text size="small" @click="toggleSkillTree">关闭</el-button>
             </div>
             <div class="skill-progress">
@@ -301,7 +308,7 @@
                 <div class="skill-progress-fill" :style="{ width: skillProgressPct }" />
               </div>
               <span class="skill-progress-text">
-                已掌握 {{ skillSummary.mastered }} / {{ skillTotal }} · 可解锁 {{ skillSummary.unlocked }} · 🔒{{ skillSummary.locked }} · 进行中 {{ skillSummary.learning }}
+                已掌握 {{ skillSummary.mastered }} / {{ skillTotal }} · 可开始 {{ skillSummary.unlocked }} · 未解锁 {{ skillSummary.locked }} · 进行中 {{ skillSummary.learning }}
               </span>
             </div>
             <!-- 学习路径模式（学习路径立项 M1）：目标前置闭包清单，返回可学清单按钮切换 -->
@@ -401,7 +408,7 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computeChapterRootNames, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
+import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, compareSectionRank, computeMainChapters, computeChapterRootNames, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
 import { chapterColorOf } from '@/constants/knowledgeColors'
 import { NODE_BADGE_DEFS } from '@/utils/nodeBadges'
 import { useStudyTimer } from '@/composables/useStudyTimer'
@@ -520,7 +527,11 @@ watch(() => [store.graphData, route.query.skillTarget, route.query.skillTargetUi
     overviewMode.value = false
     weakUnlearnedOnly.value = false
     drillPath.value = []
-  } else if (route.query.view === 'graph' || showChapters.value) skillTreeMode.value = false
+  } else if (route.query.view === 'graph' || showChapters.value) {
+    skillTreeMode.value = false
+    // 关系图默认进入全图总览；否则顶层只有课程根节点，学生看不到知识结构。
+    if (route.query.view === 'graph') overviewMode.value = true
+  }
   const goal = pathGoal.value, data = store.graphData
   if (!goal || !data || selectedGraphId.value !== goal.graphId) return
   try {
@@ -703,7 +714,7 @@ const chapterOptions = computed<ChapterOption[]>(() => {
     if (visited.has(node.id)) return { value: node.id, label: node.name }
     const nextVisited = new Set(visited).add(node.id)
     const children = [...(hierarchy.value?.chapterChildren.get(node.id) || [])]
-      .sort((a, b) => chapterOrderOf(a.name) - chapterOrderOf(b.name))
+      .sort((a, b) => compareSectionRank(a.name, b.name))
       .map(child => buildOption(child, nextVisited))
     return {
       value: node.id,
@@ -1200,7 +1211,7 @@ onMounted(async () => {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--bg-divider);
 }
-.learning-map-heading h1 { margin: 0 0 6px; font-size: 23px; }
+.learning-map-heading h1 { margin: 0 0 6px; font-size: var(--page-heading-size); }
 .learning-map-heading p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
 .map-views, .textbook-chapter-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .map-views [aria-current="page"] { color: var(--color-primary); }
@@ -1209,7 +1220,30 @@ onMounted(async () => {
 .textbook-chapter { padding: 16px 0; border-top: 1px solid var(--bg-divider); }
 .textbook-chapter-heading { justify-content: space-between; }
 .textbook-chapter h3 { margin: 0; font-size: 16px; }
-.textbook-chapter ul { margin: 10px 0 0; padding-left: 20px; color: var(--text-secondary); line-height: 1.9; }
+.textbook-sections {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+}
+.textbook-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 0;
+  border-top: 1px solid var(--bg-divider);
+  line-height: 1.6;
+}
+.textbook-section-name { min-width: 0; }
+.textbook-checkpoint {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.textbook-checkpoint:hover { color: var(--color-primary); }
 
 .kg-header {
   display: flex;
@@ -1243,8 +1277,8 @@ onMounted(async () => {
 .kg-container {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  min-height: 520px;
   background: var(--bg-secondary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-lg);
@@ -1417,8 +1451,31 @@ onMounted(async () => {
 
 .kg-chart-wrapper {
   flex: 1;
+  min-height: 320px;
   position: relative;
   overflow: hidden;
+}
+
+/* 手机/窄屏：工具栏和图例会自然堆叠，容器改为随内容增高，由整页滚动。 */
+@media (max-width: 900px) {
+  .kg-container {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .kg-chart-wrapper {
+    flex: 0 0 auto;
+    min-height: 340px;
+  }
+
+  .kg-legend {
+    padding: 10px 12px;
+  }
+
+  .legend-hint {
+    display: none;
+  }
 }
 
 /* 技能树可学清单：左侧浮层（避让右侧详情面板），与详情面板同级 z-index */
@@ -1444,7 +1501,7 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
 
-  h3 {
+  h2 {
     margin: 0;
     font-size: 14px;
     color: var(--text-primary);
@@ -1608,6 +1665,9 @@ onMounted(async () => {
 }
 
 .breadcrumb-item {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
   transition: color 0.2s;

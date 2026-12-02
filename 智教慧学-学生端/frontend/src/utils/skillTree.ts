@@ -235,7 +235,7 @@ function sectionRank(section: string | undefined): [number, number, number, stri
   return [1, Number.MAX_SAFE_INTEGER, 0, section]
 }
 
-function compareSectionRank(a: string | undefined, b: string | undefined): number {
+export function compareSectionRank(a: string | undefined, b: string | undefined): number {
   const ra = sectionRank(a)
   const rb = sectionRank(b)
   for (let i = 0; i < ra.length; i += 1) {
