@@ -4,7 +4,10 @@
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
 
-> 学生端视觉（2026-12-02，Codex）：学生端沿用 B「课程路线」的导航与主题，首页改为「私人书桌」：油画书签、个人 26 周作答日历（手机 13 周）、本周摘要、课程进度和到期复习。工作台、路线与其余页面沿用上轮设计。前端 314 项测试、类型检查和构建通过。Edge 使用模拟接口走查 320～1440px 六档宽度，验证续学、复习定位、浅深主题、新账号与日历失败重试。待用户验收。
+> 学生端视觉（2026-12-02，Codex）：学生端沿用 B「课程路线」的导航与主题，首页改为「私人书桌」：油画书签、个人 26 周作答日历（手机 13 周）、本周摘要、课程进度和到期复习。工作台、路线与其余页面沿用上轮设计。前端 314 项测试、类型检查和构建通过。Edge 使用模拟接口走查 320～1440px 六档宽度，验证续学、复习定位、浅深主题、新账号与日历失败重试。分布图补充纹理和分隔，统一错题共性与今日复习的图例和筛选状态，首页热力图用空心格表示零作答。Edge 模拟接口验证浅深主题及三档屏宽。待用户验收。
+## 学生端 UI 三轮优化（2026-12-03，负责人：实施 AI Agent，分支 `feat/student-ui-three-rounds-20261203`）
+- [x] 答题页短屏/手机堆叠与整页滚动、知识地图可滚动与默认全图总览、深色首页书签卡对比度、二级导航分组与运行时实验下线、无障碍标签、教材小节排序、工作台来源卡顺序、Element Plus 按需注册、图片响应式、Vite 分包，并从 `Practice.vue` 拆出 `PracticeAiReport.vue`；前端 **40 文件/317 项**、`vue-tsc`、生产构建通过，知识地图 Lighthouse 可访问性 82→95，入口 chunk 3.46MB→92.9KB。
+- [ ] 外部验收：真实手机/平板、Safari/Firefox、弱网、目标生产环境、真实学生和用户视觉验收未做；AI 分析回答内容未在浏览器触发真实模型。
 ## 课程学情与学习路线信息架构收口（2026-12-02，负责人：实施 AI Agent，分支 `feat/study-route-ia-closeout-20261202`）
 - [x] P2 入口上下文：复习页支持 `focus_items`/`section_name`，错题页支持 `focus_nodes`/`section_name`；学情优先项“更多”菜单接看证据、去复习和学习档案；路线 `action=review` 步骤优先进复习页并带证据引用。
 - [x] 路线页：新增“路线说明”抽屉（rationale、目标约束、期限推算、周预算）与目标合同深链；草案状态改为顶部确认横幅，确认前下一步和周步骤禁用；本周建议最多 5 步；页面级 `planLoading`/`coursesLoading` 收口。
@@ -44,9 +47,6 @@
 - [x] 边合同 v2 分层：778 条存量边迁到 backbone/fact/pedagogy，先修门禁要求 fact；P1 累计 34 个 Chapter/section/主题节点迁为 Concept（P1a 4 个历史 Chapter；P1c 26 个 section + 4 个主题）、根章关系改 `包含`，方向异常 6→0；主归属变更按 apply 日志为 12 条（P1a 5 条），启发式反向 5→0；10 条语义边补证据/改目标 + 2 条关系改挂、207 条核心先修补边、65 条有证据 pedagogy 复核升 fact、16 条无证据 pedagogy 移出 base，语义证据 359/359（100%）、空证据 0、known 224/unknown 0/none 8；审计高/中严重度违规 0、边合同 941/941。
 - [x] 事实卡 20→27（哈夫曼树/线索二叉树/邻接表/希尔排序/基数排序/关键路径/并查集），全部 `unreviewed`；RAG 27 概念弱标签评估后默认 `RAG_FUSION_ALPHA=0.0` + `RAG_HUB_PENALTY_ALPHA=0.1`，10/20/40% 删边曲线 hit/MRR 基本不变；新增受限 1-hop 模块，`get_node_neighbors` 默认排除 pedagogy；539 条 `包含` 边补 `anchor_role`，多锚点 39→0、mention 124 条保留；26 个 section 转 Concept、4 个笔记/结语移出 base，非规范章节 34→0；70 个 section/alias/category/external 节点排除出独立知识点先修覆盖，独立知识点 232 个、零前置 8 个。AI 全量 474 passed。见[P1 执行记录](audits/知识图谱P1分层与证据收口-2026-12-01.md)与[P1 验收](verification/知识图谱可信地基P1验收-2026-12-01.md)。
 - [ ] 外部验收：207 条新增先修与 27 张事实卡的教师/课程负责人抽检、70 个排除节点的角色复核、真实学生 RAG/Agent 引用与生产环境未验；reviewed 是 AI 复核，不是教师签核。
-## 三阶段教学细化补口（2026-12-01，负责人：实施 AI Agent，分支 `feat/three-stage-refinement-20261201`）
-- [x] 热身答错最多追加一次同目标练习；错答检查点反馈只带下一项阅读/练习；检查点扩到双链表/单链/栈/线索/排序写回与稳定性。后端 58+177、79/257，前端 302，Agent 7 与 Schema 快照通过。见[接口](interfaces/三阶段教学细化-热身补练与检查点反馈-2026-12-01.md)与[验收](verification/三阶段教学细化-热身补练与检查点反馈验收-2026-12-01.md)。
-- [ ] 外部验收：真实模型语义、真人试学、隔日保持、教师、真机/弱网和生产未验；排序检查点仍是确定性提示。
 ## 学习记忆节点 P0～P3（2026-11-30～12-01，负责人：实施 AI Agent，分支 `feat/learning-memory-p0p1-20261130`）
 - [x] P0/P1：迁移 **057** 增加 `anchor_level`/`section_uid`/`method`/`detail_key`/`node_uid`/`evidence_refs` 和 active fact/abstract 唯一索引；检查点注册表扩到 **58 个检查点 / 48 个方法**（含 BFS/最短路、快排、循环队列、KMP、线性探测、Prim/Floyd、树遍历、8.2～8.6 排序及其余验证方法），坐标/回退查询、evidence 去重和 fact 替代；`recover()` 在作答同步后用 savepoint 懒创建记忆（错答 evidence、独立通过 fact、受助通过只写 evidence，失败不回滚判分）；新增只读工具 `read_learning_memory`，接入 `TOOL_SPECS`、P3/P4、助手和 tutor/diagnose 能力，并把 `items[].claim` 交给协调者。P2 新增只读覆盖率 `GET /learning/memory-coverage` 与学习档案“细节记忆”视图（筛选、查看证据、纠正/替代、两步软删除）。P3 新增只读质量审计、弱点/复习/策略交叉核对、抽检 CSV；清理改为“计划 → 30 分钟审批令牌 → 执行”，AI 每日 03:30 只生成计划并告警，内部 status 返回待审批候选和进程计数；清理只碰 evidence 和已删除节点，不自动清理 fact/abstract。详见[接口](interfaces/学习记忆节点粒度与接入-2026-11-30.md)。
 - [x] 验证：P3 收口后记忆/质量/维护/工具/API/目录回归 **42 项**、快排定向 2 项、AI 定时任务 5 项通过；真实模型 10 场景 **10/10** 调用 `read_learning_memory` 并按 claim 调整讲法，8.8 无记录场景明确“暂无记录/不代表不会”；AI 子 Agent 预复核 20 条（13 pass/4 fix/3 uncertain）；Edge 390px 深/浅色学习记忆页横向溢出 0。迁移在隔离 PostgreSQL 完成 `056→057→056→057`；业务库已备份 `_dbbackup/learning-memory-057-20261130/chuma-pre057-20261130.dump` 后升到 057，2026-12-01 又用当前备份还原隔离库完成 `057→056→057`、保留 24 条 active 记忆后删库；`:8006/ready` 正常，演示学生 66 合成记忆已清理。见[P0/P1 验收](verification/学习记忆节点P0P1验收-2026-11-30.md)、[P2 验收](verification/学习记忆细节记忆视图验收-2026-11-30.md)、[P3 验收](verification/学习记忆质量治理验收-2026-12-01.md)、[P3 收口验收](verification/学习记忆质量治理P3收口验收-2026-12-01.md)与[AI 预复核抽检](audits/学习记忆抽检-AI预复核-2026-12-01.md)。

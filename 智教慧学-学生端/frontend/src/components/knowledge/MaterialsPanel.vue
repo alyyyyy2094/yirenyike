@@ -79,15 +79,14 @@ async function onDelete(item: MaterialItem) {
 <template>
   <div class="panel-body">
     <section class="section">
-      <div class="aly-section-title">我的资料 —— 合并笔记原文存档（{{ items.length }}）</div>
+      <div class="aly-section-title">我的资料（{{ items.length }}）</div>
       <p class="hint-text">
-        通过「笔记合并」并入基准图的资料会自动存档原文；删除资料只移除原文与检索切片，已并入图谱的知识保留。
-        存量功能上线前合并的笔记无原文可补。
+        通过「笔记合并」导入的资料会保留原文，可随时回看或删除；已并入知识图谱的内容不受影响。
       </p>
       <div class="preview-card">
         <div v-if="loading" class="preview-row"><span class="p-detail">加载中…</span></div>
         <div v-else-if="!items.length" class="preview-row">
-          <span class="p-detail">还没有已存档的资料——先去「笔记合并」并入一份笔记</span>
+          <span class="p-detail">还没有资料。先去「笔记合并」导入一份笔记。</span>
         </div>
         <div v-for="item in items" v-else :key="item.id" class="preview-row">
           <span class="p-name mono">{{ item.filename }}</span>

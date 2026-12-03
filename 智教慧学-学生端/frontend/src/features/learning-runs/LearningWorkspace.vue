@@ -268,7 +268,35 @@ onBeforeUnmount(() => {
         <TaskInfoDetails />
         <button type="button" class="ws-btn" @click="showActivityReview()"><History :size="14" />回看步骤</button>
       </div>
-      <details v-if="!currentRun && !goalSession?.plan" ref="goalEntry" class="goal-entry" :open="!!goalSession">
+      <section v-if="!resumedFromRoute && (studyNavigationLoading || studyNavigationError || studyNavigation)"
+        class="ws-card study-navigation-card" aria-label="已定位课程位置">
+        <p v-if="studyNavigationLoading" class="ws-muted" role="status">正在读取学习路线导航…</p>
+        <p v-else-if="studyNavigationError" class="ws-note ws-danger" role="alert">{{ studyNavigationError }}</p>
+        <template v-else-if="studyNavigation">
+          <p class="ws-eyebrow">已定位课程位置</p>
+          <h2>{{ studyNavigation.chapter_name || '课程导航' }}<template v-if="studyNavigation.section"> · {{ studyNavigation.section.section_name }}</template><template v-if="studyNavigation.target?.method_label"> · {{ studyNavigation.target.method_label }}</template></h2>
+          <p class="ws-muted">{{ studyNavigation.message }}</p>
+          <div v-if="studyNavigation.status === 'needs_selection' && studyNavigation.chapter_sections.length"
+            class="ws-target-list">
+            <p class="ws-muted">选择小节</p>
+            <button v-for="section in studyNavigation.chapter_sections" :key="section.section_uid"
+              type="button" @click="chooseStudySection(section)">
+              {{ section.section_name }} · {{ studySectionLabels[section.status] ?? section.status }}
+            </button>
+          </div>
+          <p v-else-if="studyNavigation.existing_run" class="ws-note">
+            已打开匹配任务，继续原进度；也可以查看课程学情了解其他小节。
+          </p>
+          <p v-else-if="studyNavigation.target" class="ws-note">
+            已把「{{ studyNavigation.target.goal_text }}」填入下方目标；请核对并确认，只打开链接不会创建任务。
+          </p>
+          <div class="ws-actions">
+            <button type="button" @click="router.push({ path: '/student/study', query: courseQuery })">查看课程学情</button>
+          </div>
+        </template>
+      </section>
+      <details v-if="!currentRun && !goalSession?.plan" ref="goalEntry" class="goal-entry"
+        :open="!!goalSession || !!studyNavigation?.target">
         <summary>开始新的学习目标</summary>
         <GoalConversation />
       </details>
@@ -284,34 +312,6 @@ onBeforeUnmount(() => {
         <button @click="tasks.retry">重试未确认操作</button>
       </div>
       <p v-if="(loading || reading) && !currentRun" class="ws-muted" role="status">正在读取学习任务…</p>
-
-      <section v-if="!resumedFromRoute && (studyNavigationLoading || studyNavigationError || studyNavigation)"
-        class="ws-card study-navigation-card" aria-label="来自学习路线">
-        <p v-if="studyNavigationLoading" class="ws-muted" role="status">正在读取学习路线导航…</p>
-        <p v-else-if="studyNavigationError" class="ws-note ws-danger" role="alert">{{ studyNavigationError }}</p>
-        <template v-else-if="studyNavigation">
-          <p class="ws-eyebrow">来自学习路线</p>
-          <h2>{{ studyNavigation.chapter_name || '课程导航' }}<template v-if="studyNavigation.section"> · {{ studyNavigation.section.section_name }}</template><template v-if="studyNavigation.target?.method_label"> · {{ studyNavigation.target.method_label }}</template></h2>
-          <p class="ws-muted">{{ studyNavigation.message }}</p>
-          <div v-if="studyNavigation.status === 'needs_selection' && studyNavigation.chapter_sections.length"
-            class="ws-target-list">
-            <p class="ws-muted">选择小节</p>
-            <button v-for="section in studyNavigation.chapter_sections" :key="section.section_uid"
-              type="button" @click="chooseStudySection(section)">
-              {{ section.section_name }} · {{ studySectionLabels[section.status] ?? section.status }}
-            </button>
-          </div>
-          <p v-else-if="studyNavigation.existing_run" class="ws-note">
-            已打开匹配任务，继续原进度；也可以返回课程学情查看其他小节。
-          </p>
-          <p v-else-if="studyNavigation.target" class="ws-note">
-            已把「{{ studyNavigation.target.goal_text }}」填入下方目标；请核对并确认，只打开链接不会创建任务。
-          </p>
-          <div class="ws-actions">
-            <button type="button" @click="router.push({ path: '/student/study', query: courseQuery })">返回课程学情</button>
-          </div>
-        </template>
-      </section>
 
       <section v-if="requestedTask && !currentRun && !loading && !reading" class="ws-card">
         <h2>暂时无法打开这个任务</h2><p>请重试读取，或返回学习目标。</p>

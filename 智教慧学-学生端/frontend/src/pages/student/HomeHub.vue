@@ -3,7 +3,8 @@ import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { ArrowRight, Bookmark, ChevronRight, Clock3 } from 'lucide-vue-next'
 import type { RouteLocationRaw } from 'vue-router'
 import { personalizationApi, type LearningSpine, type SpineActionKind } from '@/api/personalization'
-import readingOil from '@/assets/reading-oil.webp'
+import readingOil from '@/assets/reading-oil-1200.webp'
+import readingOilSmall from '@/assets/reading-oil-640.webp'
 import StudyFootprint from '@/features/study-plan/StudyFootprint.vue'
 import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type WeeklyReport } from '@/api/insights'
 import HomeStudyDetails from '@/features/study-plan/HomeStudyDetails.vue'
@@ -169,7 +170,8 @@ const review = computed(() => {
       </header>
 
       <section class="spread" aria-label="当前学习书签">
-        <figure class="plate"><img :src="readingOil" alt="摊开的粉色油画书" width="1254" height="1254" /></figure>
+        <figure class="plate"><img :src="readingOil" :srcset="`${readingOilSmall} 640w, ${readingOil} 1200w`"
+          sizes="(max-width: 720px) 92vw, 600px" alt="摊开的粉色油画书" width="1200" height="1200" /></figure>
         <article class="leaf">
           <span class="ribbon" aria-hidden="true"></span>
           <div class="bookmark"><Bookmark :size="16" />{{ bookmarkLabel }}</div>
@@ -243,11 +245,7 @@ const review = computed(() => {
   --desk-edge: #d9cfc4;
   padding-top: 19px;
 }
-:global(html[data-theme='dark']) .desk {
-  --desk-paper: #302831;
-  --desk-board: #382e35;
-  --desk-edge: #574653;
-}
+
 .desk-inner { max-width: var(--page-width); margin: auto; }
 .mast,.section-head,.review-foot,.readout,.actions,.bookmark,.minutes,.text-link,.picker { display: flex; align-items: center; gap: 8px; }
 .mast,.section-head,.review-foot { justify-content: space-between; }
@@ -314,5 +312,14 @@ const review = computed(() => {
   .section-head h2 { font-size: 18px; }
   .review { margin: 0; padding: 0 0 0 14px; border: 0; border-left: 1px solid var(--bg-divider); }
   .readout strong { font-size: 29px; }
+}
+</style>
+
+<!-- 深色主题变量需要落在 .desk 本身；scoped 下的 :global 会把规则提升到 html，覆写失效。 -->
+<style lang="scss">
+html[data-theme='dark'] body .desk {
+  --desk-paper: #302831;
+  --desk-board: #382e35;
+  --desk-edge: #574653;
 }
 </style>

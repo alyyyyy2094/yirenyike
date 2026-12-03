@@ -36,7 +36,7 @@ function level(count: number) {
     <header><h2>学习足迹</h2><span v-if="calendar" class="streak">连续作答 <b>{{ calendar.streak }}</b> 天</span></header>
     <p class="caption">近 <span class="wide">26</span><span class="compact">13</span> 周 · 每日作答题数</p>
     <template v-if="weeks.length">
-      <div class="calendar" role="img" aria-label="每天的作答量，颜色越深表示作答越多">
+      <div class="calendar" role="img" aria-label="每天的作答量，空心格表示零题，实心格分为 1 至 2 题、3 至 5 题、6 题及以上">
         <div class="week days" aria-hidden="true"><span></span><i>一</i><i></i><i>三</i><i></i><i>五</i><i></i><i>日</i></div>
         <div v-for="(week, index) in weeks" :key="week.key" class="week" :class="{ older: index < weeks.length - 13 }">
           <span class="month">
@@ -80,10 +80,15 @@ h2 { font: 600 23px/1.35 var(--desk-serif); color: var(--text-primary); }
 .week:last-child .month { text-align: right; }
 .days i { align-self: center; font-style: normal; }
 .cell { border-radius: 2px; }
-.level-0 { background: var(--bg-content-hover); }
-.level-1 { background: color-mix(in srgb,var(--color-primary) 32%,var(--bg-secondary)); }
-.level-2 { background: color-mix(in srgb,var(--color-primary) 63%,var(--bg-secondary)); }
-.level-3 { background: var(--color-primary); }
+.level-0 { border: 1px solid var(--border-strong); }
+.level-1 { background: var(--activity-light, #e7b9ce); }
+.level-2 { background: var(--activity-medium, #b86890); }
+.level-3 { background: var(--activity-high, #842647); }
+:global(html[data-theme='dark']) .footprint {
+  --activity-light: #765269;
+  --activity-medium: #ba749a;
+  --activity-high: #f5b5d1;
+}
 .today { outline: 1px solid var(--color-primary); outline-offset: 1px; }
 .legend { justify-content: flex-end; gap: 8px; margin-top: 7px; font-size: 11px; color: var(--text-tertiary); }
 .legend span { gap: 4px; }

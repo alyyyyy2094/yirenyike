@@ -146,10 +146,10 @@ onUnmounted(stopPoll)
   <div class="panel-body">
     <section class="section">
       <div class="target-row">
-        <span class="target-label">挂接目标图</span>
-        <select v-model.number="targetGraphId" class="target-select" :disabled="phase !== 'idle'">
+        <span class="target-label">关联课程图谱</span>
+        <select v-model.number="targetGraphId" class="target-select" aria-label="选择关联课程图谱" :disabled="phase !== 'idle'">
           <option v-for="g in completedGraphs" :key="g.id" :value="g.id">
-            {{ g.original_filename }}（{{ g.node_count }} 节点）
+            {{ g.original_filename }}（{{ g.node_count }} 个知识点）
           </option>
         </select>
         <span v-if="!completedGraphs.length && !targetLoading" class="target-empty">还没有已完成的基准图，请先在知识库建图</span>

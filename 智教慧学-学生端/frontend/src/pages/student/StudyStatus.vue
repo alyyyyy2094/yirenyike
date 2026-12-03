@@ -289,7 +289,15 @@ onMounted(async () => {
   gap: 20px;
 }
 @media (max-width: 980px) {
-  .course-status-grid { grid-template-columns: minmax(0,1fr); }
+  .course-status-grid {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 先给可执行事项，再看完整章节地图。 */
+  .course-status-grid :deep(.attention-block) {
+    order: -1;
+  }
 }
 .study-page {
   padding-top: 24px;
@@ -317,7 +325,7 @@ onMounted(async () => {
 
 .topbar-title h1 {
   margin: 0;
-  font-size: 23px;
+  font-size: var(--page-heading-size);
   line-height: 1.2;
   font-weight: 800;
   color: var(--text-primary);
@@ -336,6 +344,11 @@ onMounted(async () => {
   gap: 6px;
   font-size: 11px;
   color: var(--text-tertiary);
+}
+
+.course-select > span {
+  flex: none;
+  white-space: nowrap;
 }
 
 .course-select select {

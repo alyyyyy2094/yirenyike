@@ -92,7 +92,6 @@ const filteredPatterns = computed(() => {
 
 const visiblePatterns = computed(() => filteredPatterns.value.slice(0, listLimit.value))
 const remainingPatterns = computed(() => Math.max(0, filteredPatterns.value.length - visiblePatterns.value.length))
-const severityPercent = (count: number) => items.value.length ? `${(count / items.value.length) * 100}%` : '0%'
 const barWidth = (count: number) => `${Math.max(8, Math.round((count / maxWrong.value) * 100))}%`
 const severityClass = (count: number) => count >= 3 ? 'high' : count === 2 ? 'medium' : 'low'
 
@@ -395,7 +394,7 @@ onMounted(() => {
                     <span class="rank-index mono">{{ i + 1 }}</span>
                     <span class="rank-name">{{ p.node_name ?? '未关联知识点' }}</span>
                     <span class="rank-track" aria-hidden="true">
-                      <span class="rank-fill" :class="severityClass(p.wrong_question_count)" :style="{ width: barWidth(p.wrong_question_count) }" />
+                      <span class="rank-fill chart-fill" :class="'chart-' + severityClass(p.wrong_question_count)" :style="{ width: barWidth(p.wrong_question_count) }" />
                     </span>
                     <span class="rank-value mono">{{ p.wrong_question_count }}</span>
                   </button>
@@ -407,15 +406,15 @@ onMounted(() => {
                   <span class="visual-title">严重度分布</span>
                   <span class="visual-sub">{{ items.length }} 个知识点</span>
                 </div>
-                <div class="dist-bar" aria-hidden="true">
-                  <span class="dist-seg high" :style="{ width: severityPercent(highItems.length) }" />
-                  <span class="dist-seg medium" :style="{ width: severityPercent(mediumItems.length) }" />
-                  <span class="dist-seg low" :style="{ width: severityPercent(lowItems.length) }" />
+                <div class="status-distribution" aria-hidden="true">
+                  <span v-if="highItems.length" class="chart-fill chart-high" :style="{ flexGrow: highItems.length }" />
+                  <span v-if="mediumItems.length" class="chart-fill chart-medium" :style="{ flexGrow: mediumItems.length }" />
+                  <span v-if="lowItems.length" class="chart-fill chart-low" :style="{ flexGrow: lowItems.length }" />
                 </div>
-                <div class="dist-legend">
-                  <button class="dist-item high" type="button" title="错 3 道及以上" @click="setFilter('high')"><i aria-hidden="true" />重点 <b>{{ highItems.length }}</b></button>
-                  <button class="dist-item medium" type="button" title="错 2 道" @click="setFilter('medium')"><i aria-hidden="true" />需关注 <b>{{ mediumItems.length }}</b></button>
-                  <button class="dist-item low" type="button" title="错 1 道" @click="setFilter('low')"><i aria-hidden="true" />单次 <b>{{ lowItems.length }}</b></button>
+                <div class="dist-legend" role="group" aria-label="严重度图例和筛选">
+                  <button class="dist-item chart-high" type="button" :aria-pressed="!patternSearch && mistakeFilter === 'high'" title="错 3 道及以上" @click="setFilter('high')"><i class="chart-key chart-fill chart-high" aria-hidden="true" />重点 <b>{{ highItems.length }}</b></button>
+                  <button class="dist-item chart-medium" type="button" :aria-pressed="!patternSearch && mistakeFilter === 'medium'" title="错 2 道" @click="setFilter('medium')"><i class="chart-key chart-fill chart-medium" aria-hidden="true" />需关注 <b>{{ mediumItems.length }}</b></button>
+                  <button class="dist-item chart-low" type="button" :aria-pressed="!patternSearch && mistakeFilter === 'low'" title="错 1 道" @click="setFilter('low')"><i class="chart-key chart-fill chart-low" aria-hidden="true" />单次 <b>{{ lowItems.length }}</b></button>
                 </div>
                 <p class="dist-note">单次错误 {{ lowItems.length }} 个，已收起；先从重点和需关注开始。</p>
               </div>
@@ -579,7 +578,7 @@ onMounted(() => {
 
   .page-title {
     margin: 0;
-    font-size: 24px;
+    font-size: var(--page-heading-size);
     font-weight: 700;
     color: var(--text-primary);
     display: flex;
@@ -802,13 +801,13 @@ onMounted(() => {
 
 .visual-title {
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .visual-sub {
   color: var(--text-tertiary);
-  font-size: 9.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -854,9 +853,9 @@ onMounted(() => {
 }
 
 .rank-track {
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
-  background: var(--bg-content);
+  background: var(--bg-divider);
   overflow: hidden;
 }
 
@@ -864,20 +863,6 @@ onMounted(() => {
   display: block;
   height: 100%;
   border-radius: 999px;
-
-  &.high {
-    background: var(--color-primary);
-  }
-
-  &.medium {
-    background: var(--orange);
-    opacity: 0.85;
-  }
-
-  &.low {
-    background: var(--text-tertiary);
-    opacity: 0.45;
-  }
 }
 
 .rank-value {
@@ -891,24 +876,6 @@ onMounted(() => {
   justify-content: center;
 }
 
-.dist-bar {
-  display: flex;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--bg-content);
-  overflow: hidden;
-}
-
-.dist-seg {
-  display: block;
-  height: 100%;
-  min-width: 0;
-
-  &.high { background: var(--color-primary); }
-  &.medium { background: var(--orange); }
-  &.low { background: var(--border-strong); }
-}
-
 .dist-legend {
   display: flex;
   align-items: center;
@@ -919,37 +886,19 @@ onMounted(() => {
 .dist-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
   background: transparent;
-  color: var(--text-tertiary);
-  font-family: var(--font-sans);
-  font-size: 9.5px;
+  color: var(--text-secondary);
+  font-size: 12px;
   cursor: pointer;
-  transition: color 0.15s ease;
 
-  i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--text-tertiary);
-  }
-
-  b {
-    color: var(--text-secondary);
-    font-family: var(--font-code);
-    font-size: 9.5px;
-    font-weight: 700;
-  }
-
-  &:hover {
-    color: var(--text-primary);
-  }
-
-  &.high i { background: var(--color-primary); }
-  &.medium i { background: var(--orange); }
-  &.low i { background: var(--border-strong); }
+  b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  &:hover { background: var(--bg-secondary); }
+  &[aria-pressed='true'] { border-color: var(--chart-fill); background: var(--bg-secondary); }
 }
 
 .dist-note {

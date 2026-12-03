@@ -1415,7 +1415,7 @@ watch(() => props.taskContext?.attemptId, () => {
               aria-label="添加题图或材料" @change="chooseMaterial">
           </label>
           <textarea ref="composer" v-model="draft" :disabled="busy || historyBusy || !courseId || !!selectedConversation?.archived_at" maxlength="4000"
-            :placeholder="activeReadingQuote ? '问这段内容，例如“为什么是这一步？”' : waitId && waitAllowFreeText ? '回答、补充条件或请我给提示' : task ? '问学习助手：例如“这一步为什么这样做？”' : '提问或带练，例如“KMP 带练”或“4.1 带练”'"
+            :placeholder="activeReadingQuote ? '问这段内容，例如“为什么是这一步？”' : waitId && waitAllowFreeText ? '回答、补充条件或请我给提示' : task ? '问学习助手：例如“这一步为什么这样做？”' : '提问或带练，例如“KMP 带练”'"
             aria-label="学习助手输入" rows="1" @keydown.enter.exact="composerEnter" />
           <button type="submit" :disabled="busy || materialBusy || historyBusy || !draft.trim() || !courseId || !!selectedConversation?.archived_at">发送</button>
         </div>
@@ -1663,6 +1663,9 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-reading-quote { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 10px; color: var(--text-secondary); font-size: 13px; }
 .runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-secondary); }
 .runtime-chat-composer .runtime-chat-row textarea { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
+@media (max-width: 640px) {
+  .runtime-chat-composer .runtime-chat-row textarea { min-height: 38px; line-height: 1.45; }
+}
 .runtime-chat-composer .runtime-chat-row button { height: 40px; min-width: 58px; padding: 0 14px; border: 0; border-radius: var(--radius-sm); background: var(--color-primary); }
 .runtime-chat-composer small { display: block; margin-top: 6px; color: var(--text-secondary); }
 @media (max-width: 640px) {
