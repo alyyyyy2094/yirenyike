@@ -1,4 +1,4 @@
-"""学生主动核验试点：路线步骤旁「我会了，先考我」。
+"""学生主动核验：全课程路线步骤旁「我会了，先考我」。
 
 边界：
 - 只读路线计划，不改任务、掌握度或正式判分；
@@ -36,12 +36,7 @@ from app.services.learning_preview_exposure import record_preview_exposure
 from app.services.learning_run_service import LearningRunService
 from app.services.teaching_runtime.p4 import course_checkpoints
 
-# 首版只开放「队列到 BFS」路线上的步骤；其他章节仍走原任务核验。
-# 使用小节编号而不是图谱 UID，兼容不同课程的稳定节点命名。
-PILOT_SECTION_CODES = {
-    "3.1", "3.2", "3.3", "3.4", "3.5",
-    "6.1", "6.2", "6.3",
-}
+# 全课程已登记的知识点都可发起主动核验；具体题面仍由现有规则题生成器决定。
 VERIFICATION_TTL_MINUTES = 30
 
 
@@ -62,20 +57,31 @@ def _section_code(step) -> str:
 
 
 def _topic(step) -> str:
-    code = _section_code(step)
+    """把路线步骤映射到现有检查点目录的 topic key。
+
+    方法级步骤优先走方法目录；小节级步骤走 ``section:<编号>``；细目标/检查点
+    capability 若已在目录中则直接复用。只复用现有规则题，不新建题库。
+    """
+    topics = course_checkpoints.course_registry()[0]
     method = str(getattr(step, "method", "") or "")
-    if code == "3.3" or method == "circular_queue":
-        return "circular_queue"
-    if method == "bfs":
-        return "bfs"
+    if method:
+        if method in topics:
+            return method
+        if f"method:{method}" in topics:
+            return f"method:{method}"
+    capability = str(getattr(step, "capability_id", "") or "")
+    if capability in topics:
+        return capability
+    code = _section_code(step)
     if code:
-        return f"section:{code}"
+        key = f"section:{code}"
+        if key in topics:
+            return key
     return ""
 
 
 def _method(step) -> str:
-    method = str(getattr(step, "method", "") or "")
-    return method or ("circular_queue" if _section_code(step) == "3.3" else "")
+    return str(getattr(step, "method", "") or "")
 
 
 def _question_payload(question) -> dict:
@@ -157,8 +163,6 @@ class LearningRouteVerificationService:
         if plan.status != "active":
             raise HTTPException(409, "只有当前使用中的路线可以发起核验")
         step = await self._step(db, plan, body.step_id)
-        if _section_code(step) not in PILOT_SECTION_CODES:
-            raise HTTPException(409, "首版只开放队列到 BFS 路线的主动核验")
         plan_read = await self._plan_step_read(db, student, plan)
         target = next((item for item in plan_read.steps if item.id == step.id), None)
         if target is None:

@@ -47,14 +47,18 @@ def _graph():
             {"id": "root", "name": "数据结构", "type": "Chapter", "uid": "u-root"},
             {"id": "ch3", "name": "第3章 栈和队列", "type": "Chapter", "uid": "u-3"},
             {"id": "ch6", "name": "第6章 图", "type": "Chapter", "uid": "u-6"},
+            {"id": "ch8", "name": "第8章 排序", "type": "Chapter", "uid": "u-8"},
             {"id": "s33", "name": "3.3 循环队列", "type": "Chapter", "uid": "u-3.3"},
             {"id": "s63", "name": "6.3 图的遍历", "type": "Chapter", "uid": "u-6.3"},
+            {"id": "s83", "name": "8.3 快速排序", "type": "Chapter", "uid": "u-8.3"},
         ],
         "edges": [
             {"source": "root", "target": "ch3", "relationship_name": "包含"},
             {"source": "root", "target": "ch6", "relationship_name": "包含"},
+            {"source": "root", "target": "ch8", "relationship_name": "包含"},
             {"source": "ch3", "target": "s33", "relationship_name": "包含"},
             {"source": "ch6", "target": "s63", "relationship_name": "包含"},
+            {"source": "ch8", "target": "s83", "relationship_name": "包含"},
         ],
     }
 
@@ -64,6 +68,7 @@ def _context():
     for uid, name, chapter_uid, chapter_name, capability in (
         ("u-3.3", "3.3 循环队列", "u-3", "第3章 栈和队列", "section.3.3"),
         ("u-6.3", "6.3 图的遍历", "u-6", "第6章 图", "section.6.3"),
+        ("u-8.3", "8.3 快速排序", "u-8", "第8章 排序", "section.8.3"),
     ):
         sections.append(SectionStatus(
             section_uid=uid, section_name=name, chapter_uid=chapter_uid, chapter_name=chapter_name,
@@ -94,6 +99,12 @@ def _context():
             counts=StudyCategoryCounts(total=1, unevaluated=1),
             sections=[sections[1]], recommended_section_uid="u-6.3",
         ),
+        ChapterStatus(
+            chapter_uid="u-8", chapter_name="第8章 排序",
+            progress=ChapterProgress(total=1, not_started=1),
+            counts=StudyCategoryCounts(total=1, unevaluated=1),
+            sections=[sections[2]], recommended_section_uid="u-8.3",
+        ),
     ]
     status = build_course_status(COURSE, chapters, CAPTURED, 30)
     return CourseContext(
@@ -101,8 +112,9 @@ def _context():
         section_map={
             "u-3.3": (chapters[0], sections[0]),
             "u-6.3": (chapters[1], sections[1]),
+            "u-8.3": (chapters[2], sections[2]),
         },
-        chapter_map={"u-3": chapters[0], "u-6": chapters[1]},
+        chapter_map={"u-3": chapters[0], "u-6": chapters[1], "u-8": chapters[2]},
     )
 
 
@@ -146,6 +158,13 @@ class RouteVerificationTests(unittest.IsolatedAsyncioTestCase):
                 action="review", stage="weak", reason_code="weak",
                 reason_text="BFS 访问顺序仍需核验。", estimated_minutes=20,
             ),
+            LearningStudyPlanStep(
+                plan_id=self.plan.id, position=3, chapter_uid="u-8",
+                chapter_name="第8章 排序", section_uid="u-8.3",
+                section_name="8.3 快速排序", capability_id="section.8.3",
+                action="review", stage="weak", reason_code="weak",
+                reason_text="快排划分仍需核验。", estimated_minutes=20,
+            ),
         ])
         await self.db.commit()
         self.steps = (await self.db.execute(select(LearningStudyPlanStep).where(
@@ -182,6 +201,25 @@ class RouteVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row.status, "open")
         self.assertEqual(row.question_shape, course_checkpoints.RuleQuestion.model_validate(
             row.question).shape)
+
+    async def test_non_pilot_section_can_issue_question(self):
+        question = await self.issue(step_id=self.steps[2].id, request_id="rv-quick")
+        self.assertEqual(question.section_uid, "u-8.3")
+        self.assertTrue(question.prompt)
+        self.assertNotEqual(question.completion_standard, "")
+
+    def test_every_registered_course_topic_has_rule_question(self):
+        topics = course_checkpoints.course_registry()[0]
+        keys = [
+            key for key in topics
+            if key.startswith(("section:", "method:"))
+            or key in ("bfs", "quick_partition")
+        ]
+        for key in keys:
+            with self.subTest(topic=key):
+                self.assertIsNotNone(
+                    course_checkpoints.select_question(key, "", "probe", set()), key,
+                )
 
     async def test_hint_marks_assisted_even_when_answer_is_correct(self):
         question = await self.issue()
@@ -223,7 +261,7 @@ class RouteVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(second_result.meets_original_standard)
         self.assertIsNotNone(second_result.adjustment)
         draft_steps = second_result.adjustment.steps
-        self.assertEqual({item.section_uid for item in draft_steps}, {"u-3.3"})
+        self.assertEqual({item.section_uid for item in draft_steps}, {"u-3.3", "u-8.3"})
 
     async def test_duplicate_submit_returns_same_result_without_second_write(self):
         question = await self.issue(request_id="rv-repeat")

@@ -275,10 +275,8 @@ export function queryList(value: unknown): string[] {
     .filter(Boolean)
 }
 
-export function quickVerificationAvailable(step: Pick<StudyPlanStep, 'section_name' | 'completed' | 'available'>): boolean {
-  if (step.completed || !step.available) return false
-  const code = step.section_name.match(/^\s*(\d+\.\d+)/)?.[1] ?? ''
-  return /^3\.[1-5]$/.test(code) || /^6\.[1-3]$/.test(code)
+export function quickVerificationAvailable(step: Pick<StudyPlanStep, 'completed' | 'available'>): boolean {
+  return !step.completed && step.available
 }
 
 export function sectionNavigationLocation(courseId: number, section: {

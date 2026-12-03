@@ -187,10 +187,11 @@ describe('study plan model', () => {
     expect(queryList(undefined)).toEqual([])
   })
 
-  it('opens quick verification only for queue-to-BFS steps that are usable', () => {
+  it('opens quick verification for every usable route step', () => {
     expect(quickVerificationAvailable(step({ section_name: '3.3 循环队列' }))).toBe(true)
     expect(quickVerificationAvailable(step({ section_name: '6.3 图的遍历' }))).toBe(true)
-    expect(quickVerificationAvailable(step({ section_name: '8.3 快速排序' }))).toBe(false)
+    expect(quickVerificationAvailable(step({ section_name: '8.3 快速排序' }))).toBe(true)
+    expect(quickVerificationAvailable(step({ section_name: '1.1 数据项' }))).toBe(true)
     expect(quickVerificationAvailable(step({ section_name: '6.3 图的遍历', completed: true }))).toBe(false)
     expect(quickVerificationAvailable(step({ section_name: '6.3 图的遍历', available: false }))).toBe(false)
   })

@@ -71,7 +71,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/study-plans/{plan_id}', desc: '读取本人指定路线版本；小节失效时标记不可用，不静默改挂其他节点', status: 'live' },
   { method: 'POST', path: '/learning/study-plans/{plan_id}/archive', desc: '归档旧草案；当前使用中的路线需先确认新草案，归档不影响学习任务与账本', status: 'live' },
   { method: 'POST', path: '/learning/study-plans/{plan_id}/end', desc: '结束当前使用中的路线；版本保留在历史中，不删除步骤、不影响任务与账本', status: 'live' },
-  { method: 'POST', path: '/learning/study-plans/{plan_id}/verification', desc: '「我会了，先考我」：为队列到 BFS 路线步骤挑一道未见短题，只读路线、不计分', status: 'live' },
+  { method: 'POST', path: '/learning/study-plans/{plan_id}/verification', desc: '「我会了，先考我」：为全课程已登记路线步骤挑一道未见短题，只读路线、不计分', status: 'live' },
   { method: 'POST', path: '/learning/study-plans/{plan_id}/verification/{verification_id}/hint', desc: '取一次短题提示；使用提示后本次不能算独立通过', status: 'live' },
   { method: 'POST', path: '/learning/study-plans/{plan_id}/verification/{verification_id}/submit', desc: '提交短题；独立通过只追加一种题形证据，达到原标准才生成待确认调整草案', status: 'live' },
   { method: 'POST', path: '/learning/sections/diagnose', desc: '小节证据诊断：只读本人错题/卡点/错题共性/图依赖前置与可见教材/规则来源，返回确定性受控讲解；零模型、不写账本', status: 'live' },
