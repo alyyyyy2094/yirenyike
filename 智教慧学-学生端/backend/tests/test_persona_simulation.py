@@ -2,7 +2,7 @@
 import unittest
 
 from app.services.learning_teaching_eval import load_eval_set
-from tools.run_persona_simulation import FIXTURE, run
+from tools.audits.run_persona_simulation import FIXTURE, run
 
 
 class PersonaSimulationTests(unittest.TestCase):

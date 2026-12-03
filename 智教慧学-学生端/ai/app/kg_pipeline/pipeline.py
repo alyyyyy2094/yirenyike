@@ -311,7 +311,7 @@ class KGPipeline:
     def _dependency_audit(graph: nx.DiGraph) -> Optional[dict]:
         """依赖边体检（2026-10-12 立项）：对内存图跑共享体检核，报告并入质量报告。
 
-        与 scripts/audit_dependency_edges.py 同一实现（dependency_audit.py）；
+        与 scripts/audits/audit_dependency_edges.py 同一实现（dependency_audit.py）；
         清单头部截断控制 quality_report 体积；体检失败安静降级为 None 不阻断构建
         （体检是增值环节不是阻塞环节）。"""
         try:
@@ -343,7 +343,7 @@ class KGPipeline:
     def _integrity_audit(graph: nx.DiGraph) -> Optional[dict]:
         """完整性/关系合同审计（2026-12-01）：并入 quality_report，失败不阻断构建。
 
-        与 ``scripts/audit_kg_integrity.py`` 共用 ``audit_integrity``；报告只读，
+        与 ``scripts/audits/audit_kg_integrity.py`` 共用 ``audit_integrity``；报告只读，
         不修改内存图，也不替代人工语义复核。
         """
         try:

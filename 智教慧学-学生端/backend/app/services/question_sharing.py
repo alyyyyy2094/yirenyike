@@ -5,7 +5,7 @@
 单选题开放为普通练习。公开题不进入 independent_check，独立验证仍只来自
 规则族或旧双专题受控资源。
 
-工具 `tools/share_reviewed_questions.py` 默认 dry-run；`--apply` 才写库。
+工具 `tools/archive/share_reviewed_questions.py` 默认 dry-run；`--apply` 才写库。
 """
 from __future__ import annotations
 

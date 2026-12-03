@@ -1,7 +1,7 @@
 """用迭代遍历交叉核对递归生成题的答案与结构去重。"""
 import unittest
 import test_mastery_batch  # noqa: F401
-from tools.audit_inorder_catalog import audit
+from tools.archive.audit_inorder_catalog import audit
 
 
 class InorderCatalogAuditTests(unittest.TestCase):

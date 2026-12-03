@@ -13,8 +13,8 @@
 - ``pedagogy``：教学判断、类比或尚未找到逐字证据的语义/先修边；
 - ``personal`` / ``learner``：个人资料与学习者证据，不写入共享 base 图。
 
-存量图由 ``scripts/backfill_edge_contract.py`` 回填，旧图分层由
-``scripts/migrate_edge_layers.py`` 一次性迁移；新图在
+存量图由 ``scripts/archive/backfill_edge_contract.py`` 回填，旧图分层由
+``scripts/archive/migrate_edge_layers.py`` 一次性迁移；新图在
 ``GraphBuilder``/``AgeStorage`` 写入时补齐。没有证据的语义边保留
 ``pedagogy + draft``，不因“字段存在”被当成已审，也不能当硬约束。
 """

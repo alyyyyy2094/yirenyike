@@ -1,6 +1,6 @@
 """学习记忆质量治理：只读审计、交叉核对、保留候选和人工抽检样本。
 
-本模块不自动删除或改写记忆；清理必须由 `tools/cleanup_learning_memory.py`
+本模块不自动删除或改写记忆；清理必须由 `tools/runbook/cleanup_learning_memory.py`
 显式确认后执行。交叉核对只做规则提示，不写成教学因果或掌握度结论。
 """
 from __future__ import annotations

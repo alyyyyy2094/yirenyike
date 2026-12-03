@@ -2,7 +2,7 @@
 import copy
 import unittest
 
-from tools.check_curriculum_coverage import DEFAULT_COVERAGE, DEFAULT_LIVE, check_generated, load, validate
+from tools.runbook.check_curriculum_coverage import DEFAULT_COVERAGE, DEFAULT_LIVE, check_generated, load, validate
 
 
 class CurriculumCoverageTests(unittest.TestCase):

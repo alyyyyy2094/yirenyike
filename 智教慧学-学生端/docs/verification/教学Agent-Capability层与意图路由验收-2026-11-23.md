@@ -83,7 +83,7 @@ cd 智教慧学-学生端/backend
 .venv/Scripts/python.exe -m pytest tests/test_capability_quality_modules.py -q
 .venv/Scripts/python.exe -m pytest tests/test_teaching_runtime_p4.py tests/test_teaching_runtime_p3.py \
   tests/test_teaching_runtime_api.py tests/test_teaching_runtime_p5.py -q
-.venv/Scripts/python.exe tools/check_visual_input_coverage.py --strict
+.venv/Scripts/python.exe tools/audits/check_visual_input_coverage.py --strict
 
 cd 智教慧学-学生端/frontend
 npx vue-tsc --noEmit

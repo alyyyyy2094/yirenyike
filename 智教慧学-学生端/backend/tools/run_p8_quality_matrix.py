@@ -111,22 +111,22 @@ LAYERS = {
     },
     "p6-coverage": {
         "cwd": BACKEND,
-        "cmd": [PYTHON, "tools/check_curriculum_coverage.py"],
+        "cmd": [PYTHON, "tools/runbook/check_curriculum_coverage.py"],
         "kind": "generic",
     },
     "p6-methods": {
         "cwd": BACKEND,
-        "cmd": [PYTHON, "tools/check_method_support.py"],
+        "cmd": [PYTHON, "tools/runbook/check_method_support.py"],
         "kind": "generic",
     },
     "p6-requirement": {
         "cwd": BACKEND,
-        "cmd": [PYTHON, "tools/check_requirement_view.py"],
+        "cmd": [PYTHON, "tools/runbook/check_requirement_view.py"],
         "kind": "generic",
     },
     "p6-e2e": {
         "cwd": BACKEND,
-        "cmd": [PYTHON, "tools/run_p6_chapter_e2e.py"],
+        "cmd": [PYTHON, "tools/runbook/run_p6_chapter_e2e.py"],
         "kind": "generic",
         "timeout": 300,
     },

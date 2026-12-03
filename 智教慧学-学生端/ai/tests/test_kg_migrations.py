@@ -5,8 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.migrate_edge_layers import build_updates
-from scripts.migrate_kg_node_types import build_updates as build_node_updates
+from scripts.archive.migrate_edge_layers import build_updates
+from scripts.archive.migrate_kg_node_types import build_updates as build_node_updates
 
 
 def _edge(source, target, relation, **extra):

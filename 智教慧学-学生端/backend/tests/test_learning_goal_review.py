@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "archive"))
 
 from check_learning_goal_explicit_constraints import FIXTURE, jobs_for
 from check_learning_goal_review import Review, ReviewDenied, Summary, current_draft, evaluate, read_json

@@ -1,7 +1,7 @@
 """Q1 高频专题资源只读盘点回归。"""
 import unittest
 
-from tools.audit_topic_resources import HIGH_FREQUENCY_SECTIONS, build_report, to_markdown
+from tools.audits.audit_topic_resources import HIGH_FREQUENCY_SECTIONS, build_report, to_markdown
 
 
 class TopicResourceAuditTests(unittest.TestCase):

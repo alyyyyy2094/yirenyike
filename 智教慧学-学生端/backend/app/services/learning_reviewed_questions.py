@@ -2,7 +2,7 @@
 """P6/A603 机器核验的审核题库目录。
 
 题目来自确定性验证规则，固定种子可复现；每题带结构签名，供“未见题”排除。
-本模块只生成目录，不写业务库；落库由 tools/install_p6_reviewed_questions.py 显式执行。
+本模块只生成目录，不写业务库；落库由 tools/runbook/install_p6_reviewed_questions.py 显式执行。
 教师审校状态保持 pending，不能把 machine_checked 写成人工签核。
 """
 from __future__ import annotations

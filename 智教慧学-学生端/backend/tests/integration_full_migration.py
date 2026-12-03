@@ -72,7 +72,7 @@ async def check(preflight=False):
                         "AND indexdef LIKE '%USING hnsw%vector_cosine_ops%'")) == 1
                     # 对账工具须真实只读；相同事务快照内取结构/数量，禁止写入。
                     sys.path.insert(0, str(root))
-                    from tools.audit_database import collect
+                    from tools.archive.audit_database import collect
                     await db.rollback()
                     await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
                     audit_report = await collect(db)

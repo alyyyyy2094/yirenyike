@@ -6,7 +6,7 @@ import test_learning_framework as framework
 from app.models.learning_run import LearningResource, LearningRun, LearningActivity
 from app.schemas.learning_run import CreateRun, ControlRun
 from app.services.stack_resources import install_stack
-from tools.review_stack_capacity import OLD, NEW, lesson, review, resources
+from tools.archive.review_stack_capacity import OLD, NEW, lesson, review, resources
 
 
 class StackCapacityReviewTests(unittest.IsolatedAsyncioTestCase):
