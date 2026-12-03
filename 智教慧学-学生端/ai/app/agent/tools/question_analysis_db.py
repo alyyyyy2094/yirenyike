@@ -130,8 +130,11 @@ def query_course_name(course_id: int) -> str | None:
 def query_student_answer(stu_id: int, question_id: int) -> str | None:
     """查询某学生对该题最近一次提交的答案（do_stu_answer）
 
-    用于前端未直接传入学生答案时的兜底查询。
+    用于前端未直接传入学生答案时的兜底查询。只允许当前受信任学生本人。
     """
+    trusted = current_student.get()
+    if trusted is None or int(stu_id) != trusted:
+        raise PermissionError("不能查询其他学生的作答")
     try:
         conn = _get_conn()
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

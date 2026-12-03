@@ -1,7 +1,11 @@
 fastapi==0.115.*
+# File/Form 上传路由的运行时依赖；此前依赖传递安装，干净环境不可复现
+python-multipart==0.0.32
 uvicorn[standard]==0.34.*
 pydantic-settings==2.7.*
 httpx==0.28.*
+# 视频截图/拼图直接 import PIL；此前由 mineru 传递提供，显式声明避免精简安装时缺失
+Pillow==12.3.*
 # TLS 验证走系统证书库（main.py 启动注入）：本机代理开 TLS 解密时 LLM 出站不再整体 SSL 失败
 truststore>=0.9
 redis==5.2.*

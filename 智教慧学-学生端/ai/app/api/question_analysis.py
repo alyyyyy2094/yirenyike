@@ -3,8 +3,9 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
+from app.account_scope import current_student
 from app.agent.question_analysis_agent import analyze_question
 
 logger = logging.getLogger(__name__)
@@ -23,13 +24,18 @@ async def question_analysis(
     双维度：题目答案深度剖析 + 知识图谱局部网络视角；
     并结合学生提交的答案（do_stu_answer）进行个性化作答剖析。
     """
-    # 前端可能将 undefined 序列化为空字符串，需容错处理
-    stu_id_int = None
+    trusted = current_student.get()
+    if trusted is None:
+        raise HTTPException(403, "缺少受信任学生上下文")
+    # 前端可能将 undefined 序列化为空字符串；来源只认服务令牌注入的账号。
+    stu_id_int = trusted
     if stu_id:
         try:
-            stu_id_int = int(stu_id)
+            claimed = int(stu_id)
         except (TypeError, ValueError):
-            stu_id_int = None
+            raise HTTPException(422, "stu_id 必须是正整数") from None
+        if claimed != trusted:
+            raise HTTPException(403, "不能查询其他学生的作答")
 
     result = await analyze_question(
         question_id,
