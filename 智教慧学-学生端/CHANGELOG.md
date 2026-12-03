@@ -1,6 +1,9 @@
 # 更新日志
 
 - docs（2026-12-03）：新增[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)，记录干净环境启动、默认密钥、AI 服务边界、worker/KG 事务、死代码、分层拆分、前端 E2E 与 CI 的分阶段任务、验收命令、风险和停止条件；同步计划主题索引。
+- fix（2026-12-03）：CM-05 上传流式化：视频、KG 构建/合并、试卷四个入口改用 1MB 分块临时落盘，先看 `UploadFile.size` 再读，超限返回 413；文本存档从落盘文件读取，不再整块 `await file.read()`。
+- fix（2026-12-03）：CM-05 临时文件清理：本地视频任务完成/失败/删除时按 Redis `video:local_file:{task_id}` 清理，仍保留 24h 兜底；新增 `tools/cleanup_uploads.py` 保留期工具，默认只清视频/KG，临时试卷需 `--include-exam`，显式 `EXAM_UPLOAD_DIR` 始终跳过。
+- test（2026-12-03）：CM-05 验收：上传上限/分块/半成品清理/目录越界 10 项、视频/试卷/KG/OCR 网关 75 项/8 子测试通过；未做真实 200MB 内存曲线与真实 Redis 清理。见[验收](docs/verification/代码管理CM05验收-2026-12-03.md)。
 - fix（2026-12-03）：CM-04 worker 健壮性：坏 JSON、未知任务类型、缺少账号归属和单个 handler 异常不再退出消费循环；可识别任务写 `status=failed` 结果，失败结果只允许 `kg:/exam:/video:` 前缀，循环退出时关闭 Redis。KG 构建结果写入失败显式记录并抛出；`paper_parse`/`video_note` 补齐结果写入异常与连接关闭。
 - fix（2026-12-03）：CM-04 KG 写入事务：`AgeStorage.write_graph` 改为 `conn.transaction()` 单事务，节点或边任一写入失败整张图回滚；`connect_age` 支持 `autocommit=False` 并先提交扩展初始化；保留 AGE 已验证的 MERGE+SET 两步写法。
 - test（2026-12-03）：CM-04 验收：worker 坏消息/异常/未知类型/重试 3 项、KG 事务回滚/提交 2 项、结果写入失败 1 项，定向 **14 项**、AI 全量 **489 项**通过；未做真实 Redis/AGE 故障注入。见[验收](docs/verification/代码管理CM04验收-2026-12-03.md)。
