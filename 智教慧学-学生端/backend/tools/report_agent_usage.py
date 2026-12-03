@@ -20,7 +20,7 @@ from sqlalchemy import select
 
 from app.core.database import async_session, engine
 from app.models.learning_run import LearningAgentCall
-from app.services.learning_agent_usage import summarize_usage
+from app.audits.learning_agent_usage import summarize_usage
 
 
 async def _load(args) -> list[dict]:

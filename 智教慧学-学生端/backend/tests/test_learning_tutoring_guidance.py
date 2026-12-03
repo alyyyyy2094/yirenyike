@@ -3,7 +3,7 @@ from copy import deepcopy
 from types import SimpleNamespace
 import unittest
 from app.services.learning_tutoring_guidance import guidance_choices, stack_explanation
-from app.services.stack_resources import reviewed_stack_pack
+from app.audits.stack_resources import reviewed_stack_pack
 from app.schemas.learning_tutoring import check_hint
 
 

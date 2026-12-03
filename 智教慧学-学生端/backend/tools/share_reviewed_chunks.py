@@ -21,7 +21,7 @@ from sqlalchemy import select  # noqa: E402
 
 from app.core.database import async_session  # noqa: E402
 from app.models.document_chunk import DocumentChunkRow  # noqa: E402
-from app.services.chunk_sharing import (  # noqa: E402
+from app.audits.chunk_sharing import (  # noqa: E402
     REVIEWED_SHARED_CHUNK_IDS,
     chunk_content_hash,
     chunk_share_decision,

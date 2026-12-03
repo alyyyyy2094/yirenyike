@@ -14,7 +14,7 @@ from app.models import Question
 from app.models.learning_run import LearningResource, LearningTopic, LearningRun, LearningActivity, LearningTutoring
 from app.services.learning_catalog import digest, resource_version, verify_catalog
 from app.services.course_scope import load_scope
-from app.services.stack_resources import install_stack, reviewed_stack_pack, REVIEW_SOURCE
+from app.audits.stack_resources import install_stack, reviewed_stack_pack, REVIEW_SOURCE
 
 OLD = '3. **链栈**：用链式存储实现，规定所有操作在表头进行（头插法进栈），不存在栈满上溢问题。'
 NEW = '3. **链栈**：用链式存储实现，规定所有操作在表头进行（头插法进栈），不受固定数组容量限制；节点空间按需分配，仍可能因内存不足而分配失败，入栈时须处理分配失败。'

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.services.learning_first_person_eval import run_first_person  # noqa: E402
+from app.audits.learning_first_person_eval import run_first_person  # noqa: E402
 from app.services.learning_teaching_eval import load_eval_set  # noqa: E402
 
 DEFAULT_CASES = ROOT / "tests" / "fixtures" / "teaching_eval_ds_2026-11-26.json"

@@ -21,7 +21,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND.parent
 sys.path.insert(0, str(BACKEND))
 
-from app.services.workbench_capability_matrix import (  # noqa: E402
+from app.audits.workbench_capability_matrix import (  # noqa: E402
     DEFAULT_COVERAGE,
     build_matrix,
     to_markdown,

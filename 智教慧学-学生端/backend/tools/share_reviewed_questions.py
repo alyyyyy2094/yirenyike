@@ -23,7 +23,7 @@ from sqlalchemy import select  # noqa: E402
 
 from app.core.database import async_session  # noqa: E402
 from app.models.question import Question  # noqa: E402
-from app.services.question_sharing import (  # noqa: E402
+from app.audits.question_sharing import (  # noqa: E402
     REVIEWED_SHARED_IDS,
     REVIEWED_SHARED_QUESTIONS,
     decision_report,

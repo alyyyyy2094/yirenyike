@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.services.learning_workbench_eval import (  # noqa: E402
+from app.audits.learning_workbench_eval import (  # noqa: E402
     WorkbenchTranscript,
     load_eval_set,
     summarize,

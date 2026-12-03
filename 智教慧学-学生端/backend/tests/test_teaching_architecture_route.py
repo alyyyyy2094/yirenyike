@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.learning_algorithm_conventions import (
+from app.audits.learning_algorithm_conventions import (
     bfs_observation,
     convention_for,
     kmp_next_conventions,
@@ -11,7 +11,7 @@ from app.services.learning_algorithm_conventions import (
 )
 from app.services.teaching_runtime.context_budget import compile_context, fit_payload
 from app.services.teaching_runtime.p4 import actions, contract, pilot
-from app.services.teaching_experiment import assign_group, summarize
+from app.audits.teaching_experiment import assign_group, summarize
 from app.services.teaching_runtime.p4.state import TeachingState, TeachingStrategyAttempt
 
 

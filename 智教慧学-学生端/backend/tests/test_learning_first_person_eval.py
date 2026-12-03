@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 
-from app.services.learning_first_person_eval import run_first_person, simulate_persona
+from app.audits.learning_first_person_eval import run_first_person, simulate_persona
 from app.services.learning_teaching_eval import load_eval_set, summarize
 
 FIXTURE = Path(__file__).parent / "fixtures" / "teaching_eval_ds_2026-11-26.json"

@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 
-from app.services.chunk_sharing import (
+from app.audits.chunk_sharing import (
     REVIEWED_SHARED_CHUNK_IDS,
     chunk_content_hash,
     chunk_share_decision,

@@ -19,7 +19,7 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
 from app.models.operation import OperationQuestion, OperationRecord
-from app.services.operation_seeds import OPERATION_SEEDS, TREE_SEEDS
+from app.audits.operation_seeds import OPERATION_SEEDS, TREE_SEEDS
 from app.services.operation_service import (
     OperationService,
     apply_step,

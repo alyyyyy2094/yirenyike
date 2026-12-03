@@ -8,14 +8,14 @@ from __future__ import annotations
 import json
 from itertools import product
 
-from app.services.learning_algorithm_conventions import (
+from app.audits.learning_algorithm_conventions import (
     bfs_observation,
     convention_for,
     kmp_next_conventions,
     queue_steps,
 )
 from app.services.learning_example_algorithms import quick_partition_trace
-from app.services.teaching_experiment import assign_group, summarize
+from app.audits.teaching_experiment import assign_group, summarize
 from app.services.teaching_runtime.context_budget import compile_context, fit_payload
 from app.services.teaching_runtime.p4 import actions, contract, pilot
 from app.services.teaching_runtime.p4.course_checkpoints import select_question

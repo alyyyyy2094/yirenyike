@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.services.agent_signing import signature_headers  # noqa: E402
-from app.services.learning_routing_eval import (  # noqa: E402
+from app.audits.learning_routing_eval import (  # noqa: E402
     RoutingEvalSet,
     evaluate,
     load_eval_set,

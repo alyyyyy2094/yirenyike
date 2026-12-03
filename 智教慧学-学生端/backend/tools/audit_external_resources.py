@@ -18,7 +18,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
-from app.services.external_resource_matrix import build_report, to_markdown  # noqa: E402
+from app.audits.external_resource_matrix import build_report, to_markdown  # noqa: E402
 
 
 def main() -> int:

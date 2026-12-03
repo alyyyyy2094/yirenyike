@@ -9,7 +9,7 @@ import sys
 os.environ["DEBUG"] = "false"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.core.database import async_session, engine
-from app.services.stack_resources import install_stack
+from app.audits.stack_resources import install_stack
 
 
 async def main():

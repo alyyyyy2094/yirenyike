@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.services.workbench_capability_matrix import DIMENSION_LABELS, build_matrix  # noqa: E402
+from app.audits.workbench_capability_matrix import DIMENSION_LABELS, build_matrix  # noqa: E402
 
 # 首链“独立中序遍历”之外的常见课程主线；概念/目录小节另见 47×10 矩阵。
 HIGH_FREQUENCY_SECTIONS = (

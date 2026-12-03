@@ -15,9 +15,9 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
-from app.services.external_resource_matrix import build_report as build_external  # noqa: E402
+from app.audits.external_resource_matrix import build_report as build_external  # noqa: E402
 from app.services.subject_adapters import evaluate_all, validate_adapter, ADAPTERS  # noqa: E402
-from app.services.workbench_capability_matrix import build_matrix  # noqa: E402
+from app.audits.workbench_capability_matrix import build_matrix  # noqa: E402
 
 EXTERNAL_BOUNDARIES = [
     "独立教师/真人审校尚未签字；当前审校为 AI 子 Agent 或项目负责人确认。",

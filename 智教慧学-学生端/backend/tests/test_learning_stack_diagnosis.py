@@ -49,7 +49,7 @@ class StackFactsTests(unittest.TestCase):
 
     def test_every_reviewed_explicit_variant_has_verified_difference_and_two_checks(self):
         from types import SimpleNamespace
-        from app.services.stack_resources import reviewed_stack_pack
+        from app.audits.stack_resources import reviewed_stack_pack
         question=SimpleNamespace(question_id=1,question_type='single_choice',question_description=BODY,
             question_options={s[0]:s[3:] for s in OPTIONS},question_answer='B',question_explanation='合成参考',
             kg_id=20,kg_node_uid='fixture:stack',question_difficulty=3)

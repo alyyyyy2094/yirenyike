@@ -68,7 +68,7 @@ class SkillLab(SourceLab):
                 return False
         await until(healthy, seconds=60)
         await super().setup()
-        from app.services.stack_resources import install_stack
+        from app.audits.stack_resources import install_stack
         async with self.factory() as db:
             db.add(Student(stu_id=102, stu_name='隔离另一学生'))
             db.add(Question(question_id=500, course_id=10, kg_id=20, kg_node_name='栈', kg_node_uid='fixture:stack', is_public=True,

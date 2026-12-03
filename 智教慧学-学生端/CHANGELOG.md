@@ -1,6 +1,8 @@
 # 更新日志
 
 - docs（2026-12-03）：新增[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)，记录干净环境启动、默认密钥、AI 服务边界、worker/KG 事务、死代码、分层拆分、前端 E2E 与 CI 的分阶段任务、验收命令、风险和停止条件；同步计划主题索引。
+- refactor（2026-12-03）：CM-09 分层：`chunk_sharing`、`external_resource_matrix`、`learning_agent_usage`、`learning_algorithm_conventions`、`learning_first_person_eval`、`learning_routing_eval`、`learning_workbench_eval`、`operation_seeds`、`question_sharing`、`stack_resources`、`teaching_experiment`、`workbench_capability_matrix`、`scenario_host` 迁入 `app/audits`；旧 `app/services` 路径保留兼容 shim，tools/tests 引用切换。
+- test（2026-12-03）：CM-09 验收：分层静态 3 项、迁移模块相关回归 **136 项/34 子测试**通过；审核行 ID 数据化留后续。见[验收](docs/verification/代码管理CM09验收-2026-12-03.md)。
 - fix（2026-12-03）：CM-08 写入口幂等：练习/复习/操作提交默认要求 `Idempotency-Key`，缺失返回 422；新增 `ALLOW_LEGACY_WRITE_WITHOUT_RECEIPT=false` 过渡开关并同步 `.env.example`。
 - test（2026-12-03）：CM-08 验收：幂等必填专项 3 项、回执/重复提交/恢复回归 22 项（1 跳过）通过；service commit 所有权重写留后续。见[验收](docs/verification/代码管理CM08验收-2026-12-03.md)。
 - fix（2026-12-03）：CM-07 连接池与查询边界：RAG 增加进程级 asyncpg 池、LLM 改用共享 httpx 客户端、图注册/归属查询线程内复用连接、实体出度改一次批量 Cypher；学情单课明细/列表加读取上限，账号过滤按 mapper 数量缓存分类。

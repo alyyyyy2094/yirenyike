@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.services.learning_workbench_eval import (
+from app.audits.learning_workbench_eval import (
     TranscriptTurn,
     WorkbenchTranscript,
     load_eval_set,
