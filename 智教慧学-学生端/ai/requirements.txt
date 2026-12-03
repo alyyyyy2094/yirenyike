@@ -11,6 +11,9 @@ torch>=2.0
 # mineru 钉在 3.x：4.x 移除了 mineru.cli.common（OCR 服务层按 3.x API 编写）
 mineru[core]~=3.4.0
 defusedxml>=0.7
+# FastAPI 上传路由与图片读取不能只依赖 mineru/mcp 的传递依赖
+python-multipart==0.0.32
+Pillow>=10.0,<13
 
 # === 知识图谱构建 Pipeline ===
 networkx>=3.0
