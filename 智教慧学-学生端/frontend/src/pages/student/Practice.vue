@@ -81,7 +81,7 @@
                 <h4 class="title-red answer-title mb-0">答题区：</h4>
                 <div class="answer-head-actions">
                   <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" :disabled="flowLoading || submitting" @click="skipFlowQuestion">暂时跳过</el-button>
-                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="setGuidedMode(true); showKnowledge = true">先看提示</el-button>
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="askPanel?.setGuidedMode(true); showKnowledge = true">先看提示</el-button>
                   <el-button
                     type="primary"
                     size="small"
@@ -239,77 +239,13 @@
         <!-- 右侧面板 -->
       <div class="right-panel">
         <!-- 上半部分：AI 分析与解惑 -->
-        <div class="glass-card flex-card ask-panel">
-          <h3 class="title-red">AI 分析与解惑</h3>
-          <div class="scroll-area">
-            <!-- 题目问答会话流 -->
-            <div class="ask-log" ref="askLogEl" v-if="askMessages.length">
-              <div
-                v-for="(m, i) in askMessages"
-                :key="i"
-                class="ask-msg"
-                :class="m.role"
-              >
-                <span class="ask-role">{{ m.role === 'user' ? '我' : 'AI' }}</span>
-                <span class="ask-text">
-                  <span v-if="m.meta" class="guided-meta-tag">
-                    {{ m.meta.strategy_name }} · {{ m.meta.lecture ? '讲解' : `提示 ${m.meta.level ?? '?'}/3` }}
-                  </span>
-                  <span v-if="m.streaming && !m.content" class="ask-waiting" role="status">正在生成回复…</span>
-                  {{ m.content }}<span v-if="m.streaming" class="ask-cursor">▌</span>
-                </span>
-              </div>
-            </div>
-            <PracticeAiReport
-              :analysis="aiAnalysis"
-              :loading="aiLoading"
-              :visible="showAiAnalysis"
-              :can-analyze="isAnswerSubmitted"
-              @analyze="triggerAiAnalysis"
-            />
-            <div class="spacer"></div>
-          </div>
-
-          <!-- 引导模式行：级别提示 + unveil（题目上下文/判分状态/答案注入由服务端判定） -->
-          <div class="ask-guided-row">
-            <button
-              class="guided-toggle"
-              :class="{ on: guidedOn }"
-              title="引导模式不直接给答案，按提示阶梯引导你自己得出结论"
-              @click="setGuidedMode(!guidedOn)"
-            >
-              {{ guidedOn ? '✓ 引导模式' : '引导模式' }}
-            </button>
-            <template v-if="guidedOn">
-              <template v-if="!isAnswerSubmitted">
-                <button
-                  v-for="n in 3"
-                  :key="n"
-                  class="guided-chip"
-                  :disabled="askRunning"
-                  @click="requestGuided(n)"
-                >提示 {{ n }}</button>
-                <span class="guided-note">不给直接答案，逐步引导</span>
-              </template>
-              <template v-else>
-                <button class="guided-chip unveil" :disabled="askRunning" @click="requestGuided(0, true)">看讲解</button>
-                <span class="guided-note">已判分，进入讲解模式</span>
-              </template>
-            </template>
-          </div>
-          <!-- 题目问答输入：固定面板底部（聊天式） -->
-          <div class="ask-input-row">
-            <input
-              v-model="askInput"
-              class="ask-input"
-              :placeholder="isAnswerSubmitted ? '针对这道题继续追问…' : '哪里没看懂？直接问（不必先作答）'"
-              @keyup.enter="sendAsk"
-            />
-            <button class="ask-send" :disabled="askRunning || !askInput.trim()" @click="sendAsk">
-              {{ askRunning ? '…' : '发送' }}
-            </button>
-          </div>
-        </div>
+        <PracticeAskPanel
+          ref="askPanel"
+          :question="currentQuestion"
+          :submitted="isAnswerSubmitted"
+          :has-record="!!lastRecord"
+          :submitted-answer="submittedAnswer"
+        />
       </div>
     </div>
     <StuckCandidateCard
@@ -323,19 +259,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { AlertTriangle } from 'lucide-vue-next'
-import katex from 'katex'
-import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, skipQuestion, type Question } from '@/api/practice'
-import {
-  readLearningReceipt, recoverLearningReceipt, readMasteryEvidence, type LearningWriteReceipt,
-} from '@/api/learningReliability'
-import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
-import { sendQuickMessage, sendGuidedHint, type ChatHistoryItem, type GuidedHintMeta } from '@/api/ai'
-import { ocrImageToText } from '@/api/ocr'
-import { extractStuckCandidates, fetchPreferences, type StuckCandidate } from '@/api/consolidation'
+import { fetchQuestions, fetchQuestionById, submitExerciseRecord, type Question } from '@/api/practice'
 import { fetchMasteryBatch } from '@/api/learning'
 import { fetchCurrentUser } from '@/api/auth'
 import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
@@ -343,15 +271,20 @@ import SkillPathProgress from '@/components/practice/SkillPathProgress.vue'
 import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import LearningReceiptNotice from '@/features/learning-runs/LearningReceiptNotice.vue'
-import PracticeAiReport from '@/features/learning-runs/PracticeAiReport.vue'
 import {
   forgetPendingReceipt, newReceiptRequestId, pendingReceiptId, receiptNeedsAttention,
   rememberPendingReceipt,
 } from '@/features/learning-runs/learningReceipt'
 import { useAuthStore } from '@/stores/auth'
-import { parseRound, rememberQuestion, roundKey, type PracticeRound } from '@/utils/practiceRound'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { bumpStreak, isStreakMilestone, crossedMasteryLine } from '@/utils/shaderMilestones'
+import PracticeAskPanel from './PracticeAskPanel.vue'
+import { usePracticeFlow } from './usePracticeFlow'
+import { usePracticeStuck } from './usePracticeStuck'
+import { usePracticeOcr } from './usePracticeOcr'
+import { usePracticeQuestionNav } from './usePracticeQuestionNav'
+import { usePracticeReceipt } from './usePracticeReceipt'
+import { renderMathText } from './practiceMath'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('practice')
@@ -362,56 +295,23 @@ const authStore = useAuthStore()
 const skillGoal = computed(() => readSkillPathGoal(route.query))
 const skillRevision = ref(0)
 const submitting = ref(false)
-const receiptNotice = ref<LearningWriteReceipt | null>(null)
-const receiptBusy = ref(false)
 
 const questions = ref<Question[]>([])
 const currentIndex = ref(0)
 const loading = ref(true)
 const loadError = ref(false) // 普通模式拉题失败（区别于空数据，可重试）
 const isAnswerSubmitted = ref(false)
-const showAiAnalysis = ref(false)
 
 // 切题请求序号：连点上一题/下一题时丢弃过期响应，防慢返回覆盖新题
-let loadSeq = 0
-
 // 学生已提交的答案字符串（用于 AI 个性化作答剖析）
 const submittedAnswer = ref('')
 
 // 全量 ID 数组缓存（用于仪表盘跳转后的前后切换）
-const cachedIdList = ref<number[]>([])
-const cachedIndex = ref(0)
-
-// ---- 刷题流（2026-10-08 交互升级）：章节/试卷模块随机未做/错题 + 考点折叠 + 相似题 ----
-const isFlowMode = computed(() => route.query.mode === 'flow')
-const flowNames = ref<string[]>([])
-const flowPaperId = ref<number | undefined>(undefined) // 试卷模块刷题：按来源卷过滤
-const flowStats = ref<{ total: number; untouched: number; wrong: number; skipped: number; done_right: number; served_tier: string } | null>(null)
-const flowLoading = ref(false)
-const flowExhausted = ref(false)
-const flowLoadError = ref(false) // 抽题失败（区别于刷完/空范围，可重试）
-const flowRound = ref<PracticeRound>({ seen: [], skipped: [] })
-let loadedRoundKey = ''
-const activeRoundKey = () => roundKey(authStore.user?.id ?? 0, Number(route.query.module), flowNames.value, flowPaperId.value)
-function saveRound() {
-  try { sessionStorage.setItem(activeRoundKey(), JSON.stringify(flowRound.value)) } catch { /* 当前页面仍保留状态 */ }
-}
-function restoreRound() {
-  const key = activeRoundKey()
-  if (key === loadedRoundKey) return
-  loadedRoundKey = key
-  try { flowRound.value = parseRound(sessionStorage.getItem(key)) } catch { flowRound.value = parseRound(null) }
-}
-const showKnowledge = ref(false) // 考点折叠：默认收起，提交判分后自动展开
-
-/** 刷题范围标签（题头统计前展示，防止不知道自己在刷哪个范围） */
-const flowScopeLabel = computed(() =>
-  flowPaperId.value != null ? '试卷模块' : (flowNames.value.length ? '章节模块' : '全课程')
-)
-
 const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || null
 })
+
+const askPanel = ref<InstanceType<typeof PracticeAskPanel>>()
 
 const practiceNodeName = computed(() => {
   const value = route.query.kg_node_name ?? route.query.kgNodeName
@@ -425,10 +325,6 @@ const emptyQuestionMessage = computed(() => (
     ? '未选择题目，请从练习首页进入'
     : practiceNodeName.value ? `暂无“${practiceNodeName.value}”对应的题目` : '暂无题目'
 ))
-
-// AI 分析与解惑（双维度：题目答案深度剖析 + 知识图谱局部网络视角）
-const aiAnalysis = ref<QuestionAnalysisResult | null>(null)
-const aiLoading = ref(false)
 
 const userAnswer = ref('')
 const userAnswerArray = ref([])
@@ -453,81 +349,18 @@ const lastRecord = ref<{
   misconception_id?: string | null
 } | null>(null)
 
-/** 普通练习的持久回执：刷新或超时后按请求号恢复已保存的判分与待同步效果。 */
-function practiceReceiptScope(): number | null {
-  return currentQuestion.value?.question_id ?? null
-}
-
-async function restorePracticeReceipt() {
-  const question = currentQuestion.value
-  if (!question) return
-  const requestId = pendingReceiptId('practice', question.question_id)
-  if (!requestId) return
-  try {
-    const saved = await readLearningReceipt<Record<string, unknown>>(requestId)
-    if (saved.receipt.kind !== 'practice') {
-      forgetPendingReceipt('practice', question.question_id)
-      return
-    }
-    const result = saved.result as { question_id?: number; do_stu_answer?: string } | null
-    if (result && result.question_id === question.question_id) {
-      lastRecord.value = saved.result as typeof lastRecord.value
-      isAnswerSubmitted.value = true
-      submittedAnswer.value = result.do_stu_answer ?? submittedAnswer.value
-    }
-    if (receiptNeedsAttention(saved.receipt)) {
-      receiptNotice.value = saved.receipt
-    } else {
-      receiptNotice.value = null
-      forgetPendingReceipt('practice', question.question_id)
-    }
-  } catch {
-    // 404 或本机旧请求号：不再阻止当前作答；同知识点待同步由服务端 409 兜底。
-    forgetPendingReceipt('practice', question.question_id)
-  }
-}
-
-/** 同知识点在另一标签/设备留下待同步回执时，服务端 409 后用证据读口找回原请求号。 */
-async function restoreNodePendingReceipt(): Promise<boolean> {
-  const question = currentQuestion.value
-  if (!question?.kg_node_uid) return false
-  try {
-    const evidence = await readMasteryEvidence(question.course_id, question.kg_node_uid)
-    const pending = evidence.pending_receipts[0]
-    if (!pending) return false
-    const saved = await readLearningReceipt<Record<string, unknown>>(pending.request_id)
-    receiptNotice.value = saved.receipt
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function recoverPracticeReceipt() {
-  const requestId = receiptNotice.value?.request_id
-  const scope = practiceReceiptScope()
-  if (!requestId || scope === null || receiptBusy.value) return
-  receiptBusy.value = true
-  try {
-    const saved = await recoverLearningReceipt<Record<string, unknown>>(requestId)
-    if (receiptNeedsAttention(saved.receipt)) {
-      receiptNotice.value = saved.receipt
-      ElMessage.warning('仍有记录未同步，可稍后再试')
-      return
-    }
-    receiptNotice.value = null
-    forgetPendingReceipt('practice', scope)
-    ElMessage.success('未同步的学习记录已恢复')
-  } catch (error: any) {
-    ElMessage.error(error?.response?.data?.detail || '恢复失败，请稍后重试')
-  } finally {
-    receiptBusy.value = false
-  }
-}
-
-watch(() => currentQuestion.value?.question_id, () => {
-  receiptNotice.value = null
-  void restorePracticeReceipt()
+const {
+  receiptNotice,
+  receiptBusy,
+  restorePracticeReceipt,
+  restoreNodePendingReceipt,
+  recoverPracticeReceipt,
+  clearReceipt,
+} = usePracticeReceipt({
+  currentQuestion: () => currentQuestion.value,
+  isAnswerSubmitted,
+  submittedAnswer,
+  lastRecord,
 })
 
 const verdictClass = computed(() => {
@@ -602,239 +435,21 @@ const isFillBlank = computed(() =>
 // ---- 简答题拍照 OCR ----
 const isQa = computed(() => currentQuestion.value?.question_type === 'Q_A')
 
-// ---- 题目问答（提交前后均可用；quick 模式流式，上下文自动带题干） ----
-interface AskMsg extends ChatHistoryItem {
-  streaming?: boolean
-  meta?: GuidedHintMeta
-}
-const askMessages = ref<AskMsg[]>([])
-const askInput = ref('')
-const askRunning = ref(false)
-const askLogEl = ref<HTMLElement | null>(null)
-
-function askContextPrefix(): string {
-  const q = currentQuestion.value
-  if (!q) return ''
-  const opts = ['single_choice', 'choice', 'multiple_choice'].includes(q.question_type)
-    && typeof q.question_options === 'object' && q.question_options
-    ? Object.entries(q.question_options as Record<string, string>).map(([k, v]) => `${k}. ${v}`).join(' ')
-    : ''
-  const parts = [`【题目】${q.question_description}`]
-  if (opts) parts.push(`【选项】${opts}`)
-  if (isAnswerSubmitted.value && lastRecord.value) {
-    parts.push(`【我的作答】${submittedAnswer.value || '（空）'}（已提交判分）`)
-  }
-  return parts.join('\n')
-}
-
-async function sendAsk() {
-  const text = askInput.value.trim()
-  if (!text || askRunning.value || !currentQuestion.value) return
-  // 带题目 id 交给后端：本题未提交时加"不剧透"约束（提交后正常直答）
-  const questionId = currentQuestion.value.question_id
-  askInput.value = ''
-  askRunning.value = true
-  askMessages.value.push({ role: 'user', content: text })
-  const reply = reactive<AskMsg>({ role: 'assistant', content: '', streaming: true })
-  askMessages.value.push(reply)
-  await nextTick()
-  scrollAskLog()
-  const message = `${askContextPrefix()}\n【我的问题】${text}`
-  const history: ChatHistoryItem[] = askMessages.value
-    .filter(m => !m.streaming)
-    .slice(-8)
-    .map(m => ({ role: m.role, content: m.content }))
-  try {
-    await sendQuickMessage(
-      message,
-      history.slice(0, -1),
-      (chunk) => {
-        reply.content += chunk.content || ''
-        scrollAskLog()
-      },
-      () => {
-        reply.streaming = false
-        askRunning.value = false
-      },
-      (err) => {
-        reply.streaming = false
-        if (!reply.content) reply.content = `（AI 暂时不可用：${err.message}）`
-        askRunning.value = false
-      },
-      { questionId },
-    )
-  } catch {
-    reply.streaming = false
-    askRunning.value = false
-  }
-}
-
-function scrollAskLog() {
-  // 实际滚动的是父面板，不是消息列表；渲染后把最新回复滚入可视区。
-  void nextTick(() => {
-    const log = askLogEl.value
-    const panel = log?.parentElement
-    const last = log?.lastElementChild
-    if (panel && last) {
-      panel.scrollTop += last.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 12
-    }
-  })
-}
-
-// ---- 题面数学公式渲染：卷题原文含 LaTeX（$O(\log n)$ 等），纯文本插值会露出标记。
-// 只把 $$..$$ / $..$ 段交给 KaTeX，其余文本一律 HTML 转义（题面不做 markdown，防注入） ----
-function renderMathText(text: string | null | undefined): string {
-  if (!text) return ''
-  const escapeHtml = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  let out = ''
-  let last = 0
-  const re = /\$\$([\s\S]+?)\$\$|\$([^\$\n]+?)\$/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(text))) {
-    out += escapeHtml(text.slice(last, m.index))
-    const math = (m[1] ?? m[2]).trim()
-    try {
-      out += katex.renderToString(math, { displayMode: !!m[1], throwOnError: false })
-    } catch {
-      out += escapeHtml(m[0])
-    }
-    last = m.index + m[0].length
-  }
-  out += escapeHtml(text.slice(last))
-  return out
-}
-
-// ---- 引导式问答（阶段 4）：开关默认读偏好严格度（socratic=开，direct/未设置=关）；
-// 题目上下文/判分状态/答案注入全部由后端服务端判定，前端只带 question_id 与交互参数 ----
-const guidedOn = ref(false)
-let guidedManuallySet = false
-function setGuidedMode(value: boolean) {
-  guidedManuallySet = true
-  guidedOn.value = value
-}
-const guidedLevel = ref(0) // 已请求过的最高提示级别（同级再点 = 换角度重述）
-const usedLecture = ref(false) // P3：本题是否看过讲解（换题重置）
-
-async function requestGuided(level: number, unveil = false) {
-  if (!currentQuestion.value || askRunning.value) return
-  const repeat = !unveil && guidedLevel.value >= level
-  guidedLevel.value = unveil ? guidedLevel.value : Math.max(guidedLevel.value, level)
-  if (unveil) usedLecture.value = true // P3：看过讲解 → 本题 submit 标注 assisted
-  askRunning.value = true
-  const label = unveil ? '看讲解' : `提示 ${level}/3${repeat ? '（换个角度）' : ''}`
-  askMessages.value.push({ role: 'user', content: `【${label}】` })
-  const reply = reactive<AskMsg>({ role: 'assistant', content: '', streaming: true })
-  askMessages.value.push(reply)
-  await nextTick()
-  scrollAskLog()
-  try {
-    await sendGuidedHint(
-      currentQuestion.value.question_id,
-      { level, unveil, repeat, studentAnswer: submittedAnswer.value || undefined },
-      (meta) => { reply.meta = meta },
-      (chunk) => {
-        reply.content += chunk.content || ''
-        scrollAskLog()
-      },
-      () => {
-        reply.streaming = false
-        askRunning.value = false
-      },
-      (err) => {
-        reply.streaming = false
-        reply.content += `${reply.content ? '\n' : ''}（${err.message}）`
-        askRunning.value = false
-      },
-    )
-  } catch {
-    reply.streaming = false
-    askRunning.value = false
-  }
-}
-
-// ---- 卡点提炼（确认制，2026-10-08）：换题时对刚结束的问答会话后台提炼候选，
-// 用户在候选卡上点「记入」才落库；提炼失败/无困惑安静降级不打扰刷题 ----
-const stuckVisible = ref(false)
-const stuckCandidates = ref<StuckCandidate[]>([])
-const stuckNodeName = ref('')
-const stuckKgId = ref<number>()
-let stuckSeq = 0
-
-interface AskSnapshot {
-  kgId?: number
-  nodeName: string
-  questionContext: string
-  history: { role: 'user' | 'assistant'; content: string }[]
-}
+const {
+  stuckVisible,
+  stuckCandidates,
+  stuckNodeName,
+  stuckKgId,
+  requestStuckExtract,
+} = usePracticeStuck()
 
 function captureAskForStuck() {
-  const msgs = askMessages.value
-  // 会话有效性：至少一条学生提问，且 AI 已回复完（流式中的会话不完整，放弃本次）
-  if (!msgs.some(m => m.role === 'user' && m.content.trim())) return
-  if (msgs.some(m => m.streaming)) return
-  const q = currentQuestion.value
-  if (!q) return
-  // 快照在 resetAnswer 清空会话/作答状态之前抓取
-  const snapshot: AskSnapshot = {
-    kgId: q.kg_id ?? undefined,
-    nodeName: q.kg_node_name || '',
-    questionContext: askContextPrefix(),
-    history: msgs.map(m => ({ role: m.role, content: m.content })),
-  }
-  void requestStuckExtract(snapshot)
+  const snapshot = askPanel.value?.captureAskSnapshot()
+  if (snapshot) void requestStuckExtract(snapshot)
 }
 
-async function requestStuckExtract(snap: AskSnapshot) {
-  const seq = ++stuckSeq
-  try {
-    const resp = await extractStuckCandidates({
-      kg_node_name: snap.nodeName || undefined,
-      question_context: snap.questionContext,
-      chat_history: snap.history,
-    })
-    if (seq !== stuckSeq) return // 已发起更新的提炼，丢弃旧候选
-    if (resp.stuck_points?.length) {
-      stuckCandidates.value = resp.stuck_points
-      stuckNodeName.value = snap.nodeName
-      stuckKgId.value = snap.kgId
-      stuckVisible.value = true
-    }
-  } catch {
-    // 安静降级：提炼失败不出候选
-  }
-}
+const { ocrFileInput, ocrRunning, ocrError, triggerOcrPick, onOcrPick } = usePracticeOcr(userAnswer)
 
-const ocrFileInput = ref<HTMLInputElement | null>(null)
-const ocrRunning = ref(false)
-const ocrError = ref('')
-
-function triggerOcrPick() {
-  // 相册选图：同 input 重用（capture 只影响移动端默认行为，桌面均为文件选择）
-  ocrFileInput.value?.click()
-}
-
-async function onOcrPick(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || ocrRunning.value) return
-  ocrRunning.value = true
-  ocrError.value = ''
-  try {
-    const text = await ocrImageToText(file)
-    if (!text) {
-      ocrError.value = '没有识别出文字，试试光线充足的照片'
-      return
-    }
-    userAnswer.value = userAnswer.value ? `${userAnswer.value}\n${text}` : text
-    ElMessage.success('识别完成，已填入答题区（可手动修改）')
-  } catch (err: any) {
-    ocrError.value = err?.message || 'OCR 识别失败'
-  } finally {
-    ocrRunning.value = false
-  }
-}
 const fillBlankCount = computed(() => {
   const ans = currentQuestion.value?.question_answer ?? ''
   return Math.max(ans.split(',').length, 1)
@@ -849,15 +464,6 @@ watch(() => currentQuestion.value?.question_id, () => {
 })
 
 onMounted(() => {
-  // 引导开关默认态：偏好严格度 socratic 时开启（direct/未设置安静保持关闭，冷启动纪律）
-  const preferenceToken = authStore.token
-  fetchPreferences()
-    .then(pref => {
-      if (!guidedManuallySet && preferenceToken === authStore.token) {
-        guidedOn.value = pref.personalization && pref.strictness === 'socratic'
-      }
-    })
-    .catch(() => { /* 读取失败保留普通初值或学生手动选择 */ })
   // 刷题流范围参数解析放 loadAll 内，保证重试路径口径一致
   loadAll()
 })
@@ -898,10 +504,7 @@ async function loadAll() {
     // flow 有独立的 flowLoading 骨架；通用 loading 骨架初始为 true 且 flow 路径
     // 不走普通拉题段，必须在此放行，否则永远卡在"正在加载题目…"（巡检 P1 回归）
     loading.value = false
-    flowNames.value = (route.query.names as string || '').split(',').map(s => s.trim()).filter(Boolean)
-    const paperStr = route.query.paper as string | undefined
-    flowPaperId.value = paperStr ? parseInt(paperStr, 10) : undefined
-    flowLoadError.value = false
+    setFlowScope()
     await loadFlowQuestion()
     // flow 分支由 flowLoading 管加载态，但外层骨架 v-if="loading" 初始 true——
     // 全新挂载直达 flow（主页"再来一道同考点"等首次进入）必须关掉，否则永远卡骨架
@@ -970,68 +573,6 @@ async function loadAll() {
   }
 }
 
-// 题目切换逻辑
-const prevQuestion = async () => {
-  if (submitting.value) return
-  captureAskForStuck()
-  if (cachedIdList.value.length > 0) {
-    // 全量 ID 缓存模式：通过索引切换
-    if (cachedIndex.value > 0) {
-      cachedIndex.value--
-      await loadQuestionByCachedIndex()
-    } else {
-      ElMessage.warning('已经是第一题了')
-    }
-  } else if (currentIndex.value > 0) {
-    currentIndex.value--
-    resetAnswer()
-    ElMessage.success('已切换至上一题')
-  } else {
-    ElMessage.warning('已经是第一题了')
-  }
-}
-
-const nextQuestion = async () => {
-  if (submitting.value) return
-  captureAskForStuck()
-  if (cachedIdList.value.length > 0) {
-    // 全量 ID 缓存模式：通过索引切换
-    if (cachedIndex.value < cachedIdList.value.length - 1) {
-      cachedIndex.value++
-      await loadQuestionByCachedIndex()
-    } else {
-      ElMessage.warning('已经是最后一题了')
-    }
-  } else if (currentIndex.value < questions.value.length - 1) {
-    currentIndex.value++
-    resetAnswer()
-    ElMessage.success('已切换至下一题')
-  } else {
-    ElMessage.warning('已经是最后一题了')
-  }
-}
-
-/** 根据 cachedIndex 从 cachedIdList 中加载对应题目（序号守卫：连点时丢弃过期响应） */
-const loadQuestionByCachedIndex = async () => {
-  const targetId = cachedIdList.value[cachedIndex.value]
-  if (!targetId) return
-  const seq = ++loadSeq
-  try {
-    const question = await fetchQuestionById(targetId)
-    if (seq !== loadSeq) return // 已有更新的切题请求，丢弃本次结果
-    if (question) {
-      questions.value = [question]
-      currentIndex.value = 0
-      resetAnswer()
-      ElMessage.success(`已切换至第 ${cachedIndex.value + 1} 题`)
-    }
-  } catch (error) {
-    if (seq !== loadSeq) return
-    console.error('切换题目失败:', error)
-    ElMessage.error('切换题目失败')
-  }
-}
-
 const submitAnswer = async () => {
   if (!currentQuestion.value || submitting.value) return
   submitting.value = true
@@ -1045,6 +586,7 @@ const submitAnswer = async () => {
 
   // 保存学生答案，供 AI 个性化作答剖析使用
   submittedAnswer.value = answerStr
+  const guidedSignals = askPanel.value?.getGuidedSignals()
 
   const question = currentQuestion.value
   const requestId = pendingReceiptId('practice', question.question_id) ?? newReceiptRequestId()
@@ -1060,8 +602,8 @@ const submitAnswer = async () => {
       question_difficulty: question.question_difficulty,
       do_stu_answer: answerStr,
       // P3 过程信号：本题用过的最高提示级别 / 是否看过讲解（仅标注，不进掌握度）
-      hint_level: guidedLevel.value,
-      used_lecture: usedLecture.value,
+      hint_level: guidedSignals?.level ?? 0,
+      used_lecture: guidedSignals?.usedLecture ?? false,
     }, requestId)
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
@@ -1120,164 +662,6 @@ const submitAnswer = async () => {
   }
 }
 
-/** 刷题流：跳过当前题（跳过沉底立项：落痕"已见未做"沉底 + 直接抽下一题；不算作答） */
-const skipFlowQuestion = async () => {
-  if (!currentQuestion.value || flowLoading.value || submitting.value) return
-  flowRound.value = rememberQuestion(flowRound.value, currentQuestion.value.question_id, true)
-  saveRound()
-  const skipId = currentQuestion.value.question_id
-  try {
-    await skipQuestion(skipId)
-  } catch (e) {
-    console.error('跳过落痕失败（不影响换题）:', e)
-  }
-  await loadFlowQuestion(skipId)
-}
-
-const restartRound = async () => {
-  if (flowLoading.value) return
-  flowRound.value = { seen: [], skipped: [] }
-  saveRound()
-  await loadFlowQuestion()
-}
-const resumeSkipped = async () => {
-  if (flowLoading.value) return
-  flowRound.value = { seen: flowRound.value.seen.filter(id => !flowRound.value.skipped.includes(id)), skipped: [] }
-  saveRound()
-  await loadFlowQuestion()
-}
-
-/** 刷题流：抽下一题（四档 未做→错题→跳过 + 本轮已见排除，排除当前题）；范围抽完显示汇总 */
-const loadFlowQuestion = async (excludeId?: number) => {
-  if (flowLoading.value || submitting.value) return
-  const courseId = Number(route.query.module)
-  if (!courseId) return
-  restoreRound()
-  const requestRoundKey = activeRoundKey()
-  flowLoading.value = true
-  try {
-    if (flowRound.value.seen.length >= 1000) {
-      questions.value = []
-      flowExhausted.value = true
-      ElMessage.info('本轮已达到1000题，可主动重新开始本轮')
-      return
-    }
-    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value, flowRound.value.seen, Boolean(skillGoal.value))
-    if (requestRoundKey !== activeRoundKey()) return
-    flowStats.value = resp.stats
-    if (!resp.question) {
-      flowExhausted.value = true
-      flowLoadError.value = false
-      questions.value = []
-      ElMessage.info(resp.reason_code === 'session_exhausted' ? '本轮题目已看完，跳过题可稍后回看' : '本范围没有可抽题')
-      return
-    }
-    flowExhausted.value = false
-    flowLoadError.value = false
-    // 换题前提炼卡点候选：刷题流的"下一题"走本函数而非 nextQuestion，且必须
-    // 在改写 currentQuestion 之前抓快照——快照用当前题的身份与题干（旧题），
-    // 会话归旧题、resetAnswer 随后清空；顺序错了会"旧会话配新题身份"
-    captureAskForStuck()
-    questions.value = [resp.question]
-    flowRound.value = rememberQuestion(flowRound.value, resp.question.question_id)
-    saveRound()
-    currentIndex.value = 0
-    resetAnswer()
-    showKnowledge.value = false
-    // 落档明牌（跳过沉底立项：重复是池子大小的诚实结果，不无声发生）
-    if (resp.stats.served_tier === 'wrong' && resp.stats.untouched === 0) {
-      ElMessage.info('新题已抽完，正在重现错题——重做答对即退出错题池')
-    } else if (resp.stats.served_tier === 'skipped') {
-      ElMessage.info('新题与错题已抽完，本题是你之前跳过的')
-    }
-  } catch (e) {
-    console.error('抽题失败:', e)
-    if (requestRoundKey !== activeRoundKey()) return
-    ElMessage.error('抽题失败，请重试')
-    questions.value = []
-    flowLoadError.value = true
-  } finally {
-    flowLoading.value = false
-  }
-}
-
-/** 刷题流：找同知识点的相似题（排除当前题；没有则提示） */
-const flowSimilar = async () => {
-  if (flowLoading.value || submitting.value) return
-  const node = currentQuestion.value?.kg_node_name
-  if (!node) {
-    ElMessage.warning('该题未挂接知识点，无法找相似题')
-    return
-  }
-  const requestRoundKey = activeRoundKey()
-  try {
-    flowLoading.value = true
-    const resp = await fetchNextQuestion(Number(route.query.module), [node], currentQuestion.value?.question_id,
-      flowPaperId.value, flowRound.value.seen, Boolean(skillGoal.value))
-    if (requestRoundKey !== activeRoundKey()) return
-    if (!resp.question) {
-      ElMessage.info(`「${node}」暂无本轮未看过的待做题`)
-      return
-    }
-    // 相似题也是换题：先按旧题身份抓卡点快照，再改写当前题
-    captureAskForStuck()
-    questions.value = [resp.question]
-    flowRound.value = rememberQuestion(flowRound.value, resp.question.question_id)
-    saveRound()
-    currentIndex.value = 0
-    resetAnswer()
-    showKnowledge.value = true // 相似题场景用户已在看考点，直接展开
-    ElMessage.success(`已切换至「${node}」的另一道题`)
-  } catch (e) {
-    console.error('找相似题失败:', e)
-    if (requestRoundKey !== activeRoundKey()) return
-    ElMessage.error('找相似题失败')
-  } finally {
-    flowLoading.value = false
-  }
-}
-
-/** 刷题流：只刷新三态统计（不换题） */
-const refreshFlowStats = async () => {
-  const courseId = Number(route.query.module)
-  if (!courseId) return
-  try {
-    const resp = await fetchNextQuestion(courseId, flowNames.value, currentQuestion.value?.question_id, flowPaperId.value)
-    flowStats.value = resp.stats
-  } catch {
-    // 统计刷新失败不影响做题
-  }
-}
-
-const triggerAiAnalysis = async () => {
-  if (!currentQuestion.value) return
-  if (aiLoading.value) return
-
-  aiLoading.value = true
-  showAiAnalysis.value = true
-  aiAnalysis.value = null
-  try {
-    const stuId = authStore.user?.id
-    const result = await fetchQuestionAnalysis(
-      currentQuestion.value.question_id,
-      submittedAnswer.value || undefined,
-      stuId,
-    )
-    aiAnalysis.value = result
-    if (result.status === 'db_error') {
-      ElMessage.error(result.error_message || 'AI 分析服务异常，请稍后重试')
-    } else if (result.status === 'no_data') {
-      ElMessage.warning(result.error_message || '题目数据不存在，无法分析')
-    }
-  } catch (error) {
-    console.error('获取 AI 分析失败:', error)
-    aiAnalysis.value = null
-    ElMessage.error('获取 AI 分析失败，请稍后重试')
-  } finally {
-    aiLoading.value = false
-  }
-}
-
 /** 换题时清空作答与题目问答会话。
  *  ⚠ 调用方必须在**改写 currentQuestion 之前**先 `captureAskForStuck()`——
  *  本函数会清空 askMessages（会话），漏抓即丢失该题问答的卡点提炼
@@ -1288,18 +672,48 @@ const resetAnswer = () => {
   fillAnswers.value = []
   lastRecord.value = null
   isAnswerSubmitted.value = false
-  receiptNotice.value = null
-  showAiAnalysis.value = false
-  aiAnalysis.value = null
-  aiLoading.value = false
+  clearReceipt()
   submittedAnswer.value = ''
-  // 换题清空题目问答（每个题一段独立会话）
-  askMessages.value = []
-  askInput.value = ''
-  askRunning.value = false
-  guidedLevel.value = 0
-  usedLecture.value = false
+  askPanel.value?.resetAsk()
 }
+
+const {
+  isFlowMode,
+  flowNames,
+  flowPaperId,
+  flowStats,
+  flowLoading,
+  flowExhausted,
+  flowLoadError,
+  flowRound,
+  showKnowledge,
+  flowScopeLabel,
+  setFlowScope,
+  loadFlowQuestion,
+  skipFlowQuestion,
+  restartRound,
+  resumeSkipped,
+  flowSimilar,
+  refreshFlowStats,
+} = usePracticeFlow({
+  route,
+  userId: () => authStore.user?.id ?? 0,
+  skillGoal: () => Boolean(skillGoal.value),
+  questions,
+  currentIndex,
+  currentQuestion: () => currentQuestion.value,
+  submitting,
+  captureAskForStuck,
+  resetAnswer,
+})
+
+const { cachedIdList, cachedIndex, prevQuestion, nextQuestion } = usePracticeQuestionNav({
+  questions,
+  currentIndex,
+  submitting,
+  captureAskForStuck,
+  resetAnswer,
+})
 
 const goBack = () => {
   if (skillGoal.value) router.push(skillReturnRoute(skillGoal.value))
@@ -1333,645 +747,4 @@ const parsedOptions = computed(() => {
 })
 </script>
 
-<style scoped lang="scss">
-.practice-page {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.practice-heading { display: flex; align-items: center; justify-content: space-between; }
-
-/* --- 题头题型/难度徽标 --- */
-.q-meta-tag {
-  flex-shrink: 0;
-}
-
-/* --- 提交后即时判定横幅 --- */
-.verdict-banner {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 700;
-
-  /* 高光文案（连对/破档里程碑；微光层 z-index:0，文字需在其上） */
-  .milestone-note {
-    position: relative;
-    z-index: 1;
-    margin-left: auto;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--color-primary);
-    white-space: nowrap;
-  }
-
-  .verdict-icon,
-  .verdict-text,
-  .verdict-sub {
-    position: relative;
-    z-index: 1;
-  }
-
-  .verdict-icon {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-    flex-shrink: 0;
-  }
-
-  .verdict-sub {
-    margin-left: auto;
-    font-size: 11px;
-    font-weight: 400;
-    opacity: 0.85;
-  }
-
-  &.correct {
-    color: var(--green);
-    background: color-mix(in srgb, var(--green) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--green) 40%, transparent);
-
-    .verdict-icon {
-      background: color-mix(in srgb, var(--green) 18%, transparent);
-    }
-  }
-
-  &.wrong {
-    color: var(--red);
-    background: color-mix(in srgb, var(--red) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--red) 40%, transparent);
-
-    .verdict-icon {
-      background: color-mix(in srgb, var(--red) 18%, transparent);
-    }
-  }
-
-  &.partial {
-    color: var(--orange);
-    background: color-mix(in srgb, var(--orange) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent);
-
-    .verdict-icon {
-      background: color-mix(in srgb, var(--orange) 18%, transparent);
-    }
-  }
-}
-
-.milestone-fade-enter-active,
-.milestone-fade-leave-active {
-  transition: opacity 0.4s ease;
-}
-.milestone-fade-enter-from,
-.milestone-fade-leave-to {
-  opacity: 0;
-}
-
-/* --- 题目问答（提交前后均可用；输入固定面板底部，聊天式） --- */
-.ask-panel {
-  .ask-log {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px 10px;
-    margin-bottom: 8px;
-    background: var(--bg-primary);
-    border: 1px solid var(--bg-divider);
-    border-radius: var(--radius-sm);
-  }
-
-  .ask-msg {
-    display: flex;
-    gap: 8px;
-    font-size: 12px;
-    line-height: 1.6;
-
-    .ask-role {
-      flex-shrink: 0;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 1px 8px;
-      border-radius: 999px;
-      height: fit-content;
-      margin-top: 2px;
-    }
-
-    .ask-text {
-      flex: 1;
-      min-width: 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .ask-cursor {
-      color: var(--color-primary);
-      animation: blink 1s step-start infinite;
-    }
-
-    &.user .ask-role {
-      background: var(--accent-soft);
-      color: var(--color-primary);
-    }
-
-    &.user .ask-text {
-      color: var(--text-secondary);
-    }
-
-    &.assistant .ask-role {
-      background: color-mix(in srgb, var(--green) 15%, transparent);
-      color: var(--green);
-    }
-
-    &.assistant .ask-text {
-      color: var(--text-primary);
-    }
-  }
-
-  .ask-guided-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-bottom: 2px;
-
-    .guided-toggle {
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--bg-divider);
-      background: transparent;
-      color: var(--text-tertiary);
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.18s ease;
-
-      &:hover {
-        color: var(--text-primary);
-        border-color: var(--accent-border);
-      }
-
-      &.on {
-        background: var(--accent-soft);
-        border-color: var(--accent-border);
-        color: var(--color-primary);
-      }
-    }
-
-    .guided-chip {
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--accent-border);
-      background: transparent;
-      color: var(--color-primary);
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.18s ease;
-
-      &:hover:not(:disabled) {
-        background: var(--accent-soft);
-      }
-
-      &.unveil {
-        border-style: dashed;
-        color: var(--text-secondary);
-        border-color: var(--bg-divider);
-
-        &:hover:not(:disabled) {
-          color: var(--color-primary);
-          border-color: var(--accent-border);
-        }
-      }
-
-      &:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-    }
-
-    .guided-note {
-      font-size: 11px;
-      color: var(--text-tertiary);
-    }
-  }
-
-  .guided-meta-tag {
-    display: inline-block;
-    margin-right: 6px;
-    padding: 1px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--accent-border);
-    background: var(--accent-soft);
-    color: var(--color-primary);
-    font-size: 10px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .ask-input-row {
-    display: flex;
-    gap: 8px;
-
-    .ask-input {
-      flex: 1;
-      min-width: 0;
-      background: var(--bg-primary);
-      border: 1px solid var(--bg-divider);
-      border-radius: 999px;
-      padding: 8px 14px;
-      font-size: 12px;
-      color: var(--text-primary);
-      outline: none;
-      transition: border-color 0.2s ease;
-
-      &:focus {
-        border-color: var(--accent-border);
-      }
-
-      &::placeholder {
-        color: var(--text-tertiary);
-      }
-    }
-
-    .ask-send {
-      flex-shrink: 0;
-      padding: 7px 16px;
-      border-radius: 999px;
-      border: 1px solid var(--accent-border);
-      background: var(--accent-soft);
-      color: var(--color-primary);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-
-      &:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-    }
-  }
-}
-
-@keyframes blink {
-  50% { opacity: 0; }
-}
-
-/* --- 简答题拍照 OCR --- */
-.ocr-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-
-  .ocr-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--accent-border);
-    background: var(--accent-soft);
-    color: var(--color-primary);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-
-    .ocr-ico {
-      width: 14px;
-      height: 14px;
-      flex-shrink: 0;
-    }
-
-    &:hover:not(:disabled) {
-      filter: brightness(1.1);
-    }
-
-    &:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-  }
-
-  .ocr-btn-ghost {
-    background: transparent;
-    border-color: var(--bg-divider);
-    color: var(--text-secondary);
-  }
-
-  .ocr-status {
-    font-size: 11px;
-    color: var(--text-tertiary);
-  }
-
-  .ocr-error {
-    color: var(--red);
-  }
-}
-
-/* --- 填空题按空作答 --- */
-.fill-blank-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-
-  .fill-blank-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-
-    .fill-blank-label {
-      width: 52px;
-      font-size: 12px;
-      color: var(--text-tertiary);
-      flex-shrink: 0;
-    }
-  }
-}
-
-/* --- 刷题流 --- */
-.flow-knowledge-tag {
-  cursor: pointer;
-}
-
-.flow-stats {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.flow-exhausted {
-  padding: 8px 2px 16px;
-
-  .flow-done-line {
-    font-size: 13px;
-    color: var(--text-secondary);
-
-    b {
-      color: var(--color-primary);
-    }
-  }
-
-  .flow-done-tip {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--text-tertiary);
-  }
-}
-
-.practice-layout {
-  display: flex;
-  gap: 16px;
-  flex: 1;
-  min-height: 0;
-}
-
-/* --- 面板（原 glass-card → aly 面板语言） --- */
-.glass-card {
-  background: var(--bg-secondary);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--bg-divider);
-  color: var(--text-secondary);
-}
-
-/* --- 左侧面板 --- */
-.left-panel {
-  flex: 3;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.section-container {
-  flex: 1;
-  /* 动态占比：question-focus=答题为主（7:3），answer-focus=答案为主（35:65） */
-  &.question-focus {
-    flex: 7;
-  }
-
-  &.answer-focus {
-    flex: 3;
-  }
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 20px;
-}
-
-.divider {
-  height: 1px;
-  background: var(--bg-divider);
-  margin: 0 20px;
-  flex-shrink: 0;
-}
-
-/* --- 右侧面板 --- */
-.right-panel {
-  flex: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  overflow: hidden;
-}
-
-.flex-card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 20px;
-}
-
-/* --- 区块标题 --- */
-h3 {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-primary);
-  flex-shrink: 0;
-}
-
-.title-red {
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.question-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-  flex-shrink: 0;
-
-  .question-actions {
-    display: flex;
-    gap: 8px;
-  }
-}
-
-.stem-content {
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--text-primary);
-  white-space: pre-wrap;
-}
-
-.answer-area {
-  margin-top: 16px;
-}
-
-.answer-title {
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
-.scroll-area {
-  flex: 1;
-  overflow-y: auto;
-  min-height: 0;
-  padding-right: 6px;
-}
-
-.relative-area {
-  position: relative;
-}
-
-.explanation-content {
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-
-  p {
-    margin: 6px 0;
-
-    strong {
-      color: var(--text-primary);
-    }
-  }
-}
-
-.unsubmitted-notice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-tertiary);
-  font-size: 12px;
-  padding: 16px;
-  border: 1px dashed var(--bg-divider);
-  border-radius: var(--radius-sm);
-}
-
-.spacer {
-  height: 12px;
-  flex-shrink: 0;
-}
-
-/* --- 选项组（EP 暗色渲染） --- */
-.custom-radio-group,
-.custom-checkbox-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 4px 0;
-}
-
-:deep(.el-radio),
-:deep(.el-checkbox) {
-  align-items: flex-start;
-  height: auto;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-primary);
-  border: 1px solid var(--bg-divider);
-  transition: border-color 0.2s ease;
-
-  &:hover {
-    border-color: var(--accent-border);
-  }
-}
-
-:deep(.el-radio__label),
-:deep(.el-checkbox__label) {
-  white-space: normal;
-  line-height: 1.6;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-/* 短屏（常见 1366×768 笔记本）：不把答题区锁死在视口内。
-   整页由 .aly-page 滚动，题目、选项和答案按内容自然展开。 */
-@media (max-height: 760px) {
-  .practice-layout {
-    flex: 1 0 auto;
-    min-height: 640px;
-  }
-
-  .left-panel,
-  .right-panel,
-  .section-container,
-  .left-panel .scroll-area {
-    overflow: visible;
-  }
-
-  .section-container.question-focus,
-  .section-container.answer-focus {
-    flex: 0 0 auto;
-  }
-
-  .section-container.answer-focus {
-    min-height: 180px;
-  }
-}
-
-/* 平板与手机：上下堆叠，取消双栏和内部滚动；答题页整体滚动。 */
-@media (max-width: 900px) {
-  .practice-layout {
-    flex: 0 0 auto;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .left-panel,
-  .right-panel {
-    flex: 0 0 auto;
-    width: 100%;
-    min-height: 0;
-    overflow: visible;
-  }
-
-  .section-container,
-  .left-panel .scroll-area,
-  .right-panel .scroll-area {
-    overflow: visible;
-    min-height: 0;
-  }
-
-  .section-container.question-focus,
-  .section-container.answer-focus {
-    flex: 0 0 auto;
-  }
-
-  .section-container.answer-focus {
-    min-height: 180px;
-  }
-
-  .right-panel .flex-card {
-    min-height: 420px;
-  }
-
-  .practice-page {
-    height: 100%;
-  }
-}
-</style>
+<style scoped lang="scss" src="./practice.scss"></style>
