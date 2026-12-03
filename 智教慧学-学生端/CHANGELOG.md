@@ -1,5 +1,13 @@
 # 更新日志
 
+- refactor（2026-12-03）：CM-19 拆分三个核心前端页面：`RuntimeChatPanel.vue` 1676→790 行，拆出消息项/输入框/任务进度/正式命令/反思/搜索/状态组件及会话、附件、回合、任务模式、历史、引用、提交错误等 composable；`Practice.vue` 1806→750 行，拆出 AI 问答面板与刷题流、回执、OCR、切题、卡点、公式渲染；`KnowledgeExplore.vue` 1579→782 行，拆出图模型、子图与画布交互。前端类型检查、309 项单测和生产构建通过。
+
+- test（2026-12-03）：CM-20 新增 Playwright 配置与 5 条关键链路：登录→首页→学习路线、普通练习提交判分、复习先回忆/核对/自评、课程学情→学习档案、正式任务工作台空态；使用 Edge + mock API，`npm run test:e2e` 5/5 通过。
+
+- build（2026-12-03）：CM-21 backend/ai Dockerfile 改为 Python 3.12 多阶段、非 root、去 `--reload`、按需 COPY 和 HEALTHCHECK；新增 `.dockerignore` 与 `requirements.lock`；backend 显式补 `python-multipart`、固定 `bcrypt==4.0.1`，AI 显式补 `python-multipart`/`Pillow` 并使用 CPU 版 torch 锁。Docker daemon 未运行，镜像实际构建未验。
+
+- docs（2026-12-03）：CM-22 收口文档入口：根 README 补克隆地址、`agents/` 目录和代码治理计划入口；STATUS/CHANGELOG 更新；测试文档补 Playwright 与 Docker 构建命令；技术文档移除已删除的 `plan.py`/`PlanService` 旧描述。
+
 - docs（2026-12-03）：新增[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)，记录干净环境启动、默认密钥、AI 服务边界、worker/KG 事务、死代码、分层拆分、前端 E2E 与 CI 的分阶段任务、验收命令、风险和停止条件；同步计划主题索引。
 
 - refactor（2026-12-03）：完成 CM-11/CM-12 纯结构拆分：`learning_section_rules.py` 3,750 行拆为 `rules/` 八章 + 公共函数 + 注册表，`learning_run_service.py` 1,792 行拆为 `learning_run/` 七个职责 mixin；两个原文件保留 facade，注册表顺序、方法签名、API 导入路径和类级 patch 不变。CM-11 等价复算 2,064 个实例全部一致；CM-12 定向 223 项/149 子测试、后端全量 1,735 项/1,047 子测试通过，4 个失败已在本机 HEAD 复现为旧断言。任务服务包内函数内 import 清零，新增 `course.py`、`projections.py`、`run_read_enriched.py` 拆开反向依赖，并加 AST 分层守卫。见[拆分记录](docs/engineering/CM11-CM12拆分记录-2026-12-03.md)。

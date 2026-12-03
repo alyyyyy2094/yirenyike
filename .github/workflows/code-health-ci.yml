@@ -1,0 +1,109 @@
+name: Code Health CI
+
+on:
+  pull_request:
+    paths:
+      - "智教慧学-学生端/frontend/**"
+      - "智教慧学-学生端/backend/**"
+      - "智教慧学-学生端/ai/**"
+      - "智教慧学-学生端/docs/**"
+      - ".github/workflows/code-health-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "智教慧学-学生端/frontend/**"
+      - "智教慧学-学生端/backend/**"
+      - "智教慧学-学生端/ai/**"
+      - "智教慧学-学生端/docs/**"
+      - ".github/workflows/code-health-ci.yml"
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: 智教慧学-学生端/frontend/package-lock.json
+      - run: npm ci
+      - run: npx vue-tsc --noEmit
+      - run: npm test
+      - run: npm run build
+
+  backend:
+    # 基线仍有 4 个已知断言失败（见 STATUS/CM-00 记录）；先允许非阻塞，修复后改为强制。
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+      - run: python -m pytest -q
+
+  ai:
+    # AI 依赖含 torch/MinerU，体积大；先作为非阻塞骨架，待拆 requirements.ci 后转强制。
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest tests/ -q
+
+  migration-heads:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+      - run: python -m alembic heads
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: 智教慧学-学生端/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: 智教慧学-学生端/frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
+
+  docker-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t yirenyike-backend 智教慧学-学生端/backend

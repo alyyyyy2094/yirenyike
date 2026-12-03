@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:4173',
-    channel: 'msedge',
+    channel: process.env.CI ? undefined : 'msedge',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

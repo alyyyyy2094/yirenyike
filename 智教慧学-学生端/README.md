@@ -141,16 +141,24 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 │   ├── app/kg_pipeline/      # OCR → 切片 → 抽取 → AGE/pgvector
 │   ├── app/engines/          # LLM、RAG 接口和客户端
 │   └── app/tasks/            # Redis worker 和 APScheduler
+├── agents/learning_agent/    # 独立 Agent 服务（规划/诊断/辅导，:8081）
 ├── docs/                     # 需求/技术/测试/状态文档，规划方案（docs/plans/）
 ├── local-run/                # 本地中间件编排（AGE + pgvector 的 PostgreSQL、Redis）
 ├── test-docs/                # 知识图谱构建测试语料
 └── .env.example              # 环境变量模板
 ```
 
+## 获取代码
+
+```powershell
+git clone https://github.com/alyyyyy2094/yirenyike.git
+Set-Location yirenyike
+```
+
 ## 环境要求
 
 - Node.js 18+（前端 Vite；建议 `npm ci`）。
-- Python 3.11+。
+- Python 3.12+。
 - PostgreSQL：必须提供 Apache AGE、pgvector 和 pg_trgm 扩展——直接用 `local-run/docker-compose.yml`。
 - Redis 7+。
 - OpenAI 兼容 LLM（DeepSeek 官方或任意兼容网关）、embedding 服务与 Reranker 精排（包内自带轻量容器，模型权重本地挂载）；OCR 默认走 MinerU 本地 CPU pipeline（首次解析自动下载模型约 1.5GB），无需部署外部服务，可选切换外部 VLM。
@@ -296,6 +304,7 @@ npm run dev
 
 ## 路线图（docs/plans/）
 
+0. **代码治理与遗留清理（2026-12-03 起）**：按[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)推进启动依赖、安全默认值、死代码、分层拆分、Playwright E2E、Dockerfile/依赖锁和 CI；当前进度以 [STATUS](docs/STATUS.md) 为准。
 1. **改善项 1/2/3/5/6/7（知识导入治理）已全部落地**：追加合并（差集预览确认制 + BGE 章节挂载 + 描述融合摘要 + 切片进检索域 + 别名归并）、图谱分级与基准库管理、构建进度/质量报告/内容门禁、跨章收编拦截（2026-10-09）、图谱版本迁移（2026-10-09，学习记录不清零）、同名异义拆分（2026-10-10，按章语境聚类 + 确认制，首例"头结点"已在基准图落地）；剩余延伸：构建期自动实体对齐；
 2. **个性化落地（P0/P1 + P2 方向五）已全部落地**（见《个性化落地方案》）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）2026-10-07 真实模型双账号验收通过；P1（卡点本 + 题目问答提炼 + 归并 + 对话注入、SM-2 复习队列、偏好设置、错题共性 + AI 误区归纳、加权抽题"为你推荐"、薄弱加权检索）2026-10-08~09 落地；P2 旧版 AI 规划已于 2026-11-16 删除，由新学习路线 `learning_study_plans` 取代；P2 剩余：前置补漏未排期；
 3. **期末急救 M1+M2+M3 已全部落地**（2026-10-07~08）：拆题/挂接/ROI 路径/卷题入库可练全通，待真实试卷 PDF 验证 OCR 拆题链路；
