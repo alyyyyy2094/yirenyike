@@ -128,10 +128,12 @@ def query_course_name(course_id: int) -> str | None:
 
 
 def query_student_answer(stu_id: int, question_id: int) -> str | None:
-    """查询某学生对该题最近一次提交的答案（do_stu_answer）
+    """查询当前学生对该题最近一次提交的答案（do_stu_answer）
 
-    用于前端未直接传入学生答案时的兜底查询。
+    只允许服务上下文中的本人；调用方传入其他 stu_id 时直接拒绝读取。
     """
+    if current_student.get() is None or current_student.get() != stu_id:
+        return None
     try:
         conn = _get_conn()
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

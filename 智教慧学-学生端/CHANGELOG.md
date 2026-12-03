@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-04）：CM-03 AI 服务边界：AI 启动自检要求 `SERVICE_TOKEN` 非空且 ≥32 字符，校验改用常量时间比较；`kg_graphs` 按 `owner_id/is_public` 校验读写删，公开图只读、私有图仅本人可读，构建/合并同时核对 `kg_graph_id` 与图名归属；题目分析只信任服务上下文，客户端 `stu_id` 与当前学生不一致返回 403；新增服务令牌与图所有权测试，AI 全量 484 项通过。
+
 - fix（2026-12-04）：CM-02 安全默认值：删除明文密码登录回退（新增 `tools/runbook/hash_legacy_passwords.py`，默认 dry-run）；启动自检拒绝默认 JWT，生产要求 JWT/服务令牌 ≥32 字符；注册重复邮箱返回 409（含并发唯一索引路径）；登录增加 5 次/60 秒进程内按邮箱+IP 限流；补齐认证/限流测试。
 
 - fix（2026-12-04）：CM-01 启动配置收口：backend 移除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项；`.env.example` 补 `CORS_ORIGINS` 和令牌替换说明；CORS 支持逗号/JSON 列表；导入时校验 `AI_SERVICE_TOKEN`/`SERVICE_TOKEN` 非空且一致；新增 `test_startup_config.py` 7 项。

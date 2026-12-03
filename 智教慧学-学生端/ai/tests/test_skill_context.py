@@ -83,10 +83,12 @@ async def test_real_ai_route_requires_service_token_and_student_and_validates_pa
         headers = {'X-Service-Token': settings.SERVICE_TOKEN}
         assert (await client.get('/kg/graph/skill-context', params=params, headers=headers)).status_code == 403
         headers['X-Student-ID'] = '101'
-        with patch('app.kg_pipeline.skill_context.get_skill_context', return_value=context()) as read:
+        with patch('app.api.kg.require_graph_access', return_value='fixture_graph'), \
+                patch('app.kg_pipeline.skill_context.get_skill_context', return_value=context()) as read:
             result = await client.get('/kg/graph/skill-context', params=params, headers=headers)
             assert result.status_code == 200 and result.json()['node']['uid'] == 'uid:base'
             read.assert_called_once_with('fixture_graph', 'uid:target', 'uid:base')
             assert (await client.get('/kg/graph/skill-context', params={**params, 'graph_name': "bad';"}, headers=headers)).status_code == 422
-        with patch('app.kg_pipeline.skill_context.get_skill_context', side_effect=SkillContextError('身份歧义')):
+        with patch('app.api.kg.require_graph_access', return_value='fixture_graph'), \
+                patch('app.kg_pipeline.skill_context.get_skill_context', side_effect=SkillContextError('身份歧义')):
             assert (await client.get('/kg/graph/skill-context', params=params, headers=headers)).status_code == 409

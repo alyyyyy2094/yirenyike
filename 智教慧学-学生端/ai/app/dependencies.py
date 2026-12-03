@@ -1,5 +1,7 @@
 """AI 引擎公共依赖 — 服务间认证"""
 
+import hmac
+
 from fastapi import Depends, HTTPException, Request, status
 from app.account_scope import current_student
 from fastapi.security import APIKeyHeader
@@ -15,7 +17,13 @@ async def verify_service_token(request: Request, token: str | None = Depends(ser
     Production: backend 在请求头中注入 X-Service-Token，AI 引擎校验。
     Testing:    通过 override dependency 跳过校验。
     """
-    if token != settings.SERVICE_TOKEN:
+    expected = settings.SERVICE_TOKEN.strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI service token is not configured",
+        )
+    if not token or len(expected) < 32 or not hmac.compare_digest(token, expected):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid service token",

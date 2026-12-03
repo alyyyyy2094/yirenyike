@@ -69,7 +69,8 @@ async def test_fact_card_route_requires_service_token_and_returns_projection():
             "/kg/graph/fact-card", params={"concept": "快速排序"}
         )).status_code == 403
         headers = {"X-Service-Token": settings.SERVICE_TOKEN, "X-Student-ID": "101"}
-        with patch("app.api.kg.get_fact_card", return_value=payload) as read:
+        with patch("app.api.kg.require_graph_access", return_value="fixture_graph"), \
+                patch("app.api.kg.get_fact_card", return_value=payload) as read:
             response = await client.get(
                 "/kg/graph/fact-card",
                 params={"concept": "快速排序", "graph_name": "fixture_graph"},
