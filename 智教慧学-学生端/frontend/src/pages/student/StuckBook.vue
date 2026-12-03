@@ -4,7 +4,7 @@
  * 按知识点分组的面板列表 + 来源/状态徽标 + 只看未解决过滤；
  * 「去重做」取该知识点题目 idList 进练习面板；「标记解决」PATCH 落库。
  */
-import { computed, nextTick, onActivated, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -41,11 +41,15 @@ watch(() => auth.token, () => {
   if (auth.token) void load()
   else loading.value = false
 }, { flush: 'sync' })
-watch([focusedId, items], async () => {
-  await nextTick()
-  if (focusedId.value && items.value.some(item => item.id === focusedId.value))
-    document.getElementById(`stuck-${focusedId.value}`)?.scrollIntoView({ block: 'nearest' })
+watch(focusedId, focus => {
+  if (!focus) return
+  stuckSearch.value = ''
+  if (auth.token && !items.value.some(item => item.id === focus)) void load()
 })
+watch([focusedId, items, loading], () => {
+  if (!loading.value && focusedId.value)
+    document.getElementById(`stuck-${focusedId.value}`)?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
 
 async function load() {
   const started = ++loadEpoch
@@ -95,7 +99,15 @@ const groups = computed(() => {
     })
 })
 
-const visibleGroups = computed(() => groups.value.slice(0, groupLimit.value))
+const visibleGroups = computed(() => {
+  const visible = groups.value.slice(0, groupLimit.value)
+  const focus = focusedId.value
+  if (!focus) return visible
+
+  // 深链接命中后续分组时，额外显示目标组，保留常规分段加载。
+  const focusedGroup = groups.value.find(group => group.items.some(item => item.id === focus))
+  return focusedGroup && !visible.includes(focusedGroup) ? [focusedGroup, ...visible] : visible
+})
 const remainingGroups = computed(() => Math.max(0, groups.value.length - visibleGroups.value.length))
 const concentratedGroups = computed(() => groups.value.filter((g) => g.items.length > 1))
 const maxGroupSize = computed(() => Math.max(1, ...groups.value.map((g) => g.items.length)))
