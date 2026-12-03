@@ -14,10 +14,11 @@
  11. DELETE /graph/edge    — 删除边
 """
 
+from app.services import ai_client
+
 import os
 import tempfile
 
-import httpx
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from sqlalchemy import select
@@ -45,11 +46,6 @@ os.makedirs(KG_UPLOAD_DIR, exist_ok=True)
 KG_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt", ".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".tif", ".webp"}
 # 上传策略与 OCR、试卷入口共用配置。
 KG_UPLOAD_MAX_BYTES = settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024
-
-
-def _ai_headers() -> dict[str, str]:
-    from app.core.account_scope import service_headers
-    return service_headers()
 
 
 async def _proxy(
@@ -82,32 +78,25 @@ async def _proxy(
             params.pop(key, None)
     if extra_params:
         params.update(extra_params)
-    kwargs: dict = {"headers": _ai_headers(), "params": params, "timeout": 60.0}
+    kwargs: dict = {"params": params, "timeout": 60.0}
     if method in ("POST", "PUT"):
         # 请求体原样透传（字节 + 原 Content-Type）：非法 JSON 交给上游报错，不静默丢内容；
         # 空请求体（如裸 POST 确认）则不带 body
         raw_body = await request.body()
         if raw_body:
-            headers = dict(_ai_headers())
+            headers_extra = {}
             content_type = request.headers.get("content-type")
             if content_type:
-                headers["Content-Type"] = content_type
-            kwargs["headers"] = headers
+                headers_extra["Content-Type"] = content_type
+            kwargs["headers_extra"] = headers_extra
             kwargs["content"] = raw_body
         if graph_body is not None:
             kwargs.pop('content', None)
+            kwargs.pop('headers_extra', None)
             kwargs['json'] = graph_body
 
-    async with httpx.AsyncClient(trust_env=False, ) as client:
-        response = await client.request(method, f"{settings.AI_SERVICE_URL}{path}", **kwargs)
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+    response = await ai_client.request(method, path, **kwargs)
+    return response.json()
 
 
 # ---------------------------------------------------------------------------
@@ -164,24 +153,11 @@ async def start_kg_build(
         )
 
     # 转发到 AI 引擎，携带 graph_name
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}/kg/build",
-            headers=_ai_headers(),
-            json={
-                "file_path": file_path,
-                "graph_name": kg_record.graph_name,
-                "kg_graph_id": kg_record.id,
-            },
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        result = response.json()
+    result = await ai_client.post_json("/kg/build", {
+        "file_path": file_path,
+        "graph_name": kg_record.graph_name,
+        "kg_graph_id": kg_record.id,
+    })
 
     task_id = result.get("task_id", "")
 
@@ -734,25 +710,12 @@ async def start_kg_merge(
     except Exception as exc:
         logger.warning(f"资料原文存档失败（合并不受影响）: {exc}")
 
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}/kg/merge/upload",
-            headers=_ai_headers(),
-            json={
-                "file_path": file_path,
-                "graph_name": target_name,
-                "kg_graph_id": target_id,
-                "source_name": original_name,
-            },
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        result = response.json()
+    result = await ai_client.post_json("/kg/merge/upload", {
+        "file_path": file_path,
+        "graph_name": target_name,
+        "kg_graph_id": target_id,
+        "source_name": original_name,
+    })
 
     task_id = result.get("task_id", "")
     if task_id:

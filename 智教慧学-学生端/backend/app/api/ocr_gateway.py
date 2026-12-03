@@ -2,17 +2,16 @@
 
 import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 
 from app.core.config import settings
+from app.services import ai_client
 
 router = APIRouter()
 
 
-def _ai_headers() -> dict[str, str]:
-    """构造转发到 AI 引擎的请求头（含服务间认证 token）"""
-    from app.core.account_scope import service_headers
-    return service_headers()
+def _check_response(response: httpx.Response):
+    ai_client.raise_for_status(response)
 
 
 @router.get("/limits")
@@ -24,15 +23,6 @@ async def get_ocr_limits():
         "max_total_mb": settings.OCR_UPLOAD_TOTAL_MB,
         "pdf_batch_pages": settings.OCR_PDF_BATCH_PAGES,
     }
-
-
-def _check_response(response: httpx.Response):
-    if response.status_code >= 400:
-        try:
-            detail = response.json().get("detail", response.text)
-        except ValueError:
-            detail = response.text
-        raise HTTPException(status_code=response.status_code, detail=detail)
 
 
 @router.post("/tasks")
@@ -62,30 +52,20 @@ async def create_ocr_task(
         sizes.append(size)
     if sum(sizes) > settings.OCR_UPLOAD_TOTAL_MB * 1024 * 1024:
         raise HTTPException(status_code=413, detail=f"本次上传总大小超过 {settings.OCR_UPLOAD_TOTAL_MB}MB 上限")
-    async with httpx.AsyncClient(trust_env=False, timeout=300.0) as client:
-        # 构造 multipart/form-data
-        form_data = {
-            "lang": lang,
-            "formula_enable": str(formula_enable),
-            "table_enable": str(table_enable),
-            "start_page_id": str(start_page_id),
-            "end_page_id": str(end_page_id),
-        }
-        file_parts = []
-        for f in files:
-            file_parts.append(("files", (f.filename, f.file, f.content_type)))
-
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}/ocr/tasks",
-            headers=_ai_headers(),
-            data=form_data,
-            files=file_parts,
-        )
-        _check_response(response)
-        result = response.json()
-        from app.services.account_access import remember_task
-        await remember_task('ocr', result.get('task_id'))
-        return result
+    form_data = {
+        "lang": lang,
+        "formula_enable": str(formula_enable),
+        "table_enable": str(table_enable),
+        "start_page_id": str(start_page_id),
+        "end_page_id": str(end_page_id),
+    }
+    file_parts = [("files", (f.filename, f.file, f.content_type)) for f in files]
+    response = await ai_client.request("POST", "/ocr/tasks", timeout=300.0,
+                                       data=form_data, files=file_parts)
+    result = response.json()
+    from app.services.account_access import remember_task
+    await remember_task('ocr', result.get('task_id'))
+    return result
 
 
 @router.get("/tasks/{task_id}")
@@ -93,13 +73,7 @@ async def get_ocr_task_status(task_id: str):
     """查询 OCR 任务状态 — 转发到 AI 引擎"""
     from app.services.account_access import require_task
     await require_task('ocr', task_id)
-    async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
-        response = await client.get(
-            f"{settings.AI_SERVICE_URL}/ocr/tasks/{task_id}",
-            headers=_ai_headers(),
-        )
-        _check_response(response)
-        return response.json()
+    return await ai_client.get_json(f"/ocr/tasks/{task_id}", timeout=30.0)
 
 
 @router.get("/tasks/{task_id}/result")
@@ -107,16 +81,12 @@ async def get_ocr_task_result(task_id: str):
     """获取 OCR 解析结果 ZIP — 转发到 AI 引擎"""
     from app.services.account_access import require_task
     await require_task('ocr', task_id)
-    async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-        response = await client.get(
-            f"{settings.AI_SERVICE_URL}/ocr/tasks/{task_id}/result",
-            headers=_ai_headers(),
-        )
-        return Response(
-            content=response.content,
-            status_code=response.status_code,
-            media_type="application/zip",
-            headers={
-                "Content-Disposition": f'attachment; filename="{task_id}.zip"'
-            },
-        )
+    response = await ai_client.request("GET", f"/ocr/tasks/{task_id}/result", timeout=120.0)
+    return Response(
+        content=response.content,
+        status_code=response.status_code,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{task_id}.zip"'
+        },
+    )

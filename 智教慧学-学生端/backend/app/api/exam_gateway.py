@@ -10,7 +10,7 @@
   6. POST /advice            — 转发 ai 复习建议（LLM 文案，调用方可降级）
 """
 
-from app.core.account_scope import service_headers
+from app.services import ai_client
 
 import logging
 import os
@@ -20,7 +20,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-import httpx
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query
 from fastapi.responses import FileResponse
@@ -117,51 +116,16 @@ os.makedirs(EXAM_UPLOAD_DIR, exist_ok=True)
 EXAM_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt"}
 
 
-def _ai_headers() -> dict[str, str]:
-    return service_headers()
-
-
 async def _ai_post(path: str, payload: dict) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+    return await ai_client.post_json(path, payload)
 
 
 async def _ai_get(path: str) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.get(f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers())
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+    return await ai_client.get_json(path)
 
 
 async def _ai_delete(path: str, payload: dict) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.request(
-            "DELETE", f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+    return await ai_client.delete_json(path, payload)
 
 
 def _question_options(raw: str | None) -> list[str]:
@@ -191,12 +155,7 @@ async def _generate_answers(questions) -> dict[str, str]:
     items = _answer_items(questions)
     if not items:
         return {}
-    async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}/exam/answers", headers=_ai_headers(), json={"items": items}
-        )
-        response.raise_for_status()
-        return response.json().get("answers", {})
+    return (await ai_client.post_json("/exam/answers", {"items": items}, timeout=180.0)).get("answers", {})
 
 
 def _verify_exam_question(q, llm_answer: str | None = None, answer_override: str | None = None):

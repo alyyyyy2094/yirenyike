@@ -1,5 +1,6 @@
 import type { AgentEventV2 } from '@/types/agent'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+import { streamSSE } from './sse'
 
 const API_BASE = '/api'
 
@@ -52,60 +53,27 @@ export async function sendQuickMessage(
   let session: ReturnType<typeof accountSnapshot> | undefined
   try {
     session = accountSnapshot()
-    const token = session.token
     const body: Record<string, unknown> = { message, history }
     // 做题页自由提问带题目 id：backend 判定本题未提交时约束 AI 不直接剧透答案
     if (opts.questionId) body.question_id = opts.questionId
-    const response = await fetch(`${API_BASE}/ai/chat/quick`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(body),
+    const result = await streamSSE({
+      url: `${API_BASE}/ai/chat/quick`,
+      body,
       signal: opts.signal,
-    })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    }
-
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed || !trimmed.startsWith('data: ')) continue
-
-        const data = trimmed.slice(6)
+      onData(data) {
         if (data === '[DONE]') {
           onDone()
-          return
+          return true
         }
-
         try {
           const parsed = JSON.parse(data) as ChatChunk
-          if (parsed.content || parsed.reasoning) {
-            onChunk(parsed)
-          }
+          if (parsed.content || parsed.reasoning) onChunk(parsed)
         } catch {
           // 忽略解析错误
         }
-      }
-    }
-
-    onDone()
+      },
+    })
+    if (result === 'ended') onDone()
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
@@ -136,7 +104,6 @@ export async function sendGuidedHint(
   let session: ReturnType<typeof accountSnapshot> | undefined
   try {
     session = accountSnapshot()
-    const token = session.token
     const body: Record<string, unknown> = {
       question_id: questionId,
       // 页面用0表示“看讲解”，接口级别仍须1~3；讲解态由unveil独立控制。
@@ -145,48 +112,17 @@ export async function sendGuidedHint(
       repeat: opts.repeat ?? false,
     }
     if (opts.studentAnswer) body.student_answer = opts.studentAnswer
-    const response = await fetch(`${API_BASE}/ai/chat/guided`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(body),
-      signal,
-    })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      const error = await response.json().catch(() => null)
-      const message = typeof error?.detail === 'string' ? error.detail : `HTTP ${response.status}: ${response.statusText}`
-      throw new Error(message)
-    }
-
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
     let hasVisibleContent = false
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed || !trimmed.startsWith('data: ')) continue
-
-        const data = trimmed.slice(6)
+    const result = await streamSSE({
+      url: `${API_BASE}/ai/chat/guided`,
+      body,
+      signal,
+      onData(data) {
         if (data === '[DONE]') {
           if (hasVisibleContent) onDone()
           else onError(new Error('AI 未返回提示内容，请重试'))
-          return
+          return true
         }
-
         try {
           const parsed = JSON.parse(data) as (ChatChunk & Partial<GuidedHintMeta> & { meta?: GuidedHintMeta; error?: string })
           if (parsed.meta) {
@@ -194,7 +130,7 @@ export async function sendGuidedHint(
           } else if (parsed.error) {
             // 明牌错误事件（LLM 失败无降级空间）：以错误结束，不再等 [DONE]
             onError(new Error(parsed.error))
-            return
+            return true
           } else if (parsed.content || parsed.reasoning) {
             if (parsed.content?.trim()) hasVisibleContent = true
             onChunk(parsed)
@@ -202,10 +138,9 @@ export async function sendGuidedHint(
         } catch {
           // 忽略解析错误
         }
-      }
-    }
-
-    onError(new Error('引导回复未完整返回，请重试'))
+      },
+    })
+    if (result === 'ended') onError(new Error('引导回复未完整返回，请重试'))
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
@@ -228,60 +163,27 @@ export async function sendDeepMessage(
   let session: ReturnType<typeof accountSnapshot> | undefined
   try {
     session = accountSnapshot()
-    const token = session.token
     // source_document_ids 非空 = 指定资料问答（backend 解析文件名后收敛 deep 检索域）
     const body: Record<string, unknown> = { question, history }
     if (sourceDocumentIds.length) body.source_document_ids = sourceDocumentIds
-    const response = await fetch(`${API_BASE}/ai/chat/deep`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(body),
+    const result = await streamSSE({
+      url: `${API_BASE}/ai/chat/deep`,
+      body,
       signal,
-    })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    }
-
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed || !trimmed.startsWith('data: ')) continue
-
-        const data = trimmed.slice(6)
+      onData(data) {
         if (data === '[DONE]') {
           onDone()
-          return
+          return true
         }
-
         try {
           const parsed = JSON.parse(data) as ChatChunk
-          if (parsed.content || parsed.reasoning) {
-            onChunk(parsed)
-          }
+          if (parsed.content || parsed.reasoning) onChunk(parsed)
         } catch {
           // 忽略解析错误
         }
-      }
-    }
-
-    onDone()
+      },
+    })
+    if (result === 'ended') onDone()
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
@@ -305,65 +207,23 @@ export async function sendAgentMessage(
   let session: ReturnType<typeof accountSnapshot> | undefined
   try {
     session = accountSnapshot()
-    const token = session.token
-    const response = await fetch(`${API_BASE}/ai/agent/chat`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ message, history, kg_graph_ids: kgGraphIds, message_id: messageId }),
+    const result = await streamSSE({
+      url: `${API_BASE}/ai/agent/chat`,
+      body: { message, history, kg_graph_ids: kgGraphIds, message_id: messageId },
       signal,
+      onData(data) {
+        if (data === '[DONE]') {
+          onDone()
+          return true
+        }
+        try {
+          onEvent(JSON.parse(data) as AgentSSEEvent)
+        } catch (error) {
+          console.warn('[Agent SSE] 无法解析事件', { data, error })
+        }
+      },
     })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    }
-
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    const processEventBlock = (block: string): boolean => {
-      const data = block
-        .split(/\r?\n/)
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trimStart())
-        .join('\n')
-
-      if (!data) return false
-      if (data === '[DONE]') {
-        onDone()
-        return true
-      }
-
-      try {
-        onEvent(JSON.parse(data) as AgentSSEEvent)
-      } catch (error) {
-        console.warn('[Agent SSE] 无法解析事件', { data, error })
-      }
-      return false
-    }
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const blocks = buffer.split(/\r?\n\r?\n/)
-      buffer = blocks.pop() || ''
-
-      for (const block of blocks) {
-        if (processEventBlock(block)) return
-      }
-    }
-
-    buffer += decoder.decode()
-    if (buffer.trim() && processEventBlock(buffer)) return
-
-    onDone()
+    if (result === 'ended') onDone()
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return

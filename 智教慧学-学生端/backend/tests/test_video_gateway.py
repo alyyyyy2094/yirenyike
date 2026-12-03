@@ -16,6 +16,7 @@ from fastapi import HTTPException
 
 import test_mastery_batch  # noqa: F401  复用测试环境占位配置
 from app.api import video_gateway
+from app.services import ai_client
 from app.models.source_document import SourceDocument
 from app.models.video_note import VideoNote
 
@@ -179,7 +180,7 @@ class DeleteVideoNoteTests(unittest.IsolatedAsyncioTestCase):
     async def test_delete_own_note(self):
         note = SimpleNamespace(task_id="task-1")
         db = self._db_with_owned_note(note)
-        with patch.object(video_gateway.httpx, "AsyncClient", MagicMock()):
+        with patch.object(ai_client.httpx, "AsyncClient", MagicMock()):
             result = await video_gateway.delete_video_note(1, db=db, current_user={"id": 7})
         self.assertEqual(result["deleted"], 1)
         db.delete.assert_awaited_once_with(note)

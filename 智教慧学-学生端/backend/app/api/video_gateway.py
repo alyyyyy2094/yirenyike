@@ -6,24 +6,21 @@ backend 只做浅校验（B 站域名/BV 形态合法性）与持久化；URL �
 产出物是一篇 Markdown 笔记，下游（笔记合并进基准图）走既有链路，本网关不碰。
 """
 
-from app.core.account_scope import service_headers
+from app.services import ai_client
 
 import logging
 import os
 import re
 import tempfile
 
-import httpx
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models.kg_graph import KgGraph
 from app.models.source_document import SourceDocument
 from app.models.video_note import VideoNote
 
@@ -37,36 +34,12 @@ _BILI_HOST_RE = re.compile(r"(?:^|//)(?:www\.|m\.)?(?:bilibili\.com|b23\.tv)/", 
 _YT_HOST_RE = re.compile(r"(?:^|//)(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/", re.IGNORECASE)
 
 
-def _ai_headers() -> dict[str, str]:
-    return service_headers()
-
-
 async def _ai_post(path: str, payload: dict, timeout: float = 30.0) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=timeout) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+    return await ai_client.post_json(path, payload, timeout=timeout)
 
 
 async def _ai_get(path: str) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
-        response = await client.get(f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers())
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+    return await ai_client.get_json(path, timeout=30.0)
 
 
 def _note_out(note: VideoNote) -> dict:
@@ -246,12 +219,8 @@ async def delete_video_note(
     await db.commit()
     if task_id:
         try:
-            async with httpx.AsyncClient(trust_env=False, timeout=10.0) as client:
-                await client.request(
-                    "DELETE", f"{settings.AI_SERVICE_URL}/video/shots/{task_id}",
-                    headers=_ai_headers(),
-                )
-        except httpx.HTTPError:
+            await ai_client.request("DELETE", f"/video/shots/{task_id}", timeout=10.0)
+        except Exception:
             pass  # 截图清理尽力而为
     return {"deleted": note_id}
 
@@ -270,11 +239,7 @@ async def video_note_shot(task_id: str, filename: str,
         VideoNote.stu_id == current_user['id']))).first()
     if note is None:
         raise HTTPException(404, '截图不存在')
-    async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
-        upstream = await client.get(
-            f"{settings.AI_SERVICE_URL}/video/shots/{task_id}/{filename}",
-            headers=_ai_headers(),
-        )
+    upstream = await ai_client.request("GET", f"/video/shots/{task_id}/{filename}", timeout=30.0)
     if upstream.status_code >= 400:
         raise HTTPException(status_code=404, detail="截图不存在")
     return StreamingResponse(

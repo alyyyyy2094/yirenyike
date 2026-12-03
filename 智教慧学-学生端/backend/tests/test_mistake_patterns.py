@@ -263,7 +263,7 @@ class MistakeContextTests(unittest.IsolatedAsyncioTestCase):
              patch('app.api.ai_gateway._build_reader_profile', new=AsyncMock(return_value={})), \
              patch('app.api.ai_gateway._build_stuck_context', new=AsyncMock(return_value=[])), \
              patch('app.api.ai_gateway._build_mistake_context', new=AsyncMock(return_value=patterns)) as build, \
-             patch('app.api.ai_gateway.httpx.AsyncClient', return_value=client_ctx):
+             patch('app.services.ai_client.httpx.AsyncClient', return_value=client_ctx):
             try:
                 for path, payload in (
                     ('/api/ai/chat/quick', {'message': '队列怎么判满', 'mistake_patterns': [{'kg_node_name': '伪造'}]}),

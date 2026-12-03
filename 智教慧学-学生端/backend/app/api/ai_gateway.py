@@ -2,23 +2,12 @@
 
 import asyncio
 import logging
-import httpx
 from fastapi import APIRouter, Request, Depends, HTTPException
-from fastapi.responses import StreamingResponse
 
-from app.core.config import settings
 from app.core.deps import get_current_user
+from app.services import ai_client
 
 router = APIRouter()
-
-
-def _ai_headers(student_id: int | None = None) -> dict[str, str]:
-    """构造转发到 AI 引擎的请求头（含服务间认证 token）"""
-    from app.core.account_scope import service_headers
-    headers = service_headers()
-    if student_id is not None:
-        headers['X-Student-ID'] = str(student_id)
-    return headers
 
 
 async def _load_preferences(student_id: int) -> dict:
@@ -189,25 +178,9 @@ async def chat_quick(request: Request, current_user: dict = Depends(get_current_
     await _prepare_chat_context(body, current_user["id"])
     body["answer_guard"] = await _resolve_answer_guard(current_user["id"], question_id)
 
-    async def proxy_stream():
-        try:
-            async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/rag/query/stream",
-                    headers=_ai_headers(current_user["id"]),
-                    json=body,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        yield chunk
-        except httpx.RemoteProtocolError:
-            pass
-
-    return StreamingResponse(
-        proxy_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    return ai_client.sse_response(ai_client.stream_sse(
+        "POST", "/rag/query/stream", student_id=current_user["id"], timeout=120.0, body=body,
+    ))
 
 
 @router.post("/chat/deep")
@@ -241,25 +214,9 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
         if names:
             body["source_names"] = list(names)
 
-    async def proxy_stream():
-        try:
-            async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/rag/chat/deep/stream",
-                    headers=_ai_headers(current_user["id"]),
-                    json=body,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        yield chunk
-        except httpx.RemoteProtocolError:
-            pass
-
-    return StreamingResponse(
-        proxy_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    return ai_client.sse_response(ai_client.stream_sse(
+        "POST", "/rag/chat/deep/stream", student_id=current_user["id"], timeout=120.0, body=body,
+    ))
 
 
 @router.post("/chat/guided")
@@ -288,33 +245,30 @@ async def guided_chat(request: Request, current_user: dict = Depends(get_current
     async def proxy_stream():
         completed = False
         try:
-            async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-                async with client.stream("POST", f"{settings.AI_SERVICE_URL}/rag/chat/guided",
-                                         headers=_ai_headers(current_user["id"]), json=payload) as resp:
-                    resp.raise_for_status()
-                    async for line in resp.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        data = line[5:].strip()
-                        if data == "[DONE]":
-                            completed = True
-                            yield "data: [DONE]\n\n"
-                            break
-                        event = json.loads(data)
-                        if not isinstance(event, dict):
-                            raise ValueError("无效SSE响应")
-                        # 引导页面只消费正文、元数据和明牌错误，不转发模型思考过程。
-                        filtered = {key: event[key] for key in ("content", "meta", "error") if key in event}
-                        if filtered:
-                            yield f"data: {json.dumps(filtered, ensure_ascii=False)}\n\n"
-                        if "error" in filtered:
-                            return
+            async with ai_client.stream("POST", "/rag/chat/guided", student_id=current_user["id"],
+                                        timeout=120.0, json=payload) as resp:
+                async for line in resp.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        completed = True
+                        yield b"data: [DONE]\n\n"
+                        break
+                    event = json.loads(data)
+                    if not isinstance(event, dict):
+                        raise ValueError("无效SSE响应")
+                    # 引导页面只消费正文、元数据和明牌错误，不转发模型思考过程。
+                    filtered = {key: event[key] for key in ("content", "meta", "error") if key in event}
+                    if filtered:
+                        yield f"data: {json.dumps(filtered, ensure_ascii=False)}\n\n".encode()
+                    if "error" in filtered:
+                        return
             if not completed:
                 raise ValueError("引导流提前结束")
-        except (httpx.HTTPError, ValueError):
-            yield 'data: {"error":"引导服务暂不可用，请稍后重试"}\n\n'
-    return StreamingResponse(proxy_stream(), media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        except (HTTPException, ValueError, ai_client.httpx.HTTPError):
+            yield 'data: {"error":"引导服务暂不可用，请稍后重试"}\n\n'.encode()
+    return ai_client.sse_response(proxy_stream())
 
 
 @router.post("/agent/chat")
@@ -379,25 +333,9 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
             raise HTTPException(status_code=503, detail="教材范围查询暂时不可用，请稍后重试") from None
         logging.getLogger(__name__).warning("学习画像查询失败，本次采用普通回答")
 
-    async def proxy_stream():
-        try:
-            async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/agent/chat/stream",
-                    headers=_ai_headers(current_user["id"]),
-                    json=body,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        yield chunk
-        except httpx.RemoteProtocolError:
-            pass
-
-    return StreamingResponse(
-        proxy_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    return ai_client.sse_response(ai_client.stream_sse(
+        "POST", "/agent/chat/stream", student_id=current_user["id"], timeout=180.0, body=body,
+    ))
 
 
 @router.post("/analysis/question")
@@ -427,13 +365,9 @@ async def question_analysis(request: Request, current_user: dict = Depends(get_c
     if stu_id:
         params["stu_id"] = stu_id
 
-    async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-        resp = await client.post(
-            f"{settings.AI_SERVICE_URL}/analysis/question",
-            headers=_ai_headers(),
-            params=params,
-        )
-        return resp.json()
+    response = await ai_client.request("POST", "/analysis/question", student_id=stu_id,
+                                       timeout=120.0, params=params)
+    return response.json()
 
 
 @router.post("/analysis/stuck_extract")
@@ -468,13 +402,7 @@ async def stuck_extract(request: Request, current_user: dict = Depends(get_curre
             logging.getLogger(__name__).warning(f"[AI Gateway] 已有卡点查询失败: {e}")
 
     try:
-        async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-            resp = await client.post(
-                f"{settings.AI_SERVICE_URL}/analysis/stuck_extract",
-                headers=_ai_headers(),
-                json=body,
-            )
-            return resp.json()
+        return await ai_client.post_json("/analysis/stuck_extract", body, student_id=current_user["id"], timeout=60.0)
     except Exception as e:
         logging.getLogger(__name__).warning(f"[AI Gateway] 卡点提炼转发失败: {e}")
         return {"stuck_points": []}

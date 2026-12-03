@@ -66,7 +66,7 @@ class StuckExtractGatewayTests(unittest.IsolatedAsyncioTestCase):
             "existing_points": ["客户端伪造"],
         }
         with patch("app.core.database.async_session", return_value=db_context), \
-             patch("app.api.ai_gateway.httpx.AsyncClient", return_value=self._ai_client(captured)):
+             patch("app.services.ai_client.httpx.AsyncClient", return_value=self._ai_client(captured)):
             response = await self.client.post(EXTRACT_PATH, json=payload)
         self.assertEqual(response.status_code, 200)
         forwarded = captured[-1]
@@ -81,7 +81,7 @@ class StuckExtractGatewayTests(unittest.IsolatedAsyncioTestCase):
         db_context, db = self._db_session(["不该被查到"])
         captured = []
         with patch("app.core.database.async_session", return_value=db_context), \
-             patch("app.api.ai_gateway.httpx.AsyncClient", return_value=self._ai_client(captured)):
+             patch("app.services.ai_client.httpx.AsyncClient", return_value=self._ai_client(captured)):
             response = await self.client.post(EXTRACT_PATH, json={"chat_history": []})
         self.assertEqual(response.status_code, 200)
         db.execute.assert_not_awaited()
@@ -95,7 +95,7 @@ class StuckExtractGatewayTests(unittest.IsolatedAsyncioTestCase):
         db.execute = AsyncMock(side_effect=RuntimeError("db down"))
         captured = []
         with patch("app.core.database.async_session", return_value=db_context), \
-             patch("app.api.ai_gateway.httpx.AsyncClient", return_value=self._ai_client(captured)):
+             patch("app.services.ai_client.httpx.AsyncClient", return_value=self._ai_client(captured)):
             response = await self.client.post(EXTRACT_PATH, json={"kg_node_name": "栈", "chat_history": []})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(captured[-1]["existing_points"], [])
@@ -108,7 +108,7 @@ class StuckExtractGatewayTests(unittest.IsolatedAsyncioTestCase):
         client_context.__aenter__ = AsyncMock(side_effect=RuntimeError("ai down"))
         client_context.__aexit__ = AsyncMock(return_value=False)
         with patch("app.core.database.async_session", return_value=self._db_session([])[0]), \
-             patch("app.api.ai_gateway.httpx.AsyncClient", return_value=client_context):
+             patch("app.services.ai_client.httpx.AsyncClient", return_value=client_context):
             response = await self.client.post(EXTRACT_PATH, json={"chat_history": []})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"stuck_points": []})
