@@ -74,6 +74,8 @@ async function scrollToFocus() {
 }
 
 const loading = ref(true)
+const dueError = ref('')
+const forecastError = ref(false)
 const items = ref<ReviewItem[]>([])
 const forecast = ref<{ date: string; count: number }[]>([])
 const gradingId = ref<number | null>(null)
@@ -94,7 +96,8 @@ const cardItems = computed(() => items.value.filter(item => item.target_type ===
 const recallItems = computed(() => items.value.filter(isRecall))
 const flippedIds = ref<Set<number>>(new Set())
 
-const dueTotal = computed(() => practiceItems.value.length)
+const dueTotal = computed(() => items.value.length)
+const practiceDueTotal = computed(() => practiceItems.value.length)
 const dueQuestionCount = computed(() => practiceItems.value.filter((i) => i.target_type === 'question').length)
 const dueNodeCount = computed(() => practiceItems.value.filter((i) => i.target_type === 'node').length)
 const overdueMax = computed(() => Math.max(0, ...items.value.map((i) => i.overdue_days || 0)))
@@ -145,23 +148,30 @@ function toggleFlip(id: number) {
   flippedIds.value = next
 }
 
+let loadVersion = 0
+
 async function load() {
+  const version = ++loadVersion
   loading.value = true
+  dueError.value = ''
+  forecastError.value = false
   let account: ReturnType<typeof accountSnapshot> | undefined
   try {
     account = accountSnapshot()
-    const [due, fc] = await Promise.all([
+    const [due, fc] = await Promise.allSettled([
       fetchReviewDue(),
-      fetchReviewForecast(7).catch(() => []),
+      fetchReviewForecast(7),
     ])
-    if (!isCurrentAccount(account)) return
-    items.value = due.items
-    forecast.value = fc
+    if (version !== loadVersion || !isCurrentAccount(account)) return
+    if (due.status === 'rejected') throw due.reason
+    const dueIds = new Set(due.value.items.map(item => item.id))
+    items.value = due.value.items
+    forecast.value = fc.status === 'fulfilled' ? fc.value : []
+    forecastError.value = fc.status === 'rejected'
     if (!filterInitialized.value) {
       dueFilter.value = urgentItems.value.length ? 'urgent' : weekItems.value.length ? 'week' : recentItems.value.length ? 'recent' : 'all'
       filterInitialized.value = true
     }
-    const dueIds = new Set(due.items.map((i) => i.id))
     flippedIds.value = new Set([...flippedIds.value].filter((id) => dueIds.has(id)))
     if (focusActive.value) {
       dueFilter.value = 'all'
@@ -172,12 +182,12 @@ async function load() {
       if (positions.length) dueLimit.value = Math.max(12, Math.max(...positions) + 1)
       void scrollToFocus()
     }
-  } catch (e: any) {
-    if (account && !isCurrentAccount(account)) return
-    const detail = e?.response?.data?.detail
-    ElMessage.error(typeof detail === 'string' ? detail : '复习队列获取失败')
+  } catch (error: any) {
+    if (version !== loadVersion || (account && !isCurrentAccount(account))) return
+    const detail = error?.response?.data?.detail
+    dueError.value = typeof detail === 'string' && detail.trim() ? detail : '复习队列获取失败'
   } finally {
-    if (!account || isCurrentAccount(account)) loading.value = false
+    if (version === loadVersion && (!account || isCurrentAccount(account))) loading.value = false
   }
 }
 onMounted(load)
@@ -185,8 +195,11 @@ onActivated(() => {
   if (!loading.value) load()
 })
 watch(() => auth.token, token => {
+  loadVersion += 1
   items.value = []
   forecast.value = []
+  dueError.value = ''
+  forecastError.value = false
   flippedIds.value = new Set()
   filterInitialized.value = false
   if (token) {
@@ -378,7 +391,15 @@ function goPractice(it: ReviewItem) {
         </div>
       </header>
 
-      <section v-if="focusActive && !loading" class="home-panel focus-banner">
+      <section v-if="dueError" class="home-panel overview-panel">
+        <div class="overview-copy" role="alert">
+          <h2 class="panel-title">暂时无法加载今日复习</h2>
+          <p class="overview-note">{{ dueError }}</p>
+        </div>
+        <button class="aly-btn-ghost" type="button" @click="load">重试</button>
+      </section>
+
+      <section v-else-if="focusActive && !loading" class="home-panel focus-banner">
         <div>
           <strong>已定位相关复习</strong>
           <p>
@@ -391,7 +412,7 @@ function goPractice(it: ReviewItem) {
       </section>
 
       <!-- 独立复习：需要换一组操作复验的卡，单独成区，不和普通到期项混排 -->
-      <section v-if="recallItems.length" class="home-panel recall-panel">
+      <section v-if="!dueError && recallItems.length" class="home-panel recall-panel">
         <header class="panel-head">
           <div class="panel-heading">
             <h2 class="panel-title">到期独立复习</h2>
@@ -403,7 +424,7 @@ function goPractice(it: ReviewItem) {
 
       <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverReviewReceipt" />
 
-      <div class="review-layout">
+      <div v-if="!dueError" class="review-layout">
         <!-- 到期项：一个面板内的紧凑行，不再一条一张卡 -->
         <section class="home-panel due-panel">
           <header class="panel-head">
@@ -411,14 +432,14 @@ function goPractice(it: ReviewItem) {
               <h2 class="panel-title">到期项</h2>
               <p class="panel-sub">逾期越久越靠前</p>
             </div>
-            <span class="count-chip mono">{{ dueTotal }}</span>
+            <span class="count-chip mono">{{ practiceDueTotal }}</span>
           </header>
 
           <!-- 逾期分布：分布条和筛选共用一组计数，避免再放一排重复按钮 -->
-          <div v-if="dueTotal && !loading" class="due-visual">
+          <div v-if="practiceDueTotal && !loading" class="due-visual">
             <div class="visual-head">
               <span class="visual-title">逾期分布</span>
-              <span class="visual-sub">共 {{ dueTotal }} 项</span>
+              <span class="visual-sub">共 {{ practiceDueTotal }} 项</span>
             </div>
             <div class="status-distribution" aria-hidden="true">
               <span v-if="urgentItems.length" class="chart-fill chart-high" :style="{ flexGrow: urgentItems.length }" />
@@ -430,7 +451,7 @@ function goPractice(it: ReviewItem) {
                 <button class="filter-chip chart-high" :class="{ active: !dueSearch && dueFilter === 'urgent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'urgent'" @click="setDueFilter('urgent')"><i class="chart-key chart-fill chart-high" aria-hidden="true" />30+ 天 <span>{{ urgentItems.length }}</span></button>
                 <button class="filter-chip chart-medium" :class="{ active: !dueSearch && dueFilter === 'week' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'week'" @click="setDueFilter('week')"><i class="chart-key chart-fill chart-medium" aria-hidden="true" />7-29 天 <span>{{ weekItems.length }}</span></button>
                 <button class="filter-chip chart-low" :class="{ active: !dueSearch && dueFilter === 'recent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'recent'" @click="setDueFilter('recent')"><i class="chart-key chart-fill chart-low" aria-hidden="true" />0-6 天 <span>{{ recentItems.length }}</span></button>
-                <button class="filter-chip" :class="{ active: !dueSearch && dueFilter === 'all' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'all'" @click="setDueFilter('all')">全部 <span>{{ dueTotal }}</span></button>
+                <button class="filter-chip" :class="{ active: !dueSearch && dueFilter === 'all' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'all'" @click="setDueFilter('all')">全部 <span>{{ practiceDueTotal }}</span></button>
               </div>
               <div class="toolbar-search">
                 <span v-if="dueSearch" class="result-count">找到 {{ filteredDueItems.length }} 项</span>
@@ -442,7 +463,7 @@ function goPractice(it: ReviewItem) {
           <div v-if="loading" class="skel-list">
             <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
           </div>
-          <div v-else-if="!dueTotal" class="aly-empty due-empty">
+          <div v-else-if="!practiceDueTotal" class="aly-empty due-empty">
             <span>今天没有到期的题目复习。做错的题会自动加入队列。</span>
           </div>
           <div v-else-if="!filteredDueItems.length" class="aly-empty compact-empty">
@@ -487,18 +508,18 @@ function goPractice(it: ReviewItem) {
         </section>
 
         <aside class="review-side">
-          <section class="home-panel overview-panel">
+          <section class="home-panel overview-panel" :aria-busy="loading">
             <div class="overview-copy">
               <span class="overview-kicker">今日待清</span>
-              <div class="overview-number">
+              <div v-if="!loading" class="overview-number">
                 <strong class="mono">{{ dueTotal }}</strong>
                 <span>项</span>
               </div>
               <p class="overview-note">
-                {{ dueTotal ? (overdueMax > 0 ? `最长逾期 ${overdueMax} 天` : '都在今天到期') : '到期项已清空' }}
+                {{ loading ? '正在读取复习队列…' : dueTotal ? (overdueMax > 0 ? `最长逾期 ${overdueMax} 天` : '都在今天到期') : '到期项已清空' }}
               </p>
             </div>
-            <div class="overview-metrics">
+            <div v-if="!loading" class="overview-metrics">
               <div class="overview-metric">
                 <span>题目</span>
                 <strong class="mono">{{ dueQuestionCount }}</strong>
@@ -508,8 +529,8 @@ function goPractice(it: ReviewItem) {
                 <strong class="mono">{{ dueNodeCount }}</strong>
               </div>
               <div class="overview-metric">
-                <span>概念卡</span>
-                <strong class="mono">{{ cardItems.length }}</strong>
+                <span>复习卡</span>
+                <strong class="mono">{{ cardItems.length + recallItems.length }}</strong>
               </div>
             </div>
           </section>
@@ -532,15 +553,19 @@ function goPractice(it: ReviewItem) {
                 <span class="fc-date mono">{{ d.date.slice(5) }}</span>
               </div>
             </div>
+            <div v-else-if="forecastError" class="panel-empty">
+              <p>暂时无法加载未来排期</p>
+              <button class="aly-btn-ghost" type="button" @click="load">重试排期</button>
+            </div>
             <p v-else class="panel-empty">未来 7 天暂无排期</p>
           </section>
 
-          <section v-if="!cardItems.length" class="home-panel tip-panel">
+          <section v-if="!loading && !cardItems.length" class="home-panel tip-panel">
             <span class="tip-kicker">概念卡</span>
             <p>暂无到期的概念卡。<br>在知识图谱节点详情点「加入复习」，次日进入队列。</p>
           </section>
 
-          <section v-else class="home-panel cards-panel">
+          <section v-else-if="cardItems.length" class="home-panel cards-panel">
             <header class="panel-head">
               <div class="panel-heading">
                 <h2 class="panel-title">概念闪卡</h2>
