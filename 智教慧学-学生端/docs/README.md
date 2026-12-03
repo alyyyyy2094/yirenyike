@@ -298,7 +298,7 @@ docs/
 - [引导式问答接口](interfaces/B引导式问答接口.md)
 - [引导式问答旧设计](interfaces/B引导式问答设计.md)（旧动作协议已停用，仅作历史背景）
 
-这些文件保留原交接名称和当时边界。实际接口状态需结合项目 README、`frontend/src/api/planned.ts` 及当前实现核对。
+这些文件保留原交接名称和当时边界。实际接口状态需结合项目 README 接口表、backend 路由/前端实际调用及当前实现核对。
 
 ### 验收与试测：verification
 
