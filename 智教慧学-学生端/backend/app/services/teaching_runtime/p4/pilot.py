@@ -164,6 +164,8 @@ class PilotWait(BaseModel):
     question: Question | RuleQuestion
     stage: Stage
     focus: str
+    # 不同错因候选：只累计学生独立作答的支持/反证，不作为掌握度结论。
+    causes: dict[str, int] = Field(default_factory=dict)
     seen: list[str] = Field(default_factory=list, max_length=12)
     probes: int = Field(default=0, ge=0, le=2)
     format_retry: bool = False
@@ -317,6 +319,33 @@ def focus_for(question: Question | RuleQuestion, answer: tuple[str, ...]) -> str
     if question.field == "left_fill":
         return "hole"
     return "pivot"
+
+
+def initial_causes(method: Method) -> dict[str, int]:
+    """一道题开始前的错因候选；得分只表示支持次数，不是诊断结论。"""
+    names = {
+        "bfs": ("fifo", "discovery", "orientation"),
+        "quick_partition": ("scan", "hole", "pivot"),
+    }.get(method, ())
+    return {name: 0 for name in names}
+
+
+def update_causes(causes: dict[str, int], focus: str, correct: bool) -> dict[str, int]:
+    result = {str(key): int(value or 0) for key, value in (causes or {}).items()}
+    if focus and focus in result and not correct:
+        result[focus] += 1
+    return result
+
+
+def preferred_focus(causes: dict[str, int], fallback: str) -> str:
+    """已有两次以上独立作答支持且明显领先时，才改用它继续核验。"""
+    if not causes:
+        return fallback
+    ranked = sorted(causes.values(), reverse=True)
+    best = max(causes, key=lambda key: causes[key])
+    if ranked[0] >= 2 and (len(ranked) == 1 or ranked[0] > ranked[1]):
+        return best
+    return fallback
 
 
 def teaching_hint(method: Method, focus: str, contrast: bool = False) -> str:

@@ -275,6 +275,10 @@ export function queryList(value: unknown): string[] {
     .filter(Boolean)
 }
 
+export function quickVerificationAvailable(step: Pick<StudyPlanStep, 'completed' | 'available'>): boolean {
+  return !step.completed && step.available
+}
+
 export function sectionNavigationLocation(courseId: number, section: {
   section_uid: string
   chapter_uid: string

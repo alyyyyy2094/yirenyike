@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     # 协调者/专家超时必须大于 Agent 模型超时（默认 30 秒），避免提前断开后重复计费。
     TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS: int = Field(default=40, ge=5, le=180)
     TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS: int = Field(default=40, ge=5, le=180)
+    TEACHING_RUNTIME_TOOL_TIMEOUT_SECONDS: int = Field(default=20, ge=2, le=120)
     # 协调者上下文预算（估算 token）；超限时按字段优先级裁剪，不阻断教学。
     TEACHING_RUNTIME_CONTEXT_TOKENS: int = Field(default=12000, ge=2000, le=60000)
     TEACHING_RUNTIME_TEACHING_STATE_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)

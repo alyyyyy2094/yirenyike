@@ -11,11 +11,16 @@ from app.schemas.learning_course_status import (
     StudyPlanDraftRequest, StudyPlanHistoryResponse, StudyPlanListResponse,
     StudyPlanRead, StudyPlanRevisionProposal, StudyStatusExplainRequest, StudyStatusExplanation,
 )
+from app.schemas.learning_route_verification import (
+    RouteVerificationHint, RouteVerificationHintRequest, RouteVerificationIssueRequest,
+    RouteVerificationQuestion, RouteVerificationResult, RouteVerificationSubmitRequest,
+)
 from app.services.learning_course_status_service import (
     LearningCourseStatusService, LearningStudyPlanService,
     build_explanation_payload,
 )
 from app.services.learning_plan_revision_service import LearningPlanRevisionService
+from app.services.learning_route_verification import LearningRouteVerificationService
 
 router = APIRouter()
 
@@ -103,6 +108,42 @@ async def study_plan_revision_proposal(course_id: int = Query(gt=0, lt=2**63),
                                        db: AsyncSession = Depends(get_db)):
     """按当前学情提议路线修订；只读，不建任务、不改计划。"""
     return await LearningPlanRevisionService().propose(db, user["id"], int(course_id))
+
+
+@router.post("/study-plans/{plan_id}/verification", response_model=RouteVerificationQuestion)
+async def issue_study_plan_verification(plan_id: int, data: RouteVerificationIssueRequest,
+                                         user=Depends(get_current_user),
+                                         db: AsyncSession = Depends(get_db)):
+    """「我会了，先考我」：为路线步骤挑一道未见短题，不判分、不写掌握度。"""
+    return await LearningRouteVerificationService().issue(db, user["id"], plan_id, data)
+
+
+@router.post(
+    "/study-plans/{plan_id}/verification/{verification_id}/hint",
+    response_model=RouteVerificationHint,
+)
+async def hint_study_plan_verification(plan_id: int, verification_id: str,
+                                        data: RouteVerificationHintRequest,
+                                        user=Depends(get_current_user),
+                                        db: AsyncSession = Depends(get_db)):
+    """取一次提示；使用后本次不能算独立通过。"""
+    return await LearningRouteVerificationService().hint(
+        db, user["id"], plan_id, verification_id, data,
+    )
+
+
+@router.post(
+    "/study-plans/{plan_id}/verification/{verification_id}/submit",
+    response_model=RouteVerificationResult,
+)
+async def submit_study_plan_verification(plan_id: int, verification_id: str,
+                                          data: RouteVerificationSubmitRequest,
+                                          user=Depends(get_current_user),
+                                          db: AsyncSession = Depends(get_db)):
+    """提交短题；独立通过只追加一种题形证据，达到原标准才生成调整草案。"""
+    return await LearningRouteVerificationService().submit(
+        db, user["id"], plan_id, verification_id, data,
+    )
 
 
 @router.get("/study-plans/{plan_id}", response_model=StudyPlanRead)

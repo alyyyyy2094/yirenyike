@@ -676,6 +676,58 @@ ROUTE_RULES: tuple[RouteRule, ...] = (
 )
 
 
+# 模型前的确定性快路：只接收上下文齐备、能唯一确定动作的请求。
+# 首批只放“已有进行中任务，明确继续本任务”；含糊、复合和跨课程请求仍交给模型。
+_OTHER_SUBJECTS = (
+    "操作系统", "计算机网络", "数据库", "线性代数", "高等数学", "概率论",
+    "英语", "大学物理", "组成原理", "编译原理",
+)
+PREMODE_RULES: tuple[RouteRule, ...] = (
+    RouteRule(
+        "task_continue_command",
+        "已有进行中任务时，明确的“继续本任务”在模型前直接路由到 task。",
+        lambda ctx: (
+            _match_task_continue_command(ctx)
+            and not _has_any(ctx.text, _OTHER_SUBJECTS)
+        ),
+        _apply_continue_task,
+    ),
+)
+
+
+def premodel_route(inputs: RouteCapabilityInput) -> dict | None:
+    """在调用模型前处理上下文齐备的明确请求；未命中返回 None。"""
+    text = inputs.message.strip()
+    if not text or not inputs.has_task:
+        return None
+    decision = CapabilityRouteDecision(
+        capability="tutor", confidence=1.0, reason="确定性快路",
+        needs_clarification=False,
+    )
+    ctx = RouteRuleContext(inputs=inputs, decision=decision, text=text)
+    matched: list[str] = []
+    for rule in PREMODE_RULES:
+        if not rule.matches(ctx):
+            continue
+        rule.apply(ctx)
+        matched.append(rule.rule_id)
+    if not matched:
+        return None
+    return {
+        "capability": decision.capability,
+        "confidence": 1.0,
+        "reason": "已有进行中任务，明确继续本任务；未调用模型。",
+        "needs_clarification": decision.needs_clarification,
+        "clarification": decision.clarification,
+        "actions": [action.model_dump(mode="json") for action in decision.actions],
+        "hints_only": decision.hints_only,
+        "matched_rules": matched,
+        "route_path": "deterministic",
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+    }
+
+
 def _postprocess_route(decision: CapabilityRouteDecision,
                        inputs: RouteCapabilityInput) -> tuple[CapabilityRouteDecision, tuple[str, ...]]:
     """把正式任务边界和明确单意图从模型输出中收敛成确定性规则。
@@ -695,6 +747,8 @@ def _postprocess_route(decision: CapabilityRouteDecision,
 
 
 async def decide_capability_route(settings, inputs: RouteCapabilityInput, transport=None) -> dict:
+    if deterministic := premodel_route(inputs):
+        return deterministic
     payload = inputs.model_dump(exclude={"student_id"})
     raw = await (transport or DeepSeekTransport(settings)).complete([
         {"role": "system", "content": prompt_system("router")},
@@ -716,6 +770,7 @@ async def decide_capability_route(settings, inputs: RouteCapabilityInput, transp
         "actions": [action.model_dump(mode="json") for action in decision.actions],
         "hints_only": decision.hints_only,
         "matched_rules": list(matched_rules),
+        "route_path": "model",
         "prompt_tokens": raw.prompt_tokens,
         "completion_tokens": raw.completion_tokens,
     }
