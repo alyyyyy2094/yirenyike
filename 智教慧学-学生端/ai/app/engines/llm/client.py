@@ -156,9 +156,12 @@ class LLMClient:
                         content=content,
                         tool_calls=tool_calls,
                     )
-            except (httpx.HTTPStatusError, httpx.ConnectError, httpx.TimeoutException):
+            except (httpx.HTTPStatusError, httpx.ConnectError, httpx.TimeoutException) as exc:
                 if attempt == p.max_retries:
-                    raise
+                    logger.exception("LLM chat failed after retries")
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                    code = f"LLM_HTTP_{status}" if status else "LLM_NETWORK"
+                    raise RuntimeError(code) from exc
                 continue
         raise RuntimeError("unreachable")
 
@@ -203,7 +206,7 @@ class LLMClient:
                         payload["tools"] = tools
                         payload["tool_choice"] = tool_choice if tool_choice is not None else "auto"
 
-                    print(f"--- Sending LLM request to: {p.base_url}/chat/completions ---")
+                    logger.debug("Sending LLM request to: %s/chat/completions", p.base_url)
 
                     async with client.stream(
                         "POST",
@@ -274,21 +277,23 @@ class LLMClient:
                                     })
                             yield {"tool_calls": parsed}
                 return
-            except (httpx.ConnectError, httpx.TimeoutException, ssl.SSLError) as e:
+            except (httpx.ConnectError, httpx.TimeoutException, ssl.SSLError):
                 if not yielded and attempt < p.max_retries:
-                    logger.warning(
-                        "LLM stream connection error (attempt %d/%d): %s",
-                        attempt + 1, p.max_retries + 1, str(e)[:200],
+                    logger.exception(
+                        "LLM stream connection error (attempt %d/%d)",
+                        attempt + 1, p.max_retries + 1,
                     )
                     # 小退避穿过本机代理的短时劫持窗口，而非无间隔连发
                     await asyncio.sleep(0.5 * (attempt + 1))
                     continue
-                yield {"content": f"⚠️ 内部发生未知网络错误: {str(e)}", "reasoning": ""}
+                logger.exception("LLM stream failed after retries")
+                yield {"content": "⚠️ 大模型服务网络暂时不可用（错误码 LLM_NETWORK）", "reasoning": ""}
             except httpx.HTTPStatusError as e:
-                # 友好的流式错误提示，不让服务直接崩掉
-                err_msg = f"大模型接口调用失败 (HTTP {e.response.status_code})。请检查您的 API Key 是否正确加载！"
-                if e.response.status_code == 401:
-                    err_msg = "大模型 API Key 无效或未提供 (HTTP 401)。请确保终端没有缓存错误的全局环境变量，并已重载 .env 文件！"
-                yield {"content": f"⚠️ {err_msg}", "reasoning": ""}
-            except Exception as e:
-                yield {"content": f"⚠️ 内部发生未知网络错误: {str(e)}", "reasoning": ""}
+                logger.exception("LLM stream HTTP failure status=%s", e.response.status_code)
+                yield {
+                    "content": f"⚠️ 大模型服务暂时不可用（错误码 LLM_HTTP_{e.response.status_code}）",
+                    "reasoning": "",
+                }
+            except Exception:
+                logger.exception("LLM stream internal failure")
+                yield {"content": "⚠️ 大模型服务内部错误（错误码 LLM_INTERNAL）", "reasoning": ""}

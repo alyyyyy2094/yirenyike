@@ -1,6 +1,7 @@
 """AI 网关 — 代理转发到 ai/ 服务"""
 
 import asyncio
+import json
 import logging
 import httpx
 from fastapi import APIRouter, Request, Depends, HTTPException
@@ -19,6 +20,32 @@ def _ai_headers(student_id: int | None = None) -> dict[str, str]:
     if student_id is not None:
         headers['X-Student-ID'] = str(student_id)
     return headers
+
+
+def _sse_error_frame(message: str) -> str:
+    """SSE 标准错误帧；不要把上游 JSON 错误体直接透传给 EventSource。"""
+    return f"data: {json.dumps({'error': message}, ensure_ascii=False)}\n\n"
+
+
+async def _upstream_error_detail(resp: httpx.Response, fallback: str) -> str:
+    try:
+        raw = await resp.aread()
+        payload = json.loads(raw)
+        detail = payload.get("detail") or payload.get("error") or fallback
+    except Exception:
+        detail = fallback
+    return str(detail)[:500]
+
+
+async def _stream_upstream(client: httpx.AsyncClient, method: str, url: str, **kwargs):
+    """透传上游 SSE；非 2xx 先读错误体再发一帧 error，不把 JSON 当 SSE。"""
+    async with client.stream(method, url, **kwargs) as resp:
+        if resp.status_code >= 400:
+            detail = await _upstream_error_detail(resp, "AI 服务暂不可用，请稍后重试")
+            yield _sse_error_frame(detail).encode("utf-8")
+            return
+        async for chunk in resp.aiter_bytes():
+            yield chunk
 
 
 async def _load_preferences(student_id: int) -> dict:
@@ -192,16 +219,14 @@ async def chat_quick(request: Request, current_user: dict = Depends(get_current_
     async def proxy_stream():
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/rag/query/stream",
-                    headers=_ai_headers(current_user["id"]),
-                    json=body,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        yield chunk
-        except httpx.RemoteProtocolError:
-            pass
+                async for chunk in _stream_upstream(
+                    client, "POST", f"{settings.AI_SERVICE_URL}/rag/query/stream",
+                    headers=_ai_headers(current_user["id"]), json=body,
+                ):
+                    yield chunk
+        except Exception:
+            logging.getLogger(__name__).exception("AI 快速问答流失败")
+            yield _sse_error_frame("AI 服务连接中断，请稍后重试").encode("utf-8")
 
     return StreamingResponse(
         proxy_stream(),
@@ -244,16 +269,14 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
     async def proxy_stream():
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/rag/chat/deep/stream",
-                    headers=_ai_headers(current_user["id"]),
-                    json=body,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        yield chunk
-        except httpx.RemoteProtocolError:
-            pass
+                async for chunk in _stream_upstream(
+                    client, "POST", f"{settings.AI_SERVICE_URL}/rag/chat/deep/stream",
+                    headers=_ai_headers(current_user["id"]), json=body,
+                ):
+                    yield chunk
+        except Exception:
+            logging.getLogger(__name__).exception("AI 深度问答流失败")
+            yield _sse_error_frame("AI 服务连接中断，请稍后重试").encode("utf-8")
 
     return StreamingResponse(
         proxy_stream(),
@@ -291,7 +314,10 @@ async def guided_chat(request: Request, current_user: dict = Depends(get_current
             async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
                 async with client.stream("POST", f"{settings.AI_SERVICE_URL}/rag/chat/guided",
                                          headers=_ai_headers(current_user["id"]), json=payload) as resp:
-                    resp.raise_for_status()
+                    if resp.status_code >= 400:
+                        detail = await _upstream_error_detail(resp, "引导服务暂不可用，请稍后重试")
+                        yield _sse_error_frame(detail)
+                        return
                     async for line in resp.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -312,7 +338,8 @@ async def guided_chat(request: Request, current_user: dict = Depends(get_current
             if not completed:
                 raise ValueError("引导流提前结束")
         except (httpx.HTTPError, ValueError):
-            yield 'data: {"error":"引导服务暂不可用，请稍后重试"}\n\n'
+            logging.getLogger(__name__).exception("AI 引导流失败")
+            yield _sse_error_frame("引导服务暂不可用，请稍后重试")
     return StreamingResponse(proxy_stream(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
@@ -382,16 +409,14 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
     async def proxy_stream():
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/agent/chat/stream",
-                    headers=_ai_headers(current_user["id"]),
-                    json=body,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        yield chunk
-        except httpx.RemoteProtocolError:
-            pass
+                async for chunk in _stream_upstream(
+                    client, "POST", f"{settings.AI_SERVICE_URL}/agent/chat/stream",
+                    headers=_ai_headers(current_user["id"]), json=body,
+                ):
+                    yield chunk
+        except Exception:
+            logging.getLogger(__name__).exception("AI Agent 对话流失败")
+            yield _sse_error_frame("AI 服务连接中断，请稍后重试").encode("utf-8")
 
     return StreamingResponse(
         proxy_stream(),

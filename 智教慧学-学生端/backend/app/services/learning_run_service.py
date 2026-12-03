@@ -1583,6 +1583,7 @@ class LearningRunService:
         }
 
     async def recover(self, db, student, attempt_id):
+        run = None
         try:
             await self._lock_student(db, student)
             attempt, run, activity = await self._attempt(db, student, attempt_id, True)
@@ -1630,6 +1631,10 @@ class LearningRunService:
             await db.commit()
         except Exception:
             # 答案/判分已在前一事务保存；本事务所有效果一起回滚，恢复不重新判分。
+            logger.exception(
+                "学习任务恢复失败 attempt=%s run=%s student=%s",
+                attempt_id, getattr(run, "id", None), student,
+            )
             await db.rollback()
 
     @staticmethod

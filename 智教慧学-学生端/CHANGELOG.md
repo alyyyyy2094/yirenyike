@@ -1,6 +1,8 @@
 # 更新日志
 
 - docs（2026-12-03）：新增[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)，记录干净环境启动、默认密钥、AI 服务边界、worker/KG 事务、死代码、分层拆分、前端 E2E 与 CI 的分阶段任务、验收命令、风险和停止条件；同步计划主题索引。
+- fix（2026-12-03）：CM-06 静默失败与 SSE：quick/deep/guided/agent 四个 AI 流先查上游状态，非 2xx 发标准 SSE error 帧；恢复事务与复习入队失败补 traceback；LLM 客户端错误只暴露 `LLM_NETWORK`/`LLM_HTTP_*`/`LLM_INTERNAL`，不再把原始异常透给前端。
+- test（2026-12-03）：CM-06 验收：SSE 错误帧/透传 3 项、恢复/入队日志 2 项、LLM 脱敏 4 项，AI 全量 **493 项**通过；未做真实上游 500 浏览器走查。见[验收](docs/verification/代码管理CM06验收-2026-12-03.md)。
 - fix（2026-12-03）：CM-05 上传流式化：视频、KG 构建/合并、试卷四个入口改用 1MB 分块临时落盘，先看 `UploadFile.size` 再读，超限返回 413；文本存档从落盘文件读取，不再整块 `await file.read()`。
 - fix（2026-12-03）：CM-05 临时文件清理：本地视频任务完成/失败/删除时按 Redis `video:local_file:{task_id}` 清理，仍保留 24h 兜底；新增 `tools/cleanup_uploads.py` 保留期工具，默认只清视频/KG，临时试卷需 `--include-exam`，显式 `EXAM_UPLOAD_DIR` 始终跳过。
 - test（2026-12-03）：CM-05 验收：上传上限/分块/半成品清理/目录越界 10 项、视频/试卷/KG/OCR 网关 75 项/8 子测试通过；未做真实 200MB 内存曲线与真实 Redis 清理。见[验收](docs/verification/代码管理CM05验收-2026-12-03.md)。
