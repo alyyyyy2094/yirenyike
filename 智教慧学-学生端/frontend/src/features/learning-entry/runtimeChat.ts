@@ -6,6 +6,7 @@ import type {
   RuntimeWaitOption,
 } from '@/api/teachingRuntime'
 import type { ShortestGraph, ShortestStep } from '@/api/learningDrawing'
+import type { RuntimeActivity } from './runtimeActivity'
 
 export type RuntimeChatKind = 'auto' | 'note'
 
@@ -62,6 +63,20 @@ export interface AlgorithmProcess {
   title: string
   example: string
   steps: { title: string; detail: string; state: { label: string; items: string[]; highlight: number[] }[] }[]
+}
+
+export interface RuntimeChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  at: string
+  meta?: string
+  tools?: RuntimeToolResult[]
+  activity?: RuntimeActivity[]
+  tokens?: number
+  offerBfsVerification?: boolean
+  scenarioTurn?: string
+  suspendedWait?: RuntimeTurnSnapshot
 }
 
 export interface RuntimeChatReply {
