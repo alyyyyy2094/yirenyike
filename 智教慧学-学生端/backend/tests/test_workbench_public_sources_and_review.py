@@ -29,7 +29,14 @@ def test_catalog_denies_unknown_and_withdrawn_licenses():
     original = SOURCE_REVIEWS["oi-bplus"]
     with patch.dict(SOURCE_REVIEWS, {"oi-bplus": replace(original, decision="withdrawn")}):
         assert "oi-bplus" not in {row["id"] for row in public_references("b+树", "7.3")}
-        assert not discoverable_link("https://next.oi-wiki.org/ds/bplus-tree/#example")
+        for url in (
+            "https://oi-wiki.org/ds/bplus-tree/",
+            "https://next.oi-wiki.org/ds/bplus-tree/#example",
+            "https://next.oi-wiki.org/ds/bplus-tree?source=search",
+        ):
+            assert not discoverable_link(url)
+        assert discoverable_link("https://oi-wiki.org/graph/cut/")
+    assert discoverable_link("https://next.oi-wiki.org/ds/bplus-tree/#example")
 
 
 def test_online_search_forwards_only_public_topic_terms():

@@ -132,7 +132,12 @@ def published_bfs_reading(topic: str) -> tuple[str, str, str] | None:
 
 def _link_key(url: str) -> tuple:
     parts = urlsplit(url)
-    return (parts.hostname, parts.path.rstrip("/"), parts.query)
+    host = parts.hostname
+    path = parts.path.rstrip("/")
+    if host in {"oi-wiki.org", "next.oi-wiki.org"}:
+        # OI Wiki 的正式站和预览站共享文章路径，查询参数不改变文章身份。
+        return ("oi-wiki.org", path, "")
+    return (host, path, parts.query)
 
 
 def discoverable_link(url: str) -> bool:

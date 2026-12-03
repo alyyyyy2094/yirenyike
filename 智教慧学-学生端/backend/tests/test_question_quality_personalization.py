@@ -51,10 +51,12 @@ class QuestionQualityTests(unittest.TestCase):
         self.assertEqual(observed_band(0.2), "very_hard")
 
     def test_micro_topics_have_misconceptions(self):
-        self.assertEqual(len(MICRO_TOPICS), 4)
+        self.assertTrue(MICRO_TOPICS)
+        self.assertEqual(len(MICRO_TOPICS), len({topic.id for topic in MICRO_TOPICS}))
         for topic in MICRO_TOPICS:
-            self.assertTrue(topic.misconceptions, topic.id)
-            self.assertTrue(topic.misconceptions[0]["id"])
+            with self.subTest(topic=topic.id):
+                self.assertTrue(topic.misconceptions)
+                self.assertTrue(all(entry.get("id") for entry in topic.misconceptions))
         self.assertTrue(misconceptions_for("6.3", "bfs"))
 
     def test_wrong_option_returns_misconception(self):
