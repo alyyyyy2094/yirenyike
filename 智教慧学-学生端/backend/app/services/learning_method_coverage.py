@@ -11,7 +11,7 @@ from datetime import date
 from app.services import learning_skill_diagnostics as diagnostics
 from app.services.learning_examples.catalog import all_examples
 from app.services.learning_goal_capabilities import FOCUS_BY_ID
-from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
+from app.services.learning_methods.registry import METHOD_CAPABILITIES, METHOD_NAMES
 from app.services.learning_interactive_examples import (
     available_forms,
     public_parameters,

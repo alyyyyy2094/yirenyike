@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
+from app.services.learning_methods.registry import METHOD_CAPABILITIES, METHOD_NAMES
 from app.services.learning_method_support import (
     avl_steps,
     array_tree_diagram,

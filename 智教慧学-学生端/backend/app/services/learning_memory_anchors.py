@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
+from app.services.learning_methods.registry import METHOD_CAPABILITIES, METHOD_NAMES
 
 REGISTRY_VERSION = "2026-12-01.v2"
 
