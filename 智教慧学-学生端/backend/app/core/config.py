@@ -151,6 +151,16 @@ class Settings(BaseSettings):
 settings = Settings()
 
 
+def jwt_secret_is_secure() -> bool:
+    """JWT 密钥是否可用于签名/委托；默认占位值永远拒绝。"""
+    value = settings.JWT_SECRET_KEY.strip()
+    return value != "change-me-in-production" and len(value) >= 32
+
+
+def _service_token_is_secure(value: str) -> bool:
+    return len(value.strip()) >= 32 and "change-me" not in value.casefold()
+
+
 def validate_startup_config() -> None:
     """启动自检：只校验跨服务一致性，不连接数据库，不打印密钥。"""
     if not settings.AI_SERVICE_TOKEN.strip():
@@ -161,3 +171,11 @@ def validate_startup_config() -> None:
         raise RuntimeError("AI_SERVICE_TOKEN 与 SERVICE_TOKEN 必须一致，否则 backend→ai 网关会全部 403")
     if not settings.CORS_ORIGINS:
         raise RuntimeError("CORS_ORIGINS 不能为空；本地默认 http://localhost:8008")
+    if settings.JWT_SECRET_KEY.strip() == "change-me-in-production":
+        raise RuntimeError("JWT_SECRET_KEY 不能使用默认占位值，请设置至少 32 字符的随机密钥")
+    if not settings.DEBUG:
+        if len(settings.JWT_SECRET_KEY.strip()) < 32:
+            raise RuntimeError("生产环境 JWT_SECRET_KEY 长度必须至少 32 字符")
+        if not _service_token_is_secure(settings.AI_SERVICE_TOKEN) \
+                or not _service_token_is_secure(settings.SERVICE_TOKEN):
+            raise RuntimeError("生产环境 AI_SERVICE_TOKEN/SERVICE_TOKEN 长度必须至少 32 字符，且不能使用占位值")

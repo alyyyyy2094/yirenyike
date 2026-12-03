@@ -7,6 +7,7 @@ import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 from sqlalchemy import BigInteger, Integer, create_engine
 from sqlalchemy import MetaData
 from sqlalchemy.orm import Session
+from fastapi import HTTPException
 
 from app.core.security import hash_password, verify_password
 from app.models.user import Student
@@ -33,6 +34,7 @@ def make_db(session: Session):
         add=session.add,
         commit=AsyncMock(side_effect=session.commit),
         refresh=AsyncMock(side_effect=session.refresh),
+        rollback=AsyncMock(side_effect=session.rollback),
     )
 
 
@@ -80,12 +82,19 @@ class AuthServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.svc.login("ghost@test.com", "secret1", "student", self.db))
         self.assertIsNone(await self.svc.login("b@test.com", "secret1", "teacher", self.db))
 
-    async def test_login_allows_legacy_plaintext_password(self):
-        # 安全模块的明文兼容路径（开发期数据）
+    async def test_login_rejects_legacy_plaintext_password(self):
+        # 明文回退已删除；历史明文账号必须先迁移为 bcrypt。
         self.session.add(Student(stu_name="旧号", stu_email="old@test.com", stu_pwd="plain"))
         self.session.commit()
-        ok = await self.svc.login("old@test.com", "plain", "student", self.db)
-        self.assertIsNotNone(ok)
+        self.assertFalse(verify_password("plain", "plain"))
+        self.assertIsNone(await self.svc.login("old@test.com", "plain", "student", self.db))
+
+    async def test_duplicate_email_returns_409(self):
+        request = StudentRegisterRequest(stu_name="重复", stu_email="dup@test.com", stu_pwd="secret1")
+        await self.svc.register_student(request, self.db)
+        with self.assertRaises(HTTPException) as context:
+            await self.svc.register_student(request, self.db)
+        self.assertEqual(context.exception.status_code, 409)
 
     async def test_update_only_touches_non_null_fields(self):
         await self.svc.register_student(

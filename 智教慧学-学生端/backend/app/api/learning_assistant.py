@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from jose import JWTError, jwt
 
 from app.core.account_scope import actor_id
-from app.core.config import settings
+from app.core.config import jwt_secret_is_secure, settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import Student
@@ -41,8 +41,8 @@ async def probe(request_id: str, data: AnswerAssistantProbe, user=Depends(get_cu
 
 @router.post("/assistant/delegation")
 async def delegate(data: DiagnoseSectionRequest, user=Depends(get_current_user), db=Depends(get_db)):
-    if len(settings.JWT_SECRET_KEY) < 32 or settings.JWT_SECRET_KEY == "change-me-in-production":
-        raise HTTPException(503, "云委托需要配置至少 32 位的 JWT_SECRET_KEY")
+    if not jwt_secret_is_secure():
+        raise HTTPException(503, "云委托需要配置至少 32 位的随机 JWT_SECRET_KEY")
     binding = await bind_scope(db, user["id"], data.course_id, data.section_uid)
     payload = dict(sub=str(user["id"]), aud="learning-mcp", purpose="read_learning_tools", binding=binding,
                    tools=list(REGISTRY), exp=datetime.now(timezone.utc) + timedelta(minutes=5))

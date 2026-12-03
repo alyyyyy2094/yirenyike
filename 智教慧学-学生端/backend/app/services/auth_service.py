@@ -1,6 +1,8 @@
 """Auth 业务逻辑层"""
 from typing import Optional
+from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password, verify_password, create_access_token
 from app.models.user import Student
@@ -13,6 +15,10 @@ from app.schemas.auth import (
 
 class AuthService:
     async def register_student(self, data: StudentRegisterRequest, db: AsyncSession) -> StudentResponse:
+        if data.stu_email:
+            existing = await db.execute(select(Student).where(Student.stu_email == data.stu_email))
+            if existing.scalar_one_or_none() is not None:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="该邮箱已注册")
         hashed = hash_password(data.stu_pwd) if data.stu_pwd else None
         student = Student(
             stu_name=data.stu_name,
@@ -21,7 +27,12 @@ class AuthService:
             stu_gender=data.stu_gender,
         )
         db.add(student)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError as exc:
+            # 并发注册时唯一索引仍是最终裁判；返回明确 409，不把数据库异常暴露成 500。
+            await db.rollback()
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="该邮箱已注册") from exc
         await db.refresh(student)
         return StudentResponse.model_validate(student)
 

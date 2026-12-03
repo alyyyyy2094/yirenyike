@@ -1,7 +1,8 @@
 """用户认证路由"""
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
+from app.core.login_limiter import check_login_allowed, clear_login_failures, record_login_failure
 from app.core.deps import get_current_user
 from app.schemas.auth import (
     StudentRegisterRequest,
@@ -20,11 +21,15 @@ async def register_student(data: StudentRegisterRequest, db: AsyncSession = Depe
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
+async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
     service = AuthService()
+    key = f"{(data.email or '').strip().casefold()}|{request.client.host if request.client else 'unknown'}"
+    check_login_allowed(key)
     result = await service.login(data.email, data.password, data.user_type, db)
     if result is None:
+        record_login_failure(key)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="邮箱或密码错误")
+    clear_login_failures(key)
     return result
 
 

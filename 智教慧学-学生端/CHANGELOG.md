@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-04）：CM-02 安全默认值：删除明文密码登录回退（新增 `tools/runbook/hash_legacy_passwords.py`，默认 dry-run）；启动自检拒绝默认 JWT，生产要求 JWT/服务令牌 ≥32 字符；注册重复邮箱返回 409（含并发唯一索引路径）；登录增加 5 次/60 秒进程内按邮箱+IP 限流；补齐认证/限流测试。
+
 - fix（2026-12-04）：CM-01 启动配置收口：backend 移除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项；`.env.example` 补 `CORS_ORIGINS` 和令牌替换说明；CORS 支持逗号/JSON 列表；导入时校验 `AI_SERVICE_TOKEN`/`SERVICE_TOKEN` 非空且一致；新增 `test_startup_config.py` 7 项。
 
 - fix（2026-12-03）：修复代码治理基线中的 3 个后端存量失败：覆盖清单证据改用 `learning_workspace_sections.py` 并修正导出脚本相对路径与 `p6_e2e` 人工索引比较；微知识点测试改为数量下限；`discoverable_link` 归一化 OI Wiki `next.` 预览域，撤回源不能重新出现。定向回归 31 项通过，后端全量 **1737 passed / 1 skipped / 1278 subtests**（0 failed）。
