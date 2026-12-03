@@ -9,6 +9,8 @@ from app.models.learning_run import (LearningTutoring, LearningDiagnosis, Learni
                                      LearningAgentCall, LearningAgentDecision, LearningWorkspaceContext,
                                      LearningReflection, LearningStrategyAttempt)
 from app.services.learning_run.common import now, uid
+from app.services.learning_confirmed_goal import route_for_version
+from app.services.learning_run_source import validate
 
 
 class LearningRunControlMixin:
@@ -23,11 +25,9 @@ class LearningRunControlMixin:
         if body.action == "confirm":
             if run.status != "awaiting_confirmation" or not run.proposal or body.decision_id != run.proposal.get("decision_id"):
                 raise HTTPException(409, "没有可确认的当前建议")
-            from app.services.learning_run_source import validate
             await validate(db, run)
             ref = (run.planning_input or {}).get("confirmed_goal")
             if ref:
-                from app.services.learning_confirmed_goal import route_for_version
                 route = await route_for_version(db, student, ref["session_id"], ref["version"])
                 if not route.next_step or route.next_step.run_id != run.id:
                     raise HTTPException(409, "此建议已不属于确认路线的下一步")
@@ -66,7 +66,6 @@ class LearningRunControlMixin:
         elif body.action == "replan" and run.status in ("blocked", "awaiting_confirmation", "planning"):
             if self._is_general(run):
                 raise HTTPException(409, "通用任务暂不支持重新规划；请结束或新建目标")
-            from app.services.learning_run_source import validate
             await validate(db, run)
             if run.status == "planning" and run.planning_started_at and now() - run.planning_started_at < timedelta(seconds=90):
                 raise HTTPException(409, "规划仍在进行，请稍后读取结果")

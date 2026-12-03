@@ -10,13 +10,17 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.account_scope import visible
-from app.models.course import Course
-from app.models.kg_graph import KgGraph
+from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import (LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningAttempt, LearningCommand)
 from app.models.user import Student
 from app.services.consolidation_service import PreferenceService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
+from app.services.learning_general_resources import _clean_textbook_body, _merge_textbook_bodies, reading_excerpt
+from app.services.learning_goal_capabilities import FOCUS_BY_ID, select_excerpt
+from app.services.learning_run.course import course as load_course
+from app.services.learning_target_service import LearningTargetService
+from app.services.learning_verification_rules import method_rule_id
 
 
 logger = logging.getLogger("app.services.learning_run_service")
@@ -50,15 +54,7 @@ class LearningRunCommonMixin:
             raise HTTPException(401, "学生不存在")
 
     async def _course(self, db, student, course_id):
-        course = (await db.execute(select(Course).where(Course.course_id == course_id, visible(Course, student)))).scalars().first()
-        if course is None or course.course_name != "数据结构":
-            raise HTTPException(404, "课程不存在或不可访问")
-        graph = (await db.execute(select(KgGraph).where(KgGraph.id == course.kg_id, visible(KgGraph, student)))).scalars().first()
-        if graph is None:
-            raise HTTPException(404, "课程图谱不存在或不可访问")
-        if graph.status != "completed":
-            raise HTTPException(409, "课程图谱尚未就绪")
-        return course
+        return await load_course(db, student, course_id)
 
     async def _run(self, db, student, run_id, lock=False):
         query = select(LearningRun).where(LearningRun.id == run_id, LearningRun.stu_id == student).execution_options(populate_existing=True)
@@ -83,7 +79,6 @@ class LearningRunCommonMixin:
 
     async def _catalog(self, db, run):
         if run.scope.startswith("node:"):
-            from app.services.learning_target_service import LearningTargetService
             await LearningTargetService().verify_node(db, run.course_id, run.node_uid, run.node_name)
             return SimpleNamespace(kg_id=run.kg_id, node_uid=run.node_uid, node_name=run.node_name, revision=0)
         catalog = await verify_catalog(db, run.course_id, run.scope)
@@ -131,7 +126,6 @@ class LearningRunCommonMixin:
         if (inputs["bound_resources"].get(row.id) != row.version or
                 (row.content or {}).get("method") != method or resource_version(row) != row.version):
             raise HTTPException(409, "资源与本次确认的活动或方法不一致")
-        from app.services.learning_goal_capabilities import FOCUS_BY_ID
         if capability and row.kind == "question" and (
                 "independent_check" in row.modes or method or capability["capability_id"] in FOCUS_BY_ID):
             source = row.content.get("source", {})
@@ -139,17 +133,12 @@ class LearningRunCommonMixin:
                     or method and source.get("instance", {}).get("method") != method):
                 raise HTTPException(409, "此题不覆盖已确认能力的验证规则")
         elif method and row.kind == "question":
-            from app.services.learning_verification_rules import method_rule_id
             source = row.content.get("source", {})
             rule_id = method_rule_id(inputs["target"]["capability_id"], method)
             allowed_rules = {rule_id, "tree.huffman_wpl.huffman_code.v1"} if method == "huffman_code" else {rule_id}
             if not rule_id or source.get("rule_id") not in allowed_rules or source.get("instance", {}).get("method") != method:
                 raise HTTPException(409, "此题不覆盖已确认的方法，不能用于练习或独立验证")
         if row.kind == "material":
-            from app.models.document_chunk import DocumentChunkRow
-            from app.services.learning_general_resources import (
-                _clean_textbook_body, _merge_textbook_bodies, reading_excerpt,
-            )
             source = row.content.get("source", {})
             anchor = source.get("anchor")
             if capability and anchor not in capability.get("materials", []):
@@ -168,7 +157,6 @@ class LearningRunCommonMixin:
                         or section_name not in str(metadata.get("chapter_path") or "")):
                     raise HTTPException(409, "教材不可见或内容已变化，请重新核对目标")
                 if anchor:
-                    from app.services.learning_goal_capabilities import select_excerpt
                     body = select_excerpt(chunk.chunk_text or "", anchor["excerpt"])
                 else:
                     body = reading_excerpt(chunk.chunk_text or "", method or "")

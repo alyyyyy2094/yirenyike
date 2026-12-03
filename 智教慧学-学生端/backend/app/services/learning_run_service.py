@@ -12,7 +12,7 @@ from app.services.learning_run.common import (DeferredCommitSession, EFFECTS, Le
 from app.services.learning_run.recovery import LearningRunRecoveryMixin
 from app.services.learning_run.run_control import LearningRunControlMixin
 from app.services.learning_run.run_create import LearningRunCreateMixin
-from app.services.learning_run.run_read import LearningRunReadMixin
+from app.services.learning_run.run_read_enriched import LearningRunReadEnrichedMixin
 from app.services.planning_client import PlanningClient
 
 __all__ = ["LearningRunService", "DeferredCommitSession", "EFFECTS", "now", "uid", "ReviewService"]
@@ -20,7 +20,7 @@ __all__ = ["LearningRunService", "DeferredCommitSession", "EFFECTS", "now", "uid
 
 class LearningRunService(
     LearningRunCommonMixin,
-    LearningRunReadMixin,
+    LearningRunReadEnrichedMixin,
     LearningRunCreateMixin,
     LearningRunControlMixin,
     LearningRunCheckpointMixin,

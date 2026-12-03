@@ -15,6 +15,17 @@ from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import (exposed_rule_variants, prepare_general)
 from app.services.learning_verification_rules import exposed_checkpoint_structure
 from app.services.learning_run.common import now, uid
+from app.schemas.learning_goal import GoalScope
+from app.schemas.learning_target import ResolveTarget
+from app.services.learning_agent_budget import finish, new_policy, reserve
+from app.services.learning_confirmed_goal import bind_confirmed_route, current_confirmation, owned_session
+from app.services.learning_goal_capabilities import FOCUS_BY_ID
+from app.services.learning_goal_contract_service import LearningGoalContractService
+from app.services.learning_goal_focus import FOCUSED_TARGETS, METHOD_NAMES, doubly_method, known_focus_gaps
+from app.services.learning_goal_plan import METHODS
+from app.services.learning_planning_audit import planning_record
+from app.services.learning_run_source import prepare_ref
+from app.services.learning_target_service import LearningTargetService
 
 
 class LearningRunCreateMixin:
@@ -25,7 +36,6 @@ class LearningRunCreateMixin:
             return await self.read(db, student, prior.run_id)
         course = await self._course(db, student, body.course_id)
         if body.confirmed_goal:
-            from app.services.learning_confirmed_goal import bind_confirmed_route, current_confirmation, owned_session
             ref = body.confirmed_goal
             session = await owned_session(db, student, ref.session_id)
             confirmed = await current_confirmation(db, session, ref.version)
@@ -43,7 +53,6 @@ class LearningRunCreateMixin:
                 raise HTTPException(409, "当前不是所选方法的下一步")
             if step.action_option_id and (confirmed.selections or step.capability) and requested_action is None:
                 raise HTTPException(409, "请从已确认路线选择具体安排")
-            from app.services.learning_goal_contract_service import LearningGoalContractService
 
             goal_contract = await LearningGoalContractService().ensure(
                 db, student, course, session.id, confirmed, binding.route,
@@ -55,8 +64,6 @@ class LearningRunCreateMixin:
                 goal_anchor_id=LearningGoalContractService.anchor_for_step(goal_contract, step),
             )
         if body.scope.startswith("node:"):
-            from app.services.learning_goal_focus import FOCUSED_TARGETS, doubly_method, known_focus_gaps
-            from app.services.learning_goal_plan import METHODS
             if (any(pattern.search(body.goal) for pattern in METHODS.values())
                     or known_focus_gaps(body.goal) or any(item.pattern.search(body.goal) for item in FOCUSED_TARGETS)
                     or "双链表" in body.goal and doubly_method(body.goal)):
@@ -69,11 +76,9 @@ class LearningRunCreateMixin:
         await self._resources(db, body.course_id, body.scope)
         source = None
         if body.source:
-            from app.services.learning_run_source import prepare_ref
             _, source = await prepare_ref(db, student, body.course_id, body.source.model_dump())
             if (source['version'], source['course_id'], source['scope']) != (body.source.version, body.course_id, body.scope):
                 raise HTTPException(409, '来源版本、课程或专题与本次目标不一致，请重新核对来源')
-        from app.services.learning_agent_budget import new_policy
         run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope, agent_policy=new_policy(),
                           minutes=body.minutes, kg_id=catalog.kg_id, node_name=catalog.node_name, node_uid=catalog.node_uid,
                           version=1, goal_version=1, planning_requests=0, status="planning", phase="planning", gaps=[])
@@ -91,9 +96,6 @@ class LearningRunCreateMixin:
                               goal_contract_id: str | None = None,
                               goal_anchor_id: str | None = None):
         """通用任务：已确认 UID + 教材/练习快照 + 确定性安排，不调用模型。"""
-        from app.schemas.learning_target import ResolveTarget
-        from app.services.learning_agent_budget import new_policy
-        from app.services.learning_target_service import LearningTargetService
 
         node_uid = body.scope.split(":", 1)[1].strip()
         if not node_uid:
@@ -110,15 +112,12 @@ class LearningRunCreateMixin:
         if candidate.node_uid != node_uid:
             raise HTTPException(409, "目标节点与已确认范围不一致")
         if not confirmed and candidate.capability_id == "section.2.4":
-            from app.services.learning_goal_focus import doubly_method
             if doubly_method(body.goal):
                 raise HTTPException(409, "双链表指针目标请先在学习目标入口核对并确认")
         goal = body.goal
         options = {}
         method = ""
         if confirmed:
-            from app.services.learning_goal_focus import METHOD_NAMES
-            from app.schemas.learning_goal import GoalScope
             method = step.method if step is not None else confirmed.plan.method
             capability = step.capability if step else None
             label = capability.label if capability else METHOD_NAMES[method] if method else candidate.action
@@ -219,7 +218,6 @@ class LearningRunCreateMixin:
             run.planning_input = payload
             await self._prepare_rules_proposal(db, run, candidates, basis, payload)
             return None
-        from app.services.learning_agent_budget import reserve
         await reserve(db, run, "planning", "plan:" + request_id)
         run.planning_requests += 1
         run.planning_input = payload
@@ -273,7 +271,6 @@ class LearningRunCreateMixin:
         if run.status != "planning" or run.planning_input != payload:
             await db.commit()
             return
-        from app.services.learning_planning_audit import planning_record
         if not isinstance(result, dict):
             result = dict(success=False, error=dict(code='MODEL_SERVICE_UNAVAILABLE'))
         record = planning_record(result, payload)
@@ -292,7 +289,6 @@ class LearningRunCreateMixin:
         except (HTTPException, KeyError, TypeError, ValueError):
             run.status, run.phase = "blocked", "planning_failed"
             run.gaps = ["规划未通过校验或来源已有变化；请重新读取并手动重新规划"]
-        from app.services.learning_agent_budget import finish
         await finish(db, run, "plan:" + payload["context"]["command_request_id"], run.status, run.call_record)
         run.version += 1
         await db.commit()
@@ -361,7 +357,6 @@ class LearningRunCreateMixin:
         resources = {row.id: row for row in await self._run_resources(db, run)}
         planning = run.planning_input or {}
         scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
-        from app.services.learning_goal_capabilities import FOCUS_BY_ID
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
                          if planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
                          or policy_for(run).get("capability_id") in CAPABILITY_METHODS

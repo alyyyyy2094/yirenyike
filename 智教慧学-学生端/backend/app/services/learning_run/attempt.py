@@ -20,6 +20,10 @@ from app.services.learning_external_exercises import publish_exercise, queue_dev
 from app.services.learning_focus_guides import current_study_links, study_review_point
 from app.services.practice_service import PracticeService
 from app.services.learning_run.common import EFFECTS, now, uid
+from app.services.learning_focus_guides import focus_guide
+from app.services.learning_goal_capabilities import FOCUS_BY_ID
+from app.services.learning_preview_exposure import record_preview_exposure
+from app.services.learning_section_rules import huffman_worked_example
 
 
 class LearningRunAttemptMixin:
@@ -28,7 +32,6 @@ class LearningRunAttemptMixin:
         resource = await self._resource(db, run, activity)
         if not prior:
             exposure = await db.get(LearningExposure, (student, resource.id))
-            from app.services.learning_goal_capabilities import FOCUS_BY_ID
             planning = run.planning_input or {}
             scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
             cross_mode_seen = False
@@ -306,7 +309,6 @@ class LearningRunAttemptMixin:
                                 pass
                         if practice := review.get("practice"):
                             if signature := practice.pop("variant_id", None):
-                                from app.services.learning_preview_exposure import record_preview_exposure
 
                                 exposure = await record_preview_exposure(
                                     db, student=student, course_id=run.course_id, source_kind="coaching_preview",
@@ -432,10 +434,8 @@ class LearningRunAttemptMixin:
         if activity.position == 0 and not guide.get("prediction") and (check := practice_warmup(run)):
             content["reading_check"] = check
         if (run.planning_input or {}).get("general_method") == "huffman_code":
-            from app.services.learning_section_rules import huffman_worked_example
             content["worked_example"] = huffman_worked_example(run.id)
         if resource.content.get("source", {}).get("anchor", {}).get("role") == "primary":
-            from app.services.learning_focus_guides import focus_guide
             focus_id = ((run.planning_input or {}).get("goal_capability") or {}).get("capability_id")
             if guide := focus_guide(focus_id):
                 content["public_guide"] = guide

@@ -16,6 +16,13 @@ from app.services.learning_two_evidence import check_forms, evidence_of
 from app.services.learning_verification_rules import exposed_checkpoint_structure
 from app.services.mastery_service import MasteryService
 from app.services.learning_run.common import DeferredCommitSession, EFFECTS, logger, uid
+from app.schemas.learning_goal import GoalPlan
+from app.services.learning_agent_decision_service import enqueue
+from app.services.learning_goal_plan import historical_focus_gap
+from app.services.learning_inorder_recall import schedule_inorder_recall
+from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+from app.services.learning_recall import schedule_method_recall, schedule_queue_recall, schedule_verification_recall
+from app.services.learning_verification_rules import method_rule_id
 
 
 class LearningRunRecoveryMixin:
@@ -39,7 +46,6 @@ class LearningRunRecoveryMixin:
             # 记忆节点是辅助证据：懒创建，失败只记日志，不回滚原判分与账本。
             try:
                 async with db.begin_nested():
-                    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
                     await LearningMemoryLifecycleService().record_attempt_memory(
                         db, student, run=run, activity=activity, resource=resource, attempt=attempt,
                     )
@@ -62,7 +68,6 @@ class LearningRunRecoveryMixin:
             run.phase = "activities"
             await self._advance(db, run)
             if (run.planning_input or {}).get("planning_mode") != "rules":
-                from app.services.learning_agent_decision_service import enqueue
                 await enqueue(db, run)
             await db.commit()
         except Exception:
@@ -165,8 +170,6 @@ class LearningRunRecoveryMixin:
         passed = sum(a.mode == "independent_check" and a.status == "completed" for a in activities)
         bound = (run.planning_input or {}).get("confirmed_goal")
         if bound:
-            from app.schemas.learning_goal import GoalPlan
-            from app.services.learning_goal_plan import historical_focus_gap
             focus_gap = historical_focus_gap(GoalPlan.model_validate(bound["plan"]))
             if focus_gap:
                 run.status, run.phase, run.gaps = "blocked", "needs_resources", [focus_gap]
@@ -174,18 +177,14 @@ class LearningRunRecoveryMixin:
         if passed >= required_checks(run) and activities:
             run.status, run.phase, run.gaps = "completed", "verified", []
             if run.scope == SCOPE:
-                from app.services.learning_inorder_recall import schedule_inorder_recall
                 await schedule_inorder_recall(db, run)
             if self._is_general(run) and policy_for(run).get("capability_id") == "queue.circular_counter":
-                from app.services.learning_recall import schedule_queue_recall
                 await schedule_queue_recall(db, run)
             if self._is_general(run) and check_forms(run.planning_input or {}):
                 method = str((run.planning_input or {}).get("general_method") or "")
                 capability_id = str(policy_for(run).get("capability_id") or "")
                 preferred = await self._preferred_retest_form(db, run, activities)
                 form_labels = {row["form"]: row["label"] for row in check_forms(run.planning_input or {})}
-                from app.services.learning_recall import schedule_method_recall, schedule_verification_recall
-                from app.services.learning_verification_rules import method_rule_id
                 if method and capability_id and method_rule_id(capability_id, method):
                     await schedule_method_recall(db, run, capability_id, method, verify_run=True,
                                                  preferred_form=preferred, form_labels=form_labels)

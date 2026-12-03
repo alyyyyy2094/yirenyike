@@ -3,11 +3,15 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningResource, LearningRun,
+from app.models.learning_run import (LearningResource, LearningRun,
                                      LearningActivity, LearningAttempt)
-from app.services.learning_checkpoint_coaching import (checkpoint_method)
+from app.services.learning_checkpoint_coaching import checkpoint_method
+from app.services.learning_agent_budget import usage
+from app.services.learning_recall import quick_retest_status
+from app.services.learning_run_source import public_source
 from app.services.learning_topics import policy_for
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS
+from app.services.learning_traversal_diagnosis import traversal_family
 from app.services.learning_two_evidence import check_forms, evidence_of
 
 
@@ -23,18 +27,7 @@ class LearningRunReadMixin:
         resources = {r.id: r for r in (await db.execute(select(LearningResource).where(
             LearningResource.id.in_(resource_ids)))).scalars().all()}
         current = next((a.id for a in activities if a.status in ("pending", "in_progress")), None)
-        from app.services.learning_diagnosis_service import public_diagnosis
-        from app.services.learning_tutoring_service import public_tutoring
-        from app.services.learning_traversal_diagnosis import traversal_family
-        tutorings = (await db.execute(select(LearningTutoring).where(LearningTutoring.stu_id == student,
-            LearningTutoring.run_id == run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all()
-        diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
-            LearningDiagnosis.run_id == run.id).order_by(LearningDiagnosis.started_at).execution_options(populate_existing=True))).scalars().all()
-        from app.services.learning_agent_budget import usage, tutoring_usage
-        from app.services.learning_agent_decision_service import public_decisions
         budget, _ = await usage(db, run)
-        decisions = await public_decisions(db, run)
-        from app.services.learning_run_source import public_source
         source = await public_source(db, run)
         planning = run.planning_input or {}
         confirmed = planning.get("confirmed_goal") or {}
@@ -49,7 +42,6 @@ class LearningRunReadMixin:
             forms = [{"form": form, "label": label, "slot": index}
                      for index, (form, label) in enumerate(QUICK_CHECK_FORMS.items())]
         if forms:
-            from app.services.learning_recall import quick_retest_status
             checks = []
             for item in forms:
                 form = item["form"]
@@ -76,7 +68,7 @@ class LearningRunReadMixin:
         }
         return dict(source=source, confirmed_goal=confirmed or None, section_uid=section_uid,
                     planning_mode=(run.planning_input or {}).get("planning_mode", "rules" if self._is_general(run) else "agent"),
-                    agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
+                    agent_budget=budget, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     can_resume_verification=bool(self._missing_verification(run, activities, resources)),
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
@@ -87,9 +79,7 @@ class LearningRunReadMixin:
                     learning_outcome=outcome,
                     **({"verification_checks": verification_checks} if verification_checks is not None else {}),
                     **({"quick_partition_checks": quick_checks} if quick_checks is not None else {}),
-                    explanation=self._explanation(run), diagnoses=[public_diagnosis(d) for d in diagnoses],
-                    tutorings=[public_tutoring(t) for t in tutorings],
-                    tutoring_budget=tutoring_usage(run, tutorings, activities, budget),
+                    explanation=self._explanation(run),
                     independent_passed=sum(a.mode == "independent_check" and a.status == "completed" for a in activities),
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
