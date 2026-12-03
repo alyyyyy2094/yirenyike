@@ -63,10 +63,10 @@ class AgeStorage:
         if self._graph_name and not GRAPH_NAME_RE.match(self._graph_name):
             raise ValueError(f"非法图谱名: {self._graph_name!r}")
 
-    def _get_conn(self):
-        """创建 AGE 数据库连接（psycopg3，autocommit，已加载 age 扩展）"""
+    def _get_conn(self, *, autocommit: bool = True):
+        """创建 AGE 数据库连接（psycopg3，默认 autocommit，已加载 age 扩展）"""
         try:
-            return connect_age(self._dsn)
+            return connect_age(self._dsn, autocommit=autocommit)
         except psycopg.OperationalError as e:
             raise AgeConnectionError(f"Cannot connect to AGE: {e}") from e
 
@@ -94,7 +94,9 @@ class AgeStorage:
         Returns:
             写入的边数
         """
-        conn = self._get_conn()
+        # 批量建图必须原子：节点/边全部写成功后再提交，中途失败回滚，
+        # 避免半张图被后端误判为 completed。单条 CRUD 仍保持 autocommit。
+        conn = self._get_conn(autocommit=False)
         edge_count = 0
 
         try:
@@ -186,7 +188,14 @@ class AgeStorage:
                     )
                     edge_count += 1
 
-        except psycopg.Error as e:
+            conn.commit()
+        except Exception as e:
+            try:
+                conn.rollback()
+            except Exception:
+                logger.exception("AGE write rollback failed")
+            if isinstance(e, AgeConnectionError):
+                raise
             logger.error(f"AGE write failed: {e}")
             raise AgeConnectionError(f"AGE write failed: {e}") from e
         finally:

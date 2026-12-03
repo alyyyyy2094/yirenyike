@@ -143,9 +143,13 @@ async def run_video_note(task_data: dict):
 
     try:
         await r.set(output_key, json.dumps(result, ensure_ascii=False), ex=86400)
+    except Exception as e:
+        # 结果写不进 Redis 时向上抛出：worker 会记录并继续消费下一条，
+        # 而不是让前端永远停在 processing。
+        logger.error(f"[VideoNote] Task {task_id}: failed to write result: {e}", exc_info=True)
+        raise
+    finally:
         await r.aclose()
-    except Exception:
-        pass
     logger.info(f"[VideoNote] Task {task_id}: {result['status']}")
 
 

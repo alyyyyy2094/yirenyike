@@ -35,10 +35,13 @@ def build_dsn() -> str:
     )
 
 
-def connect_age(dsn: Optional[str] = None):
-    """建立 AGE 连接（autocommit，加载 age 扩展与 search_path，均为会话级）"""
+def connect_age(dsn: Optional[str] = None, *, autocommit: bool = True):
+    """建立 AGE 连接（默认 autocommit；批量写图时设为 False 以启用事务）。
+
+    LOAD 与 search_path 是会话级设置，在事务连接中同样生效。
+    """
     conn = psycopg.connect(dsn or build_dsn())
-    conn.autocommit = True
+    conn.autocommit = autocommit
     with conn.cursor() as cur:
         cur.execute("LOAD 'age';")
         cur.execute("SET search_path TO ag_catalog, public;")

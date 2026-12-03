@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-04）：CM-04 AI worker 韧性：`brpop`、JSON 解析、未知任务类型和 handler 异常分别隔离，坏任务写 `failed` 结果或记录日志后继续消费，Redis 客户端在 `finally` 关闭；`kg_build`/`video_note` 结果写失败不再静默；`AgeStorage.write_graph` 改为单事务，节点/边全部写成功才提交、中途失败回滚，避免失败构建留下半张图；新增 worker 韧性与写图事务测试，AI 全量 493 项通过。
+
 - fix（2026-12-04）：CM-03 AI 服务边界：AI 启动自检要求 `SERVICE_TOKEN` 非空且 ≥32 字符，校验改用常量时间比较；`kg_graphs` 按 `owner_id/is_public` 校验读写删，公开图只读、私有图仅本人可读，构建/合并同时核对 `kg_graph_id` 与图名归属；题目分析只信任服务上下文，客户端 `stu_id` 与当前学生不一致返回 403；新增服务令牌与图所有权测试，AI 全量 484 项通过。
 
 - fix（2026-12-04）：CM-02 安全默认值：删除明文密码登录回退（新增 `tools/runbook/hash_legacy_passwords.py`，默认 dry-run）；启动自检拒绝默认 JWT，生产要求 JWT/服务令牌 ≥32 字符；注册重复邮箱返回 409（含并发唯一索引路径）；登录增加 5 次/60 秒进程内按邮箱+IP 限流；补齐认证/限流测试。
