@@ -225,7 +225,8 @@ def _load_live_snapshot(path: str | None) -> tuple[dict[str, dict], dict] | tupl
     data = json.loads(raw.decode("utf-8"))
     rows = {row["code"]: row for row in data["sections"]}
     try:
-        display_path = source.relative_to(OUTLINE.parents[2]).as_posix()
+        # 清单位于项目根（corpus 的上一级），不是项目根的上一级。
+        display_path = source.relative_to(OUTLINE.parents[1]).as_posix()
     except ValueError:
         display_path = str(path).replace("\\", "/")
     meta = {

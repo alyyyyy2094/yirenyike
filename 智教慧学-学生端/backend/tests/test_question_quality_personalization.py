@@ -51,7 +51,8 @@ class QuestionQualityTests(unittest.TestCase):
         self.assertEqual(observed_band(0.2), "very_hard")
 
     def test_micro_topics_have_misconceptions(self):
-        self.assertEqual(len(MICRO_TOPICS), 4)
+        # 微知识点已从 4 个试点扩到全课程 51 个；测试关注每个条目都有误区绑定，不锁死数量。
+        self.assertGreaterEqual(len(MICRO_TOPICS), 4)
         for topic in MICRO_TOPICS:
             self.assertTrue(topic.misconceptions, topic.id)
             self.assertTrue(topic.misconceptions[0]["id"])

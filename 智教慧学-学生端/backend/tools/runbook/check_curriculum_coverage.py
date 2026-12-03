@@ -361,7 +361,13 @@ def check_generated(data: dict, live_snapshot: Path) -> list[str]:
     if not live_snapshot.exists():
         return [f"实库快照不存在：{live_snapshot}"]
     generated = build(str(live_snapshot))
-    if generated == data:
+    # p6_e2e 是人工附在清单上的端到端证据索引，不属于 export 脚本的生成字段；
+    # 其余字段必须与当前代码/实库快照完全一致，避免清单漂移。
+    data_cmp = {**data, "summary": {**data.get("summary", {})}}
+    generated_cmp = {**generated, "summary": {**generated.get("summary", {})}}
+    data_cmp["summary"].pop("p6_e2e", None)
+    generated_cmp["summary"].pop("p6_e2e", None)
+    if generated_cmp == data_cmp:
         return []
     return ["覆盖清单与当前代码/实库快照不一致；请重新运行 export_curriculum_coverage.py "
             "并更新 coverage_version"]

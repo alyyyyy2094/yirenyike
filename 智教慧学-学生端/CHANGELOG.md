@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-03）：修复代码治理基线中的 3 个后端存量失败：覆盖清单证据改用 `learning_workspace_sections.py` 并修正导出脚本相对路径与 `p6_e2e` 人工索引比较；微知识点测试改为数量下限；`discoverable_link` 归一化 OI Wiki `next.` 预览域，撤回源不能重新出现。定向回归 31 项通过，后端全量 **1737 passed / 1 skipped / 1278 subtests**（0 failed）。
+
 - refactor（2026-12-03）：CM-19 拆分三个核心前端页面：`RuntimeChatPanel.vue` 1676→790 行，拆出消息项/输入框/任务进度/正式命令/反思/搜索/状态组件及会话、附件、回合、任务模式、历史、引用、提交错误等 composable；`Practice.vue` 1806→750 行，拆出 AI 问答面板与刷题流、回执、OCR、切题、卡点、公式渲染；`KnowledgeExplore.vue` 1579→782 行，拆出图模型、子图与画布交互。前端类型检查、309 项单测和生产构建通过。
 
 - test（2026-12-03）：CM-20 新增 Playwright 配置与 5 条关键链路：登录→首页→学习路线、普通练习提交判分、复习先回忆/核对/自评、课程学情→学习档案、正式任务工作台空态；使用 Edge + mock API，`npm run test:e2e` 5/5 通过。

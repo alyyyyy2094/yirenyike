@@ -36,8 +36,6 @@ jobs:
       - run: npm run build
 
   backend:
-    # 基线仍有 4 个已知断言失败（见 STATUS/CM-00 记录）；先允许非阻塞，修复后改为强制。
-    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
