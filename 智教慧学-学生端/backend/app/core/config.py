@@ -1,11 +1,12 @@
 """应用配置 — 从环境变量加载"""
 
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 # 支持从环境变量或.env文件读取字符串形式的DEBUG配置，兼容多种常用真假标识格式并自动转换为布尔值
 from pydantic import field_validator, Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # 项目根目录（本文件位于 backend/app/core/，向上三级到根目录）
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -101,15 +102,6 @@ class Settings(BaseSettings):
     # P8：排空期间只拒绝新回合/等待恢复，不中断已受理执行与后台恢复。
     TEACHING_RUNTIME_DRAIN_ENABLED: bool = False
 
-    # 本地模型（vLLM）
-    LOCAL_MODEL_URL: str
-    LOCAL_MODEL_NAME: str
-
-    # 远程大模型
-    REMOTE_MODEL_API_KEY: str
-    REMOTE_MODEL_BASE_URL: str
-    REMOTE_MODEL_NAME: str
-
     # Apache AGE（知识图谱图数据库）
     AGE_HOST: str
     AGE_PORT: int
@@ -122,7 +114,7 @@ class Settings(BaseSettings):
     SERVICE_TOKEN: str
 
     # CORS
-    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:80"]
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:5173", "http://localhost:80"]
 
     @field_validator("DEBUG", mode="before")
     @classmethod
@@ -137,9 +129,35 @@ class Settings(BaseSettings):
                 return False
         return value
 
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value):
+        """兼容 .env 的逗号列表与 JSON 列表，避免部署时因格式不同启动失败。"""
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if not text:
+            return []
+        if text.startswith("["):
+            return json.loads(text)
+        return [item.strip() for item in text.split(",") if item.strip()]
+
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_ROOT / ".env"),
         extra="ignore"
     )
 
+
 settings = Settings()
+
+
+def validate_startup_config() -> None:
+    """启动自检：只校验跨服务一致性，不连接数据库，不打印密钥。"""
+    if not settings.AI_SERVICE_TOKEN.strip():
+        raise RuntimeError("AI_SERVICE_TOKEN 不能为空；它必须与 ai/.env 的 SERVICE_TOKEN 一致")
+    if not settings.SERVICE_TOKEN.strip():
+        raise RuntimeError("SERVICE_TOKEN 不能为空；backend 与 ai 必须使用同一个服务令牌")
+    if settings.AI_SERVICE_TOKEN != settings.SERVICE_TOKEN:
+        raise RuntimeError("AI_SERVICE_TOKEN 与 SERVICE_TOKEN 必须一致，否则 backend→ai 网关会全部 403")
+    if not settings.CORS_ORIGINS:
+        raise RuntimeError("CORS_ORIGINS 不能为空；本地默认 http://localhost:8008")

@@ -20,7 +20,9 @@ from app.api import teaching_runtime
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, daily, insights, video_gateway, operation
-from app.core.config import settings
+from app.core.config import settings, validate_startup_config
+
+validate_startup_config()
 
 from contextlib import asynccontextmanager, suppress
 import asyncio
