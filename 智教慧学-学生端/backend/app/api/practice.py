@@ -15,7 +15,7 @@ from app.schemas.practice import (
     ExerciseRecordListResponse,
 )
 from app.schemas.course import CourseResponse
-from app.schemas.learning_receipt import ReceiptKey
+from app.schemas.learning_receipt import ReceiptKey, require_write_receipt
 from app.services.practice_service import PracticeService, QAScoreUnavailableError
 from app.services.learning_write_entry import LearningWriteEntry
 from app.services.coverage_service import CoverageService
@@ -169,6 +169,7 @@ async def submit_answer(
     request_id: ReceiptKey = None,
 ):
     stu_id = current_user.get("id")
+    request_id = require_write_receipt(request_id)
     try:
         return await LearningWriteEntry(db).submit_practice(stu_id, data, request_id)
     except QAScoreUnavailableError as e:

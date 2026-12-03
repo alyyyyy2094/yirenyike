@@ -9,6 +9,7 @@ import pytest
 
 _DEFAULTS = {
     "DEBUG": "false",
+    "ALLOW_LEGACY_WRITE_WITHOUT_RECEIPT": "true",
     "AI_SERVICE_URL": "http://127.0.0.1:8001",
     "AI_SERVICE_TOKEN": "ci-service-token-0123456789abcdef0123456789abcdef",
     "JWT_SECRET_KEY": "ci-jwt-secret-0123456789abcdef0123456789abcdef",

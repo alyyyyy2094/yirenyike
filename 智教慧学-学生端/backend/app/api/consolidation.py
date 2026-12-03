@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.schemas.learning_receipt import ReceiptKey, WriteReceiptOut
+from app.schemas.learning_receipt import ReceiptKey, WriteReceiptOut, require_write_receipt
 from app.services.learning_receipt_service import LearningReceiptService
 from app.schemas.consolidation import (
     PreferenceOut,
@@ -169,6 +169,7 @@ async def review_study(item_id: int, response: Response, reveal: bool = False,
 async def review_grade(item_id: int, data: ReviewGradeRequest,
                        user: dict = Depends(get_current_user),
                        db: AsyncSession = Depends(get_db), request_id: ReceiptKey = None):
+    request_id = require_write_receipt(request_id)
     if request_id is not None:
         if data.expected_due_date is None:
             raise HTTPException(422, "使用回执自评时须提交当前复习项的 expected_due_date")

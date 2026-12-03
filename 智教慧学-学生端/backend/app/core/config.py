@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # 原卷需长期对照时指定持久目录；空值兼容既有临时上传目录。
     EXAM_UPLOAD_DIR: str = ""
 
+    # 写入口幂等：生产默认要求 Idempotency-Key；过渡期可显式放开旧客户端。
+    ALLOW_LEGACY_WRITE_WITHOUT_RECEIPT: bool = False
+
     # JWT
     JWT_SECRET_KEY: str = "change-me-in-production"
     JWT_ALGORITHM: str = "HS256"

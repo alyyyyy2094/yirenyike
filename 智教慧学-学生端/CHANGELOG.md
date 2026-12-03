@@ -1,6 +1,8 @@
 # 更新日志
 
 - docs（2026-12-03）：新增[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)，记录干净环境启动、默认密钥、AI 服务边界、worker/KG 事务、死代码、分层拆分、前端 E2E 与 CI 的分阶段任务、验收命令、风险和停止条件；同步计划主题索引。
+- fix（2026-12-03）：CM-08 写入口幂等：练习/复习/操作提交默认要求 `Idempotency-Key`，缺失返回 422；新增 `ALLOW_LEGACY_WRITE_WITHOUT_RECEIPT=false` 过渡开关并同步 `.env.example`。
+- test（2026-12-03）：CM-08 验收：幂等必填专项 3 项、回执/重复提交/恢复回归 22 项（1 跳过）通过；service commit 所有权重写留后续。见[验收](docs/verification/代码管理CM08验收-2026-12-03.md)。
 - fix（2026-12-03）：CM-07 连接池与查询边界：RAG 增加进程级 asyncpg 池、LLM 改用共享 httpx 客户端、图注册/归属查询线程内复用连接、实体出度改一次批量 Cypher；学情单课明细/列表加读取上限，账号过滤按 mapper 数量缓存分类。
 - test（2026-12-03）：CM-07 验收：RAG 10 次查询复用池 2 项、图归属/多图/隔离 22 项、学情/隔离 28 项，AI 全量 **495 项**通过；未做真实连接数与 1 万条压测。见[验收](docs/verification/代码管理CM07验收-2026-12-03.md)。
 - fix（2026-12-03）：CM-06 静默失败与 SSE：quick/deep/guided/agent 四个 AI 流先查上游状态，非 2xx 发标准 SSE error 帧；恢复事务与复习入队失败补 traceback；LLM 客户端错误只暴露 `LLM_NETWORK`/`LLM_HTTP_*`/`LLM_INTERNAL`，不再把原始异常透给前端。
