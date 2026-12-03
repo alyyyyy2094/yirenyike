@@ -1,12 +1,22 @@
 """AI 服务令牌与题目分析账号边界；不依赖真实数据库或模型。"""
 from __future__ import annotations
 
+import os
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
-from app.config import settings
+from app.config import Settings, settings
+
+
+def test_service_token_is_required_and_at_least_32_chars():
+    with patch.dict(os.environ, {"SERVICE_TOKEN": "short"}, clear=True):
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)
+    with patch.dict(os.environ, {"SERVICE_TOKEN": "x" * 32}, clear=True):
+        assert Settings(_env_file=None).SERVICE_TOKEN == "x" * 32
 
 
 @pytest.mark.asyncio
