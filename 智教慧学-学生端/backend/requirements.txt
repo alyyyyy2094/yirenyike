@@ -8,8 +8,11 @@ alembic==1.14.*
 pydantic-settings==2.7.*
 python-jose[cryptography]==3.3.*
 passlib[bcrypt]==1.7.*
+# passlib 1.7.4 读取 bcrypt.__about__；bcrypt 5.x 已移除该属性
+bcrypt==4.0.1
 httpx==0.28.*
 redis==5.2.*
+python-multipart==0.0.32
 # 教学运行时 P3 生产根循环（P2 选型固定版本；不引入 PydanticAI/DBOS 默认依赖）
 langgraph==1.2.22
 langchain-core==1.8.3

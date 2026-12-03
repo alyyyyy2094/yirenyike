@@ -3,7 +3,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "archive"))
 
 from check_learning_confirmed_draft import FIXTURE, evaluate, read_json
 from check_learning_goal_open_description import jobs_for, parse_open, split_goal

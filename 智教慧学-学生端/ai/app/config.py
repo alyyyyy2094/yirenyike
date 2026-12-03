@@ -163,6 +163,16 @@ class Settings(BaseSettings):
 settings = Settings()
 
 
+def validate_startup_config() -> None:
+    """启动自检：服务令牌必须存在且足够长；不在日志中输出令牌。"""
+    token = settings.SERVICE_TOKEN.strip()
+    if not token:
+        raise RuntimeError("SERVICE_TOKEN 不能为空；AI 服务只接受带服务令牌的 backend 请求")
+    if len(token) < 32:
+        raise RuntimeError("SERVICE_TOKEN 长度必须至少 32 字符")
+
+
+
 def get_pgvector_dsn() -> str:
     """返回 pgvector 连接 DSN
 

@@ -132,7 +132,11 @@ def published_bfs_reading(topic: str) -> tuple[str, str, str] | None:
 
 def _link_key(url: str) -> tuple:
     parts = urlsplit(url)
-    return (parts.hostname, parts.path.rstrip("/"), parts.query)
+    # OI Wiki 的 next. 预览域与主域共享同一套许可；撤回源不能从预览域重新出现。
+    hostname = (parts.hostname or "").casefold()
+    if hostname.startswith("next."):
+        hostname = hostname.removeprefix("next.")
+    return (hostname, parts.path.rstrip("/"), parts.query)
 
 
 def discoverable_link(url: str) -> bool:

@@ -113,7 +113,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 | 层次 | 当前实现 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus、Tailwind CSS 4 + SCSS（aly 设计令牌体系）、Axios、jszip（OCR 结果 ZIP 解包） |
-| 可视化 | ECharts（2D 图谱/统计）、Three.js + 3d-force-graph（3D 图谱）、AntV G6、Monaco Editor、Marked + KaTeX + highlight.js（回答渲染） |
+| 可视化 | ECharts（2D 图谱/统计）、Three.js + 3d-force-graph（3D 图谱）、Marked + KaTeX（回答渲染） |
 | 业务后端 | FastAPI、SQLAlchemy 2.0（asyncio）+ asyncpg、Pydantic Settings、Alembic、httpx（服务间转发与 LLM 出站）、unittest 回归测试 |
 | 认证 | JWT（`python-jose`）+ 密码哈希（`passlib/bcrypt`）；backend→ai 服务间 `X-Service-Token` |
 | AI 服务 | FastAPI、自研 LLMClient（httpx 直写 OpenAI 兼容协议：流式、工具调用积攒、DSML 标记清洗、退避重试）、Agent/ReAct 编排、MinerU 3.x（OCR 本地 pipeline）、NetworkX（图合并去重）、PyTorch（MinerU 传递依赖）、psycopg2（分析/规划直查 PostgreSQL）、mcp 客户端、pytest |
@@ -141,16 +141,24 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 │   ├── app/kg_pipeline/      # OCR → 切片 → 抽取 → AGE/pgvector
 │   ├── app/engines/          # LLM、RAG 接口和客户端
 │   └── app/tasks/            # Redis worker 和 APScheduler
+├── agents/learning_agent/    # 独立 Agent 服务（规划/诊断/辅导，:8081）
 ├── docs/                     # 需求/技术/测试/状态文档，规划方案（docs/plans/）
 ├── local-run/                # 本地中间件编排（AGE + pgvector 的 PostgreSQL、Redis）
 ├── test-docs/                # 知识图谱构建测试语料
 └── .env.example              # 环境变量模板
 ```
 
+## 获取代码
+
+```powershell
+git clone https://github.com/alyyyyy2094/yirenyike.git
+Set-Location yirenyike
+```
+
 ## 环境要求
 
 - Node.js 18+（前端 Vite；建议 `npm ci`）。
-- Python 3.11+。
+- Python 3.12+。
 - PostgreSQL：必须提供 Apache AGE、pgvector 和 pg_trgm 扩展——直接用 `local-run/docker-compose.yml`。
 - Redis 7+。
 - OpenAI 兼容 LLM（DeepSeek 官方或任意兼容网关）、embedding 服务与 Reranker 精排（包内自带轻量容器，模型权重本地挂载）；OCR 默认走 MinerU 本地 CPU pipeline（首次解析自动下载模型约 1.5GB），无需部署外部服务，可选切换外部 VLM。
@@ -228,7 +236,6 @@ npm run dev
 | 错题共性本 | `GET/POST /api/mistake-patterns`、`PATCH/PUT/DELETE /api/mistake-patterns/{id}`（需登录；**确认制**落库知识点×题型的共性误区，同 active 条目幂等 upsert，按账号隔离；软证据仅注入对话"讲法"，不改判分/掌握度） |
 | 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`（题+知识点+概念闪卡三类）、`POST /api/review/cards/generate`（知识点闪卡批量生成，单次≤10，节点存在性以 ai 图数据为准）、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评，同事务写评分流水）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
 | 学习洞察 | `GET /api/learning/calendar?weeks=26`（学习日历：UTC 日聚合做题数+连续作答天数+每日学习时长分钟）、`GET /api/learning/weekly?offset=0`（周报：本周 vs 上周七指标含时长）、`POST /api/learning/time-log`（学习时长批量上报：页面可见时长近似，单段 clamp ≤3600s，非法项安静跳过；均需登录，2026-10-11 落地） |
-| Agent 准备 | `GET /api/learning/agent-facts?course_id=...`（JWT 本人及共享可见课程/图/题目/资料与本人作答/偏好；只读，始终 `adoption_ready=false`，缺版本/审核/完整曝光，不调用模型或创建任务；正式前端待接） |
 | 学情建议与对话工作台 | `/student/plan` 运行时对话面板承载学情建议、工具记录和不计分检查；旧 `/student/agent?turn=...` 重定向恢复。个人补学/小节确认走 assistant 回执，预算收尾保留已核验动作并返回 `close_reason/gaps`；`/api/learning/assistant/turns*` 与云委托接口保留。见[工具接口](docs/interfaces/Agent工具编排与限时委托-2026-11-16.md)与[收尾接续](docs/interfaces/Agent预算收尾与工作台接续-2026-11-17.md)；云应用尚未发布 |
 | A 线学习可靠性 | `GET /api/learning/receipts/{request_id}`、`POST /api/learning/receipts/{request_id}/recover`（普通练习/操作/自评带 Idempotency-Key 生成回执）、`GET /api/learning/mastery/evidence`、`GET /api/learning/catalogs/{course_id}/readiness`、`GET /api/learning/sources/operation-records/{record_id}`、`GET /api/review/{id}/study`；中序/栈 rules 模式、中序次日复测复用 `/review/{id}/recall/*`；迁移 044。练习/操作/复习已接回执恢复，学情页已接掌握度依据，操作练习结算面板已接发起学习任务，见 [A 线接口](docs/interfaces/A线任务与学习结果回执-2026-11-16.md) |
 | 持续学习任务 | `GET /api/learning/catalogs`、`POST /api/learning/goals/resolve`、`POST /api/learning/goals/understand`（自由目标理解，越权守卫/清单摘要/约束审计；前端已接入理解入口，未接入专题只展示理解结果并允许手动选可用专题）、`POST/GET /api/learning/goals/sessions`（目标澄清会话：持久化追问/回答/剩余轮次与每日剩余次数，同一会话最多 6 轮、每学生 24h 12 轮，迁移 040；intent 后仍走现有目标解析）、`POST /api/learning/targets/resolve`（通用目标只读解析：稳定 UID、小节、审核能力、可见资源就绪与目标卡本人证据 `learner`；近邻动作/方法拒绝；前端已接目标选择/就绪/证据展示，不建任务/不调用模型）、`POST /api/learning/chapters/summary`（章节只读汇总与单节任务序列：小节就绪、本人证据、已完成/进行中/未开始与推荐顺序；每次只建一个 `node:<小节UID>` 任务，进度由本人任务聚合，2 道未受助变式后才 `verified`；新增 `route` 阶段/时间估算/里程碑，每步仍是单节任务）、`POST /api/learning/courses/route`（课程只读路线：批量聚合全章或 `chapter_uids` 所选章、个人证据摘要、总分钟/预计次数与全局下一步；接口保留，当前工作台确认目标后使用已确认路线，每步仍是单节任务）、`POST /api/learning/sections/diagnose`（小节证据诊断：只读本人错题、卡点、错题共性、图“依赖”前置与可见教材/规则/本人资料来源，返回确定性受控讲解；零模型、不写账本）、`POST /api/learning/sections/ask`（小节自由问答：硬过滤当前小节可见教材/规则/本人资料与本人最近错题，独立预算 24h 12/6、失败也计入；请求幂等，不写学习账本）、`POST/GET /api/learning/sections/tutor`（小节完整辅导：多轮前文最多 3 轮/12000 字符，只带本节可见教材/规则/本人资料来源、本人错题与前置；错题分析仅作待核对假设，与单轮问答共用 24h 12/6 预算与幂等，不改变任务/掌握度/独立验证）、`GET/POST /api/learning/runs`（`GET` 支持 `summary=true&limit&offset` 轻量分页，`resumable=true` 仅列可继续任务及下一活动类型，详情返回绑定的确认目标与 `section_uid`；`POST` 支持 `scope=node:<uid>` 通用任务：47/47 小节规则覆盖，20 分钟默认 2 段阅读+2 道练习+2 道规则验证，30/40 分钟按容量扩展练习，2 道未受助变式后 `completed/verified`，前端已接目标卡/进度/刷新，不调用模型）、`GET /api/learning/runs/{id}`、`POST /api/learning/runs/{id}/commands`、`POST /api/learning/activities/{id}/enter`、`POST /api/learning/activities/{id}/acknowledge`、`POST /api/learning/attempts/{id}/help`、`POST /api/learning/attempts/{id}/submit`、`GET /api/learning/attempts/{id}/result`、`POST /api/learning/attempts/{id}/retry-practice`（错练习可补练一次，不计独立通过）、`POST /api/learning/activities/{id}/warmup-check`（练习前热身答错时最多追加一次同目标练习，幂等且不计分）、`POST /api/learning/attempts/{id}/recover`（JWT 本人、资源/任务版本与请求幂等；需迁移036、双专题审核池和受保护 Agent 8081；任务读口含本人诊断/自动决策/累计预算，未提交答案不返回） |
@@ -297,6 +304,7 @@ npm run dev
 
 ## 路线图（docs/plans/）
 
+0. **代码治理与遗留清理（2026-12-03 起）**：按[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)推进启动依赖、安全默认值、死代码、分层拆分、Playwright E2E、Dockerfile/依赖锁和 CI；当前进度以 [STATUS](docs/STATUS.md) 为准。
 1. **改善项 1/2/3/5/6/7（知识导入治理）已全部落地**：追加合并（差集预览确认制 + BGE 章节挂载 + 描述融合摘要 + 切片进检索域 + 别名归并）、图谱分级与基准库管理、构建进度/质量报告/内容门禁、跨章收编拦截（2026-10-09）、图谱版本迁移（2026-10-09，学习记录不清零）、同名异义拆分（2026-10-10，按章语境聚类 + 确认制，首例"头结点"已在基准图落地）；剩余延伸：构建期自动实体对齐；
 2. **个性化落地（P0/P1 + P2 方向五）已全部落地**（见《个性化落地方案》）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）2026-10-07 真实模型双账号验收通过；P1（卡点本 + 题目问答提炼 + 归并 + 对话注入、SM-2 复习队列、偏好设置、错题共性 + AI 误区归纳、加权抽题"为你推荐"、薄弱加权检索）2026-10-08~09 落地；P2 旧版 AI 规划已于 2026-11-16 删除，由新学习路线 `learning_study_plans` 取代；P2 剩余：前置补漏未排期；
 3. **期末急救 M1+M2+M3 已全部落地**（2026-10-07~08）：拆题/挂接/ROI 路径/卷题入库可练全通，待真实试卷 PDF 验证 OCR 拆题链路；

@@ -1,8 +1,20 @@
 # 一人一课：文档导航
 
-> 更新日期：2026-12-02。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
+> 更新日期：2026-12-03。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
 >
 > 当前状态只维护在 [STATUS](STATUS.md)。本页只做导航，不复制进度、测试数或待办，避免多处漂移。
+
+## 先看这里
+
+| 入口 | 用途 |
+| --- | --- |
+| [STATUS](STATUS.md) | 当前进度、已知问题、下一步 |
+| [需求文档](需求文档.md) · [技术文档](技术文档.md) · [测试文档](测试文档.md) | 范围、实现、验证口径 |
+| [计划与决策索引](plans/README.md) | 按主题查计划；**决策记录只读** |
+| [代码治理计划](plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md) | CM-00～CM-22 任务、验收与停止条件 |
+| [文档规范](文档规范.md) | 新增/移动文档前先读 |
+
+以下按时间与主题保留的开发流水，仅作背景；当前状态以 STATUS 为准。
 
 Agent 架构硬化（超时、共享连接、鉴权依赖、`/ready` `/version` `/metrics`、63 份 Schema、P4 方法组拆分、提示指纹落审计、backend/ruff/mypy CI、429/5xx 退避与按学生限流）见[接口](interfaces/Agent架构硬化-2026-11-30.md)与[后续计划](plans/一人一课-Agent工程硬化后续计划-2026-11-30.md)；路由兜底改为 30 条可观测规则表并新增只读 `matched_rules`，见[接口](interfaces/Agent路由规则表-2026-11-30.md)与[验收](verification/Agent路由规则表验收-2026-11-30.md)；只读工具执行核心统一为 `ToolExecutor`，见[接口](interfaces/Agent统一工具执行器-2026-11-30.md)与[验收](verification/Agent统一工具执行器验收-2026-11-30.md)；Agent 9 个模型调用类收敛到 `ModelRunner`，见[接口](interfaces/Agent模型调用统一层-2026-12-01.md)与[验收](verification/Agent模型调用统一层验收-2026-12-01.md)；`/metrics` 增加能力路由、规则命中和模型调用/token 指标，见[接口](interfaces/Agent可观测性指标-2026-12-01.md)与[验收](verification/Agent可观测性指标验收-2026-12-01.md)；按学生日模型调用上限（默认关闭）见[接口](interfaces/Agent成本护栏-2026-12-01.md)与[验收](verification/Agent成本护栏验收-2026-12-01.md)；路由短 TTL 缓存（默认关闭）见[接口](interfaces/Agent路由缓存-2026-12-01.md)与[验收](verification/Agent路由缓存验收-2026-12-01.md)；旧 `/plan`、旧角色契约和 `adapters/` 已于 2026-12-02 删除，见[退场评估](engineering/Agent旧契约退场评估-2026-12-01.md)、[dispatch 验收](verification/Agent旧契约与dispatch收口验收-2026-12-01.md)、[删除记录](engineering/Agent旧契约删除-2026-12-02.md)与[删除验收](verification/Agent旧契约删除验收-2026-12-02.md)；只读工具聚合索引见[接口](interfaces/Agent工具注册表索引-2026-12-01.md)与[验收](verification/Agent工具注册表索引验收-2026-12-01.md)；真实模型小样本回归见[审计](audits/Agent硬化真实模型回归-2026-12-01.md)；P1 收尾（令牌轮换、实际字节请求体限制、容器构建、用量报表、夜间压测）见[接口](interfaces/Agent安全退场与部署-2026-12-01.md)、[收尾记录](engineering/Agent工程硬化收尾-2026-12-01.md)与[验收](verification/Agent工程硬化P1收尾验收-2026-12-01.md)；Agent 预算收尾与工作台接续见[计划](plans/一人一课-Agent预算收尾与工作台验收计划-2026-11-17.md)、[接口](interfaces/Agent预算收尾与工作台接续-2026-11-17.md)与[验收](verification/Agent预算收尾与工作台验收-2026-11-17.md)。
 
@@ -27,6 +39,7 @@ Agent 生产边界补口（2026-12-02）：请求签名/防重放（HMAC、时�
 | 需要了解 | 文档 |
 | --- | --- |
 | 当前任务、已知问题与下一步 | [STATUS](STATUS.md) |
+| 代码治理与遗留清理 | [计划](plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md) · [基线](engineering/代码管理基线-2026-12-03.md) · [CM-11/12](engineering/CM11-CM12拆分记录-2026-12-03.md) · [CM-13～18](engineering/CM13-CM18代码治理收口-2026-12-03.md) |
 | 新对话接续 Agent 开发 | [Agent开发交接](engineering/Agent开发交接-2026-11-03.md)（阶段 A 收口、验收边界和阶段 B 入口） |
 | 知识图谱本轮接续 | [知识图谱可信地基交接](engineering/知识图谱可信地基交接-2026-11-30.md)（分支、图状态、脚本、风险与下一步） |
 | 文档命名、分类与更新规则 | [文档规范](文档规范.md) |
@@ -300,7 +313,7 @@ docs/
 - [引导式问答接口](interfaces/B引导式问答接口.md)
 - [引导式问答旧设计](interfaces/B引导式问答设计.md)（旧动作协议已停用，仅作历史背景）
 
-这些文件保留原交接名称和当时边界。实际接口状态需结合项目 README、`frontend/src/api/planned.ts` 及当前实现核对。
+这些文件保留原交接名称和当时边界。实际接口状态需结合项目 README 接口表、backend 路由/前端实际调用及当前实现核对。
 
 ### 验收与试测：verification
 
@@ -444,6 +457,8 @@ docs/
 ### 工程与交付记录：engineering
 
 - [知识图谱可信地基交接](engineering/知识图谱可信地基交接-2026-11-30.md)（本轮分支、AGE 图状态、脚本、证据边界与下一步）
+- [CM-11/CM-12 巨石拆分记录](engineering/CM11-CM12拆分记录-2026-12-03.md)（章节规则与任务服务拆分、兼容边界、等价复算与回归）
+- [CM-13～CM-18 代码治理收口](engineering/CM13-CM18代码治理收口-2026-12-03.md)（AI 网关/SSE、死代码、实验入口、历史 dump 与工具归档）
 - [对话工作台后续优化清单](engineering/对话工作台后续优化清单-2026-11-24.md)记录问题共性、优先级和验收条件。
 - [Agent 开发交接](engineering/Agent开发交接-2026-11-03.md)（当前轮入口）
 - [Agent 开发交接历史](engineering/Agent开发交接历史-截至2026-11-03.md)（已过期的轮次事实）

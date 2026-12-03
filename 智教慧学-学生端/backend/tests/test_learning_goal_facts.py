@@ -3,7 +3,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "archive"))
 
 from check_learning_goal_facts import (
     build_passages, by_id, compare, load_sections, oracle_choice, read_json, rule_checks,

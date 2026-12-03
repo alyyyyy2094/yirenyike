@@ -3294,7 +3294,7 @@
           "verify_reason": "课程内只要求阅读/理解，不进入独立验证。",
           "evidence_refs": [
             "backend/app/services/learning_goal_focus.py",
-            "backend/app/services/learning_workspace_discussion.py"
+            "backend/app/services/learning_workspace_sections.py"
           ],
           "evaluation_modes": [
             "single_choice"
@@ -3529,7 +3529,7 @@
           "verify_reason": "课程内只要求阅读/理解，不进入独立验证。",
           "evidence_refs": [
             "backend/app/services/learning_goal_focus.py",
-            "backend/app/services/learning_workspace_discussion.py"
+            "backend/app/services/learning_workspace_sections.py"
           ],
           "evaluation_modes": [
             "single_choice"

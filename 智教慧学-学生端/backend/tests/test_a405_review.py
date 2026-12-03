@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.a405_common import (
+from tools.archive.a405_common import (
     DEFAULT_CASES,
     REQUIRED_CATEGORIES,
     build_review_packet,
@@ -15,7 +15,7 @@ from tools.a405_common import (
     load_cases,
     validate_cases,
 )
-from tools.compare_p4_a405 import offline_legacy
+from tools.archive.compare_p4_a405 import offline_legacy
 
 
 def fake_runs(cases):

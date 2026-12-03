@@ -1,7 +1,7 @@
 """图谱完整性只读审计：边合同、多关系、归属、先修、细粒度事实与重名。
 
 输入是读口节点/边（``get_full_graph`` 或离线 JSON），输出 JSON 可序列化报告。
-本模块不连数据库、不写图；脚本 ``scripts/audit_kg_integrity.py`` 只负责取数和打印。
+本模块不连数据库、不写图；脚本 ``scripts/audits/audit_kg_integrity.py`` 只负责取数和打印。
 """
 
 from __future__ import annotations

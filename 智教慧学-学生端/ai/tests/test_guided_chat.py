@@ -1,6 +1,6 @@
 """引导式问答回归：策略判定 / 级别任务组装 / 答案物理隔离 / 讲解态联动 / 两级失败语义 / meta 事件。
 
-mock LLM 客户端与 RAG 检索，不发起真实调用（真实模型试测由 ai/scripts/test_guided_real_model.py 承担）。
+mock LLM 客户端与 RAG 检索，不发起真实调用（真实模型试测由 ai/scripts/archive/test_guided_real_model.py 承担）。
 """
 import json
 import unittest

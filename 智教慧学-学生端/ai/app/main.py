@@ -18,7 +18,10 @@ from fastapi import Depends, FastAPI
 
 from app.api import chat, exam, kg, question_analysis, question_gen, operation_gen, qa_score, stuck_extract, stuck_distill, mistake_insight, study_status, video
 from app.agent.router import router as agent_router
-from app.config import settings
+from app.config import settings, validate_startup_config
+
+validate_startup_config()
+
 from app.dependencies import verify_service_token
 from app.tasks.scheduler import start_scheduler, stop_scheduler
 from app.tasks.worker import start_worker

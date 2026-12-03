@@ -82,7 +82,7 @@ class InjectGatewayTests(unittest.IsolatedAsyncioTestCase):
         captured = []
         with patch("app.api.ai_gateway._build_reader_profile", new=AsyncMock(return_value={})), \
              patch("app.api.ai_gateway._build_stuck_context", new=AsyncMock(return_value=points)) as build, \
-             patch("app.api.ai_gateway.httpx.AsyncClient", return_value=self._capture_stream(captured)):
+             patch("app.services.ai_client.httpx.AsyncClient", return_value=self._capture_stream(captured)):
             for path, payload in (
                 ("/api/ai/chat/quick", {"message": "栈是什么", "stuck_points": [{"kg_node_name": "伪造"}]}),
                 ("/api/ai/chat/deep", {"question": "栈是什么"}),

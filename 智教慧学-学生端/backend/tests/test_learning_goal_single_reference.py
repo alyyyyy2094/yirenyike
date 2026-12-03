@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "archive"))
 
 from check_learning_goal_single_reference import (
     assess_open, backfill, build_inputs, build_passages, by_id, load_sections, read_json,

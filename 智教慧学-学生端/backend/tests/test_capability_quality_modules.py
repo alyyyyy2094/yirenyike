@@ -124,7 +124,7 @@ class CoverageAndScenarioTests(unittest.TestCase):
     def test_visual_coverage_tool_reports_47_sections_26_methods(self):
         import importlib.util
 
-        path = ROOT / "backend/tools/check_visual_input_coverage.py"
+        path = ROOT / "backend/tools/audits/check_visual_input_coverage.py"
         spec = importlib.util.spec_from_file_location("coverage_tool", path)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None

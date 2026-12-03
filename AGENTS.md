@@ -22,7 +22,7 @@ frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006)
 
 | 目录 | 职责 |
 | --- | --- |
-| `智教慧学-学生端/frontend/` | Vue3 + TS + Vite，aly 深色工作台；接口契约注册表在 `src/api/planned.ts` |
+| `智教慧学-学生端/frontend/` | Vue3 + TS + Vite，aly 深色工作台；接口契约以 README 接口表、路由与实际类型为准 |
 | `智教慧学-学生端/backend/` | 业务后端：认证、练习、掌握度聚合、AI/OCR/KG 网关（纯转发） |
 | `智教慧学-学生端/ai/` | AI 引擎：KG 七步构建流水线、三阶段 RAG、OCR、Redis worker |
 | `智教慧学-学生端/agents/learning_agent/` | 独立 Agent 服务：规划/诊断/辅导三角色、受保护 :8081、模型 Schema 与离线测试 |
@@ -113,7 +113,6 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
 - **一个 commit 只做一件事**；代码改动与其配套的文档更新放同一个 commit；
 - **高冲突文件约定**：
   - alembic 迁移：动数据库前先 `alembic heads` 确认单 head，迁移文件随分支及时合入，避免多 head 分叉；
-  - `frontend/src/api/planned.ts`：接口契约注册表，前后端改动都可能碰它，PR 前必须 rebase；
   - `local-run/db_dump.sql`：重新导出前先在 PR/群里说明，避免覆盖他人测试数据变更；
 - `docs/STATUS.md` 是共享任务板：开工前读"进行中/待办"防撞车，认领任务时标注负责人，收尾立即更新并提交。
 
@@ -125,10 +124,10 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
 
    | 本次改动 | 需同步 |
    | --- | --- |
-   | API 接口增删改 | `README.md` 接口表 + `frontend/src/api/planned.ts` 状态标记 |
+   | API 接口增删改 | `README.md` 接口表 + 对应前端调用模块 |
    | Agent 契约 / 模型 Schema 变更 | `docs/interfaces/` + `agents/learning_agent/README.md` + 对应验收 |
    | 数据模型 / 迁移 | `docs/技术文档.md` 数据模型节 + alembic 迁移文件 |
-   | 前端页面 / 路由 | `frontend/src/router/index.ts` + `api/planned.ts` |
+   | 前端页面 / 路由 | `frontend/src/router/index.ts` |
    | 构建流程 / 部署 / 依赖 | `部署指南.md` / `docs/测试文档.md` |
    | 文档新增 / 移动 | `docs/文档规范.md` + `docs/README.md`（计划另补 `docs/plans/README.md`） |
    | 功能完成或放弃 | `docs/STATUS.md` + `CHANGELOG.md` |

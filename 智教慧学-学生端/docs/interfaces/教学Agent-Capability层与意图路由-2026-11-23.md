@@ -110,7 +110,7 @@
 - `GET /api/learning/examples/random?section_code=&method=&algorithm=&capability=&exclude=&seed=`：随机预置示例，含 `example_id`、参数、图示、难度；练习响应不含预期答案。
 - `GET /api/learning/examples`：只读示例目录。
 - `POST /api/learning/examples/validate`：`GraphSpec`/`TreeSpec`/`LinearSpec`/`ArraySpec`/`WeightSpec`/`StringSpec` 语义校验，返回工具参数或错误；不执行演算。
-- `backend/tools/check_visual_input_coverage.py` 检查学习方法的输入类型与固定演示路径。当前登记 47 小节、26 种方法，其中 42 小节有输入类型、5 小节只读。
+- `backend/tools/audits/check_visual_input_coverage.py` 检查学习方法的输入类型与固定演示路径。当前登记 47 小节、26 种方法，其中 42 小节有输入类型、5 小节只读。
 - 示例池在 `backend/app/services/learning_examples/catalog.py`，读取时用 `simulate_example` 严格复算；坏示例不进入课堂。
 - 工作台“添加图或表”打开绘图画布。图和二叉树编辑节点与连线，数组和链表拖动卡片调整顺序，栈与两种队列拖入操作卡片，哈夫曼可合并权值，KMP 可排列字符并拖动模式串对齐。各画布保留当前会话的临时草稿，通过 `VisualSpec` 提交语义数据。支持即时出题的画布包括 BFS、栈、普通队列、循环队列和哈夫曼。
 - `LinearSpec.structure=queue` 转为 `simulate_example(algorithm=queue, operations=…)`，按 FIFO 回放。单链表传 `list_values` 并逐节点回放。KMP 传 `text` 和 `pattern`，按下标从 0 开始、`next[0]=-1` 复算，返回比较位置、对齐偏移及首个命中下标。画布拖动位置与 KMP 手动对齐偏移属于前端草稿。

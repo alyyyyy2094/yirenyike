@@ -1,7 +1,7 @@
 """A605 八章逐包服务层端到端与跨方法/跨章登记。"""
 import unittest
 
-from tools.run_p6_chapter_e2e import run
+from tools.runbook.run_p6_chapter_e2e import run
 
 
 class P6ChapterE2ETests(unittest.TestCase):

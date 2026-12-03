@@ -8,6 +8,9 @@ venv/
 # Node
 node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
 
 # 环境与密钥（.env 含 API Key，绝不入库）
 .env
@@ -26,11 +29,16 @@ ai/data/models/*.bin
 # ai 运行时数据（whisper 模型缓存 / 视频截图产物），整目录不入库
 ai/data/
 
-# 工具运行状态
+# 工具运行状态与本地缓存
 .mimosa/
 .claude/
 .agents/
 .worktrees/
+tmp/
+_dbbackup/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
 
 # 系统文件
 .DS_Store

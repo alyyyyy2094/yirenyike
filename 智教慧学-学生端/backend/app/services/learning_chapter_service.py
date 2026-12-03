@@ -42,10 +42,13 @@ from app.services.course_scope import load_scope
 from app.services.learning_capabilities import (
     capability_for_node, capability_for_section, practice_match,
 )
-from app.services.learning_run_service import LearningRunService, now
+from app.services.learning_run.common import LearningRunCommonMixin, now
 from app.services.learning_target_service import LearningTargetService, build_index, direct_sections
 from app.services.learning_topics import policy_for
 from app.services.learning_verification_rules import has_verification_rule
+
+# 兼容既有测试/调用方的类级 patch 路径；实际只使用公共只读方法。
+LearningRunService = LearningRunCommonMixin
 
 CHAPTER_RE = re.compile(r"^第(\d+)章\s*(.+)$")
 TEXTBOOK_SOURCE = "%数据结构教材.md"
@@ -706,7 +709,7 @@ async def _evidence(db, student: int, course, section: dict, capability,
 
 class LearningChapterService:
     async def summary(self, db, student: int, data: ChapterSummaryRequest) -> ChapterSummary:
-        course = await LearningRunService()._course(db, student, data.course_id)
+        course = await LearningRunCommonMixin()._course(db, student, data.course_id)
         try:
             _, graph_data, _ = await load_scope(db, course.course_id)
         except RuntimeError:
@@ -746,7 +749,7 @@ class LearningChapterService:
 
     async def course_route(self, db, student: int, data: CourseRouteRequest) -> CourseRoute:
         """整门课只读路线：一次加载图与批量证据，聚合各章路线。"""
-        course = await LearningRunService()._course(db, student, data.course_id)
+        course = await LearningRunCommonMixin()._course(db, student, data.course_id)
         try:
             _, graph_data, _ = await load_scope(db, course.course_id)
         except RuntimeError:

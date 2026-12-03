@@ -8,6 +8,7 @@ import httpx
 from fastapi import HTTPException
 from app.main import app
 from app.api import exam_gateway
+from app.services import ai_client
 from app.services.exam_source_review import requires_source_review
 import test_exam
 
@@ -88,7 +89,7 @@ class SourceReviewTests(unittest.IsolatedAsyncioTestCase):
         service=SimpleNamespace(get_paper=AsyncMock(return_value=SimpleNamespace(id=1,status='completed',kg_graph_id=12)),
             get_course_by_graph=AsyncMock(return_value=object()),list_questions=AsyncMock(return_value=[question]),
             ingest_paper_questions=AsyncMock(return_value={'ingested':0,'skipped_source_review':1}),count_ingested=AsyncMock(return_value=0))
-        with patch.object(exam_gateway,'ExamService',return_value=service),patch.object(exam_gateway.httpx,'AsyncClient') as client:
+        with patch.object(exam_gateway,'ExamService',return_value=service),patch.object(ai_client.httpx,'AsyncClient') as client:
             result=await exam_gateway.ingest_paper(1,{'id':1},object())
             client.assert_not_called()
             self.assertEqual(result['skipped_source_review'],1)

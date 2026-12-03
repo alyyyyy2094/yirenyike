@@ -3,7 +3,7 @@
 > - A 层：47/47 小节各有至少一个可判分检查点。
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
-## 代码管理 CM-01～CM-03（2026-12-03，负责人：实施 AI Agent，分支 `chore/code-health-20261203`）
+## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。
 - [x] CM-03 AI 边界：`SERVICE_TOKEN` 必填且至少 32 位；`/kg/graph/*` 按 `X-Student-ID` 校验 `kg_graphs` 归属；题目分析 `stu_id` 只信服务注入身份；部署文档改为 AI 只监听回环。
@@ -15,9 +15,11 @@
 - [x] CM-08 写入口幂等：练习/复习/操作提交默认要求 `Idempotency-Key`，缺失 422；`ALLOW_LEGACY_WRITE_WITHOUT_RECEIPT=false` 过渡开关同步 `.env.example`。专项 **3 项**、回执/恢复回归 **22 项（1 跳过）**通过。见[验收](verification/代码管理CM08验收-2026-12-03.md)。
 - [x] CM-09 分层：13 个审计/评测/一次性模块迁入 `app/audits`，旧 `app/services` 路径保留兼容 shim；tools/tests 引用已切换。分层静态 3 项、迁移模块回归 **136 项/34 子测试**通过。见[验收](verification/代码管理CM09验收-2026-12-03.md)。
 - [x] CM-10 方法注册表：新增 `learning_methods/registry.py` 统一 45 个方法的名称/capability/只读标记；目标聚焦、记忆锚点、方法演示和覆盖统计从注册表派生。一致性 4 项、目标回归 **54 项/133 子测试**通过。算法内核搬迁尚未完成，见[验收](verification/代码管理CM10验收-2026-12-03.md)。
-- [ ] CM-11/CM-12 未完成：`learning_section_rules.py`（3,750 行）和 `learning_run_service.py`（1,797 行）的整文件拆分风险高，需单独批次做规则/运行时分块与 facade 回归，未在本轮强行拆分。
+- [x] CM-11/CM-12 已完成：`learning_section_rules.py` 拆为 `rules/` 八章 + 公共函数 + 注册表，`learning_run_service.py` 拆为 `learning_run/` 七个职责 mixin；原文件保留 facade，注册表顺序、方法签名和 API 导入路径不变。见[拆分记录](engineering/CM11-CM12拆分记录-2026-12-03.md)。
 - [x] CM-13 统一网关/SSE：新增 backend `ai_client` 和 frontend `sse.ts`，四条前端 AI 流与主要网关复用；前端 **41 文件/322 项**、`vue-tsc`、后端网关回归 56 项通过。见[验收](verification/代码管理CM13验收-2026-12-03.md)。
-- [ ] CM-14～CM-22 未开始；service commit 所有权重写、审核行 ID 数据化、真实连接数/1 万条压测、多实例限流与目标生产环境不在本轮。
+- [x] CM-14～CM-18 已完成：删除 `planned.ts`/`agent_facts`/`learning_assistant` 等死代码、清理未引用前端模块与 npm 依赖、收口实验入口、标注 `db_dump` 为 013 历史 seed、`backend/tools` 与 `ai/scripts` 迁入 runbook/audits/archive。见[治理收口](engineering/CM13-CM18代码治理收口-2026-12-03.md)。
+- [x] CM-19～CM-22 已完成：三个核心页面拆到 800 行以内（`RuntimeChatPanel`/`Practice`/`KnowledgeExplore` 790/750/782 行）；Playwright 5 条关键链路；backend/ai Dockerfile、`.dockerignore`、`requirements.lock`；文档/CI 收口。见[基线](engineering/代码管理基线-2026-12-03.md)。
+- [x] 合并后统一回归：后端全量 **1774 passed / 1 skipped / 1278 subtests**（0 failed）、AI 全量 **495 项**、前端 **309 项**、`vue-tsc` 与文档自检 **543 篇**通过。Docker 镜像实际构建、service commit 所有权重写、审核行 ID 数据化、真实连接数/1 万条压测、多实例限流与目标生产环境仍未做。
 
 > 学生端视觉（2026-12-02，Codex）：学生端沿用 B「课程路线」的导航与主题，首页改为「私人书桌」：油画书签、个人 26 周作答日历（手机 13 周）、本周摘要、课程进度和到期复习。工作台、路线与其余页面沿用上轮设计。前端 314 项测试、类型检查和构建通过。Edge 使用模拟接口走查 320～1440px 六档宽度，验证续学、复习定位、浅深主题、新账号与日历失败重试。分布图补充纹理和分隔，统一错题共性与今日复习的图例和筛选状态，首页热力图用空心格表示零作答。Edge 模拟接口验证浅深主题及三档屏宽。待用户验收。C 线跟进（Codex）：今日复习区分加载失败与空队列，复习卡计入总数，卡点链接可定位超出首屏的目标；模拟接口验收覆盖重试、混合与空队列、第 13 组定位、390px 窄屏，以及主线新增的先回忆、核对、自评与计数刷新。
 ## 学生端 UI 三轮优化（2026-12-03，负责人：实施 AI Agent，分支 `feat/student-ui-three-rounds-20261203`）

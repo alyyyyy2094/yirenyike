@@ -3,7 +3,7 @@ import json
 import unittest
 
 from app.services import learning_method_support as support
-from tools.check_method_support import DEFAULT_COVERAGE, validate
+from tools.runbook.check_method_support import DEFAULT_COVERAGE, validate
 
 
 class MethodSupportBoundaryTests(unittest.TestCase):

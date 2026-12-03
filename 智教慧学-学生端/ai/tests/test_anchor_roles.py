@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.kg_pipeline.primary_section import derive_primary_sections
-from scripts.migrate_anchor_roles import build_updates
+from scripts.archive.migrate_anchor_roles import build_updates
 
 
 def _nodes():

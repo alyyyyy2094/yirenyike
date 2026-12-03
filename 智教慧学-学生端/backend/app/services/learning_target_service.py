@@ -31,7 +31,7 @@ from app.services.learning_capabilities import (
     practice_match,
 )
 from app.services.learning_verification_rules import has_verification_rule
-from app.services.learning_run_service import LearningRunService
+from app.services.learning_run.course import course as load_course
 
 SECTION_RE = re.compile(r"^(\d+)\.(\d+)\s+(.+)$")
 CONTAINS_RELATION = "包含"
@@ -512,7 +512,7 @@ class LearningTargetService:
     """只读目标解析服务；图数据复用课程图出口，资源只做计数。"""
 
     async def resolve(self, db, student: int, data: ResolveTarget) -> TargetResolution:
-        course = await LearningRunService()._course(db, student, data.course_id)
+        course = await load_course(db, student, data.course_id)
         return await self.resolve_course(
             db, course, data, include_learner=True, student=student,
         )

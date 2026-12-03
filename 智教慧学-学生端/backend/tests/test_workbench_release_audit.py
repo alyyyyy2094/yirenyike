@@ -2,7 +2,7 @@
 """发布前工程自检：矩阵/外部来源/四类夹具合成闸门。"""
 from __future__ import annotations
 
-from tools.audit_workbench_release import build_release_report, to_markdown
+from tools.runbook.audit_workbench_release import build_release_report, to_markdown
 
 
 def test_release_gate_passes_engineering_checks():

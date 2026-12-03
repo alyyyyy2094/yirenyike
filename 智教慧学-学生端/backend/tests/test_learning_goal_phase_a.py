@@ -1543,7 +1543,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             return result["run"]
 
         # 复现已落库的旧受阻状态，后续走真实生成器而非伪造候选。
-        with patch("app.services.learning_run_service.replacement_rule_resource", new=AsyncMock(return_value=None)):
+        with patch("app.services.learning_run.recovery.replacement_rule_resource", new=AsyncMock(return_value=None)):
             run = await fail_current(run)
             run = await fail_current(run)
         self.assertEqual((run["status"], run["independent_passed"]), ("blocked", 0))

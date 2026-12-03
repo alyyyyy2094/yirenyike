@@ -62,7 +62,7 @@ class ChatProfileGatewayTests(unittest.IsolatedAsyncioTestCase):
             with patch("app.core.database.async_session", return_value=db_context), \
                  patch("app.services.kg_graph_service.KgGraphService.list_graphs", new=AsyncMock(
                      return_value=[SimpleNamespace(id=12)])), \
-                 patch("app.api.ai_gateway.httpx.AsyncClient", return_value=self._capture_stream(captured)), \
+                 patch("app.services.ai_client.httpx.AsyncClient", return_value=self._capture_stream(captured)), \
                  patch.object(ReaderProfileService, "build", new=AsyncMock(return_value=actual)) as build:
                 response = await self.client.post(path, json=payload)
                 self.assertEqual(response.status_code, 200)
@@ -74,7 +74,7 @@ class ChatProfileGatewayTests(unittest.IsolatedAsyncioTestCase):
             with patch("app.core.database.async_session", return_value=db_context), \
                  patch("app.services.kg_graph_service.KgGraphService.list_graphs", new=AsyncMock(
                      return_value=[SimpleNamespace(id=12)])), \
-                 patch("app.api.ai_gateway.httpx.AsyncClient", return_value=self._capture_stream(captured)), \
+                 patch("app.services.ai_client.httpx.AsyncClient", return_value=self._capture_stream(captured)), \
                  patch.object(ReaderProfileService, "build", new=AsyncMock(side_effect=RuntimeError("测试查询失败"))):
                 response = await self.client.post(path, json=payload)
                 self.assertEqual(response.status_code, 200)
@@ -92,7 +92,7 @@ class ChatProfileGatewayTests(unittest.IsolatedAsyncioTestCase):
             with patch("app.core.database.async_session", return_value=db_context), \
                  patch("app.services.kg_graph_service.KgGraphService.list_graphs",
                        new=AsyncMock(side_effect=slow_graphs)), \
-                 patch("app.api.ai_gateway.httpx.AsyncClient", return_value=self._capture_stream(captured)), \
+                 patch("app.services.ai_client.httpx.AsyncClient", return_value=self._capture_stream(captured)), \
                  patch.object(ReaderProfileService, "build", new=AsyncMock(side_effect=slow_build)):
                 response = await self.client.post(path, json=payload)
                 self.assertEqual(response.status_code, 200)

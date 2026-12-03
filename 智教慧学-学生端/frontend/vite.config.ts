@@ -26,10 +26,8 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
           if (id.includes('element-plus')) return 'element-plus'
-          if (id.includes('@antv/g6')) return 'g6'
           if (id.includes('echarts')) return 'echarts'
           if (id.includes('three') || id.includes('3d-force-graph')) return 'three'
-          if (id.includes('monaco-editor')) return 'monaco'
           if (id.includes('katex')) return 'katex'
           return undefined
         },
