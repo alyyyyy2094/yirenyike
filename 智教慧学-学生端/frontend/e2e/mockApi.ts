@@ -1,0 +1,110 @@
+import type { Page, Route } from '@playwright/test'
+
+type Handler = unknown | ((route: Route) => Promise<void> | void)
+
+const now = '2026-12-03T08:00:00.000Z'
+const course = {
+  course_id: 1,
+  course_name: '数据结构',
+  course_description: 'E2E 课程',
+  kg_id: 1,
+  created_at: now,
+  updated_at: now,
+}
+const preferences = {
+  exam_date: null,
+  goal: '通过数据结构期末',
+  explanation_style: 'example',
+  strictness: 'socratic',
+  answer_policy: 'hints_only',
+  examples_first: true,
+  pace: 'normal',
+  personalization: true,
+}
+const status = {
+  status: 'resolved',
+  captured_at: now,
+  window_days: 30,
+  course_id: 1,
+  course_name: '数据结构',
+  chapters: [],
+  attention: [],
+  learner: {
+    review_due: 0,
+    answered: 0,
+    correct: 0,
+    accuracy: null,
+    active_runs: 0,
+    paused_runs: 0,
+    weak_nodes: [],
+  },
+}
+
+const defaults: Record<string, unknown> = {
+  '/auth/me': {
+    id: 1,
+    user_type: 'student',
+    name: 'E2E 学生',
+    email: 'e2e@example.com',
+    gender: null,
+    stu_level: null,
+  },
+  '/preferences': preferences,
+  '/practice/courses': [course],
+  '/learning/catalogs': [course],
+  '/learning/courses/status': status,
+  '/learning/study-plans/current': { current: null, draft: null },
+  '/learning/learning-spine': {
+    status: 'rejected',
+    message: 'E2E 空推荐',
+    course_id: 1,
+    primary_action: null,
+    review_due: 0,
+    weak_nodes: [],
+  },
+  '/learning/calendar': { start_date: '2026-11-30', today: '2026-12-03', days: [], streak: 0 },
+  '/learning/weekly': {
+    week_start: '2026-11-30',
+    this_week: { answered: 0, correct: 0, mastered_nodes: 0, stuck_resolved: 0, review_done: 0, minutes: 0 },
+    last_week: { answered: 0, correct: 0, mastered_nodes: 0, stuck_resolved: 0, review_done: 0, minutes: 0 },
+  },
+  '/learning/runs': { items: [], total: 0 },
+  '/learning/mastery/batch': { masteries: {} },
+  '/learning/time-log': { recorded: 0 },
+  '/practice/questions': [],
+  '/practice/next-question': {
+    question: null,
+    stats: { total: 0, untouched: 0, wrong: 0, skipped: 0, done_right: 0, served_tier: 'untouched' },
+    reason_code: 'session_exhausted',
+  },
+  '/review/due': { items: [], total: 0 },
+  '/review/forecast': [],
+}
+
+function normalizePath(path: string): string {
+  return path.replace(/^\/api/, '')
+}
+
+export async function mockApi(page: Page, handlers: Record<string, Handler> = {}) {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'e2e-token')
+    localStorage.setItem('userRole', 'student')
+  })
+
+  await page.route('**/api/**', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = normalizePath(url.pathname)
+    const key = `${request.method()} ${path}`
+    const candidate = handlers[key] ?? handlers[path] ?? defaults[path]
+    if (typeof candidate === 'function') {
+      await (candidate as (route: Route) => Promise<void> | void)(route)
+      return
+    }
+    await route.fulfill({ status: 200, json: candidate ?? {} })
+  })
+}
+
+export function json(body: unknown, status = 200) {
+  return (route: Route) => route.fulfill({ status, json: body })
+}
