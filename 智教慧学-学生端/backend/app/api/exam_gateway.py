@@ -118,36 +118,7 @@ os.makedirs(EXAM_UPLOAD_DIR, exist_ok=True)
 EXAM_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt"}
 
 
-def _ai_headers() -> dict[str, str]:
-    return service_headers()
-
-
-async def _ai_post(path: str, payload: dict) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
-
-
-async def _ai_get(path: str) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.get(f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers())
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+from app.services.ai_client import ai_get as _ai_get, ai_headers as _ai_headers, ai_post as _ai_post
 
 
 async def _ai_delete(path: str, payload: dict) -> dict:

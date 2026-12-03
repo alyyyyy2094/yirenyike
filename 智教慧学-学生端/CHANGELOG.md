@@ -1,6 +1,9 @@
 # 更新日志
 
 - docs（2026-12-03）：新增[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)，记录干净环境启动、默认密钥、AI 服务边界、worker/KG 事务、死代码、分层拆分、前端 E2E 与 CI 的分阶段任务、验收命令、风险和停止条件；同步计划主题索引。
+- refactor（2026-12-03）：CM-10 方法注册表：新增 `learning_methods/registry.py` 统一 45 个方法 ID/名称/capability/只读标记，目标聚焦、记忆锚点、方法演示与覆盖统计改为派生；一致性 4 项、目标回归 54 项/133 子测试通过。算法内核搬迁留后续。
+- refactor（2026-12-03）：CM-13 统一网关/SSE：backend 新增 `ai_client` 统一令牌/超时/错误映射，video/exam/kg/ocr/ai 网关复用；frontend 新增 `sse.ts`，quick/deep/guided/agent 四条流删除重复 reader。前端 41 文件/322 项、`vue-tsc`、后端网关 56 项通过。
+- test（2026-12-03）：CM-10/CM-13 验收见[CM-10](docs/verification/代码管理CM10验收-2026-12-03.md)与[CM-13](docs/verification/代码管理CM13验收-2026-12-03.md)；CM-11/12 巨石拆分未完成，已记入 STATUS。
 - refactor（2026-12-03）：CM-09 分层：`chunk_sharing`、`external_resource_matrix`、`learning_agent_usage`、`learning_algorithm_conventions`、`learning_first_person_eval`、`learning_routing_eval`、`learning_workbench_eval`、`operation_seeds`、`question_sharing`、`stack_resources`、`teaching_experiment`、`workbench_capability_matrix`、`scenario_host` 迁入 `app/audits`；旧 `app/services` 路径保留兼容 shim，tools/tests 引用切换。
 - test（2026-12-03）：CM-09 验收：分层静态 3 项、迁移模块相关回归 **136 项/34 子测试**通过；审核行 ID 数据化留后续。见[验收](docs/verification/代码管理CM09验收-2026-12-03.md)。
 - fix（2026-12-03）：CM-08 写入口幂等：练习/复习/操作提交默认要求 `Idempotency-Key`，缺失返回 422；新增 `ALLOW_LEGACY_WRITE_WITHOUT_RECEIPT=false` 过渡开关并同步 `.env.example`。

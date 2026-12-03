@@ -1,5 +1,6 @@
 import type { AgentEventV2 } from '@/types/agent'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+import { readSSE } from './sse'
 
 const API_BASE = '/api'
 
@@ -71,41 +72,19 @@ export async function sendQuickMessage(
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
 
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed || !trimmed.startsWith('data: ')) continue
-
-        const data = trimmed.slice(6)
-        if (data === '[DONE]') {
-          onDone()
-          return
-        }
-
+    const result = await readSSE(
+      response,
+      { shouldContinue: () => isCurrentAccount(session!) },
+      (data) => {
         try {
           const parsed = JSON.parse(data) as ChatChunk
-          if (parsed.content || parsed.reasoning) {
-            onChunk(parsed)
-          }
+          if (parsed.content || parsed.reasoning) onChunk(parsed)
         } catch {
           // 忽略解析错误
         }
-      }
-    }
-
-    onDone()
+      },
+    )
+    if (result !== 'stopped') onDone()
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
@@ -162,31 +141,11 @@ export async function sendGuidedHint(
       throw new Error(message)
     }
 
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
     let hasVisibleContent = false
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed || !trimmed.startsWith('data: ')) continue
-
-        const data = trimmed.slice(6)
-        if (data === '[DONE]') {
-          if (hasVisibleContent) onDone()
-          else onError(new Error('AI 未返回提示内容，请重试'))
-          return
-        }
-
+    const result = await readSSE(
+      response,
+      { shouldContinue: () => isCurrentAccount(session!) },
+      (data) => {
         try {
           const parsed = JSON.parse(data) as (ChatChunk & Partial<GuidedHintMeta> & { meta?: GuidedHintMeta; error?: string })
           if (parsed.meta) {
@@ -194,7 +153,7 @@ export async function sendGuidedHint(
           } else if (parsed.error) {
             // 明牌错误事件（LLM 失败无降级空间）：以错误结束，不再等 [DONE]
             onError(new Error(parsed.error))
-            return
+            return 'stop'
           } else if (parsed.content || parsed.reasoning) {
             if (parsed.content?.trim()) hasVisibleContent = true
             onChunk(parsed)
@@ -202,10 +161,14 @@ export async function sendGuidedHint(
         } catch {
           // 忽略解析错误
         }
-      }
+      },
+    )
+    if (result === 'done') {
+      if (hasVisibleContent) onDone()
+      else onError(new Error('AI 未返回提示内容，请重试'))
+    } else if (result === 'eof') {
+      onError(new Error('引导回复未完整返回，请重试'))
     }
-
-    onError(new Error('引导回复未完整返回，请重试'))
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
@@ -247,41 +210,19 @@ export async function sendDeepMessage(
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
 
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
-
-      for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed || !trimmed.startsWith('data: ')) continue
-
-        const data = trimmed.slice(6)
-        if (data === '[DONE]') {
-          onDone()
-          return
-        }
-
+    const result = await readSSE(
+      response,
+      { shouldContinue: () => isCurrentAccount(session!) },
+      (data) => {
         try {
           const parsed = JSON.parse(data) as ChatChunk
-          if (parsed.content || parsed.reasoning) {
-            onChunk(parsed)
-          }
+          if (parsed.content || parsed.reasoning) onChunk(parsed)
         } catch {
           // 忽略解析错误
         }
-      }
-    }
-
-    onDone()
+      },
+    )
+    if (result !== 'stopped') onDone()
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
@@ -321,49 +262,18 @@ export async function sendAgentMessage(
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
 
-    const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-
-    const processEventBlock = (block: string): boolean => {
-      const data = block
-        .split(/\r?\n/)
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trimStart())
-        .join('\n')
-
-      if (!data) return false
-      if (data === '[DONE]') {
-        onDone()
-        return true
-      }
-
-      try {
-        onEvent(JSON.parse(data) as AgentSSEEvent)
-      } catch (error) {
-        console.warn('[Agent SSE] 无法解析事件', { data, error })
-      }
-      return false
-    }
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (!isCurrentAccount(session)) { await reader.cancel(); return }
-      if (done) break
-
-      buffer += decoder.decode(value, { stream: true })
-      const blocks = buffer.split(/\r?\n\r?\n/)
-      buffer = blocks.pop() || ''
-
-      for (const block of blocks) {
-        if (processEventBlock(block)) return
-      }
-    }
-
-    buffer += decoder.decode()
-    if (buffer.trim() && processEventBlock(buffer)) return
-
-    onDone()
+    const result = await readSSE(
+      response,
+      { blockMode: true, shouldContinue: () => isCurrentAccount(session!) },
+      (data) => {
+        try {
+          onEvent(JSON.parse(data) as AgentSSEEvent)
+        } catch (error) {
+          console.warn('[Agent SSE] 无法解析事件', { data, error })
+        }
+      },
+    )
+    if (result !== 'stopped') onDone()
   } catch (err) {
     if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return

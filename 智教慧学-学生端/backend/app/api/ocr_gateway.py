@@ -9,10 +9,7 @@ from app.core.config import settings
 router = APIRouter()
 
 
-def _ai_headers() -> dict[str, str]:
-    """构造转发到 AI 引擎的请求头（含服务间认证 token）"""
-    from app.core.account_scope import service_headers
-    return service_headers()
+from app.services.ai_client import ai_headers as _ai_headers
 
 
 @router.get("/limits")

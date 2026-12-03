@@ -13,13 +13,7 @@ from app.core.deps import get_current_user
 router = APIRouter()
 
 
-def _ai_headers(student_id: int | None = None) -> dict[str, str]:
-    """构造转发到 AI 引擎的请求头（含服务间认证 token）"""
-    from app.core.account_scope import service_headers
-    headers = service_headers()
-    if student_id is not None:
-        headers['X-Student-ID'] = str(student_id)
-    return headers
+from app.services.ai_client import ai_headers as _ai_headers
 
 
 def _sse_error_frame(message: str) -> str:

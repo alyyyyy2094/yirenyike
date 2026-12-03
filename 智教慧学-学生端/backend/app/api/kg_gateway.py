@@ -48,9 +48,7 @@ KG_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt", ".png", ".jpg", ".jpeg", ".
 KG_UPLOAD_MAX_BYTES = settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024
 
 
-def _ai_headers() -> dict[str, str]:
-    from app.core.account_scope import service_headers
-    return service_headers()
+from app.services.ai_client import ai_headers as _ai_headers
 
 
 async def _proxy(
