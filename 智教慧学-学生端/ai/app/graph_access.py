@@ -8,18 +8,17 @@ from __future__ import annotations
 import asyncio
 import logging
 
-import psycopg2
 from fastapi import HTTPException
 
 from app.account_scope import current_student
-from app.kg_pipeline.graph_registry import _build_dsn
+from app.kg_pipeline.graph_registry import get_connection, reset_connection
 
 logger = logging.getLogger(__name__)
 
 
 def _lookup_graph_name(graph_name: str | None, owner_id: int | None, write: bool) -> str | None:
     """返回规范化图名；无权限与不存在统一返回 None，避免泄露私有图存在性。"""
-    conn = psycopg2.connect(_build_dsn())
+    conn = get_connection()
     try:
         with conn.cursor() as cur:
             if graph_name:
@@ -60,8 +59,9 @@ def _lookup_graph_name(graph_name: str | None, owner_id: int | None, write: bool
                 if row:
                     return row[0]
             return None
-    finally:
-        conn.close()
+    except Exception:
+        reset_connection()
+        raise
 
 
 async def require_graph_access(graph_name: str | None, *, write: bool = False) -> str:

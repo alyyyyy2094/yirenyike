@@ -23,6 +23,8 @@ from app.dependencies import verify_service_token
 from app.tasks.scheduler import start_scheduler, stop_scheduler
 from app.tasks.worker import start_worker
 from app.agent.mcp_client import mcp_client
+from app.engines.llm.client import close_shared_http_client, init_shared_http_client
+from app.engines.rag.pipeline import close_rag_pool, init_rag_pool
 from app.ocr.router import router as ocr_router, set_task_manager
 from app.ocr.task_manager import AsyncTaskManager
 
@@ -56,6 +58,8 @@ async def lifespan(app: FastAPI):
         logger.warning("Failed to clean Redis cache on startup (non-fatal)")
 
     start_scheduler()
+    await init_shared_http_client()
+    await init_rag_pool()
 
     ocr_manager = AsyncTaskManager()
     await ocr_manager.start()
@@ -74,6 +78,8 @@ async def lifespan(app: FastAPI):
             pass
 
     await ocr_manager.shutdown()
+    await close_rag_pool()
+    await close_shared_http_client()
     stop_scheduler()
 
 

@@ -42,15 +42,15 @@ class FakeConn:
 
 def test_named_graph_read_and_write_use_owner_or_public():
     read_conn = FakeConn([("g1",)])
-    with patch("app.graph_access.psycopg2.connect", return_value=read_conn):
+    with patch("app.graph_access.get_connection", return_value=read_conn):
         assert _lookup_graph_name("g1", 7, False) == "g1"
     read_sql, read_params = read_conn.cursor_obj.queries[0]
     assert "is_public = true OR owner_id" in read_sql
     assert read_params == ("g1", 7)
-    assert read_conn.closed
+    assert not read_conn.closed  # 连接按线程复用，不在单次查询后关闭
 
     write_conn = FakeConn([])
-    with patch("app.graph_access.psycopg2.connect", return_value=write_conn):
+    with patch("app.graph_access.get_connection", return_value=write_conn):
         assert _lookup_graph_name("g1", 7, True) is None
     write_sql, write_params = write_conn.cursor_obj.queries[0]
     assert "owner_id = %s AND is_public = false" in write_sql
@@ -59,7 +59,7 @@ def test_named_graph_read_and_write_use_owner_or_public():
 
 def test_default_read_falls_back_only_within_visible_graphs():
     conn = FakeConn([])
-    with patch("app.graph_access.psycopg2.connect", return_value=conn):
+    with patch("app.graph_access.get_connection", return_value=conn):
         assert _lookup_graph_name(None, 7, False) is None
     assert len(conn.cursor_obj.queries) == 2
     assert "status = 'completed'" in conn.cursor_obj.queries[0][0]
@@ -68,7 +68,7 @@ def test_default_read_falls_back_only_within_visible_graphs():
 
 def test_default_read_returns_first_completed_visible_graph():
     conn = FakeConn([("g-base",)])
-    with patch("app.graph_access.psycopg2.connect", return_value=conn):
+    with patch("app.graph_access.get_connection", return_value=conn):
         assert _lookup_graph_name(None, 7, False) == "g-base"
     assert len(conn.cursor_obj.queries) == 1
 

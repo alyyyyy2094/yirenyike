@@ -14,6 +14,7 @@ import logging
 import re
 import ssl
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import httpx
@@ -21,6 +22,40 @@ import httpx
 from app.engines.llm.profiles import ModelProfile, remote_profile
 
 logger = logging.getLogger(__name__)
+
+_shared_client: httpx.AsyncClient | None = None
+
+
+async def init_shared_http_client() -> None:
+    global _shared_client
+    if _shared_client is not None:
+        return
+    _shared_client = httpx.AsyncClient(
+        trust_env=False,
+        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+    )
+
+
+async def close_shared_http_client() -> None:
+    global _shared_client
+    client, _shared_client = _shared_client, None
+    if client is not None:
+        await client.aclose()
+
+
+def reset_shared_http_client() -> None:
+    """测试使用；丢弃引用但不关闭（由测试自行断言/关闭）。"""
+    global _shared_client
+    _shared_client = None
+
+
+@asynccontextmanager
+async def _client_scope():
+    if _shared_client is not None:
+        yield _shared_client
+        return
+    async with httpx.AsyncClient(trust_env=False) as client:
+        yield client
 
 
 @dataclass
@@ -94,7 +129,7 @@ class LLMClient:
         for attempt in range(p.max_retries + 1):
             try:
                 # trust_env=False：绕过系统代理（Windows 代理软件会 TLS 劫持 api.deepseek.com）
-                async with httpx.AsyncClient(trust_env=False) as client:
+                async with _client_scope() as client:
                     payload: dict = {
                         "model": p.model_name,
                         "messages": messages,
@@ -193,7 +228,7 @@ class LLMClient:
             yielded = False
             try:
                 # trust_env=False：绕过系统代理（同 chat()，防 TLS 劫持）
-                async with httpx.AsyncClient(trust_env=False) as client:
+                async with _client_scope() as client:
                     payload: dict = {
                         "model": p.model_name,
                         "messages": messages,
