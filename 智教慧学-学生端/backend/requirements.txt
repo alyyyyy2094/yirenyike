@@ -1,4 +1,6 @@
 ﻿fastapi==0.115.*
+# File/Form 上传路由的运行时依赖；缺失时 FastAPI 启动或表单路由导入会失败
+python-multipart==0.0.32
 uvicorn[standard]==0.34.*
 sqlalchemy[asyncio]==2.0.*
 asyncpg==0.30.*

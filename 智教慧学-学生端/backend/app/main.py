@@ -25,14 +25,33 @@ from app.core.config import settings
 
 from contextlib import asynccontextmanager, suppress
 import asyncio
+import logging
 
 import httpx
 
 from app.services.planning_client import close_shared_http_client, set_shared_http_client
 
+logger = logging.getLogger(__name__)
+
+
+def _startup_security_self_check() -> None:
+    """配置已在 Settings 校验；这里对开发占位和两侧令牌一致性再提示一次。"""
+    weak = settings.weak_secret_fields()
+    if weak:
+        logger.warning(
+            "开发模式使用占位/短密钥：%s；生产环境会拒绝启动",
+            ", ".join(weak),
+        )
+    if settings.AI_SERVICE_TOKEN != settings.SERVICE_TOKEN:
+        logger.warning(
+            "AI_SERVICE_TOKEN 与 SERVICE_TOKEN 不一致；"
+            "前者用于 backend→ai，后者用于 ai→backend，两者都应与 AI 服务令牌一致"
+        )
+
 
 @asynccontextmanager
 async def lifespan(app):
+    _startup_security_self_check()
     from app.services.learning_agent_worker import consume_forever
     from app.services.teaching_runtime.p3.worker import start_recovery_task, stop_recovery_task
     # Agent 委托共用连接池，避免每个请求重新建连；测试不启动 lifespan 时退回单次连接。

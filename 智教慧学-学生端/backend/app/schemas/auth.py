@@ -1,7 +1,18 @@
 """Auth Pydantic 请求/响应模型"""
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+MIN_PASSWORD_LENGTH = 6
+
+
+def _validate_optional_password(value: Optional[str]) -> Optional[str]:
+    """密码可留空（兼容无密码历史账号），一旦填写则至少 6 位。"""
+    if value is None or value == "":
+        return value
+    if len(value) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"密码至少 {MIN_PASSWORD_LENGTH} 位")
+    return value
 
 
 class StudentRegisterRequest(BaseModel):
@@ -9,6 +20,11 @@ class StudentRegisterRequest(BaseModel):
     stu_email: Optional[str] = None
     stu_pwd: Optional[str] = None
     stu_gender: Optional[str] = None
+
+    @field_validator("stu_pwd")
+    @classmethod
+    def check_password(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_optional_password(value)
 
 
 class LoginRequest(BaseModel):
@@ -43,3 +59,8 @@ class StudentUpdateRequest(BaseModel):
     stu_email: Optional[str] = None
     stu_pwd: Optional[str] = None
     stu_gender: Optional[str] = None
+
+    @field_validator("stu_pwd")
+    @classmethod
+    def check_password(cls, value: Optional[str]) -> Optional[str]:
+        return _validate_optional_password(value)

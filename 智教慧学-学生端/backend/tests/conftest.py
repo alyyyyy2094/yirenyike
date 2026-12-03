@@ -5,22 +5,31 @@
 """
 import os
 
+import pytest
+
 _DEFAULTS = {
+    "DEBUG": "false",
     "AI_SERVICE_URL": "http://127.0.0.1:8001",
-    "AI_SERVICE_TOKEN": "ci-service-token",
-    "LOCAL_MODEL_URL": "http://127.0.0.1:8000/v1",
-    "LOCAL_MODEL_NAME": "ci-local-model",
-    "REMOTE_MODEL_API_KEY": "ci-placeholder",
-    "REMOTE_MODEL_BASE_URL": "https://api.example.invalid",
-    "REMOTE_MODEL_NAME": "ci-remote-model",
+    "AI_SERVICE_TOKEN": "ci-service-token-0123456789abcdef0123456789abcdef",
+    "JWT_SECRET_KEY": "ci-jwt-secret-0123456789abcdef0123456789abcdef",
     "AGE_HOST": "127.0.0.1",
     "AGE_PORT": "5432",
     "AGE_DB": "chuma",
     "AGE_USER": "chuma",
     "AGE_PASSWORD": "chuma",
     "AGE_GRAPH_NAME": "chuma",
-    "SERVICE_TOKEN": "ci-service-token",
+    "SERVICE_TOKEN": "ci-service-token-0123456789abcdef0123456789abcdef",
 }
 
 for key, value in _DEFAULTS.items():
     os.environ.setdefault(key, value)
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_rate_limit_between_tests():
+    """限流窗口是进程内全局状态；每个测试从空窗口开始，避免顺序耦合。"""
+    from app.core.login_rate_limit import reset_login_rate_limit
+
+    reset_login_rate_limit()
+    yield
+    reset_login_rate_limit()

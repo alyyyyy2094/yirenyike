@@ -15,10 +15,14 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    # 兼容数据库中的明文密码（开发阶段）
-    if hashed_password == plain_password:
-        return True
-    return pwd_context.verify(plain_password, hashed_password)
+    """只接受 bcrypt 等哈希格式；历史明文行先用 tools/hash_legacy_passwords.py 迁移。"""
+    if not plain_password or not hashed_password:
+        return False
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except (TypeError, ValueError):
+        # 非法哈希格式（含历史明文）按验证失败处理，不回退明文比较。
+        return False
 
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:

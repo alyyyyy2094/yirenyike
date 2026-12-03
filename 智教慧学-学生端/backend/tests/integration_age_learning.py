@@ -39,7 +39,9 @@ async def check():
         os.environ.update(DATABASE_URL=test_url.render_as_string(hide_password=False),
             AGE_HOST='127.0.0.1', AGE_PORT='55433', AGE_DB=name, AGE_USER=url.username,
             AGE_PASSWORD=url.password or '', AGE_GRAPH_NAME='', AI_SERVICE_URL='http://127.0.0.1:8019',
-            AI_SERVICE_TOKEN='b-age-test-only', SERVICE_TOKEN='b-age-test-only', JWT_SECRET_KEY=uuid4().hex+uuid4().hex,
+            AI_SERVICE_TOKEN='b-age-test-service-token-0123456789abcdef0123456789',
+            SERVICE_TOKEN='b-age-test-service-token-0123456789abcdef0123456789',
+            JWT_SECRET_KEY=uuid4().hex+uuid4().hex,
             LOCAL_MODEL_URL='http://127.0.0.1:1', REMOTE_MODEL_BASE_URL='http://127.0.0.1:1',
             REMOTE_MODEL_API_KEY='', QUICK_MODEL_URL='http://127.0.0.1:1', DEEPSEEK_BASE_URL='http://127.0.0.1:1',
             DEEPSEEK_API_KEY='', KG_MODEL_BASE_URL='http://127.0.0.1:1', KG_MODEL_API_KEY='', PYTHONUTF8='1')
@@ -68,7 +70,7 @@ async def check():
                     raise RuntimeError('真实AGE查询子服务退出')
                 try:
                     resp = await client.get('http://127.0.0.1:8019/kg/graph/data', params={'graph_name':graph_names[0]},
-                        headers={'X-Service-Token':'b-age-test-only'})
+                        headers={'X-Service-Token':'b-age-test-service-token-0123456789abcdef0123456789'})
                     if resp.status_code == 200:
                         break
                 except httpx.ConnectError:
