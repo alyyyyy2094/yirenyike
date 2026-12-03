@@ -1,6 +1,9 @@
 # 更新日志
 
 - docs（2026-12-03）：新增[代码管理与遗留清理计划](docs/plans/一人一课-代码管理与遗留清理-计划-2026-12-03.md)，记录干净环境启动、默认密钥、AI 服务边界、worker/KG 事务、死代码、分层拆分、前端 E2E 与 CI 的分阶段任务、验收命令、风险和停止条件；同步计划主题索引。
+- fix（2026-12-03）：CM-04 worker 健壮性：坏 JSON、未知任务类型、缺少账号归属和单个 handler 异常不再退出消费循环；可识别任务写 `status=failed` 结果，失败结果只允许 `kg:/exam:/video:` 前缀，循环退出时关闭 Redis。KG 构建结果写入失败显式记录并抛出；`paper_parse`/`video_note` 补齐结果写入异常与连接关闭。
+- fix（2026-12-03）：CM-04 KG 写入事务：`AgeStorage.write_graph` 改为 `conn.transaction()` 单事务，节点或边任一写入失败整张图回滚；`connect_age` 支持 `autocommit=False` 并先提交扩展初始化；保留 AGE 已验证的 MERGE+SET 两步写法。
+- test（2026-12-03）：CM-04 验收：worker 坏消息/异常/未知类型/重试 3 项、KG 事务回滚/提交 2 项、结果写入失败 1 项，定向 **14 项**、AI 全量 **489 项**通过；未做真实 Redis/AGE 故障注入。见[验收](docs/verification/代码管理CM04验收-2026-12-03.md)。
 - chore（2026-12-03）：CM-01 修复干净环境启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认加入 8008；复制 `.env.example` 后两边可导入启动。
 - fix（2026-12-03）：CM-02 收紧默认安全值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱返回 409、密码至少 6 位；登录按邮箱和 IP 做 5 次/60 秒限流；新增 `tools/hash_legacy_passwords.py` 历史明文迁移工具。
 - fix（2026-12-03）：CM-03 加固 AI 服务边界：`SERVICE_TOKEN` 必填且至少 32 位，空/短/错令牌统一 403；`/kg/graph/*` 自行校验 `kg_graphs` 归属，题目分析 `stu_id` 只信任服务注入身份；部署文档明确 AI 只监听回环/内网。

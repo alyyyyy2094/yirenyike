@@ -20,9 +20,20 @@ class _FakeCursor:
         return False
 
 
+class _FakeTransaction:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 class _FakeConn:
     def cursor(self):
         return _FakeCursor()
+
+    def transaction(self):
+        return _FakeTransaction()
 
     def close(self):
         return None
@@ -54,7 +65,7 @@ def test_write_graph_merges_edge_by_endpoints():
     storage = object.__new__(AgeStorage)
     storage._graph_name = "kg_test_merge"
     storage._dsn = None
-    storage._get_conn = lambda: _FakeConn()
+    storage._get_conn = lambda **_: _FakeConn()
     calls = []
 
     def fake_execute(cur, graph_name, query, columns, params=None):

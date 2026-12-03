@@ -139,13 +139,18 @@ async def run_video_note(task_data: dict):
     finally:
         # 临时音视频清理（尽力而为；local 上传文件由 backend 负责清理）
         if platform != "local":
-            downloaders.cleanup_media(media_path)
+            try:
+                downloaders.cleanup_media(media_path)
+            except Exception as e:
+                logger.warning(f"[VideoNote] Task {task_id}: 临时文件清理失败: {e}")
 
     try:
         await r.set(output_key, json.dumps(result, ensure_ascii=False), ex=86400)
+    except Exception as e:
+        logger.error(f"[VideoNote] Task {task_id}: failed to write result {output_key}: {e}", exc_info=True)
+        raise
+    finally:
         await r.aclose()
-    except Exception:
-        pass
     logger.info(f"[VideoNote] Task {task_id}: {result['status']}")
 
 
