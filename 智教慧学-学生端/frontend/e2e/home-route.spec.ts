@@ -10,5 +10,7 @@ test('登录后从首页进入课程路线', async ({ page }) => {
 
   await page.getByRole('link', { name: '学习路线', exact: true }).click()
   await expect(page).toHaveURL(/\/student\/route/)
-  await expect(page.getByRole('heading', { name: '学习路线' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: '学习路线', exact: true, level: 1 }),
+  ).toBeVisible()
 })
