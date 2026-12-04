@@ -1,5 +1,4 @@
-# CI 与镜像共用 requirements.lock，避免测试环境与镜像依赖漂移。
-# 仅用于 Linux CI；Windows 本机请使用 requirements.txt 或镜像。
--r requirements.lock
+-r requirements.txt
 pytest==9.2.0
 aiosqlite==0.22.1
+python-multipart==0.0.32
