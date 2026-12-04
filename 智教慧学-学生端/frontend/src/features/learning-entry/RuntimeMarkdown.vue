@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Marked, Renderer } from 'marked'
 import { renderKatex } from '@/utils/mathRender'
+import { stripInternalLabels } from './runtimeChat'
 
 const props = defineProps<{ text: string }>()
 
@@ -23,7 +24,7 @@ const parser = new Marked({ renderer, gfm: true, breaks: false })
 
 const html = computed(() => {
   const template = document.createElement('template')
-  template.innerHTML = parser.parse(props.text, { async: false })
+  template.innerHTML = parser.parse(stripInternalLabels(props.text), { async: false })
   const textNodes = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT)
   const parts: Text[] = []
   while (textNodes.nextNode()) {

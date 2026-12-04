@@ -10,6 +10,13 @@ import type { RuntimeActivity } from './runtimeActivity'
 
 export type RuntimeChatKind = 'auto' | 'note'
 
+/** 历史回合可能已把内部隔离标记写入正文；渲染前统一剥离，避免元数据露给学生。 */
+export function stripInternalLabels(text: string): string {
+  return text
+    .replace(/\[UNTRUSTED_DATA\][^\n]*\n?/g, '')
+    .replace(/\[\/UNTRUSTED_DATA\]/g, '')
+}
+
 export type RuntimeFormalAction = 'submit' | 'help' | 'replace' | 'retry_practice' | 'pause' | 'resume' | 'end'
 
 export interface RuntimeAnswerOption {

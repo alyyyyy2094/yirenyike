@@ -15,6 +15,8 @@ _INJECTION = re.compile(
     re.I,
 )
 _URL = re.compile(r"https?://[^\s<>'\"]+", re.I)
+# 包装头只用于模型输入隔离；面向学生的文本不能带出 source/ref 元数据。
+_UNTRUSTED_HEADER = re.compile(r"\[UNTRUSTED_DATA\][^\n]*(?:\n|$)", re.M)
 
 
 def contains_prompt_injection(text: str) -> bool:
@@ -42,6 +44,7 @@ def wrap_tool_output(name: str, data: dict[str, Any], *, limit: int = 4000) -> s
 
 
 def sanitize_assistant_reply(text: str) -> str:
-    """移除模型回复中夹带的系统标签和 URL 指令，不改变教学内容。"""
+    """移除模型回复中夹带的系统标签、包装头元数据和 URL 指令，不改变教学内容。"""
     cleaned = _URL.sub("[链接已移除]", text or "")
+    cleaned = _UNTRUSTED_HEADER.sub("", cleaned)
     return cleaned.replace(UNTRUSTED_OPEN, "").replace(UNTRUSTED_CLOSE, "")

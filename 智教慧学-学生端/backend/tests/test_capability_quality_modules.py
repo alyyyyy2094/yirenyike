@@ -108,6 +108,8 @@ class SecurityAndBudgetTests(unittest.TestCase):
         self.assertIn("bfs", tool)
         self.assertNotIn("SECRET", tool)
         self.assertNotIn("https", sanitize_assistant_reply("看 https://x.example"))
+        excerpt = wrap_untrusted("visible_excerpt", "8.3 交换排序", ref="199")
+        self.assertEqual(sanitize_assistant_reply(excerpt).strip(), "8.3 交换排序")
 
     def test_context_budget_trims_and_reports(self):
         self.assertGreater(estimate_tokens("中" * 100), 50)
