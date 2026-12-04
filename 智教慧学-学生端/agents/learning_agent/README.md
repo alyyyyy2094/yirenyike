@@ -4,6 +4,8 @@
 
 **传输与限流（2026-11-30）**：对 429/500/502/503/504 做有界指数退避（默认最多 2 次，支持 `Retry-After`；流式正文一旦发布不重试）；新增按学生分钟级滑动窗口限流和 `PLANNING_AGENT_ENABLED` kill switch。限流是进程内计数，多实例部署时按实例生效，不冒充全局配额。新增配置见下方“显式调用 DeepSeek”表。
 
+**流式请求体回放（2026-12-04）**：`BodySizeLimitMiddleware` 回放已缓冲的请求体后，后续 `receive` 必须委托原始 `receive` 等待真实断开；不能立即返回 `http.disconnect`，否则 `StreamingResponse` 会把流当作客户端断开并取消，表现为 200 但 0 行事件，后端误判为 `MODEL_UNAVAILABLE`。
+
 **2026-12-01 收尾**：请求体上限改为 ASGI 层按实际字节计数，分块请求也不能绕过；服务令牌支持 `PLANNING_SERVICE_TOKEN_PREVIOUS` 双令牌轮换；新增容器镜像、构建标识注入和夜间压测流水线。容器与轮换步骤见下方“容器与滚动发布”。
 
 **2026-12-04 模型 HTTPS 证书修复**：模型调用统一在 `llm_planning.py` 注入 `truststore`，改用系统证书库，与 AI 服务一致。代理开启 TLS 解密时，`certifi` 不含代理根证书会导致间歇性 `CERTIFICATE_VERIFY_FAILED`；表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。新增依赖 `truststore>=0.9`，本机外部 venv 需同步安装。

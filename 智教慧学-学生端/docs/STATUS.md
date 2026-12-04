@@ -3,6 +3,8 @@
 > - A 层：47/47 小节各有至少一个可判分检查点。
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
+## Agent 模型流式请求修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-model-http-log-20261204`）
+- [x] `BodySizeLimitMiddleware` 回放请求体后改为委托原始 `receive` 等待真实断开；原实现第二次 `receive` 直接返回 `http.disconnect`，使 `StreamingResponse` 被取消，表现为 200/0 行事件，后端误判 `MODEL_UNAVAILABLE`。新增流式回归 2 项；真实 HTTP 流 315 帧，真实学习回合返回完整归并排序回答；Agent **272 项**测试通过。
 ## Agent 模型 HTTPS 证书修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-truststore-20261204`）
 - [x] Agent `llm_planning.py` 注入 `truststore` 使用系统证书库；新增 `truststore>=0.9` 依赖并更新 README。代理 TLS 解密下原先间歇 `CERTIFICATE_VERIFY_FAILED`，表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。三路并发真实模型调用、Agent 270 项测试通过；本机外部 venv 已安装 0.10.5。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）

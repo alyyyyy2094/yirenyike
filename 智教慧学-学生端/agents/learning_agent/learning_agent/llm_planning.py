@@ -244,6 +244,9 @@ class DeepSeekTransport:
                             attempt += 1
                             continue
                         if response.status_code != 200:
+                            body = (await response.aread()).decode("utf-8", errors="replace")[:800]
+                            logger.error("model_stream_http_error status=%s body=%s",
+                                         response.status_code, body.replace("\n", " ")[:800])
                             raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应")
                         reason = None
                         usage = {}
@@ -316,6 +319,8 @@ class DeepSeekTransport:
                         attempt += 1
                         continue
                     if response.status_code != 200:
+                        logger.error("model_http_error status=%s body=%s",
+                                     response.status_code, response.text[:800].replace("\n", " "))
                         raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应；未采纳任何安排")
                     break
                 if len(response.content) > 1_000_000:
