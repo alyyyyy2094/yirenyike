@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import json
 import unittest
+from unittest.mock import patch
+
+import httpx
 
 from app.api.ai_gateway import _sse_error_frame, _stream_upstream
 
@@ -56,3 +59,48 @@ class SSEStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(frame.startswith("data: {"))
         self.assertTrue(frame.endswith("\n\n"))
         self.assertEqual(json.loads(frame[6:])["error"], "服务暂不可用")
+
+    async def test_chat_quick_route_emits_sse_error_when_upstream_unreachable(self):
+        """路由级闸门：上游连接失败也必须返回可解析的 SSE error 帧，而不是 JSON 500。"""
+        import app.api.ai_gateway as gateway
+        from app.core.deps import get_current_user
+        from app.main import app
+
+        async def fake_prepare(*args, **kwargs):
+            return None
+
+        async def fake_guard(*args, **kwargs):
+            return False
+
+        class BrokenClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            def stream(self, *args, **kwargs):
+                raise httpx.ConnectError("AI service down")
+
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": 7, "user_type": "student",
+        }
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test",
+            ) as client:
+                with patch.object(gateway, "_prepare_chat_context", fake_prepare), \
+                     patch.object(gateway, "_resolve_answer_guard", fake_guard), \
+                     patch.object(gateway.httpx, "AsyncClient", BrokenClient):
+                    response = await client.post(
+                        "/api/ai/chat/quick", json={"question": "测试"},
+                    )
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.text.startswith("data: "))
+        payload = json.loads(response.text.removeprefix("data: ").strip())
+        self.assertIn("AI 服务连接中断", payload["error"])

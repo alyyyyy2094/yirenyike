@@ -113,6 +113,7 @@ async def _noop(*a, **k):
 def test_get_model_local_files_only_follows_cache(monkeypatch, tmp_path):
     """回归（2026-10-11 代理劫持治本）：缓存有权重时 local_files_only=True 零网络加载；
     无缓存 / 只有目录没有 model.bin（下载中断）时保持联网下载。全 mock 不碰真模型。"""
+    pytest.importorskip("faster_whisper")
     from app.video_pipeline import transcriber
 
     captured = {}

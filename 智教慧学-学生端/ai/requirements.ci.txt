@@ -1,0 +1,20 @@
+# AI CI 轻量依赖：单元/契约测试不加载 torch、MinerU、视频转写和 MCP 客户端。
+# 版本与 requirements.lock 对齐；镜像仍安装 requirements.lock 全量依赖。
+# 需要 mineru 的 OCR 用例在缺少该包时由测试显式 skip，不把“轻量通过”冒充 OCR 全量通过。
+fastapi==0.115.14
+python-multipart==0.0.32
+uvicorn==0.34.3
+pydantic-settings==2.7.1
+httpx==0.28.1
+Pillow==12.3.0
+truststore==0.10.5
+redis==5.2.1
+apscheduler==3.11.3
+networkx==3.7
+psycopg[binary]==3.3.9
+asyncpg==0.32.0
+pypdf==7.2.0
+loguru==0.8.0
+defusedxml==0.7.1
+pytest==9.2.0
+pytest-asyncio==1.5.0

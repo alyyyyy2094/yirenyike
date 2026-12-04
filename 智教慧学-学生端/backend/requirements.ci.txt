@@ -1,4 +1,5 @@
--r requirements.txt
+# 后端 CI 与镜像共用同一份锁文件，避免“CI 用范围依赖、镜像用锁定依赖”造成漂移。
+# 仅额外补测试运行器与 SQLite 测试驱动；python-multipart 已在 lock 中。
+-r requirements.lock
 pytest==9.2.0
 aiosqlite==0.22.1
-python-multipart==0.0.32

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """P4 真实 PostgreSQL 集成：教学状态列、专家审计表、租约与多步回合。
 
-设置 TEST_TEACHING_RUNTIME_POSTGRES_URL 后运行；SQLite 用例不能替代。
+设置 TEST_TEACHING_RUNTIME_POSTGRES_URL 或 INTEGRATION_DATABASE_URL 后运行；
+默认使用随机 schema，不触碰业务表；SQLite 用例不能替代。
 """
 from __future__ import annotations
 
@@ -23,8 +24,11 @@ from app.schemas.teaching_runtime import AcceptRuntimeTurn, CreateRuntimeConvers
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
+from integration_guard import guarded_database_url
 
-PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL")
+PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL") or os.getenv("INTEGRATION_DATABASE_URL")
+if PG_URL:
+    PG_URL = guarded_database_url(PG_URL)
 
 
 class FakeCoordinator:
@@ -45,7 +49,7 @@ class FakeCoordinator:
         return TeachingDecision.model_validate(raw), {"prompt_tokens": 1, "completion_tokens": 1}
 
 
-@unittest.skipUnless(PG_URL, "需要 TEST_TEACHING_RUNTIME_POSTGRES_URL 指向隔离 PostgreSQL")
+@unittest.skipUnless(PG_URL, "需要 TEST_TEACHING_RUNTIME_POSTGRES_URL 或 INTEGRATION_DATABASE_URL 指向隔离 PostgreSQL")
 class TeachingRuntimeP4PostgresTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.flag = patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True)

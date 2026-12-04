@@ -91,6 +91,8 @@ async def test_batch_failure_is_not_marked_complete(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_upload_checks_actual_bytes_and_total(tmp_path, monkeypatch):
+    # 上传入口复用 MinerU 的文件名规范化；轻量 CI 不安装 mineru 时跳过该用例。
+    pytest.importorskip("mineru")
     monkeypatch.setattr(service.settings, "DOCUMENT_UPLOAD_MAX_MB", 1)
     monkeypatch.setattr(service.settings, "OCR_UPLOAD_TOTAL_MB", 1)
     for sizes in [(1024 * 1024 + 1,), (600000, 600000)]:
