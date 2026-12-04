@@ -53,9 +53,11 @@ class QuestionQualityTests(unittest.TestCase):
     def test_micro_topics_have_misconceptions(self):
         # 微知识点已从 4 个试点扩到全课程 51 个；测试关注每个条目都有误区绑定，不锁死数量。
         self.assertGreaterEqual(len(MICRO_TOPICS), 4)
+        self.assertEqual(len(MICRO_TOPICS), len({topic.id for topic in MICRO_TOPICS}))
         for topic in MICRO_TOPICS:
-            self.assertTrue(topic.misconceptions, topic.id)
-            self.assertTrue(topic.misconceptions[0]["id"])
+            with self.subTest(topic=topic.id):
+                self.assertTrue(topic.misconceptions)
+                self.assertTrue(all(entry.get("id") for entry in topic.misconceptions))
         self.assertTrue(misconceptions_for("6.3", "bfs"))
 
     def test_wrong_option_returns_misconception(self):

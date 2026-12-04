@@ -12,7 +12,6 @@ import './assets/index.css'
 import { installElementPlus } from './plugins/elementPlus'
 // EP 暗色变量：配合 html.dark（theme.ts 切换），残余 EP 组件融入深色主题
 import 'element-plus/theme-chalk/dark/css-vars.css'
-import 'katex/dist/katex.min.css'
 
 const app = createApp(App)
 app.use(createPinia())

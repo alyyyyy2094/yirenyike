@@ -12,6 +12,14 @@
 
 - fix（2026-12-04）：CM-01 启动配置收口：backend 移除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项；`.env.example` 补 `CORS_ORIGINS` 和令牌替换说明；CORS 支持逗号/JSON 列表；导入时校验 `AI_SERVICE_TOKEN`/`SERVICE_TOKEN` 非空且一致；新增 `test_startup_config.py` 7 项。
 
+- fix（2026-12-03）：保留复习自评失败后的重试上下文，隔离迟到的回忆响应，并修复独立复习卡深链接定位。
+
+- fix（2026-12-03）：统一 OI Wiki 正式站和预览站的文章撤回规则，更新微知识点误区与迁移单头回归。
+
+- fix（2026-12-03）：将 KaTeX 样式随公式页面按需加载，从生产构建入口移除 KaTeX 预加载。
+
+- fix（2026-12-03）：同步当前课程覆盖清单中 DFS 和 Dijkstra 的阅读证据路径。
+
 - fix（2026-12-03）：修复代码治理基线中的 3 个后端存量失败：覆盖清单证据改用 `learning_workspace_sections.py` 并修正导出脚本相对路径与 `p6_e2e` 人工索引比较；微知识点测试改为数量下限；`discoverable_link` 归一化 OI Wiki `next.` 预览域，撤回源不能重新出现。定向回归 31 项通过，后端全量 **1737 passed / 1 skipped / 1278 subtests**（0 failed）。
 
 - refactor（2026-12-03）：CM-19 拆分三个核心前端页面：`RuntimeChatPanel.vue` 1676→790 行，拆出消息项/输入框/任务进度/正式命令/反思/搜索/状态组件及会话、附件、回合、任务模式、历史、引用、提交错误等 composable；`Practice.vue` 1806→750 行，拆出 AI 问答面板与刷题流、回执、OCR、切题、卡点、公式渲染；`KnowledgeExplore.vue` 1579→782 行，拆出图模型、子图与画布交互。前端类型检查、309 项单测和生产构建通过。

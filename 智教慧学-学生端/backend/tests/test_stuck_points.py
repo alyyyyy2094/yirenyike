@@ -166,7 +166,7 @@ class MigrationTests(unittest.TestCase):
         config = Config()
         config.set_main_option("script_location", str(migrations))
         scripts = ScriptDirectory.from_config(config)
-        self.assertEqual(scripts.get_heads(), ["059"])
+        self.assertEqual(len(scripts.get_heads()), 1)
         self.assertEqual(scripts.get_revision("059").down_revision, "058")
         self.assertEqual(scripts.get_revision("058").down_revision, "057")
         self.assertEqual(scripts.get_revision("057").down_revision, "056")

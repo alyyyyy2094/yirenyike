@@ -132,11 +132,12 @@ def published_bfs_reading(topic: str) -> tuple[str, str, str] | None:
 
 def _link_key(url: str) -> tuple:
     parts = urlsplit(url)
-    # OI Wiki 的 next. 预览域与主域共享同一套许可；撤回源不能从预览域重新出现。
-    hostname = (parts.hostname or "").casefold()
-    if hostname.startswith("next."):
-        hostname = hostname.removeprefix("next.")
-    return (hostname, parts.path.rstrip("/"), parts.query)
+    host = parts.hostname
+    path = parts.path.rstrip("/")
+    if host in {"oi-wiki.org", "next.oi-wiki.org"}:
+        # OI Wiki 的正式站和预览站共享文章路径，查询参数不改变文章身份。
+        return ("oi-wiki.org", path, "")
+    return (host, path, parts.query)
 
 
 def discoverable_link(url: str) -> bool:
