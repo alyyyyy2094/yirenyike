@@ -1,5 +1,6 @@
 # 更新日志
 
+- fix（2026-12-04）：Agent 模型 HTTPS 改为 `truststore` 注入系统证书库，修复代理 TLS 解密下间歇 `CERTIFICATE_VERIFY_FAILED` 导致模型服务不可用；新增 `truststore>=0.9` 依赖并补充 Agent README。三路并发真实模型调用与 Agent 270 项测试通过。
 - build（2026-12-04）：补做 CM-21 Docker 镜像实际构建：`yirenyike-backend:cm22` 与 `yirenyike-ai:cm22` 均构建成功；容器内 `import app.main` 通过，uid 999 非 root，AI 为 CPU 版 torch 2.15.0+cpu，镜像内无 `.env`。本机 Docker Hub DNS 异常，使用已有 `docker.m.daocloud.io/library/python:3.12-slim` 本地标签绕行，未改 Dockerfile。运行态全链路未验，见[验收](docs/verification/代码管理CM21-Docker构建验收-2026-12-04.md)。
 
 - docs（2026-12-04）：合并代码治理两条并行分支到 `integrate/code-health-20261204`。CM-01～CM-04、CM-13 采用 `chore/code-health-20261203` 已验收实现；CM-11/CM-12、CM-14～CM-22 采用 `refactor/cm19-cm22-20261203`；冲突中保留 `learning_run`/`rules` 拆分与前端页面拆分，并补齐 `recover` 异常日志。合并后后端全量 **1774 passed / 1 skipped / 1278 subtests**、AI **495 项**、前端 **309 项**、`vue-tsc` 与文档自检 **543 篇**通过。

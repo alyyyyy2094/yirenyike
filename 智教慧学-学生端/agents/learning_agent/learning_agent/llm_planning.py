@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 import httpx
+import truststore
 from pydantic import Field, ValidationError, model_validator
 
 from .contracts import PlanDraft, PlanningInput
@@ -26,6 +27,11 @@ from .shared import (
     CallUsage, CompletionPolicy, Contract, Identifier, ProposalBasis, RoleRejected,
     TrustedContext, basis_from_input,
 )
+
+# 与 AI 服务一致：模型出站使用 Windows/系统证书库，代理开启 TLS 解密时
+# certifi 不含其根证书，否则会出现间歇性 CERTIFICATE_VERIFY_FAILED。
+# 必须在任何 SSLContext/httpx 客户端创建前执行；本模块是模型调用的公共入口。
+truststore.inject_into_ssl()
 
 logger = logging.getLogger("learning_agent.model")
 

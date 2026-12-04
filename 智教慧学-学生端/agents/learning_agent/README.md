@@ -6,6 +6,8 @@
 
 **2026-12-01 收尾**：请求体上限改为 ASGI 层按实际字节计数，分块请求也不能绕过；服务令牌支持 `PLANNING_SERVICE_TOKEN_PREVIOUS` 双令牌轮换；新增容器镜像、构建标识注入和夜间压测流水线。容器与轮换步骤见下方“容器与滚动发布”。
 
+**2026-12-04 模型 HTTPS 证书修复**：模型调用统一在 `llm_planning.py` 注入 `truststore`，改用系统证书库，与 AI 服务一致。代理开启 TLS 解密时，`certifi` 不含代理根证书会导致间歇性 `CERTIFICATE_VERIFY_FAILED`；表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。新增依赖 `truststore>=0.9`，本机外部 venv 需同步安装。
+
 **2026-12-02 旧契约删除**：`POST /plan`、`roles/diagnosis.py`、`roles/tutoring.py`、`adapters/` 和 `diagnosis_samples.py` 已删除；`PLANNING_LEGACY_PLAN_ENABLED`、旧 `/plan` 指标和 `/capabilities` 旧字段同步移除。backend `PlanningClient` 只向 `/v2/plan` 发送 v0.2；历史 v0.1 任务仍可只读查看，但重新规划会返回 410，需重新创建任务。Schema 从 67 份降到 63 份。详见[旧契约删除记录](../../docs/engineering/Agent旧契约删除-2026-12-02.md)与[验收](../../docs/verification/Agent旧契约删除验收-2026-12-02.md)。
 
 **2026-12-02 生产边界补口**：新增可选服务间请求签名/防重放（HMAC-SHA256 + 时间窗 + nonce，Redis 共享去重）、Nginx 网关限流和 Prometheus/Grafana/Alertmanager 本地观测栈。请求签名默认关闭，设置 `PLANNING_SIGNING_SECRET` 后生效；网关与监控启动见 `local-run/docker-compose.observability.yml`。真实 DeepSeek 120 条留出集已跑通 120/120。见[签名接口](../../docs/interfaces/Agent请求签名与防重放-2026-12-02.md)、[网关接口](../../docs/interfaces/Agent网关限流-2026-12-02.md)、[监控接口](../../docs/interfaces/Agent监控告警部署-2026-12-02.md)与[120 条验收](../../docs/verification/Agent真实模型120条与分层压测-2026-12-02.md)。
