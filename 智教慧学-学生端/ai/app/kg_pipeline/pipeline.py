@@ -463,8 +463,8 @@ class KGPipeline:
         from app.kg_pipeline import storage_append
 
         logger.info("[KG] Phase 6 (append): applying confirmed merge")
-        snapshot = storage_append.snapshot_existing(self.storage)
-        stats = storage_append.write_append(self.storage, graph, snapshot)
+        # 快照在 write_append 的合并锁内刷新，避免确认期间图被并发改动后按旧快照重复建边
+        stats = storage_append.write_append(self.storage, graph)
         total_nodes, total_edges = storage_append.count_graph(self.storage)
         return {**stats, "total_nodes": total_nodes, "total_edges": total_edges}
 
@@ -494,10 +494,12 @@ class KGPipeline:
         except Exception as e:
             logger.warning(f"[KG] desc fusion crashed, fallback to plain append: {e}")
             fused = {}
+        # 快照只用于事务外的描述融合/裁决解析；落库前由 write_append 在合并锁内
+        # 重新读取最新快照，避免并发确认按旧快照重复建边（AM-01）。
         stats = await loop.run_in_executor(
             None,
             lambda: storage_append.write_append(
-                self.storage, graph, snapshot,
+                self.storage, graph,
                 fused_descriptions=fused, alias_map=user_alias_map,
             ),
         )

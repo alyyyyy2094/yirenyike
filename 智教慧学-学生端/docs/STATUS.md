@@ -9,6 +9,7 @@
 - [x] Agent `llm_planning.py` 注入 `truststore` 使用系统证书库；新增 `truststore>=0.9` 依赖并更新 README。代理 TLS 解密下原先间歇 `CERTIFICATE_VERIFY_FAILED`，表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。三路并发真实模型调用、Agent 270 项测试通过；本机外部 venv 已安装 0.10.5。
 ## 代码架构长期维护与并行治理（2026-12-04，负责人：项目维护者，分支 `docs/code-architecture-maintenance-plan-20261204`）
 - [ ] 已登记[计划](plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)：14 个工作流（AM-01～AM-14）、四条并行 lane、文件所有权、验收与停止条件；本轮只写计划，业务代码未改，等待评审与排期。
+- [x] AM-01 AI 追加合并事务化（2026-12-04，负责人：实施 AI Agent，分支 `fix/am-01-02-kg-transaction-migration`）：`storage_append.write_append` 改单事务（`autocommit=False`，节点/别名/边/章节挂载任一失败整体回滚）；图名会话级 advisory lock 覆盖"刷新快照 → BGE 挂载计算 → 事务写入"，并发确认按锁内最新快照判重；描述融合/BGE 调用在事务外；新增单元回滚与真实 AGE 并发/回滚集成测试（默认跳过），AI 全量 **502 passed / 3 skipped**。见[验收](verification/架构治理AM01追加合并事务化验收-2026-12-04.md)。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。

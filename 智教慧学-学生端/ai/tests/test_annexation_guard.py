@@ -20,7 +20,7 @@ class _RecordingStorage:
         self.conn = mock.MagicMock()
         self.conn.cursor.return_value.__enter__.return_value = self.cursor
 
-    def _get_conn(self):
+    def _get_conn(self, **_kwargs):
         return self.conn
 
 
