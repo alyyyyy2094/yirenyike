@@ -15,3 +15,15 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: ["agent-gateway:9091"]
+
+  # backend/AI 的 /metrics 受服务令牌保护；由 metrics-gateway 注入令牌后暴露
+  # 两个内部路径，Prometheus 不直接保存令牌。
+  - job_name: backend
+    metrics_path: /backend/metrics
+    static_configs:
+      - targets: ["metrics-gateway:9092"]
+
+  - job_name: ai
+    metrics_path: /ai/metrics
+    static_configs:
+      - targets: ["metrics-gateway:9092"]

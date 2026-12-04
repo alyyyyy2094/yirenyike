@@ -1,6 +1,7 @@
-# 可选：Agent 网关限流 + Prometheus/Grafana/Alertmanager。
-# 启动前在 local-run/.env 或当前 shell 设置 PLANNING_SERVICE_TOKEN。
-# Agent 默认跑在宿主机 127.0.0.1:8081；如改端口，设置 AGENT_UPSTREAM。
+# 可选：Agent 网关限流 + backend/AI 指标网关 + Prometheus/Grafana/Alertmanager。
+# 启动前在 local-run/.env 或当前 shell 设置 PLANNING_SERVICE_TOKEN 与 SERVICE_TOKEN。
+# Agent 默认跑在宿主机 127.0.0.1:8081；backend/AI 默认 8006/8001，如改端口设置
+# AGENT_UPSTREAM / BACKEND_UPSTREAM / AI_UPSTREAM。
 services:
   agent-gateway:
     image: docker.m.daocloud.io/library/nginx:1.25-alpine
@@ -14,6 +15,26 @@ services:
       - ./nginx/agent-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # backend/AI 的 /metrics 需要 X-Service-Token。由网关注入令牌，Prometheus
+  # 只访问容器网络内的 9092，不把令牌写进 prometheus.yml。
+  metrics-gateway:
+    image: docker.m.daocloud.io/library/nginx:1.25-alpine
+    container_name: chuma-metrics-gateway
+    environment:
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?请设置 SERVICE_TOKEN}
+      BACKEND_UPSTREAM: ${BACKEND_UPSTREAM:-host.docker.internal:8006}
+      AI_UPSTREAM: ${AI_UPSTREAM:-host.docker.internal:8001}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./nginx/metrics-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9092/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
 
   prometheus:

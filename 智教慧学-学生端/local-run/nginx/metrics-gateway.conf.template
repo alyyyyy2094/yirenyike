@@ -1,0 +1,31 @@
+# backend/AI 指标内部网关：只在容器网络内监听 9092，由 Prometheus 抓取。
+# 令牌由容器环境注入，不把 SERVICE_TOKEN 写进 Prometheus 配置或仓库文件。
+server_tokens off;
+
+server {
+    listen 9092;
+    server_name _;
+
+    location = /healthz {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    location = /backend/metrics {
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Service-Token "${SERVICE_TOKEN}";
+        proxy_pass http://${BACKEND_UPSTREAM}/metrics;
+    }
+
+    location = /ai/metrics {
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Service-Token "${SERVICE_TOKEN}";
+        proxy_pass http://${AI_UPSTREAM}/metrics;
+    }
+
+    location / {
+        return 404;
+    }
+}

@@ -1,0 +1,122 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "auto", "orientation": "auto", "reduceOptions": { "calcs": [ "lastNotNull" ], "fields": "", "values": false }, "textMode": "auto" },
+      "targets": [
+        { "expr": "sum(up{job=\"backend\"})", "legendFormat": "backend", "refId": "A" },
+        { "expr": "sum(up{job=\"ai\"})", "legendFormat": "ai", "refId": "B" }
+      ],
+      "title": "Backend / AI Up",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 }, "overrides": [] },
+      "gridPos": { "h": 4, "w": 9, "x": 6, "y": 0 },
+      "id": 2,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "sum(rate(backend_requests_total[5m]))", "legendFormat": "backend", "refId": "A" },
+        { "expr": "sum(rate(ai_requests_total[5m]))", "legendFormat": "ai", "refId": "B" }
+      ],
+      "title": "请求速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 3, "max": 1 }, "overrides": [] },
+      "gridPos": { "h": 4, "w": 9, "x": 15, "y": 0 },
+      "id": 3,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "sum(rate(backend_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(backend_requests_total[5m])), 0.001)", "legendFormat": "backend 5xx", "refId": "A" },
+        { "expr": "sum(rate(ai_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(ai_requests_total[5m])), 0.001)", "legendFormat": "ai 5xx", "refId": "B" }
+      ],
+      "title": "5xx 比例",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "id": 4,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(backend_request_duration_ms_bucket[5m])) by (le))", "legendFormat": "backend p95", "refId": "A" },
+        { "expr": "histogram_quantile(0.95, sum(rate(ai_request_duration_ms_bucket[5m])) by (le))", "legendFormat": "ai p95", "refId": "B" }
+      ],
+      "title": "p95 请求延迟",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 3 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "id": 5,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "sum(rate(backend_request_exceptions_total[5m]))", "legendFormat": "backend", "refId": "A" },
+        { "expr": "sum(rate(ai_request_exceptions_total[5m]))", "legendFormat": "ai", "refId": "B" }
+      ],
+      "title": "未捕获异常速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "id": 6,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "topk(10, sum(rate(backend_requests_total[5m])) by (route))", "legendFormat": "{{route}}", "refId": "A" }
+      ],
+      "title": "backend 路由速率 Top 10",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "id": 7,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "topk(10, sum(rate(ai_requests_total[5m])) by (route))", "legendFormat": "{{route}}", "refId": "A" }
+      ],
+      "title": "AI 路由速率 Top 10",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 20 },
+      "id": 8,
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "sum(rate(backend_requests_total[5m])) by (status)", "legendFormat": "backend {{status}}", "refId": "A" },
+        { "expr": "sum(rate(ai_requests_total[5m])) by (status)", "legendFormat": "ai {{status}}", "refId": "B" }
+      ],
+      "title": "状态码分布",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": [ "backend", "ai" ],
+  "templating": { "list": [] },
+  "time": { "from": "now-30m", "to": "now" },
+  "timezone": "browser",
+  "title": "Backend / AI 运行观测",
+  "uid": "backend-ai",
+  "version": 1
+}
