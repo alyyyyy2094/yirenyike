@@ -1,108 +1,14 @@
 """公开算例的最短路径演算；解析条件、复算过程与画图数据使用同一份图。"""
-import math
 import re
 import unicodedata
-from collections import deque
 
+from app.services.learning_algorithms.graph import solve_graph
+
+__all__ = ["solve_graph", "answer_shortest_path"]
 
 _SUBJECT = re.compile(r"最短(?:路径|路)|\b(?:Dijkstra|Floyd)\b", re.I)
 _EDGE = re.compile(r"([A-Z])\s*(->|→|-)\s*([A-Z])(?:\s*[:=]\s*(-?\d{1,4}))?", re.I)
 _LABEL = re.compile(r"(?:^|[\n;；])\s*(?:边|边表)\s*[:：]\s*([^\n;；]+)")
-
-
-def _display(value):
-    return "∞" if math.isinf(value) else str(int(value))
-
-
-def _snapshot(dist, prev, selected, changed, label):
-    return dict(label=label, selected=selected, changed=changed,
-                distances={v: None if math.isinf(d) else int(d) for v, d in dist.items()},
-                predecessors=prev.copy())
-
-
-def solve_graph(nodes, edges, start, method, directed):
-    """固定按顶点名打破平局；边重边先取最小权，Floyd 使用逐轮快照。"""
-    adjacency = {v: {} for v in nodes}
-    for edge in edges:
-        a, b, w = edge["source"], edge["target"], edge["weight"]
-        adjacency[a][b] = min(adjacency[a].get(b, math.inf), w)
-        if not directed:
-            adjacency[b][a] = min(adjacency[b].get(a, math.inf), w)
-    dist = {v: 0 if v == start else math.inf for v in nodes}
-    prev = {v: None for v in nodes}
-    steps = [_snapshot(dist, prev, None, [], "初始化：起点为 0，其余为 ∞")]
-    if method == "floyd":
-        matrix = {a: {b: 0 if a == b else math.inf for b in nodes} for a in nodes}
-        paths = {a: {b: b if a == b or b in adjacency[a] else None for b in nodes} for a in nodes}
-        for a in nodes:
-            for b, w in adjacency[a].items():
-                matrix[a][b] = min(matrix[a][b], w)
-        steps[0] = dict(_snapshot(matrix[start], prev, None, [], "初始化：对角线为 0，直连边为权值，无边为 ∞"),
-                        matrix={a: {b: None if math.isinf(d) else d for b, d in row.items()}
-                                for a, row in matrix.items()})
-        for k in nodes:
-            before = {a: row.copy() for a, row in matrix.items()}
-            old_paths = {a: row.copy() for a, row in paths.items()}
-            changed = []
-            for a in nodes:
-                for b in nodes:
-                    candidate = before[a][k] + before[k][b]
-                    if candidate < before[a][b]:
-                        matrix[a][b] = candidate
-                        paths[a][b] = old_paths[a][k]
-                        changed.append(f"{a}→{b}: min({_display(before[a][b])}, {_display(before[a][k])}+{_display(before[k][b])})={_display(candidate)}")
-            steps.append(dict(_snapshot(matrix[start], prev, k, changed, f"第 {len(steps)} 轮：允许经过 {k}"),
-                              matrix={a: {b: None if math.isinf(d) else d for b, d in row.items()}
-                                      for a, row in matrix.items()}))
-        if any(matrix[v][v] < 0 for v in nodes):
-            raise ValueError("图中存在负环，不能给出有限的最短路径。")
-        dist = matrix[start]
-        routes = {}
-        for target in nodes:
-            route, cursor = [start], start
-            while cursor != target and paths[cursor][target] is not None and len(route) <= len(nodes):
-                cursor = paths[cursor][target]
-                route.append(cursor)
-            routes[target] = route if cursor == target else []
-        return dist, routes, steps
-    if method == "dijkstra" and any(edge["weight"] < 0 for edge in edges):
-        raise ValueError("Dijkstra 要求非负边权；这张图有负权边，请改用 Floyd 并检查负环。")
-    if method == "bfs" and any(edge["weight"] != 1 for edge in edges):
-        raise ValueError("BFS 只保证无权图（每条边按 1 计）的最短路；这张带权图请用 Dijkstra 或 Floyd。")
-    visited, queue = set(), deque([start])
-    discovered = {start}
-    while True:
-        if method == "bfs":
-            if not queue:
-                break
-            u = queue.popleft()
-        else:
-            available = [v for v in nodes if v not in visited and not math.isinf(dist[v])]
-            if not available:
-                break
-            u = min(available, key=lambda v: (dist[v], v))
-        visited.add(u)
-        changed = []
-        for v, w in sorted(adjacency[u].items()):
-            if v not in visited and dist[u] + w < dist[v]:
-                before = dist[v]
-                dist[v], prev[v] = dist[u] + w, u
-                changed.append(f"{v}: min({_display(before)}, {dist[u]}+{w})={dist[v]}，前驱改为 {u}")
-                if method == "bfs" and v not in discovered:
-                    discovered.add(v)
-                    queue.append(v)
-        step = _snapshot(dist, prev, u, changed, f"第 {len(steps)} 轮：{'出队' if method == 'bfs' else '确定'} {u}")
-        if method == "bfs":
-            step["queue"] = list(queue)
-        steps.append(step)
-    routes = {}
-    for target in nodes:
-        path, cursor = [], target
-        while cursor is not None:
-            path.append(cursor)
-            cursor = prev[cursor]
-        routes[target] = list(reversed(path)) if not math.isinf(dist[target]) else []
-    return dist, routes, steps
 
 
 def answer_shortest_path(message):

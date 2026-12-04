@@ -3,23 +3,37 @@ from __future__ import annotations
 
 import math
 import random
+from app.services.learning_algorithms.huffman import HUFFMAN_FACTS, huffman_codes
+from app.services.learning_algorithms.tree import (
+    BinNode,
+    binary_number_relations,
+    build_bin,
+    inorder,
+    iterative_traversal_trace,
+    levelorder,
+    postorder,
+    preorder,
+    random_tree,
+    tree_edges,
+    tree_height,
+    tree_text,
+)
 from app.services.learning_diagrams import binary_tree_diagram
-from app.services.learning_example_algorithms import huffman_trace
 from app.services.learning_verification_rules import VerificationInstance, _sig
 from app.services.rules.common import _concept, _distinct, _index, _make, _seq
 
-
-def _random_tree(rng: random.Random, size: int) -> dict[int, list[int]]:
-    children = {index: [] for index in range(1, size + 1)}
-    for node in range(2, size + 1):
-        children[rng.randint(1, node - 1)].append(node)
-    return children
-
-
-def _tree_height(children: dict[int, list[int]], node: int = 1) -> int:
-    if not children[node]:
-        return 1
-    return 1 + max(_tree_height(children, child) for child in children[node])
+_random_tree = random_tree
+_tree_height = tree_height
+_tree_edges = tree_edges
+_BinNode = BinNode
+_build_bin = build_bin
+_preorder = preorder
+_inorder = inorder
+_postorder = postorder
+_levelorder = levelorder
+_tree_text = tree_text
+_iterative_traversal_trace = iterative_traversal_trace
+_huffman_codes = huffman_codes
 
 
 def _section_5_1(seed: str, difficulty: int) -> VerificationInstance:
@@ -51,14 +65,6 @@ def _section_5_1(seed: str, difficulty: int) -> VerificationInstance:
         {"children": children, "leaves": leaves, "height": height, "ask": ask},
         difficulty, seed,
     )
-
-
-def _tree_edges(children: dict[int, list[int]]) -> str:
-    parts = []
-    for parent, kids in children.items():
-        for child in kids:
-            parts.append(f"{parent}-{child}")
-    return "{" + ", ".join(parts) + "}"
 
 
 def _section_5_2(seed: str, difficulty: int) -> VerificationInstance:
@@ -116,65 +122,6 @@ def _section_5_2(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
-class _BinNode:
-    __slots__ = ("value", "left", "right")
-
-    def __init__(self, value):
-        self.value = value
-        self.left = None
-        self.right = None
-
-
-def _build_bin(values: list[int], rng: random.Random) -> _BinNode | None:
-    if not values:
-        return None
-    index = rng.randrange(len(values))
-    node = _BinNode(values[index])
-    node.left = _build_bin(values[:index], rng)
-    node.right = _build_bin(values[index + 1:], rng)
-    return node
-
-
-def _preorder(node):
-    if node is None:
-        return []
-    return [node.value] + _preorder(node.left) + _preorder(node.right)
-
-
-def _inorder(node):
-    if node is None:
-        return []
-    return _inorder(node.left) + [node.value] + _inorder(node.right)
-
-
-def _postorder(node):
-    if node is None:
-        return []
-    return _postorder(node.left) + _postorder(node.right) + [node.value]
-
-
-def _levelorder(node):
-    if node is None:
-        return []
-    result, queue = [], [node]
-    while queue:
-        current = queue.pop(0)
-        result.append(current.value)
-        if current.left is not None:
-            queue.append(current.left)
-        if current.right is not None:
-            queue.append(current.right)
-    return result
-
-
-def _tree_text(node) -> str:
-    if node is None:
-        return "空"
-    if node.left is None and node.right is None:
-        return str(node.value)
-    return f"{node.value}({_tree_text(node.left)},{_tree_text(node.right)})"
-
-
 def _section_5_3(seed: str, difficulty: int, mode: str | None = None, *,
                  method: str = "", rule_id: str = "section.5.3.v1") -> VerificationInstance:
     rng = random.Random(f"5.3:{seed}")
@@ -226,52 +173,6 @@ def _section_5_3(seed: str, difficulty: int, mode: str | None = None, *,
         rule_id, "section.5.3", question, correct, distractors, explanation, hint,
         instance, difficulty, seed,
     )
-
-
-def _iterative_traversal_trace(node, mode: str) -> tuple[list[int], list[list[int]]]:
-    """返回访问序列，以及每次访问后栈中从栈底到栈顶的结点值。"""
-    visited: list[int] = []
-    snapshots: list[list[int]] = []
-    if mode == "preorder":
-        stack = [node] if node is not None else []
-        while stack:
-            current = stack.pop()
-            visited.append(current.value)
-            snapshots.append([item.value for item in stack])
-            if current.right is not None:
-                stack.append(current.right)
-            if current.left is not None:
-                stack.append(current.left)
-        return visited, snapshots
-    if mode == "postorder":
-        stack: list[_BinNode] = []
-        current = node
-        last = None
-        while current is not None or stack:
-            while current is not None:
-                stack.append(current)
-                current = current.left
-            current = stack[-1]
-            if current.right is not None and current.right is not last:
-                current = current.right
-                continue
-            stack.pop()
-            visited.append(current.value)
-            snapshots.append([item.value for item in stack])
-            last = current
-            current = None
-        return visited, snapshots
-    stack: list[_BinNode] = []
-    current = node
-    while current is not None or stack:
-        while current is not None:
-            stack.append(current)
-            current = current.left
-        current = stack.pop()
-        visited.append(current.value)
-        snapshots.append([item.value for item in stack])
-        current = current.right
-    return visited, snapshots
 
 
 def _iterative_traversal_instance(seed: str, difficulty: int, mode: str) -> VerificationInstance:
@@ -484,9 +385,8 @@ def _binary_number_instance(seed: str, difficulty: int) -> VerificationInstance:
     n = rng.randint(10, 30)
     k = rng.randint(1, n)
     height = math.ceil(math.log2(n + 1))
-    parent = k // 2 if k > 1 else None
-    left = 2 * k if 2 * k <= n else None
-    right = 2 * k + 1 if 2 * k + 1 <= n else None
+    relations = binary_number_relations(n, k)
+    parent, left, right = relations["parent"], relations["left"], relations["right"]
 
     def label(value):
         return "无" if value is None else str(value)
@@ -517,10 +417,6 @@ def _binary_number_instance(seed: str, difficulty: int) -> VerificationInstance:
         explanation, "先用 n 判断孩子是否存在，再套用双亲 ⌊k/2⌋、左孩子 2k、右孩子 2k+1。",
         instance, difficulty, seed,
     )
-
-
-def _huffman_codes(weights: list[int]) -> dict[str, str]:
-    return huffman_trace(weights)[0]
 
 
 def _huffman_code_instance(seed: str, difficulty: int) -> VerificationInstance:
@@ -602,18 +498,9 @@ def _huffman_decode_instance(seed: str, difficulty: int) -> VerificationInstance
 
 
 def _huffman_optimality_instance(seed: str, difficulty: int) -> VerificationInstance:
-    facts = [
-        ("哈夫曼算法每次合并当前权值最小的两棵树，使带权路径长度最小", True),
-        ("哈夫曼树中权值较大的叶子通常离根较近", True),
-        ("哈夫曼编码是一种前缀码", True),
-        ("给定权值可能存在多棵结构不同但 WPL 相同的哈夫曼树", True),
-        ("哈夫曼树一定是唯一的", False),
-        ("权值最小的叶子一定直接挂在根结点下", False),
-        ("哈夫曼编码对每个字符都是唯一的", False),
-        ("哈夫曼树的所有叶子都在同一层", False),
-    ]
     return _concept(seed, "tree.huffman_wpl", "tree.huffman_wpl.optimality.v1",
-                    "哈夫曼树最优性", facts, difficulty, method="huffman_optimality")
+                    "哈夫曼树最优性", list(HUFFMAN_FACTS.items()), difficulty,
+                    method="huffman_optimality")
 
 
 def huffman_worked_example(seed: str) -> dict:

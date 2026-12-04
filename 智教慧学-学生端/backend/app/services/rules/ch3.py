@@ -2,43 +2,28 @@
 from __future__ import annotations
 
 import random
+from app.services.learning_algorithms.graph import bfs_trace, dfs_trace
+from app.services.learning_algorithms.number import format_base, parse_base
+from app.services.learning_algorithms.string import (
+    ExprNode,
+    bracket_match,
+    eval_expr,
+    expr_infix,
+    expr_postfix,
+    expr_preorder,
+    random_expr,
+)
 from app.services.learning_verification_rules import VerificationInstance
 from app.services.rules.common import _concept, _distinct, _index, _make, _seq
 
-
-class _ExprNode:
-    __slots__ = ("value", "left", "right")
-
-    def __init__(self, value: str, left=None, right=None):
-        self.value = value
-        self.left = left
-        self.right = right
-
-
-def _expr_infix(node: _ExprNode) -> str:
-    if node.left is None:
-        return node.value
-    return f"({_expr_infix(node.left)}{node.value}{_expr_infix(node.right)})"
-
-
-def _expr_postfix(node: _ExprNode) -> str:
-    if node.left is None:
-        return node.value
-    return f"{_expr_postfix(node.left)}{_expr_postfix(node.right)}{node.value}"
-
-
-def _expr_preorder(node: _ExprNode) -> str:
-    if node.left is None:
-        return node.value
-    return f"{node.value}{_expr_preorder(node.left)}{_expr_preorder(node.right)}"
-
-
-def _random_expr(rng: random.Random, leaves: list[str]) -> _ExprNode:
-    if len(leaves) == 1:
-        return _ExprNode(leaves[0])
-    split = rng.randint(1, len(leaves) - 1)
-    return _ExprNode(rng.choice(["+", "-", "*"]),
-                     _random_expr(rng, leaves[:split]), _random_expr(rng, leaves[split:]))
+# 保留 rules.ch3 与 learning_section_rules 的历史私有名。
+_ExprNode = ExprNode
+_expr_infix = expr_infix
+_expr_postfix = expr_postfix
+_expr_preorder = expr_preorder
+_random_expr = random_expr
+_eval_expr = eval_expr
+_bracket_match_algorithm = bracket_match
 
 
 def _section_3_1(seed: str, difficulty: int) -> VerificationInstance:
@@ -121,17 +106,6 @@ def _section_3_2(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
-def _eval_expr(node: _ExprNode) -> int:
-    if node.left is None:
-        return int(node.value)
-    left, right = _eval_expr(node.left), _eval_expr(node.right)
-    if node.value == "+":
-        return left + right
-    if node.value == "-":
-        return left - right
-    return left * right
-
-
 def _expression_eval_instance(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"3.2.eval:{seed}")
     for _ in range(32):
@@ -169,9 +143,9 @@ def _number_base_out_instance(seed: str, difficulty: int) -> VerificationInstanc
     rng = random.Random(f"3.2.base-out:{seed}")
     value = rng.randint(10, 255)
     base, name, code = rng.choice([(2, "二进制", "b"), (8, "八进制", "o"), (16, "十六进制", "X")])
-    result = format(value, code)
-    others = [format(value + 1, code), format(value - 1, code)]
-    others.extend(format(value, other) for other in ("b", "o", "X") if other != code)
+    result = format_base(value, base)
+    others = [format_base(value + 1, base), format_base(value - 1, base)]
+    others.extend(format_base(value, other) for other in (2, 8, 16) if other != base)
     others.append(result[::-1])
     ask = "result" if _index(f"base-out.ask:{seed}", 2) == 0 else "digits"
     if ask == "digits":
@@ -199,7 +173,7 @@ def _number_base_in_instance(seed: str, difficulty: int) -> VerificationInstance
     rng = random.Random(f"3.2.base-in:{seed}")
     value = rng.randint(10, 255)
     base, name, code = rng.choice([(2, "二进制", "b"), (8, "八进制", "o"), (16, "十六进制", "X")])
-    text = format(value, code)
+    text = format_base(value, base)
     ask = "value" if _index(f"base-in.ask:{seed}", 2) == 0 else "weight"
     if ask == "weight":
         correct = str(base ** (len(text) - 1))
@@ -209,7 +183,7 @@ def _number_base_in_instance(seed: str, difficulty: int) -> VerificationInstance
         explanation = f"{name}数共 {len(text)} 位，最高位是第 {len(text) - 1} 位，位权为 {base}^{len(text) - 1}={correct}。"
     else:
         correct = str(value)
-        distractors = _distinct(correct, [value + 1, value - 1, value + base, int(text[::-1], base)], 3)
+        distractors = _distinct(correct, [value + 1, value - 1, value + base, parse_base(text[::-1], base)], 3)
         question = f"{name}数 {text} 对应的十进制数是（ ）。"
         explanation = f"按位权展开：从右往左第 k 位乘以 {base}^k，再求和，得到 {value}。"
     return _make(
@@ -250,26 +224,12 @@ def _section_3_5(seed: str, difficulty: int) -> VerificationInstance:
     for neighbors in adjacency.values():
         neighbors.sort()
     method = rng.choice(["bfs", "dfs"])
-    order = []
+    edges = [(a, b) for a in adjacency for b in adjacency[a] if a < b]
     if method == "bfs":
-        from collections import deque
-        queue = deque([1]); seen = {1}
-        while queue:
-            node = queue.popleft(); order.append(node)
-            for neighbor in adjacency[node]:
-                if neighbor not in seen:
-                    seen.add(neighbor); queue.append(neighbor)
+        order, _ = bfs_trace(edges, 1)
         method_text = "广度优先搜索（队列）"
     else:
-        stack = [1]; seen = set()
-        while stack:
-            node = stack.pop()
-            if node in seen:
-                continue
-            seen.add(node); order.append(node)
-            for neighbor in reversed(adjacency[node]):
-                if neighbor not in seen:
-                    stack.append(neighbor)
+        order = dfs_trace(edges, 1)["order"]
         method_text = "深度优先搜索（栈，按邻接点升序访问）"
     correct = " ".join(str(node) for node in order)
     distractors = _distinct(correct, [
@@ -297,26 +257,16 @@ def _bracket_match_instance(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"bracket:{seed}")
     length = rng.choice([6, 8, 10])
     sequence = "".join(rng.choice("()") for _ in range(length))
-    stack: list[int] = []
-    extra_close = None
-    for position, char in enumerate(sequence, 1):
-        if char == "(":
-            stack.append(position)
-        elif stack:
-            stack.pop()
-        else:
-            extra_close = position
-            break
+    state = bracket_match(sequence)
+    kind, extra_close, unclosed = state["kind"], state["extra_close"], state["unclosed"]
     if extra_close is not None:
-        kind = "extra_close"
         correct = f"第 {extra_close} 个字符处右括号多余"
         distractors = ["合法", "左括号多余 1 个", "无法判断"]
         why = f"扫描到第 {extra_close} 个字符时栈为空，右括号没有可匹配的左括号。"
-    elif stack:
-        kind = "unclosed"
-        correct = f"左括号多余 {len(stack)} 个"
+    elif unclosed:
+        correct = f"左括号多余 {unclosed} 个"
         distractors = ["合法", "右括号多余", "无法判断"]
-        why = f"扫描结束后仍有 {len(stack)} 个左括号未闭合。"
+        why = f"扫描结束后仍有 {unclosed} 个左括号未闭合。"
     else:
         kind = "valid"
         correct = "合法"
@@ -327,6 +277,6 @@ def _bracket_match_instance(seed: str, difficulty: int) -> VerificationInstance:
         "section.3.2.bracket_match.v1", "section.3.2", question, correct, distractors,
         why, "遇左括号入栈；遇右括号时栈空则不合法，否则出栈；扫描结束栈必须为空。",
         {"method": "bracket_match", "sequence": sequence, "kind": kind,
-         "extra_close": extra_close, "unclosed": len(stack)},
+         "extra_close": extra_close, "unclosed": unclosed},
         difficulty, seed,
     )

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+from app.services.learning_algorithms.linked_list import doubly_delete, doubly_insert
 from app.services.learning_verification_rules import VerificationInstance
 from app.services.rules.common import _concept, _distinct, _index, _make, _seq
 
@@ -307,17 +308,19 @@ def _doubly_pointer_instance(seed: str, difficulty: int, method: str) -> Verific
     order = nodes.copy()
     if method != "doubly_delete":
         offset = rng.randrange(1, len(order))
-        left, right = order[offset - 1:offset + 1]
-        instructions.append(f"把新结点 X 插到 {left} 和 {right} 之间")
-        updates.append(f"{left}.next=X，X.prev={left}，X.next={right}，{right}.prev=X")
-        wrong.append(f"{left}.next=X，X.prev={right}，X.next={left}，{right}.prev=X")
-        order.insert(offset, "X")
+        step = doubly_insert(order, offset)
+        instructions.append(f"把新结点 X 插到 {step['left']} 和 {step['right']} 之间")
+        updates.append(step["updates"])
+        wrong.append(step["wrong"])
+        order = step["order"]
     if method != "doubly_insert":
         offset = rng.choice([i for i in range(1, len(order) - 1) if order[i] != "X"])
-        left, removed, right = order[offset - 1:offset + 2]
-        instructions.append(f"删除结点 {removed}")
-        updates.append(f"{left}.next={right}，{right}.prev={left}")
-        wrong.append(f"{left}.next={right}，{right}.prev={removed}")
+        step = doubly_delete(order, offset)
+        instructions.append(f"删除结点 {step['removed']}")
+        updates.append(step["updates"])
+        wrong.append(step["wrong"])
+        # 旧题面只要求核对指针，删除后的结点顺序仍沿用操作前的对象列表；
+        # 保持这一展示口径，避免改变既有正确答案和变式签名。
     if ask == "sequence":
         correct = " → ".join(order)
         swapped = order[:]

@@ -16,11 +16,13 @@
 """
 from __future__ import annotations
 
-import heapq
 import math
 import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+
+from app.services.learning_algorithms.huffman import huffman_total_wpl as huffman_wpl
+from app.services.learning_algorithms.string import kmp_next
 
 # 题型家族归一（对齐判分白名单，判分服务 OBJECTIVE/FILL/QA_TYPES 同口径）
 OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "choice", "T_or_F", "true_false"}
@@ -143,18 +145,6 @@ def _catalan(n: int) -> int:
     return math.comb(2 * n, n) // (n + 1)
 
 
-def huffman_wpl(weights: list[int]) -> int:
-    heap = list(weights)
-    heapq.heapify(heap)
-    total = 0
-    while len(heap) > 1:
-        a = heapq.heappop(heap)
-        b = heapq.heappop(heap)
-        total += a + b
-        heapq.heappush(heap, a + b)
-    return total
-
-
 def postorder_from_pre_in(pre: str, inorder: str) -> str:
     if not pre:
         return ""
@@ -162,24 +152,6 @@ def postorder_from_pre_in(pre: str, inorder: str) -> str:
     idx = inorder.index(root)
     return (postorder_from_pre_in(pre[1:1 + idx], inorder[:idx])
             + postorder_from_pre_in(pre[1 + idx:], inorder[idx + 1:]) + root)
-
-
-def kmp_next(pattern: str) -> list[int]:
-    """严蔚敏口径的 next 数组（下标从 1 起，next[1]=0）。"""
-    m = len(pattern)
-    nxt = [0] * (m + 1)
-    if m == 0:
-        return []
-    nxt[1] = 0
-    j, k = 1, 0
-    while j < m:
-        if k == 0 or pattern[j - 1] == pattern[k - 1]:
-            j += 1
-            k += 1
-            nxt[j] = k
-        else:
-            k = nxt[k]
-    return nxt[1:m + 1]
 
 
 def _extract_weights(text: str) -> list[int]:

@@ -2,23 +2,17 @@
 from __future__ import annotations
 
 import random
+from app.services.learning_algorithms.sparse import (
+    cross_link,
+    sparse_matrix_entries,
+    sparse_triple_table,
+)
+from app.services.learning_algorithms.string import kmp_next
 from app.services.learning_verification_rules import VerificationInstance
 from app.services.rules.common import _distinct, _index, _make, _seed_variant, _seq
 
-
-def _kmp_next(pattern: str) -> list[int]:
-    m = len(pattern)
-    nxt = [0] * (m + 1)
-    if m == 0:
-        return []
-    nxt[1] = 0
-    j, k = 1, 0
-    while j < m:
-        if k == 0 or pattern[j - 1] == pattern[k - 1]:
-            j += 1; k += 1; nxt[j] = k
-        else:
-            k = nxt[k]
-    return nxt[1:m + 1]
+_kmp_next = kmp_next
+_sparse_matrix_entries = sparse_matrix_entries
 
 
 def _section_4_1(seed: str, difficulty: int) -> VerificationInstance:
@@ -106,22 +100,17 @@ def _section_4_2(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
-def _sparse_matrix_entries(rng: random.Random, rows: int, cols: int, count: int) -> list[tuple[int, int, int]]:
-    positions = rng.sample([(row, col) for row in range(rows) for col in range(cols)], count)
-    return sorted((row, col, rng.randint(1, 9)) for row, col in positions)
-
-
 def _sparse_triple_instance(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"4.2.triple:{seed}")
     rows, cols = rng.randint(4, 7), rng.randint(4, 7)
     entries = _sparse_matrix_entries(rng, rows, cols, rng.randint(3, 5))
     mode = "transpose" if _index(seed, 2) else "row"
     if mode == "transpose":
-        table = sorted((col, row, value) for row, col, value in entries)
+        table = sparse_triple_table(entries, transpose=True)
         label = "转置后"
         why = "转置后行列互换，再按行优先（原列号优先）排序。"
     else:
-        table = entries
+        table = sparse_triple_table(entries)
         label = "按行优先"
         why = "三元组表通常按行优先、同一行按列号递增排列。"
     ask = "entry" if _index(f"sparse.ask:{seed}", 2) == 0 else "count"
@@ -182,9 +171,9 @@ def _sparse_cross_instance(seed: str, difficulty: int) -> VerificationInstance:
         instance = {"method": "sparse_cross", "rows": rows, "cols": cols,
                     "entries": entries, "ask": ask}
     else:
-        correct = f"第 {row} 行链表和第 {col} 列链表"
+        correct = cross_link(row, col)
         others = [
-            f"第 {col} 行链表和第 {row} 列链表",
+            cross_link(col, row),
             f"第 {row} 行链表和第 {row} 列链表",
             f"第 {col} 行链表和第 {col} 列链表",
             "只属于行链表，不属于列链表",

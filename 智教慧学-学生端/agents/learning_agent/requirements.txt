@@ -1,5 +1,7 @@
 agentarts-sdk==0.1.10
 fastapi==0.162.0
+# FastAPI 0.162 原生 OpenTelemetry 日志调用需要 1.44+ 的 get_logger 签名
+opentelemetry-api==1.45.2
 httpx==0.28.1
 pydantic==2.14.2
 python-dotenv==1.2.4

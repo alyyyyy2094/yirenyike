@@ -3,8 +3,20 @@ from __future__ import annotations
 
 import math
 import random
+from app.services.learning_algorithms.graph import (
+    bfs_trace,
+    critical_path_metrics,
+    dfs_trace,
+    floyd_rounds,
+    kruskal_edges,
+    prim_trace,
+    solve_graph,
+    topological_orders,
+)
 from app.services.learning_verification_rules import VerificationInstance
 from app.services.rules.common import _distinct, _index, _make, _seq
+
+_topological_orders = topological_orders
 
 
 def _random_graph(rng: random.Random, size: int, extra: int = 2) -> list[tuple[int, int]]:
@@ -81,31 +93,12 @@ def _section_6_3(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"6.3:{seed}")
     size = rng.randint(5, 7)
     edges = _random_graph(rng, size, rng.randint(1, 2))
-    adjacency = {index: [] for index in range(1, size + 1)}
-    for a, b in edges:
-        adjacency[a].append(b); adjacency[b].append(a)
-    for neighbors in adjacency.values():
-        neighbors.sort()
     method = rng.choice(["bfs", "dfs"])
     if method == "bfs":
-        from collections import deque
-        queue = deque([1]); seen = {1}; order = []
-        while queue:
-            node = queue.popleft(); order.append(node)
-            for neighbor in adjacency[node]:
-                if neighbor not in seen:
-                    seen.add(neighbor); queue.append(neighbor)
+        order, _ = bfs_trace(edges, 1)
         method_text = "广度优先搜索（队列）"
     else:
-        stack = [1]; seen = set(); order = []
-        while stack:
-            node = stack.pop()
-            if node in seen:
-                continue
-            seen.add(node); order.append(node)
-            for neighbor in reversed(adjacency[node]):
-                if neighbor not in seen:
-                    stack.append(neighbor)
+        order = dfs_trace(edges, 1)["order"]
         method_text = "深度优先搜索（栈，邻接点升序）"
     correct = " ".join(str(node) for node in order)
     distractors = _distinct(correct, [
@@ -146,17 +139,7 @@ def _section_6_4(seed: str, difficulty: int) -> VerificationInstance:
         weight = rng.choice([value for value in range(1, 30) if value not in used_weights])
         used_weights.add(weight)
         edges.append((a, b, weight))
-    parent = list(range(size + 1))
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]; x = parent[x]
-        return x
-    total = 0
-    selected = []
-    for a, b, weight in sorted(edges, key=lambda item: item[2]):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra; total += weight; selected.append((a, b, weight))
+    selected, total = kruskal_edges(size, edges)
     edge_text = "，".join(f"{a}-{b}({weight})" for a, b, weight in edges)
     ask = "total" if _index(f"6.4.ask:{seed}", 2) == 0 else "first"
     if ask == "first":
@@ -199,30 +182,14 @@ def _section_6_5(seed: str, difficulty: int) -> VerificationInstance:
         if any((x, y) == (a, b) for x, y, _ in edges):
             continue
         edges.append((a, b, rng.randint(1, 15)))
-    graph = {index: [] for index in range(1, size + 1)}
-    for a, b, weight in edges:
-        graph[a].append((b, weight)); graph[b].append((a, weight))
-    distance = {index: float("inf") for index in range(1, size + 1)}
-    distance[1] = 0
-    parent = {1: None}
-    visited = set()
-    order = []
-    while len(visited) < size:
-        node = min((index for index in range(1, size + 1) if index not in visited), key=lambda item: distance[item])
-        visited.add(node)
-        order.append(node)
-        for neighbor, weight in graph[node]:
-            if distance[node] + weight < distance[neighbor]:
-                distance[neighbor] = distance[node] + weight
-                parent[neighbor] = node
+    nodes = list(range(1, size + 1))
+    payload = [{"source": a, "target": b, "weight": weight} for a, b, weight in edges]
+    distance, routes, steps = solve_graph(nodes, payload, 1, "dijkstra", False)
+    parent = steps[-1]["predecessors"]
+    order = [step["selected"] for step in steps[1:]]
     target = size
     edge_text = "，".join(f"{a}-{b}({weight})" for a, b, weight in edges)
-    path = []
-    node = target
-    while node is not None:
-        path.append(node)
-        node = parent.get(node)
-    path.reverse()
+    path = routes[target]
     ask = "distance" if _index(f"6.5.ask:{seed}", 2) == 0 else "path"
     if ask == "path":
         correct = " → ".join(map(str, path))
@@ -251,18 +218,6 @@ def _section_6_5(seed: str, difficulty: int) -> VerificationInstance:
         {"size": size, "edges": edges, "target": target, "distance": distance,
          "parent": parent, "order": order, "path": path, "ask": ask}, difficulty, seed,
     )
-
-
-def _topological_orders(size: int, edges: list[tuple[int, int]], limit: int = 50) -> list[list[int]]:
-    from itertools import permutations
-    result = []
-    for order in permutations(range(1, size + 1)):
-        position = {node: index for index, node in enumerate(order)}
-        if all(position[a] < position[b] for a, b in edges):
-            result.append(list(order))
-            if len(result) >= limit:
-                break
-    return result
 
 
 def _section_6_6(seed: str, difficulty: int) -> VerificationInstance:
@@ -329,20 +284,9 @@ def _critical_path_instance(seed: str, difficulty: int) -> VerificationInstance:
         left, right = sorted(rng.sample(range(1, size + 1), 2))
         if right - left >= 2 and all((a, b) != (left, right) for a, b, _ in edges):
             edges.append((left, right, rng.randint(2, 9)))
-    outgoing: dict[int, list[tuple[int, int]]] = {node: [] for node in range(1, size + 1)}
-    for left, right, weight in edges:
-        outgoing[left].append((right, weight))
-    earliest = {node: 0 for node in range(1, size + 1)}
-    for node in range(1, size + 1):
-        for right, weight in outgoing[node]:
-            earliest[right] = max(earliest[right], earliest[node] + weight)
-    project = max(earliest.values())
-    latest = {node: project for node in range(1, size + 1)}
-    for node in range(size, 0, -1):
-        for right, weight in outgoing[node]:
-            latest[node] = min(latest[node], latest[right] - weight)
-    critical = [(left, right) for left, right, weight in edges
-                if earliest[left] + weight == latest[right]]
+    metrics = critical_path_metrics(size, edges)
+    earliest, latest = metrics["earliest"], metrics["latest"]
+    project, critical = metrics["project"], metrics["critical"]
     ask = "length" if _index(seed, 2) == 0 else "latest"
     target = None
     if ask == "length":
@@ -397,18 +341,9 @@ def _prim_instance(seed: str, difficulty: int) -> VerificationInstance:
         if any((x, y) == (a, b) for x, y, _ in edges):
             continue
         edges.append((a, b, new_weight()))
-    graph = {index: [] for index in range(1, size + 1)}
-    for a, b, weight in edges:
-        graph[a].append((b, weight))
-        graph[b].append((a, weight))
-    visited = {1}
-    selected: list[tuple[int, int, int]] = []
-    while len(visited) < size:
-        candidates = [(weight, a, b) for a in visited for b, weight in graph[a] if b not in visited]
-        weight, a, b = min(candidates)
-        visited.add(b)
-        selected.append((a, b, weight))
-    total = sum(weight for _, _, weight in selected)
+    trace = prim_trace(edges, 1)
+    selected = [tuple(edge) for edge in trace["selected_edges"]]
+    total = trace["total"]
 
     def edge_text(rows):
         return "，".join(f"{a}-{b}({weight})" for a, b, weight in rows)
@@ -434,20 +369,7 @@ def _prim_instance(seed: str, difficulty: int) -> VerificationInstance:
         )
     else:
         correct = f"{edge_text(selected)}；总权值 {total}"
-        parent = list(range(size + 1))
-
-        def find(value):
-            while parent[value] != value:
-                parent[value] = parent[parent[value]]
-                value = parent[value]
-            return value
-
-        kruskal = []
-        for a, b, weight in sorted(edges, key=lambda item: (item[2], item[0], item[1])):
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[rb] = ra
-                kruskal.append((a, b, weight))
+        kruskal, _ = kruskal_edges(size, edges)
         distractors = _distinct(correct, [
             f"{edge_text(kruskal)}；总权值 {total}",
             f"总权值 {total}",
@@ -478,12 +400,12 @@ def _floyd_matrix_instance(seed: str, difficulty: int) -> VerificationInstance:
     bc = rng.choice([math.inf, rng.randint(ba + ac + 1, ba + ac + 9)])
     ca = rng.choice([math.inf, rng.randint(1, 10)])
     initial = [[0, ab, ac], [ba, 0, bc], [ca, cb, 0]]
-    distances = initial
-    rounds = []
-    for k in range(3):
-        distances = [[min(distances[i][j], distances[i][k] + distances[k][j])
-                      for j in range(3)] for i in range(3)]
-        rounds.append(distances)
+    names = ["A", "B", "C"]
+    edges = [(names[i], names[j], initial[i][j])
+             for i in range(3) for j in range(3)
+             if i != j and not math.isinf(initial[i][j])]
+    rounds = [[[math.inf if value is None else value for value in row] for row in matrix_rows]
+              for matrix_rows in floyd_rounds(names, edges, directed=True)]
 
     def cell(value):
         return "∞" if value == math.inf else str(value)
@@ -555,13 +477,12 @@ def _floyd_each_instance(seed: str, difficulty: int) -> VerificationInstance:
         return " / ".join(" ".join("∞" if value == math.inf else str(value)
                                    for value in row) for row in rows)
 
-    distances = [row[:] for row in initial]
-    rounds = []
-    for middle in range(size):
-        distances = [[min(distances[row][column],
-                          distances[row][middle] + distances[middle][column])
-                      for column in range(size)] for row in range(size)]
-        rounds.append([row[:] for row in distances])
+    names = ["A", "B", "C"]
+    edges = [(names[row], names[column], initial[row][column])
+             for row in range(size) for column in range(size)
+             if row != column and not math.isinf(initial[row][column])]
+    rounds = [[[math.inf if value is None else value for value in row] for row in matrix_rows]
+              for matrix_rows in floyd_rounds(names, edges, directed=True)]
     start = matrix(initial)
     mode = "all_rounds" if _index(f"floyd-each.mode:{seed}", 2) == 0 else "single_round"
     if mode == "single_round":
