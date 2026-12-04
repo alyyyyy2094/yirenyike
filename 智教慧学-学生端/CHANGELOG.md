@@ -1,5 +1,7 @@
 # 更新日志
 
+- build（2026-12-04）：补做 CM-21 Docker 镜像实际构建：`yirenyike-backend:cm22` 与 `yirenyike-ai:cm22` 均构建成功；容器内 `import app.main` 通过，uid 999 非 root，AI 为 CPU 版 torch 2.15.0+cpu，镜像内无 `.env`。本机 Docker Hub DNS 异常，使用已有 `docker.m.daocloud.io/library/python:3.12-slim` 本地标签绕行，未改 Dockerfile。运行态全链路未验，见[验收](docs/verification/代码管理CM21-Docker构建验收-2026-12-04.md)。
+
 - docs（2026-12-04）：合并代码治理两条并行分支到 `integrate/code-health-20261204`。CM-01～CM-04、CM-13 采用 `chore/code-health-20261203` 已验收实现；CM-11/CM-12、CM-14～CM-22 采用 `refactor/cm19-cm22-20261203`；冲突中保留 `learning_run`/`rules` 拆分与前端页面拆分，并补齐 `recover` 异常日志。合并后后端全量 **1774 passed / 1 skipped / 1278 subtests**、AI **495 项**、前端 **309 项**、`vue-tsc` 与文档自检 **543 篇**通过。
 
 - fix（2026-12-04）：CM-04 AI worker 韧性：`brpop`、JSON 解析、未知任务类型和 handler 异常分别隔离，坏任务写 `failed` 结果或记录日志后继续消费，Redis 客户端在 `finally` 关闭；`kg_build`/`video_note` 结果写失败不再静默；`AgeStorage.write_graph` 改为单事务，节点/边全部写成功才提交、中途失败回滚，避免失败构建留下半张图；新增 worker 韧性与写图事务测试，AI 全量 493 项通过。

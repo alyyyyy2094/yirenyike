@@ -18,8 +18,8 @@
 - [x] CM-11/CM-12 已完成：`learning_section_rules.py` 拆为 `rules/` 八章 + 公共函数 + 注册表，`learning_run_service.py` 拆为 `learning_run/` 七个职责 mixin；原文件保留 facade，注册表顺序、方法签名和 API 导入路径不变。见[拆分记录](engineering/CM11-CM12拆分记录-2026-12-03.md)。
 - [x] CM-13 统一网关/SSE：新增 backend `ai_client` 和 frontend `sse.ts`，四条前端 AI 流与主要网关复用；前端 **41 文件/322 项**、`vue-tsc`、后端网关回归 56 项通过。见[验收](verification/代码管理CM13验收-2026-12-03.md)。
 - [x] CM-14～CM-18 已完成：删除 `planned.ts`/`agent_facts`/`learning_assistant` 等死代码、清理未引用前端模块与 npm 依赖、收口实验入口、标注 `db_dump` 为 013 历史 seed、`backend/tools` 与 `ai/scripts` 迁入 runbook/audits/archive。见[治理收口](engineering/CM13-CM18代码治理收口-2026-12-03.md)。
-- [x] CM-19～CM-22 已完成：三个核心页面拆到 800 行以内（`RuntimeChatPanel`/`Practice`/`KnowledgeExplore` 790/750/782 行）；Playwright 5 条关键链路；backend/ai Dockerfile、`.dockerignore`、`requirements.lock`；文档/CI 收口。见[基线](engineering/代码管理基线-2026-12-03.md)。
-- [x] 合并后统一回归：后端全量 **1774 passed / 1 skipped / 1278 subtests**（0 failed）、AI 全量 **495 项**、前端 **309 项**、`vue-tsc` 与文档自检 **543 篇**通过。Docker 镜像实际构建、service commit 所有权重写、审核行 ID 数据化、真实连接数/1 万条压测、多实例限流与目标生产环境仍未做。
+- [x] CM-19～CM-22 已完成：三个核心页面拆到 800 行以内（`RuntimeChatPanel`/`Practice`/`KnowledgeExplore` 790/750/782 行）；Playwright 5 条关键链路；backend/ai Dockerfile、`.dockerignore`、`requirements.lock`；文档/CI 收口。2026-12-04 实际构建 backend/ai 镜像并通过容器内导入、非 root、无 `.env` 验证，见[CM-21 构建验收](verification/代码管理CM21-Docker构建验收-2026-12-04.md)与[基线](engineering/代码管理基线-2026-12-03.md)。
+- [x] 合并后统一回归：后端全量 **1774 passed / 1 skipped / 1278 subtests**（0 failed）、AI 全量 **495 项**、前端 **309 项**、`vue-tsc` 与文档自检 **543 篇**通过。Docker 镜像已实际构建并通过容器内导入验证；完整运行态（PostgreSQL/AGE/Redis/模型 Key）、service commit 所有权重写、审核行 ID 数据化、真实连接数/1 万条压测、多实例限流与目标生产环境仍未做。
 
 > 学生端视觉（2026-12-02，Codex）：学生端沿用 B「课程路线」的导航与主题，首页改为「私人书桌」：油画书签、个人 26 周作答日历（手机 13 周）、本周摘要、课程进度和到期复习。工作台、路线与其余页面沿用上轮设计。前端 314 项测试、类型检查和构建通过。Edge 使用模拟接口走查 320～1440px 六档宽度，验证续学、复习定位、浅深主题、新账号与日历失败重试。分布图补充纹理和分隔，统一错题共性与今日复习的图例和筛选状态，首页热力图用空心格表示零作答。Edge 模拟接口验证浅深主题及三档屏宽。待用户验收。C 线跟进（Codex）：今日复习区分加载失败与空队列，复习卡计入总数，卡点链接可定位超出首屏的目标；模拟接口验收覆盖重试、混合与空队列、第 13 组定位、390px 窄屏，以及主线新增的先回忆、核对、自评与计数刷新。
 ## 学生端 UI 三轮优化（2026-12-03，负责人：实施 AI Agent，分支 `feat/student-ui-three-rounds-20261203`）
