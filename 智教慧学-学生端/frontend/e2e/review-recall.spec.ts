@@ -58,3 +58,34 @@ test('复习先回忆、再核对、最后自评', async ({ page }) => {
   await graded
   await expect(page.getByText('「顺利」已记录')).toBeVisible()
 })
+
+test('复习列表按逾期分组并支持搜索', async ({ page }) => {
+  const urgent = { ...item, id: 1, overdue_days: 31 }
+  const recent = {
+    ...item,
+    id: 2,
+    target_type: 'question',
+    question_id: 12,
+    kg_node_name: '队列',
+    question_stem: '队列的特点是什么？',
+    overdue_days: 0,
+  }
+
+  await mockApi(page, {
+    'GET /review/due': { items: [urgent, recent], total: 2 },
+    'GET /review/forecast': [],
+  })
+
+  await page.goto('/student/review')
+  const rows = page.locator('.due-row')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('栈')
+
+  await page.getByRole('button', { name: '全部 2' }).click()
+  await expect(rows).toHaveCount(2)
+
+  await page.getByRole('searchbox', { name: '搜索复习项' }).fill('队列')
+  await expect(page.getByText('找到 1 项')).toBeVisible()
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('队列的特点是什么？')
+})
