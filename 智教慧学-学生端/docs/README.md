@@ -22,6 +22,8 @@
 | [AM-06 第三批任务与视频 Redis 复用验收](verification/架构治理AM06-3任务与视频Redis复用验收-2026-12-04.md) | 视频路由/任务 worker 共享 Redis 与池状态 |
 | [STATUS 历史快照截至 2026-12-04](engineering/STATUS历史快照-截至-2026-12-04.md) | 已移出的 Agent 流式/HTTPS 修复流水 |
 | [AM13-14 验收](verification/AM13-14真实集成骨架与运行态治理验收-2026-12-04.md) | 真实 PG/AGE/Redis 骨架、CI integration job、restart 策略与启动脚本 |
+| [AM-14 运行观测与仓库卫生验收](verification/架构治理AM14运行观测与仓库卫生验收-2026-12-04.md) | 请求号透传、受保护 `/metrics`、仓库盘点脚本与未覆盖边界 |
+| [请求号与基础指标接口](interfaces/运行态请求号与基础指标-接口-2026-12-04.md) | `X-Request-ID` 规则、指标名、认证与边界 |
 | [文档规范](文档规范.md) | 新增/移动文档前先读 |
 
 以下按时间与主题保留的开发流水，仅作背景；当前状态以 STATUS 为准。

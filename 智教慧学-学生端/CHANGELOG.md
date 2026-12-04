@@ -1,5 +1,6 @@
 # 更新日志
 
+- feat（2026-12-04）：AM-14 剩余运行观测与仓库卫生：backend/AI 新增纯 ASGI `X-Request-ID` 中间件（继承/生成/回写，backend→AI/Agent 透传）、`app.access` 访问日志与受服务令牌保护的 `/metrics`（请求量、固定耗时桶、未捕获异常，路由模板标签避免高基数）；新增 `tools/repo_hygiene.py` 只读盘点 worktree/分支/对象体积，`--apply` 才执行 `git worktree prune` 与 `git gc --prune=now`，backup 分支仅在已合入 main 时按显式参数删除。backend 定向 **10 项**、全量 **1786 项通过 / 6 跳过 / 1329 子测试**、AI 定向 **4 项**、全量 **518 项通过 / 3 跳过**、两端导入冒烟通过；盘点时仓库 12 个 worktree、39 个本地分支（17 个 backup 均未合入 main），清理执行留待并行 lane 收口。见[验收](docs/verification/架构治理AM14运行观测与仓库卫生验收-2026-12-04.md)与[接口](docs/interfaces/运行态请求号与基础指标-接口-2026-12-04.md)。
 - test（2026-12-04）：AM-13/AM-14 第 2 路 Phase 0：新增真实 PostgreSQL/AGE/pgvector + Redis 集成骨架（默认跳过，隔离库名/本机地址保护，覆盖迁移单 head、账号范围、事务回滚、Redis 与 `/ready`）；CI 增加 `integration` job，backend CI 依赖暂保持 `requirements.txt`（与镜像 `requirements.lock` 的统一留到版本核对后单独处理），E2E 未建模接口改为 500；中间件容器加 `restart: unless-stopped`，新增主工作树启动脚本与旧容器/端口/令牌预检；AI 新增受保护 `/ready`，backend `/ready` 实际探测 AI 令牌，轮换不同步返回 503。本机集成 5 项；rebase 前 backend 全量 1778 项通过 / 6 跳过 / 1329 子测试；rebase 后 backend 定向 26 项、AI 全量 516 项通过 / 3 跳过、前端 385 项、E2E 11 项通过；GitHub Actions 全部 checks pass，机器重启未验。
 - fix（2026-12-04）：一句话/简要回答完全不显示出处：正文不再附 `chunk_id`、`quote`、`unreviewed` 或事实卡状态；只有明确要求依据/原文/出处或完整讲解时才显示。真实“一句话解释归并排序”已实测为纯答案单句，Agent 10 项定向测试通过。
 

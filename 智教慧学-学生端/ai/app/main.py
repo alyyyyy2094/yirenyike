@@ -23,6 +23,7 @@ from app.config import settings, validate_startup_config
 validate_startup_config()
 
 from app.dependencies import verify_service_token
+from app.observability import RequestContextMiddleware, configure_access_logging, metrics_endpoint
 from app.tasks.scheduler import start_scheduler, stop_scheduler
 from app.tasks.worker import start_worker
 from app.agent.mcp_client import mcp_client
@@ -36,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configure_access_logging()
     # 清理 Redis 残留缓存（如旧版 KG 构建结果）；挂起中的合并预览（pending_confirm）
     # 保留——用户还没确认，重启就清掉会让前端轮询永远落空（结果键本就 24h 自过期）
     try:
@@ -87,6 +89,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="一人一课 AI Engine", version="0.1.0", lifespan=lifespan)
+# 纯 ASGI 中间件；不缓冲 SSE/NDJSON 响应体。
+app.add_middleware(RequestContextMiddleware)
 
 auth_dep = [Depends(verify_service_token)]
 
@@ -134,6 +138,12 @@ app.include_router(operation_gen.router, prefix="/operations", tags=["结构操�
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
+
+
+@app.get("/metrics", include_in_schema=False, dependencies=auth_dep)
+async def metrics():
+    """进程内基础指标；与业务端点共用服务令牌，不暴露给浏览器。"""
+    return await metrics_endpoint()
 
 
 @app.get("/ready", dependencies=auth_dep)

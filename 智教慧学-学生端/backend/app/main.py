@@ -5,6 +5,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.account_scope import account_scope, install_account_filters
 from app.core.database import get_db
+from app.core.deps import verify_service_token
+from app.core.observability import (
+    RequestContextMiddleware, configure_access_logging, metrics_endpoint, request_id_headers,
+)
 from app.api import mistakes
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
@@ -50,6 +54,7 @@ def _startup_security_self_check() -> None:
 
 @asynccontextmanager
 async def lifespan(app):
+    configure_access_logging()
     _startup_security_self_check()
     from app.services.learning_agent_worker import consume_forever
     from app.services.teaching_runtime.p3.worker import start_recovery_task, stop_recovery_task
@@ -95,6 +100,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# 最后注册，位于用户中间件最外层：预检和业务请求都能拿到请求号与耗时统计。
+app.add_middleware(RequestContextMiddleware)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识图谱"], dependencies=protected)
@@ -129,6 +136,12 @@ async def health_check():
     return {"status": "ok"}
 
 
+@app.get("/metrics", include_in_schema=False, dependencies=[Depends(verify_service_token)])
+async def metrics():
+    """进程内基础指标；只允许持有服务令牌的抓取端读取。"""
+    return await metrics_endpoint()
+
+
 async def probe_ai_ready() -> dict:
     """用后端持有的服务令牌探测 AI `/ready`，用于发现令牌轮换不同步。
 
@@ -146,7 +159,8 @@ async def probe_ai_ready() -> dict:
     try:
         async with httpx.AsyncClient(trust_env=False, timeout=2.0) as client:
             response = await client.get(
-                url, headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                url,
+                headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, **request_id_headers()},
             )
     except httpx.HTTPError as exc:
         return {"status": "unavailable", "message": f"AI /ready 不可达：{str(exc)[:160]}"}
