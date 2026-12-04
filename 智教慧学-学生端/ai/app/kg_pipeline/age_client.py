@@ -24,15 +24,10 @@ GRAPH_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 
 def build_dsn() -> str:
-    """从 settings 构建 PostgreSQL 连接串（与 AGE 同实例）"""
-    from app.config import settings
-    return (
-        f"host={settings.AGE_HOST} "
-        f"port={settings.AGE_PORT} "
-        f"dbname={settings.AGE_DB} "
-        f"user={settings.AGE_USER} "
-        f"password={settings.AGE_PASSWORD}"
-    )
+    """从统一入口构建 PostgreSQL 连接串（与 AGE 同实例）"""
+    from app.db.dsn import age_conninfo
+
+    return age_conninfo()
 
 
 def connect_age(dsn: Optional[str] = None, *, autocommit: bool = True):

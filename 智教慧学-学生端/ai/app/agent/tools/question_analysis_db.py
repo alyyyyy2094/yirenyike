@@ -22,11 +22,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-import psycopg2
-import psycopg2.extras
+import psycopg
+from psycopg.rows import dict_row
 
-from app.config import settings
 from app.account_scope import current_student
+from app.db.dsn import age_conninfo
 from app.kg_pipeline.age_client import execute_cypher
 from app.kg_pipeline.queries import GraphQueryError, search_nodes
 from app.kg_pipeline.storage import AgeStorage
@@ -39,16 +39,8 @@ logger = logging.getLogger(__name__)
 # ═══════════════════════════════════════════════════════════════
 
 def _get_conn():
-    """创建 PostgreSQL 连接（复用 AGE 配置中的数据库连接信息）"""
-    conn = psycopg2.connect(
-        host=settings.AGE_HOST,
-        port=settings.AGE_PORT,
-        dbname=settings.AGE_DB,
-        user=settings.AGE_USER,
-        password=settings.AGE_PASSWORD,
-    )
-    conn.set_session(autocommit=True)
-    return conn
+    """创建 PostgreSQL 只读连接（复用统一 AGE 连接配置）"""
+    return psycopg.connect(age_conninfo(), autocommit=True)
 
 
 def _make_json_safe(obj: Any) -> Any:
@@ -66,9 +58,10 @@ def _make_json_safe(obj: Any) -> Any:
 
 def query_question(question_id: int) -> dict[str, Any] | None:
     """按题目 ID 查询题目完整信息（题干、选项、答案、解析、类型、难度、学科、知识点名）"""
+    conn = None
     try:
         conn = _get_conn()
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT question_id, course_id, question_description, "
                 "question_options, question_answer, question_explanation, "
@@ -82,14 +75,16 @@ def query_question(question_id: int) -> dict[str, Any] | None:
         logger.error(f"查询题目失败 (question_id={question_id}): {e}")
         raise
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def query_course_graph_name(course_id: int) -> str | None:
     """查询学科对应的 AGE 图名（course → kg_id → kg_graphs.graph_name）"""
+    conn = None
     try:
         conn = _get_conn()
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT c.course_name, g.graph_name "
                 "FROM courses c "
@@ -106,14 +101,16 @@ def query_course_graph_name(course_id: int) -> str | None:
         logger.error(f"查询学科图谱名失败 (course_id={course_id}): {e}")
         raise
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def query_course_name(course_id: int) -> str | None:
     """查询学科名称"""
+    conn = None
     try:
         conn = _get_conn()
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT course_name FROM courses WHERE course_id = %s AND (is_public=true OR owner_id=%s)",
                 (course_id, current_student.get()),
@@ -124,7 +121,8 @@ def query_course_name(course_id: int) -> str | None:
         logger.error(f"查询学科名称失败 (course_id={course_id}): {e}")
         raise
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def query_student_answer(stu_id: int, question_id: int) -> str | None:
@@ -135,9 +133,10 @@ def query_student_answer(stu_id: int, question_id: int) -> str | None:
     trusted = current_student.get()
     if trusted is None or int(stu_id) != trusted:
         raise PermissionError("不能查询其他学生的作答")
+    conn = None
     try:
         conn = _get_conn()
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT do_stu_answer FROM exercise_records "
                 "WHERE stu_id = %s AND question_id = %s "
@@ -152,7 +151,8 @@ def query_student_answer(stu_id: int, question_id: int) -> str | None:
         )
         raise
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def query_center_node(graph_name: str, kg_node_name: str) -> dict[str, Any] | None:

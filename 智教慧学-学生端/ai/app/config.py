@@ -174,14 +174,11 @@ def validate_startup_config() -> None:
 
 
 def get_pgvector_dsn() -> str:
-    """返回 pgvector 连接 DSN
+    """返回 pgvector 连接 DSN（兼容入口，统一委托 app.db.dsn）
 
-    优先使用 PGVECTOR_DSN，否则从 AGE 配置自动构建。
-    因为 AGE 和 document_chunks 在同一个 PostgreSQL 实例中。
+    PGVECTOR_DSN 优先，否则由 AGE_* 构建；AGE 和 document_chunks 在同一
+    PostgreSQL 实例。业务代码新增调用应优先 `app.db.dsn.pgvector_dsn`。
     """
-    if settings.PGVECTOR_DSN:
-        return settings.PGVECTOR_DSN
-    return (
-        f"postgresql://{settings.AGE_USER}:{settings.AGE_PASSWORD}"
-        f"@{settings.AGE_HOST}:{settings.AGE_PORT}/{settings.AGE_DB}"
-    )
+    from app.db.dsn import pgvector_dsn
+
+    return pgvector_dsn()
