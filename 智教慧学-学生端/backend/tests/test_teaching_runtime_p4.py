@@ -17,6 +17,7 @@ from app.models.teaching_runtime import LearningExpertCall
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand, RuntimeReadingFocus
 from app.services.learning_catalog import resource_version
 from app.services.learning_reading_guide import reading_guide
+from app.services.security import wrap_untrusted
 from app.services.teaching_runtime.p4.checkpoint_coaching import (
     checkpoint_review_from_message,
     hash_probe_check_from_message,
@@ -33,6 +34,7 @@ from app.services.teaching_runtime.p4.preflight import (
 )
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime, _defer_goal_scope
 from app.services.teaching_runtime.p4.state import (
+    TeachingState,
     add_artifact,
     add_evidence,
     apply_condition_update,
@@ -415,6 +417,25 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(done.status.value, "finished", done.result)
         self.assertIn("只读边界", done.result["text"])
         self.assertTrue(any(item.type == "teaching_partial" for item in done.artifacts))
+
+    async def test_partial_finish_strips_untrusted_wrapper_and_uses_model_headline(self):
+        runtime = await self.runtime([])
+        state = {
+            "teaching": TeachingState().model_dump(),
+            "last_observation": {
+                "summary": wrap_untrusted("visible_excerpt", "8.3 交换排序", ref="199"),
+            },
+            "budget": {},
+            "steps": 0,
+        }
+        result = await runtime._partial_finish(
+            None, state, "模型服务暂时不可用", headline="本次回答未能完整生成",
+        )
+        text = result["decision"]["text"]
+        self.assertIn("本次回答未能完整生成", text)
+        self.assertIn("8.3 交换排序", text)
+        self.assertNotIn("UNTRUSTED_DATA", text)
+        self.assertNotIn("source=visible_excerpt", text)
 
     async def test_condition_update_through_coordinator_invalidates_state(self):
         runtime = await self.runtime([

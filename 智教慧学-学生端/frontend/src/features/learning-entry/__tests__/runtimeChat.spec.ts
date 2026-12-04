@@ -8,7 +8,7 @@ import { runtimeHttpError, type RuntimeTurnSnapshot } from '@/api/teachingRuntim
 import {
   capabilityLabel,
   extractRuntimeReply, formalCommandForAction, isEchoedAnswer, runtimeChatCommand, runtimeStatusLabel,
-  runtimeSubmitAnswer,
+  runtimeSubmitAnswer, stripInternalLabels,
 } from '../runtimeChat'
 
 function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnapshot {
@@ -376,5 +376,10 @@ describe('runtime chat adapter', () => {
       result: { formal_effect: { action: 'end', status: 'unknown', error_code: 'EFFECT_UNKNOWN' } },
     }))
     expect(unknown.error).toContain('未知')
+  })
+
+  it('strips internal untrusted wrapper metadata from rendered replies', () => {
+    const text = '[UNTRUSTED_DATA] source=visible_excerpt ref=199\n**8.3 交换排序**\n[/UNTRUSTED_DATA]'
+    expect(stripInternalLabels(text).trim()).toBe('**8.3 交换排序**')
   })
 })

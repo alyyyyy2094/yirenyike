@@ -266,9 +266,15 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
                 try:
                     async for frame in stream_teaching_step(settings, payload, transport=shared_transport):
                         yield json.dumps(frame, ensure_ascii=False) + "\n"
-                except RoleRejected:
-                    yield '{"type":"error","code":"MODEL_UNAVAILABLE"}\n'
+                except RoleRejected as caught:
+                    # 保留上游错误码用于日志；旧客户端仍只按 503/422 处理。
+                    logger.warning("teaching_step_stream_rejected code=%s", caught.code)
+                    yield json.dumps({
+                        "type": "error",
+                        "code": caught.code or "MODEL_UNAVAILABLE",
+                    }, ensure_ascii=False) + "\n"
                 except ValueError:
+                    logger.exception("teaching_step_stream_invalid")
                     yield '{"type":"error","code":"MODEL_OUTPUT_INVALID"}\n'
 
             return StreamingResponse(frames(), media_type="application/x-ndjson")

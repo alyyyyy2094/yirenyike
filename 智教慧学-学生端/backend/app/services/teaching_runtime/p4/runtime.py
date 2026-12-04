@@ -336,11 +336,14 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         if total:
             self._bump(state, "tokens", tokens=total)
 
-    async def _partial_finish(self, turn, state: RuntimeGraphState, reason: str) -> RuntimeGraphState:
+    async def _partial_finish(self, turn, state: RuntimeGraphState, reason: str,
+                              *, headline: str = "已达到本次只读边界") -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
         last = state.get("last_observation") or {}
-        summary = str(last.get("summary") or last.get("text") or "").strip()
-        text = f"已达到本次只读边界（{reason}）。已保留当前教学状态和已核实结果；没有创建任务、判分或写掌握度。"
+        summary = sanitize_assistant_reply(
+            str(last.get("summary") or last.get("text") or "")
+        ).strip()
+        text = f"{headline}（{reason}）。已保留当前教学状态和已核实结果；没有创建任务、判分或写掌握度。"
         if summary:
             text += f" 已核实内容：{summary[:400]}"
         remaining_actions = [state.get("current_action"), *state.get("pending_actions", [])]
@@ -1233,7 +1236,10 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                     return await self._coordinator_decision(
                         turn, state, model_attempts=model_attempts + 1)
                 if state.get("current_action") and (state.get("artifacts") or state.get("partial_replies")):
-                    return await self._partial_finish(turn, state, "当前步骤暂不可用")
+                    return await self._partial_finish(
+                        turn, state, "模型服务暂时不可用",
+                        headline="本次回答未能完整生成",
+                    )
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value, "message": str(exc)[:200]}}
             if "practice" in str(exc) and "证据" in str(exc):
