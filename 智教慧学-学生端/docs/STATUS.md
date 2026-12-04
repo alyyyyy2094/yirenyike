@@ -5,8 +5,8 @@
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
 ## 前端 AM-11 ReviewQueue 拆分与纯函数抽取（2026-12-04，负责人：实施 AI Agent，分支 `feat/frontend-am11-review-20261204`）
 - [x] 第一批：`ReviewQueue.vue` **1622 → 415 行**；新增 `features/review/model.ts`，把逾期 30/7 天分层、默认筛选、搜索、深链接定位、7 天柱高、三档自评文案与「去做」路由收口为纯函数；新增 `useReviewQueue`/`useReviewStudy` 和到期/概览/排期/闪卡/回忆弹层 5 个组件；SM-2 判分、回执请求号、账号切换和原有无障碍文案保持不变。前端 **42 文件 / 330 项**、`vue-tsc`、生产构建与 `review-recall` 2 条 E2E 通过，见[验收](verification/前端AM11-ReviewQueue纯函数抽取与拆分验收-2026-12-04.md)。
-- [x] 第二批（Paper/Mistakes/Stuck/Operation）：`PaperListPanel` **1107 → 101 行**、`MistakePatterns` **1445 → 576 行**、`StuckBook` **1083 → 357 行**、`OperationPractice` **1008 → 592 行**；拆出试卷清单/单卷/校对/原卷/改挂、错题概览/可视化/列表/共性本、卡点概览/分组/归并、操作顶行/结算/日志/AI 出题组件，统计/严重度/共性本键/卡点分组/可选值与草稿摘要下沉到 `features/*/model.ts`，新增 29 项单测/SSR 与 4 条页面 E2E。
-- [ ] AM-11 第二批剩余：`KnowledgeGraph2D` 的纯函数与组件拆分未做；掌握度 0～1/0～5 量纲仍分属图谱与学情，待 AM-12 统一。
+- [x] 第二批：`PaperListPanel` **1107 → 101 行**、`MistakePatterns` **1445 → 576 行**、`StuckBook` **1083 → 357 行**、`OperationPractice` **1008 → 592 行**、`KnowledgeGraph2D` **1355 → 303 行**；拆出清单/详情/校对/原卷/改挂、错题概览/可视化/列表/共性本、卡点概览/分组/归并、操作顶行/结算/日志/AI 出题组件，图谱纯布局/配色与外置样式/叠加层组合式函数，新增 42 项单测/SSR 与 5 条页面 E2E。见[第二批验收](verification/前端AM11-第二批次巨型页面拆分验收-2026-12-04.md)。
+- [x] AM-11 收口：6 个巨型文件均降到 800 行以内；前端 **48 文件 / 372 项**、`vue-tsc`、生产构建、E2E **11/11** 与文档自检通过。掌握度 0～1/0～5 量纲和真实大图/真机走查仍未统一或验证，分别留给 AM-12 与外部验收。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。
