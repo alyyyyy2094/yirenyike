@@ -103,6 +103,7 @@ jobs:
       - name: Build PostgreSQL with AGE and pgvector
         run: >-
           docker build
+          -f 智教慧学-学生端/local-run/Dockerfile.db
           --build-arg BASE_IMAGE=apache/age:release_PG16_1.5.0
           -t yirenyike-postgres-ci
           智教慧学-学生端/local-run
