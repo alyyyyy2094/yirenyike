@@ -183,6 +183,8 @@ class PromptScopeTests(unittest.TestCase):
     def test_fact_card_prompt_only_expands_the_asked_fields(self):
         self.assertIn("只回答被问到的部分", PROMPT)
         self.assertIn("只选与当前问题直接相关的字段", PROMPT)
+        self.assertIn("只给答案，不附 chunk_id", PROMPT)
+        self.assertIn("一句话/简要回答不显示这条状态", PROMPT)
         self.assertNotIn(
             "用 cards 的 conditions/complexity/steps/invariants/common_errors 组织回答",
             PROMPT,
