@@ -4,41 +4,28 @@ import logging
 from dataclasses import dataclass, field
 from enum import Enum
 
-import asyncpg
-
 from app.config import settings, get_pgvector_dsn
 from app.account_scope import current_student
+from app.db import pgvector
 from app.engines.rag.embedding import EmbeddingClient
 from app.engines.rag.reranker import RerankerClient
 
 logger = logging.getLogger(__name__)
 
-# 进程级 asyncpg 池：由 lifespan 初始化；测试/单脚本未初始化时回退单连接。
-_rag_pool: asyncpg.Pool | None = None
-
 
 async def init_rag_pool(dsn: str | None = None) -> None:
-    global _rag_pool
-    if _rag_pool is not None:
-        return
-    try:
-        _rag_pool = await asyncpg.create_pool(dsn or get_pgvector_dsn(), min_size=1, max_size=5)
-    except Exception:
-        logger.exception("RAG pgvector 连接池初始化失败，回退单连接")
-        _rag_pool = None
+    """兼容入口：初始化进程级 pgvector 池（实现收口在 app.db.pgvector）。"""
+    await pgvector.init_pool(dsn)
 
 
 async def close_rag_pool() -> None:
-    global _rag_pool
-    pool, _rag_pool = _rag_pool, None
-    if pool is not None:
-        await pool.close()
+    """兼容入口：关闭进程级 pgvector 池。"""
+    await pgvector.close_pool()
 
 
 def set_rag_pool(pool) -> None:
     """测试注入替身；生产由 init_rag_pool 创建。"""
-    global _rag_pool
-    _rag_pool = pool
+    pgvector.set_pool(pool)
 
 
 def _build_mastery_lookup(reader_profile: dict | None) -> dict[str, float]:
@@ -219,11 +206,8 @@ class RagPipeline:
         """
         if limit is None:
             limit = settings.RAG_VECTOR_TOP_K
-        pooled = _rag_pool is not None
-        conn = None
         try:
-            conn = await (_rag_pool.acquire() if pooled else asyncpg.connect(self.pg_dsn))
-            try:
+            async with pgvector.connection(self.pg_dsn) as conn:
                 query_vec_str = str(query_vec)
                 rows = await conn.fetch(
                     """
@@ -291,11 +275,6 @@ class RagPipeline:
                         kg_graph_id=row["kg_graph_id"],
                     ))
                 return results
-            finally:
-                if pooled:
-                    await _rag_pool.release(conn)
-                else:
-                    await conn.close()
         except Exception as e:
             logger.error("Vector search failed: %s", e)
             return []
@@ -309,7 +288,7 @@ class RagPipeline:
     ) -> list[ChunkResult]:
         """乘法融合评分: score = cosine × (1 + α × degree − β × hub) × 个人相关度
 
-        图信号从 AGE 获取（通过 psycopg2 + cypher 查询）。
+        图信号从 AGE 获取（通过 psycopg3 + cypher 查询）。
         2026-10-07 由乘性惩罚（cosine × degree_factor）改为乘性增益——原式会把
         "新并入笔记/低度实体"的切片系统性压出结果集（实测余弦第一名沉底），
         违背"合并内容进检索域"的承诺；增益式保持"越核心越靠前"为加分项，

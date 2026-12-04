@@ -4,10 +4,9 @@ import json
 import logging
 from typing import Any
 
-import asyncpg
-
 from app.config import get_pgvector_dsn
 from app.account_scope import current_student
+from app.db import pgvector
 from app.engines.rag.embedding import EmbeddingClient
 
 logger = logging.getLogger(__name__)
@@ -138,8 +137,7 @@ class DocIngestion:
 
     async def has_source(self, kg_graph_id: int, source: str) -> bool:
         """检查该图下是否已存在同来源切片（追加合并重复确认/重传同份笔记的幂等闸门）"""
-        conn = await asyncpg.connect(self.pg_dsn)
-        try:
+        async with pgvector.connection(self.pg_dsn) as conn:
             count = await conn.fetchval(
                 "SELECT count(*) FROM document_chunks "
                 "WHERE kg_graph_id = $1 AND metadata->>'source' = $2 "
@@ -147,8 +145,6 @@ class DocIngestion:
                 kg_graph_id, source, current_student.get(),
             )
             return int(count or 0) > 0
-        finally:
-            await conn.close()
 
     async def _batch_insert(
         self,
@@ -160,8 +156,7 @@ class DocIngestion:
         source_type: str = "",
     ) -> int:
         """批量写入 document_chunks 表"""
-        conn = await asyncpg.connect(self.pg_dsn)
-        try:
+        async with pgvector.connection(self.pg_dsn) as conn:
             async with conn.transaction():
                 records = []
                 for i, sub in enumerate(sub_chunks):
@@ -197,5 +192,3 @@ class DocIngestion:
                     records,
                 )
             return len(sub_chunks)
-        finally:
-            await conn.close()

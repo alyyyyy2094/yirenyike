@@ -11,9 +11,8 @@ import json
 import logging
 import time
 
-import redis.asyncio as aioredis
-
 from app.config import settings
+from app.db.redis import get_redis
 from app.tasks.registry import task_handler
 from app.video_pipeline import bilibili, downloaders, frames, screenshots, transcriber
 from app.video_pipeline.note_generator import generate_note
@@ -46,7 +45,7 @@ async def run_video_note(task_data: dict):
     want_vl = bool(task_data.get("video_understanding"))
     output_key = task_data.get("output_key", f"video:result:{task_id}")
 
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
 
     async def _push(stage: str, extra: dict | None = None) -> None:
         try:
@@ -149,8 +148,6 @@ async def run_video_note(task_data: dict):
     except Exception as e:
         logger.error(f"[VideoNote] Task {task_id}: failed to write result {output_key}: {e}", exc_info=True)
         raise
-    finally:
-        await r.aclose()
     logger.info(f"[VideoNote] Task {task_id}: {result['status']}")
 
 

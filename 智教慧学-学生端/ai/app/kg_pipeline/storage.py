@@ -16,7 +16,7 @@ from typing import Optional
 import networkx as nx
 import psycopg
 
-from app.config import settings
+from app.db.dsn import age_conninfo
 from app.kg_pipeline.age_client import connect_age, execute_cypher
 from app.kg_pipeline.edge_contract import contract_fields
 from app.kg_pipeline.edge_relations import relations_json, relations_of
@@ -29,17 +29,6 @@ class AgeConnectionError(Exception):
     pass
 
 
-def _build_dsn() -> str:
-    """从 settings 构建 PostgreSQL DSN"""
-    return (
-        f"host={settings.AGE_HOST} "
-        f"port={settings.AGE_PORT} "
-        f"dbname={settings.AGE_DB} "
-        f"user={settings.AGE_USER} "
-        f"password={settings.AGE_PASSWORD}"
-    )
-
-
 def _s(value: Optional[str]) -> str:
     """None 兜底为空串（与历史 _escape(None) 行为一致，LLM 抽取字段可能为 None）"""
     return value if value is not None else ""
@@ -49,7 +38,7 @@ class AgeStorage:
     """Apache AGE 持久化适配器"""
 
     def __init__(self, dsn: Optional[str] = None, graph_name: Optional[str] = None):
-        self._dsn = dsn or _build_dsn()
+        self._dsn = dsn or age_conninfo()
         if graph_name:
             self._graph_name = graph_name
         else:

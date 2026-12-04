@@ -19,7 +19,13 @@ logger = logging.getLogger(__name__)
 # 向量配对阈值：与别名建议同档——低于此值不自动配对，进 unmatched 人工裁决
 MIGRATION_VECTOR_THRESHOLD = 0.70
 
+MIGRATION_CACHE_PREFIX = "kg:migration:"  # 与 backend/app/api/kg_migration.py 读缓存保持同一 key
 MIGRATION_TTL = 3600  # 迁移映射缓存（确认制，1 小时内确认）
+
+
+def migration_cache_key(task_id: str) -> str:
+    """迁移映射缓存 key（生成与读取共用，避免两处字面量漂移）"""
+    return f"{MIGRATION_CACHE_PREFIX}{task_id}"
 
 
 def _normalize(name: str) -> str:
@@ -120,15 +126,17 @@ def build_migration_plan(old_storage: AgeStorage, new_storage: AgeStorage) -> di
     return {"mappings": mappings, "unmatched": unmatched}
 
 
-def cache_migration(r, task_id: str, plan: dict, old_graph_name: str, new_graph_name: str) -> None:
+async def cache_migration(r, task_id: str, plan: dict, old_graph_name: str,
+                          new_graph_name: str) -> None:
+    """写入迁移映射缓存（异步 Redis 客户端；AM-02 前误用同步函数，实际从未写入）"""
     payload = json.dumps({**plan, "old_graph_name": old_graph_name, "new_graph_name": new_graph_name},
                          ensure_ascii=False)
-    r.set(f"kg:migration:{task_id}", payload, ex=MIGRATION_TTL)
+    await r.set(migration_cache_key(task_id), payload, ex=MIGRATION_TTL)
 
 
-def load_migration(r, task_id: str) -> dict | None:
-    raw = r.get(f"kg:migration:{task_id}")
+async def load_migration(r, task_id: str) -> dict | None:
+    """读取迁移映射缓存；不存在（过期/已消费）返回 None"""
+    raw = await r.get(migration_cache_key(task_id))
     if raw is None:
         return None
-    import json as _json
-    return _json.loads(raw)
+    return json.loads(raw)

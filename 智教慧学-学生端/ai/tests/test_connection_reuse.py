@@ -30,7 +30,7 @@ async def test_rag_vector_search_reuses_pool_and_releases_connection():
         pipeline = rag_pipeline.RagPipeline(
             embedder=MagicMock(), reranker=MagicMock(), pg_dsn="unused",
         )
-        with patch("app.engines.rag.pipeline.asyncpg.connect", AsyncMock(side_effect=AssertionError("不应新建连接"))):
+        with patch("app.db.pgvector.asyncpg.connect", AsyncMock(side_effect=AssertionError("不应新建连接"))):
             results = [await pipeline._vector_search([0.0], course_id=1) for _ in range(10)]
     finally:
         current_student.reset(token)

@@ -9,21 +9,20 @@ import logging
 import threading
 from typing import Optional
 
-import psycopg2
+import psycopg
 
-from app.config import settings
 from app.account_scope import current_student
+from app.db.dsn import age_conninfo
 
 logger = logging.getLogger(__name__)
 _local = threading.local()
 
 
 def get_connection():
-    """线程内复用只读 psycopg2 连接；连接断开/出错时重建。"""
+    """线程内复用只读 psycopg3 连接；连接断开/出错时重建。"""
     conn = getattr(_local, "conn", None)
     if conn is None or getattr(conn, "closed", 1):
-        conn = psycopg2.connect(_build_dsn())
-        conn.set_session(autocommit=True)
+        conn = psycopg.connect(age_conninfo(), autocommit=True)
         _local.conn = conn
     return conn
 
@@ -36,17 +35,6 @@ def reset_connection() -> None:
             conn.close()
         except Exception:
             pass
-
-
-def _build_dsn() -> str:
-    """从 settings 构建 PostgreSQL DSN（与 AGE 同一实例）"""
-    return (
-        f"host={settings.AGE_HOST} "
-        f"port={settings.AGE_PORT} "
-        f"dbname={settings.AGE_DB} "
-        f"user={settings.AGE_USER} "
-        f"password={settings.AGE_PASSWORD}"
-    )
 
 
 def list_graph_names(status: Optional[str] = "completed") -> list[str]:

@@ -20,8 +20,8 @@ class FakePipeline:
 
 
 @pytest.mark.asyncio
-async def test_result_key_write_failure_is_raised_and_client_closed():
-    redis = SimpleNamespace(set=AsyncMock(), aclose=AsyncMock())
+async def test_result_key_write_failure_is_raised():
+    redis = SimpleNamespace(set=AsyncMock())
 
     async def set_key(key, value, ex=None):
         if key == "kg:result:task-1":
@@ -37,8 +37,6 @@ async def test_result_key_write_failure_is_raised_and_client_closed():
         "output_key": "kg:result:task-1",
     }
     with patch("app.tasks.kg_build.KGPipeline", FakePipeline), \
-         patch("app.tasks.kg_build.aioredis.from_url", return_value=redis):
+         patch("app.tasks.kg_build.get_redis", return_value=redis):
         with pytest.raises(RuntimeError, match="建图结果写入 Redis 失败"):
             await run_kg_build(task)
-
-    redis.aclose.assert_awaited_once()

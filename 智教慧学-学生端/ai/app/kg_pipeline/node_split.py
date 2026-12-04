@@ -19,10 +19,9 @@ import logging
 import uuid
 from typing import Any, Optional
 
-import redis.asyncio as aioredis
 from psycopg.rows import dict_row
 
-from app.config import settings
+from app.db.redis import get_redis
 from app.kg_pipeline.age_client import connect_age, execute_cypher
 from app.kg_pipeline.queries import _strip_agtype
 from app.kg_pipeline.storage import AgeStorage
@@ -236,22 +235,16 @@ def get_full_graph_snapshot(graph_name: str) -> dict:
 
 
 async def cache_split_plan(plan: dict) -> str:
-    """计划缓存 Redis（确认制），返回 task_id"""
+    """计划缓存 Redis（确认制），返回 task_id（客户端由 app.db.redis 共享）"""
     task_id = uuid.uuid4().hex[:16]
-    r = aioredis.from_url(settings.REDIS_URL)
-    try:
-        await r.set(f"kg:split:{task_id}", json.dumps(plan, ensure_ascii=False), ex=SPLIT_PLAN_TTL)
-    finally:
-        await r.aclose()
+    r = get_redis()
+    await r.set(f"kg:split:{task_id}", json.dumps(plan, ensure_ascii=False), ex=SPLIT_PLAN_TTL)
     return task_id
 
 
 async def load_split_plan(task_id: str) -> dict:
-    r = aioredis.from_url(settings.REDIS_URL)
-    try:
-        raw = await r.get(f"kg:split:{task_id}")
-    finally:
-        await r.aclose()
+    r = get_redis()
+    raw = await r.get(f"kg:split:{task_id}")
     if raw is None:
         raise NodeSplitError("拆分计划不存在或已过期（有效期 1 小时）")
     return json.loads(raw)

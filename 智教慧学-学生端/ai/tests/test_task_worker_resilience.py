@@ -52,7 +52,8 @@ async def test_bad_message_and_handler_failure_do_not_stop_worker():
     queue = queue_with(jobs)
     with patch("app.tasks.worker.registry.discover"), \
          patch("app.tasks.worker.registry.get", return_value=entry(handler)), \
-         patch("app.tasks.worker.aioredis.from_url", return_value=queue):
+         patch("app.tasks.worker.get_redis", return_value=queue), \
+         patch("app.tasks.worker.close_redis", AsyncMock()) as close_redis:
         with pytest.raises(asyncio.CancelledError):
             await start_worker()
 
@@ -61,7 +62,7 @@ async def test_bad_message_and_handler_failure_do_not_stop_worker():
     failures = [json.loads(call.args[1]) for call in queue.set.await_args_list]
     assert any("缺少账号归属" in item["error"] for item in failures)
     assert any("ValueError" in item["error"] for item in failures)
-    queue.aclose.assert_awaited_once()
+    close_redis.assert_awaited_once()
     assert current_student.get() is None
 
 
@@ -76,14 +77,14 @@ async def test_unknown_task_type_writes_failure_and_continues():
     ])
     with patch("app.tasks.worker.registry.discover"), \
          patch("app.tasks.worker.registry.get", return_value=None), \
-         patch("app.tasks.worker.aioredis.from_url", return_value=queue):
+         patch("app.tasks.worker.get_redis", return_value=queue), \
+         patch("app.tasks.worker.close_redis", AsyncMock()):
         with pytest.raises(asyncio.CancelledError):
             await start_worker()
 
     payload = json.loads(queue.set.await_args.args[1])
     assert payload["status"] == "failed"
     assert "未知任务类型" in payload["error"]
-    queue.aclose.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -100,11 +101,11 @@ async def test_brpop_failure_retries_then_processes_next_job():
     ])
     with patch("app.tasks.worker.registry.discover"), \
          patch("app.tasks.worker.registry.get", return_value=entry(handler)), \
-         patch("app.tasks.worker.aioredis.from_url", return_value=queue), \
+         patch("app.tasks.worker.get_redis", return_value=queue), \
+         patch("app.tasks.worker.close_redis", AsyncMock()), \
          patch("app.tasks.worker.asyncio.sleep", AsyncMock()) as sleep:
         with pytest.raises(asyncio.CancelledError):
             await start_worker()
 
     assert seen == ["after-retry"]
     sleep.assert_awaited_once_with(1)
-    queue.aclose.assert_awaited_once()

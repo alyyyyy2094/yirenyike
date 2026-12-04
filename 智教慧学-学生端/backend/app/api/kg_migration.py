@@ -35,6 +35,9 @@ from app.services.kg_graph_service import KgGraphService
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+# 与 ai/app/kg_pipeline/migration.py 的 MIGRATION_CACHE_PREFIX 保持一致
+MIGRATION_CACHE_PREFIX = "kg:migration:"
+
 
 class MigrationPlanRequest(BaseModel):
     old_graph_id: int
@@ -53,13 +56,22 @@ class MigrationConfirmRequest(BaseModel):
 async def _load_cached_plan(task_id: str) -> dict:
     r = aioredis.from_url(settings.REDIS_URL)
     try:
-        raw = await r.get(f"kg:migration:{task_id}")
+        raw = await r.get(f"{MIGRATION_CACHE_PREFIX}{task_id}")
     finally:
         await r.aclose()
     if raw is None:
         raise HTTPException(status_code=404, detail="迁移映射不存在或已过期（有效期 1 小时），请重新生成预览")
     import json as _json
     return _json.loads(raw)
+
+
+async def _drop_cached_plan(task_id: str) -> None:
+    """消费成功后的迁移缓存，防止同一 task 重复确认执行"""
+    r = aioredis.from_url(settings.REDIS_URL)
+    try:
+        await r.delete(f"{MIGRATION_CACHE_PREFIX}{task_id}")
+    finally:
+        await r.aclose()
 
 
 @router.post("/migration/plan")
@@ -183,6 +195,12 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
     old_graph.scope = "material"
     new_graph.scope = "base"
     await db.commit()
+    # 确认成功后消费缓存：重复确认返回 404，不再产生第二个迁移任务。
+    # 账本已提交，缓存清理失败只记日志，不能让客户端误以为迁移失败。
+    try:
+        await _drop_cached_plan(task_id)
+    except Exception as e:
+        logger.warning(f"[KG Migration] confirm cache cleanup failed (task={task_id}): {e}")
 
     logger.info(
         f"[KG Migration] confirm task={task_id}: pairs={len(confirmed)} "

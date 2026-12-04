@@ -3,10 +3,10 @@
 > - A 层：47/47 小节各有至少一个可判分检查点。
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
-## Agent 模型流式请求修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-model-http-log-20261204`）
-- [x] `BodySizeLimitMiddleware` 回放请求体后改为委托原始 `receive` 等待真实断开；原实现第二次 `receive` 直接返回 `http.disconnect`，使 `StreamingResponse` 被取消，表现为 200/0 行事件，后端误判 `MODEL_UNAVAILABLE`。新增流式回归 2 项；真实 HTTP 流 315 帧，真实学习回合返回完整归并排序回答；Agent **272 项**测试通过。
-## Agent 模型 HTTPS 证书修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-truststore-20261204`）
-- [x] Agent `llm_planning.py` 注入 `truststore` 使用系统证书库；新增 `truststore>=0.9` 依赖并更新 README。代理 TLS 解密下原先间歇 `CERTIFICATE_VERIFY_FAILED`，表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。三路并发真实模型调用、Agent 270 项测试通过；本机外部 venv 已安装 0.10.5。
+- 2026-12-04 Agent 模型流式请求与 HTTPS 证书修复已完成，见[历史快照](engineering/STATUS历史快照-截至-2026-12-04.md)。
+## 代码架构长期维护与并行治理（2026-12-04，负责人：项目维护者，[计划](plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)：AM-01～AM-14 / 四条 lane / 文件所有权与验收边界）
+- [x] AM-01/AM-02 图谱合并事务与迁移缓存修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/am-01-02-kg-transaction-migration`）：`write_append` 改单事务 + 图名 advisory lock，并发确认按锁内最新快照判重；`cache_migration`/`load_migration` 改 async 并 await，确认后消费缓存（重复确认/过期 404）。AI 全量 **502 passed / 3 skipped**，后端 `test_kg_migration.py` **7 项**。见[AM-01](verification/架构治理AM01追加合并事务化验收-2026-12-04.md)与[AM-02](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md)。
+- [x] AM-06 AI 数据库连接收口（2026-12-04，负责人：实施 AI Agent，分支 `fix/am-01-02-kg-transaction-migration`）：第一批统一 DSN、删重复鉴权、psycopg2 退场；第二批新增 `app/db/pgvector.py` 进程池（未初始化回退单连接）与 `app/db/redis.py` 共享客户端，RAG/入库/语义查找/试卷切片删除/`api/kg.py`/`api/exam.py`/`node_split.py` 复用；第三批 `api/video.py`、`tasks/kg_build.py`/`paper_parse.py`/`video_note.py`、worker 循环统一共享 Redis，worker 退出 `close_redis()`，`pgvector.pool_stats()` 提供池 size/idle/min/max。AI 全量 **514 passed / 3 skipped**，真实本机 PostgreSQL 连接池/向量检索与 Redis 缓存通过。见[第一批](verification/架构治理AM06-1数据库连接收口验收-2026-12-04.md)、[第二批](verification/架构治理AM06-2连接池与Redis共享验收-2026-12-04.md)与[第三批](verification/架构治理AM06-3任务与视频Redis复用验收-2026-12-04.md)验收。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。
@@ -24,7 +24,6 @@
 - [x] CM-14～CM-18 已完成：删除 `planned.ts`/`agent_facts`/`learning_assistant` 等死代码、清理未引用前端模块与 npm 依赖、收口实验入口、标注 `db_dump` 为 013 历史 seed、`backend/tools` 与 `ai/scripts` 迁入 runbook/audits/archive。见[治理收口](engineering/CM13-CM18代码治理收口-2026-12-03.md)。
 - [x] CM-19～CM-22 已完成：三个核心页面拆到 800 行以内（`RuntimeChatPanel`/`Practice`/`KnowledgeExplore` 790/750/782 行）；Playwright 5 条关键链路；backend/ai Dockerfile、`.dockerignore`、`requirements.lock`；文档/CI 收口。2026-12-04 实际构建 backend/ai 镜像并通过容器内导入、非 root、无 `.env` 验证，见[CM-21 构建验收](verification/代码管理CM21-Docker构建验收-2026-12-04.md)与[基线](engineering/代码管理基线-2026-12-03.md)。
 - [x] 合并后统一回归：后端全量 **1774 passed / 1 skipped / 1278 subtests**（0 failed）、AI 全量 **495 项**、前端 **309 项**、`vue-tsc` 与文档自检 **543 篇**通过。Docker 镜像已实际构建并通过容器内导入验证；完整运行态（PostgreSQL/AGE/Redis/模型 Key）、service commit 所有权重写、审核行 ID 数据化、真实连接数/1 万条压测、多实例限流与目标生产环境仍未做。
-
 > 学生端视觉（2026-12-02，Codex）：学生端沿用 B「课程路线」的导航与主题，首页改为「私人书桌」：油画书签、个人 26 周作答日历（手机 13 周）、本周摘要、课程进度和到期复习。工作台、路线与其余页面沿用上轮设计。前端 314 项测试、类型检查和构建通过。Edge 使用模拟接口走查 320～1440px 六档宽度，验证续学、复习定位、浅深主题、新账号与日历失败重试。分布图补充纹理和分隔，统一错题共性与今日复习的图例和筛选状态，首页热力图用空心格表示零作答。Edge 模拟接口验证浅深主题及三档屏宽。待用户验收。C 线跟进（Codex）：今日复习区分加载失败与空队列，复习卡计入总数，卡点链接可定位超出首屏的目标；模拟接口验收覆盖重试、混合与空队列、第 13 组定位、390px 窄屏，以及主线新增的先回忆、核对、自评与计数刷新。
 ## 学生端 UI 三轮优化（2026-12-03，负责人：实施 AI Agent，分支 `feat/student-ui-three-rounds-20261203`）
 - [x] 复习页跟进（Codex）：自评失败后保留参考内容和原请求号，关闭后迟到的响应不会覆盖新回忆弹窗；复习深链接支持高亮及定位独立复习卡，并在同页切换目标时更新定位。KaTeX 随公式页面按需加载，生产构建入口的 gzip JavaScript 由约 444 KB 降至 367 KB，浏览器复验练习题公式和样式正常。
