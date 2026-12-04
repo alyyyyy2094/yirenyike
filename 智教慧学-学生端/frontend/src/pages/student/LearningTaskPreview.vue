@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_KNOWLEDGE, STUDENT_PRACTICE, STUDENT_REVIEW, STUDENT_STUCK } from '@/router/paths'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -120,7 +121,7 @@ function confirmEnd() {
 }
 function openFreePractice() {
   if (props.integrated) {
-    void router.push('/student/practice')
+    void router.push(STUDENT_PRACTICE)
     return
   }
   freeChoice.value = null
@@ -129,8 +130,8 @@ function openFreePractice() {
 }
 function openSource(from: Exclude<PreviewSource, 'free'>) {
   if (props.integrated) {
-    const target = from === 'skill' ? { path: '/student/knowledge', query: { view: 'skill' } }
-      : { path: from === 'review' ? '/student/review' : '/student/stuck' }
+    const target = from === 'skill' ? { path: STUDENT_KNOWLEDGE, query: { view: 'skill' } }
+      : { path: from === 'review' ? STUDENT_REVIEW : STUDENT_STUCK }
     void router.push(target)
     return
   }

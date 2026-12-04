@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 做题记录面板 —— 章节级分组错题列表（2026-10-08 按用户反馈改版）。
  * 原按学科分组粒度过大（单科平台即一坨平铺），改为：
@@ -142,7 +143,7 @@ function toggleCollapse(key: string) {
 function retrainChapter(group: ChapterGroup) {
   if (!course.value || !group.names.length) return
   router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: {
       mode: 'flow',
       module: String(course.value.course_id),
@@ -156,7 +157,7 @@ function redoRecord(record: ExerciseRecordListItem) {
   const cid = course.value?.course_id
   if (!cid) return
   router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { questionId: String(record.question_id), module: String(cid) },
   })
 }

@@ -1,0 +1,227 @@
+.kg-chart-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 500px;
+}
+.kg-chart-2d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  z-index: 1;
+}
+:deep(.kg-edge-overlay) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+:deep(.kg-edge-group) {
+  pointer-events: none;
+}
+:deep(.kg-edge-glow) {
+  fill: none;
+  stroke-linecap: round;
+  filter: blur(4px);
+}
+:deep(.kg-edge-core) {
+  fill: none;
+  stroke-linecap: round;
+}
+:deep(.kg-edge-arrow) {
+  opacity: 0.96;
+}
+:deep(.kg-wave-overlay) {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+:deep(.kg-wave-node) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+  /* wrapper 是 0×0 锚点（transform 被定位占用），入场动画拆两处：
+     锚点只淡入，缩放放内层 svg（不碰定位） */
+  animation: kg-wave-fade 0.45s ease;
+}
+:deep(.kg-wave-svg) {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  animation: kg-wave-in 0.45s ease;
+  transform-origin: center center;
+}
+:deep(.kg-wave-chapter-dot) {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  box-shadow: 0 0 4px rgba(15, 23, 42, 0.45);
+}
+/* 学习状态角标（2026-10-17）：球顶外沿一排小胶囊（图标 + 计数）。
+   颜色走 --badge-color（JS 按类型注入），底色/描边同色系极淡——
+   与球体的掌握度色分工：球说"学到什么程度"，角标说"还有什么待处理"。 */
+:deep(.kg-wave-badges) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  /* 默认居中于球顶上方（JS 每帧按缩放覆盖 top/transform） */
+  transform: translate(-50%, -100%);
+  transform-origin: bottom center;
+  pointer-events: none;
+}
+:deep(.kg-wave-badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  color: var(--badge-color, #e2e8f0);
+  background: rgba(15, 23, 42, 0.85);
+  background: color-mix(in srgb, var(--badge-color, #64748b) 20%, rgba(15, 23, 42, 0.85));
+  border: 1px solid var(--badge-color, #64748b);
+  border-color: color-mix(in srgb, var(--badge-color, #64748b) 72%, transparent);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+:deep(.kg-wave-badge:hover) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.62);
+}
+:deep(.kg-wave-badge-ico) {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+:deep(.kg-wave-badge-count) {
+  font-variant-numeric: tabular-nums;
+}
+/* compact 态：角标只留圆形图标、去掉数字，省横向空间避免糊成噪声 */
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-badges) { gap: 2px; }
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-badge) {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-badge-count) { display: none; }
+@keyframes kg-wave-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes kg-wave-in {
+  from { transform: scale(0.72); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :deep(.kg-wave-node),
+  :deep(.kg-wave-svg) { animation: none; }
+}
+/* 动画分级：仅进行中/薄弱（.kg-wave-live）的球带水波/脉冲，未学与已掌握静态——
+   268 球 × 2 个无限动画是低配机掉帧主因之一 */
+:deep(.kg-wave-node:not(.kg-wave-live) .kg-wave-motion),
+:deep(.kg-wave-node:not(.kg-wave-live) .kg-wave-pulse) {
+  animation: none;
+}
+/* compact 态（zoom < 0.5）：文字整体退场（缩到可读下限以下硬显只会糊成噪声），
+   信息靠 hover tooltip 与放大后恢复 */
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-name),
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-percent),
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-chapter-dot) {
+  display: none !important;
+}
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-motion),
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-pulse) {
+  animation: none;
+}
+/* 行带掌握进度条（技能树模式）：章名标签下方的"已掌握 X/N"比例条 */
+:deep(.kg-layer-progress) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+}
+:deep(.kg-layer-progress)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--kg-layer-frac, 0%);
+  border-radius: 2px;
+  background: #10b981;
+  transition: width 0.4s ease;
+}
+:deep(.kg-layer-progress[data-done='1'])::after {
+  background: #34d399;
+}
+@media (prefers-reduced-motion: reduce) {
+  :deep(.kg-layer-progress)::after { transition: none; }
+}
+:deep(.kg-wave-percent) {
+  fill: #fff;
+  font-size: 25px;
+  font-weight: 700;
+  font-family: Arial, sans-serif;
+  paint-order: stroke;
+  stroke: rgba(15, 23, 42, 0.35);
+  stroke-width: 1.5px;
+}
+:deep(.kg-wave-name) {
+  position: absolute;
+  /* 定宽 + translateX(-50%) 居中：锚点容器是 0×0，绝对定位子元素按可用宽度收缩
+     （可用宽=0），不定宽会逐字换行竖排 */
+  width: 150px;
+  /* 球下方名字直接浮在画布上，跟主题字色走（球内白字有深色衬底不受影响）；
+     定位 = 锚点下方（top 由 JS 按"球半径×zoom + 间距"设置），不随 zoom 缩字保持可读 */
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  white-space: normal;
+  transform: translateX(-50%);
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.92);
+}
+:deep(.kg-wave-motion) {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kg-wave-drift 2.8s linear infinite;
+}
+:deep(.kg-wave-pulse) {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kg-wave-pulse 2.8s ease-in-out infinite;
+}
+@keyframes kg-wave-drift {
+  0% { transform: translateX(-8px); }
+  50% { transform: translateX(8px); }
+  100% { transform: translateX(-8px); }
+}
+@keyframes kg-wave-pulse {
+  0%, 100% { transform: scale(0.96); opacity: 0.42; }
+  50% { transform: scale(1.04); opacity: 0.08; }
+}

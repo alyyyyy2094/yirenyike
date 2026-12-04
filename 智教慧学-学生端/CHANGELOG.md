@@ -1,6 +1,21 @@
 # 更新日志
 
 - fix（2026-12-04）：一句话/简要回答完全不显示出处：正文不再附 `chunk_id`、`quote`、`unreviewed` 或事实卡状态；只有明确要求依据/原文/出处或完整讲解时才显示。真实“一句话解释归并排序”已实测为纯答案单句，Agent 10 项定向测试通过。
+
+- refactor（2026-12-04）：AM-12 路由与请求基础设施收口：新增 `router/paths.ts` 和 23 个具名路由，生产代码 `/student/...` 路由字面量清零；SSE 统一到 `api/sse.ts`，AI 四个流统一 `api/ai.ts` 的 `postAIStream`，学习回执读取/恢复统一到 `useWriteReceipt`；课程选择统一 `/practice/courses`，题型标签统一 `constants/questionTypes.ts`，掌握度 0～1/0～5 转换统一 `utils/mastery.ts`；删除无引用 `CourseStatusPanel.vue`。前端 **52 文件/385 项**、`vue-tsc`、生产构建、E2E **11/11**（含 AM-13/14 严格 mock 复跑）通过，见[验收](docs/verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)。
+
+- refactor（2026-12-04）：AM-11 第二批知识地图：`KnowledgeGraph2D.vue` **1355→303 行**，纯布局/配色/标签/前置链路/技能树视图/碰撞剔除/边分级下沉到 `features/knowledge-graph/model.ts`，水球与边叠加层迁入 `useGraphOverlay.ts`，scoped 样式外置 `KnowledgeGraph2D.scss`；新增 13 项单测与 1 条 2D 水球/边叠加层 E2E。AM-11 收口：6 个巨型文件均 <800 行，前端 **48 文件/372 项**、`vue-tsc`、生产构建、E2E **11/11** 通过，见[第二批验收](docs/verification/前端AM11-第二批次巨型页面拆分验收-2026-12-04.md)。
+
+- refactor（2026-12-04）：AM-11 第二批结构操作：`OperationPractice.vue` **1008→592 行**，拆出顶行进度/选题、结算面板、操作日志、AI 出题弹层 4 个组件；结构/遍历标签、可选值与位号池、已访问值、题目三态、操作按钮文案与草稿摘要下沉到 `features/operation/model.ts`。新增 6 项单测与 1 条点选执行 E2E，前端 **47 文件/359 项**、`vue-tsc` 和生产构建通过。
+
+- refactor（2026-12-04）：AM-11 第二批卡点本：`StuckBook.vue` **1083→357 行**，拆出概览、分组列表、归并确认弹层 3 个组件；按知识点分组/排序、未解决过滤、搜索、深链接补组、集中度、来源文案与重做路由下沉到 `features/stuck/model.ts`。新增 6 项单测与 1 条未解决/搜索 E2E，前端 **46 文件/353 项**、`vue-tsc` 和生产构建通过。
+
+- refactor（2026-12-04）：AM-11 第二批错题共性：`MistakePatterns.vue` **1445→576 行**，拆出概览、集中度/严重度可视化、薄弱知识点列表、共性本 4 个组件；严重度 3/2 阈值、默认筛选、搜索、集中度前 8、共性本幂等键、题型文案与再练路由下沉到 `features/mistakes/model.ts`。新增 8 项单测与 1 条筛选/搜索/共性本 E2E，前端 **45 文件/347 项**、`vue-tsc` 和生产构建通过。
+
+- refactor（2026-12-04）：AM-11 第二批试卷面板：`PaperListPanel.vue` **1107→101 行**，拆出清单、单卷详情、题面校对、原卷查看、改挂弹层 5 个组件；单卷统计/章分组、挂接置信度、答案校验文案、原卷页码与题面清洗下沉到 `paperModel.ts`。新增 9 项单测与 1 条试卷清单 E2E，前端 **44 文件/339 项**、`vue-tsc` 和生产构建通过。
+
+- refactor（2026-12-04）：AM-11 第一批拆分今日复习页：`ReviewQueue.vue` **1622→415 行**，新增 `features/review/model.ts` 纯函数与 `useReviewQueue`/`useReviewStudy`，拆出到期/概览/排期/闪卡/回忆弹层 5 个组件；逾期 30/7 天分层、默认筛选、搜索、深链接、7 天柱高与自评文案不再写在页面；SM-2、回执、账号隔离和原有无障碍文案不变。前端 **42 文件/330 项**、`vue-tsc`、生产构建与 `review-recall` 2 条 E2E 通过，见[验收](docs/verification/前端AM11-ReviewQueue纯函数抽取与拆分验收-2026-12-04.md)。
+
 - fix（2026-12-04）：教学协调者回答范围收口：先判断学生问的是定义、步骤、复杂度、易错点、条件还是完整讲解，只回答被问到的部分；事实卡只展开相关字段，`unreviewed` 状态只在结尾说明一次。真实“一句话解释归并排序”已从整篇讲义降为一段定义 + 一句复杂度，Agent 10 项定向测试通过。
 - fix（2026-12-04）：修复 Agent 请求体大小中间件取消流式响应导致的“模型服务暂时不可用”：回放请求体后必须委托原始 `receive` 等待真实断开，不能立即返回 `http.disconnect`。真实回合已返回完整归并排序回答，HTTP 流 315 帧，Agent **272 项**测试通过。
 - fix（2026-12-04）：Agent 模型 HTTPS 改为 `truststore` 注入系统证书库，修复代理 TLS 解密下间歇 `CERTIFICATE_VERIFY_FAILED` 导致模型服务不可用；新增 `truststore>=0.9` 依赖并补充 Agent README。三路并发真实模型调用与 Agent 270 项测试通过。

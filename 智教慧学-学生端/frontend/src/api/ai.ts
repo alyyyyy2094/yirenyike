@@ -1,6 +1,6 @@
 import type { AgentEventV2 } from '@/types/agent'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
-import { readSSE } from './sse'
+import { readSSE, type SSEReadResult } from './sse'
 
 const API_BASE = '/api'
 
@@ -39,6 +39,71 @@ export interface LegacyAgentSSEEvent {
 
 export type AgentSSEEvent = LegacyAgentSSEEvent | AgentEventV2
 
+interface AIStreamOptions {
+  signal?: AbortSignal
+  blockMode?: boolean
+  /** 引导式接口返回 JSON detail；其余接口沿用 HTTP statusText。 */
+  parseErrorDetail?: boolean
+  onData: (data: string) => 'stop' | void
+}
+
+/**
+ * 统一的 AI 流式 POST：令牌、账号切换、HTTP 错误和 SSE reader 只在这里处理。
+ * 账号切换或主动取消时返回 null，调用方不再触发 onDone。
+ */
+async function postAIStream(
+  path: string,
+  body: unknown,
+  options: AIStreamOptions,
+): Promise<SSEReadResult | null> {
+  const session = accountSnapshot()
+  const token = session.token
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+      signal: options.signal,
+    })
+
+    if (!isCurrentAccount(session)) {
+      await response.body?.cancel()
+      return null
+    }
+    if (!response.ok) {
+      if (options.parseErrorDetail) {
+        const error = await response.json().catch(() => null)
+        const message = typeof error?.detail === 'string'
+          ? error.detail
+          : `HTTP ${response.status}: ${response.statusText}`
+        throw new Error(message)
+      }
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    return await readSSE(
+      response,
+      {
+        blockMode: options.blockMode,
+        shouldContinue: () => isCurrentAccount(session),
+      },
+      options.onData,
+    )
+  } catch (error) {
+    // 切号后网络层再抛错也不再回调旧页面。
+    if (!isCurrentAccount(session)) return null
+    throw error
+  }
+}
+
+function handleStreamError(error: unknown, onError: (err: Error) => void) {
+  if (error instanceof DOMException && error.name === 'AbortError') return
+  onError(error instanceof Error ? error : new Error(String(error)))
+}
+
 /**
  * 快速回答 — 流式调用
  */
@@ -50,32 +115,13 @@ export async function sendQuickMessage(
   onError: (err: Error) => void,
   opts: { signal?: AbortSignal; questionId?: number } = {},
 ): Promise<void> {
-  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    session = accountSnapshot()
-    const token = session.token
     const body: Record<string, unknown> = { message, history }
     // 做题页自由提问带题目 id：backend 判定本题未提交时约束 AI 不直接剧透答案
     if (opts.questionId) body.question_id = opts.questionId
-    const response = await fetch(`${API_BASE}/ai/chat/quick`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(body),
+    const result = await postAIStream('/ai/chat/quick', body, {
       signal: opts.signal,
-    })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    }
-
-    const result = await readSSE(
-      response,
-      { shouldContinue: () => isCurrentAccount(session!) },
-      (data) => {
+      onData: (data) => {
         try {
           const parsed = JSON.parse(data) as ChatChunk
           if (parsed.content || parsed.reasoning) onChunk(parsed)
@@ -83,12 +129,10 @@ export async function sendQuickMessage(
           // 忽略解析错误
         }
       },
-    )
-    if (result !== 'stopped') onDone()
-  } catch (err) {
-    if (session && !isCurrentAccount(session)) return
-    if (err instanceof DOMException && err.name === 'AbortError') return
-    onError(err instanceof Error ? err : new Error(String(err)))
+    })
+    if (result && result !== 'stopped') onDone()
+  } catch (error) {
+    handleStreamError(error, onError)
   }
 }
 
@@ -112,10 +156,7 @@ export async function sendGuidedHint(
   onError: (err: Error) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    session = accountSnapshot()
-    const token = session.token
     const body: Record<string, unknown> = {
       question_id: questionId,
       // 页面用0表示“看讲解”，接口级别仍须1~3；讲解态由unveil独立控制。
@@ -124,28 +165,12 @@ export async function sendGuidedHint(
       repeat: opts.repeat ?? false,
     }
     if (opts.studentAnswer) body.student_answer = opts.studentAnswer
-    const response = await fetch(`${API_BASE}/ai/chat/guided`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(body),
-      signal,
-    })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      const error = await response.json().catch(() => null)
-      const message = typeof error?.detail === 'string' ? error.detail : `HTTP ${response.status}: ${response.statusText}`
-      throw new Error(message)
-    }
 
     let hasVisibleContent = false
-    const result = await readSSE(
-      response,
-      { shouldContinue: () => isCurrentAccount(session!) },
-      (data) => {
+    const result = await postAIStream('/ai/chat/guided', body, {
+      signal,
+      parseErrorDetail: true,
+      onData: (data) => {
         try {
           const parsed = JSON.parse(data) as (ChatChunk & Partial<GuidedHintMeta> & { meta?: GuidedHintMeta; error?: string })
           if (parsed.meta) {
@@ -162,17 +187,15 @@ export async function sendGuidedHint(
           // 忽略解析错误
         }
       },
-    )
+    })
     if (result === 'done') {
       if (hasVisibleContent) onDone()
       else onError(new Error('AI 未返回提示内容，请重试'))
     } else if (result === 'eof') {
       onError(new Error('引导回复未完整返回，请重试'))
     }
-  } catch (err) {
-    if (session && !isCurrentAccount(session)) return
-    if (err instanceof DOMException && err.name === 'AbortError') return
-    onError(err instanceof Error ? err : new Error(String(err)))
+  } catch (error) {
+    handleStreamError(error, onError)
   }
 }
 
@@ -188,32 +211,13 @@ export async function sendDeepMessage(
   sourceDocumentIds: number[] = [],
   signal?: AbortSignal,
 ): Promise<void> {
-  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    session = accountSnapshot()
-    const token = session.token
     // source_document_ids 非空 = 指定资料问答（backend 解析文件名后收敛 deep 检索域）
     const body: Record<string, unknown> = { question, history }
     if (sourceDocumentIds.length) body.source_document_ids = sourceDocumentIds
-    const response = await fetch(`${API_BASE}/ai/chat/deep`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(body),
+    const result = await postAIStream('/ai/chat/deep', body, {
       signal,
-    })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    }
-
-    const result = await readSSE(
-      response,
-      { shouldContinue: () => isCurrentAccount(session!) },
-      (data) => {
+      onData: (data) => {
         try {
           const parsed = JSON.parse(data) as ChatChunk
           if (parsed.content || parsed.reasoning) onChunk(parsed)
@@ -221,12 +225,10 @@ export async function sendDeepMessage(
           // 忽略解析错误
         }
       },
-    )
-    if (result !== 'stopped') onDone()
-  } catch (err) {
-    if (session && !isCurrentAccount(session)) return
-    if (err instanceof DOMException && err.name === 'AbortError') return
-    onError(err instanceof Error ? err : new Error(String(err)))
+    })
+    if (result && result !== 'stopped') onDone()
+  } catch (error) {
+    handleStreamError(error, onError)
   }
 }
 
@@ -243,40 +245,25 @@ export async function sendAgentMessage(
   onError: (err: Error) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    session = accountSnapshot()
-    const token = session.token
-    const response = await fetch(`${API_BASE}/ai/agent/chat`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ message, history, kg_graph_ids: kgGraphIds, message_id: messageId }),
+    const result = await postAIStream('/ai/agent/chat', {
+      message,
+      history,
+      kg_graph_ids: kgGraphIds,
+      message_id: messageId,
+    }, {
       signal,
-    })
-
-    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    }
-
-    const result = await readSSE(
-      response,
-      { blockMode: true, shouldContinue: () => isCurrentAccount(session!) },
-      (data) => {
+      blockMode: true,
+      onData: (data) => {
         try {
           onEvent(JSON.parse(data) as AgentSSEEvent)
         } catch (error) {
           console.warn('[Agent SSE] 无法解析事件', { data, error })
         }
       },
-    )
-    if (result !== 'stopped') onDone()
-  } catch (err) {
-    if (session && !isCurrentAccount(session)) return
-    if (err instanceof DOMException && err.name === 'AbortError') return
-    onError(err instanceof Error ? err : new Error(String(err)))
+    })
+    if (result && result !== 'stopped') onDone()
+  } catch (error) {
+    handleStreamError(error, onError)
   }
 }

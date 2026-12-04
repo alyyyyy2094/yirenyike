@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios'
 import request from '@/utils/request'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+import { readSSE } from './sse'
 
 export type RuntimeTurnStatus = 'accepted' | 'running' | 'waiting' | 'finished' | 'failed' | 'cancelled'
 export type RuntimeWaitKind = 'learner_answer' | 'clarification' | 'approval'
@@ -415,34 +416,20 @@ export async function streamRuntimeEvents(
   if (!response.ok) throw await detailError(response)
   if (!response.body) return
 
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  while (true) {
-    const { value, done } = await reader.read()
-    if (done) break
-    if (!isCurrentAccount(snapshot)) {
-      await reader.cancel()
-      throw new RuntimeApiError('账号已切换，已停止当前事件流。', 401, 'AUTH_REQUIRED')
-    }
-    buffer += decoder.decode(value, { stream: true })
-    let boundary = buffer.indexOf('\n\n')
-    while (boundary >= 0) {
-      const frame = buffer.slice(0, boundary)
-      buffer = buffer.slice(boundary + 2)
-      const dataLines = frame.split('\n')
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trim())
-      if (dataLines.length) {
-        try {
-          const event = JSON.parse(dataLines.join('\n')) as RuntimeEvent
-          if (event && typeof event.type === 'string') onEvent(event)
-        } catch {
-          // 忽略无法解析的保活/框架行。
-        }
+  const result = await readSSE(
+    response,
+    { blockMode: true, shouldContinue: () => isCurrentAccount(snapshot) },
+    (data) => {
+      try {
+        const event = JSON.parse(data) as RuntimeEvent
+        if (event && typeof event.type === 'string') onEvent(event)
+      } catch {
+        // 忽略无法解析的保活/框架行。
       }
-      boundary = buffer.indexOf('\n\n')
-    }
+    },
+  )
+  if (result === 'stopped' && !isCurrentAccount(snapshot)) {
+    throw new RuntimeApiError('账号已切换，已停止当前事件流。', 401, 'AUTH_REQUIRED')
   }
 }
 

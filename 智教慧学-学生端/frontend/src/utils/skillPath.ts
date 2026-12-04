@@ -2,6 +2,7 @@ import type { LocationQuery, LocationQueryRaw } from 'vue-router'
 import { fetchGraphData, fetchGraphList, type GraphData, type GraphNode, type KgGraphInfo } from '@/api/knowledge'
 import { fetchCourses } from '@/api/practice'
 import { computePrereqPath, type PrereqPath } from './skillTree'
+import { STUDENT_KNOWLEDGE, STUDENT_PLAN, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 
 /** 路由只保留目标身份，不保存掌握度或完成状态；每次从现有服务重算。 */
 export interface SkillPathGoal {
@@ -22,11 +23,11 @@ export function skillGoalQuery(goal: SkillPathGoal): LocationQueryRaw {
 }
 
 export function skillReturnRoute(goal: SkillPathGoal) {
-  return { path: '/student/knowledge', query: { ...skillGoalQuery(goal), view: 'skill' } }
+  return { path: STUDENT_KNOWLEDGE, query: { ...skillGoalQuery(goal), view: 'skill' } }
 }
 
 export function skillPracticeRoute(goal: SkillPathGoal, courseId: number, node: GraphNode) {
-  return { path: '/student/practice/panel', query: {
+  return { path: STUDENT_PRACTICE_PANEL, query: {
     ...skillGoalQuery(goal), mode: 'flow', module: String(courseId), names: node.name,
     skillNode: node.id, ...(node.uid ? { skillNodeUid: node.uid } : {}),
   } }
@@ -34,7 +35,7 @@ export function skillPracticeRoute(goal: SkillPathGoal, courseId: number, node: 
 
 /** 链接仅保存身份；不携带解锁/达标结论，也不自动生成任务。 */
 export function skillTaskRoute(goal: SkillPathGoal, courseId: number, node: GraphNode) {
-  return { path: '/student/plan', query: { from_skill: '1', module: String(courseId),
+  return { path: STUDENT_PLAN, query: { from_skill: '1', module: String(courseId),
     graphId: String(goal.graphId), skillTargetUid: goal.targetUid, skillNodeUid: node.uid } }
 }
 

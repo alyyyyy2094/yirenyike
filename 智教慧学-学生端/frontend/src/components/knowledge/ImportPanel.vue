@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_KNOWLEDGE } from '@/router/paths'
 /**
  * 导入建图面板 —— 资料导入即建图：上传 PDF/MD/TXT（服务端配置限制）、提交构建任务、
  * 任务列表轮询（进度/结果统计/失败原因）。原「图谱构建」页的主体。
@@ -85,7 +86,7 @@ async function handleSubmit(): Promise<void> {
 }
 
 function goToGraph(): void {
-  router.push('/student/knowledge')
+  router.push(STUDENT_KNOWLEDGE)
 }
 
 function statusBadgeClass(s: string): string {

@@ -1,13 +1,13 @@
 # STATUS — 项目当前状态
 > 口径速查（2026-12-03）：OI Wiki 撤回规则覆盖正式站和预览站。微知识点逐项检查误区，迁移继续校验单一 head 与已登记的版本链。当前课程覆盖清单同步 DFS、Dijkstra 的证据路径。
 > - A 层：47/47 小节各有至少一个可判分检查点。
-> - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
-> - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
+> - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0；47×10 能力矩阵 ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
 ## Agent 模型链路与回答范围修复（2026-12-04，负责人：实施 AI Agent）
 - [x] `truststore` 系统证书库修复代理 TLS `CERTIFICATE_VERIFY_FAILED`；`BodySizeLimitMiddleware` 回放后委托原始 `receive`，修复流式 200/0 行误判 `MODEL_UNAVAILABLE`；教学回答按问题范围选事实卡字段，一句话/简要回答不显示出处，`unreviewed` 只在明确要求依据或完整讲解时说明。真实 HTTP 流 315 帧、真实回合完成，Agent **273 项**通过；相关流水见[历史快照](engineering/STATUS历史快照-截至-2026-12-04.md)。
 ## 代码架构长期维护与并行治理（2026-12-04，负责人：项目维护者，[计划](plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)：AM-01～AM-14 / 四条 lane / 文件所有权与验收边界）
 - [x] AM-01/AM-02 图谱合并事务与迁移缓存修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/am-01-02-kg-transaction-migration`）：`write_append` 改单事务 + 图名 advisory lock，并发确认按锁内最新快照判重；`cache_migration`/`load_migration` 改 async 并 await，确认后消费缓存（重复确认/过期 404）。AI 全量 **502 passed / 3 skipped**，后端 `test_kg_migration.py` **7 项**。见[AM-01](verification/架构治理AM01追加合并事务化验收-2026-12-04.md)与[AM-02](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md)。
 - [x] AM-06 AI 数据库连接收口（2026-12-04，负责人：实施 AI Agent，分支 `fix/am-01-02-kg-transaction-migration`）：第一批统一 DSN、删重复鉴权、psycopg2 退场；第二批新增 `app/db/pgvector.py` 进程池（未初始化回退单连接）与 `app/db/redis.py` 共享客户端，RAG/入库/语义查找/试卷切片删除/`api/kg.py`/`api/exam.py`/`node_split.py` 复用；第三批 `api/video.py`、`tasks/kg_build.py`/`paper_parse.py`/`video_note.py`、worker 循环统一共享 Redis，worker 退出 `close_redis()`，`pgvector.pool_stats()` 提供池 size/idle/min/max。AI 全量 **514 passed / 3 skipped**，真实本机 PostgreSQL 连接池/向量检索与 Redis 缓存通过。见[第一批](verification/架构治理AM06-1数据库连接收口验收-2026-12-04.md)、[第二批](verification/架构治理AM06-2连接池与Redis共享验收-2026-12-04.md)与[第三批](verification/架构治理AM06-3任务与视频Redis复用验收-2026-12-04.md)验收。
+- [x] 前端 AM-11/AM-12 收口（2026-12-04，负责人：实施 AI Agent，分支 `feat/frontend-am12-contract-routing-20261204`）：6 个巨型文件降到 800 行以内；路由/SSE/AI 流/回执/课程目录/题型标签/掌握度换算单一来源；前端 **52 文件/385 项**、`vue-tsc`、构建、E2E 11/11，见[AM-12 验收](verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)与[AM-11 第二批](verification/前端AM11-第二批次巨型页面拆分验收-2026-12-04.md)。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。

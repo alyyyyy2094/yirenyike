@@ -1,6 +1,8 @@
+import { LOGIN_PATH, STUDENT_HOME } from '@/router/paths'
+
 /** 登录只恢复本站学生页面；任务身份仍由后端按登录账号核验。 */
 export function safeReturnPath(value: unknown): string {
-  const fallback = '/student/home'
+  const fallback = STUDENT_HOME
   if (typeof value !== 'string' || !/^\/student(?:\/|\?|#|$)/.test(value) || /[\u0000-\u0020\\]/.test(value)) return fallback
   try {
     const url = new URL(value, 'https://local.invalid')
@@ -14,5 +16,5 @@ export function safeReturnPath(value: unknown): string {
 }
 
 export function loginUrl(target: unknown): string {
-  return '/login?' + new URLSearchParams({ redirect: safeReturnPath(target) }).toString()
+  return `${LOGIN_PATH}?` + new URLSearchParams({ redirect: safeReturnPath(target) }).toString()
 }

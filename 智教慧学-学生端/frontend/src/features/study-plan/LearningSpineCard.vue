@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_STUDY } from '@/router/paths'
 import { ref, watch } from 'vue'
 import { ChevronRight, ListChecks } from 'lucide-vue-next'
 import { personalizationApi, type LearnerStateSnapshot, type LearningSpine } from '@/api/personalization'
@@ -62,7 +63,7 @@ async function loadLearner() {
       </details>
     </template>
     <p v-else>{{ spine?.message || '暂时没有可展示的学习依据。' }}</p>
-    <RouterLink class="evidence-link" :to="{ path: '/student/study', query: { course_id: courseId } }">
+    <RouterLink class="evidence-link" :to="{ path: STUDENT_STUDY, query: { course_id: courseId } }">
       查看课程学情 <ChevronRight :size="16" />
     </RouterLink>
   </section>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PLAN } from '@/router/paths'
 const props = defineProps<{
   conversation: string
   title: string
@@ -46,7 +47,7 @@ const emit = defineEmits<{
     </div>
   </header>
   <div v-if="props.returnSkill && props.courseId" class="runtime-chat-actions">
-    <RouterLink class="aly-btn-ghost" :to="{ path: '/student/plan',
+    <RouterLink class="aly-btn-ghost" :to="{ path: STUDENT_PLAN,
       query: { skill_id: props.returnSkill, course_id: props.courseId } }">返回对应检查点</RouterLink>
   </div>
   <div v-if="props.diagnosticPrompt" class="runtime-chat-actions">

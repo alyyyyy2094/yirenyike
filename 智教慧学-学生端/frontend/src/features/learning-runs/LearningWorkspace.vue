@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_EVIDENCE, STUDENT_KNOWLEDGE, STUDENT_ROUTE, STUDENT_STUDY } from '@/router/paths'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowRight, BookOpen, ChevronRight, History, ListChecks } from 'lucide-vue-next'
@@ -222,7 +223,7 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <nav v-if="courseName || chapterName" class="lesson-breadcrumb" aria-label="课程位置">
-              <RouterLink :to="{ path: '/student/route', query: courseQuery }">{{ courseName || '学习路线' }}</RouterLink>
+              <RouterLink :to="{ path: STUDENT_ROUTE, query: courseQuery }">{{ courseName || '学习路线' }}</RouterLink>
               <template v-if="chapterName"><ChevronRight :size="13" /><span>{{ chapterName }}</span></template>
             </nav>
             <div class="lesson-title">
@@ -244,7 +245,7 @@ onBeforeUnmount(() => {
             </button>
             <button v-if="currentRun && !['completed', 'ended'].includes(currentRun.status)" type="button"
               class="ws-btn" :disabled="disabled || endConfirm" @click="endConfirm = true">结束任务</button>
-            <router-link class="ws-btn ws-plan-link" :to="{ path: '/student/route', query: courseQuery }">
+            <router-link class="ws-btn ws-plan-link" :to="{ path: STUDENT_ROUTE, query: courseQuery }">
               学习路线
             </router-link>
             <button v-if="currentRun && chatTaskMode" ref="routeToggle" class="ws-btn conversation-route-toggle"
@@ -291,7 +292,7 @@ onBeforeUnmount(() => {
             已把「{{ studyNavigation.target.goal_text }}」填入下方目标；请核对并确认，只打开链接不会创建任务。
           </p>
           <div class="ws-actions">
-            <button type="button" @click="router.push({ path: '/student/study', query: courseQuery })">查看课程学情</button>
+            <button type="button" @click="router.push({ path: STUDENT_STUDY, query: courseQuery })">查看课程学情</button>
           </div>
         </template>
       </section>
@@ -358,10 +359,10 @@ onBeforeUnmount(() => {
             </section>
             <section class="ws-card">
               <h2>本节资料</h2>
-              <RouterLink class="material-link" :to="{ path: '/student/knowledge', query: { module: contextualCourseId } }">
+              <RouterLink class="material-link" :to="{ path: STUDENT_KNOWLEDGE, query: { module: contextualCourseId } }">
                 <BookOpen :size="16" /> 教材目录 <ChevronRight :size="15" />
               </RouterLink>
-              <RouterLink class="material-link" :to="{ path: '/student/evidence', query: courseQuery }">学习档案 <ChevronRight :size="15" /></RouterLink>
+              <RouterLink class="material-link" :to="{ path: STUDENT_EVIDENCE, query: courseQuery }">学习档案 <ChevronRight :size="15" /></RouterLink>
             </section>
           </aside>
         </div>

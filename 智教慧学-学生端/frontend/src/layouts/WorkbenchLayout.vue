@@ -9,6 +9,7 @@ import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
 import brandMark from '@/assets/brand-mark.svg'
 import StudentNavigation from './StudentNavigation.vue'
 import { studentNavigation } from './studentNavigation'
+import { STUDENT_HOME, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,14 +21,14 @@ const reducedMotion = ref(false)
 const mobileQuery = window.matchMedia('(max-width: 850px)')
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-const practiceGoal = computed(() => route.path === '/student/practice/panel' ? readSkillPathGoal(route.query) : null)
+const practiceGoal = computed(() => route.path === STUDENT_PRACTICE_PANEL ? readSkillPathGoal(route.query) : null)
 const canGoBack = computed(() => {
   void route.fullPath
   return Boolean(practiceGoal.value || router.options.history.state.back)
 })
 const locationTitle = computed(() => {
   const item = studentNavigation.find(item => route.path === item.path || route.path.startsWith(item.path + '/'))
-  return route.path === '/student/home' ? '我的书桌' : item?.label ?? '学习工作台'
+  return route.path === STUDENT_HOME ? '我的书桌' : item?.label ?? '学习工作台'
 })
 const dateLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())
 const isPreview = computed(() => route.path.startsWith('/preview/'))
@@ -80,7 +81,7 @@ onBeforeUnmount(() => {
   <div class="course-shell aly-font">
     <a class="skip-link" href="#student-content">跳到内容</a>
     <aside class="desktop-rail" aria-label="学生端侧栏">
-      <RouterLink class="brand" to="/student/home">
+      <RouterLink class="brand" :to="STUDENT_HOME">
         <img :src="brandMark" alt="" width="34" height="34" />一人一课
       </RouterLink>
       <StudentNavigation :public-preview="isPreview" />
@@ -93,7 +94,7 @@ onBeforeUnmount(() => {
             aria-controls="student-nav-dialog" :aria-expanded="drawerOpen" @click="openDrawer">
             <Menu :size="21" />
           </button>
-          <RouterLink class="brand mobile-brand" to="/student/home">
+          <RouterLink class="brand mobile-brand" :to="STUDENT_HOME">
             <img :src="brandMark" alt="" width="29" height="29" />一人一课
           </RouterLink>
           <button v-if="canGoBack" class="back icon-button" type="button"
@@ -119,7 +120,7 @@ onBeforeUnmount(() => {
       @close="onDrawerClosed" @click.self="closeDrawer">
       <div class="mobile-rail-content">
         <header class="drawer-head">
-          <RouterLink class="brand" to="/student/home" @click="closeDrawer">
+          <RouterLink class="brand" :to="STUDENT_HOME" @click="closeDrawer">
             <img :src="brandMark" alt="" width="32" height="32" />一人一课
           </RouterLink>
           <button class="icon-button" type="button" aria-label="关闭导航" autofocus @click="closeDrawer"><X :size="21" /></button>

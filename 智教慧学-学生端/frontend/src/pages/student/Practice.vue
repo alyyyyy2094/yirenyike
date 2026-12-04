@@ -2,7 +2,7 @@
   <div class="aly-page practice-page">
     <header class="course-heading practice-heading">
       <h1>{{ isFlowMode ? '刷题练习' : '题目练习' }}</h1>
-      <RouterLink class="aly-btn-ghost" to="/student/practice">练习首页</RouterLink>
+      <RouterLink class="aly-btn-ghost" to=STUDENT_PRACTICE>练习首页</RouterLink>
     </header>
     <SkillPathProgress :revision="skillRevision" :busy="submitting || flowLoading" :can-continue="isAnswerSubmitted || (flowExhausted && (flowStats?.total ?? 0) > 0)"
       @continue="continueSkillPractice" />
@@ -35,7 +35,7 @@
           <div class="question-header">
             <h3 class="title-red">题目<template v-if="!isFlowMode"> ({{ cachedIdList.length > 0 ? cachedIndex + 1 : currentIndex + 1 }} / {{ cachedIdList.length > 0 ? cachedIdList.length : questions.length }})</template>：</h3>
             <!-- 题型与难度徽标（作答前即可见，不影响防剧透——考点才剧透） -->
-            <el-tag size="small" effect="plain" class="q-meta-tag">{{ typeLabel(currentQuestion.question_type) }}</el-tag>
+            <el-tag size="small" effect="plain" class="q-meta-tag">{{ questionTypeLabel(currentQuestion.question_type) }}</el-tag>
             <el-tag size="small" type="info" effect="plain" class="q-meta-tag">难度 {{ currentQuestion.question_difficulty }}/5</el-tag>
             <!-- 刷题流：考点默认折叠（防剧透），提交判分后自动展开 -->
             <template v-if="isFlowMode">
@@ -199,7 +199,7 @@
           <div v-if="isFlowMode && flowStats" class="flow-exhausted">
             <p v-if="skillGoal && flowStats.total === 0" class="flow-done-tip">
               当前站尚无对应题目，可以先查看覆盖分析补题；补题后返回本页重试，目标会保留。
-              <el-button size="small" @click="router.push({ path: '/student/practice', query: { tab: 'coverage' } })">查看覆盖分析</el-button>
+              <el-button size="small" @click="router.push({ path: STUDENT_PRACTICE, query: { tab: 'coverage' } })">查看覆盖分析</el-button>
             </p>
             <p class="flow-done-line">
               本范围共 <b>{{ flowStats.total }}</b> 题：已掌握 <b>{{ flowStats.done_right }}</b> ·
@@ -259,11 +259,13 @@
 </template>
 
 <script setup lang="ts">
+import { STUDENT_PRACTICE } from '@/router/paths'
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { AlertTriangle } from 'lucide-vue-next'
 import { fetchQuestions, fetchQuestionById, submitExerciseRecord, type Question } from '@/api/practice'
+import { questionTypeLabel } from '@/constants/questionTypes'
 import { fetchMasteryBatch } from '@/api/learning'
 import { fetchCurrentUser } from '@/api/auth'
 import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
@@ -330,16 +332,7 @@ const userAnswer = ref('')
 const userAnswerArray = ref([])
 
 // ---- 题型 / 难度 / 判定展示 ----
-const TYPE_LABEL: Record<string, string> = {
-  single_choice: '单选',
-  choice: '单选',
-  multiple_choice: '多选',
-  true_false: '判断',
-  fill_blank: '填空',
-  Fill_blanks: '填空',
-  Q_A: '简答',
-}
-const typeLabel = (t: string) => TYPE_LABEL[t] ?? t
+// 题型中文统一走 constants/questionTypes；页面不再维护第二份映射。
 
 // 提交返回的判分记录（do_isTrue 客观题对错；do_score 主观题得分）
 const lastRecord = ref<{

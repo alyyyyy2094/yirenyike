@@ -17,6 +17,7 @@ import {
   type CoverageResponse,
   type QuestionDraft,
 } from '@/api/practice'
+import { questionTypeLabel } from '@/constants/questionTypes'
 
 const loading = ref(true)
 const courseId = ref<number | null>(null)
@@ -97,11 +98,6 @@ async function runGenerate() {
   } finally {
     generating.value = false
   }
-}
-
-const TYPE_LABEL: Record<string, string> = {
-  single_choice: '单选', multiple_choice: '多选', true_false: '判断',
-  fill_blank: '填空', Q_A: '简答', Fill_blanks: '填空',
 }
 
 const ingesting = ref(false)
@@ -236,7 +232,7 @@ async function confirmIngest() {
               <input v-model="checked[i]" type="checkbox" />
               <div class="draft-body">
                 <div class="draft-head">
-                  <span class="draft-type">{{ TYPE_LABEL[d.question_type] ?? d.question_type }}</span>
+                  <span class="draft-type">{{ questionTypeLabel(d.question_type) }}</span>
                   <span class="draft-diff">难度 {{ d.question_difficulty }}</span>
                   <span class="draft-node">挂接「{{ d.kg_node_name }}」</span>
                 </div>

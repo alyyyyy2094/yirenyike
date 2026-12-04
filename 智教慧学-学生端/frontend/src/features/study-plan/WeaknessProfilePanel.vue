@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PLAN, STUDENT_REVIEW } from '@/router/paths'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -127,7 +128,7 @@ function actionLabel(item: WeaknessItem) {
 function goItem(item: WeaknessItem) {
   if (!props.courseId) return
   if (item.status === 'resolved' || !item.section_uid) {
-    void router.push('/student/review')
+    void router.push(STUDENT_REVIEW)
     return
   }
   const query: Record<string, string> = {
@@ -135,7 +136,7 @@ function goItem(item: WeaknessItem) {
     section_uid: item.section_uid,
   }
   if (item.method) query.method = item.method
-  void router.push({ path: '/student/plan', query })
+  void router.push({ path: STUDENT_PLAN, query })
 }
 </script>
 
@@ -205,7 +206,7 @@ function goItem(item: WeaknessItem) {
           </div>
           <div class="weakness-actions">
             <button class="weakness-action" type="button" @click="goItem(item)">{{ actionLabel(item) }}</button>
-            <button class="weakness-action muted" type="button" @click="router.push('/student/review')">先去复习</button>
+            <button class="weakness-action muted" type="button" @click="router.push(STUDENT_REVIEW)">先去复习</button>
             <button class="weakness-action muted" type="button" @click="contest(item)">我不认同</button>
           </div>
         </article>

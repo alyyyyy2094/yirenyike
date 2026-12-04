@@ -3,12 +3,13 @@
     <section class="not-found-card aly-panel">
       <img :src="brandMark" width="45" height="45" alt="一人一课" />
       <h1>页面未找到</h1>
-      <RouterLink to="/student/home" class="aly-btn">返回学习首页</RouterLink>
+      <RouterLink to=STUDENT_HOME class="aly-btn">返回学习首页</RouterLink>
     </section>
   </main>
 </template>
 
 <script setup lang="ts">
+import { STUDENT_HOME } from '@/router/paths'
 import brandMark from '@/assets/brand-mark.svg'
 </script>
 

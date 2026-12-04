@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_ROUTE } from '@/router/paths'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, CheckCircle2, X } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
@@ -108,7 +109,7 @@ async function submit(exited = false) {
 
 function openRoute() {
   emit('close')
-  if (props.step) void router.push('/student/route')
+  if (props.step) void router.push(STUDENT_ROUTE)
 }
 
 function onKeydown(event: KeyboardEvent) {

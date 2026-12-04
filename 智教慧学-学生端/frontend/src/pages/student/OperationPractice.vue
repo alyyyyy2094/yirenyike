@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PRACTICE } from '@/router/paths'
 /**
  * 结构操作 —— 过程性知识载体做题页（栈/队列 + 链表 + 树遍历 + AI 出题）。
  * 交互全收敛为点选：值池/位号选值 + 操作按钮；树遍历按序点选节点。
@@ -13,28 +14,30 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchOperationQuestions,
   fetchOperationStatus,
-  generateOperationQuestions,
-  ingestOperationQuestions,
   submitOperation,
   type OpAction,
-  type OperationDraft,
   type OperationQuestionItem,
   type OperationState,
   type OperationStatus,
   type OperationSubmitResult,
 } from '@/api/operation'
 import { createStuckPoint } from '@/api/consolidation'
-import { readLearningReceipt, recoverLearningReceipt, type LearningWriteReceipt } from '@/api/learningReliability'
-import LearningReceiptNotice from '@/features/learning-runs/LearningReceiptNotice.vue'
 import {
-  forgetPendingReceipt, newReceiptRequestId, pendingReceiptId, receiptNeedsAttention,
-  rememberPendingReceipt,
+  forgetPendingReceipt, newReceiptRequestId, pendingReceiptId, rememberPendingReceipt,
 } from '@/features/learning-runs/learningReceipt'
-import { applyStep, describeAction, stepCheck } from '@/utils/operationMachine'
+import { useWriteReceipt } from '@/composables/useWriteReceipt'
+import { applyStep, stepCheck } from '@/utils/operationMachine'
 import { operationTaskRoute } from '@/utils/learningSourceRoutes'
 import OperationCanvas from '@/components/practice/OperationCanvas.vue'
-import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useStudyTimer } from '@/composables/useStudyTimer'
+import {
+  isListQuestion, isTreeQuestion, operationChoices, operationLabel, pickedValues,
+  posPool, selectableValues, TRAVERSAL_LABEL, type OperationLogEntry,
+} from '@/features/operation/model'
+import OperationTopBar from '@/features/operation/OperationTopBar.vue'
+import OperationSettlePanel from '@/features/operation/OperationSettlePanel.vue'
+import OperationLogPanel from '@/features/operation/OperationLogPanel.vue'
+import OperationAiDialog from '@/features/operation/OperationAiDialog.vue'
 
 // 学习时长埋点：归属 practice 场景（与练习页同口径）
 useStudyTimer('practice')
@@ -52,13 +55,18 @@ const q = computed(() => questions.value[currentIdx.value] ?? null)
 const state = ref<OperationState | null>(null)
 const ei = ref(0) // 当前期望步骤
 const steps = ref<{ attempts: number; ok: boolean; error: string | null }[]>([])
-const log = ref<{ action: OpAction; ok: boolean; error: string | null }[]>([])
+const log = ref<OperationLogEntry[]>([])
 const finished = ref(false)
 const submitting = ref(false)
 const submitFailed = ref(false)
 const result = ref<OperationSubmitResult | null>(null)
-const receiptNotice = ref<LearningWriteReceipt | null>(null)
-const receiptBusy = ref(false)
+const receiptState = useWriteReceipt<OperationSubmitResult>({
+  kind: 'operation',
+  successMessage: '未同步的学习记录已恢复',
+  errorMessage: '恢复失败，请稍后重试',
+})
+const receiptNotice = receiptState.receipt
+const receiptBusy = receiptState.busy
 // 一次通过星芒（shader 高光时刻；onUnmounted 前清理由页面卸载自然结束，timer 挂 window）
 const perfectFlash = ref(false)
 let perfectTimer: number | null = null
@@ -68,29 +76,15 @@ const showHint = ref(false)
 const allDone = ref(false)
 const pickedRecorded = ref(false) // 卡点候选「记入」去重
 
-const STRUCT_LABEL: Record<string, string> = {
-  stack: '栈', queue: '队列', linked_list: '链表', tree_traversal: '树遍历',
-}
-const TRAVERSAL_LABEL: Record<string, string> = {
-  preorder: '前序', inorder: '中序', postorder: '后序',
-}
-const INSERT_OPS = ['push', 'enqueue', 'insert_at']
-
-const isTree = computed(() => q.value?.structure_type === 'tree_traversal')
-const isList = computed(() => q.value?.structure_type === 'linked_list')
+const isTree = computed(() => isTreeQuestion(q.value))
+const isList = computed(() => isListQuestion(q.value))
 const listLen = computed(() => (state.value?.slots ?? []).length)
-// 链表可选值 = 值池 ∪ 画布现有节点值（按值删除的目标可能不在插入值池里）
-const selectableValues = computed(() => {
-  const pool = [...(q.value?.values_pool ?? [])]
-  for (const v of state.value?.slots ?? []) {
-    if (v && !pool.includes(v)) pool.push(v)
-  }
-  return pool
-})
-// 链表位号池：插入 1~长度+1，删除 1~长度——取并集，越界由状态机明牌报错
-const posPool = computed(() => Array.from({ length: listLen.value + 1 }, (_, i) => i + 1))
-// 树已成功访问的节点值（画布序号徽标 + 防重）
-const pickedValues = computed(() => log.value.filter((l) => l.ok && l.action.op === 'pick').map((l) => l.action.value ?? ''))
+const selectable = computed(() => selectableValues(q.value, state.value))
+const positions = computed(() => posPool(listLen.value))
+const picked = computed(() => pickedValues(log.value))
+const choices = computed(() => operationChoices(q.value?.structure_type))
+
+const aiDialogVisible = ref(false)
 
 function startQuestion(idx: number) {
   const question = questions.value[idx]
@@ -103,7 +97,7 @@ function startQuestion(idx: number) {
   submitting.value = false
   submitFailed.value = false
   result.value = null
-  receiptNotice.value = null
+  receiptState.track(null)
   showHint.value = false
   allDone.value = false
   pickedRecorded.value = false
@@ -131,7 +125,7 @@ function advance(action: OpAction, matches: boolean) {
 function doAction(op: string) {
   const question = q.value
   if (!question || !state.value || finished.value || submitting.value) return
-  const isInsert = INSERT_OPS.includes(op)
+  const isInsert = op === 'push' || op === 'enqueue' || op === 'insert_at'
   const action: OpAction = isInsert
     ? { op, value: selectedValue.value, pos: isList.value ? selectedPos.value : undefined }
     : op === 'delete_at'
@@ -173,49 +167,21 @@ function restoreOperationReceipt() {
   if (!question) return
   const requestId = pendingReceiptId('operation', question.id)
   if (!requestId) return
-  readLearningReceipt<OperationSubmitResult>(requestId).then((saved) => {
-    if (saved.receipt.kind !== 'operation') {
-      forgetPendingReceipt('operation', question.id)
-      return
-    }
-    result.value = saved.result
+  void receiptState.restore(requestId, (saved) => {
+    result.value = saved
     finished.value = true
-    if (receiptNeedsAttention(saved.receipt)) receiptNotice.value = saved.receipt
-    else {
-      receiptNotice.value = null
-      forgetPendingReceipt('operation', question.id)
-    }
-  }).catch(() => {
-    forgetPendingReceipt('operation', question.id)
-  })
+  }, question.id)
 }
 
 async function recoverOperationReceipt() {
-  const requestId = receiptNotice.value?.request_id
-  const question = q.value
-  if (!requestId || !question || receiptBusy.value) return
-  receiptBusy.value = true
-  try {
-    const saved = await recoverLearningReceipt<OperationSubmitResult>(requestId)
-    result.value = saved.result
+  await receiptState.recover((saved) => {
+    result.value = saved
     finished.value = true
-    if (receiptNeedsAttention(saved.receipt)) {
-      receiptNotice.value = saved.receipt
-      ElMessage.warning('仍有记录未同步，可稍后再试')
-      return
-    }
-    receiptNotice.value = null
-    forgetPendingReceipt('operation', question.id)
-    ElMessage.success('未同步的学习记录已恢复')
-  } catch (error: any) {
-    ElMessage.error(error?.response?.data?.detail || '恢复失败，请稍后重试')
-  } finally {
-    receiptBusy.value = false
-  }
+  })
 }
 
 watch(() => q.value?.id, () => {
-  receiptNotice.value = null
+  receiptState.track(null)
   void restoreOperationReceipt()
 })
 
@@ -228,13 +194,8 @@ async function submit() {
   // 先落本机再提交：响应丢失后重试复用同一请求号。
   rememberPendingReceipt('operation', question.id, requestId)
   try {
-    result.value = await submitOperation(question.id, log.value.map((l) => l.action), requestId)
-    if (result.value?.receipt && receiptNeedsAttention(result.value.receipt)) {
-      receiptNotice.value = result.value.receipt
-    } else {
-      receiptNotice.value = null
-      forgetPendingReceipt('operation', question.id)
-    }
+    result.value = await submitOperation(question.id, log.value.map(entry => entry.action), requestId)
+    receiptState.track(result.value?.receipt, question.id)
     // 高光时刻：一次通过 → 结算面板星芒微闪一次（低频成就场景，1.8s 即熄）
     if (result.value?.perfect) {
       perfectFlash.value = true
@@ -272,12 +233,12 @@ async function recordStuck() {
     return
   }
   try {
-    const c = candidates[0]
+    const candidate = candidates[0]
     await createStuckPoint({
-      kg_id: c.kg_id,
-      kg_node_name: c.kg_node_name ?? undefined,
-      description: c.description,
-      evidence: c.evidence ?? undefined,
+      kg_id: candidate.kg_id,
+      kg_node_name: candidate.kg_node_name ?? undefined,
+      description: candidate.description,
+      evidence: candidate.evidence ?? undefined,
       source: 'operation',
     })
     pickedRecorded.value = true
@@ -313,64 +274,6 @@ function nextQuestion() {
   }
 }
 
-/** 题目选择器里的三态标记（与模块卡同口径：每题最新判分） */
-function statusMark(id: number): string {
-  const s = statusMap.value[String(id)]
-  return s === 'right' ? '✓' : s === 'wrong' ? '✗' : '未做'
-}
-
-// ---------- AI 出题（草稿 → 勾选确认 → 入库） ----------
-const aiDialogVisible = ref(false)
-const aiStructure = ref<'linked_list' | 'tree_traversal'>('linked_list')
-const aiCount = ref(3)
-const aiGenerating = ref(false)
-const aiDrafts = ref<OperationDraft[]>([])
-const aiChecked = ref<boolean[]>([])
-const aiSkipped = ref(0)
-const aiReasons = ref<string[]>([])
-
-async function runGenerate() {
-  aiGenerating.value = true
-  aiDrafts.value = []
-  aiSkipped.value = 0
-  aiReasons.value = []
-  try {
-    const resp = await generateOperationQuestions(aiStructure.value, aiCount.value)
-    aiDrafts.value = resp.drafts
-    aiChecked.value = resp.drafts.map(() => true)
-    aiSkipped.value = resp.skipped
-    aiReasons.value = resp.invalid_reasons
-    if (!resp.drafts.length) {
-      ElMessage.warning(resp.skipped ? `生成 ${resp.skipped} 道草稿全部未过校验，可重试` : '生成失败，请重试')
-    }
-  } catch {
-    ElMessage.error('生成失败（AI 服务不可用或超时），请重试')
-  } finally {
-    aiGenerating.value = false
-  }
-}
-
-const aiIngesting = ref(false)
-
-async function confirmIngest() {
-  const chosen = aiDrafts.value.filter((_, i) => aiChecked.value[i])
-  if (!chosen.length) {
-    ElMessage.warning('先勾选要入库的草稿')
-    return
-  }
-  aiIngesting.value = true
-  try {
-    const resp = await ingestOperationQuestions(chosen)
-    ElMessage.success(`已入库 ${resp.inserted} 道${resp.skipped ? `（${resp.skipped} 道未过校验被跳过）` : ''}`)
-    aiDialogVisible.value = false
-    await refreshQuestions()
-  } catch {
-    ElMessage.error('入库失败，请重试')
-  } finally {
-    aiIngesting.value = false
-  }
-}
-
 async function refreshQuestions() {
   const [list, status] = await Promise.all([
     fetchOperationQuestions(),
@@ -379,19 +282,18 @@ async function refreshQuestions() {
   questions.value = list.questions ?? []
   statusMap.value = status?.per_question ?? {}
   const rank = (id: number) => {
-    const s = statusMap.value[String(id)]
-    return s === undefined ? 0 : s === 'wrong' ? 1 : 2
+    const value = statusMap.value[String(id)]
+    return value === undefined ? 0 : value === 'wrong' ? 1 : 2
   }
   questions.value.sort((a, b) => rank(a.id) - rank(b.id))
 }
 
-function draftSummary(d: OperationDraft): string {
-  if (d.structure_type === 'tree_traversal') {
-    const st = d.initial_state
-    return `${TRAVERSAL_LABEL[st.traversal ?? ''] ?? st.traversal} · ${d.expected_ops.length} 步`
+async function refreshAfterIngest() {
+  try {
+    await refreshQuestions()
+  } catch {
+    ElMessage.error('刷新结构操作题失败')
   }
-  const len = (d.initial_state.slots ?? []).length
-  return `${len} 节点 · ${d.expected_ops.length} 步`
 }
 
 onMounted(async () => {
@@ -423,26 +325,18 @@ onMounted(async () => {
       </div>
 
       <template v-else-if="q && !allDone">
-        <!-- 顶行：进度与题目切换（自由选题 + 跳过） -->
-        <div class="top-row">
-          <span class="progress mono">题目 {{ currentIdx + 1 }} / {{ questions.length }}</span>
-          <span class="badge struct-badge">{{ STRUCT_LABEL[q.structure_type] ?? q.structure_type }}</span>
-          <span v-if="isTree" class="badge diff-badge">{{ TRAVERSAL_LABEL[q.initial_state.traversal ?? ''] }}遍历</span>
-          <span class="badge diff-badge">难度 {{ q.difficulty }}</span>
-          <span class="progress mono">第 {{ Math.min(ei + 1, q.expected_ops.length) }} / {{ q.expected_ops.length }} 步</span>
-          <span class="spacer"></span>
-          <el-select
-            class="q-select"
-            :model-value="currentIdx"
-            size="small"
-            @change="(idx: number) => startQuestion(idx)"
-          >
-            <el-option v-for="(item, i) in questions" :key="item.id" :value="i"
-              :label="`#${item.id} ${item.title} ${statusMark(item.id)}`" />
-          </el-select>
-          <button class="aly-btn-ghost" :disabled="submitting" @click="skipQuestion">跳过</button>
-          <button class="aly-btn-ghost" :disabled="submitting" @click="retryQuestion">重做本题</button>
-        </div>
+        <OperationTopBar
+          :question="q"
+          :questions="questions"
+          :current-idx="currentIdx"
+          :step-index="ei"
+          :status-map="statusMap"
+          :submitting="submitting"
+          :is-tree="isTree"
+          @select="startQuestion"
+          @skip="skipQuestion"
+          @retry="retryQuestion"
+        />
 
         <div class="layout">
           <!-- 主区：题面 + 画布 + 操作 -->
@@ -454,7 +348,7 @@ onMounted(async () => {
               v-if="state"
               :state="state"
               :interactive="isTree && !finished"
-              :picked-values="pickedValues"
+              :picked-values="picked"
               @pick="onPick"
             />
 
@@ -465,38 +359,36 @@ onMounted(async () => {
 
             <!-- 操作条：栈/队列/链表点按钮；树按序点节点（画布即交互） -->
             <div v-if="!finished && !isTree" class="op-bar">
-              <div v-if="selectableValues.length > 1 || isList" class="value-chips">
+              <div v-if="selectable.length > 1 || isList" class="value-chips">
                 <span class="bar-label">选值</span>
                 <button
-                  v-for="v in selectableValues"
-                  :key="v"
+                  v-for="value in selectable"
+                  :key="value"
                   class="chip"
-                  :class="{ active: selectedValue === v }"
-                  @click="selectedValue = v"
-                >{{ v }}</button>
+                  :class="{ active: selectedValue === value }"
+                  @click="selectedValue = value"
+                >{{ value }}</button>
               </div>
               <div v-if="isList" class="value-chips">
                 <span class="bar-label">选位</span>
                 <button
-                  v-for="p in posPool"
-                  :key="p"
+                  v-for="position in positions"
+                  :key="position"
                   class="chip"
-                  :class="{ active: selectedPos === p }"
-                  @click="selectedPos = p"
-                >{{ p }}</button>
+                  :class="{ active: selectedPos === position }"
+                  @click="selectedPos = position"
+                >{{ position }}</button>
                 <span class="bar-tip">位号 1 基：插入可用 1~{{ listLen + 1 }}，删除可用 1~{{ listLen }}</span>
               </div>
               <div class="action-row">
                 <span class="bar-label">执行</span>
                 <button
-                  v-for="op in (q.structure_type === 'stack' ? ['push', 'pop']
-                    : q.structure_type === 'queue' ? ['enqueue', 'dequeue']
-                      : ['insert_at', 'delete_at', 'delete_value'])"
+                  v-for="op in choices"
                   :key="op"
                   class="aly-btn op-btn"
                   :disabled="submitting"
                   @click="doAction(op)"
-                >{{ op === 'insert_at' ? '插入' : op === 'delete_at' ? '按位删除' : op === 'delete_value' ? '按值删除' : op }}</button>
+                >{{ operationLabel(op) }}</button>
                 <span class="bar-tip">错步可重试，不会推进结构</span>
               </div>
             </div>
@@ -505,113 +397,39 @@ onMounted(async () => {
             </p>
 
             <!-- 结算面板（后端复算口径 + 账本闭环） -->
-            <div v-else class="settle">
-              <!-- 一次通过星芒（WebGPU；不支持时安静降级为纯文字） -->
-              <ShaderAmbient v-if="perfectFlash" variant="sparkle" />
-              <template v-if="result">
-                <p v-if="result.perfect" class="settle-title pass">一次通过 🎉</p>
-                <p v-else-if="result.is_correct" class="settle-title pass-with-wrong">
-                  完成——第 {{ (result.first_wrong_idx ?? 0) + 1 }} 步曾出错
-                </p>
-                <p v-else class="settle-title mismatch">与服务器判定不一致，以服务器为准</p>
-                <p v-if="result.mastery_recorded" class="mastery-line">✓ 已计入「{{ q.kg_node_name }}」掌握度</p>
-                <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverOperationReceipt" />
-                <div class="step-chips">
-                  <span
-                    v-for="s in result.steps"
-                    :key="s.step_idx"
-                    class="step-chip"
-                    :class="{ ok: s.ok, bad: !s.ok }"
-                    :title="s.error ?? `${s.expected.op} · 尝试 ${s.attempts} 次`"
-                  >第 {{ s.step_idx + 1 }} 步{{ s.attempts > 1 ? ` ·${s.attempts}次` : '' }}</span>
-                </div>
-                <ul v-if="result.steps.some((s) => s.error)" class="error-list">
-                  <li v-for="s in result.steps.filter((x) => x.error)" :key="s.step_idx">
-                    第 {{ s.step_idx + 1 }} 步：{{ s.error }}
-                  </li>
-                </ul>
-                <!-- 错步卡点候选（确认制）：点「记入」才落 stuck_points -->
-                <div v-for="(c, i) in result.stuck_candidates" :key="i" class="stuck-card">
-                  <div class="stuck-body">
-                    <span class="stuck-node">{{ c.kg_node_name }}</span>
-                    <span class="stuck-desc">{{ c.description }}</span>
-                  </div>
-                  <button v-if="!pickedRecorded" class="aly-btn" @click="recordStuck">记入卡点</button>
-                  <span v-else class="stuck-done">已记入</span>
-                </div>
-              </template>
-              <template v-else-if="submitFailed">
-                <p class="settle-title mismatch">提交失败</p>
-                <button class="aly-btn" :disabled="submitting" @click="submit">重试提交</button>
-              </template>
-              <p v-else class="settle-title">正在提交判分…</p>
-              <div v-if="result || submitFailed" class="settle-actions">
-                <button v-if="result?.record_id" class="aly-btn-ghost" @click="startLearningTask">用本题发起学习任务</button>
-                <button class="aly-btn-ghost" @click="retryQuestion">重做本题</button>
-                <button class="aly-btn" @click="nextQuestion">下一题 →</button>
-              </div>
-            </div>
+            <OperationSettlePanel
+              v-else
+              :result="result"
+              :submit-failed="submitFailed"
+              :submitting="submitting"
+              :receipt-notice="receiptNotice"
+              :receipt-busy="receiptBusy"
+              :picked-recorded="pickedRecorded"
+              :node-name="q.kg_node_name"
+              :perfect-flash="perfectFlash"
+              @retry-submit="submit"
+              @recover="recoverOperationReceipt"
+              @record-stuck="recordStuck"
+              @start-task="startLearningTask"
+              @retry="retryQuestion"
+              @next="nextQuestion"
+            />
           </section>
 
-          <!-- 侧区：操作日志 -->
-          <aside class="log-card aly-card">
-            <h3 class="log-title">操作日志</h3>
-            <p v-if="!log.length" class="log-empty">还没有操作——{{ isTree ? '按遍历序点击节点' : '从下方按钮开始' }}</p>
-            <ol v-else class="log-list">
-              <li v-for="(entry, i) in log" :key="log.length - i" class="log-item" :class="{ bad: !entry.ok }">
-                <span class="log-flag">{{ entry.ok ? '✓' : '✗' }}</span>
-                <span class="mono">{{ describeAction(entry.action) }}</span>
-                <span v-if="entry.error" class="log-err">{{ entry.error }}</span>
-              </li>
-            </ol>
-          </aside>
+          <OperationLogPanel :log="log" :is-tree="isTree" />
         </div>
       </template>
 
       <div v-else class="aly-empty">
         <span>本组操作题全部完成 🎉</span>
-        <button class="aly-btn" @click="router.push('/student/practice')">返回练习中枢</button>
+        <button class="aly-btn" @click="router.push(STUDENT_PRACTICE)">返回练习中枢</button>
       </div>
 
-      <!-- AI 出题：草稿生成 → 勾选确认 → 入库（确认制） -->
-      <el-dialog v-model="aiDialogVisible" title="AI 出结构操作题" width="640px" append-to-body>
-        <div class="ai-form">
-          <div class="ai-row">
-            <span class="ai-label">题型</span>
-            <button
-              v-for="t in (['linked_list', 'tree_traversal'] as const)"
-              :key="t"
-              class="chip"
-              :class="{ active: aiStructure === t }"
-              @click="aiStructure = t"
-            >{{ t === 'linked_list' ? '单链表插入/删除' : '二叉树遍历' }}</button>
-            <span class="ai-label">数量</span>
-            <el-input-number v-model="aiCount" :min="1" :max="5" size="small" />
-          </div>
-          <p class="ai-note">LLM 只产草稿：每道题都会过状态机校验器（可走通/遍历序一致），不合格明牌淘汰；生成约需 1~2 分钟。</p>
-          <button class="aly-btn" :disabled="aiGenerating" @click="runGenerate">
-            {{ aiGenerating ? '生成中…（LLM 出题较慢）' : '生成草稿' }}
-          </button>
-        </div>
-
-        <template v-if="aiDrafts.length">
-          <div class="ai-drafts">
-            <label v-for="(d, i) in aiDrafts" :key="i" class="ai-draft">
-              <input v-model="aiChecked[i]" type="checkbox" />
-              <span class="ai-draft-title">{{ d.title }}</span>
-              <span class="ai-draft-meta">{{ STRUCT_LABEL[d.structure_type] }} · {{ draftSummary(d) }} · 挂接「{{ d.kg_node_name ?? '无' }}」</span>
-              <span v-if="d.description" class="ai-draft-desc">{{ d.description }}</span>
-              <span class="ai-draft-ops mono">{{ d.expected_ops.map(describeAction).join(' → ') }}</span>
-            </label>
-          </div>
-          <p v-if="aiSkipped" class="ai-skipped">{{ aiSkipped }} 道草稿未过校验被淘汰<span v-if="aiReasons.length">：{{ aiReasons.join('；') }}</span></p>
-          <div class="settle-actions">
-            <button class="aly-btn" :disabled="aiIngesting" @click="confirmIngest">
-              {{ aiIngesting ? '入库中…' : `确认入库（${aiChecked.filter(Boolean).length} 道）` }}
-            </button>
-          </div>
-        </template>
-      </el-dialog>
+      <OperationAiDialog
+        :open="aiDialogVisible"
+        @close="aiDialogVisible = false"
+        @ingested="refreshAfterIngest"
+      />
     </div>
   </div>
 </template>
@@ -635,40 +453,6 @@ onMounted(async () => {
   }
 
   .spacer { flex: 1; }
-}
-
-.top-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-  flex-wrap: wrap;
-
-  .progress {
-    font-size: 12px;
-    color: var(--text-tertiary);
-  }
-
-  .spacer { flex: 1; }
-}
-
-.badge {
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.struct-badge {
-  color: var(--color-primary);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-}
-
-.diff-badge {
-  color: var(--text-tertiary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
 }
 
 .layout {
@@ -701,10 +485,6 @@ onMounted(async () => {
   background: var(--accent-soft);
   border: 1px dashed var(--accent-border);
   border-radius: var(--radius-sm);
-}
-
-.q-select {
-  width: 190px;
 }
 
 .hint-line {
@@ -786,218 +566,6 @@ onMounted(async () => {
 
 .op-btn {
   margin-right: 8px;
-}
-
-.settle {
-  position: relative; /* shader 星芒层的定位基准 */
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--bg-divider);
-
-  .settle-title {
-    position: relative; /* 星芒层之上（shader 层 z-index:0） */
-    margin: 0 0 10px;
-    font-size: 14px;
-    font-weight: 700;
-
-    &.pass { color: var(--green); }
-    &.pass-with-wrong { color: var(--color-primary); }
-    &.mismatch { color: var(--red); }
-  }
-
-  .mastery-line {
-    margin: 0 0 10px;
-    font-size: 12px;
-    color: var(--green);
-  }
-
-  .step-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-
-  .step-chip {
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 11px;
-
-    &.ok { color: var(--green); background: rgba(82, 196, 26, 0.12); }
-    &.bad { color: var(--red); background: rgba(245, 108, 108, 0.12); }
-  }
-
-  .error-list {
-    margin: 0 0 10px;
-    padding-left: 18px;
-    font-size: 12px;
-    color: var(--text-tertiary);
-
-    li { margin-bottom: 4px; }
-  }
-
-  .settle-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 12px;
-  }
-}
-
-.stuck-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border: 1px dashed var(--accent-border);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-
-  .stuck-body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .stuck-node {
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--color-primary);
-  }
-
-  .stuck-desc {
-    font-size: 12px;
-    color: var(--text-primary);
-  }
-
-  .stuck-done {
-    font-size: 12px;
-    color: var(--text-tertiary);
-  }
-}
-
-.log-card {
-  .log-title {
-    margin: 0 0 10px;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .log-empty {
-    margin: 0;
-    font-size: 12px;
-    color: var(--text-tertiary);
-  }
-}
-
-.log-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 420px;
-  overflow-y: auto;
-}
-
-.log-item {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px dashed var(--bg-divider);
-  font-size: 12px;
-  color: var(--text-primary);
-  flex-wrap: wrap;
-
-  .log-flag {
-    color: var(--green);
-    font-weight: 700;
-  }
-
-  &.bad .log-flag { color: var(--red); }
-
-  .log-err {
-    width: 100%;
-    color: var(--red);
-    font-size: 11px;
-  }
-}
-
-// AI 出题 dialog
-.ai-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.ai-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-
-  .ai-label {
-    font-size: 12px;
-    color: var(--text-tertiary);
-  }
-}
-
-.ai-note {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.ai-drafts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 320px;
-  overflow-y: auto;
-  margin-bottom: 10px;
-}
-
-.ai-draft {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-
-  input { grid-row: span 3; align-self: center; }
-
-  .ai-draft-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .ai-draft-meta {
-    font-size: 11px;
-    color: var(--text-tertiary);
-  }
-
-  .ai-draft-desc {
-    font-size: 12px;
-    color: var(--text-primary);
-    line-height: 1.6;
-  }
-
-  .ai-draft-ops {
-    font-size: 11px;
-    color: var(--text-tertiary);
-    word-break: break-all;
-  }
-}
-
-.ai-skipped {
-  margin: 0 0 10px;
-  font-size: 12px;
-  color: var(--text-tertiary);
 }
 
 @media (max-width: 900px) {

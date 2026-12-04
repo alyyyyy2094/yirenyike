@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import router from './router'
+import { LOGIN_PATH, STUDENT_HOME } from './router/paths'
 // 在挂载前应用课程主题，避免主题闪烁。
 import './theme'
 import '@fontsource/inconsolata/400.css'
@@ -21,5 +22,5 @@ app.mount('#app')
 
 // localStorage跨标签页共享；其他标签页切号时销毁整个旧页面及其异步工作。
 window.addEventListener('storage', event => {
-  if (event.key === 'token' || event.key === null) window.location.replace(localStorage.getItem('token') ? '/student/home' : '/login')
+  if (event.key === 'token' || event.key === null) window.location.replace(localStorage.getItem('token') ? STUDENT_HOME : LOGIN_PATH)
 })

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlertCircle, RefreshCw, X } from 'lucide-vue-next'
-import { readMasteryEvidence, recoverLearningReceipt, type MasteryEvidence } from '@/api/learningReliability'
+import { readMasteryEvidence, type MasteryEvidence } from '@/api/learningReliability'
 import { effectLabel, effectStateLabel } from '@/features/learning-runs/learningReceipt'
+import { useWriteReceipt } from '@/composables/useWriteReceipt'
 import { formatUtcDateTime } from '@/utils/datetime'
+import { masteryScore } from '@/utils/mastery'
 
 const props = defineProps<{
   open: boolean
@@ -18,11 +20,17 @@ const error = ref('')
 const evidence = ref<MasteryEvidence | null>(null)
 const busyReceipt = ref<string | null>(null)
 const closeBtn = ref<HTMLButtonElement>()
+const receiptState = useWriteReceipt<unknown>({
+  kind: 'practice',
+  successMessage: '',
+  pendingMessage: '',
+  errorMessage: '',
+})
 
 const masteryText = computed(() => {
   const state = evidence.value?.mastery
   if (!state) return '暂无掌握度记录'
-  return `${state.mastery} / 5 · ${state.mastery_status}`
+  return `${masteryScore(state.mastery)} · ${state.mastery_status}`
 })
 const coverageText = computed(() => {
   const item = evidence.value
@@ -53,15 +61,13 @@ async function recover(requestId: string) {
   if (busyReceipt.value) return
   busyReceipt.value = requestId
   try {
-    const saved = await recoverLearningReceipt(requestId)
-    if (saved.receipt.status === 'synced') {
+    const synced = await receiptState.recoverById(requestId, () => load())
+    if (!synced) {
       await load()
-    } else {
-      await load()
-      error.value = '仍有记录未同步，可稍后再试'
+      error.value = receiptState.lastPending.value
+        ? '仍有记录未同步，可稍后再试'
+        : receiptState.lastError.value?.response?.data?.detail || '恢复失败，请稍后重试'
     }
-  } catch (err: any) {
-    error.value = err?.response?.data?.detail || '恢复失败，请稍后重试'
   } finally {
     busyReceipt.value = null
   }

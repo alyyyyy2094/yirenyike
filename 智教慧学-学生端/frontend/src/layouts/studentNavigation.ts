@@ -1,4 +1,9 @@
 import type { LearningIconName } from '@/components/LearningIcon.vue'
+import {
+  STUDENT_CHAT, STUDENT_EVIDENCE, STUDENT_HOME, STUDENT_KNOWLEDGE, STUDENT_LIBRARY,
+  STUDENT_METHODS, STUDENT_MISTAKES, STUDENT_PLAN, STUDENT_PRACTICE, STUDENT_PREFERENCES,
+  STUDENT_RESCUE, STUDENT_REVIEW, STUDENT_ROUTE, STUDENT_STUCK, STUDENT_STUDY,
+} from '@/router/paths'
 
 interface StudentNavItem {
   path: string
@@ -7,12 +12,12 @@ interface StudentNavItem {
 }
 
 export const primaryNavigation: StudentNavItem[] = [
-  { path: '/student/home', label: '首页', icon: 'home' },
-  { path: '/student/route', label: '学习路线', icon: 'route' },
-  { path: '/student/plan', label: '学习工作台', icon: 'workbench' },
-  { path: '/student/practice', label: '题目练习', icon: 'practice' },
-  { path: '/student/review', label: '今日复习', icon: 'review' },
-  { path: '/student/library', label: '学习资料', icon: 'library' },
+  { path: STUDENT_HOME, label: '首页', icon: 'home' },
+  { path: STUDENT_ROUTE, label: '学习路线', icon: 'route' },
+  { path: STUDENT_PLAN, label: '学习工作台', icon: 'workbench' },
+  { path: STUDENT_PRACTICE, label: '题目练习', icon: 'practice' },
+  { path: STUDENT_REVIEW, label: '今日复习', icon: 'review' },
+  { path: STUDENT_LIBRARY, label: '学习资料', icon: 'library' },
 ]
 
 interface StudentNavGroup {
@@ -25,19 +30,19 @@ export const secondaryNavigationGroups: StudentNavGroup[] = [
   {
     label: '学习数据',
     items: [
-      { path: '/student/study', label: '课程学情', icon: 'status' },
-      { path: '/student/evidence', label: '学习档案', icon: 'evidence' },
-      { path: '/student/mistakes', label: '错题共性', icon: 'mistakes' },
-      { path: '/student/stuck', label: '卡点本', icon: 'stuck' },
+      { path: STUDENT_STUDY, label: '课程学情', icon: 'status' },
+      { path: STUDENT_EVIDENCE, label: '学习档案', icon: 'evidence' },
+      { path: STUDENT_MISTAKES, label: '错题共性', icon: 'mistakes' },
+      { path: STUDENT_STUCK, label: '卡点本', icon: 'stuck' },
     ],
   },
   {
     label: '学习工具',
     items: [
-      { path: '/student/knowledge', label: '知识地图', icon: 'graph' },
-      { path: '/student/methods', label: '方法演示', icon: 'methods' },
-      { path: '/student/chat', label: 'AI 答疑', icon: 'chat' },
-      { path: '/student/rescue', label: '期末急救', icon: 'rescue' },
+      { path: STUDENT_KNOWLEDGE, label: '知识地图', icon: 'graph' },
+      { path: STUDENT_METHODS, label: '方法演示', icon: 'methods' },
+      { path: STUDENT_CHAT, label: 'AI 答疑', icon: 'chat' },
+      { path: STUDENT_RESCUE, label: '期末急救', icon: 'rescue' },
     ],
   },
 ]
@@ -45,6 +50,6 @@ export const secondaryNavigationGroups: StudentNavGroup[] = [
 // 运行时实验是内部调试页，保留直达地址，不进入学生导航。
 export const secondaryNavigation: StudentNavItem[] = secondaryNavigationGroups.flatMap(group => group.items)
 
-export const preferencesItem: StudentNavItem = { path: '/student/preferences', label: '偏好设置', icon: 'preferences' }
+export const preferencesItem: StudentNavItem = { path: STUDENT_PREFERENCES, label: '偏好设置', icon: 'preferences' }
 
 export const studentNavigation = [...primaryNavigation, ...secondaryNavigation, preferencesItem]

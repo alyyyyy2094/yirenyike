@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { learningRunsApi, type LearningCatalog } from '@/api/learningRuns'
+import { learningRunsApi } from '@/api/learningRuns'
+import { fetchCourseCatalog, type CourseCatalogItem } from '@/api/catalog'
 import {
   RuntimeApiError,
   runtimeRequestId,
@@ -15,7 +16,7 @@ import {
 } from '@/api/teachingRuntime'
 import { applyRuntimeEvent, createTimeline, timelineIsTerminal } from './eventMerge'
 
-const courses = ref<LearningCatalog[]>([])
+const courses = ref<CourseCatalogItem[]>([])
 const courseId = ref<number | null>(null)
 const turns = ref<RuntimeTurnSummary[]>([])
 const snapshot = ref<RuntimeTurnSnapshot | null>(null)
@@ -212,7 +213,7 @@ async function loadState() {
 
 async function loadCourses() {
   try {
-    courses.value = await learningRunsApi.catalogs()
+    courses.value = await fetchCourseCatalog()
     const saved = Number(localStorage.getItem('teaching-runtime.course') || 0)
     courseId.value = courses.value.some((item) => item.course_id === saved)
       ? saved : (courses.value[0]?.course_id ?? null)

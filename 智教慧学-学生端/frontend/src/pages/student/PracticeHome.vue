@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_LIBRARY, STUDENT_OPERATION, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 题目练习 —— 练习中枢（aly 风格）。
  * 「练习」标签：学科模块卡片（三态统计 + 开始刷题入口）；
@@ -46,7 +47,7 @@ const courseStats = ref<Record<number, CourseTriStat>>({})
 
 function startFlow(course: Course) {
   router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { mode: 'flow', module: String(course.course_id) },
   })
 }
@@ -55,7 +56,7 @@ function startFlow(course: Course) {
 const opStats = ref<OperationStatus | null>(null)
 
 function startOperation() {
-  router.push('/student/practice/operation')
+  router.push(STUDENT_OPERATION)
 }
 
 const moduleIcons: Record<string, string> = {
@@ -92,7 +93,7 @@ onMounted(async () => {
     const nodeName = typeof route.query.kg_node_name === 'string' ? route.query.kg_node_name.trim() : ''
     if (nodeName && courses.value.length) {
       router.replace({
-        path: '/student/practice/panel',
+        path: STUDENT_PRACTICE_PANEL,
         query: { mode: 'flow', module: String(courses.value[0].course_id), names: nodeName },
       })
       return
@@ -107,7 +108,7 @@ onMounted(async () => {
 
 const navigateToPanel = (course: Course) => {
   router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { module: String(course.course_id) }
   })
 }
@@ -159,7 +160,7 @@ const navigateToPanel = (course: Course) => {
           </article>
           <div v-if="!courses.length" class="aly-empty module-empty">
             <span>暂无课程题库。可先查看结构操作，或在学习资料中准备课程。</span>
-            <RouterLink class="aly-btn-ghost" to="/student/library">学习资料</RouterLink>
+            <RouterLink class="aly-btn-ghost" to=STUDENT_LIBRARY>学习资料</RouterLink>
           </div>
 
           <!-- 结构操作：独立于课程的题型模块（过程性知识载体，M1 栈/队列） -->

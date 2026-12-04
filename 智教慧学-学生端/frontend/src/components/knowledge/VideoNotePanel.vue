@@ -27,6 +27,7 @@ import {
   type VideoNoteItem,
 } from '@/api/video'
 import { ingestQuestions, type QuestionDraft } from '@/api/practice'
+import { questionTypeLabel } from '@/constants/questionTypes'
 
 const emit = defineEmits<{ 'merge-started': [taskId: string] }>()
 
@@ -57,14 +58,6 @@ const qgConfirming = ref(false)
 const qgItem = ref<VideoNoteItem | null>(null)
 const qgDrafts = ref<QuestionDraft[]>([])
 const qgChecked = ref<Set<number>>(new Set())
-
-const TYPE_LABELS: Record<string, string> = {
-  single_choice: '单选',
-  multiple_choice: '多选',
-  true_false: '判断',
-  fill_blank: '填空',
-  Q_A: '简答',
-}
 
 const STYLES: { value: NoteStyle; label: string; hint: string }[] = [
   { value: 'minimal', label: '精简', hint: '只记录最重要内容，简洁明了' },
@@ -526,7 +519,7 @@ async function onConfirmIngest() {
               <input type="checkbox" :checked="qgChecked.has(i)" @click.stop="toggleDraft(i)" />
               <div class="qg-body">
                 <div class="qg-head">
-                  <span class="aly-badge aly-badge-accent">{{ TYPE_LABELS[d.question_type] || d.question_type }}</span>
+                  <span class="aly-badge aly-badge-accent">{{ questionTypeLabel(d.question_type) }}</span>
                   <span v-if="d.kg_node_name" class="qg-node">{{ d.kg_node_name }}</span>
                   <span class="qg-diff">难度 {{ d.question_difficulty }}</span>
                 </div>

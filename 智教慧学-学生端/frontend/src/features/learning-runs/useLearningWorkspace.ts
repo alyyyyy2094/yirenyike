@@ -1,3 +1,4 @@
+import { knowledgeRoute, STUDENT_OPERATION, STUDENT_PLAN, STUDENT_REVIEW, STUDENT_STUCK } from '@/router/paths'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -25,7 +26,7 @@ export function useLearningWorkspace() {
   const auth = useAuthStore()
   const tasks = useLearningRuns()
   const {
-    runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view,
+    runs, runsHasMore, loadingMore, catalogs, courseCatalog, catalogError, listError, currentRun, currentActivity, view,
     busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, deletingId, deleteError,
     error, notice, hint, lastResult,
   } = tasks
@@ -56,9 +57,9 @@ export function useLearningWorkspace() {
   async function returnToSource() {
     const binding = currentRun.value?.source
     if (!binding || returning.value) return
-    if (binding.kind === 'stuck_point') { await router.push({ path: '/student/stuck', query: { focus_stuck: String(binding.id) } }); return }
-    if (binding.kind === 'review_item') { await router.push('/student/review'); return }
-    if (binding.kind === 'operation_record') { await router.push('/student/practice/operation'); return }
+    if (binding.kind === 'stuck_point') { await router.push({ path: STUDENT_STUCK, query: { focus_stuck: String(binding.id) } }); return }
+    if (binding.kind === 'review_item') { await router.push(STUDENT_REVIEW); return }
+    if (binding.kind === 'operation_record') { await router.push(STUDENT_OPERATION); return }
     await returnToSkill(binding)
   }
   async function returnToSkill(binding: { course_id: number; graph_id: number; target_uid: string }) {
@@ -72,15 +73,15 @@ export function useLearningWorkspace() {
   }
   function returnDraft() {
     const draft = source.value
-    if (draft?.source.kind === 'review_item') return router.push('/student/review')
-    if (draft?.source.kind === 'operation_record') return router.push('/student/practice/operation')
+    if (draft?.source.kind === 'review_item') return router.push(STUDENT_REVIEW)
+    if (draft?.source.kind === 'operation_record') return router.push(STUDENT_OPERATION)
     if (draft?.source.kind === 'skill_tree') return returnToSkill({ ...draft.source, course_id: draft.course_id })
     const q = route.query
     if (typeof q.skillTargetUid === 'string' && Number.isSafeInteger(Number(q.module)) && Number(q.module) > 0
       && Number.isSafeInteger(Number(q.graphId)) && Number(q.graphId) > 0) {
       return returnToSkill({ course_id: Number(q.module), graph_id: Number(q.graphId), target_uid: q.skillTargetUid })
     }
-    return router.push('/student/knowledge?view=skill')
+    return router.push(knowledgeRoute({ view: 'skill' }))
   }
 
   const choice = ref('')
@@ -110,8 +111,8 @@ export function useLearningWorkspace() {
   const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
     courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
   const sourceConfirm = ref(false)
-  const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
-  const scopeChoices = computed(() => resolution.value?.choices ?? courses.value)
+  const courses = computed(() => courseCatalog.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
+  const scopeChoices = computed(() => resolution.value?.choices ?? catalogs.value)
   const generalTargets = computed(() => (!source.value ? targetCandidates.value : []))
   const targetActionHint = computed(() => !source.value && !!targetResolution.value
     && targetResolution.value.status === 'needs_clarification' && generalTargets.value.length > 0)
@@ -299,7 +300,7 @@ export function useLearningWorkspace() {
       }
       if (result.existing_run) {
         const returnSkill = typeof q.return_skill_id === 'string' ? q.return_skill_id : undefined
-        await router.replace({ path: '/student/plan', query: { task: result.existing_run.id, return_skill_id: returnSkill, course_id: returnSkill ? course : undefined } })
+        await router.replace({ path: STUDENT_PLAN, query: { task: result.existing_run.id, return_skill_id: returnSkill, course_id: returnSkill ? course : undefined } })
         return
       }
       if (result.target) {
@@ -329,7 +330,7 @@ export function useLearningWorkspace() {
     }
     if (studyNavigation.value.chapter_uid) query.chapter_uid = studyNavigation.value.chapter_uid
     if (section.capability_id) query.capability_id = section.capability_id
-    await router.replace({ path: '/student/plan', query })
+    await router.replace({ path: STUDENT_PLAN, query })
   }
   watch(view, () => { choice.value = '' })
   watch(() => currentRun.value?.id, value => {
@@ -362,7 +363,7 @@ export function useLearningWorkspace() {
       || route.query.task || sourceRequested.value || !list.some(item => item.course_id === Number(course))) return
     courseId.value = Number(course)
     goal.value = `带我复习${chapter}`
-    void router.replace({ path: '/student/plan', query: { course } })
+    void router.replace({ path: STUDENT_PLAN, query: { course } })
   }, { immediate: true })
 
   watch(
@@ -456,7 +457,7 @@ export function useLearningWorkspace() {
 
   return {
     router, route, tasks,
-    runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view,
+    runs, runsHasMore, loadingMore, catalogs, courseCatalog, catalogError, listError, currentRun, currentActivity, view,
     busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, deletingId, deleteError,
     error, notice, hint, lastResult, resultActivity, diagnosisFocusText,
     goal, courseId,

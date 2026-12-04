@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PRACTICE, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 复习路径面板 —— M2 聚合与冲刺排序（规则引擎，可复算）。
  * ROI = 考频权重 × 分值权重 × (1 − 掌握度)：越常考、分越重、越薄弱排得越前。
@@ -162,7 +163,7 @@ function toggleSection(key: string) {
 function retrainChapter(section: ChapterSection) {
   if (!section.names.length || !courseId.value) return
   router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { mode: 'flow', module: String(courseId.value), names: section.names.join(',') },
   })
 }
@@ -216,7 +217,7 @@ async function genAdvice() {
 }
 
 function goPractice(nodeName: string) {
-  router.push({ path: '/student/practice', query: { kg_node_name: nodeName } })
+  router.push({ path: STUDENT_PRACTICE, query: { kg_node_name: nodeName } })
 }
 
 function masteryText(item: { mastery: number; mastery_known: boolean }): string {
