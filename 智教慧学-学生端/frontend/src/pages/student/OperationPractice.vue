@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PRACTICE } from '@/router/paths'
 /**
  * 结构操作 —— 过程性知识载体做题页（栈/队列 + 链表 + 树遍历 + AI 出题）。
  * 交互全收敛为点选：值池/位号选值 + 操作按钮；树遍历按序点选节点。
@@ -21,11 +22,10 @@ import {
   type OperationSubmitResult,
 } from '@/api/operation'
 import { createStuckPoint } from '@/api/consolidation'
-import { readLearningReceipt, recoverLearningReceipt, type LearningWriteReceipt } from '@/api/learningReliability'
 import {
-  forgetPendingReceipt, newReceiptRequestId, pendingReceiptId, receiptNeedsAttention,
-  rememberPendingReceipt,
+  forgetPendingReceipt, newReceiptRequestId, pendingReceiptId, rememberPendingReceipt,
 } from '@/features/learning-runs/learningReceipt'
+import { useWriteReceipt } from '@/composables/useWriteReceipt'
 import { applyStep, stepCheck } from '@/utils/operationMachine'
 import { operationTaskRoute } from '@/utils/learningSourceRoutes'
 import OperationCanvas from '@/components/practice/OperationCanvas.vue'
@@ -60,8 +60,13 @@ const finished = ref(false)
 const submitting = ref(false)
 const submitFailed = ref(false)
 const result = ref<OperationSubmitResult | null>(null)
-const receiptNotice = ref<LearningWriteReceipt | null>(null)
-const receiptBusy = ref(false)
+const receiptState = useWriteReceipt<OperationSubmitResult>({
+  kind: 'operation',
+  successMessage: '未同步的学习记录已恢复',
+  errorMessage: '恢复失败，请稍后重试',
+})
+const receiptNotice = receiptState.receipt
+const receiptBusy = receiptState.busy
 // 一次通过星芒（shader 高光时刻；onUnmounted 前清理由页面卸载自然结束，timer 挂 window）
 const perfectFlash = ref(false)
 let perfectTimer: number | null = null
@@ -92,7 +97,7 @@ function startQuestion(idx: number) {
   submitting.value = false
   submitFailed.value = false
   result.value = null
-  receiptNotice.value = null
+  receiptState.track(null)
   showHint.value = false
   allDone.value = false
   pickedRecorded.value = false
@@ -162,49 +167,21 @@ function restoreOperationReceipt() {
   if (!question) return
   const requestId = pendingReceiptId('operation', question.id)
   if (!requestId) return
-  readLearningReceipt<OperationSubmitResult>(requestId).then((saved) => {
-    if (saved.receipt.kind !== 'operation') {
-      forgetPendingReceipt('operation', question.id)
-      return
-    }
-    result.value = saved.result
+  void receiptState.restore(requestId, (saved) => {
+    result.value = saved
     finished.value = true
-    if (receiptNeedsAttention(saved.receipt)) receiptNotice.value = saved.receipt
-    else {
-      receiptNotice.value = null
-      forgetPendingReceipt('operation', question.id)
-    }
-  }).catch(() => {
-    forgetPendingReceipt('operation', question.id)
-  })
+  }, question.id)
 }
 
 async function recoverOperationReceipt() {
-  const requestId = receiptNotice.value?.request_id
-  const question = q.value
-  if (!requestId || !question || receiptBusy.value) return
-  receiptBusy.value = true
-  try {
-    const saved = await recoverLearningReceipt<OperationSubmitResult>(requestId)
-    result.value = saved.result
+  await receiptState.recover((saved) => {
+    result.value = saved
     finished.value = true
-    if (receiptNeedsAttention(saved.receipt)) {
-      receiptNotice.value = saved.receipt
-      ElMessage.warning('仍有记录未同步，可稍后再试')
-      return
-    }
-    receiptNotice.value = null
-    forgetPendingReceipt('operation', question.id)
-    ElMessage.success('未同步的学习记录已恢复')
-  } catch (error: any) {
-    ElMessage.error(error?.response?.data?.detail || '恢复失败，请稍后重试')
-  } finally {
-    receiptBusy.value = false
-  }
+  })
 }
 
 watch(() => q.value?.id, () => {
-  receiptNotice.value = null
+  receiptState.track(null)
   void restoreOperationReceipt()
 })
 
@@ -218,12 +195,7 @@ async function submit() {
   rememberPendingReceipt('operation', question.id, requestId)
   try {
     result.value = await submitOperation(question.id, log.value.map(entry => entry.action), requestId)
-    if (result.value?.receipt && receiptNeedsAttention(result.value.receipt)) {
-      receiptNotice.value = result.value.receipt
-    } else {
-      receiptNotice.value = null
-      forgetPendingReceipt('operation', question.id)
-    }
+    receiptState.track(result.value?.receipt, question.id)
     // 高光时刻：一次通过 → 结算面板星芒微闪一次（低频成就场景，1.8s 即熄）
     if (result.value?.perfect) {
       perfectFlash.value = true
@@ -450,7 +422,7 @@ onMounted(async () => {
 
       <div v-else class="aly-empty">
         <span>本组操作题全部完成 🎉</span>
-        <button class="aly-btn" @click="router.push('/student/practice')">返回练习中枢</button>
+        <button class="aly-btn" @click="router.push(STUDENT_PRACTICE)">返回练习中枢</button>
       </div>
 
       <OperationAiDialog

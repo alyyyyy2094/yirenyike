@@ -5,23 +5,11 @@
  * 纯函数、无副作用，便于单测与在多个组件间复用同一口径。
  */
 import type { ReviewStateItem } from '@/api/knowledge'
+import { questionTypeLabel } from '@/constants/questionTypes'
 
-/** 题型码 → 中文（与 Practice/MistakePatterns 的既有口径一致，含操作题） */
-const STATE_TYPE_LABELS: Record<string, string> = {
-  single_choice: '单选',
-  choice: '单选',
-  multiple_choice: '多选',
-  true_false: '判断',
-  T_or_F: '判断',
-  fill_blank: '填空',
-  Fill_blanks: '填空',
-  Q_A: '简答',
-  operation: '操作',
-}
-
+/** 题型码 → 中文（与题库/试卷/记录共用 constants/questionTypes 的唯一映射）。 */
 export function stateTypeLabel(type?: string | null): string {
-  if (!type) return ''
-  return STATE_TYPE_LABELS[type] ?? type
+  return questionTypeLabel(type)
 }
 
 /** 来源码 → 中文（卡点/共性条目展示用） */

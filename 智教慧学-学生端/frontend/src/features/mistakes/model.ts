@@ -1,3 +1,4 @@
+import { STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /** 错题共性的纯规则：严重度分层、集中度排序、搜索、共性本幂等键与行内文案。 */
 import type { MistakeInsightItem, MistakePattern, MistakePatternEntry } from '@/api/mistakes'
 import { stateTypeLabel } from '@/utils/stateDetails'
@@ -124,7 +125,7 @@ export function extractError(error: any, fallback: string): string {
 export function practiceLocation(pattern: MistakePattern) {
   if (!pattern.node_name || !pattern.course_id) return null
   return {
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { mode: 'flow', module: String(pattern.course_id), names: pattern.node_name },
   }
 }

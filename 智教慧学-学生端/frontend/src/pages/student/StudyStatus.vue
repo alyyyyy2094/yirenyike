@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_EVIDENCE, STUDENT_LIBRARY, STUDENT_MISTAKES, STUDENT_PLAN, STUDENT_PRACTICE_PANEL, STUDENT_ROUTE, STUDENT_STUCK } from '@/router/paths'
 import { computed, onMounted, ref, watch } from 'vue'
 import { BookOpen, RefreshCw, Route } from 'lucide-vue-next'
 import AttentionList from '@/features/study-plan/AttentionList.vue'
@@ -38,12 +39,12 @@ function openAttention(item: CourseAttentionItem) {
     return
   }
   if (item.target === 'route') {
-    void router.push('/student/route')
+    void router.push(STUDENT_ROUTE)
     return
   }
   if (!courseId.value) return
   if (item.run_id) {
-    void router.push({ path: '/student/plan', query: { task: item.run_id } })
+    void router.push({ path: STUDENT_PLAN, query: { task: item.run_id } })
     return
   }
   if (item.section_uid) {
@@ -55,7 +56,7 @@ function openAttention(item: CourseAttentionItem) {
     }))
     return
   }
-  void router.push('/student/route')
+  void router.push(STUDENT_ROUTE)
 }
 
 function reviewAttention(item: CourseAttentionItem) {
@@ -64,7 +65,7 @@ function reviewAttention(item: CourseAttentionItem) {
 
 function archiveAttention(item: CourseAttentionItem) {
   void router.push({
-    path: '/student/evidence',
+    path: STUDENT_EVIDENCE,
     query: {
       tab: 'weakness',
       ...(item.section_uid ? { section_uid: item.section_uid } : {}),
@@ -75,7 +76,7 @@ function archiveAttention(item: CourseAttentionItem) {
 function openArchiveSection(section: SectionStatus) {
   drawerOpen.value = false
   void router.push({
-    path: '/student/evidence',
+    path: STUDENT_EVIDENCE,
     query: {
       tab: 'weakness',
       ...(section.section_uid ? { section_uid: section.section_uid } : {}),
@@ -119,7 +120,7 @@ function practiceNode(nodeName: string) {
   if (!courseId.value) return
   drawerOpen.value = false
   void router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { mode: 'flow', module: String(courseId.value), names: nodeName },
   })
 }
@@ -132,7 +133,7 @@ function openReview() {
 
 function openStuck(id: string) {
   drawerOpen.value = false
-  void router.push({ path: '/student/stuck', query: { focus_stuck: id } })
+  void router.push({ path: STUDENT_STUCK, query: { focus_stuck: id } })
 }
 
 function openMistakes() {
@@ -143,7 +144,7 @@ function openMistakes() {
     .slice(0, 12)
   drawerOpen.value = false
   void router.push({
-    path: '/student/mistakes',
+    path: STUDENT_MISTAKES,
     query: {
       ...(nodes.length ? { focus_nodes: nodes.join(',') } : {}),
       ...(section?.section_name ? { section_name: section.section_name } : {}),
@@ -153,11 +154,11 @@ function openMistakes() {
 
 function openRoute() {
   drawerOpen.value = false
-  void router.push('/student/route')
+  void router.push(STUDENT_ROUTE)
 }
 
 function openArchive() {
-  void router.push('/student/evidence')
+  void router.push(STUDENT_EVIDENCE)
 }
 
 function onCourseChange() {
@@ -195,7 +196,7 @@ onMounted(async () => {
           <button class="aly-btn-ghost" type="button" :disabled="loading || coursesLoading" @click="refresh">
             <RefreshCw :size="14" /> {{ loading || coursesLoading ? '刷新中…' : '刷新' }}
           </button>
-          <router-link class="aly-btn-ghost" to="/student/route">
+          <router-link class="aly-btn-ghost" to=STUDENT_ROUTE>
             <Route :size="14" /> 学习路线
           </router-link>
         </div>
@@ -208,7 +209,7 @@ onMounted(async () => {
 
       <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
-        <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
+        <router-link class="aly-btn-ghost" to=STUDENT_LIBRARY>去知识库</router-link>
       </section>
 
       <template v-else>
@@ -217,7 +218,7 @@ onMounted(async () => {
           :loading="loading"
           :error="statusError"
           @retry="refresh"
-          @route="router.push('/student/route')"
+          @route="router.push(STUDENT_ROUTE)"
           @archive="openArchive"
         />
 
@@ -231,7 +232,7 @@ onMounted(async () => {
               @evidence="openEvidence"
               @review="reviewAttention"
               @archive="archiveAttention"
-              @route="router.push('/student/route')"
+              @route="router.push(STUDENT_ROUTE)"
             />
           </div>
 
@@ -241,7 +242,7 @@ onMounted(async () => {
               <button class="aly-btn-ghost" type="button" @click="openArchive">
                 <BookOpen :size="14" /> 完整证据与学习档案
               </button>
-              <button class="aly-btn-ghost" type="button" @click="router.push('/student/route')">
+              <button class="aly-btn-ghost" type="button" @click="router.push(STUDENT_ROUTE)">
                 <Route :size="14" /> 去学习路线
               </button>
             </div>

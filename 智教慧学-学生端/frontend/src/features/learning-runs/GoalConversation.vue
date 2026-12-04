@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ArrowRight, RefreshCw, RotateCcw, Sparkles, Target } from 'lucide-vue-next'
 import { useLearningWorkspaceContext } from './workspaceContext'
+import { masteryScore } from '@/utils/mastery'
 
 const ws = useLearningWorkspaceContext()
 const props = defineProps<{ conversation?: boolean }>()
@@ -138,7 +139,7 @@ const examples = [
               <small>{{ target.action }}<template v-if="target.method">；方法：{{ target.method }}</template></small>
               <small>可学 {{ target.readiness.can_study ? '是' : '否' }} · 可练 {{ target.readiness.can_practice ? '是' : '否' }} · 独立验证 {{ target.readiness.can_verify ? '是' : '暂未开放' }}<template v-if="target.readiness.gaps.length">；缺口：{{ gapText(target.readiness.gaps) }}</template></small>
               <small v-if="target.learner">
-                掌握 {{ target.learner.mastery_degree }} / 5 · 错题 {{ target.learner.wrong_count }} · 卡点 {{ target.learner.open_stuck }} · 复习到期 {{ target.learner.review_due }}
+                掌握 {{ masteryScore(target.learner.mastery_degree) }} · 错题 {{ target.learner.wrong_count }} · 卡点 {{ target.learner.open_stuck }} · 复习到期 {{ target.learner.review_due }}
                 <template v-if="target.learner.reason"> · {{ chapterReasonLabels[target.learner.reason] ?? target.learner.reason }}</template>
               </small>
             </span>

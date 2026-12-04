@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PLAN } from '@/router/paths'
 /**
  * 卡点本 —— 对话困惑的结构化沉淀（落地方案·方向三 3.1，已接真实接口 2026-10-08）。
  * 按知识点分组的面板列表 + 来源/状态徽标 + 只看未解决过滤；
@@ -147,7 +148,7 @@ async function redo(item: StuckPointItem) {
 }
 
 function goPlan(item: StuckPointItem) {
-  router.push({ path: '/student/plan', query: { from_stuck: String(item.id) } })
+  router.push({ path: STUDENT_PLAN, query: { from_stuck: String(item.id) } })
 }
 
 // ---- 卡点归并（stuck distill）：同一知识点多条卡点由 LLM 归并为一条（确认制） ----

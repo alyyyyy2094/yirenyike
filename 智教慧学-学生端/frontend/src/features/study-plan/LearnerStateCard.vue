@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { LearnerStateSnapshot } from '@/api/personalization'
+import { masteryBandLabels } from './model'
+import { masteryScore } from '@/utils/mastery'
 
 const props = defineProps<{
   state: LearnerStateSnapshot | null
@@ -17,10 +19,7 @@ const hint = computed(() => props.state?.hint_dependence ?? null)
 const engagement = computed(() => props.state?.engagement ?? null)
 
 function bandLabel(value: string) {
-  return {
-    untracked: '暂无记录', weak: '薄弱', developing: '发展中',
-    solid: '基本掌握', proficient: '熟练',
-  }[value] ?? value
+  return masteryBandLabels[value as keyof typeof masteryBandLabels] ?? value
 }
 
 function severityLabel(value: string) {
@@ -58,7 +57,7 @@ function percent(value: number | null | undefined) {
         <div class="state-chips">
           <span v-for="node in weakNodes" :key="`${node.section_uid}:${node.node_name}`" class="state-chip">
             {{ node.node_name }}
-            <small>{{ bandLabel(node.mastery_band) }} · {{ Math.round(node.mastery_degree * 10) / 10 }}/5</small>
+            <small>{{ bandLabel(node.mastery_band) }} · {{ masteryScore(node.mastery_degree) }}</small>
           </span>
         </div>
       </div>

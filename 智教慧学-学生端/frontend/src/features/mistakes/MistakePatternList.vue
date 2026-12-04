@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_EVIDENCE } from '@/router/paths'
 /** 薄弱知识点列表：严重度徽标、AI 行内参考、记入共性本与再练一组。 */
 import type { MistakeInsightItem, MistakePattern, MistakePatternEntry } from '@/api/mistakes'
 import {
@@ -60,7 +61,7 @@ const emit = defineEmits<{
         <RouterLink
           v-if="pattern.course_id && pattern.node_name"
           class="meta-link"
-          :to="{ path: '/student/evidence', query: { course_id: pattern.course_id, topic: pattern.node_name } }"
+          :to="{ path: STUDENT_EVIDENCE, query: { course_id: pattern.course_id, topic: pattern.node_name } }"
         >查看知识点</RouterLink>
         <button
           class="go-btn"

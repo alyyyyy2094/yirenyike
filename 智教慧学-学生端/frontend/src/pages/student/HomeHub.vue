@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_LIBRARY, STUDENT_PLAN, STUDENT_PRACTICE, STUDENT_REVIEW, STUDENT_ROUTE, STUDENT_STUDY } from '@/router/paths'
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { ArrowRight, Bookmark, ChevronRight, Clock3 } from 'lucide-vue-next'
 import type { RouteLocationRaw } from 'vue-router'
@@ -93,19 +94,19 @@ const primaryLink = computed<{ to: RouteLocationRaw, label: string } | null>(() 
     const plan = activePlan.value
     const step = next.value
     if (plan && step) return { to: planStepLocation(plan, step), label: actionLabels[step.action] }
-    if (draftPlan.value) return { to: { path: '/student/route', query: courseQuery.value }, label: '查看草案' }
+    if (draftPlan.value) return { to: { path: STUDENT_ROUTE, query: courseQuery.value }, label: '查看草案' }
     return null
   }
   const label = labels[action.kind]
-  if (action.kind === 'plan') return { label, to: { path: '/student/route', query: courseQuery.value } }
+  if (action.kind === 'plan') return { label, to: { path: STUDENT_ROUTE, query: courseQuery.value } }
   if (action.kind === 'review') return { label, to: reviewLocationFromRefs(action.evidence_refs, action.section_uid ? action.title : null) }
-  if (action.run_id) return { label, to: { path: '/student/plan', query: { ...courseQuery.value, task: action.run_id } } }
+  if (action.run_id) return { label, to: { path: STUDENT_PLAN, query: { ...courseQuery.value, task: action.run_id } } }
   if (action.section_uid) {
     return { label, to: sectionNavigationLocation(id, {
       ...action, section_uid: action.section_uid, chapter_uid: action.chapter_uid ?? '',
     }) }
   }
-  return { label: '查看学情', to: { path: '/student/study', query: courseQuery.value } }
+  return { label: '查看学情', to: { path: STUDENT_STUDY, query: courseQuery.value } }
 })
 const calendar = ref<LearningCalendar | null>(null)
 const report = ref<WeeklyReport | null>(null)
@@ -187,10 +188,10 @@ const review = computed(() => {
             <div class="actions">
               <RouterLink v-if="primaryLink" class="aly-btn" :to="primaryLink.to">{{ primaryLink.label }} <ArrowRight :size="16" /></RouterLink>
               <button v-else-if="planError || spineError" class="aly-btn" type="button" @click="refreshHome">重新读取</button>
-              <RouterLink v-else-if="courseId" class="aly-btn" :to="{ path: '/student/route', query: courseQuery }">查看学习路线 <ArrowRight :size="16" /></RouterLink>
+              <RouterLink v-else-if="courseId" class="aly-btn" :to="{ path: STUDENT_ROUTE, query: courseQuery }">查看学习路线 <ArrowRight :size="16" /></RouterLink>
               <template v-else>
-                <RouterLink class="aly-btn" to="/student/practice">题目练习 <ArrowRight :size="16" /></RouterLink>
-                <RouterLink class="text-link" to="/student/library">学习资料</RouterLink>
+                <RouterLink class="aly-btn" to=STUDENT_PRACTICE>题目练习 <ArrowRight :size="16" /></RouterLink>
+                <RouterLink class="text-link" to=STUDENT_LIBRARY>学习资料</RouterLink>
               </template>
               <span v-if="minutes && minutes > 0" class="minutes"><Clock3 :size="15" />约 {{ minutes }} 分钟</span>
             </div>
@@ -206,7 +207,7 @@ const review = computed(() => {
             <p v-if="loading || coursesLoading || !ready" role="status">正在读取进度…</p>
             <p v-else-if="statusError" role="alert">{{ statusError }} <button class="text-link" @click="loadStatus">重试</button></p>
             <template v-else-if="learner && learner.total > 0">
-              <RouterLink class="readout" :to="{ path: '/student/study', query: courseQuery }" title="查看课程学情">
+              <RouterLink class="readout" :to="{ path: STUDENT_STUDY, query: courseQuery }" title="查看课程学情">
                 <strong>{{ learner.verified }}</strong><small>/ {{ learner.total }} 小节已独立通过</small>
               </RouterLink>
               <progress class="course-progress" :value="learner.verified" :max="learner.total" aria-label="小节独立通过进度" />
@@ -221,7 +222,7 @@ const review = computed(() => {
             </template>
             <p v-else-if="bookmarkLoading || loading" role="status">正在读取复习安排…</p>
             <p v-else-if="due === 0">今天没有到期的复习。</p>
-            <RouterLink v-else class="text-link" to="/student/review">查看复习队列 <ChevronRight :size="14" /></RouterLink>
+            <RouterLink v-else class="text-link" to=STUDENT_REVIEW>查看复习队列 <ChevronRight :size="14" /></RouterLink>
           </section>
         </aside>
       </div>

@@ -1,3 +1,4 @@
+import { STUDENT_PRACTICE, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 今日复习的纯领域规则：分区、逾期分层、搜索、定位、文案与跳转。
  * 页面和组件只消费这里的结果，不再各自写阈值或分支。
@@ -178,10 +179,10 @@ export function studySwapLabel(item: ReviewItem): string {
 /** 到期项「去做」：题目直达练习面板，知识点按名称进入练习。 */
 export function reviewPracticeLocation(item: ReviewItem): ReviewRouteLocation | null {
   if (item.target_type === 'question' && item.question_id) {
-    return { path: '/student/practice/panel', query: { questionId: String(item.question_id) } }
+    return { path: STUDENT_PRACTICE_PANEL, query: { questionId: String(item.question_id) } }
   }
   if (item.kg_node_name) {
-    return { path: '/student/practice', query: { kg_node_name: item.kg_node_name } }
+    return { path: STUDENT_PRACTICE, query: { kg_node_name: item.kg_node_name } }
   }
   return null
 }

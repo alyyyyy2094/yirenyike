@@ -59,7 +59,7 @@
       <div v-else-if="store.isEmpty" class="kg-state">
         <AlyIllustration name="graph" />
         <p class="state-text">还没有构建知识图谱</p>
-        <button class="aly-btn" @click="$router.push('/student/library')">去知识库上传文档</button>
+        <button class="aly-btn" @click="$router.push(STUDENT_LIBRARY)">去知识库上传文档</button>
       </div>
 
       <section v-else-if="store.graphData && showChapters" class="textbook-contents" aria-labelledby="textbook-title">
@@ -69,13 +69,13 @@
         <article v-for="chapter in textbookChapters" :key="chapter.value" class="textbook-chapter">
           <div class="textbook-chapter-heading">
             <h3>{{ chapter.label }}</h3>
-            <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: '/student/plan', query: { chapter: chapter.label, course: currentCourseId } }">复习本章</router-link>
+            <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: STUDENT_PLAN, query: { chapter: chapter.label, course: currentCourseId } }">复习本章</router-link>
           </div>
           <ul v-if="chapter.children?.length" class="textbook-sections">
             <li v-for="section in chapter.children" :key="section.value" class="textbook-section">
               <span class="textbook-section-name">{{ section.label }}</span>
               <RouterLink v-if="currentCourseId" class="textbook-checkpoint"
-                :to="{ path: '/student/evidence', query: { course_id: currentCourseId, topic: section.label.split(' ')[0] } }">检查点 →</RouterLink>
+                :to="{ path: STUDENT_EVIDENCE, query: { course_id: currentCourseId, topic: section.label.split(' ')[0] } }">检查点 →</RouterLink>
             </li>
           </ul>
         </article>
@@ -326,7 +326,7 @@
                   <el-button type="primary" size="small" :disabled="currentCourseId == null" @click="goSkillPractice(prereqPath.stops[0].node)">开始练习 →</el-button>
                   <el-button size="small" :disabled="currentCourseId == null" @click="goSkillTask(prereqPath.stops[0].node)">带入持续学习任务</el-button>
                   <RouterLink v-if="currentCourseId" class="aly-btn-ghost"
-                    :to="{ path: '/student/evidence', query: { course_id: currentCourseId, topic: prereqPath.stops[0].node.name } }">按知识点回练</RouterLink>
+                    :to="{ path: STUDENT_EVIDENCE, query: { course_id: currentCourseId, topic: prereqPath.stops[0].node.name } }">按知识点回练</RouterLink>
                 </template>
                 <strong v-else>目标及前置知识均已达标，路径已完成 ✓</strong>
                 <span v-if="currentCourseId == null" class="skill-note">此图尚未绑定课程，暂不能进入对应练习</span>
@@ -395,6 +395,7 @@
 </template>
 
 <script setup lang="ts">
+import { STUDENT_EVIDENCE, STUDENT_LIBRARY, STUDENT_PLAN, STUDENT_PRACTICE, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, ZoomIn, ZoomOut, Refresh } from '@element-plus/icons-vue'
@@ -535,11 +536,11 @@ function goSkillPractice(node: GraphNode) {
     return
   }
   if (courseId == null) {
-    $router.push({ path: '/student/practice', query: { kg_node_name: node.name } })
+    $router.push({ path: STUDENT_PRACTICE, query: { kg_node_name: node.name } })
     return
   }
   $router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { module: String(courseId), kgNodeName: node.name },
   })
 }
@@ -657,7 +658,7 @@ function goToNodePractice() {
   }
 
   $router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: {
       module: String(courseId),
       kgNodeName: node.name,
@@ -668,7 +669,7 @@ function goToNodePractice() {
 /** 到期复习条目里的具体题目：直接进练习面板做这一道 */
 function goPracticeQuestion(questionId: number) {
   $router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: { questionId: String(questionId), idList: String(questionId), randomIndex: '0' },
   })
 }

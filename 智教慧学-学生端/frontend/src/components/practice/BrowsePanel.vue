@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 分类题库面板 —— 模块入口式（2026-10-08 交互重构）：
  * 第一层：章节一张模块卡、每张已入库试卷一张模块卡（三态计数概览，点卡片进入模块）；
@@ -23,6 +24,7 @@ import {
 import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
 import { fetchPaperList, type PaperListItem } from '@/api/exam'
 import { fetchMasteryBatch, type MasteryNodeState } from '@/api/learning'
+import { questionTypeLabel } from '@/constants/questionTypes'
 import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/utils/kgHierarchy'
 
 const router = useRouter()
@@ -43,14 +45,6 @@ const questionStatus = ref<Record<string, 'right' | 'wrong'>>({})
 // 题目所属知识点的账本证据（掌握度增强 P1）：名字 → {answered_count, correct_count, confidence}
 const nodeStates = ref<Record<string, MasteryNodeState>>({})
 
-const TYPE_LABEL: Record<string, string> = {
-  single_choice: '单选',
-  multiple_choice: '多选',
-  true_false: '判断',
-  fill_blank: '填空',
-  Fill_blanks: '填空',
-  Q_A: '简答',
-}
 const DIFFICULTY_LABEL: Record<number, string> = {
   1: '入门', 2: '基础', 3: '中等', 4: '较难', 5: '困难',
 }
@@ -270,14 +264,14 @@ function startFlow(card: ModuleCard) {
   const query: Record<string, string> = { mode: 'flow', module: String(course.value.course_id) }
   if (card.type === 'paper' && card.paperId != null) query.paper = String(card.paperId)
   else if (card.names.length) query.names = card.names.join(',')
-  router.push({ path: '/student/practice/panel', query })
+  router.push({ path: STUDENT_PRACTICE_PANEL, query })
 }
 
 /** 点题进入练习：带整个模块的 idList，练习面板内可顺序前后切换 */
 function practiceAt(index: number) {
   if (!course.value || !activeCard.value) return
   router.push({
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: {
       module: String(course.value.course_id),
       idList: activeCard.value.questionIds.join(','),
@@ -326,7 +320,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
           @click="practiceAt(i)"
         >
           <span class="q-index mono">{{ i + 1 }}</span>
-          <span class="q-type">{{ TYPE_LABEL[q.question_type] ?? q.question_type }}</span>
+          <span class="q-type">{{ questionTypeLabel(q.question_type) }}</span>
           <span class="q-diff" :title="`难度 ${q.question_difficulty}`">{{ DIFFICULTY_LABEL[q.question_difficulty] ?? q.question_difficulty }}</span>
           <span class="q-content" :title="q.question_description">{{ q.question_description }}</span>
           <span v-if="q.kg_node_name" class="q-node mono">{{ q.kg_node_name }}</span>

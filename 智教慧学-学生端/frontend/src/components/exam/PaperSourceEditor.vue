@@ -3,7 +3,8 @@
 import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { saveQuestionSource, type ExamQuestionItem } from '@/api/exam'
-import { editorBody, extractError, sourcePage, SOURCE_META_LINE, TYPE_LABEL } from './paperModel'
+import { QUESTION_TYPE_OPTIONS, questionTypeLabel } from '@/constants/questionTypes'
+import { editorBody, extractError, sourcePage, SOURCE_META_LINE } from './paperModel'
 import PaperOriginalViewer from './PaperOriginalViewer.vue'
 
 const props = defineProps<{
@@ -92,7 +93,7 @@ async function saveSource() {
         <h3>识别结果 · {{ question.question_no }}</h3>
         <p>请对照左侧原题，只修正题干和选项中的识别错误。</p>
         <div class="source-editor-fields">
-          <label>题型 <select v-model="editType"><option v-for="(label, type) in TYPE_LABEL" :key="type" :value="type" :disabled="type === 'unknown'">{{ label }}</option></select></label>
+          <label>题型 <select v-model="editType"><option v-for="type in QUESTION_TYPE_OPTIONS" :key="type" :value="type">{{ questionTypeLabel(type) }}</option></select></label>
           <textarea v-model="editContent" class="source-input" rows="12" aria-label="完整题干" />
           <div v-for="(_, index) in editOptions" :key="index">
             <textarea v-model="editOptions[index]" class="source-input" rows="2" :aria-label="`选项${index + 1}`" />

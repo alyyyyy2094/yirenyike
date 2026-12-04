@@ -2,6 +2,8 @@ import type {
   CourseStatusLearner, EvidenceStrength, MasteryBand, NavigationAction,
   NavigationStage, PlanStatus, SectionStatusKind, StudyPlanRead, StudyPlanStep,
 } from '@/api/studyPlan'
+import { masteryRatio, masteryScore as formatMasteryScore } from '@/utils/mastery'
+import { STUDENT_PLAN, STUDENT_REVIEW, STUDENT_ROUTE } from '@/router/paths'
 
 export const statusLabels: Record<SectionStatusKind, string> = {
   verified: '已独立验证',
@@ -68,15 +70,16 @@ export function formatPercent(value: number | null | undefined): string {
 }
 
 export function bandForScore(value: number | null | undefined): MasteryBand {
-  if (value == null) return 'untracked'
-  if (value < 1.5) return 'weak'
-  if (value < 3) return 'developing'
-  if (value < 4) return 'solid'
+  const ratio = masteryRatio(value, '0-5')
+  if (ratio == null) return 'untracked'
+  if (ratio < 0.3) return 'weak'
+  if (ratio < 0.6) return 'developing'
+  if (ratio < 0.8) return 'solid'
   return 'proficient'
 }
 
 export function masteryScore(value: number | null | undefined): string {
-  return value == null ? '—' : `${value} / 5`
+  return formatMasteryScore(value)
 }
 
 export function formatPoints(delta: number | null | undefined): string {
@@ -211,7 +214,7 @@ export function weeklyMinutesLabel(minutes: number): string {
   return `每周约 ${hours} 小时`
 }
 
-export const studyRoutePath = '/student/route'
+export const studyRoutePath = STUDENT_ROUTE
 
 export function planStepTitle(step: StudyPlanStep) {
   return [step.section_name, step.method_label, step.reading_only ? '阅读' : null].filter(Boolean).join(' · ')
@@ -223,7 +226,7 @@ export function routePlanLocation() {
 
 export function navigationLocation(plan: StudyPlanRead, step: StudyPlanStep) {
   return {
-    path: '/student/plan',
+    path: STUDENT_PLAN,
     query: {
       course_id: String(plan.course_id),
       plan_id: String(plan.plan_id),
@@ -250,7 +253,7 @@ export function reviewLocationFromRefs(
 ) {
   const ids = reviewIdsFromRefs(refs)
   return {
-    path: '/student/review',
+    path: STUDENT_REVIEW,
     query: {
       ...(ids.length ? { focus_items: ids.join(',') } : {}),
       ...(sectionName ? { section_name: sectionName } : {}),
@@ -286,7 +289,7 @@ export function sectionNavigationLocation(courseId: number, section: {
   method?: string | null
 }) {
   return {
-    path: '/student/plan',
+    path: STUDENT_PLAN,
     query: {
       course_id: String(courseId),
       chapter_uid: section.chapter_uid,

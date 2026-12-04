@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_KNOWLEDGE, STUDENT_PLAN, STUDENT_REVIEW } from '@/router/paths'
 import { computed, ref } from 'vue'
 import { studyPlanApi, type DiagnosticCheck, type DiagnosticTopic } from '@/api/studyPlan'
 
@@ -21,14 +22,14 @@ const matching = computed(() => {
 })
 
 function practice(skillId: string) {
-  return { path: '/student/plan', query: { skill_id: skillId, course_id: String(props.courseId) } }
+  return { path: STUDENT_PLAN, query: { skill_id: skillId, course_id: String(props.courseId) } }
 }
 
 function origin(check: DiagnosticCheck) {
   const { conversation_id, run_id } = check.latest
-  if (conversation_id) return { path: '/student/plan', query: { conversation_id, course_id: String(props.courseId) } }
-  if (run_id) return { path: '/student/plan', query: { task: run_id } }
-  return { path: '/student/review' }
+  if (conversation_id) return { path: STUDENT_PLAN, query: { conversation_id, course_id: String(props.courseId) } }
+  if (run_id) return { path: STUDENT_PLAN, query: { task: run_id } }
+  return { path: STUDENT_REVIEW }
 }
 
 async function openCatalog(event: Event) {
@@ -64,8 +65,8 @@ async function openCatalog(event: Event) {
       <p>{{ check.next_probe }}</p>
       <div class="diagnostic-links">
         <RouterLink v-if="check.section_uid"
-          :to="{ path: '/student/plan', query: { section_uid: check.section_uid, course_id: courseId, return_skill_id: check.skill_id } }">打开小节</RouterLink>
-        <RouterLink v-else :to="{ path: '/student/knowledge' }">查看教材图谱</RouterLink>
+          :to="{ path: STUDENT_PLAN, query: { section_uid: check.section_uid, course_id: courseId, return_skill_id: check.skill_id } }">打开小节</RouterLink>
+        <RouterLink v-else :to="{ path: STUDENT_KNOWLEDGE }">查看教材图谱</RouterLink>
         <RouterLink :to="practice(check.skill_id)">针对性再练</RouterLink>
         <RouterLink :to="origin(check)">回看来源</RouterLink>
       </div>

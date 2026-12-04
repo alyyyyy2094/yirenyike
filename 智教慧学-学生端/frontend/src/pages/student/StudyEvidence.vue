@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_LIBRARY, STUDENT_STUDY } from '@/router/paths'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -61,7 +62,7 @@ onMounted(async () => {
     <div class="aly-container evidence-shell">
       <header class="evidence-topbar course-heading">
         <div class="topbar-title">
-          <button class="back-link" type="button" @click="router.push('/student/study')">
+          <button class="back-link" type="button" @click="router.push(STUDENT_STUDY)">
             <ArrowLeft :size="14" /> 返回课程学情
           </button>
           <h1>学习档案</h1>
@@ -105,7 +106,7 @@ onMounted(async () => {
 
       <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
-        <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
+        <router-link class="aly-btn-ghost" to=STUDENT_LIBRARY>去知识库</router-link>
       </section>
 
       <template v-else>
@@ -142,7 +143,7 @@ onMounted(async () => {
 
         <footer class="evidence-foot">
           <span>档案只保留已有证据和只读建议；任务、判分和掌握度仍按原账本。</span>
-          <button class="aly-btn-ghost" type="button" @click="router.push('/student/study')">
+          <button class="aly-btn-ghost" type="button" @click="router.push(STUDENT_STUDY)">
             <ArrowLeft :size="14" /> 回到课程学情
           </button>
         </footer>

@@ -1,3 +1,4 @@
+import { STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /** 卡点本的纯规则：按知识点分组、未解决过滤、搜索、深链接补组与重做跳转。 */
 import type { StuckPointItem } from '@/api/consolidation'
 import { formatUtcDate } from '@/utils/datetime'
@@ -94,7 +95,7 @@ export function formatStuckDate(value: string | null): string {
 
 export function stuckRedoLocation(item: StuckPointItem, questionIds: number[]) {
   return {
-    path: '/student/practice/panel',
+    path: STUDENT_PRACTICE_PANEL,
     query: {
       module: String(item.kg_id ?? 1),
       idList: questionIds.join(','),

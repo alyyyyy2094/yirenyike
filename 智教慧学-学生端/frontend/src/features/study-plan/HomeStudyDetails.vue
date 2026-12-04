@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { practiceRoute, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 import { computed, ref, watch } from 'vue'
 import { fetchDailyToday, type DailyToday } from '@/api/daily'
 import type { LearningCalendar, WeeklyReport } from '@/api/insights'
@@ -44,13 +45,13 @@ const previews = computed(() => [
 ])
 
 function questionRoute(questionId: number, courseId: number, index = 0, ids = [questionId]) {
-  return { path: '/student/practice/panel', query: {
+  return { path: STUDENT_PRACTICE_PANEL, query: {
     questionId: String(questionId), module: String(courseId), randomIndex: String(index), idList: ids.join(','),
   } }
 }
 
 function weakRoute(name: string, courseId: number) {
-  return { path: '/student/practice/panel', query: { mode: 'flow', module: String(courseId), names: name } }
+  return { path: STUDENT_PRACTICE_PANEL, query: { mode: 'flow', module: String(courseId), names: name } }
 }
 
 function correctRate(answered: number, correct: number) {
@@ -96,7 +97,7 @@ function correctRate(answered: number, correct: number) {
         </article>
       </template>
       <p v-if="!question && !recommended?.question && !recent?.question" class="insight-note">暂无推荐题目。</p>
-      <RouterLink class="study-link" to="/student/practice?tab=records">查看做题记录</RouterLink>
+      <RouterLink class="study-link" :to="practiceRoute({ tab: 'records' })">查看做题记录</RouterLink>
     </section>
   </div>
 </template>

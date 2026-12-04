@@ -1,7 +1,9 @@
+import { STUDENT_PLAN } from '@/router/paths'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
 import { learningRunsApi, type ActivityContent, type ConfirmedGoalRef, type GeneralDiagnosis, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef, type WarmupResult } from '@/api/learningRuns'
+import { fetchCourseCatalog, type CourseCatalogItem } from '@/api/catalog'
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
@@ -13,7 +15,7 @@ export function useLearningRuns() {
   const route = useRoute()
   const router = useRouter()
   function taskLocation(task?: string) {
-    return { path: '/student/plan', query: task ? { task } : {} }
+    return { path: STUDENT_PLAN, query: task ? { task } : {} }
   }
   const runs = ref<LearningRun[]>([])
   const runsHasMore = ref(false)
@@ -21,7 +23,9 @@ export function useLearningRuns() {
   const loadingMore = ref(false)
   let runsLoaded = 0
   const catalogs = ref<LearningCatalog[]>([])
+  const courseCatalog = ref<CourseCatalogItem[]>([])
   const catalogError = ref('')
+  const courseCatalogError = ref('')
   const listError = ref('')
   const currentRun = ref<LearningRun | null>(null)
   const view = ref<{ activityId: string; content: ActivityContent } | null>(null)
@@ -122,6 +126,7 @@ export function useLearningRuns() {
     loading.value = true
     error.value = ''
     catalogError.value = ''
+    courseCatalogError.value = ''
     listError.value = ''
     const current = () => started === epoch && request === loadRequest
     try {
@@ -133,6 +138,13 @@ export function useLearningRuns() {
           if (!current()) return
           catalogs.value = []
           catalogError.value = '专题目录读取失败，暂不能新建目标；已有任务仍可继续。'
+        }),
+        fetchCourseCatalog().then(value => {
+          if (current()) courseCatalog.value = value
+        }, () => {
+          if (!current()) return
+          courseCatalog.value = []
+          courseCatalogError.value = '课程目录读取失败；已有任务仍可继续。'
         }),
         learningRunsApi.list({ limit: 20, offset: 0 }).then(value => {
           if (!current()) return
@@ -297,7 +309,7 @@ export function useLearningRuns() {
         currentRun.value = null
         view.value = null
         lastResult.value = null
-        if (route.query.task === run.id) await router.push({ path: '/student/plan' })
+        if (route.query.task === run.id) await router.push({ path: STUDENT_PLAN })
       }
       return true
     } catch (failure: any) {
@@ -379,7 +391,9 @@ export function useLearningRuns() {
     runs.value = []
     resumeSuggestion.value = null
     catalogs.value = []
+    courseCatalog.value = []
     catalogError.value = ''
+    courseCatalogError.value = ''
     listError.value = ''
     currentRun.value = null
     view.value = null
@@ -396,7 +410,7 @@ export function useLearningRuns() {
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, lastWarmup, taskLocation, deletingId, deleteError,
+  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, courseCatalog, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, lastWarmup, taskLocation, deletingId, deleteError,
     load, loadMore, readCurrent, readResult, create, open, remove, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, warmupCheck, replaceAssistedCheck, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

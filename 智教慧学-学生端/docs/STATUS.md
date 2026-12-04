@@ -3,10 +3,10 @@
 > - A 层：47/47 小节各有至少一个可判分检查点。
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
-## 前端 AM-11 ReviewQueue 拆分与纯函数抽取（2026-12-04，负责人：实施 AI Agent，分支 `feat/frontend-am11-review-20261204`）
-- [x] 第一批：`ReviewQueue.vue` **1622 → 415 行**；新增 `features/review/model.ts`，把逾期 30/7 天分层、默认筛选、搜索、深链接定位、7 天柱高、三档自评文案与「去做」路由收口为纯函数；新增 `useReviewQueue`/`useReviewStudy` 和到期/概览/排期/闪卡/回忆弹层 5 个组件；SM-2 判分、回执请求号、账号切换和原有无障碍文案保持不变。前端 **42 文件 / 330 项**、`vue-tsc`、生产构建与 `review-recall` 2 条 E2E 通过，见[验收](verification/前端AM11-ReviewQueue纯函数抽取与拆分验收-2026-12-04.md)。
-- [x] 第二批：`PaperListPanel` **1107 → 101 行**、`MistakePatterns` **1445 → 576 行**、`StuckBook` **1083 → 357 行**、`OperationPractice` **1008 → 592 行**、`KnowledgeGraph2D` **1355 → 303 行**；拆出清单/详情/校对/原卷/改挂、错题概览/可视化/列表/共性本、卡点概览/分组/归并、操作顶行/结算/日志/AI 出题组件，图谱纯布局/配色与外置样式/叠加层组合式函数，新增 42 项单测/SSR 与 5 条页面 E2E。见[第二批验收](verification/前端AM11-第二批次巨型页面拆分验收-2026-12-04.md)。
-- [x] AM-11 收口：6 个巨型文件均降到 800 行以内；前端 **48 文件 / 372 项**、`vue-tsc`、生产构建、E2E **11/11** 与文档自检通过。掌握度 0～1/0～5 量纲和真实大图/真机走查仍未统一或验证，分别留给 AM-12 与外部验收。
+## 前端 AM-11/AM-12 拆分与基础设施收口（2026-12-04，负责人：实施 AI Agent，分支 `feat/frontend-am12-contract-routing-20261204`）
+- [x] AM-11：6 个巨型文件 **1622/1445/1083/1008/1107/1355 → 415/576/357/592/101/303**；纯函数、组合式函数和子组件见[第一批](verification/前端AM11-ReviewQueue纯函数抽取与拆分验收-2026-12-04.md)与[第二批](verification/前端AM11-第二批次巨型页面拆分验收-2026-12-04.md)；前端 48 文件/372 项、E2E 11/11。
+- [x] AM-12：路由路径/名称收口到 `router/paths.ts`（生产代码 0 个 `/student/` 路由字面量）；SSE 只剩 `api/sse.ts`、AI 流只剩 `api/ai.ts` 统一 POST、回执恢复只剩 `useWriteReceipt`；题型标签/课程目录/掌握度换算单一来源，删除 `CourseStatusPanel.vue`。前端 **52 文件/384 项**、`vue-tsc`、构建、E2E 11/11 与严格 mock 复跑通过，见[验收](verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)。
+- [ ] 外部验收：真实大图、真机/弱网、Safari/Firefox、生产环境和教师审校未做；`/learning/catalogs` 仅保留目标范围选项，课程选择统一 `/practice/courses`；AM-12 分支待 rebase 最新 main。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。

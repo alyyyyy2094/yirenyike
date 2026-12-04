@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_KNOWLEDGE } from '@/router/paths'
 /**
  * 知识库 —— 资料的导入中枢（aly 风格）。
  * 资料导入的过程中知识图谱随之形成，因此「导入侧」的四个工具收敛为一页：
@@ -67,7 +68,7 @@ watch(activeKey, async () => {
       <header class="page-head course-heading">
         <div><h1>学习资料</h1><p>查阅教材目录和个人资料。</p></div>
         <div class="library-actions">
-          <RouterLink class="aly-btn-ghost" to="/student/knowledge">教材目录</RouterLink>
+          <RouterLink class="aly-btn-ghost" to=STUDENT_KNOWLEDGE>教材目录</RouterLink>
           <button class="aly-btn" type="button" @click="goImport">导入资料</button>
         </div>
       </header>

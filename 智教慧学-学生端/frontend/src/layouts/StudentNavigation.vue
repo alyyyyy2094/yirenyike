@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PLAN } from '@/router/paths'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
@@ -16,7 +17,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const isActive = (path: string) => route.path === path || route.path.startsWith(path + '/')
-  || (props.publicPreview && path === '/student/plan')
+  || (props.publicPreview && path === STUDENT_PLAN)
 const moreActive = computed(() => secondaryNavigation.some(item => isActive(item.path)))
 const moreOpen = ref(moreActive.value)
 watch(moreActive, (active) => { if (active) moreOpen.value = true })

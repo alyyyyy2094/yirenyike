@@ -1,3 +1,4 @@
+import { STUDENT_PLAN } from '@/router/paths'
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -65,7 +66,7 @@ export function useLearningSourceGoal(goal: Ref<string>, courseId?: Ref<number |
     () => { void readSource() }, { immediate: true, flush: 'sync' })
   function detachSource() {
     appliedGoal = null
-    return router.replace({ path: '/student/plan', query: {} })
+    return router.replace({ path: STUDENT_PLAN, query: {} })
   }
   return { sourceLoading, sourceError, sourceReady, source, sourceRequested, sourceKind, readSource, detachSource }
 }

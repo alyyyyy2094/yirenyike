@@ -10,15 +10,6 @@ export const STATUS_LABEL: Record<string, string> = {
   failed: '失败',
 }
 
-export const TYPE_LABEL: Record<string, string> = {
-  single_choice: '单选',
-  multiple_choice: '多选',
-  true_false: '判断',
-  fill_blank: '填空',
-  Q_A: '简答',
-  unknown: '未知',
-}
-
 const MATCH_TYPE_LABEL: Record<string, string> = {
   exact: '精确',
   substring: '子串',

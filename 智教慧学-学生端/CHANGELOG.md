@@ -1,5 +1,7 @@
 # 更新日志
 
+- refactor（2026-12-04）：AM-12 路由与请求基础设施收口：新增 `router/paths.ts` 和 23 个具名路由，生产代码 `/student/...` 路由字面量清零；SSE 统一到 `api/sse.ts`，AI 四个流统一 `api/ai.ts` 的 `postAIStream`，学习回执读取/恢复统一到 `useWriteReceipt`；课程选择统一 `/practice/courses`，题型标签统一 `constants/questionTypes.ts`，掌握度 0～1/0～5 转换统一 `utils/mastery.ts`；删除无引用 `CourseStatusPanel.vue`。前端 **52 文件/384 项**、`vue-tsc`、生产构建、E2E **11/11**（含 AM-13/14 严格 mock 复跑）通过，见[验收](docs/verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)。
+
 - refactor（2026-12-04）：AM-11 第二批知识地图：`KnowledgeGraph2D.vue` **1355→303 行**，纯布局/配色/标签/前置链路/技能树视图/碰撞剔除/边分级下沉到 `features/knowledge-graph/model.ts`，水球与边叠加层迁入 `useGraphOverlay.ts`，scoped 样式外置 `KnowledgeGraph2D.scss`；新增 13 项单测与 1 条 2D 水球/边叠加层 E2E。AM-11 收口：6 个巨型文件均 <800 行，前端 **48 文件/372 项**、`vue-tsc`、生产构建、E2E **11/11** 通过，见[第二批验收](docs/verification/前端AM11-第二批次巨型页面拆分验收-2026-12-04.md)。
 
 - refactor（2026-12-04）：AM-11 第二批结构操作：`OperationPractice.vue` **1008→592 行**，拆出顶行进度/选题、结算面板、操作日志、AI 出题弹层 4 个组件；结构/遍历标签、可选值与位号池、已访问值、题目三态、操作按钮文案与草稿摘要下沉到 `features/operation/model.ts`。新增 6 项单测与 1 条点选执行 E2E，前端 **47 文件/359 项**、`vue-tsc` 和生产构建通过。

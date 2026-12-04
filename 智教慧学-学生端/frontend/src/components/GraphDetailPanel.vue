@@ -167,6 +167,7 @@
 </template>
 
 <script setup lang="ts">
+import { STUDENT_MISTAKES, STUDENT_REVIEW, STUDENT_STUCK } from '@/router/paths'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Close } from '@element-plus/icons-vue'
@@ -232,9 +233,9 @@ const canPractice = computed(() => props.courseId != null)
 const router = useRouter()
 const stateBadges = computed(() => buildNodeBadges(props.node))
 const STATE_ROUTES: Record<string, string> = {
-  stuck: '/student/stuck',
-  mistake: '/student/mistakes',
-  due: '/student/review',
+  stuck: STUDENT_STUCK,
+  mistake: STUDENT_MISTAKES,
+  due: STUDENT_REVIEW,
 }
 function goState(key: string) {
   const path = STATE_ROUTES[key]

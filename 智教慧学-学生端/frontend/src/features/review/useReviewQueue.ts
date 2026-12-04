@@ -11,10 +11,10 @@ import {
   removeReviewItem,
   type ReviewItem,
 } from '@/api/consolidation'
-import { recoverLearningReceipt, type LearningWriteReceipt } from '@/api/learningReliability'
 import {
-  forgetPendingReceipt, newReceiptRequestId, receiptNeedsAttention, rememberPendingReceipt,
+  forgetPendingReceipt, newReceiptRequestId, rememberPendingReceipt,
 } from '@/features/learning-runs/learningReceipt'
+import { useWriteReceipt } from '@/composables/useWriteReceipt'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 import {
   DUE_PAGE_SIZE,
@@ -49,9 +49,11 @@ export function useReviewQueue(options: UseReviewQueueOptions) {
   const items = ref<ReviewItem[]>([])
   const forecast = ref<ForecastDay[]>([])
   const gradingId = ref<number | null>(null)
-  const receiptNotice = ref<LearningWriteReceipt | null>(null)
-  const receiptScope = ref<string | null>(null)
-  const receiptBusy = ref(false)
+  const receiptState = useWriteReceipt<ReviewItem>({
+    kind: 'review_grade',
+    successMessage: '未同步的复习记录已恢复',
+    errorMessage: '恢复失败，请稍后重试',
+  })
   const gradeRequest = ref<{ itemId: number; rating: ReviewRating; requestId: string } | null>(null)
   const flippedIds = ref<Set<number>>(new Set())
 
@@ -178,14 +180,7 @@ export function useReviewQueue(options: UseReviewQueueOptions) {
         requestId,
         expectedDueDate: item.due_date,
       })
-      if (updated.receipt && receiptNeedsAttention(updated.receipt)) {
-        receiptNotice.value = updated.receipt
-        receiptScope.value = scope
-      } else {
-        receiptNotice.value = null
-        receiptScope.value = null
-      }
-      forgetPendingReceipt('review_grade', scope)
+      receiptState.track(updated.receipt, scope)
       gradeRequest.value = null
       ElMessage.success(reviewGradeSuccessMessage(rating))
       await load()
@@ -204,27 +199,7 @@ export function useReviewQueue(options: UseReviewQueueOptions) {
   }
 
   async function recoverReviewReceipt() {
-    const requestId = receiptNotice.value?.request_id
-    const scope = receiptScope.value
-    if (!requestId || receiptBusy.value) return
-    receiptBusy.value = true
-    try {
-      const saved = await recoverLearningReceipt(requestId)
-      if (receiptNeedsAttention(saved.receipt)) {
-        receiptNotice.value = saved.receipt
-        ElMessage.warning('仍有记录未同步，可稍后再试')
-        return
-      }
-      receiptNotice.value = null
-      receiptScope.value = null
-      if (scope) forgetPendingReceipt('review_grade', scope)
-      ElMessage.success('未同步的复习记录已恢复')
-      await load()
-    } catch (error: any) {
-      ElMessage.error(error?.response?.data?.detail || '恢复失败，请稍后重试')
-    } finally {
-      receiptBusy.value = false
-    }
+    await receiptState.recover(() => load())
   }
 
   /** 概念卡移除（拍板：复用 DELETE /review/{id} 既有语义）——破坏性操作加确认。 */
@@ -256,12 +231,13 @@ export function useReviewQueue(options: UseReviewQueueOptions) {
     forecastError.value = false
     flippedIds.value = new Set()
     filterInitialized.value = false
+    receiptState.clear()
     loading.value = false
   }
 
   return {
     loading, dueError, forecastError, items, forecast,
-    gradingId, receiptNotice, receiptScope, receiptBusy,
+    gradingId, receiptNotice: receiptState.receipt, receiptBusy: receiptState.busy,
     flippedIds,
     dueFilter, dueSearch, dueLimit, filterInitialized,
     practiceItems, cardItems, recallItems,

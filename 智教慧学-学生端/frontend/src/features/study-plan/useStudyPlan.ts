@@ -1,6 +1,7 @@
+import { STUDENT_PLAN } from '@/router/paths'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { learningRunsApi } from '@/api/learningRuns'
+import { fetchCourseCatalog } from '@/api/catalog'
 import {
   studyPlanApi, type CourseStatus, type EvidenceSnapshot, type PlanRevisionProposal,
   type StudyPlanHistoryItem, type StudyPlanRead, type StudyStatusExplanation,
@@ -54,8 +55,7 @@ export function useStudyPlan() {
   async function loadCourses() {
     coursesLoading.value = true
     try {
-      const rows = await learningRunsApi.catalogs()
-      courses.value = rows.map(row => ({ course_id: row.course_id, course_name: row.course_name }))
+      courses.value = await fetchCourseCatalog()
       const focusedCourse = Number(route.query.course_id)
       if (courses.value.some(row => row.course_id === focusedCourse)) {
         courseId.value = focusedCourse
@@ -282,7 +282,7 @@ export function useStudyPlan() {
   function openChapter(chapterUid: string) {
     if (!courseId.value) return
     void router.push({
-      path: '/student/plan',
+      path: STUDENT_PLAN,
       query: { course_id: String(courseId.value), chapter_uid: chapterUid },
     })
   }

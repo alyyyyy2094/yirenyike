@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_EVIDENCE, STUDENT_LIBRARY, STUDENT_STUDY } from '@/router/paths'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -159,7 +160,7 @@ function openDetail() {
 
 function openContract() {
   showDetail.value = false
-  void router.push({ path: '/student/evidence', query: { ...courseQuery.value, tab: 'contract' } })
+  void router.push({ path: STUDENT_EVIDENCE, query: { ...courseQuery.value, tab: 'contract' } })
 }
 
 function openHistory() {
@@ -198,7 +199,7 @@ onMounted(async () => {
           <button class="aly-btn-ghost" type="button" :disabled="coursesLoading || planLoading" @click="refresh">
             <RefreshCw :size="15" /> {{ coursesLoading || planLoading ? '刷新中…' : '刷新' }}
           </button>
-          <RouterLink class="aly-btn-ghost" :to="{ path: '/student/study', query: courseQuery }">
+          <RouterLink class="aly-btn-ghost" :to="{ path: STUDENT_STUDY, query: courseQuery }">
             <Route :size="15" /> 课程学情
           </RouterLink>
         </div>
@@ -213,7 +214,7 @@ onMounted(async () => {
       </section>
       <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>暂无已就绪的课程。可先到学习资料准备课程图谱。</p>
-        <RouterLink class="aly-btn-ghost" to="/student/library">学习资料</RouterLink>
+        <RouterLink class="aly-btn-ghost" to=STUDENT_LIBRARY>学习资料</RouterLink>
       </section>
       <section v-else-if="!plan" class="aly-panel route-empty">
         <div class="empty-copy">
@@ -250,7 +251,7 @@ onMounted(async () => {
               {{ generating ? '正在生成路线草案…' : '生成学习路线草案' }}
               <ArrowRight v-if="!generating" :size="15" />
             </button>
-            <button class="aly-btn-ghost" type="button" @click="router.push({ path: '/student/study', query: courseQuery })">
+            <button class="aly-btn-ghost" type="button" @click="router.push({ path: STUDENT_STUDY, query: courseQuery })">
               先看课程学情
             </button>
           </div>

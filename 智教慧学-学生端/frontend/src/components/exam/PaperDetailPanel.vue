@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { STUDENT_PRACTICE } from '@/router/paths'
 /** 单卷详情：挂接确认、单卷统计、题面校对、答案校验与入库。 */
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -14,9 +15,10 @@ import {
 } from '@/api/exam'
 import { fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
 import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { questionTypeLabel } from '@/constants/questionTypes'
 import {
   buildPaperStats, confidenceLabel, extractError, isLowConfidence, sourcePage,
-  STATUS_LABEL, TYPE_LABEL, verifyClass, verifyLabel,
+  STATUS_LABEL, verifyClass, verifyLabel,
 } from './paperModel'
 import PaperOriginalViewer from './PaperOriginalViewer.vue'
 import PaperRelinkDialog from './PaperRelinkDialog.vue'
@@ -249,7 +251,7 @@ async function onPreviewAnswers() {
         <div v-for="question in detail.questions" :key="question.id" class="q-row" :class="{ low: isLowConfidence(question) }">
           <div class="q-main">
             <span class="q-no mono">{{ question.question_no }}</span>
-            <span class="q-type">{{ TYPE_LABEL[question.question_type] ?? question.question_type }}</span>
+            <span class="q-type">{{ questionTypeLabel(question.question_type) }}</span>
             <span v-if="question.score != null" class="q-score">{{ question.score }} 分</span>
             <span class="q-content" :title="question.content">{{ question.content }}</span>
           </div>
@@ -319,7 +321,7 @@ async function onPreviewAnswers() {
         <template v-if="detail.ingested_count > 0">
           <span class="aly-badge aly-badge-green">已入库 {{ detail.ingested_count }} 题</span>
           <span class="ingest-note">卷题已在题库可练，判分计入掌握度；删除试卷不影响已入库题目</span>
-          <button class="aly-btn-ghost" @click="router.push('/student/practice')">去练习 →</button>
+          <button class="aly-btn-ghost" @click="router.push(STUDENT_PRACTICE)">去练习 →</button>
         </template>
         <template v-else>
           <button class="aly-btn" :disabled="ingesting" @click="onIngest">
