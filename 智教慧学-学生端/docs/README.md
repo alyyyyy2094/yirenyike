@@ -21,6 +21,7 @@
 | [AM-06 第二批连接池与 Redis 共享验收](verification/架构治理AM06-2连接池与Redis共享验收-2026-12-04.md) | pgvector 进程池、单连接回退与共享 Redis 客户端 |
 | [AM-06 第三批任务与视频 Redis 复用验收](verification/架构治理AM06-3任务与视频Redis复用验收-2026-12-04.md) | 视频路由/任务 worker 共享 Redis 与池状态 |
 | [STATUS 历史快照截至 2026-12-04](engineering/STATUS历史快照-截至-2026-12-04.md) | 已移出的 Agent 流式/HTTPS 修复流水 |
+| [AM13-14 验收](verification/AM13-14真实集成骨架与运行态治理验收-2026-12-04.md) | 真实 PG/AGE/Redis 骨架、CI integration job、restart 策略与启动脚本 |
 | [文档规范](文档规范.md) | 新增/移动文档前先读 |
 
 以下按时间与主题保留的开发流水，仅作背景；当前状态以 STATUS 为准。

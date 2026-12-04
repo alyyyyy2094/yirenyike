@@ -6,6 +6,7 @@ on:
       - "智教慧学-学生端/frontend/**"
       - "智教慧学-学生端/backend/**"
       - "智教慧学-学生端/ai/**"
+      - "智教慧学-学生端/local-run/**"
       - "智教慧学-学生端/docs/**"
       - ".github/workflows/code-health-ci.yml"
   push:
@@ -14,6 +15,7 @@ on:
       - "智教慧学-学生端/frontend/**"
       - "智教慧学-学生端/backend/**"
       - "智教慧学-学生端/ai/**"
+      - "智教慧学-学生端/local-run/**"
       - "智教慧学-学生端/docs/**"
       - ".github/workflows/code-health-ci.yml"
 
@@ -80,6 +82,63 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements.ci.txt
       - run: python -m alembic heads
+
+  integration:
+    # 真实 PostgreSQL（AGE + pgvector）+ Redis：迁移、账号范围、事务回滚与就绪检查。
+    # 这是 AM-13 的最小闸门；更深的跨服务契约和账号矩阵在后续批次扩展。
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 56379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build PostgreSQL with AGE and pgvector
+        run: >-
+          docker build
+          --build-arg BASE_IMAGE=apache/age:release_PG16_1.5.0
+          -t yirenyike-postgres-ci
+          智教慧学-学生端/local-run
+      - name: Start PostgreSQL
+        run: |
+          docker run -d --name ci-postgres \
+            -e POSTGRES_USER=chuma \
+            -e POSTGRES_PASSWORD=chuma \
+            -e POSTGRES_DB=chuma_ci \
+            -p 55432:5432 \
+            yirenyike-postgres-ci
+          for _ in $(seq 1 60); do
+            if docker exec ci-postgres pg_isready -U chuma -d chuma_ci >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs ci-postgres
+          exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.ci.txt
+        working-directory: 智教慧学-学生端/backend
+      - name: Run real-service integration tests
+        working-directory: 智教慧学-学生端/backend
+        env:
+          INTEGRATION_DATABASE_URL: postgresql+asyncpg://chuma:chuma@127.0.0.1:55432/chuma_ci
+          INTEGRATION_REDIS_URL: redis://127.0.0.1:56379/0
+          AI_SERVICE_URL: http://127.0.0.1:1
+          AI_SERVICE_TOKEN: ci-integration-token-0123456789abcdef0123456789abcdef
+          SERVICE_TOKEN: ci-integration-token-0123456789abcdef0123456789abcdef
+          JWT_SECRET_KEY: ci-integration-jwt-0123456789abcdef0123456789abcdef
+          DEBUG: "false"
+        run: python -m pytest -q tests/test_integration_real_services.py
 
   e2e:
     runs-on: ubuntu-latest

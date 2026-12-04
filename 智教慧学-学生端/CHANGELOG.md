@@ -1,5 +1,6 @@
 # 更新日志
 
+- test（2026-12-04）：AM-13/AM-14 第 2 路 Phase 0：新增真实 PostgreSQL/AGE/pgvector + Redis 集成骨架（默认跳过，隔离库名/本机地址保护，覆盖迁移单 head、账号范围、事务回滚、Redis 与 `/ready`）；CI 增加 `integration` job，backend CI 依赖改走 `requirements.lock`，E2E 未建模接口改为 500；中间件容器加 `restart: unless-stopped`，新增主工作树启动脚本与旧容器/端口/令牌预检；AI 新增受保护 `/ready`，backend `/ready` 实际探测 AI 令牌，轮换不同步返回 503。本机集成 5 项、backend 全量 1778 项通过 / 6 跳过 / 1329 子测试、backend 定向 21 项、AI 全量 497 项、E2E 5 项通过；GitHub Actions 远端运行和机器重启未验。
 - fix（2026-12-04）：一句话/简要回答完全不显示出处：正文不再附 `chunk_id`、`quote`、`unreviewed` 或事实卡状态；只有明确要求依据/原文/出处或完整讲解时才显示。真实“一句话解释归并排序”已实测为纯答案单句，Agent 10 项定向测试通过。
 
 - refactor（2026-12-04）：AM-12 路由与请求基础设施收口：新增 `router/paths.ts` 和 23 个具名路由，生产代码 `/student/...` 路由字面量清零；SSE 统一到 `api/sse.ts`，AI 四个流统一 `api/ai.ts` 的 `postAIStream`，学习回执读取/恢复统一到 `useWriteReceipt`；课程选择统一 `/practice/courses`，题型标签统一 `constants/questionTypes.ts`，掌握度 0～1/0～5 转换统一 `utils/mastery.ts`；删除无引用 `CourseStatusPanel.vue`。前端 **52 文件/385 项**、`vue-tsc`、生产构建、E2E **11/11**（含 AM-13/14 严格 mock 复跑）通过，见[验收](docs/verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)。
@@ -24,6 +25,7 @@
 - refactor（2026-12-04）：AM-06 第一批 AI 数据库连接收口：新增 `app/db/dsn.py` 统一 `AGE_*` → psycopg3 conninfo / pgvector URL，`age_client.build_dsn` 与 `config.get_pgvector_dsn` 改为兼容委托；`graph_registry.py`、`agent/tools/question_analysis_db.py` 从 psycopg2 迁 psycopg3（`dict_row`）；删除无调用方的 `kg_pipeline/graph_access.py`，图谱鉴权只保留 `app/graph_access.py`；补 AI 表所有权清单。AI 全量 **509 passed / 3 skipped**。
 - fix（2026-12-04）：AM-02 迁移缓存异步修复：`cache_migration`/`load_migration` 改为 async，plan 路由 `await` 写入并关闭 Redis 客户端；缓存 key/TTL 统一为 `kg:migration:{task_id}` / 1h；后端确认成功后删除缓存，重复确认与过期均返回 404；新增异步缓存单测、真实 Redis 往返与后端 404 回归。
 - fix（2026-12-04）：AM-01 AI 追加合并事务化：`storage_append.write_append` 改 `autocommit=False` 单事务，最后一条边失败时节点/别名/边/章节挂载全部回滚；图名会话级 advisory lock 覆盖"刷新快照 → BGE 挂载计算 → 事务写入"，并发确认不会按旧快照重复建边；描述融合/BGE 外部调用留在事务外；新增单元回滚测试与真实 AGE 并发/回滚集成测试（默认跳过）。
+
 - docs（2026-12-04）：新增[代码架构长期维护与并行治理计划](docs/plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)，登记 AM-01～AM-14 工作流、四条并行 lane、文件所有权、验收与停止条件；同步计划索引和 STATUS，未改业务代码。
 - build（2026-12-04）：补做 CM-21 Docker 镜像实际构建：`yirenyike-backend:cm22` 与 `yirenyike-ai:cm22` 均构建成功；容器内 `import app.main` 通过，uid 999 非 root，AI 为 CPU 版 torch 2.15.0+cpu，镜像内无 `.env`。本机 Docker Hub DNS 异常，使用已有 `docker.m.daocloud.io/library/python:3.12-slim` 本地标签绕行，未改 Dockerfile。运行态全链路未验，见[验收](docs/verification/代码管理CM21-Docker构建验收-2026-12-04.md)。
 

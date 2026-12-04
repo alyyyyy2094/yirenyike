@@ -1,4 +1,7 @@
-FROM docker.m.daocloud.io/apache/age:release_PG16_1.5.0
+# 国内网络默认走 daocloud 镜像源；CI 可用 --build-arg BASE_IMAGE=apache/age:release_PG16_1.5.0
+# 直接拉 Docker Hub，避免镜像源在海外 runner 上不可达。
+ARG BASE_IMAGE=docker.m.daocloud.io/apache/age:release_PG16_1.5.0
+FROM ${BASE_IMAGE}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends postgresql-16-pgvector \
     && rm -rf /var/lib/apt/lists/*

@@ -97,11 +97,19 @@ export async function mockApi(page: Page, handlers: Record<string, Handler> = {}
     const path = normalizePath(url.pathname)
     const key = `${request.method()} ${path}`
     const candidate = handlers[key] ?? handlers[path] ?? defaults[path]
+    if (candidate === undefined) {
+      // 未建模的接口不能被静默当成 200 空对象，否则页面缺口会被 E2E 掩盖。
+      await route.fulfill({
+        status: 500,
+        json: { detail: `E2E 未建模接口：${key}；请在 mockApi handlers/defaults 中补充。` },
+      })
+      return
+    }
     if (typeof candidate === 'function') {
       await (candidate as (route: Route) => Promise<void> | void)(route)
       return
     }
-    await route.fulfill({ status: 200, json: candidate ?? {} })
+    await route.fulfill({ status: 200, json: candidate })
   })
 }
 

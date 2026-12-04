@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile.db
     container_name: chuma-db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: chuma
       POSTGRES_PASSWORD: chuma
@@ -21,6 +22,7 @@ services:
   redis:
     image: docker.m.daocloud.io/library/redis:7-alpine
     container_name: chuma-redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
     healthcheck:
@@ -35,6 +37,7 @@ services:
     build:
       context: ./bge_service
     container_name: chuma-bge-embed
+    restart: unless-stopped
     environment:
       BGE_MODE: embed
       BGE_MODEL_NAME: /models/bge-small-zh-v1.5
@@ -50,6 +53,7 @@ services:
     build:
       context: ./bge_service
     container_name: chuma-bge-reranker
+    restart: unless-stopped
     environment:
       BGE_MODE: rerank
       BGE_MODEL_NAME: /models/bge-reranker-base

@@ -46,6 +46,7 @@ Thumbs.db
 
 # 本地运行日志
 .run-*.log
+.run/
 
 # 本地资料（答辩要点等，仅本机留存不入库）
 docs/local/

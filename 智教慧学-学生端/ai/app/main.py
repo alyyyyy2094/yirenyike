@@ -14,7 +14,7 @@ import truststore
 truststore.inject_into_ssl()
 
 import redis.asyncio as aioredis
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 
 from app.api import chat, exam, kg, question_analysis, question_gen, operation_gen, qa_score, stuck_extract, stuck_distill, mistake_insight, study_status, video
 from app.agent.router import router as agent_router
@@ -134,3 +134,34 @@ app.include_router(operation_gen.router, prefix="/operations", tags=["结构操�
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
+
+
+@app.get("/ready", dependencies=auth_dep)
+async def readiness_check():
+    """服务令牌保护的就绪检查：Redis 可用才算就绪。
+
+    后端 `/ready` 会带 `X-Service-Token` 调用这里，从而发现令牌轮换后
+    AI 仍在使用旧令牌的情况；`/health` 保持无认证，只用于进程存活探测。
+    """
+    client = None
+    try:
+        client = aioredis.from_url(
+            settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1,
+        )
+        await client.ping()
+    except Exception as exc:
+        raise HTTPException(
+            503,
+            detail={
+                "status": "not_ready",
+                "redis": "error",
+                "message": str(exc)[:240],
+            },
+        ) from exc
+    finally:
+        if client is not None:
+            try:
+                await client.aclose()
+            except Exception:
+                pass
+    return {"status": "ready", "redis": "ok"}
