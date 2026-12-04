@@ -20,9 +20,11 @@ async def account_scope(user=Depends(get_current_user)):
 
 def service_headers() -> dict[str, str]:
     from app.core.config import settings
+    from app.core.observability import request_id_headers
     headers = {'X-Service-Token': settings.AI_SERVICE_TOKEN}
     if actor_id.get() is not None:
         headers['X-Student-ID'] = str(actor_id.get())
+    headers.update(request_id_headers())
     return headers
 
 

@@ -49,3 +49,87 @@ groups:
         annotations:
           summary: "Learning Agent 模型调用持续失败"
           description: "最近 5 分钟存在非 ok 的模型调用，检查 Key、配额或上游状态。"
+
+  - name: backend-ai
+    rules:
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "backend 指标不可达"
+          description: "Prometheus 连续 1 分钟抓不到 backend /metrics，检查服务、metrics-gateway 与 SERVICE_TOKEN。"
+
+      - alert: AiDown
+        expr: up{job="ai"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AI 指标不可达"
+          description: "Prometheus 连续 1 分钟抓不到 AI /metrics，检查服务、metrics-gateway 与 SERVICE_TOKEN。"
+
+      - alert: Backend5xx
+        expr: >
+          sum(rate(backend_requests_total{status=~"5.."}[5m]))
+          / clamp_min(sum(rate(backend_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "backend 5xx 比例超过 5%"
+          description: "最近 5 分钟 backend 5xx 比例持续超过 5%，检查数据库、AI/Agent 网关或服务日志。"
+
+      - alert: Ai5xx
+        expr: >
+          sum(rate(ai_requests_total{status=~"5.."}[5m]))
+          / clamp_min(sum(rate(ai_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI 5xx 比例超过 5%"
+          description: "最近 5 分钟 AI 5xx 比例持续超过 5%，检查模型、Redis、数据库或上游依赖。"
+
+      - alert: BackendLatencyHigh
+        expr: >
+          histogram_quantile(0.95,
+            sum(rate(backend_request_duration_ms_bucket[5m])) by (le)
+          ) > 3000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "backend p95 延迟超过 3 秒"
+          description: "最近 5 分钟 backend p95 延迟持续超过 3 秒，检查慢查询、锁等待或下游超时。"
+
+      - alert: AiLatencyHigh
+        expr: >
+          histogram_quantile(0.95,
+            sum(rate(ai_request_duration_ms_bucket[5m])) by (le)
+          ) > 3000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI p95 延迟超过 3 秒"
+          description: "最近 5 分钟 AI p95 延迟持续超过 3 秒，检查模型排队、RAG 检索或 BGE 服务。"
+
+      - alert: BackendRequestExceptions
+        expr: sum(increase(backend_request_exceptions_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "backend 出现未捕获请求异常"
+          description: "最近 5 分钟存在未捕获异常，按 request_id 对照 app.access 日志定位。"
+
+      - alert: AiRequestExceptions
+        expr: sum(increase(ai_request_exceptions_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI 出现未捕获请求异常"
+          description: "最近 5 分钟存在未捕获异常，按 request_id 对照 app.access 日志定位。"
