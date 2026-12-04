@@ -328,6 +328,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { AlertTriangle } from 'lucide-vue-next'
 import katex from 'katex'
+import 'katex/dist/katex.min.css'
 import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, skipQuestion, type Question } from '@/api/practice'
 import {
   readLearningReceipt, recoverLearningReceipt, readMasteryEvidence, type LearningWriteReceipt,

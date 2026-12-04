@@ -69,7 +69,7 @@ function clearFocus() {
 
 async function scrollToFocus() {
   await nextTick()
-  document.querySelector('.due-row.focus, .flash-card.focus')
+  document.querySelector('.due-row.focus, .flash-card.focus, .recall-card.focus')
     ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 
@@ -88,6 +88,8 @@ const studyItem = ref<ReviewItem | null>(null)
 const study = ref<ReviewStudy | null>(null)
 const studyLoading = ref(false)
 const studyError = ref('')
+const studyReveal = ref(false)
+let studyVersion = 0
 
 /** 拍板：卡与题分区——题/知识点跳练习，卡在复习页翻卡闭环 */
 const practiceItems = computed(() => items.value.filter((i) => i.target_type !== 'card'))
@@ -141,6 +143,20 @@ function setDueFilter(kind: DueFilter) {
   dueFilter.value = kind
 }
 
+function applyFocus() {
+  if (!focusActive.value) return
+  dueFilter.value = 'all'
+  dueSearch.value = ''
+  dueLimit.value = practiceItems.value.reduce(
+    (limit, item, index) => isFocused(item.id) ? Math.max(limit, index + 1) : limit, 12,
+  )
+  void scrollToFocus()
+}
+
+watch([() => route.query.focus_items, () => route.query.section_name], () => {
+  if (!loading.value && !dueError.value) applyFocus()
+})
+
 function toggleFlip(id: number) {
   const next = new Set(flippedIds.value)
   if (next.has(id)) next.delete(id)
@@ -173,15 +189,7 @@ async function load() {
       filterInitialized.value = true
     }
     flippedIds.value = new Set([...flippedIds.value].filter((id) => dueIds.has(id)))
-    if (focusActive.value) {
-      dueFilter.value = 'all'
-      dueSearch.value = ''
-      const positions = practiceItems.value
-        .map((item, index) => (focusSet.value.has(String(item.id)) ? index : -1))
-        .filter(index => index >= 0)
-      if (positions.length) dueLimit.value = Math.max(12, Math.max(...positions) + 1)
-      void scrollToFocus()
-    }
+    applyFocus()
   } catch (error: any) {
     if (version !== loadVersion || (account && !isCurrentAccount(account))) return
     const detail = error?.response?.data?.detail
@@ -196,6 +204,7 @@ onActivated(() => {
 })
 watch(() => auth.token, token => {
   loadVersion += 1
+  closeStudy()
   items.value = []
   forecast.value = []
   dueError.value = ''
@@ -227,7 +236,7 @@ function itemMeta(it: ReviewItem): string {
 }
 
 async function grade(it: ReviewItem, rating: 'forget' | 'hard' | 'good') {
-  if (gradingId.value !== null) return
+  if (gradingId.value !== null) return false
   gradingId.value = it.id
   const scope = `${it.id}:${rating}`
   // 同一次自评重试复用请求号；换评分档位则换号，由 expected_due_date 防止重复排期。
@@ -250,6 +259,7 @@ async function grade(it: ReviewItem, rating: 'forget' | 'hard' | 'good') {
     const label = rating === 'forget' ? '忘了' : rating === 'hard' ? '费劲' : '顺利'
     ElMessage.success(`「${label}」已记录——${rating === 'forget' ? '明天重来' : '已排入下一间隔'}`)
     await load()
+    return true
   } catch (e: any) {
     // 4xx 明确未落库时换号；网络超时和 409 保留原号，让同一档位重试沿用原命令。
     if ([400, 401, 403, 404, 422].includes(e?.response?.status)) {
@@ -257,6 +267,7 @@ async function grade(it: ReviewItem, rating: 'forget' | 'hard' | 'good') {
       gradeRequest.value = null
     }
     ElMessage.error(e?.response?.data?.detail || '评分失败')
+    return false
   } finally {
     gradingId.value = null
   }
@@ -292,9 +303,8 @@ function openStudy(it: ReviewItem) {
     toggleFlip(it.id)
     return
   }
+  closeStudy()
   studyItem.value = it
-  study.value = null
-  studyError.value = ''
   studyOpen.value = true
   void loadStudy(false)
 }
@@ -302,29 +312,37 @@ function openStudy(it: ReviewItem) {
 async function loadStudy(reveal: boolean) {
   const it = studyItem.value
   if (!it || studyLoading.value) return
+  const version = studyVersion
   studyLoading.value = true
   studyError.value = ''
+  studyReveal.value = reveal
   try {
-    study.value = await readReviewStudy(it.id, reveal)
+    const result = await readReviewStudy(it.id, reveal)
+    if (version === studyVersion) study.value = result
   } catch (error: any) {
-    studyError.value = error?.response?.data?.detail || '复习内容读取失败，请重试'
+    if (version === studyVersion) {
+      studyError.value = error?.response?.data?.detail || '复习内容读取失败，请重试'
+    }
   } finally {
-    studyLoading.value = false
+    if (version === studyVersion) studyLoading.value = false
   }
 }
 
 function closeStudy() {
+  studyVersion += 1
   studyOpen.value = false
   studyItem.value = null
   study.value = null
+  studyLoading.value = false
   studyError.value = ''
 }
 
 async function gradeFromStudy(rating: 'forget' | 'hard' | 'good') {
   const it = studyItem.value
   if (!it) return
-  await grade(it, rating)
-  closeStudy()
+  const version = studyVersion
+  const saved = await grade(it, rating)
+  if (saved && version === studyVersion) closeStudy()
 }
 
 function studySwapLabel(it: ReviewItem): string {
@@ -419,7 +437,7 @@ function goPractice(it: ReviewItem) {
             <p class="panel-sub">{{ recallItems.length }} 项需要换一组操作复验</p>
           </div>
         </header>
-        <ReviewRecallCard v-for="item in recallItems" :key="item.id" :item="item" @done="load" />
+        <ReviewRecallCard v-for="item in recallItems" :key="item.id" :item="item" :class="{ focus: isFocused(item.id) }" @done="load" />
       </section>
 
       <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverReviewReceipt" />
@@ -615,7 +633,7 @@ function goPractice(it: ReviewItem) {
             <div v-if="studyLoading" class="study-loading" role="status">正在准备回忆内容…</div>
             <div v-else-if="studyError" class="study-error" role="alert">
               <p>{{ studyError }}</p>
-              <button class="aly-btn-ghost" type="button" @click="loadStudy(false)">重新读取</button>
+              <button class="aly-btn-ghost" type="button" @click="loadStudy(studyReveal)">重新读取</button>
             </div>
             <template v-else-if="study">
               <p class="study-step">第一步 · 只看题干，先自己回忆</p>
@@ -1235,7 +1253,8 @@ function goPractice(it: ReviewItem) {
   gap: 8px;
 }
 
-.flash-card.focus .flash-inner {
+.flash-card.focus .flash-inner,
+.recall-card.focus {
   outline: 2px solid var(--accent-border);
   outline-offset: 3px;
   border-radius: 12px;
