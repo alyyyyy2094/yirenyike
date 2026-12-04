@@ -1,6 +1,9 @@
 """课程覆盖清单自检（P6/A606）。"""
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.runbook.check_curriculum_coverage import DEFAULT_COVERAGE, DEFAULT_LIVE, check_generated, load, validate
 
@@ -47,6 +50,25 @@ class CurriculumCoverageTests(unittest.TestCase):
         data = copy.deepcopy(self.data)
         data["denominator"]["gaps"] += 1
         self.assertTrue(check_generated(data, DEFAULT_LIVE))
+
+    def test_live_snapshot_hash_is_line_ending_stable(self):
+        from tools.runbook.export_curriculum_coverage import _load_live_snapshot
+
+        payload = json.dumps({
+            "sections": [],
+            "snapshot_version": "test",
+            "generated_at": "2026-12-04T00:00:00+08:00",
+            "database": {},
+            "counts": {},
+        }, ensure_ascii=False, indent=2).encode("utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            lf = Path(tmp) / "lf.json"
+            crlf = Path(tmp) / "crlf.json"
+            lf.write_bytes(payload)
+            crlf.write_bytes(payload.replace(b"\n", b"\r\n"))
+            _, lf_meta = _load_live_snapshot(str(lf))
+            _, crlf_meta = _load_live_snapshot(str(crlf))
+        self.assertEqual(lf_meta["sha256_16"], crlf_meta["sha256_16"])
 
     def test_underfilled_reviewed_questions_are_rejected(self):
         data = copy.deepcopy(self.data)

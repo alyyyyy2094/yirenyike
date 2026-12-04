@@ -221,7 +221,8 @@ def _load_live_snapshot(path: str | None) -> tuple[dict[str, dict], dict] | tupl
     if not path:
         return None, None
     source = Path(path).resolve()
-    raw = source.read_bytes()
+    # 哈希按归一化换行计算：Windows 检出 CRLF、CI 检出 LF 应得到同一指纹。
+    raw = source.read_bytes().replace(b"\r\n", b"\n")
     data = json.loads(raw.decode("utf-8"))
     rows = {row["code"]: row for row in data["sections"]}
     try:
