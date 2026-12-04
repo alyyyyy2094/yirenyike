@@ -7,6 +7,8 @@
 - [x] `BodySizeLimitMiddleware` 回放请求体后改为委托原始 `receive` 等待真实断开；原实现第二次 `receive` 直接返回 `http.disconnect`，使 `StreamingResponse` 被取消，表现为 200/0 行事件，后端误判 `MODEL_UNAVAILABLE`。新增流式回归 2 项；真实 HTTP 流 315 帧，真实学习回合返回完整归并排序回答；Agent **272 项**测试通过。
 ## Agent 模型 HTTPS 证书修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-truststore-20261204`）
 - [x] Agent `llm_planning.py` 注入 `truststore` 使用系统证书库；新增 `truststore>=0.9` 依赖并更新 README。代理 TLS 解密下原先间歇 `CERTIFICATE_VERIFY_FAILED`，表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。三路并发真实模型调用、Agent 270 项测试通过；本机外部 venv 已安装 0.10.5。
+## 代码架构长期维护与并行治理（2026-12-04，负责人：项目维护者，分支 `docs/code-architecture-maintenance-plan-20261204`）
+- [ ] 已登记[计划](plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)：14 个工作流（AM-01～AM-14）、四条并行 lane、文件所有权、验收与停止条件；本轮只写计划，业务代码未改，等待评审与排期。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。
