@@ -3,7 +3,7 @@ import copy
 import json
 import unittest
 
-from tools.check_requirement_view import DEFAULT_COVERAGE, DEFAULT_VIEW, validate
+from tools.runbook.check_requirement_view import DEFAULT_COVERAGE, DEFAULT_VIEW, validate
 
 
 class RequirementViewTests(unittest.TestCase):

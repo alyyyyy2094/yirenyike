@@ -12,12 +12,12 @@
 
 ## 只读采集
 
-工具：`backend/tools/audit_database.py`。不加载应用配置或`.env`，必须通过进程环境`B_AUDIT_DATABASE_URL`显式传入连接，并用CLI再次核对host/port/database；不接受URL附加参数。整个采集使用REPEATABLE READ、READ ONLY事务，语句超时30秒、锁等待3秒。输出结构、聚合数量，不输出学生正文或连接密码；报告路径必须是尚不存在的文件。
+工具：`backend/tools/archive/audit_database.py`。不加载应用配置或`.env`，必须通过进程环境`B_AUDIT_DATABASE_URL`显式传入连接，并用CLI再次核对host/port/database；不接受URL附加参数。整个采集使用REPEATABLE READ、READ ONLY事务，语句超时30秒、锁等待3秒。输出结构、聚合数量，不输出学生正文或连接密码；报告路径必须是尚不存在的文件。
 
 在backend目录执行（先由部署负责人以安全方式设置进程环境变量，勿在共享日志或命令里写密钥）：
 
 ```powershell
-& 'D:\智慧教育\project\.venv\Scripts\python.exe' tools/audit_database.py --host 127.0.0.1 --port 55433 --database chuma_b_integration --output 'D:\智慧教育\联调工具\数据库对账-新报告.json'
+& 'D:\智慧教育\project\.venv\Scripts\python.exe' tools/archive/audit_database.py --host 127.0.0.1 --port 55433 --database chuma_b_integration --output 'D:\智慧教育\联调工具\数据库对账-新报告.json'
 ```
 
 该示例是独立入口库，可能无完整业务结构；不是正式部署目标。采集实际目标前必须替换三项显式参数并核对环境变量。建议用仅SELECT/系统目录权限的专用账号；采集结束清除进程变量。报告包含库名、表结构和数量，存仓库外，不纳入Git。

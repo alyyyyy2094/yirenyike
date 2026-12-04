@@ -113,8 +113,13 @@ class CourseContext:
     chapter_map: dict[str, ChapterStatus] = field(default_factory=dict)
 
 
+# 单课证据读取边界：近期明细用于展示/趋势，超大历史不整课拉入内存。
+EVIDENCE_RECORD_LIMIT = 5000
+EVIDENCE_LIST_LIMIT = 2000
+
+
 async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
-    """只读整课证据；每个来源只取本人当前可见/所属记录。"""
+    """只读整课证据；每个来源只取本人当前可见/所属记录，并设单课上限。"""
     mastery_rows = (await db.execute(select(
         StudentKnowledgeMastery.kg_node_name,
         StudentKnowledgeMastery.answered_count,
@@ -142,7 +147,7 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
         ExerciseRecord.stu_id == student,
         ExerciseRecord.course_id == course.course_id,
         visible(Question, student),
-    ).order_by(ExerciseRecord.do_id.desc()))).all()
+    ).order_by(ExerciseRecord.do_id.desc()).limit(EVIDENCE_RECORD_LIMIT))).all()
     records: dict[str, list[tuple[int, int, str, bool | None, datetime | None]]] = {}
     for do_id, question_id, name, is_true, created, description in record_rows:
         if name:
@@ -157,7 +162,7 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
     ).where(
         StuckPoint.stu_id == student,
         StuckPoint.status == "open",
-    ).order_by(StuckPoint.id.desc()))).all()
+    ).order_by(StuckPoint.id.desc()).limit(EVIDENCE_LIST_LIMIT))).all()
     stuck: dict[str, list[tuple[int, str, datetime | None, datetime | None]]] = {}
     for stuck_id, name, description, created, updated in stuck_rows:
         if name:
@@ -173,7 +178,7 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
     ).where(
         MistakePattern.stu_id == student,
         MistakePattern.course_id == course.course_id,
-    ).order_by(MistakePattern.id.desc()))).all()
+    ).order_by(MistakePattern.id.desc()).limit(EVIDENCE_LIST_LIMIT))).all()
     mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = {}
     mistake_lifecycle: dict[str, tuple[datetime | None, datetime | None]] = {}
     for (mistake_id, name, description, suggestion, created, updated,
@@ -194,7 +199,7 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
 
     review_rows = (await db.execute(select(
         ReviewItem.id, ReviewItem.kg_node_name, ReviewItem.due_date, ReviewItem.created_at,
-    ).where(ReviewItem.stu_id == student).order_by(ReviewItem.id.desc()))).all()
+    ).where(ReviewItem.stu_id == student).order_by(ReviewItem.id.desc()).limit(EVIDENCE_LIST_LIMIT))).all()
     review: dict[str, list[tuple[int, datetime | None, datetime | None]]] = {}
     for item_id, name, due, created in review_rows:
         if name:

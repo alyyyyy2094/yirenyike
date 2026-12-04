@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
+from app.core.upload import read_text_if_text, save_upload_to_temp
 from app.models.source_document import SourceDocument
 from app.schemas.exam import (
     AnswerPreviewItem,
@@ -117,36 +118,7 @@ os.makedirs(EXAM_UPLOAD_DIR, exist_ok=True)
 EXAM_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt"}
 
 
-def _ai_headers() -> dict[str, str]:
-    return service_headers()
-
-
-async def _ai_post(path: str, payload: dict) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
-
-
-async def _ai_get(path: str) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-        response = await client.get(f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers())
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+from app.services.ai_client import ai_get as _ai_get, ai_headers as _ai_headers, ai_post as _ai_post
 
 
 async def _ai_delete(path: str, payload: dict) -> dict:
@@ -225,19 +197,11 @@ async def upload_paper(
     if safe_suffix not in EXAM_UPLOAD_ALLOWED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}，仅支持 PDF/MD/TXT")
 
-    content = await file.read(settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024 + 1)
-    if len(content) > settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024:
-        raise HTTPException(status_code=413, detail=f"单文件超过 {settings.DOCUMENT_UPLOAD_MAX_MB}MB 上限")
-    fd, file_path = tempfile.mkstemp(dir=EXAM_UPLOAD_DIR, prefix="exam_", suffix=safe_suffix)
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(content)
-    except Exception:
-        try:
-            os.unlink(file_path)
-        except OSError:
-            pass
-        raise
+    file_path = await save_upload_to_temp(
+        file, EXAM_UPLOAD_DIR, prefix="exam_", suffix=safe_suffix,
+        max_bytes=settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024,
+    )
+    text_content = read_text_if_text(file_path, safe_suffix)
 
     # 解析目标基准图：显式指定优先，否则取最近完成的图（仿笔记合并入口）
     async with async_session() as db:
@@ -266,9 +230,6 @@ async def upload_paper(
         # 资料原文存档（试卷纳入资料域）：试卷成为 deep"资料范围"可选资料。
         # 文本类存全文，PDF 存档行但不可预览；同图同文件名刷新（重传幂等对齐）。
         # 存档失败安静降级——不阻断解析主流程。
-        text_content: str | None = None
-        if safe_suffix in (".md", ".txt"):
-            text_content = content.decode("utf-8", errors="replace")
         try:
             existing = (await db.execute(
                 select(SourceDocument).where(

@@ -13,6 +13,33 @@ from app.engines.rag.reranker import RerankerClient
 
 logger = logging.getLogger(__name__)
 
+# 进程级 asyncpg 池：由 lifespan 初始化；测试/单脚本未初始化时回退单连接。
+_rag_pool: asyncpg.Pool | None = None
+
+
+async def init_rag_pool(dsn: str | None = None) -> None:
+    global _rag_pool
+    if _rag_pool is not None:
+        return
+    try:
+        _rag_pool = await asyncpg.create_pool(dsn or get_pgvector_dsn(), min_size=1, max_size=5)
+    except Exception:
+        logger.exception("RAG pgvector 连接池初始化失败，回退单连接")
+        _rag_pool = None
+
+
+async def close_rag_pool() -> None:
+    global _rag_pool
+    pool, _rag_pool = _rag_pool, None
+    if pool is not None:
+        await pool.close()
+
+
+def set_rag_pool(pool) -> None:
+    """测试注入替身；生产由 init_rag_pool 创建。"""
+    global _rag_pool
+    _rag_pool = pool
+
 
 def _build_mastery_lookup(reader_profile: dict | None) -> dict[str, float]:
     """展平 reader_profile 为 {节点名: 掌握度}（跨图同名取最小值=最薄弱优先）
@@ -192,8 +219,10 @@ class RagPipeline:
         """
         if limit is None:
             limit = settings.RAG_VECTOR_TOP_K
+        pooled = _rag_pool is not None
+        conn = None
         try:
-            conn = await asyncpg.connect(self.pg_dsn)
+            conn = await (_rag_pool.acquire() if pooled else asyncpg.connect(self.pg_dsn))
             try:
                 query_vec_str = str(query_vec)
                 rows = await conn.fetch(
@@ -263,7 +292,10 @@ class RagPipeline:
                     ))
                 return results
             finally:
-                await conn.close()
+                if pooled:
+                    await _rag_pool.release(conn)
+                else:
+                    await conn.close()
         except Exception as e:
             logger.error("Vector search failed: %s", e)
             return []
@@ -401,18 +433,23 @@ class RagPipeline:
     def _query_entity_degrees(self, cur, graph_name: str, entities: list[str]) -> dict:
         """单图实体出度查询（实体名经协议参数化下发；测试通过 mock 本方法注入度数）"""
         from app.kg_pipeline.age_client import execute_cypher
+        from app.kg_pipeline.queries import _strip_agtype
 
-        entity_degrees = {}
-        for ent in entities:
+        entity_degrees = {ent: 0 for ent in entities}
+        if entities:
+            # 一次 Cypher 批量取有出边的实体，避免每个实体一次往返；零出边实体保留 0。
             execute_cypher(
                 cur, graph_name,
-                "MATCH (n:Entity {name: $name})-[r]->() RETURN count(r)",
-                "degree agtype",
-                {"name": ent},
+                "MATCH (n:Entity)-[r]->() WHERE n.name IN $names "
+                "RETURN n.name, count(r)",
+                "name agtype, degree agtype",
+                {"names": entities},
             )
-            row = cur.fetchone()
-            degree = int(str(row[0])) if row and row[0] is not None else 0
-            entity_degrees[ent] = degree
+            for row in cur.fetchall():
+                name = _strip_agtype(row[0])
+                degree = int(_strip_agtype(row[1]) or 0)
+                if name in entity_degrees:
+                    entity_degrees[name] = degree
         return {
             "entity_degrees": entity_degrees,
             "max_degree": max(entity_degrees.values()) if entity_degrees else 0,

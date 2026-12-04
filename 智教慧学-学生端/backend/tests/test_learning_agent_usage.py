@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import unittest
 
-from app.services.learning_agent_usage import summarize_usage
+from app.audits.learning_agent_usage import summarize_usage
 
 
 class AgentUsageSummaryTests(unittest.TestCase):

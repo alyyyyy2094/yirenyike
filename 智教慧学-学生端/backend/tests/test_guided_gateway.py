@@ -56,6 +56,8 @@ def _record_result(row):
 
 def _capture_stream(captured, lines=None, status=200):
     class Response:
+        status_code = status
+
         def raise_for_status(self):
             httpx.Response(status, request=httpx.Request("POST", "http://isolated")).raise_for_status()
         async def aiter_lines(self):
@@ -95,7 +97,7 @@ class GuidedGatewayTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.core.database.async_session", return_value=db_ctx), \
              patch("app.api.ai_gateway._build_reader_profile", new=AsyncMock(return_value={})), \
              patch("app.api.ai_gateway._build_stuck_context", new=AsyncMock(return_value=[])), \
-             patch("app.api.ai_gateway.httpx.AsyncClient", return_value=_capture_stream(captured)):
+             patch("app.services.ai_client.httpx.AsyncClient", return_value=_capture_stream(captured)):
             return await self.client.post("/api/ai/chat/guided", json=payload)
 
     async def test_requires_login(self):
@@ -228,7 +230,7 @@ class GuidedGatewayTests(unittest.IsolatedAsyncioTestCase):
             with patch("app.core.database.async_session", return_value=_db_session(results.copy())), \
                  patch("app.api.ai_gateway._build_reader_profile", new=AsyncMock(return_value={})) as profile, \
                  patch("app.api.ai_gateway._build_stuck_context", new=AsyncMock(return_value=[])) as stuck, \
-                 patch("app.api.ai_gateway.httpx.AsyncClient", return_value=_capture_stream(captured, lines, status)):
+                 patch("app.services.ai_client.httpx.AsyncClient", return_value=_capture_stream(captured, lines, status)):
                 response = await self.client.post("/api/ai/chat/guided", json={"question_id":26})
             self.assertNotIn("隐藏思考", response.text)
             self.assertNotIn("reasoning", response.text)

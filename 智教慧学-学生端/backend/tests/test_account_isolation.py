@@ -121,7 +121,7 @@ class AccountIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/api/practice/questions/1')).status_code, 200)
 
     async def test_analysis_rejects_forged_student_before_upstream_or_writes(self):
-        with patch('app.api.ai_gateway.httpx.AsyncClient') as upstream:
+        with patch('app.services.ai_client.httpx.AsyncClient') as upstream:
             for path in ('question',):
                 response = await self.client.post('/api/ai/analysis/' + path,
                     json={'stu_id': 8, 'question_id': 1})
@@ -138,14 +138,14 @@ class AccountIsolationTests(unittest.IsolatedAsyncioTestCase):
             actor_id.reset(token)
         self.uid = 8
         with patch('app.services.account_access.async_session', self.session_factory), \
-             patch('app.api.ocr_gateway.httpx.AsyncClient') as upstream:
+             patch('app.services.ai_client.httpx.AsyncClient') as upstream:
             for task in ('private-task', 'new-task', 'unknown'):
                 self.assertEqual((await self.client.get('/api/ocr/tasks/' + task)).status_code, 404)
             upstream.assert_not_called()
 
     async def test_graph_edit_checks_json_target_not_only_query_string(self):
         with patch('app.api.kg_gateway.async_session', self.session_factory), \
-             patch('app.api.kg_gateway.httpx.AsyncClient') as upstream:
+             patch('app.services.ai_client.httpx.AsyncClient') as upstream:
             for name in ('g8', 'g1', 'g9'):
                 response = await self.client.post('/api/kg/graph/node?graph_name=g7',
                     json={'graph_name': name, 'name': '伪造目标', 'type': 'Concept'})

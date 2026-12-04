@@ -143,7 +143,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.core.database.async_session", return_value=db_context), \
              patch("app.services.kg_graph_service.KgGraphService.get_graph_by_id", new=AsyncMock(
                  return_value=SimpleNamespace(graph_name="g"))), \
-             patch("app.api.ai_gateway.httpx.AsyncClient", return_value=client_context), \
+             patch("app.services.ai_client.httpx.AsyncClient", return_value=client_context), \
              patch.object(ReaderProfileService, "build", new=AsyncMock(return_value=actual)) as build:
             payload = {"message": "栈是什么", "kg_graph_ids": [12], "user_id": 999,
                        "reader_profile": {"伪造": {}}}
@@ -196,7 +196,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
              patch("app.services.kg_graph_service.KgGraphService.get_graph_by_id", new=AsyncMock()) as lookup, \
              patch("app.services.kg_graph_service.KgGraphService.list_graphs", new=AsyncMock(
                  side_effect=RuntimeError("内部连接细节"))), \
-             patch("app.api.ai_gateway.httpx.AsyncClient") as upstream:
+             patch("app.services.ai_client.httpx.AsyncClient") as upstream:
             lookup.return_value = None
             response = await self.client.post("/api/ai/agent/chat", json={"kg_graph_ids": [999]})
             self.assertEqual(response.status_code, 404)

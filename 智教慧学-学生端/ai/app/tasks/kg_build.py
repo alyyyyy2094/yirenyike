@@ -67,36 +67,45 @@ async def run_kg_build(task_data: dict):
     # 追加合并：把待确认的内存图缓存进 Redis（TTL 1 小时），确认后由 confirm 接口落库。
     # 切片一并缓存：确认落库后补灌 pgvector，让笔记内容进入 RAG 检索域——
     # 切片序列化失败只降级"无检索切片"，不阻断合并主流程。
-    if result.status == "pending_confirm":
-        try:
-            chunks_payload = [
-                {
-                    "text": c.text,
-                    "chunk_index": c.chunk_index,
-                    "heading_path": c.heading_path,
+    try:
+        if result.status == "pending_confirm":
+            try:
+                chunks_payload = [
+                    {
+                        "text": c.text,
+                        "chunk_index": c.chunk_index,
+                        "heading_path": c.heading_path,
+                    }
+                    for c in (pipeline._pending_chunks or [])
+                ]
+            except Exception as e:
+                logger.warning(f"[KGBuild] Task {task_id}: chunk serialization failed, merge will skip ingestion: {e}")
+                chunks_payload = []
+            try:
+                pending = {
+                    "graph": nx.node_link_data(pipeline._pending_graph),
+                    "graph_name": graph_name,
+                    "kg_graph_id": kg_graph_id,
+                    "chunks": chunks_payload,
+                    "source_name": task_data.get("source_name") or "",
                 }
-                for c in (pipeline._pending_chunks or [])
-            ]
-        except Exception as e:
-            logger.warning(f"[KGBuild] Task {task_id}: chunk serialization failed, merge will skip ingestion: {e}")
-            chunks_payload = []
-        try:
-            pending = {
-                "graph": nx.node_link_data(pipeline._pending_graph),
-                "graph_name": graph_name,
-                "kg_graph_id": kg_graph_id,
-                "chunks": chunks_payload,
-                "source_name": task_data.get("source_name") or "",
-            }
-            await r.set(f"kg:pending:{task_id}", json.dumps(pending), ex=3600)
-            logger.info(
-                f"[KGBuild] Task {task_id}: pending merge graph cached "
-                f"(TTL 1h, chunks={len(chunks_payload)})"
-            )
-        except Exception as e:
-            logger.error(f"[KGBuild] Task {task_id}: failed to cache pending graph: {e}", exc_info=True)
-            result = PipelineResult(status="failed", error=f"合并预览缓存失败: {e}")
+                await r.set(f"kg:pending:{task_id}", json.dumps(pending), ex=3600)
+                logger.info(
+                    f"[KGBuild] Task {task_id}: pending merge graph cached "
+                    f"(TTL 1h, chunks={len(chunks_payload)})"
+                )
+            except Exception as e:
+                logger.error(f"[KGBuild] Task {task_id}: failed to cache pending graph: {e}", exc_info=True)
+                result = PipelineResult(status="failed", error=f"合并预览缓存失败: {e}")
 
-    await r.set(output_key, result.model_dump_json(), ex=86400)
+        try:
+            await r.set(output_key, result.model_dump_json(), ex=86400)
+        except Exception as e:
+            # 结果键写不进去，前端轮询会永远 processing；显式抛出交给 worker 记录失败，
+            # 不再静默结束消费循环。
+            logger.error(f"[KGBuild] Task {task_id}: failed to write result {output_key}: {e}", exc_info=True)
+            raise RuntimeError(f"建图结果写入 Redis 失败: {e}") from e
+    finally:
+        await r.aclose()
 
     logger.info(f"[KGBuild] Task {task_id}: {result.status}")

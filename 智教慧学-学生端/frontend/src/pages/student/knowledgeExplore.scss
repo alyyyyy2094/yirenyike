@@ -1,0 +1,526 @@
+
+.skill-path-recommend { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin: 10px 0; border: 1px solid var(--bg-divider); border-radius: 10px; font-size: 13px; }
+.skill-path-recommend .el-button { align-self: flex-start; }
+.skill-row:disabled { opacity: .55; cursor: default; }
+.kg-shell {
+  display: flex;
+  flex-direction: column;
+}
+
+.learning-map-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--bg-divider);
+}
+.learning-map-heading h1 { margin: 0 0 6px; font-size: var(--page-heading-size); }
+.learning-map-heading p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+.map-views, .textbook-chapter-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.map-views [aria-current="page"] { color: var(--color-primary); }
+.textbook-contents { max-width: var(--page-width); width: 100%; margin: 0 auto; padding: 10px 0 28px; overflow: auto; }
+.textbook-contents h2 { font-size: 19px; margin-bottom: 16px; }
+.textbook-chapter { padding: 16px 0; border-top: 1px solid var(--bg-divider); }
+.textbook-chapter-heading { justify-content: space-between; }
+.textbook-chapter h3 { margin: 0; font-size: 16px; }
+.textbook-sections {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+}
+.textbook-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 0;
+  border-top: 1px solid var(--bg-divider);
+  line-height: 1.6;
+}
+.textbook-section-name { min-width: 0; }
+.textbook-checkpoint {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.textbook-checkpoint:hover { color: var(--color-primary); }
+
+.kg-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 0 2px;
+  margin-bottom: 14px;
+
+  .btn-ico {
+    width: 14px;
+    height: 14px;
+  }
+
+  .danger:hover {
+    color: var(--red);
+    border-color: var(--red);
+  }
+}
+
+.graph-status-tag {
+  color: var(--red);
+  margin-left: 8px;
+  font-size: 12px;
+
+  &.pending {
+    color: var(--orange);
+  }
+}
+
+.kg-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 520px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.kg-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 48px;
+
+  .state-text {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+
+  .state-err {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--red);
+  }
+
+  .state-sub {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+
+  .empty-graph-icon {
+    font-size: 40px;
+  }
+}
+
+.kg-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 12px 20px;
+  background: var(--bg-container);
+  border-bottom: 1px solid var(--bg-divider);
+}
+
+.current-scope-summary {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.chapter-selector {
+  width: 300px;
+  flex-shrink: 0;
+
+  :deep(.el-cascader) {
+    width: 100%;
+  }
+}
+
+.kg-search-wrapper {
+  flex: 1;
+  max-width: 320px;
+}
+
+.kg-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.kg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 20px;
+  background: var(--bg-container);
+  border-bottom: 1px solid var(--bg-divider);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  transition: all 0.2s;
+
+  &:hover {
+    background: var(--bg-content);
+  }
+
+  &.inactive {
+    opacity: 0.4;
+  }
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* 掌握度档位图例：标题 + 类型色空心点 + 分隔线 */
+.mastery-legend-title {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.legend-dot-hollow {
+  background: transparent !important;
+  border: 2px solid currentColor;
+}
+
+/* 学习状态角标图例：小圆底 + 类型色图标，与图谱节点角标同色 */
+.legend-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--badge-color, #e2e8f0);
+  background: color-mix(in srgb, var(--badge-color, #64748b) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--badge-color, #64748b) 72%, transparent);
+
+  svg {
+    width: 10px;
+    height: 10px;
+  }
+}
+
+.legend-note {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.legend-divider {
+  width: 1px;
+  height: 14px;
+  padding: 0;
+  background: var(--bg-divider);
+  margin: 0 4px;
+}
+
+.relation-line {
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+}
+
+.dependency-line {
+  background: #38bdf8;
+  box-shadow: 0 0 6px #38bdf8;
+}
+
+.semantic-line {
+  background: #a78bfa;
+  box-shadow: 0 0 6px #a78bfa;
+}
+
+.kg-chart-wrapper {
+  flex: 1;
+  min-height: 320px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 手机/窄屏：工具栏和图例会自然堆叠，容器改为随内容增高，由整页滚动。 */
+@media (max-width: 900px) {
+  .kg-container {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .kg-chart-wrapper {
+    flex: 0 0 auto;
+    min-height: 340px;
+  }
+
+  .kg-legend {
+    padding: 10px 12px;
+  }
+
+  .legend-hint {
+    display: none;
+  }
+}
+
+/* 技能树可学清单：左侧浮层（避让右侧详情面板），与详情面板同级 z-index */
+.skill-panel {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  width: 300px;
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  overflow-y: auto;
+  z-index: 20;
+}
+
+.skill-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-primary);
+    flex: 1;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+/* 闯关进度摘要（M2）：已掌握占比进度条 + 四态计数行 */
+.skill-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skill-progress-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-content);
+  overflow: hidden;
+}
+
+.skill-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--color-primary), #a855f7);
+  transition: width 0.5s ease;
+}
+
+.skill-progress-text {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+.skill-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.6;
+}
+
+/* 学习路径模式：目标行与截断提示 */
+.skill-path-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .skill-path-target {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+}
+
+.skill-path-truncated {
+  color: var(--el-color-warning);
+}
+
+.skill-empty {
+  padding: 16px;
+  font-size: 12px;
+}
+
+.skill-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skill-chapter {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+  margin-top: 6px;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+
+    .skill-go { color: var(--color-primary); }
+  }
+
+  /* 学习路径模式：站序号 / 互为前置环标注 / 进行中标注 */
+  .skill-path-idx {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .skill-path-cycle,
+  .skill-path-learning {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: var(--radius-sm);
+    font-size: 10px;
+    font-style: normal;
+    vertical-align: 1px;
+  }
+
+  .skill-path-cycle {
+    border: 1px solid var(--el-color-warning);
+    color: var(--el-color-warning);
+  }
+
+  .skill-path-learning {
+    border: 1px solid var(--el-color-primary);
+    color: var(--el-color-primary);
+  }
+
+  .skill-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .skill-go {
+    font-size: 10px;
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+}
+
+.kg-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--bg-divider);
+  font-size: 13px;
+}
+
+.breadcrumb-item {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 0.2s;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--text-primary);
+  }
+
+  &.active {
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+}
+
+.breadcrumb-sep {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.kg-empty-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 5, 5, 0.6);
+  backdrop-filter: blur(2px);
+  z-index: 50;
+  pointer-events: none;
+}
+
+.kg-empty-text {
+  text-align: center;
+  color: var(--text-tertiary);
+
+  .empty-icon {
+    font-size: 40px;
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 14px;
+  }
+}

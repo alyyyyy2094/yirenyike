@@ -2,7 +2,7 @@
 """外部阅读/练习来源逐节覆盖与许可矩阵。"""
 from __future__ import annotations
 
-from app.services.external_resource_matrix import build_report, to_markdown
+from app.audits.external_resource_matrix import build_report, to_markdown
 
 
 def test_external_resource_matrix_covers_47_sections():

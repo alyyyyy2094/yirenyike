@@ -5,7 +5,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "archive"))
 from check_learning_goal_semantics import (  # noqa: E402
     audit_resources, load_sections, model_packet, parse_batch, read_json,
 )

@@ -1,7 +1,7 @@
 """原Windows PG只读报告的系统目录字段兼容回归。"""
 import unittest
 
-from tools.audit_database import catalog_value
+from tools.archive.audit_database import catalog_value
 
 
 class CatalogValueTests(unittest.TestCase):

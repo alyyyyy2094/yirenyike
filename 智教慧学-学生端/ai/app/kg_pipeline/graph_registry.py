@@ -6,6 +6,7 @@
 """
 
 import logging
+import threading
 from typing import Optional
 
 import psycopg2
@@ -14,6 +15,27 @@ from app.config import settings
 from app.account_scope import current_student
 
 logger = logging.getLogger(__name__)
+_local = threading.local()
+
+
+def get_connection():
+    """线程内复用只读 psycopg2 连接；连接断开/出错时重建。"""
+    conn = getattr(_local, "conn", None)
+    if conn is None or getattr(conn, "closed", 1):
+        conn = psycopg2.connect(_build_dsn())
+        conn.set_session(autocommit=True)
+        _local.conn = conn
+    return conn
+
+
+def reset_connection() -> None:
+    conn = getattr(_local, "conn", None)
+    _local.conn = None
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def _build_dsn() -> str:
@@ -37,10 +59,8 @@ def list_graph_names(status: Optional[str] = "completed") -> list[str]:
         图谱名列表（按创建时间升序，保证稳定）。
     """
     try:
-        conn = psycopg2.connect(_build_dsn())
-        conn.set_session(autocommit=True)
-        try:
-            with conn.cursor() as cur:
+        conn = get_connection()
+        with conn.cursor() as cur:
                 uid = current_student.get()
                 if uid is not None:
                     cur.execute('SELECT graph_name FROM kg_graphs WHERE (is_public=true OR owner_id=%s) '
@@ -56,10 +76,9 @@ def list_graph_names(status: Optional[str] = "completed") -> list[str]:
                         "SELECT graph_name FROM kg_graphs ORDER BY created_at ASC"
                     )
                 return [row[0] for row in cur.fetchall()]
-        finally:
-            conn.close()
     except Exception as e:
         logger.warning("Failed to list kg_graphs from database: %s", e)
+        reset_connection()
         return []
 
 

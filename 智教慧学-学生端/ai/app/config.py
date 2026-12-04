@@ -5,7 +5,7 @@
 """
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录（本文件位于 ai/app/，向上两级到根目录）
@@ -38,8 +38,18 @@ class Settings(BaseSettings):
     DEEPSEEK_BASE_URL: str = ""
     DEEPSEEK_MODEL_NAME: str = ""
 
-    # 服务间认证（backend → ai）
-    SERVICE_TOKEN: str = ""
+    # 服务间认证（backend → ai）；必填且至少 32 位，干净环境缺失时直接拒绝启动。
+    SERVICE_TOKEN: str
+
+    @field_validator("SERVICE_TOKEN")
+    @classmethod
+    def validate_service_token(cls, value: str) -> str:
+        if len(value.strip()) < 32:
+            raise ValueError(
+                "SERVICE_TOKEN 至少 32 位；请复制 .env.example 并用 "
+                "`openssl rand -hex 32` 生成，且与 backend 的 AI_SERVICE_TOKEN 一致"
+            )
+        return value
 
     # 知识图谱
     KG_DATA_DIR: str = "data/kg"
@@ -151,6 +161,16 @@ class Settings(BaseSettings):
     )
 
 settings = Settings()
+
+
+def validate_startup_config() -> None:
+    """启动自检：服务令牌必须存在且足够长；不在日志中输出令牌。"""
+    token = settings.SERVICE_TOKEN.strip()
+    if not token:
+        raise RuntimeError("SERVICE_TOKEN 不能为空；AI 服务只接受带服务令牌的 backend 请求")
+    if len(token) < 32:
+        raise RuntimeError("SERVICE_TOKEN 长度必须至少 32 字符")
+
 
 
 def get_pgvector_dsn() -> str:

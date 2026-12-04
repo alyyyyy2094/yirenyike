@@ -4,22 +4,16 @@ from datetime import timedelta
 import re
 from fastapi import HTTPException
 from sqlalchemy import select
-from app.models.learning_run import LearningTutoring, LearningActivity, LearningAttempt, LearningExposure, LearnerCourseState
+from app.models.learning_run import LearningTutoring, LearningActivity, LearningExposure, LearnerCourseState
 from app.schemas.learning_tutoring import TutoringContent, check_hint, check_tutoring_text
 from app.services.learning_catalog import digest
 from app.services.learning_options import normalize_options
 from app.services.learning_planning_audit import safe_prompt_sha256
 from app.services.learning_tutoring_guidance import guidance_choices
-from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
+from app.services.learning_run.common import EFFECTS, now, uid
+from app.services.learning_run.run_read_enriched import LearningRunReader
 from app.services.planning_client import PlanningClient
 from app.services.learning_knowledge import LearningKnowledgeService, curated_bfs_topic, verified_supplementary_choices
-
-
-def public_tutoring(row):
-    return dict(id=row.id,activity_id=row.activity_id,attempt_id=row.attempt_id,target_kind=row.target_kind,
-        reply_to_id=(row.model_input or {}).get('reply_to_id'),model_reserved=row.model_reserved,
-        request_kind=row.request_kind,student_question=row.student_question,status=row.status,result=row.result,
-        error_code=row.error_code,created_at=row.started_at.isoformat(),finished_at=row.finished_at.isoformat() if row.finished_at else None)
 
 
 def tutoring_options(value) -> list[str]:
@@ -29,7 +23,7 @@ def tutoring_options(value) -> list[str]:
 
 class LearningTutoringService:
     def __init__(self, client=None, knowledge=None):
-        self.control = LearningRunService()
+        self.control = LearningRunReader()
         self.client = client or PlanningClient()
         self.knowledge = knowledge or LearningKnowledgeService()
 

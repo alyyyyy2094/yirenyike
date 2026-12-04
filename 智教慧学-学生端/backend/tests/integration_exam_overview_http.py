@@ -21,12 +21,12 @@ async def check(port):
     require(url.database == "chuma_b_integration" and url.host == "127.0.0.1",
             "仅允许显式127.0.0.1/chuma_b_integration独立库")
     os.environ.update({
-        "AI_SERVICE_URL": "http://127.0.0.1:1", "AI_SERVICE_TOKEN": "test-only",
-        "LOCAL_MODEL_URL": "http://127.0.0.1:1", "LOCAL_MODEL_NAME": "disabled",
-        "REMOTE_MODEL_API_KEY": "", "REMOTE_MODEL_BASE_URL": "http://127.0.0.1:1",
-        "REMOTE_MODEL_NAME": "disabled", "AGE_HOST": "127.0.0.1", "AGE_PORT": "5432",
+        "AI_SERVICE_URL": "http://127.0.0.1:1",
+        "AI_SERVICE_TOKEN": "test-service-token-0123456789abcdef0123456789",
+        "AGE_HOST": "127.0.0.1", "AGE_PORT": "5432",
         "AGE_DB": "chuma_b_integration", "AGE_USER": "test", "AGE_PASSWORD": "test",
-        "AGE_GRAPH_NAME": "", "SERVICE_TOKEN": "test-only", "DEBUG": "false",
+        "AGE_GRAPH_NAME": "",
+        "SERVICE_TOKEN": "test-service-token-0123456789abcdef0123456789", "DEBUG": "false",
         "JWT_SECRET_KEY": uuid4().hex + uuid4().hex,
     })
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

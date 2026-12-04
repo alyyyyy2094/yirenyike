@@ -11,7 +11,7 @@ from datetime import date
 from app.services import learning_skill_diagnostics as diagnostics
 from app.services.learning_examples.catalog import all_examples
 from app.services.learning_goal_capabilities import FOCUS_BY_ID
-from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
+from app.services.learning_methods.registry import METHOD_CAPABILITIES, METHOD_NAMES
 from app.services.learning_interactive_examples import (
     available_forms,
     public_parameters,
@@ -241,7 +241,7 @@ def markdown_report(data: dict) -> str:
         "# 全课程方法级覆盖矩阵（2026-12-01）",
         "",
         f"> 类型：工程记录 | 状态：已实现（只读矩阵） | 创建：2026-12-01 | 更新：{data['generated_at']} | 负责人：实施 AI Agent",
-        "> 来源：`backend/tools/audit_method_coverage.py` 只读汇总课程方法、示例、练法、图示、验证规则和诊断关联。",
+        "> 来源：`backend/tools/audits/audit_method_coverage.py` 只读汇总课程方法、示例、练法、图示、验证规则和诊断关联。",
         "> 边界：`trace_ready` 只表示仓库内有可编辑示例和至少一种可判分练法，不代表教师审校、真人试学或教学效果。",
         "",
         "## 汇总",

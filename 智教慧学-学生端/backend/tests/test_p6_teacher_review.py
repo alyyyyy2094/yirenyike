@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 
 from app.services.learning_reviewed_questions import catalog
-from tools.export_p6_review_packet import build_rows as build_review_rows
-from tools.export_p6_review_sample import SAMPLE_SECTIONS, build_rows
-from tools.record_p6_teacher_review import build_ledger, load_csv
+from tools.runbook.export_p6_review_packet import build_rows as build_review_rows
+from tools.runbook.export_p6_review_sample import SAMPLE_SECTIONS, build_rows
+from tools.runbook.record_p6_teacher_review import build_ledger, load_csv
 
 
 class P6TeacherReviewTests(unittest.TestCase):

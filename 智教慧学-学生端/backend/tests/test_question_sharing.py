@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 
-from app.services.question_sharing import (
+from app.audits.question_sharing import (
     REVIEWED_SHARED_IDS,
     REVIEWED_SHARED_QUESTIONS,
     decision_report,

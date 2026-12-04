@@ -6,14 +6,13 @@ backend 只做浅校验（B 站域名/BV 形态合法性）与持久化；URL �
 产出物是一篇 Markdown 笔记，下游（笔记合并进基准图）走既有链路，本网关不碰。
 """
 
-from app.core.account_scope import service_headers
-
 import logging
 import os
 import re
 import tempfile
 
 import httpx
+import redis.asyncio as aioredis
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -23,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.upload import safe_unlink, save_upload_to_temp
 from app.models.kg_graph import KgGraph
 from app.models.source_document import SourceDocument
 from app.models.video_note import VideoNote
@@ -37,36 +37,7 @@ _BILI_HOST_RE = re.compile(r"(?:^|//)(?:www\.|m\.)?(?:bilibili\.com|b23\.tv)/", 
 _YT_HOST_RE = re.compile(r"(?:^|//)(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/", re.IGNORECASE)
 
 
-def _ai_headers() -> dict[str, str]:
-    return service_headers()
-
-
-async def _ai_post(path: str, payload: dict, timeout: float = 30.0) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=timeout) as client:
-        response = await client.post(
-            f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
-        )
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
-
-
-async def _ai_get(path: str) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
-        response = await client.get(f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers())
-        if response.status_code >= 400:
-            detail = response.text
-            try:
-                detail = response.json().get("detail", detail)
-            except Exception:
-                pass
-            raise HTTPException(status_code=response.status_code, detail=detail)
-        return response.json()
+from app.services.ai_client import ai_get as _ai_get, ai_headers as _ai_headers, ai_post as _ai_post
 
 
 def _note_out(note: VideoNote) -> dict:
@@ -124,6 +95,36 @@ async def submit_video_note(
 _ALLOWED_VIDEO_SUFFIXES = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".ts", ".m4v"}
 _VIDEO_UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "video_note_uploads")
 os.makedirs(_VIDEO_UPLOAD_DIR, exist_ok=True)
+_VIDEO_MAX_BYTES = 500 * 1024 * 1024
+
+
+def _local_file_key(task_id: str) -> str:
+    return f"video:local_file:{task_id}"
+
+
+async def _remember_local_file(task_id: str, file_path: str) -> None:
+    """记录本地视频临时路径，状态终态/删除时清理；失败只影响清理时机。"""
+    r = aioredis.from_url(settings.REDIS_URL)
+    try:
+        await r.set(_local_file_key(task_id), file_path, ex=86400)
+    except Exception as e:
+        logger.warning(f"[VideoNote] 记录本地临时文件失败 task={task_id}: {e}")
+    finally:
+        await r.aclose()
+
+
+async def _cleanup_local_file(task_id: str) -> None:
+    r = aioredis.from_url(settings.REDIS_URL)
+    try:
+        raw = await r.get(_local_file_key(task_id))
+        if raw:
+            path = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
+            safe_unlink(path, root=_VIDEO_UPLOAD_DIR)
+            await r.delete(_local_file_key(task_id))
+    except Exception as e:
+        logger.warning(f"[VideoNote] 清理本地临时文件失败 task={task_id}: {e}")
+    finally:
+        await r.aclose()
 
 
 @router.post("/notes/upload")
@@ -143,25 +144,28 @@ async def upload_local_video(
     if style not in ("minimal", "detailed", "tutorial"):
         raise HTTPException(status_code=400, detail=f"不支持的笔记风格：{style}")
 
-    content = await file.read()
-    if len(content) > 500 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="视频文件超过 500MB 上限")
-    fd, file_path = tempfile.mkstemp(dir=_VIDEO_UPLOAD_DIR, prefix="vnote_", suffix=suffix)
-    with os.fdopen(fd, "wb") as f:
-        f.write(content)
-
-    submitted = await _ai_post("/video/notes/parse", {
-        "url": file_path, "platform": "local", "style": style,
-        "screenshot": screenshot, "video_understanding": video_understanding,
-        "title": os.path.splitext(original)[0],  # 原始文件名（ai 侧拿到的是 mkstemp 临时路径）
-    })
-    task_id = submitted["task_id"]
-    note = VideoNote(
-        stu_id=current_user["id"], task_id=task_id, status="pending",
-        title=os.path.splitext(original)[0][:512], url=None,
+    file_path = await save_upload_to_temp(
+        file, _VIDEO_UPLOAD_DIR, prefix="vnote_", suffix=suffix, max_bytes=_VIDEO_MAX_BYTES,
     )
-    db.add(note)
-    await db.commit()
+    try:
+        submitted = await _ai_post("/video/notes/parse", {
+            "url": file_path, "platform": "local", "style": style,
+            "screenshot": screenshot, "video_understanding": video_understanding,
+            "title": os.path.splitext(original)[0],  # 原始文件名（ai 侧拿到的是 mkstemp 临时路径）
+        })
+        task_id = submitted["task_id"]
+        note = VideoNote(
+            stu_id=current_user["id"], task_id=task_id, status="pending",
+            title=os.path.splitext(original)[0][:512], url=None,
+        )
+        db.add(note)
+        await db.commit()
+    except Exception:
+        # 未成功入队/落库时立即清理，避免 500MB 临时文件滞留。
+        safe_unlink(file_path, root=_VIDEO_UPLOAD_DIR)
+        raise
+
+    await _remember_local_file(task_id, file_path)
     return {"task_id": task_id, "status": "pending", "note_id": note.id}
 
 
@@ -180,6 +184,7 @@ async def video_note_status(
         raise HTTPException(status_code=404, detail="任务不存在")
 
     if note.status in ("completed", "failed"):
+        await _cleanup_local_file(task_id)
         return _note_out(note)
 
     upstream = await _ai_get(f"/video/notes/status/{task_id}")
@@ -204,6 +209,8 @@ async def video_note_status(
         note.status = "processing"
     await db.commit()
     await db.refresh(note)
+    if note.status in ("completed", "failed"):
+        await _cleanup_local_file(task_id)
     return _note_out(note)
 
 
@@ -245,6 +252,7 @@ async def delete_video_note(
     await db.delete(note)  # ORM 实例删除（delete() 表达式触发 Mimosa 误报，见 STATUS 2026-10-09）
     await db.commit()
     if task_id:
+        await _cleanup_local_file(task_id)
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=10.0) as client:
                 await client.request(
@@ -331,7 +339,7 @@ async def merge_note_to_graph(note_id: int, data: MergeNoteRequest,
     graph = await _resolve_merge_target(db, data.target_graph_id, write=True)
     safe_title = re.sub(r'[\\/:*?"<>|]', "_", note.title or f"note-{note.id}")[:80]
     source_name = f"视频笔记-{safe_title}.md"
-    fd, file_path = tempfile.mkstemp(prefix="vnote_", suffix=".md")
+    fd, file_path = tempfile.mkstemp(dir=_VIDEO_UPLOAD_DIR, prefix="vnote_merge_", suffix=".md")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(note.markdown)
     try:
@@ -341,7 +349,8 @@ async def merge_note_to_graph(note_id: int, data: MergeNoteRequest,
             "kg_graph_id": graph.id,
             "source_name": source_name,
         })
-    except HTTPException:
+    except Exception:
+        safe_unlink(file_path, root=_VIDEO_UPLOAD_DIR)
         raise
     from app.services.account_access import remember_task
     await remember_task('kg_merge', result.get('task_id'), graph.id)

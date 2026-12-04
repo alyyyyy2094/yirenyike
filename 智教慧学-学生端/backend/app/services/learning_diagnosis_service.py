@@ -12,7 +12,9 @@ from app.schemas.learning_run import RunCommand
 from app.services.learning_catalog import digest
 from app.services.learning_options import normalize_options
 from app.services.learning_planning_audit import safe_prompt_sha256
-from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
+from app.services.learning_run.common import EFFECTS, now, uid
+from app.services.learning_run.projections import public_diagnosis
+from app.services.learning_run.run_read_enriched import LearningRunReader
 from app.services.planning_client import PlanningClient
 from app.services.learning_diagnosis_guidance import diagnosis_choices
 from app.services.learning_blockage import remediation_context
@@ -20,15 +22,9 @@ from app.services.learning_stack_diagnosis import stack_context, personal_backgr
 from app.services.learning_traversal_diagnosis import traversal_family, traversal_context, assess_traversal_checks
 
 
-def public_diagnosis(row):
-    return dict(id=row.id, attempt_id=row.attempt_id, status=row.status, result=row.result,
-                error_code=row.error_code, created_at=row.started_at.isoformat(),
-                finished_at=row.finished_at.isoformat() if row.finished_at else None)
-
-
 class LearningDiagnosisService:
     def __init__(self, client=None):
-        self.control = LearningRunService()
+        self.control = LearningRunReader()
         self.client = client or PlanningClient()
 
     async def _focus(self, db, student, attempt_id):

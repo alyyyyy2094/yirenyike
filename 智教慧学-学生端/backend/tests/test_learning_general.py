@@ -138,7 +138,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
     async def test_general_create_confirm_read_and_learned(self):
         with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
                    new=AsyncMock(return_value=_resolution())), \
-             patch("app.services.learning_run_service.prepare_general", new=self._fake_prepare), \
+             patch("app.services.learning_run.run_create.prepare_general", new=self._fake_prepare), \
              patch("app.services.learning_target_service.LearningTargetService.verify_node",
                    new=AsyncMock(return_value={"uid": NODE_UID, "name": "中序遍历"})):
             run = await self.service.create(self.db, 101, self._body())
@@ -209,7 +209,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
     async def test_general_practice_submit_reaches_learned_not_verified(self):
         with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
                    new=AsyncMock(return_value=_resolution())), \
-             patch("app.services.learning_run_service.prepare_general", new=self._fake_prepare_practice), \
+             patch("app.services.learning_run.run_create.prepare_general", new=self._fake_prepare_practice), \
              patch("app.services.learning_target_service.LearningTargetService.verify_node",
                    new=AsyncMock(return_value={"uid": NODE_UID, "name": "中序遍历"})):
             run = await self.service.create(self.db, 101, self._body())
@@ -278,7 +278,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
     async def test_general_two_unassisted_checks_reach_verified(self):
         with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
                    new=AsyncMock(return_value=_resolution())), \
-             patch("app.services.learning_run_service.prepare_general", new=self._fake_prepare_verified), \
+             patch("app.services.learning_run.run_create.prepare_general", new=self._fake_prepare_verified), \
              patch("app.services.learning_target_service.LearningTargetService.verify_node",
                    new=AsyncMock(return_value={"uid": NODE_UID, "name": "中序遍历"})):
             run = await self.service.create(self.db, 101, self._body())
@@ -314,7 +314,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
     async def test_general_wrong_check_is_replaced_not_counted(self):
         with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
                    new=AsyncMock(return_value=_resolution())), \
-             patch("app.services.learning_run_service.prepare_general", new=self._fake_prepare_verified), \
+             patch("app.services.learning_run.run_create.prepare_general", new=self._fake_prepare_verified), \
              patch("app.services.learning_target_service.LearningTargetService.verify_node",
                    new=AsyncMock(return_value={"uid": NODE_UID, "name": "中序遍历"})):
             run = await self.service.create(self.db, 101, self._body())
@@ -346,7 +346,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
     async def test_general_replan_is_rejected(self):
         with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
                    new=AsyncMock(return_value=_resolution())), \
-             patch("app.services.learning_run_service.prepare_general", new=self._fake_prepare):
+             patch("app.services.learning_run.run_create.prepare_general", new=self._fake_prepare):
             run = await self.service.create(self.db, 101, self._body())
             replan = ControlRun(
                 request_id=str(uuid4()), expected_version=run["version"],

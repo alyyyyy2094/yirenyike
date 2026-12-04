@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.account_scope import account_scope, install_account_filters
 from app.core.database import get_db
 from app.api import mistakes
-from app.api import agent_facts
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
 from app.api import learning_methods
@@ -25,14 +24,33 @@ from app.core.config import settings
 
 from contextlib import asynccontextmanager, suppress
 import asyncio
+import logging
 
 import httpx
 
 from app.services.planning_client import close_shared_http_client, set_shared_http_client
 
+logger = logging.getLogger(__name__)
+
+
+def _startup_security_self_check() -> None:
+    """配置已在 Settings 校验；这里对开发占位和两侧令牌一致性再提示一次。"""
+    weak = settings.weak_secret_fields()
+    if weak:
+        logger.warning(
+            "开发模式使用占位/短密钥：%s；生产环境会拒绝启动",
+            ", ".join(weak),
+        )
+    if settings.AI_SERVICE_TOKEN != settings.SERVICE_TOKEN:
+        logger.warning(
+            "AI_SERVICE_TOKEN 与 SERVICE_TOKEN 不一致；"
+            "前者用于 backend→ai，后者用于 ai→backend，两者都应与 AI 服务令牌一致"
+        )
+
 
 @asynccontextmanager
 async def lifespan(app):
+    _startup_security_self_check()
     from app.services.learning_agent_worker import consume_forever
     from app.services.teaching_runtime.p3.worker import start_recovery_task, stop_recovery_task
     # Agent 委托共用连接池，避免每个请求重新建连；测试不启动 lifespan 时退回单次连接。
@@ -81,7 +99,6 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识图谱"], dependencies=protected)
 app.include_router(learning.router, prefix="/api/learning", tags=["学习管理"], dependencies=protected)
-app.include_router(agent_facts.router, prefix="/api/learning", tags=["Agent 规划准备"], dependencies=protected)
 app.include_router(learning_runs.router, prefix="/api/learning", tags=["持续学习任务"], dependencies=protected)
 app.include_router(teaching_runtime.router, prefix="/api/learning", tags=["教学运行时 P3"], dependencies=protected)
 app.include_router(study_plan.router, prefix="/api/learning", tags=["课程学情与学习路线"], dependencies=protected)

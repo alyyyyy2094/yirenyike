@@ -13,7 +13,7 @@ from app.services.learning_catalog import install_catalog
 from app.schemas.learning_run import CreateRun, ControlRun
 from app.services.learning_topics import resolve_goal, TOPICS
 from app.services.learning_evidence import planning_facts
-from app.services.stack_resources import install_stack, simulate, PATTERNS
+from app.audits.stack_resources import install_stack, simulate, PATTERNS
 
 
 class FrameworkTests(unittest.IsolatedAsyncioTestCase):

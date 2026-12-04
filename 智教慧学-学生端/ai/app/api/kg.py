@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.account_scope import current_student
+from app.graph_access import require_graph_access
 from app.kg_pipeline.markdown_hygiene import sanitize_markdown_for_merge
 from app.kg_pipeline.models import PipelineResult
 from app.kg_pipeline.neighbors import extract_neighborhood
@@ -42,6 +43,7 @@ async def start_kg_build(
     kg_graph_id: int | None = Body(default=None, embed=True),
 ):
     """提交知识图谱构建任务（异步）"""
+    graph_name = await require_graph_access(graph_name, write=True)
     task_id = str(uuid.uuid4())
 
     r = aioredis.from_url(settings.REDIS_URL)
@@ -97,6 +99,8 @@ async def build_migration_plan_route(req: dict):
     if not old_name or not new_name or old_name == new_name:
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="需要 old_graph_name 与 new_graph_name 且二者不同")
+    old_name = await require_graph_access(old_name, write=False)
+    new_name = await require_graph_access(new_name, write=False)
     plan = await asyncio.to_thread(
         build_migration_plan, AgeStorage(graph_name=old_name), AgeStorage(graph_name=new_name)
     )
@@ -122,6 +126,7 @@ async def skill_context(graph_name: str = Query(min_length=1, max_length=128, pa
     from app.kg_pipeline.skill_context import get_skill_context, SkillContextError
     if current_student.get() is None:
         raise HTTPException(403, '缺少受信任学生上下文')
+    graph_name = await require_graph_access(graph_name, write=False)
     try:
         return await asyncio.to_thread(get_skill_context, graph_name, target_uid, node_uid)
     except SkillContextError as error:
@@ -133,6 +138,7 @@ async def skill_context(graph_name: str = Query(min_length=1, max_length=128, pa
 @router.get("/graph/data")
 async def get_graph_data(graph_name: str | None = None):
     """获取知识图谱全量数据（节点 + 边 + 统计）"""
+    graph_name = await require_graph_access(graph_name, write=False)
     try:
         data = await asyncio.get_event_loop().run_in_executor(
             None, get_full_graph, graph_name
@@ -145,6 +151,7 @@ async def get_graph_data(graph_name: str | None = None):
 @router.get("/graph/search")
 async def search_graph_nodes(q: str, graph_name: str | None = None):
     """按名称搜索实体节点"""
+    graph_name = await require_graph_access(graph_name, write=False)
     try:
         results = await asyncio.get_event_loop().run_in_executor(
             None, search_nodes, q, graph_name
@@ -160,6 +167,7 @@ async def get_graph_fact_card(
     graph_name: str | None = None,
 ):
     """按规范概念名读取事实卡；只读，不写图，不替代教材原文。"""
+    graph_name = await require_graph_access(graph_name, write=False)
     try:
         return await asyncio.get_event_loop().run_in_executor(
             None, get_fact_card, concept, graph_name
@@ -183,6 +191,7 @@ async def get_graph_neighbors(
     """
     if not node_id:
         raise HTTPException(status_code=422, detail="node_id is required")
+    graph_name = await require_graph_access(graph_name, write=False)
     try:
         data = await asyncio.get_event_loop().run_in_executor(
             None,
@@ -201,6 +210,7 @@ async def get_graph_neighbors(
 async def delete_graph_data(graph_name: str):
     """清空并删除指定 AGE 图"""
     from app.kg_pipeline.storage import AgeStorage
+    graph_name = await require_graph_access(graph_name, write=True)
     try:
         storage = AgeStorage(graph_name=graph_name)
         storage.drop_graph()
@@ -243,6 +253,7 @@ def _age_error_to_http(e: AgeConnectionError, default_status: int = 502):
 )
 async def create_node(req: NodeCreateRequest):
     """创建单个节点"""
+    req.graph_name = await require_graph_access(req.graph_name, write=True)
     try:
         storage = AgeStorage(graph_name=req.graph_name)
         result = await asyncio.get_event_loop().run_in_executor(
@@ -263,6 +274,7 @@ async def create_node(req: NodeCreateRequest):
 )
 async def update_node(node_id: str, req: NodeUpdateRequest):
     """更新节点属性"""
+    req.graph_name = await require_graph_access(req.graph_name, write=True)
     try:
         storage = AgeStorage(graph_name=req.graph_name)
         fields = {k: v for k, v in req.model_dump().items()
@@ -282,6 +294,7 @@ async def update_node(node_id: str, req: NodeUpdateRequest):
 )
 async def delete_node(node_id: str, graph_name: str):
     """删除节点及其关联边"""
+    graph_name = await require_graph_access(graph_name, write=True)
     try:
         storage = AgeStorage(graph_name=graph_name)
         deleted_id, edge_count = await asyncio.get_event_loop().run_in_executor(
@@ -301,6 +314,7 @@ async def delete_node(node_id: str, graph_name: str):
 )
 async def create_edge(req: EdgeCreateRequest):
     """创建边"""
+    req.graph_name = await require_graph_access(req.graph_name, write=True)
     try:
         storage = AgeStorage(graph_name=req.graph_name)
         result = await asyncio.get_event_loop().run_in_executor(
@@ -324,6 +338,7 @@ async def create_edge(req: EdgeCreateRequest):
 )
 async def update_edge(req: EdgeUpdateRequest):
     """更新边属性"""
+    req.graph_name = await require_graph_access(req.graph_name, write=True)
     try:
         storage = AgeStorage(graph_name=req.graph_name)
         fields = {k: v for k, v in req.model_dump().items()
@@ -347,6 +362,7 @@ async def update_edge(req: EdgeUpdateRequest):
 )
 async def delete_edge(graph_name: str, source_node_id: str, target_node_id: str):
     """删除边"""
+    graph_name = await require_graph_access(graph_name, write=True)
     try:
         storage = AgeStorage(graph_name=graph_name)
         src, tgt = await asyncio.get_event_loop().run_in_executor(
@@ -381,6 +397,7 @@ async def start_kg_merge(
         target = resolve_default_graph()
     if not target:
         raise HTTPException(status_code=404, detail="没有可用的基准图，请先构建基准图谱")
+    target = await require_graph_access(target, write=True)
 
     # 合并输入净化（仅文本类）：视频笔记的自动生成物对图谱是纯杂质——头部
     # 「> 来源：…」引用块、H1 文档标题（分P名）与「## 目录」会被抽成 Chapter
@@ -449,6 +466,7 @@ async def confirm_kg_merge(task_id: str, payload: ConfirmMergeRequest | None = N
     if raw is None:
         raise HTTPException(status_code=404, detail="合并预览不存在或已过期（有效期 1 小时）")
     pending = json.loads(raw)
+    pending["graph_name"] = await require_graph_access(pending.get("graph_name"), write=True)
 
     graph = nx.node_link_graph(pending["graph"])
     excluded_count = storage_append.drop_excluded_nodes(
@@ -499,6 +517,10 @@ async def confirm_kg_merge(task_id: str, payload: ConfirmMergeRequest | None = N
 async def discard_kg_merge(task_id: str):
     """放弃合并：清理待确认缓存，不落库任何内容"""
     r = aioredis.from_url(settings.REDIS_URL)
+    raw = await r.get(f"kg:pending:{task_id}")
+    if raw is None:
+        raise HTTPException(status_code=404, detail="合并预览不存在或已过期")
+    await require_graph_access(json.loads(raw).get("graph_name"), write=True)
     deleted = await r.delete(f"kg:pending:{task_id}")
     result_raw = await r.get(f"kg:result:{task_id}")
     if result_raw:
@@ -530,6 +552,7 @@ async def analyze_node_split(req: SplitAnalyzeRequest):
     """同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划"""
     from app.kg_pipeline.node_split import NodeSplitError, analyze_split, cache_split_plan
 
+    req.graph_name = await require_graph_access(req.graph_name, write=False)
     try:
         plan = await asyncio.to_thread(analyze_split, req.graph_name, req.node_name)
     except NodeSplitError as e:
@@ -547,6 +570,7 @@ async def confirm_node_split(task_id: str, req: SplitConfirmRequest):
 
     try:
         plan = await load_split_plan(task_id)
+        await require_graph_access(plan.get("graph_name"), write=True)
         result = await asyncio.to_thread(confirm_split, plan, req.sense_index, req.new_name)
     except NodeSplitError as e:
         msg = str(e)

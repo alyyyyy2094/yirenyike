@@ -30,9 +30,29 @@ def visible(model, uid: int):
     return or_(model.owner_id == uid, model.is_public.is_(True))
 
 
+_filter_cache: tuple[int, tuple, tuple] | None = None
+
+
+def _account_filter_models():
+    """按 mapper 数量缓存分类结果；模型全部导入后不再每次查询遍历全部 mapper。"""
+    global _filter_cache
+    from app.core.database import Base
+    mappers = list(Base.registry.mappers)
+    if _filter_cache is not None and _filter_cache[0] == len(mappers):
+        return _filter_cache[1], _filter_cache[2]
+    owned, student = [], []
+    for mapper in mappers:
+        model = mapper.class_
+        if issubclass(model, OwnedResource):
+            owned.append(model)
+        elif hasattr(model, 'stu_id'):
+            student.append(model)
+    _filter_cache = (len(mappers), tuple(owned), tuple(student))
+    return _filter_cache[1], _filter_cache[2]
+
+
 def install_account_filters():
     """覆盖ORM读、聚合、别名及批量更新；无请求的离线迁移保持显式管理员语义。"""
-    from app.core.database import Base
     from app.models.exam import ExamPaper, ExamQuestion
 
     @event.listens_for(Session, 'do_orm_execute')
@@ -41,12 +61,11 @@ def install_account_filters():
         if uid is None:
             return
         if state.is_select:
-            for mapper in Base.registry.mappers:
-                model = mapper.class_
-                if issubclass(model, OwnedResource):
-                    state.statement = state.statement.options(with_loader_criteria(model, visible(model, uid), include_aliases=True))
-                elif hasattr(model, 'stu_id'):
-                    state.statement = state.statement.options(with_loader_criteria(model, model.stu_id == uid, include_aliases=True))
+            owned_models, student_models = _account_filter_models()
+            for model in owned_models:
+                state.statement = state.statement.options(with_loader_criteria(model, visible(model, uid), include_aliases=True))
+            for model in student_models:
+                state.statement = state.statement.options(with_loader_criteria(model, model.stu_id == uid, include_aliases=True))
             paper_ids = select(ExamPaper.id).where(visible(ExamPaper, uid))
             state.statement = state.statement.options(with_loader_criteria(ExamQuestion, ExamQuestion.paper_id.in_(paper_ids), include_aliases=True))
         elif state.is_update or state.is_delete:

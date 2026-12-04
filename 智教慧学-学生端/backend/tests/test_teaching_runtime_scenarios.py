@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from app.services.teaching_runtime.contracts import ErrorCode
-from app.services.teaching_runtime.scenario_host import ScenarioHost, load_scenarios
+from app.audits.scenario_host import ScenarioHost, load_scenarios
 
 
 class RecordingCandidate:

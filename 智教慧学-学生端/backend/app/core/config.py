@@ -1,14 +1,41 @@
 """应用配置 — 从环境变量加载"""
 
+import logging
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 # 支持从环境变量或.env文件读取字符串形式的DEBUG配置，兼容多种常用真假标识格式并自动转换为布尔值
-from pydantic import field_validator, Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator, Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # 项目根目录（本文件位于 backend/app/core/，向上三级到根目录）
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+
+logger = logging.getLogger(__name__)
+
+MIN_SECRET_LENGTH = 32
+WEAK_SECRET_VALUES = {
+    "",
+    "change-me-in-production",
+    "changeme",
+    "secret",
+    "password",
+    "dev",
+    "test",
+}
+WEAK_SECRET_PREFIXES = ("change-me", "dev-only-", "replace-with-")
+
+
+def is_strong_secret(value: str | None, min_length: int = MIN_SECRET_LENGTH) -> bool:
+    """生产密钥最低要求：非空、足够长、不是公开示例占位。"""
+    if not isinstance(value, str):
+        return False
+    normalized = value.strip().lower()
+    if len(normalized) < min_length:
+        return False
+    if normalized in WEAK_SECRET_VALUES:
+        return False
+    return not normalized.startswith(WEAK_SECRET_PREFIXES)
 
 
 class Settings(BaseSettings):
@@ -31,6 +58,9 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     # 原卷需长期对照时指定持久目录；空值兼容既有临时上传目录。
     EXAM_UPLOAD_DIR: str = ""
+
+    # 写入口幂等：生产默认要求 Idempotency-Key；过渡期可显式放开旧客户端。
+    ALLOW_LEGACY_WRITE_WITHOUT_RECEIPT: bool = False
 
     # JWT
     JWT_SECRET_KEY: str = "change-me-in-production"
@@ -101,15 +131,6 @@ class Settings(BaseSettings):
     # P8：排空期间只拒绝新回合/等待恢复，不中断已受理执行与后台恢复。
     TEACHING_RUNTIME_DRAIN_ENABLED: bool = False
 
-    # 本地模型（vLLM）
-    LOCAL_MODEL_URL: str
-    LOCAL_MODEL_NAME: str
-
-    # 远程大模型
-    REMOTE_MODEL_API_KEY: str
-    REMOTE_MODEL_BASE_URL: str
-    REMOTE_MODEL_NAME: str
-
     # Apache AGE（知识图谱图数据库）
     AGE_HOST: str
     AGE_PORT: int
@@ -121,8 +142,24 @@ class Settings(BaseSettings):
     # 服务间认证（兼容 ai/ 的 SERVICE_TOKEN 字段名）
     SERVICE_TOKEN: str
 
-    # CORS
-    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:80"]
+    # CORS：支持 JSON 数组或逗号分隔（NoDecode 阻止 pydantic-settings 先按 JSON 解码）
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = [
+        "http://localhost:8008",
+        "http://127.0.0.1:8008",
+    ]
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value):
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                import json
+                return json.loads(raw)
+            return [item.strip() for item in raw.split(",") if item.strip()]
+        return value
 
     @field_validator("DEBUG", mode="before")
     @classmethod
@@ -136,6 +173,37 @@ class Settings(BaseSettings):
             if normalized in {"0", "false", "no", "off", "release", "prod", "production"}:
                 return False
         return value
+
+    @model_validator(mode="after")
+    def validate_security_defaults(self):
+        """启动自检：生产环境拒绝空/短/公开占位密钥；DEBUG 仅允许占位并告警。"""
+        if not self.AI_SERVICE_URL.strip():
+            raise ValueError("AI_SERVICE_URL 不能为空")
+        secret_fields = ("JWT_SECRET_KEY", "AI_SERVICE_TOKEN", "SERVICE_TOKEN")
+        empty = [name for name in secret_fields if not getattr(self, name).strip()]
+        if empty:
+            raise ValueError(
+                f"{', '.join(empty)} 不能为空；请复制 .env.example 并替换为随机密钥"
+            )
+        weak = self.weak_secret_fields()
+        if not self.DEBUG and weak:
+            raise ValueError(
+                f"{', '.join(weak)} 仍是开发占位或长度不足 {MIN_SECRET_LENGTH} 位；"
+                "生产环境请用 `openssl rand -hex 32` 重新生成，"
+                "本地开发可显式设置 DEBUG=true"
+            )
+        for name in weak:
+            logger.warning(
+                "%s 仍为开发占位或长度不足；DEBUG=true 仅限本机开发，"
+                "生产环境会拒绝启动", name,
+            )
+        return self
+
+    def weak_secret_fields(self) -> list[str]:
+        return [
+            name for name in ("JWT_SECRET_KEY", "AI_SERVICE_TOKEN", "SERVICE_TOKEN")
+            if not is_strong_secret(getattr(self, name))
+        ]
 
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_ROOT / ".env"),

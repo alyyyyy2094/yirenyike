@@ -25,6 +25,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
+from app.core.upload import read_text_if_text, save_upload_to_temp
 from app.models.source_document import SourceDocument
 from app.services.kg_graph_service import KgGraphService
 from app.services.mastery_service import MasteryService
@@ -47,9 +48,7 @@ KG_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt", ".png", ".jpg", ".jpeg", ".
 KG_UPLOAD_MAX_BYTES = settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024
 
 
-def _ai_headers() -> dict[str, str]:
-    from app.core.account_scope import service_headers
-    return service_headers()
+from app.services.ai_client import ai_headers as _ai_headers
 
 
 async def _proxy(
@@ -136,21 +135,11 @@ async def start_kg_build(
     safe_suffix = os.path.splitext(original_name)[1].lower()
     if safe_suffix not in KG_UPLOAD_ALLOWED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}")
-    # 有界读取：超限只多读取 1 字节，不在拒绝前将任意大文件全读入内存。
-    content = await file.read(KG_UPLOAD_MAX_BYTES + 1)
-    if len(content) > KG_UPLOAD_MAX_BYTES:
-        raise HTTPException(status_code=413, detail=f"文件过大（上限 {settings.DOCUMENT_UPLOAD_MAX_MB}MB），可调整 DOCUMENT_UPLOAD_MAX_MB 后重启服务")
+    # 分块落盘：先看 UploadFile.size，再逐块读取，不在内存中整块持有大文件。
     scope_normalized = scope if scope in ("base", "material") else "material"
-    fd, file_path = tempfile.mkstemp(dir=KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix)
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(content)
-    except Exception:
-        try:
-            os.unlink(file_path)
-        except OSError:
-            pass
-        raise
+    file_path = await save_upload_to_temp(
+        file, KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix, max_bytes=KG_UPLOAD_MAX_BYTES,
+    )
 
     # 创建图谱元数据记录
     kg_service = KgGraphService()
@@ -677,17 +666,10 @@ async def start_kg_merge(
     if safe_suffix not in KG_UPLOAD_ALLOWED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}")
 
-    content = await file.read()
-    fd, file_path = tempfile.mkstemp(dir=KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix)
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(content)
-    except Exception:
-        try:
-            os.unlink(file_path)
-        except OSError:
-            pass
-        raise
+    file_path = await save_upload_to_temp(
+        file, KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix, max_bytes=KG_UPLOAD_MAX_BYTES,
+    )
+    text_content = read_text_if_text(file_path, safe_suffix)
 
     # 解析目标基准图：显式指定，否则取最近一张完成的图
     async with async_session() as db:
@@ -713,9 +695,6 @@ async def start_kg_merge(
     # 资料原文存档（查看原版 / deep 指定问答的数据地基）：文本类资料存全文，
     # 同图同文件名视为同一份资料（重传刷新存档，与切片同源幂等对齐）；
     # PDF/图片为二进制不存 content。存档失败安静降级——不阻断合并主流程。
-    text_content: str | None = None
-    if safe_suffix in (".md", ".txt"):
-        text_content = content.decode("utf-8", errors="replace")
     try:
         async with async_session() as db:
             existing = (await db.execute(

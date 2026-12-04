@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from app.services.learning_routing_eval import EvalCase, evaluate, load_eval_set, score_case
+from app.audits.learning_routing_eval import EvalCase, evaluate, load_eval_set, score_case
 
 FIXTURE = Path(__file__).parent / "fixtures" / "routing_eval_2026-11-26.json"
 HOLDOUT = Path(__file__).parent / "fixtures" / "routing_eval_holdout_2026-11-26.json"

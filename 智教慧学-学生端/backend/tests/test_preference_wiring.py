@@ -65,6 +65,8 @@ class PreferenceGatewayTests(unittest.IsolatedAsyncioTestCase):
 
     def upstream(self, captured):
         class Response:
+            status_code = 200
+
             def raise_for_status(self):
                 pass
             async def aiter_lines(self):
@@ -99,7 +101,7 @@ class PreferenceGatewayTests(unittest.IsolatedAsyncioTestCase):
                          patch('app.core.database.async_session', side_effect=lambda: session_context(db)), \
                          patch('app.services.kg_graph_service.KgGraphService.get_graph_by_id', AsyncMock(return_value=SimpleNamespace(id=6, graph_name='g'))), \
                          patch('app.services.reader_profile_service.ReaderProfileService.build', AsyncMock(return_value=profile)) as agent_read, \
-                         patch('app.api.ai_gateway.httpx.AsyncClient', side_effect=lambda **kw: self.upstream(captured)):
+                         patch('app.services.ai_client.httpx.AsyncClient', side_effect=lambda **kw: self.upstream(captured)):
                         response = await self.client.post('/api/ai' + path, json={**payload,
                             'reader_profile': {'伪造': {}}, 'stuck_points': [{'description': '伪造'}],
                             'preferences': {'explanation_style': 'exam', 'goal': '伪造指令'}, 'user_id': 99,

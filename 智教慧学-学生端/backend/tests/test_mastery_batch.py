@@ -7,12 +7,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 # 缺少本机配置时提供测试专用占位值，不落盘、不读取或输出密钥。
 for key, value in {
-    "AI_SERVICE_URL": "http://127.0.0.1:1", "AI_SERVICE_TOKEN": "test-only",
-    "LOCAL_MODEL_URL": "http://127.0.0.1:1", "LOCAL_MODEL_NAME": "test",
-    "REMOTE_MODEL_API_KEY": "", "REMOTE_MODEL_BASE_URL": "http://127.0.0.1:1",
-    "REMOTE_MODEL_NAME": "test", "AGE_HOST": "127.0.0.1", "AGE_PORT": "5432",
+    "AI_SERVICE_URL": "http://127.0.0.1:1",
+    "AI_SERVICE_TOKEN": "test-service-token-0123456789abcdef0123456789",
+    "JWT_SECRET_KEY": "test-jwt-secret-0123456789abcdef0123456789",
+    "AGE_HOST": "127.0.0.1", "AGE_PORT": "5432",
     "AGE_DB": "test", "AGE_USER": "test", "AGE_PASSWORD": "test",
-    "AGE_GRAPH_NAME": "test", "SERVICE_TOKEN": "test-only",
+    "AGE_GRAPH_NAME": "test",
+    "SERVICE_TOKEN": "test-service-token-0123456789abcdef0123456789",
 }.items():
     os.environ.setdefault(key, value)
 

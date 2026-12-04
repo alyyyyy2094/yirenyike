@@ -460,6 +460,10 @@ class ReviewService:
             db.add(item)
             await db.commit()
         except Exception:
+            logger.exception(
+                "复习入队失败，回退 upsert stu_id=%s target=%s question=%s node=%s",
+                stu_id, target_type, qid, node,
+            )
             await db.rollback()
             try:
                 if target_type is None:
@@ -469,6 +473,10 @@ class ReviewService:
                     existing.due_date = _utcnow()
                     await db.commit()
             except Exception:
+                logger.exception(
+                    "复习入队最终失败 stu_id=%s target=%s question=%s node=%s",
+                    stu_id, target_type, qid, node,
+                )
                 await db.rollback()
 
     async def _get_by_target(self, stu_id: int, target_type: str, qid: int | None,

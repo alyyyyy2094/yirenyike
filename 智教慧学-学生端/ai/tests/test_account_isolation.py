@@ -117,7 +117,11 @@ class AccountScopeTests(unittest.IsolatedAsyncioTestCase):
             seen.append(current_student.get())
         jobs = [{'type':'fixture','student_id':7}, {'type':'fixture','student_id':8},
                 {'type':'fixture','output_key':'kg:result:legacy'}]
-        queue = SimpleNamespace(brpop=AsyncMock(side_effect=[('q',json.dumps(j)) for j in jobs] + [asyncio.CancelledError()]), set=AsyncMock())
+        queue = SimpleNamespace(
+            brpop=AsyncMock(side_effect=[('q', json.dumps(j)) for j in jobs] + [asyncio.CancelledError()]),
+            set=AsyncMock(),
+            aclose=AsyncMock(),
+        )
         with patch('app.tasks.worker.registry.discover'), \
              patch('app.tasks.worker.registry.get', return_value=SimpleNamespace(handler=handler)), \
              patch('app.tasks.worker.aioredis.from_url', return_value=queue):

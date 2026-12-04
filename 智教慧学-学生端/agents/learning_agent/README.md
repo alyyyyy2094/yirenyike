@@ -235,7 +235,7 @@ learning_agent/
 
 ## 后端数据输入适配（已退场）
 
-2026-12-02 已删除 `adapters/backend_http.py`、`adapters/backend_rows.py`、`adapters/planning.py` 及对应的 `test_backend_http.py`/`test_input_adapter.py`。这些是 A 线预研适配层，不是当前生产运行时；当前 Agent 不直接读取后端事实。后续 A 线若重新接入，需要按当时契约重新提供适配器，不能从旧分支直接恢复。backend 的 `GET /api/learning/agent-facts` 仍保留为只读准备接口，但没有 Agent 侧消费者。
+2026-12-02 已删除 `adapters/backend_http.py`、`adapters/backend_rows.py`、`adapters/planning.py` 及对应的 `test_backend_http.py`/`test_input_adapter.py`。这些是 A 线预研适配层，不是当前生产运行时；当前 Agent 不直接读取后端事实。后续 A 线若重新接入，需要按当时契约重新提供适配器，不能从旧分支直接恢复。backend 的 `GET /api/learning/agent-facts` 已于 2026-12-03 删除。
 
 ## 样例及结果
 

@@ -63,10 +63,10 @@ class AgeStorage:
         if self._graph_name and not GRAPH_NAME_RE.match(self._graph_name):
             raise ValueError(f"非法图谱名: {self._graph_name!r}")
 
-    def _get_conn(self):
-        """创建 AGE 数据库连接（psycopg3，autocommit，已加载 age 扩展）"""
+    def _get_conn(self, *, autocommit: bool = True):
+        """创建 AGE 数据库连接（psycopg3，默认 autocommit，已加载 age 扩展）"""
         try:
-            return connect_age(self._dsn)
+            return connect_age(self._dsn, autocommit=autocommit)
         except psycopg.OperationalError as e:
             raise AgeConnectionError(f"Cannot connect to AGE: {e}") from e
 
@@ -86,7 +86,7 @@ class AgeStorage:
             conn.close()
 
     def write_graph(self, graph: nx.DiGraph) -> int:
-        """将 NetworkX 图写入 AGE
+        """将 NetworkX 图写入 AGE（单事务，失败整张图回滚）
 
         Args:
             graph: NetworkX DiGraph
@@ -94,105 +94,118 @@ class AgeStorage:
         Returns:
             写入的边数
         """
-        conn = self._get_conn()
-        edge_count = 0
-
+        conn = self._get_conn(autocommit=False)
+        stats = {"nodes": 0, "edges": 0}
         try:
-            with conn.cursor() as cur:
-                for node_id, attrs in graph.nodes(data=True):
-                    name = _s(attrs.get("name", node_id))
-                    ntype = _s(attrs.get("type", "Concept"))
-                    desc = _s(attrs.get("description", ""))
-                    # 稳定 UID（服务端 uuid4 生成，非外部输入）；内存图未携带时就地生成兜底
-                    node_uid = _s(attrs.get("uid") or str(uuid.uuid4()))
-                    execute_cypher(
-                        cur, self._graph_name,
-                        "MERGE (n:Entity {id: $id}) "
-                        "SET n.name = $name, n.type = $ntype, "
-                        "n.description = $desc, n.uid = $uid, "
-                        "n.primary_section_uid = $psuid, n.chapter_kind = $ckind, "
-                        "n.prereq_status = $prereq_status, n.fact_cards = $fact_cards",
-                        "n agtype",
-                        {"id": node_id, "name": name, "ntype": ntype,
-                         "desc": desc, "uid": node_uid,
-                         "psuid": _s(attrs.get("primary_section_uid")),
-                         "ckind": _s(attrs.get("chapter_kind")),
-                         "prereq_status": _s(attrs.get("prereq_status")),
-                         "fact_cards": json.dumps(
-                             attrs.get("fact_cards") or [], ensure_ascii=False
-                         )},
-                    )
-
-                for src, dst, attrs in graph.edges(data=True):
-                    rel_name = _s(attrs.get("relationship_name", "related_to"))
-                    desc = _s(attrs.get("description", ""))
-                    # 同一对端点可能有多关系；relations 为 JSON 字符串，
-                    # 读口展开为多条边。主关系字段保持旧消费方兼容。
-                    relations = relations_of(attrs)
-                    payload = []
-                    for relation in relations:
-                        payload.append({
-                            **relation,
-                            **contract_fields(
-                                graph_name=self._graph_name,
-                                source=src,
-                                target=dst,
-                                relation=relation["relationship_name"],
-                                source_chunk_index=attrs.get("source_chunk_index"),
-                                source_chunk_id=relation.get("source_chunk_id") or attrs.get("source_chunk_id"),
-                                evidence_text=relation.get("evidence_text") or attrs.get("evidence_text"),
-                                evidence_span=relation.get("evidence_span") or attrs.get("evidence_span"),
-                                confidence=relation.get("confidence") or attrs.get("confidence"),
-                                review_status=relation.get("review_status") or attrs.get("review_status"),
-                                layer=relation.get("layer") or attrs.get("layer"),
-                                relation_version=relation.get("relation_version") or attrs.get("relation_version"),
-                                edge_uid=relation.get("edge_uid") or attrs.get("edge_uid"),
-                            ),
-                        })
-                    primary = payload[0]
-                    rel_json = json.dumps(payload, ensure_ascii=False)
-                    # 全量建图也必须幂等：同一对端点只保留一条 RELATION，
-                    # 全部关系放在 relations JSON 中；重复写入只更新属性，不新增边。
-                    # AGE 对“MERGE + SET 带参数”存在静默不写属性的问题，拆成
-                    # MERGE 建边 + MATCH/SET 更新两步，已用真实 AGE 临时图验证。
-                    execute_cypher(
-                        cur, self._graph_name,
-                        "MATCH (a:Entity {id: $src}) "
-                        "MATCH (b:Entity {id: $dst}) "
-                        "MERGE (a)-[r:RELATION]->(b)",
-                        "r agtype",
-                        {"src": src, "dst": dst},
-                    )
-                    execute_cypher(
-                        cur, self._graph_name,
-                        "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
-                        "SET r.relationship_name = $rel, r.description = $desc, "
-                        "r.relations = $relations, r.edge_uid = $edge_uid, "
-                        "r.source_chunk_id = $chunk_id, r.evidence_text = $evidence_text, "
-                        "r.evidence_span = $evidence_span, r.confidence = $confidence, "
-                        "r.review_status = $review_status, r.layer = $layer, "
-                        "r.relation_version = $relation_version",
-                        "r agtype",
-                        {"src": src, "dst": dst, "rel": rel_name, "desc": desc,
-                         "relations": rel_json,
-                         "edge_uid": primary["edge_uid"],
-                         "chunk_id": primary["source_chunk_id"],
-                         "evidence_text": primary["evidence_text"],
-                         "evidence_span": primary["evidence_span"],
-                         "confidence": primary["confidence"],
-                         "review_status": primary["review_status"],
-                         "layer": primary["layer"],
-                         "relation_version": primary["relation_version"]},
-                    )
-                    edge_count += 1
-
-        except psycopg.Error as e:
-            logger.error(f"AGE write failed: {e}")
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    self._write_graph_rows(cur, graph, stats)
+        except AgeConnectionError:
+            raise
+        except Exception as e:
+            # 已写入数量只用于日志；事务已由 transaction() 上下文回滚。
+            logger.error(
+                "AGE write failed after nodes=%d edges=%d: %s",
+                stats["nodes"], stats["edges"], e,
+            )
             raise AgeConnectionError(f"AGE write failed: {e}") from e
         finally:
             conn.close()
 
-        return edge_count
+        return stats["edges"]
+
+    def _write_graph_rows(self, cur, graph: nx.DiGraph, stats: dict[str, int]) -> None:
+        """在调用方事务内写入节点和边；AGE 的 MERGE+SET 仍拆两步。
+
+        AGE 对“MERGE + SET 带参数”存在静默不写属性的问题，已用真实 AGE
+        临时图验证；因此保留 MERGE 建边 + MATCH/SET 更新两步，但整张图
+        位于同一事务中，任何一步失败都会整体回滚。
+        """
+        for node_id, attrs in graph.nodes(data=True):
+            name = _s(attrs.get("name", node_id))
+            ntype = _s(attrs.get("type", "Concept"))
+            desc = _s(attrs.get("description", ""))
+            # 稳定 UID（服务端 uuid4 生成，非外部输入）；内存图未携带时就地生成兜底
+            node_uid = _s(attrs.get("uid") or str(uuid.uuid4()))
+            execute_cypher(
+                cur, self._graph_name,
+                "MERGE (n:Entity {id: $id}) "
+                "SET n.name = $name, n.type = $ntype, "
+                "n.description = $desc, n.uid = $uid, "
+                "n.primary_section_uid = $psuid, n.chapter_kind = $ckind, "
+                "n.prereq_status = $prereq_status, n.fact_cards = $fact_cards",
+                "n agtype",
+                {"id": node_id, "name": name, "ntype": ntype,
+                 "desc": desc, "uid": node_uid,
+                 "psuid": _s(attrs.get("primary_section_uid")),
+                 "ckind": _s(attrs.get("chapter_kind")),
+                 "prereq_status": _s(attrs.get("prereq_status")),
+                 "fact_cards": json.dumps(
+                     attrs.get("fact_cards") or [], ensure_ascii=False
+                 )},
+            )
+            stats["nodes"] += 1
+
+        for src, dst, attrs in graph.edges(data=True):
+            rel_name = _s(attrs.get("relationship_name", "related_to"))
+            desc = _s(attrs.get("description", ""))
+            # 同一对端点可能有多关系；relations 为 JSON 字符串，
+            # 读口展开为多条边。主关系字段保持旧消费方兼容。
+            relations = relations_of(attrs)
+            payload = []
+            for relation in relations:
+                payload.append({
+                    **relation,
+                    **contract_fields(
+                        graph_name=self._graph_name,
+                        source=src,
+                        target=dst,
+                        relation=relation["relationship_name"],
+                        source_chunk_index=attrs.get("source_chunk_index"),
+                        source_chunk_id=relation.get("source_chunk_id") or attrs.get("source_chunk_id"),
+                        evidence_text=relation.get("evidence_text") or attrs.get("evidence_text"),
+                        evidence_span=relation.get("evidence_span") or attrs.get("evidence_span"),
+                        confidence=relation.get("confidence") or attrs.get("confidence"),
+                        review_status=relation.get("review_status") or attrs.get("review_status"),
+                        layer=relation.get("layer") or attrs.get("layer"),
+                        relation_version=relation.get("relation_version") or attrs.get("relation_version"),
+                        edge_uid=relation.get("edge_uid") or attrs.get("edge_uid"),
+                    ),
+                })
+            primary = payload[0]
+            rel_json = json.dumps(payload, ensure_ascii=False)
+            # 全量建图也必须幂等：同一对端点只保留一条 RELATION，
+            # 全部关系放在 relations JSON 中；重复写入只更新属性，不新增边。
+            execute_cypher(
+                cur, self._graph_name,
+                "MATCH (a:Entity {id: $src}) "
+                "MATCH (b:Entity {id: $dst}) "
+                "MERGE (a)-[r:RELATION]->(b)",
+                "r agtype",
+                {"src": src, "dst": dst},
+            )
+            execute_cypher(
+                cur, self._graph_name,
+                "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                "SET r.relationship_name = $rel, r.description = $desc, "
+                "r.relations = $relations, r.edge_uid = $edge_uid, "
+                "r.source_chunk_id = $chunk_id, r.evidence_text = $evidence_text, "
+                "r.evidence_span = $evidence_span, r.confidence = $confidence, "
+                "r.review_status = $review_status, r.layer = $layer, "
+                "r.relation_version = $relation_version",
+                "r agtype",
+                {"src": src, "dst": dst, "rel": rel_name, "desc": desc,
+                 "relations": rel_json,
+                 "edge_uid": primary["edge_uid"],
+                 "chunk_id": primary["source_chunk_id"],
+                 "evidence_text": primary["evidence_text"],
+                 "evidence_span": primary["evidence_span"],
+                 "confidence": primary["confidence"],
+                 "review_status": primary["review_status"],
+                 "layer": primary["layer"],
+                 "relation_version": primary["relation_version"]},
+            )
+            stats["edges"] += 1
 
     def clear_graph(self) -> None:
         """清除当前图的所有数据"""

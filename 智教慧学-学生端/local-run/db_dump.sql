@@ -1,6 +1,10 @@
 --
 -- PostgreSQL database dump
 --
+-- HISTORICAL SEED: alembic 013 (2026-10-09). Not the current schema.
+-- Restore, then run `alembic upgrade head` (current head 059) before starting.
+-- Migration 043 drops legacy evaluation_analysis and other old planning tables.
+--
 
 \restrict 7dvdB2aw6fboskyENI9YecaT0HCx5GDwYsabjz7zVgo7OuUFr3nIah3CyEd6uDS
 

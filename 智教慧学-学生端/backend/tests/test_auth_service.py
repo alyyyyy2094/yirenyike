@@ -1,7 +1,7 @@
-"""AuthService 回归：注册（密码哈希落库）、登录成败契约（明文兼容/未知邮箱/非学生类型）、资料更新只动非空字段。不用本机业务数据。"""
+"""AuthService 回归：注册（密码哈希落库/重复邮箱）、登录成败契约（未知邮箱/非学生类型）、资料更新只动非空字段。不用本机业务数据。"""
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 from sqlalchemy import BigInteger, Integer, create_engine
@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, verify_password
 from app.models.user import Student
-from app.schemas.auth import StudentRegisterRequest, StudentUpdateRequest
-from app.services.auth_service import AuthService
+from app.schemas.auth import LoginRequest, StudentRegisterRequest, StudentUpdateRequest
+from app.services.auth_service import AuthService, DuplicateEmailError
 
 
 def make_engine():
@@ -80,12 +80,57 @@ class AuthServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.svc.login("ghost@test.com", "secret1", "student", self.db))
         self.assertIsNone(await self.svc.login("b@test.com", "secret1", "teacher", self.db))
 
-    async def test_login_allows_legacy_plaintext_password(self):
-        # 安全模块的明文兼容路径（开发期数据）
+    async def test_legacy_plaintext_password_no_longer_logs_in(self):
+        # 明文回退已删除：历史行需先用 tools/hash_legacy_passwords.py 迁移
         self.session.add(Student(stu_name="旧号", stu_email="old@test.com", stu_pwd="plain"))
         self.session.commit()
-        ok = await self.svc.login("old@test.com", "plain", "student", self.db)
-        self.assertIsNotNone(ok)
+        self.assertIsNone(await self.svc.login("old@test.com", "plain", "student", self.db))
+        self.assertFalse(verify_password("plain", "plain"))
+
+    async def test_duplicate_email_is_rejected(self):
+        data = StudentRegisterRequest(stu_name="测试", stu_email="dup@test.com", stu_pwd="secret1")
+        await self.svc.register_student(data, self.db)
+        with self.assertRaises(DuplicateEmailError):
+            await self.svc.register_student(data, self.db)
+        self.assertEqual(self.session.query(Student).filter_by(stu_email="dup@test.com").count(), 1)
+
+    def test_short_password_is_rejected_when_provided(self):
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            StudentRegisterRequest(stu_name="短密码", stu_pwd="12345")
+        with self.assertRaises(ValidationError):
+            StudentUpdateRequest(stu_pwd="12345")
+
+    async def test_register_api_maps_duplicate_email_to_409(self):
+        from fastapi import HTTPException
+        from app.api import auth as auth_api
+
+        with patch.object(AuthService, "register_student", AsyncMock(side_effect=DuplicateEmailError())):
+            with self.assertRaises(HTTPException) as caught:
+                await auth_api.register_student(
+                    StudentRegisterRequest(stu_name="重复", stu_email="dup@test.com", stu_pwd="secret1"),
+                    db=None,
+                )
+        self.assertEqual(caught.exception.status_code, 409)
+
+    async def test_login_api_blocks_after_five_failures(self):
+        from fastapi import HTTPException
+        from starlette.requests import Request
+        from app.api import auth as auth_api
+        from app.core.login_rate_limit import reset_login_rate_limit
+
+        reset_login_rate_limit()
+        request = Request({"type": "http", "client": ("127.0.0.1", 1234)})
+        data = LoginRequest(email="limit@test.com", password="wrong", user_type="student")
+        with patch.object(AuthService, "login", AsyncMock(return_value=None)):
+            for _ in range(5):
+                with self.assertRaises(HTTPException) as caught:
+                    await auth_api.login(data, request, db=None)
+                self.assertEqual(caught.exception.status_code, 401)
+            with self.assertRaises(HTTPException) as caught:
+                await auth_api.login(data, request, db=None)
+        self.assertEqual(caught.exception.status_code, 429)
+        self.assertIn("Retry-After", caught.exception.headers)
 
     async def test_update_only_touches_non_null_fields(self):
         await self.svc.register_student(

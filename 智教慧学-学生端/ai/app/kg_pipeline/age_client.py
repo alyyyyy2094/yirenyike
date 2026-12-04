@@ -35,14 +35,24 @@ def build_dsn() -> str:
     )
 
 
-def connect_age(dsn: Optional[str] = None):
-    """建立 AGE 连接（autocommit，加载 age 扩展与 search_path，均为会话级）"""
+def connect_age(dsn: Optional[str] = None, *, autocommit: bool = True):
+    """建立 AGE 连接（默认 autocommit；加载 age 扩展与 search_path，均为会话级）。
+
+    建图全量写入传 ``autocommit=False``，由调用方用 ``conn.transaction()``
+    包住整张图；初始化语句先提交，保证事务从干净状态开始。
+    """
     conn = psycopg.connect(dsn or build_dsn())
-    conn.autocommit = True
-    with conn.cursor() as cur:
-        cur.execute("LOAD 'age';")
-        cur.execute("SET search_path TO ag_catalog, public;")
-    return conn
+    try:
+        conn.autocommit = autocommit
+        with conn.cursor() as cur:
+            cur.execute("LOAD 'age';")
+            cur.execute("SET search_path TO ag_catalog, public;")
+        if not autocommit:
+            conn.commit()
+        return conn
+    except Exception:
+        conn.close()
+        raise
 
 
 def execute_cypher(cur, graph_name: str, body: str, columns: str,

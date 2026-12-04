@@ -8,7 +8,7 @@ from app.services.learning_visual_inputs import (
     section_input_kind,
     section_is_read_only,
 )
-from app.services.workbench_capability_matrix import DIMENSIONS, build_matrix, to_markdown
+from app.audits.workbench_capability_matrix import DIMENSIONS, build_matrix, to_markdown
 
 
 def test_visual_input_mapping_covers_47_sections():

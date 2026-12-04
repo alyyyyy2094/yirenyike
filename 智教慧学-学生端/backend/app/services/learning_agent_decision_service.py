@@ -5,20 +5,13 @@ from sqlalchemy import select
 from app.models.learning_run import (LearningAgentDecision, LearningActivity, LearningAttempt,
     LearningDiagnosis, LearningCommand, LearnerCourseState)
 from app.schemas.learning_run import RunCommand
-from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
+from app.services.learning_run.common import EFFECTS, now, uid
+from app.services.learning_run.run_read_enriched import LearningRunReader
 from app.services.learning_catalog import digest
 from app.services.learning_planning_audit import safe_prompt_sha256
 from app.services.learning_topics import policy_for
 from app.services.learning_blockage import synced_wrong_pair, remediation_context
 from app.services import learning_agent_budget as budget
-
-
-async def public_decisions(db, run):
-    rows = (await db.execute(select(LearningAgentDecision).where(LearningAgentDecision.run_id == run.id,
-        LearningAgentDecision.stu_id == run.stu_id).order_by(LearningAgentDecision.started_at)
-        .execution_options(populate_existing=True))).scalars().all()
-    return [dict(id=r.id, status=r.status, evidence_ids=r.evidence_ids, diagnosis_id=r.diagnosis_id,
-        proposal=r.proposal, return_activity_id=r.return_activity_id, error_code=r.error_code) for r in rows]
 
 
 async def enqueue(db, run):
@@ -30,7 +23,7 @@ async def enqueue(db, run):
         .execution_options(populate_existing=True))).scalars().all())[::-1]
     if not synced_wrong_pair(rows, EFFECTS):
         return
-    control = LearningRunService()
+    control = LearningRunReader()
     activities = {a.id: a for a in await control._activities(db, run)}
     resources = [await control._resource(db, run, activities[a.activity_id]) for a in rows]
     if not remediation_context(rows, resources, EFFECTS):
@@ -47,7 +40,7 @@ async def enqueue(db, run):
 
 class LearningAgentDecisionService:
     def __init__(self, client=None):
-        self.control = LearningRunService()
+        self.control = LearningRunReader()
         self.client = client or self.control.planner
 
     async def _row(self, db, student, decision_id):
