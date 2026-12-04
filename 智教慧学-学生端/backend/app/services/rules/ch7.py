@@ -3,9 +3,20 @@ from __future__ import annotations
 
 import math
 import random
-from app.services.learning_example_algorithms import linear_probe_trace
+from app.services.learning_algorithms.common import next_prime
+from app.services.learning_algorithms.hash import (
+    chain_buckets,
+    double_hash_probe,
+    linear_probe_trace,
+    quadratic_probe,
+)
 from app.services.learning_verification_rules import VerificationInstance
 from app.services.rules.common import _concept, _distinct, _index, _make, _seed_variant
+
+_hash_chain_buckets = chain_buckets
+_quadratic_probe_trace = quadratic_probe
+_double_hash_trace = double_hash_probe
+_next_prime = next_prime
 
 
 def _section_7_1(seed: str, difficulty: int) -> VerificationInstance:
@@ -207,14 +218,6 @@ def _section_7_4(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
-def _hash_chain_buckets(size: int, keys: list[int]) -> list[list[int]]:
-    """链地址法；新结点插入到对应链表头部。"""
-    buckets: list[list[int]] = [[] for _ in range(size)]
-    for key in keys:
-        buckets[key % size].insert(0, key)
-    return buckets
-
-
 def _hash_chain_instance(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"7.4.chain:{seed}")
     size = rng.choice([7, 11, 13])
@@ -256,25 +259,6 @@ def _hash_chain_instance(seed: str, difficulty: int) -> VerificationInstance:
         "先算桶下标，再按插入顺序头插；链地址法的同义词是拉链法。",
         instance, difficulty, seed,
     )
-
-
-def _quadratic_probe_trace(size: int, keys: list[int]) -> list[list[int]]:
-    """二次探测 H_i=(H(key)+i^2) mod size；返回每个关键字的探测路径。"""
-    occupied: set[int] = set()
-    trace: list[list[int]] = []
-    for key in keys:
-        base = key % size
-        path: list[int] = []
-        for step in range(size):
-            index = (base + step * step) % size
-            path.append(index)
-            if index not in occupied:
-                break
-        else:
-            raise ValueError("二次探测没有得到空位")
-        occupied.add(path[-1])
-        trace.append(path)
-    return trace
 
 
 def _hash_quadratic_instance(seed: str, difficulty: int) -> VerificationInstance:
@@ -326,26 +310,6 @@ def _hash_quadratic_instance(seed: str, difficulty: int) -> VerificationInstance
     )
 
 
-def _double_hash_trace(size: int, keys: list[int]) -> list[list[int]]:
-    """双重散列 H_i=(H1+i*H2) mod size，H2=1+key mod (size-1)。"""
-    occupied: set[int] = set()
-    trace: list[list[int]] = []
-    for key in keys:
-        first = key % size
-        step = 1 + key % (size - 1)
-        path: list[int] = []
-        for index in range(size):
-            slot = (first + index * step) % size
-            path.append(slot)
-            if slot not in occupied:
-                break
-        else:
-            raise ValueError("双重散列没有得到空位")
-        occupied.add(path[-1])
-        trace.append(path)
-    return trace
-
-
 def _hash_double_instance(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"7.4.double:{seed}")
     for _ in range(32):
@@ -394,14 +358,6 @@ def _hash_double_instance(seed: str, difficulty: int) -> VerificationInstance:
         "双重散列的第二散列函数决定步长；步长与表长互素时能覆盖更多位置。",
         instance, difficulty, seed,
     )
-
-
-def _next_prime(value: int) -> int:
-    candidate = max(2, value)
-    while True:
-        if all(candidate % divisor for divisor in range(2, math.isqrt(candidate) + 1)):
-            return candidate
-        candidate += 1
 
 
 def _hash_rehash_instance(seed: str, difficulty: int) -> VerificationInstance:

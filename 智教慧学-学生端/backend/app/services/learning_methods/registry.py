@@ -2,8 +2,7 @@
 
 方法 ID、中文名、capability 和只读标记集中在此；教学规划、记忆锚点、
 方法演示和方法覆盖统计从本表派生，避免多份 METHOD_NAMES/CAPABILITIES。
-算法实现内核仍由 learning_method_support / learning_section_rules 提供，
-后续 CM-10 继续收敛到 learning_algorithms/。
+算法实现内核在 ``learning_algorithms/``；本表只保留方法元数据，不复制算法。
 """
 from __future__ import annotations
 

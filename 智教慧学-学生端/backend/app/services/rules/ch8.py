@@ -3,8 +3,33 @@ from __future__ import annotations
 
 import math
 import random
+from app.services.learning_algorithms.common import merge_ordered, sift_down
+from app.services.learning_algorithms.sort import (
+    binary_insert_position,
+    bubble_pass,
+    build_max_heap,
+    heap_sort_first_pass,
+    insertion_pass,
+    merge_sort_passes,
+    quick_partition_once,
+    radix_passes,
+    selection_pass,
+    shell_pass,
+)
 from app.services.learning_verification_rules import VerificationInstance
 from app.services.rules.common import _concept, _distinct, _index, _make, _seq
+
+_insertion_pass = insertion_pass
+_bubble_pass = bubble_pass
+_selection_pass = selection_pass
+_sift_down = sift_down
+_build_max_heap = build_max_heap
+_heap_sort_first_pass = heap_sort_first_pass
+_merge_ordered = merge_ordered
+_merge_sort_passes = merge_sort_passes
+_radix_passes = radix_passes
+_partition_once = quick_partition_once
+_shell_pass = shell_pass
 
 
 def _section_8_1(seed: str, difficulty: int) -> VerificationInstance:
@@ -23,18 +48,6 @@ def _section_8_1(seed: str, difficulty: int) -> VerificationInstance:
         ("冒泡排序最坏时间复杂度为 O(n)", False),
     ]
     return _concept(seed, "section.8.1", "section.8.1.v1", "排序的基本概念", facts, difficulty)
-
-
-def _insertion_pass(values: list[int], passes: int) -> list[int]:
-    result = list(values)
-    for index in range(1, min(passes + 1, len(result))):
-        key = result[index]
-        position = index - 1
-        while position >= 0 and result[position] > key:
-            result[position + 1] = result[position]
-            position -= 1
-        result[position + 1] = key
-    return result
 
 
 def _section_8_2(seed: str, difficulty: int) -> VerificationInstance:
@@ -76,14 +89,6 @@ def _section_8_2(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
-def _bubble_pass(values: list[int]) -> list[int]:
-    result = list(values)
-    for index in range(len(result) - 1):
-        if result[index] > result[index + 1]:
-            result[index], result[index + 1] = result[index + 1], result[index]
-    return result
-
-
 def _section_8_3(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.3:{seed}")
     values = rng.sample(range(10, 99), rng.randint(6, 8))
@@ -119,13 +124,6 @@ def _section_8_3(seed: str, difficulty: int) -> VerificationInstance:
         "相邻比较，逆序则交换；一趟至少确定一个最大元素的位置。",
         instance, difficulty, seed,
     )
-
-
-def _selection_pass(values: list[int]) -> list[int]:
-    result = list(values)
-    index = min(range(len(result)), key=lambda item: result[item])
-    result[0], result[index] = result[index], result[0]
-    return result
 
 
 def _section_8_4(seed: str, difficulty: int) -> VerificationInstance:
@@ -164,32 +162,6 @@ def _section_8_4(seed: str, difficulty: int) -> VerificationInstance:
         "选择排序每趟只交换一次，已排序区逐步扩大。",
         instance, difficulty, seed,
     )
-
-
-def _sift_down(values: list[int], root: int, end: int) -> None:
-    """大顶堆向下调整；end 为当前堆的最后一个下标。"""
-    while 2 * root + 1 <= end:
-        child = 2 * root + 1
-        if child + 1 <= end and values[child] < values[child + 1]:
-            child += 1
-        if values[root] >= values[child]:
-            return
-        values[root], values[child] = values[child], values[root]
-        root = child
-
-
-def _build_max_heap(values: list[int]) -> list[int]:
-    result = list(values)
-    for root in range(len(result) // 2 - 1, -1, -1):
-        _sift_down(result, root, len(result) - 1)
-    return result
-
-
-def _heap_sort_first_pass(values: list[int]) -> list[int]:
-    result = _build_max_heap(values)
-    result[0], result[-1] = result[-1], result[0]
-    _sift_down(result, 0, len(result) - 2)
-    return result
 
 
 def _heap_sort_instance(seed: str, difficulty: int) -> VerificationInstance:
@@ -265,34 +237,6 @@ def _section_8_5(seed: str, difficulty: int) -> VerificationInstance:
         "归并两个有序段时，每次取两段当前较小者，最后接上剩余部分。",
         instance, difficulty, seed,
     )
-
-
-def _merge_ordered(left: list[int], right: list[int]) -> list[int]:
-    merged = []
-    i = j = 0
-    while i < len(left) and j < len(right):
-        if left[i] <= right[j]:
-            merged.append(left[i]); i += 1
-        else:
-            merged.append(right[j]); j += 1
-    merged.extend(left[i:])
-    merged.extend(right[j:])
-    return merged
-
-
-def _merge_sort_passes(values: list[int]) -> list[list[int]]:
-    result = list(values)
-    passes: list[list[int]] = []
-    width = 1
-    while width < len(result):
-        merged: list[int] = []
-        for start in range(0, len(result), 2 * width):
-            merged.extend(_merge_ordered(result[start:start + width],
-                                         result[start + width:start + 2 * width]))
-        result = merged
-        passes.append(result.copy())
-        width *= 2
-    return passes
 
 
 def _merge_sort_full_instance(seed: str, difficulty: int) -> VerificationInstance:
@@ -394,13 +338,13 @@ def _multiway_merge_instance(seed: str, difficulty: int) -> VerificationInstance
 def _section_8_6(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.6:{seed}")
     values = rng.sample(range(10, 100), rng.randint(5, 6))
+    passes = _radix_passes(values)
     mode = "first_pass" if _index(f"8.6.mode:{seed}", 2) == 0 else "final"
     if mode == "final":
         result = sorted(values)
         correct = _seq(result)
-        first = sorted(values, key=lambda value: (value % 10, values.index(value)))
         distractors = _distinct(correct, [
-            _seq(first), _seq(values), _seq(list(reversed(values))),
+            _seq(passes[0]), _seq(values), _seq(list(reversed(values))),
         ], 3)
         question = (
             f"对序列 [{', '.join(map(str, values))}] 进行基数排序（十进制，低位优先），"
@@ -408,7 +352,7 @@ def _section_8_6(seed: str, difficulty: int) -> VerificationInstance:
         )
         explanation = "先按个位稳定排序，再按十位收集，最终得到有序序列。"
     else:
-        result = sorted(values, key=lambda value: (value % 10, values.index(value)))
+        result = passes[0]
         correct = _seq(result)
         tens = _seq(sorted(values, key=lambda value: (value // 10, value % 10)))
         distractors = _distinct(correct, [_seq(values), tens, _seq(list(reversed(values)))], 3)
@@ -421,20 +365,6 @@ def _section_8_6(seed: str, difficulty: int) -> VerificationInstance:
         "低位优先：先按个位稳定排序，再按十位，依此类推。",
         {"values": values, "mode": mode, "result": result}, difficulty, seed,
     )
-
-
-def _radix_passes(values: list[int]) -> list[list[int]]:
-    digits = max(len(str(abs(value))) for value in values)
-    result = list(values)
-    passes: list[list[int]] = []
-    for place in range(digits):
-        buckets: list[list[int]] = [[] for _ in range(10)]
-        divisor = 10 ** place
-        for value in result:
-            buckets[(value // divisor) % 10].append(value)
-        result = [value for bucket in buckets for value in bucket]
-        passes.append(result.copy())
-    return passes
 
 
 def _radix_sort_full_instance(seed: str, difficulty: int) -> VerificationInstance:
@@ -612,22 +542,6 @@ def _section_8_8(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
-def _partition_once(values: list[int]) -> list[int]:
-    """教材口径：首元素为枢轴，low/high 指针交替移动完成一趟划分。"""
-    result = list(values)
-    pivot = result[0]
-    low, high = 0, len(result) - 1
-    while low < high:
-        while low < high and result[high] >= pivot:
-            high -= 1
-        result[low] = result[high]
-        while low < high and result[low] <= pivot:
-            low += 1
-        result[high] = result[low]
-    result[low] = pivot
-    return result
-
-
 def _quick_partition_instance(seed: str, difficulty: int) -> VerificationInstance:
     """快速排序第一次划分：固定首元素枢轴和 low/high 指针口径。"""
     rng = random.Random(f"quick-partition:{seed}")
@@ -649,18 +563,6 @@ def _quick_partition_instance(seed: str, difficulty: int) -> VerificationInstanc
         {"method": "quick_partition", "values": values, "pivot": values[0], "result": result},
         difficulty, seed,
     )
-
-
-def _shell_pass(values: list[int], gap: int) -> list[int]:
-    result = list(values)
-    for index in range(gap, len(result)):
-        key = result[index]
-        position = index
-        while position >= gap and result[position - gap] > key:
-            result[position] = result[position - gap]
-            position -= gap
-        result[position] = key
-    return result
 
 
 def _shell_sort_instance(seed: str, difficulty: int) -> VerificationInstance:
@@ -707,16 +609,7 @@ def _binary_insert_instance(seed: str, difficulty: int) -> VerificationInstance:
     count = rng.randint(4, 6)
     prefix = sorted(rng.sample(range(1, 60), count))
     key = rng.choice([value for value in range(1, 70) if value not in prefix])
-    low, high = 0, len(prefix)
-    comparisons = 0
-    while low < high:
-        middle = (low + high) // 2
-        comparisons += 1
-        if prefix[middle] < key:
-            low = middle + 1
-        else:
-            high = middle
-    position = low + 1
+    position, comparisons = binary_insert_position(prefix, key)
     ask = "both" if _index(f"binary-insert.ask:{seed}", 2) == 0 else "comparisons"
     if ask == "comparisons":
         correct = str(comparisons)
