@@ -4,5 +4,7 @@ httpx==0.28.1
 pydantic==2.14.2
 python-dotenv==1.2.4
 PyYAML==6.0.3
+# 模型 HTTPS 使用系统证书库；代理 TLS 解密时避免 certifi 缺根证书导致偶发 SSL 失败
+truststore>=0.9
 redis==5.2.1
 uvicorn==0.54.0

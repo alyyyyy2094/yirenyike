@@ -3,6 +3,8 @@
 > - A 层：47/47 小节各有至少一个可判分检查点。
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
+## Agent 模型 HTTPS 证书修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-truststore-20261204`）
+- [x] Agent `llm_planning.py` 注入 `truststore` 使用系统证书库；新增 `truststore>=0.9` 依赖并更新 README。代理 TLS 解密下原先间歇 `CERTIFICATE_VERIFY_FAILED`，表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。三路并发真实模型调用、Agent 270 项测试通过；本机外部 venv 已安装 0.10.5。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。
