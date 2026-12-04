@@ -5,8 +5,8 @@
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
 ## 前端 AM-11 ReviewQueue 拆分与纯函数抽取（2026-12-04，负责人：实施 AI Agent，分支 `feat/frontend-am11-review-20261204`）
 - [x] 第一批：`ReviewQueue.vue` **1622 → 415 行**；新增 `features/review/model.ts`，把逾期 30/7 天分层、默认筛选、搜索、深链接定位、7 天柱高、三档自评文案与「去做」路由收口为纯函数；新增 `useReviewQueue`/`useReviewStudy` 和到期/概览/排期/闪卡/回忆弹层 5 个组件；SM-2 判分、回执请求号、账号切换和原有无障碍文案保持不变。前端 **42 文件 / 330 项**、`vue-tsc`、生产构建与 `review-recall` 2 条 E2E 通过，见[验收](verification/前端AM11-ReviewQueue纯函数抽取与拆分验收-2026-12-04.md)。
-- [x] 第二批之一：`PaperListPanel` **1107 → 101 行**，拆出 `PaperListView`、`PaperDetailPanel`、`PaperSourceEditor`、`PaperOriginalViewer`、`PaperRelinkDialog`；单卷统计、置信度/校验文案、原卷页码与题面清洗下沉到 `paperModel.ts`，新增 6 项统计/文案单测、3 项清单 SSR 测试与 1 条试卷清单 E2E。
-- [ ] AM-11 第二批剩余：`MistakePatterns`、`KnowledgeGraph2D`、`StuckBook`、`OperationPractice` 的纯函数与组件拆分未做；掌握度 0～1/0～5 量纲仍分属图谱与学情，待 AM-12 统一。
+- [x] 第二批（Paper/Mistakes）：`PaperListPanel` **1107 → 101 行**、`MistakePatterns` **1445 → 576 行**；分别拆出清单/单卷/校对/原卷/改挂和概览/可视化/列表/共性本组件，单卷统计、严重度、集中度、共性本幂等键与题面清洗下沉到 `paperModel.ts` / `features/mistakes/model.ts`，新增 17 项单测、3 项清单 SSR 与 2 条页面 E2E。
+- [ ] AM-11 第二批剩余：`KnowledgeGraph2D`、`StuckBook`、`OperationPractice` 的纯函数与组件拆分未做；掌握度 0～1/0～5 量纲仍分属图谱与学情，待 AM-12 统一。
 ## 代码管理 CM-01～CM-22（2026-12-04 合并，负责人：实施 AI Agent，分支 `integrate/code-health-20261204`）
 - [x] CM-01 干净启动：backend/ai 显式声明 `python-multipart`，AI 显式 Pillow；backend 删除未使用的 `LOCAL_MODEL_*`/`REMOTE_MODEL_*` 必填项，CORS 默认 8008；复制 `.env.example` 可启动且 `/health` 200。
 - [x] CM-02 安全默认值：`DEBUG=false` 拒绝弱 JWT/服务令牌；删除明文密码回退；重复邮箱 409、密码至少 6 位；登录 5 次失败/60 秒限流；新增历史明文迁移工具。
