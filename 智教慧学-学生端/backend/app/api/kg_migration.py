@@ -23,6 +23,7 @@ import redis.asyncio as aioredis
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.unit_of_work import commit_or_flush
 from app.models.consolidation import StuckPoint
 from app.models.exam import ExamPaper
 from app.models.exercise_record import ExerciseRecord
@@ -194,7 +195,7 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
     await db.execute(update(Course).where(Course.kg_id == old_id).values(kg_id=new_id))
     old_graph.scope = "material"
     new_graph.scope = "base"
-    await db.commit()
+    await commit_or_flush(db)
     # 确认成功后消费缓存：重复确认返回 404，不再产生第二个迁移任务。
     # 账本已提交，缓存清理失败只记日志，不能让客户端误以为迁移失败。
     try:

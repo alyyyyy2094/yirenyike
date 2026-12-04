@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from app.core.account_scope import actor_id
 from app.core.database import async_session
+from app.core.unit_of_work import commit_or_flush
 from app.models.account_task import AccountTask
 
 
@@ -17,7 +18,7 @@ async def remember_task(kind: str, task_id: str | None, target_graph_id: int | N
             raise HTTPException(409, '任务身份冲突')
         if row is None:
             db.add(AccountTask(kind=kind, task_id=task_id, owner_id=actor_id.get(), target_graph_id=target_graph_id))
-            await db.commit()
+            await commit_or_flush(db)
 
 
 async def require_task(kind: str, task_id: str):

@@ -33,6 +33,8 @@ def make_db(engine):
         add=session.add,
         delete=AsyncMock(side_effect=session.delete),
         commit=AsyncMock(side_effect=session.commit),
+        rollback=AsyncMock(side_effect=session.rollback),
+        flush=AsyncMock(side_effect=session.flush),
         refresh=AsyncMock(side_effect=session.refresh),
     )
     return session, db

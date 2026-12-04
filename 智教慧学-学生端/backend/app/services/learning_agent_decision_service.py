@@ -1,4 +1,5 @@
 """有限受阻外环：确定性触发、持久待办、一次诊断及可确认的短程补丁。"""
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from datetime import timedelta
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -102,18 +103,18 @@ class LearningAgentDecisionService:
                     if diagnosis and diagnosis.status == 'pending':
                         diagnosis.status, diagnosis.error_code, diagnosis.finished_at = 'failed', 'DISPATCH_UNKNOWN', now()
                         await budget.finish(db, run, 'diagnosis:' + diagnosis.id, 'unknown')
-                await db.commit()
+                await commit_or_flush(db)
             return
         if run.status == 'paused':
-            await db.rollback()
+            await reset_session_after_error(db)
             return
         if run.status != 'active' or run.version != row.task_version:
             row.status, row.error_code = 'stale', 'TASK_CHANGED'
-            await db.commit()
+            await commit_or_flush(db)
             return
         if row.status == 'queued':
             row.status, row.started_at = 'diagnosing', now()
-            await db.commit()
+            await commit_or_flush(db)
             from app.services.learning_diagnosis_service import LearningDiagnosisService
             await LearningDiagnosisService(self.client).request(db, student, row.evidence_ids[-1],
                 RunCommand(request_id='auto:' + row.id, expected_version=run.version), source='automatic')
@@ -127,7 +128,7 @@ class LearningAgentDecisionService:
                 row.status, row.error_code = 'failed', 'DIAGNOSIS_TIMEOUT'
             else:
                 row.status = 'waiting_diagnosis'
-            await db.commit()
+            await commit_or_flush(db)
             return
         run = await self.control._run(db, student, row.run_id)
         if run.status != 'active' or run.version != row.task_version:
@@ -147,7 +148,7 @@ class LearningAgentDecisionService:
                 run.planning_requests += 1
                 payload = dict(model_input=source, context=dict(student_id=str(student), learning_run_id=run.id,
                     basis_digest=source['basis_digest'], decision_id=row.id, budget=dict(model_requests=1, tool_calls=0)))
-                await db.commit()
+                await commit_or_flush(db)
                 try:
                     response = await self.client.replan_local(payload)
                 except HTTPException:
@@ -176,7 +177,7 @@ class LearningAgentDecisionService:
                         record['prompt_sha256'] = prompt_sha256
                 await budget.finish(db, run, 'local:' + row.id, row.status, record)
         row.finished_at = now()
-        await db.commit()
+        await commit_or_flush(db)
 
     def _validate(self, response, payload):
         from app.schemas.learning_adjustment import LocalDraft
@@ -225,11 +226,11 @@ class LearningAgentDecisionService:
                 source = await self._input(db, run, row)
             except HTTPException:
                 row.status, row.error_code = 'stale', 'CONTEXT_CHANGED'
-                await db.commit()
+                await commit_or_flush(db)
                 raise HTTPException(409, '当前活动或资源已变化，请继续原安排') from None
             if source['basis_digest'] != row.basis_digest:
                 row.status, row.error_code = 'stale', 'CONTEXT_CHANGED'
-                await db.commit()
+                await commit_or_flush(db)
                 raise HTTPException(409, '建议依据已变化，请继续原活动')
             steps = row.proposal['activities']
             activities = await self.control._activities(db, run)
@@ -248,5 +249,5 @@ class LearningAgentDecisionService:
             row.status = 'dismissed'
         run.version += 1
         self.control._save_command(db, student, run, kind, body, signature)
-        await db.commit()
+        await commit_or_flush(db)
         return await self.control.read(db, student, run.id)

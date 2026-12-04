@@ -27,6 +27,7 @@ import httpx
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from app.models.operation import OperationQuestion, OperationRecord
 
 logger = logging.getLogger(__name__)
@@ -527,11 +528,11 @@ class OperationService:
                     mastery_recorded = True
             except Exception:
                 # 同一事务不能在部分账本写入失败后继续提交作答。
-                await db.rollback()
+                await reset_session_after_error(db)
                 raise
 
         if commit:
-            await db.commit()
+            await commit_or_flush(db)
         else:
             await db.flush()
         perfect = result["is_correct"] and result["first_wrong_idx"] is None
@@ -633,7 +634,7 @@ class OperationService:
             db.add(row)
             await db.flush()
             inserted.append(row.id)
-        await db.commit()
+        await commit_or_flush(db)
         return {"inserted": len(inserted), "ids": inserted, "skipped": skipped}
 
     @staticmethod

@@ -1,5 +1,6 @@
 """本人目标版本、路线及建任务的一致性校验。"""
 from __future__ import annotations
+from app.core.unit_of_work import commit_or_flush
 
 from dataclasses import dataclass
 
@@ -205,7 +206,7 @@ async def confirm_goal(db, student: int, session_id: str, body):
                 raise HTTPException(503, "课程图谱暂不可用，请稍后重试") from None
             confirmation.capability_steps = freeze_route(build_index(graph), confirmation)
         session.result = {**data, "confirmed": confirmation.model_dump()}
-        await db.commit()
+        await commit_or_flush(db)
     return await LearningGoalService()._public_session(db, session)
 
 

@@ -9,6 +9,7 @@
   定时任务（ai APScheduler → /api/internal/daily/refresh）只是预热，
   本机凌晨不开机也不穿帮。
 """
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 import asyncio
 import logging
 import math
@@ -217,9 +218,9 @@ class DailyService:
             snapshot = await self.build_profile_snapshot(student_id, db, scope=scope)
             try:
                 db.add(DailyProfile(stu_id=student_id, profile_date=today, snapshot=snapshot))
-                await db.commit()
+                await commit_or_flush(db)
             except IntegrityError:
-                await db.rollback()
+                await reset_session_after_error(db)
 
         has_question = (await db.scalars(
             select(DailyQuestion.id).where(
@@ -231,9 +232,9 @@ class DailyService:
             if daily is not None:
                 try:
                     db.add(daily)
-                    await db.commit()
+                    await commit_or_flush(db)
                 except IntegrityError:
-                    await db.rollback()
+                    await reset_session_after_error(db)
 
     async def invalidate_today(self, student_id: int, db: AsyncSession, *, commit: bool = True) -> None:
         """当日画像快照失效（做题判分后调用）：下次 GET /api/daily/today 惰性重算。
@@ -253,7 +254,7 @@ class DailyService:
         for row in rows:
             await db.delete(row)
         if commit:
-            await db.commit()
+            await commit_or_flush(db)
         else:
             await db.flush()
 
@@ -271,7 +272,7 @@ class DailyService:
         )).first()
         if profile is not None and profile.snapshot.get("identity_scope") != scope[2]:
             profile.snapshot = await self.build_profile_snapshot(student_id, db, scope=scope)
-            await db.commit()
+            await commit_or_flush(db)
 
         daily = (await db.scalars(
             select(DailyQuestion).where(

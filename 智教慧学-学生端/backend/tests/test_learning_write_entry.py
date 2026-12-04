@@ -7,6 +7,17 @@ from app.services.learning_write_entry import LearningWriteEntry
 from app.services.teaching_runtime.policy import policy_for
 
 
+class _FakeSession:
+    async def commit(self):
+        return None
+
+    async def rollback(self):
+        return None
+
+    async def flush(self):
+        return None
+
+
 class WriteEntryTests(unittest.IsolatedAsyncioTestCase):
     async def test_canonical_write_policies_are_formal(self):
         for action in (
@@ -21,20 +32,20 @@ class WriteEntryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_facade_delegates_to_original_services(self):
         runs = AsyncMock()
-        entry = LearningWriteEntry(object(), runs=runs)
+        entry = LearningWriteEntry(_FakeSession(), runs=runs)
         await entry.control_run(101, "run-1", object())
         runs.control.assert_awaited_once()
 
     async def test_practice_with_request_id_uses_receipt(self):
         receipts = AsyncMock()
         receipts.submit_practice.return_value = {"result": {"do_id": 1}, "receipt": {"status": "synced"}}
-        entry = LearningWriteEntry(object(), receipts=receipts)
+        entry = LearningWriteEntry(_FakeSession(), receipts=receipts)
         result = await entry.submit_practice(101, object(), "req-1")
         self.assertEqual(result["receipt"]["status"], "synced")
         receipts.submit_practice.assert_awaited_once()
 
     async def test_practice_without_request_id_uses_practice_service(self):
-        entry = LearningWriteEntry(object())
+        entry = LearningWriteEntry(_FakeSession())
         with patch("app.services.learning_write_entry.PracticeService") as service:
             service.return_value.submit_exercise = AsyncMock(return_value={"ok": True})
             result = await entry.submit_practice(101, object(), None)

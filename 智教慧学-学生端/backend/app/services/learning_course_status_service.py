@@ -24,6 +24,7 @@ from app.models.question import Question
 from app.models.stuck_point import StuckPoint
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.core.account_scope import visible
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from app.schemas.learning_chapter import ChapterEvidence, ChapterProgress, ChapterSectionProgress
 from app.schemas.learning_course_status import (
     ChapterStatus, CheckpointFeedback, CourseStatus, CourseStatusLearner, CourseStatusRequest,
@@ -1612,7 +1613,7 @@ class LearningStudyPlanService:
             )
             db.add(row)
             persisted.append(row)
-        await db.commit()
+        await commit_or_flush(db)
         for row in persisted:
             await db.refresh(row)
         return _plan_read(plan, persisted, context)
@@ -1664,9 +1665,9 @@ class LearningStudyPlanService:
         plan.plan_version = int(previous or 0) + 1
         plan.confirmed_at = now()
         try:
-            await db.commit()
+            await commit_or_flush(db)
         except IntegrityError:
-            await db.rollback()
+            await reset_session_after_error(db)
             raise HTTPException(409, "当前课程已有其他路线生效；请刷新后重试") from None
         await db.refresh(plan)
         for row in rows:
@@ -1779,7 +1780,7 @@ class LearningStudyPlanService:
             raise HTTPException(409, "只有当前使用中的路线可以结束")
         plan.status = "ended"
         plan.ended_at = now()
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(plan)
         rows = (await db.execute(select(LearningStudyPlanStep).where(
             LearningStudyPlanStep.plan_id == plan.id,
@@ -1808,7 +1809,7 @@ class LearningStudyPlanService:
         if plan.status == "active":
             raise HTTPException(409, "当前使用中的路线不能直接归档；请先确认新草案")
         plan.status = "archived"
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(plan)
         rows = (await db.execute(select(LearningStudyPlanStep).where(
             LearningStudyPlanStep.plan_id == plan.id,

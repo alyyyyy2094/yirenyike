@@ -4,6 +4,7 @@
 检查点粒度使用 section_uid + method + detail_key；node_uid 只做图谱展示关联。
 """
 from __future__ import annotations
+from app.core.unit_of_work import commit_or_flush
 
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -307,7 +308,7 @@ class LearningMemoryLifecycleService:
         )
         db.add(row)
         if commit:
-            await db.commit()
+            await commit_or_flush(db)
         else:
             await db.flush()
         await db.refresh(row)
@@ -335,7 +336,7 @@ class LearningMemoryLifecycleService:
         )
         db.add(new)
         if commit:
-            await db.commit()
+            await commit_or_flush(db)
         else:
             await db.flush()
         await db.refresh(new)
@@ -345,7 +346,7 @@ class LearningMemoryLifecycleService:
         row = await self._owned(db, student, node_id)
         row.status = "deleted"
         row.valid_to = _now()
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(row)
         return _to_dict(row)
 

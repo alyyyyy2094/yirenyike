@@ -8,6 +8,7 @@
 数据访问纪律（Mimosa 审计要求）：条件查询一律 filter_by 关键字参数，
 删除语句用 text() 绑定参数占位符；不写任何把值拼进 SQL 文本的表达式。
 """
+from app.core.unit_of_work import commit_or_flush
 import json
 import logging
 import os
@@ -57,7 +58,7 @@ class ExamService:
             status="pending",
         )
         db.add(paper)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(paper)
         return paper
 
@@ -83,7 +84,7 @@ class ExamService:
             return
         paper.status = status
         paper.error = (error or "")[:512] or None
-        await db.commit()
+        await commit_or_flush(db)
 
     async def replace_paper_questions(
         self, paper_id: int, questions: list[dict], db: AsyncSession
@@ -113,7 +114,7 @@ class ExamService:
                 match_type=q.get("match_type"),
                 confidence=float(q["confidence"]) if q.get("confidence") is not None else None,
             ))
-        await db.commit()
+        await commit_or_flush(db)
         return len(questions)
 
     async def list_questions(self, paper_id: int, db: AsyncSession) -> list[ExamQuestion]:
@@ -141,7 +142,7 @@ class ExamService:
         q.match_type = "manual"
         q.confidence = 1.0
         q.confirmed = True
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(q)
         return q
 
@@ -151,7 +152,7 @@ class ExamService:
         if q is None:
             return None
         q.answer = answer
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(q)
         return q
 
@@ -171,7 +172,7 @@ class ExamService:
                 q.answer = answer
                 stored += 1
         if stored:
-            await db.commit()
+            await commit_or_flush(db)
         return stored
 
     async def confirm_paper(self, paper_id: int, db: AsyncSession) -> ExamPaper | None:
@@ -186,7 +187,7 @@ class ExamService:
         scores = [q.score for q in questions if q.score is not None]
         paper.total_score = round(sum(scores), 1) if scores else None
         paper.status = "completed"
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(paper)
         return paper
 
@@ -199,7 +200,7 @@ class ExamService:
         for q in questions:
             await db.delete(q)
         await db.delete(paper)
-        await db.commit()
+        await commit_or_flush(db)
         try:
             os.unlink(paper.file_path)
         except OSError:
@@ -216,7 +217,7 @@ class ExamService:
         if paper is None:
             return
         paper.paper_text = text
-        await db.commit()
+        await commit_or_flush(db)
 
     async def count_ingested(self, paper_id: int, db: AsyncSession) -> int:
         """该卷已入库题库的题目数（详情页展示与幂等判断）"""
@@ -303,7 +304,7 @@ class ExamService:
             if lint_question(q.question_type, q.content, opts, answer):
                 lint_flagged += 1
         if ingested:
-            await db.commit()
+            await commit_or_flush(db)
         return {
             "ingested": ingested,
             "skipped_unlinked": skipped_unlinked,

@@ -3,6 +3,7 @@
 不直接改弱点证据、掌握度或任务；核验仍走原独立验证/复习入口。
 """
 from __future__ import annotations
+from app.core.unit_of_work import commit_or_flush
 
 from sqlalchemy import select
 
@@ -44,7 +45,7 @@ class LearningWeaknessContestService:
             existing.reason = data.reason or existing.reason
             existing.claim = item.claim
             existing.section_uid = item.section_uid
-            await db.commit()
+            await commit_or_flush(db)
             await db.refresh(existing)
             return _out(existing)
         row = LearningWeaknessContest(
@@ -53,7 +54,7 @@ class LearningWeaknessContestService:
             status="open", resolution="",
         )
         db.add(row)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(row)
         return _out(row)
 
@@ -74,6 +75,6 @@ class LearningWeaknessContestService:
             raise LookupError("异议不存在")
         row.status = status
         row.resolution = resolution[:40]
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(row)
         return _out(row)

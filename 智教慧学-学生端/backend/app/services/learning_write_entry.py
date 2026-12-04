@@ -7,8 +7,11 @@
 """
 from __future__ import annotations
 
+from functools import wraps
+
 from fastapi import HTTPException
 
+from app.core.unit_of_work import UnitOfWork
 from app.schemas.learning_goal import ConfirmGoal
 from app.schemas.learning_run import (
     ControlRun, CreateRun, RunCommand, SubmitAttempt, WarmupCheck,
@@ -18,6 +21,18 @@ from app.services.learning_receipt_service import LearningReceiptService
 from app.services.learning_run_service import LearningRunService
 from app.services.practice_service import PracticeService
 from app.services.teaching_runtime.policy import policy_for
+
+
+def write_entry(action: str):
+    """把一个正式写方法包成事务边界；已有外层 UoW 时自动加入。"""
+    def decorate(fn):
+        @wraps(fn)
+        async def wrapper(self, *args, **kwargs):
+            self._check(action)
+            async with UnitOfWork.join(self.db):
+                return await fn(self, *args, **kwargs)
+        return wrapper
+    return decorate
 
 
 class LearningWriteEntry:
@@ -37,48 +52,48 @@ class LearningWriteEntry:
         if not policy.formal_write or policy.read_only:
             raise HTTPException(500, f"写入口策略不是正式写：{action}")
 
+    @write_entry("run:create")
     async def create_run(self, student: int, data: CreateRun):
-        self._check("run:create")
         return await self.runs.create(self.db, student, data)
 
+    @write_entry("run:control")
     async def control_run(self, student: int, run_id: str, data: ControlRun):
-        self._check("run:control")
         return await self.runs.control(self.db, student, run_id, data)
 
+    @write_entry("run:enter")
     async def enter_activity(self, student: int, activity_id: str, data: RunCommand):
-        self._check("run:enter")
         return await self.runs.enter(self.db, student, activity_id, data)
 
+    @write_entry("run:acknowledge")
     async def acknowledge_activity(self, student: int, activity_id: str, data: RunCommand):
-        self._check("run:acknowledge")
         return await self.runs.acknowledge(self.db, student, activity_id, data)
 
+    @write_entry("run:submit")
     async def submit_attempt(self, student: int, attempt_id: str, data: SubmitAttempt):
-        self._check("run:submit")
         return await self.runs.submit(self.db, student, attempt_id, data)
 
+    @write_entry("run:help")
     async def help_attempt(self, student: int, attempt_id: str, data: RunCommand):
-        self._check("run:help")
         return await self.runs.help(self.db, student, attempt_id, data)
 
+    @write_entry("run:replace")
     async def replace_attempt(self, student: int, attempt_id: str, data: RunCommand):
-        self._check("run:replace")
         return await self.runs.replace_assisted_check(self.db, student, attempt_id, data)
 
+    @write_entry("run:retry_practice")
     async def retry_practice(self, student: int, attempt_id: str, data: RunCommand):
-        self._check("run:retry_practice")
         return await self.runs.retry_practice(self.db, student, attempt_id, data)
 
+    @write_entry("run:warmup_check")
     async def warmup_check(self, student: int, activity_id: str, data: WarmupCheck):
-        self._check("run:warmup_check")
         return await self.runs.warmup_check(self.db, student, activity_id, data)
 
+    @write_entry("goal:confirm")
     async def confirm_goal(self, student: int, session_id: str, data: ConfirmGoal):
-        self._check("goal:confirm")
         return await confirm_goal(self.db, student, session_id, data)
 
+    @write_entry("practice:submit")
     async def submit_practice(self, student: int, data, request_id: str | None = None):
-        self._check("practice:submit")
         if request_id is not None:
             outcome = await self.receipts.submit_practice(self.db, student, request_id, data)
             return {**outcome["result"], "receipt": outcome["receipt"]}

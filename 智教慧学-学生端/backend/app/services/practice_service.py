@@ -1,6 +1,7 @@
 """Practice 业务逻辑层 — 题库与做题记录"""
 
 from app.core.account_scope import service_headers
+from app.core.unit_of_work import commit_or_flush
 import logging
 import random
 import re
@@ -60,7 +61,7 @@ class PracticeService:
             kg_node_uid=data.kg_node_uid,
         )
         db.add(question)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(question)
         return QuestionResponse.model_validate(question)
 
@@ -156,7 +157,7 @@ class PracticeService:
                     "warning": "独立校验：" + "；".join(check.get("reasons") or []),
                     "validation": check.get("status"),
                 })
-        await db.commit()
+        await commit_or_flush(db)
         return {"ingested": ingested, "skipped": skipped,
                 "warnings": warnings, "validation": validation,
                 "course_id": course.course_id}
@@ -309,7 +310,7 @@ class PracticeService:
             existing_record.question_type = question_type
             existing_record.question_difficulty = question_difficulty
             existing_record.assisted = assisted
-            await db.commit() if commit else await db.flush()
+            await commit_or_flush(db) if commit else await db.flush()
             await db.refresh(existing_record)
             if not apply_effects:
                 return self._with_misconception(
@@ -364,7 +365,7 @@ class PracticeService:
                 iserror_firstly=iserror_firstly,
             )
             db.add(record)
-            await db.commit() if commit else await db.flush()
+            await commit_or_flush(db) if commit else await db.flush()
             await db.refresh(record)
             if not apply_effects:
                 return self._with_misconception(
@@ -852,7 +853,7 @@ class PracticeService:
             do_isTrue=None,
             iserror_firstly=None,
         ))
-        await db.commit()
+        await commit_or_flush(db)
 
     async def get_question_status(
         self, stu_id: int, course_id: int, db: AsyncSession

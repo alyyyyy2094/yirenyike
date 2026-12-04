@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.unit_of_work import commit_or_flush
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
@@ -219,7 +220,7 @@ class MasteryService:
             )
 
         if commit:
-            await db.commit()
+            await commit_or_flush(db)
 
     async def apply_review_feedback(self, stu_id: int, kg_node_name: str | None, rating: str,
                                     db: AsyncSession, *, identity: tuple[int, int, str] | None = None) -> int:

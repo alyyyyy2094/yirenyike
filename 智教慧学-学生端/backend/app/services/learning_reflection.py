@@ -3,6 +3,7 @@
 反馈只检查反思是否包含可执行信息，不判断学生写得“对不对”，也不写掌握度。
 """
 from __future__ import annotations
+from app.core.unit_of_work import commit_or_flush
 
 import re
 
@@ -100,7 +101,7 @@ class LearningReflectionService:
             feedback=feedback.model_dump(mode="json"), self_rating=data.self_rating,
         )
         db.add(row)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(row)
         return _out(row)
 

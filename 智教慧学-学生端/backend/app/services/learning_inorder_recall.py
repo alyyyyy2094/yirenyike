@@ -1,4 +1,5 @@
 """中序专题延后复测；复用审核题池，曝光后不再计作新验证题。"""
+from app.core.unit_of_work import commit_or_flush
 from datetime import timedelta
 from uuid import uuid4
 
@@ -78,7 +79,7 @@ async def inorder_recall(db, student, item, meta, course, *, attempt_id, answer)
         meta.update(active=active, seen_resource_ids=[*meta.get("seen_resource_ids", []), resource.id])
         item.card_meta = meta
         db.add(LearningReviewExposure(stu_id=student, resource_id=resource.id))
-        await db.commit()
+        await commit_or_flush(db)
     if active is None or (attempt_id is not None and active["attempt_id"] != attempt_id):
         raise HTTPException(409, "复测题已更新，请重新打开")
     resource = next((r for r in resources if r.id == active["resource_id"]), None)
@@ -98,5 +99,5 @@ async def inorder_recall(db, student, item, meta, course, *, attempt_id, answer)
     db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,
                           grade=rating, course_id=course_id_from_card_meta(meta)))
     # 复测只更新复习排期与日志；不能改写原任务通过结论或凭空增加掌握度。
-    await db.commit()
+    await commit_or_flush(db)
     return receipt

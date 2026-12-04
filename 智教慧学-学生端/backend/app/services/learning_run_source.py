@@ -3,6 +3,7 @@ from datetime import timezone
 from fastapi import HTTPException
 from sqlalchemy import select
 from app.core.account_scope import visible
+from app.core.unit_of_work import commit_or_flush
 from app.models.course import Course
 from app.models.stuck_point import StuckPoint
 from app.models.learning_run import LearningCommand, LearningTopic
@@ -142,5 +143,5 @@ async def resolve_source(db, student, run_id, body):
     item.status, item.resolved_at = 'resolved', datetime.now(timezone.utc)
     run.version += 1
     control._save_command(db, student, run, 'source-resolve', body, fingerprint, source_id=item.id)
-    await db.commit()
+    await commit_or_flush(db)
     return await control.read(db, student, run.id)

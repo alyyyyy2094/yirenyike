@@ -48,7 +48,7 @@ class DeferredSession:
 
     @property
     def session(self) -> AsyncSession:
-        """兼容旧 DeferredCommitSession 的 ``.session`` 访问。"""
+        """兼容旧 DeferredSession 的 ``.session`` 访问。"""
         return self._session
 
     def __getattr__(self, name):
@@ -76,6 +76,23 @@ class UnitOfWork:
     @property
     def checkpoints(self) -> int:
         return self._checkpoints
+
+    @classmethod
+    @asynccontextmanager
+    async def join(cls, session: AsyncSession) -> AsyncIterator["UnitOfWork"]:
+        """加入当前会话已有的事务；没有则新建一个。
+
+        与直接构造 ``UnitOfWork`` 不同，``join`` 用于同一调用链内部的组合：
+        外层已经持有提交权时只复用，不产生第二个提交者；独立调用时才自行提交。
+        """
+        current = _current.get()
+        if current is not None:
+            if current.session is not session:
+                raise UnitOfWorkError("不支持跨会话组合 UnitOfWork；请拆成独立写入口")
+            yield current
+            return
+        async with cls(session) as uow:
+            yield uow
 
     async def __aenter__(self) -> "UnitOfWork":
         if self._entered or self._finished:
@@ -135,3 +152,74 @@ class UnitOfWork:
 def current_unit_of_work() -> UnitOfWork | None:
     """返回当前上下文中的提交者（只读诊断用）。"""
     return _current.get()
+
+
+def _real_session(session: AsyncSession) -> AsyncSession:
+    return session.session if isinstance(session, DeferredSession) else session
+
+
+async def commit_or_flush(session: AsyncSession) -> None:
+    """服务层唯一允许的提交出口。
+
+    外层存在 ``UnitOfWork`` 时降级为 ``flush``，把提交权留给写入口；独立调用
+    （测试、脚本、尚未包 UoW 的旧入口）保持原有提交语义，避免行为回退。
+    """
+    if isinstance(session, DeferredSession):
+        # 过渡适配器本身就是“commit 降级为 flush”。
+        await session.commit()
+        return
+    real = _real_session(session)
+    uow = _current.get()
+    if uow is None:
+        await real.commit()
+        return
+    if uow.session is not real:
+        raise UnitOfWorkError("服务与会话不属于当前 UnitOfWork")
+    await real.flush()
+
+
+async def reset_session_after_error(session: AsyncSession) -> None:
+    """独立服务的错误恢复：无外层 UoW 时回滚，有外层时拒绝局部回滚。
+
+    UnitOfWork 内应使用 ``uow.savepoint()`` 隔离单个效果；直接回滚会把整组
+    已完成的写入一起丢掉，因此这里显式报错而不是静默降级。
+    """
+    if isinstance(session, DeferredSession):
+        real = session.session
+        uow = _current.get()
+        if uow is not None and uow.session is real:
+            raise UnitOfWorkError("UnitOfWork 内不允许 service 局部 rollback；请使用 savepoint")
+        await real.rollback()
+        return
+    real = _real_session(session)
+    uow = _current.get()
+    if uow is None:
+        await real.rollback()
+        return
+    if uow.session is not real:
+        raise UnitOfWorkError("服务与会话不属于当前 UnitOfWork")
+    raise UnitOfWorkError("UnitOfWork 内不允许 service 局部 rollback；请使用 savepoint")
+
+
+async def checkpoint_or_commit(session: AsyncSession) -> None:
+    """显式阶段边界：有外层 UoW 时 checkpoint，否则保持提交。
+
+    用于“先持久化曝光/回执，再调用外部模型或继续恢复”的既有语义，不能被
+    普通 flush 合并掉。
+    """
+    if isinstance(session, DeferredSession):
+        real = session.session
+        uow = _current.get()
+        if uow is not None and uow.session is real:
+            await uow.checkpoint()
+            return
+        await session.commit()
+        return
+    real = _real_session(session)
+    uow = _current.get()
+    if uow is None:
+        await real.commit()
+        return
+    if uow.session is not real:
+        raise UnitOfWorkError("服务与会话不属于当前 UnitOfWork")
+    await uow.checkpoint()

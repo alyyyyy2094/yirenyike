@@ -31,7 +31,7 @@ class LearningRunRecoveryMixin:
     async def recover(self, db, student, attempt_id):
         run = None
         try:
-            async with UnitOfWork(db):
+            async with UnitOfWork.join(db):
                 await self._lock_student(db, student)
                 attempt, run, activity = await self._attempt(db, student, attempt_id, True)
                 if attempt.status != "graded":

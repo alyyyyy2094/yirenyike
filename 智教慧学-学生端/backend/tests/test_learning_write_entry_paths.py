@@ -33,6 +33,15 @@ def _method_check_actions(path: Path) -> set[str]:
             continue
         if node.name.startswith("_") or node.name in {"__init__"}:
             continue
+        # AM-03 起 facade 用 @write_entry("action") 同时声明策略和事务边界；
+        # 兼容早期的 self._check("action") 写法。
+        for decorator in node.decorator_list:
+            if (isinstance(decorator, ast.Call)
+                    and isinstance(decorator.func, ast.Name)
+                    and decorator.func.id == "write_entry"
+                    and decorator.args
+                    and isinstance(decorator.args[0], ast.Constant)):
+                actions.add(str(decorator.args[0].value))
         for child in ast.walk(node):
             if not isinstance(child, ast.Call):
                 continue

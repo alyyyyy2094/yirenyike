@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.account_scope import visible
-from app.core.unit_of_work import DeferredSession
+
 from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import (LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningAttempt, LearningCommand)
@@ -35,14 +35,6 @@ def now():
 
 def uid():
     return str(uuid4())
-
-
-class DeferredCommitSession(DeferredSession):
-    """兼容旧导入：AM-03 过渡期把 commit 降为 flush。
-
-    新代码请直接使用 ``UnitOfWork.deferred``；本类别只保留给未迁移的旧 service，
-    迁移完成后删除。
-    """
 
 
 class LearningRunCommonMixin:

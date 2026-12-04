@@ -64,7 +64,7 @@ class LearningReceiptService:
     async def atomic(self, db, student, request_id, kind, payload, execute, *, context=None):
         """操作题和自评由本入口统一持有事务，回执保存同一结果快照。"""
         row, fingerprint = await self._begin(db, student, request_id, kind, payload)
-        async with UnitOfWork(db) as uow:
+        async with UnitOfWork.join(db) as uow:
             if row is None:
                 result, effects = await execute(uow.deferred)
                 row = LearningReceipt(stu_id=student, request_id=request_id, kind=kind,
@@ -74,7 +74,7 @@ class LearningReceiptService:
 
     async def submit_practice(self, db, student, request_id, data):
         row, fingerprint = await self._begin(db, student, request_id, "practice", data.model_dump())
-        async with UnitOfWork(db) as uow:
+        async with UnitOfWork.join(db) as uow:
             if row is None:
                 question = await db.scalar(select(Question).where(
                     Question.question_id == data.question_id, visible(Question, student)))
@@ -107,7 +107,7 @@ class LearningReceiptService:
         return await self.recover(db, student, request_id)
 
     async def recover(self, db, student, request_id):
-        async with UnitOfWork(db) as uow:
+        async with UnitOfWork.join(db) as uow:
             await self._lock(db, student)
             row = await self._get(db, student, request_id)
             if row is None:

@@ -4,6 +4,7 @@
 同一 (学生, 图, 知识点, 题型) 的 active 条目按幂等 upsert——重复确认是同一共性，
 刷新描述而不是堆重复行；已解决条目不受影响（重新确认会新建一条 active）。
 """
+from app.core.unit_of_work import commit_or_flush
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -39,7 +40,7 @@ class MistakePatternService:
             existing.last_seen = datetime.now(timezone.utc)
             if data.course_id is not None:
                 existing.course_id = data.course_id
-            await db.commit()
+            await commit_or_flush(db)
             await db.refresh(existing)
             return existing
 
@@ -51,7 +52,7 @@ class MistakePatternService:
             source=data.source, status="active", first_seen=now, last_seen=now,
         )
         db.add(item)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(item)
         return item
 
@@ -84,14 +85,14 @@ class MistakePatternService:
             setattr(item, key, value)
         if item.status == "active":
             item.last_seen = datetime.now(timezone.utc)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(item)
         return item
 
     async def delete(self, student_id, item_id, db):
         item = await self.owned_item(student_id, item_id, db)
         await db.delete(item)
-        await db.commit()
+        await commit_or_flush(db)
 
     async def active_entries(self, student_id, db, graph_ids=None, limit=10):
         """对话注入用的 active 条目（只保留挂到已完成图谱的），新→旧、上限 10。"""

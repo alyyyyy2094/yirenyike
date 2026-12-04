@@ -1,4 +1,5 @@
 """按本人已提交的回执复算错因，并保存可恢复的对话。"""
+from app.core.unit_of_work import commit_or_flush
 import re
 import unicodedata
 from datetime import timezone
@@ -240,5 +241,5 @@ class ReceiptCoaching:
         await db.flush()
         await db.refresh(row)
         response = _turn(row)
-        await db.commit()
+        await commit_or_flush(db)
         return response

@@ -9,6 +9,7 @@
 - 账本只保存安全摘要，不保存题面、选项、答案、解析或提示原文。
 """
 from __future__ import annotations
+from app.core.unit_of_work import checkpoint_or_commit
 
 from typing import Any, Literal
 
@@ -188,7 +189,7 @@ class FormalCommandAdapter:
                 effect.error_code = "EFFECT_UNKNOWN"
                 effect.error_message = "上次正式命令结果未知，请刷新原任务核对"
                 effect.finished_at = utcnow()
-                await self.db.commit()
+                await checkpoint_or_commit(self.db)
             return self._public(effect)
         effect = LearningTurnEffect(
             id=effect_id,
@@ -201,10 +202,14 @@ class FormalCommandAdapter:
             status="reserved",
         )
         self.db.add(effect)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         try:
             value = await self._dispatch(student, turn, command, effect_id)
         except HTTPException as exc:
+            # 写入口失败会整组回滚并 expire ORM 对象；先重新加载原回合和效果，
+            # 再把失败写回，避免在同步属性访问时触发 MissingGreenlet。
+            await self.db.refresh(turn)
+            await self.db.refresh(effect)
             code, message, status_code = _public_error(exc)
             # 原命令可能已经提交、只在返回读模型时失败；有原命令行就按已提交收口，
             # 不能把已经发生的业务写入标成失败后让学生重试。
@@ -218,26 +223,28 @@ class FormalCommandAdapter:
                 effect.error_code = code
                 effect.error_message = message
             effect.finished_at = utcnow()
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             return self._public(effect, extra={"http_status": status_code, "message": message})
         except ValidationError as exc:
             effect.status = "failed"
             effect.error_code = "INPUT_INVALID"
             effect.error_message = f"正式命令参数不符合原服务契约：{str(exc)[:300]}"
             effect.finished_at = utcnow()
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             return self._public(effect, extra={"message": effect.error_message})
         except Exception as exc:  # 原命令可能已提交，未知副作用不能自动重放
+            await self.db.refresh(turn)
+            await self.db.refresh(effect)
             effect.status = "unknown"
             effect.error_code = "EFFECT_UNKNOWN"
             effect.error_message = str(exc)[:300]
             effect.finished_at = utcnow()
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             return self._public(effect, extra={"message": "正式命令结果未知，请刷新原任务核对"})
         effect.status = "applied"
         effect.result = _safe_result(command.action, value)
         effect.finished_at = utcnow()
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return self._public(effect)
 
     async def _dispatch(self, student: int, turn, command: FormalCommand, effect_id: str) -> Any:

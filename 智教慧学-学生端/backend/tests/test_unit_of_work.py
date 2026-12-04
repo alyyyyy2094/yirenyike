@@ -6,7 +6,8 @@ import unittest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.core.unit_of_work import UnitOfWork, UnitOfWorkError
+from app.core.unit_of_work import (UnitOfWork, UnitOfWorkError, checkpoint_or_commit,
+                                   commit_or_flush, reset_session_after_error)
 
 
 class UnitOfWorkTests(unittest.IsolatedAsyncioTestCase):
@@ -95,6 +96,69 @@ class UnitOfWorkTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(UnitOfWorkError):
                 async with uow:
                     pass
+
+    async def test_commit_or_flush_defers_to_outer_unit_of_work(self):
+        with self.assertRaises(RuntimeError):
+            async with self.sessions() as db:
+                async with UnitOfWork(db):
+                    await self._insert(db, 1)
+                    await commit_or_flush(db)
+                    raise RuntimeError("外层失败必须回滚")
+        self.assertEqual(await self._count(), 0)
+
+    async def test_commit_or_flush_keeps_standalone_commit(self):
+        async with self.sessions() as db:
+            await self._insert(db, 1)
+            await commit_or_flush(db)
+        self.assertEqual(await self._count(), 1)
+
+    async def test_checkpoint_or_commit_keeps_stage_boundary(self):
+        with self.assertRaises(RuntimeError):
+            async with self.sessions() as db:
+                async with UnitOfWork(db) as uow:
+                    await self._insert(db, 1)
+                    await checkpoint_or_commit(db)
+                    self.assertEqual(uow.checkpoints, 1)
+                    await self._insert(db, 2)
+                    raise RuntimeError("阶段提交后失败")
+        async with self.sessions() as db:
+            rows = (await db.execute(text("SELECT id FROM uow_probe ORDER BY id"))).scalars().all()
+        self.assertEqual(rows, [1])
+
+    async def test_join_reuses_outer_unit_of_work(self):
+        async with self.sessions() as db:
+            async with UnitOfWork(db) as outer:
+                async with UnitOfWork.join(db) as inner:
+                    self.assertIs(inner, outer)
+                    await self._insert(db, 1)
+            self.assertIsNotNone(outer.session)
+        self.assertEqual(await self._count(), 1)
+
+    async def test_join_creates_standalone_unit_of_work(self):
+        async with self.sessions() as db:
+            async with UnitOfWork.join(db) as uow:
+                await self._insert(db, 1)
+                self.assertEqual(uow.checkpoints, 0)
+        self.assertEqual(await self._count(), 1)
+
+    async def test_reset_session_after_error_rolls_back_standalone(self):
+        async with self.sessions() as db:
+            await self._insert(db, 1)
+            await reset_session_after_error(db)
+        self.assertEqual(await self._count(), 0)
+
+    async def test_reset_session_after_error_rejects_inside_unit_of_work(self):
+        async with self.sessions() as db:
+            async with UnitOfWork(db):
+                with self.assertRaises(UnitOfWorkError):
+                    await reset_session_after_error(db)
+
+    async def test_join_rejects_cross_session(self):
+        async with self.sessions() as first, self.sessions() as second:
+            async with UnitOfWork(first):
+                with self.assertRaises(UnitOfWorkError):
+                    async with UnitOfWork.join(second):
+                        pass
 
     async def test_commit_failure_rolls_back_for_reuse(self):
         class FailingSession:

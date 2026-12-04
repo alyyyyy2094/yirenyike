@@ -14,6 +14,7 @@ server_default=func.now() 同时钟（PG 服务器时区 Etc/UTC，SQLite CURREN
 """
 import logging
 from app.core.account_scope import service_headers
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -104,7 +105,7 @@ class PreferenceService:
             # 可空字段显式传null表示清除；省略字段保留原值，非空档位不写null。
             if value is not None or key in ("exam_date", "goal"):
                 setattr(pref, key, value)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(pref)
         return pref
 
@@ -257,7 +258,7 @@ class ReviewService:
             course_id=await resolve_review_course_id(db, item),
         ))
         if commit:
-            await db.commit()
+            await commit_or_flush(db)
         else:
             await db.flush()
         await db.refresh(item)
@@ -289,7 +290,7 @@ class ReviewService:
         if item is None:
             return False
         await db.delete(item)
-        await db.commit()
+        await commit_or_flush(db)
         return True
 
     async def generate_cards(self, stu_id: int, db: AsyncSession,
@@ -366,7 +367,7 @@ class ReviewService:
                 created.append(name)
             except IntegrityError:
                 skipped.append({"kg_node_name": name, "reason": "exists"})
-        await db.commit()
+        await commit_or_flush(db)
         return {"created": created, "skipped": skipped, "omitted": omitted}
 
     async def _fetch_graph_nodes(self, graph_name: str | None) -> dict[str, str] | None:
@@ -462,26 +463,26 @@ class ReviewService:
             if wrong:
                 item.due_date = _utcnow()
             db.add(item)
-            await db.commit()
+            await commit_or_flush(db)
         except Exception:
             logger.exception(
                 "复习入队失败，回退 upsert stu_id=%s target=%s question=%s node=%s",
                 stu_id, target_type, qid, node,
             )
-            await db.rollback()
+            await reset_session_after_error(db)
             try:
                 if target_type is None:
                     return
                 existing = await self._get_by_target(stu_id, target_type, qid, node, db)
                 if existing is not None and wrong:
                     existing.due_date = _utcnow()
-                    await db.commit()
+                    await commit_or_flush(db)
             except Exception:
                 logger.exception(
                     "复习入队最终失败 stu_id=%s target=%s question=%s node=%s",
                     stu_id, target_type, qid, node,
                 )
-                await db.rollback()
+                await reset_session_after_error(db)
 
     async def _get_by_target(self, stu_id: int, target_type: str, qid: int | None,
                              node: str | None, db: AsyncSession) -> ReviewItem | None:
