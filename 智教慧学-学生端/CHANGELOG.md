@@ -1,5 +1,6 @@
 # 更新日志
 
+- test（2026-12-04）：AM-13/AM-14 第 2 路 Phase 0：新增真实 PostgreSQL/AGE/pgvector + Redis 集成骨架（默认跳过，隔离库名/本机地址保护，覆盖迁移单 head、账号范围、事务回滚、Redis 与 `/ready`）；CI 增加 `integration` job，backend CI 依赖暂保持 `requirements.txt`（与镜像 `requirements.lock` 的统一留到版本核对后单独处理），E2E 未建模接口改为 500；中间件容器加 `restart: unless-stopped`，新增主工作树启动脚本与旧容器/端口/令牌预检；AI 新增受保护 `/ready`，backend `/ready` 实际探测 AI 令牌，轮换不同步返回 503。本机集成 5 项；rebase 前 backend 全量 1778 项通过 / 6 跳过 / 1329 子测试；rebase 后 backend 定向 26 项、AI 全量 516 项通过 / 3 跳过、前端 385 项、E2E 11 项通过；GitHub Actions 全部 checks pass，机器重启未验。
 - fix（2026-12-04）：一句话/简要回答完全不显示出处：正文不再附 `chunk_id`、`quote`、`unreviewed` 或事实卡状态；只有明确要求依据/原文/出处或完整讲解时才显示。真实“一句话解释归并排序”已实测为纯答案单句，Agent 10 项定向测试通过。
 
 - refactor（2026-12-04）：AM-12 路由与请求基础设施收口：新增 `router/paths.ts` 和 23 个具名路由，生产代码 `/student/...` 路由字面量清零；SSE 统一到 `api/sse.ts`，AI 四个流统一 `api/ai.ts` 的 `postAIStream`，学习回执读取/恢复统一到 `useWriteReceipt`；课程选择统一 `/practice/courses`，题型标签统一 `constants/questionTypes.ts`，掌握度 0～1/0～5 转换统一 `utils/mastery.ts`；删除无引用 `CourseStatusPanel.vue`。前端 **52 文件/385 项**、`vue-tsc`、生产构建、E2E **11/11**（含 AM-13/14 严格 mock 复跑）通过，见[验收](docs/verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)。

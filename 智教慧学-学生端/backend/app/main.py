@@ -129,13 +129,61 @@ async def health_check():
     return {"status": "ok"}
 
 
+async def probe_ai_ready() -> dict:
+    """用后端持有的服务令牌探测 AI `/ready`，用于发现令牌轮换不同步。
+
+    `AI_SERVICE_TOKEN` 必须与 AI 的 `SERVICE_TOKEN` 一致；`SERVICE_TOKEN`
+    是 AI 回调后端时校验的令牌。两者在本项目中由同一份 `.env` 维护。
+    这里除了比对本地配置，还实际请求 AI 的受保护就绪端点，避免后端环境已
+    更新、AI 仍是旧令牌时被误判为就绪。
+    """
+    if settings.AI_SERVICE_TOKEN != settings.SERVICE_TOKEN:
+        return {
+            "status": "token_mismatch",
+            "message": "AI_SERVICE_TOKEN 与 SERVICE_TOKEN 不一致；轮换后需同步 backend 与 ai",
+        }
+    url = settings.AI_SERVICE_URL.rstrip("/") + "/ready"
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=2.0) as client:
+            response = await client.get(
+                url, headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+            )
+    except httpx.HTTPError as exc:
+        return {"status": "unavailable", "message": f"AI /ready 不可达：{str(exc)[:160]}"}
+    if response.status_code in (401, 403):
+        return {
+            "status": "token_rejected",
+            "message": f"AI 服务拒绝当前服务令牌（HTTP {response.status_code}）",
+        }
+    if response.status_code != 200:
+        return {
+            "status": "unavailable",
+            "message": f"AI /ready 返回 HTTP {response.status_code}",
+        }
+    return {"status": "ok"}
+
+
 @app.get("/ready")
-async def readiness_check(db: AsyncSession = Depends(get_db)):
-    """目标环境/负载均衡就绪检查：数据库、迁移版本与教学运行时表必须可读。
+async def readiness_check(
+    db: AsyncSession = Depends(get_db),
+    ai_ready: dict = Depends(probe_ai_ready),
+):
+    """目标环境/负载均衡就绪检查：服务令牌、数据库、迁移版本与教学运行时表。
 
     `/health` 只证明进程能响应；`/ready` 失败时，负载均衡不应把新流量转入
-    当前实例。只读检查，不写业务账本，不触发模型。
+    当前实例。只读检查，不写业务账本，不触发模型。AI 必须使用同一服务令牌
+    就绪；令牌轮换不同步时这里返回 503，而不是等业务请求才发现。
     """
+    if ai_ready.get("status") != "ok":
+        raise HTTPException(
+            503,
+            detail={
+                "status": "not_ready",
+                "database": "not_checked",
+                "ai": ai_ready.get("status", "unknown"),
+                "message": ai_ready.get("message", "AI 服务未就绪"),
+            },
+        )
     try:
         await db.execute(text("SELECT 1"))
         version = await db.scalar(text("SELECT version_num FROM alembic_version LIMIT 1"))
@@ -149,12 +197,14 @@ async def readiness_check(db: AsyncSession = Depends(get_db)):
             detail={
                 "status": "not_ready",
                 "database": "error",
+                "ai": "ok",
                 "message": str(exc)[:240],
             },
         ) from exc
     return {
         "status": "ready",
         "database": "ok",
+        "ai": "ok",
         "alembic_version": version,
         "runtime_tables": "ok",
         "teaching_runtime_worker": bool(settings.TEACHING_RUNTIME_WORKER_ENABLED),
