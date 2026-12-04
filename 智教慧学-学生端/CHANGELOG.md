@@ -1,6 +1,6 @@
 # 更新日志
 
-- refactor（2026-12-04）：AM-12 路由与请求基础设施收口：新增 `router/paths.ts` 和 23 个具名路由，生产代码 `/student/...` 路由字面量清零；SSE 统一到 `api/sse.ts`，AI 四个流统一 `api/ai.ts` 的 `postAIStream`，学习回执读取/恢复统一到 `useWriteReceipt`；课程选择统一 `/practice/courses`，题型标签统一 `constants/questionTypes.ts`，掌握度 0～1/0～5 转换统一 `utils/mastery.ts`；删除无引用 `CourseStatusPanel.vue`。前端 **52 文件/384 项**、`vue-tsc`、生产构建、E2E **11/11**（含 AM-13/14 严格 mock 复跑）通过，见[验收](docs/verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)。
+- refactor（2026-12-04）：AM-12 路由与请求基础设施收口：新增 `router/paths.ts` 和 23 个具名路由，生产代码 `/student/...` 路由字面量清零；SSE 统一到 `api/sse.ts`，AI 四个流统一 `api/ai.ts` 的 `postAIStream`，学习回执读取/恢复统一到 `useWriteReceipt`；课程选择统一 `/practice/courses`，题型标签统一 `constants/questionTypes.ts`，掌握度 0～1/0～5 转换统一 `utils/mastery.ts`；删除无引用 `CourseStatusPanel.vue`。前端 **52 文件/385 项**、`vue-tsc`、生产构建、E2E **11/11**（含 AM-13/14 严格 mock 复跑）通过，见[验收](docs/verification/前端AM12-路由与请求基础设施收口验收-2026-12-04.md)。
 
 - refactor（2026-12-04）：AM-11 第二批知识地图：`KnowledgeGraph2D.vue` **1355→303 行**，纯布局/配色/标签/前置链路/技能树视图/碰撞剔除/边分级下沉到 `features/knowledge-graph/model.ts`，水球与边叠加层迁入 `useGraphOverlay.ts`，scoped 样式外置 `KnowledgeGraph2D.scss`；新增 13 项单测与 1 条 2D 水球/边叠加层 E2E。AM-11 收口：6 个巨型文件均 <800 行，前端 **48 文件/372 项**、`vue-tsc`、生产构建、E2E **11/11** 通过，见[第二批验收](docs/verification/前端AM11-第二批次巨型页面拆分验收-2026-12-04.md)。
 
@@ -14,6 +14,15 @@
 
 - refactor（2026-12-04）：AM-11 第一批拆分今日复习页：`ReviewQueue.vue` **1622→415 行**，新增 `features/review/model.ts` 纯函数与 `useReviewQueue`/`useReviewStudy`，拆出到期/概览/排期/闪卡/回忆弹层 5 个组件；逾期 30/7 天分层、默认筛选、搜索、深链接、7 天柱高与自评文案不再写在页面；SM-2、回执、账号隔离和原有无障碍文案不变。前端 **42 文件/330 项**、`vue-tsc`、生产构建与 `review-recall` 2 条 E2E 通过，见[验收](docs/verification/前端AM11-ReviewQueue纯函数抽取与拆分验收-2026-12-04.md)。
 
+- fix（2026-12-04）：教学协调者回答范围收口：先判断学生问的是定义、步骤、复杂度、易错点、条件还是完整讲解，只回答被问到的部分；事实卡只展开相关字段，`unreviewed` 状态只在结尾说明一次。真实“一句话解释归并排序”已从整篇讲义降为一段定义 + 一句复杂度，Agent 10 项定向测试通过。
+- fix（2026-12-04）：修复 Agent 请求体大小中间件取消流式响应导致的“模型服务暂时不可用”：回放请求体后必须委托原始 `receive` 等待真实断开，不能立即返回 `http.disconnect`。真实回合已返回完整归并排序回答，HTTP 流 315 帧，Agent **272 项**测试通过。
+- fix（2026-12-04）：Agent 模型 HTTPS 改为 `truststore` 注入系统证书库，修复代理 TLS 解密下间歇 `CERTIFICATE_VERIFY_FAILED` 导致模型服务不可用；新增 `truststore>=0.9` 依赖并补充 Agent README。三路并发真实模型调用与 Agent 270 项测试通过。
+- refactor（2026-12-04）：AM-06 第三批任务与视频 Redis 复用：`api/video.py`、`tasks/kg_build.py`/`paper_parse.py`/`video_note.py` 与 worker 消费循环统一使用 `app/db/redis.py` 共享客户端，移除每任务/每进度回调 `from_url` 与重复关闭；worker 退出调用 `close_redis()`；新增 `pgvector.pool_stats()` 只读池状态。AI 全量 **514 passed / 3 skipped**。
+- refactor（2026-12-04）：AM-06 第二批连接池与 Redis 共享：新增 `app/db/pgvector.py` 进程级 asyncpg 池（未初始化回退单连接）与 `app/db/redis.py` 共享客户端；RAG 检索、切片入库、AGE 语义查找、试卷切片删除及 `api/kg.py`/`api/exam.py`/`node_split.py` 统一复用，不再每请求 `asyncpg.connect`/`aioredis.from_url`；`init_rag_pool`/`close_rag_pool`/`set_rag_pool` 保留兼容委托。AI 全量 **513 passed / 3 skipped**。
+- refactor（2026-12-04）：AM-06 第一批 AI 数据库连接收口：新增 `app/db/dsn.py` 统一 `AGE_*` → psycopg3 conninfo / pgvector URL，`age_client.build_dsn` 与 `config.get_pgvector_dsn` 改为兼容委托；`graph_registry.py`、`agent/tools/question_analysis_db.py` 从 psycopg2 迁 psycopg3（`dict_row`）；删除无调用方的 `kg_pipeline/graph_access.py`，图谱鉴权只保留 `app/graph_access.py`；补 AI 表所有权清单。AI 全量 **509 passed / 3 skipped**。
+- fix（2026-12-04）：AM-02 迁移缓存异步修复：`cache_migration`/`load_migration` 改为 async，plan 路由 `await` 写入并关闭 Redis 客户端；缓存 key/TTL 统一为 `kg:migration:{task_id}` / 1h；后端确认成功后删除缓存，重复确认与过期均返回 404；新增异步缓存单测、真实 Redis 往返与后端 404 回归。
+- fix（2026-12-04）：AM-01 AI 追加合并事务化：`storage_append.write_append` 改 `autocommit=False` 单事务，最后一条边失败时节点/别名/边/章节挂载全部回滚；图名会话级 advisory lock 覆盖"刷新快照 → BGE 挂载计算 → 事务写入"，并发确认不会按旧快照重复建边；描述融合/BGE 外部调用留在事务外；新增单元回滚测试与真实 AGE 并发/回滚集成测试（默认跳过）。
+- docs（2026-12-04）：新增[代码架构长期维护与并行治理计划](docs/plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)，登记 AM-01～AM-14 工作流、四条并行 lane、文件所有权、验收与停止条件；同步计划索引和 STATUS，未改业务代码。
 - build（2026-12-04）：补做 CM-21 Docker 镜像实际构建：`yirenyike-backend:cm22` 与 `yirenyike-ai:cm22` 均构建成功；容器内 `import app.main` 通过，uid 999 非 root，AI 为 CPU 版 torch 2.15.0+cpu，镜像内无 `.env`。本机 Docker Hub DNS 异常，使用已有 `docker.m.daocloud.io/library/python:3.12-slim` 本地标签绕行，未改 Dockerfile。运行态全链路未验，见[验收](docs/verification/代码管理CM21-Docker构建验收-2026-12-04.md)。
 
 - docs（2026-12-04）：合并代码治理两条并行分支到 `integrate/code-health-20261204`。CM-01～CM-04、CM-13 采用 `chore/code-health-20261203` 已验收实现；CM-11/CM-12、CM-14～CM-22 采用 `refactor/cm19-cm22-20261203`；冲突中保留 `learning_run`/`rules` 拆分与前端页面拆分，并补齐 `recover` 异常日志。合并后后端全量 **1774 passed / 1 skipped / 1278 subtests**、AI **495 项**、前端 **309 项**、`vue-tsc` 与文档自检 **543 篇**通过。
