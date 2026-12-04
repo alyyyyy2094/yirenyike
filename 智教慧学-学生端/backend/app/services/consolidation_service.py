@@ -216,7 +216,8 @@ class ReviewService:
         return item
 
     async def grade_with_effects(self, stu_id: int, item_id: int, data: ReviewGradeRequest,
-                                 db: AsyncSession, *, scoped: bool = True) -> tuple[ReviewItem | None, int]:
+                                 db: AsyncSession, *, scoped: bool = True,
+                                 commit: bool = True) -> tuple[ReviewItem | None, int]:
         item = await self._get_owned(stu_id, item_id, db)
         if item is None:
             return None, 0
@@ -255,7 +256,10 @@ class ReviewService:
             grade=data.rating,
             course_id=await resolve_review_course_id(db, item),
         ))
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
         await db.refresh(item)
         return item, affected
 

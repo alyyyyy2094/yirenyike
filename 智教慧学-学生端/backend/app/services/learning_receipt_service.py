@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.account_scope import visible
+from app.core.unit_of_work import UnitOfWork
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_receipt import LearningReceipt
@@ -13,7 +14,6 @@ from app.models.user import Student
 from app.services.consolidation_service import ReviewService
 from app.services.daily_service import DailyService
 from app.services.learning_catalog import digest
-from app.services.learning_run_service import DeferredCommitSession
 from app.services.mastery_service import MasteryService
 from app.services.practice_service import PracticeService
 
@@ -62,60 +62,61 @@ class LearningReceiptService:
         return self._response(row)
 
     async def atomic(self, db, student, request_id, kind, payload, execute, *, context=None):
-        """操作题和自评由原事务一次提交，回执保存同一结果快照。"""
+        """操作题和自评由本入口统一持有事务，回执保存同一结果快照。"""
         row, fingerprint = await self._begin(db, student, request_id, kind, payload)
-        if row is None:
-            result, effects = await execute(DeferredCommitSession(db))
-            row = LearningReceipt(stu_id=student, request_id=request_id, kind=kind,
-                                  fingerprint=fingerprint, result=result, effects=effects, context=context or {})
-            db.add(row)
-        await db.commit()
+        async with UnitOfWork(db) as uow:
+            if row is None:
+                result, effects = await execute(uow.deferred)
+                row = LearningReceipt(stu_id=student, request_id=request_id, kind=kind,
+                                      fingerprint=fingerprint, result=result, effects=effects, context=context or {})
+                db.add(row)
         return self._response(row)
 
     async def submit_practice(self, db, student, request_id, data):
         row, fingerprint = await self._begin(db, student, request_id, "practice", data.model_dump())
-        if row is None:
-            question = await db.scalar(select(Question).where(
-                Question.question_id == data.question_id, visible(Question, student)))
-            if question is None:
-                raise HTTPException(404, "题目不存在或不可访问")
-            pending = await db.scalar(select(LearningReceipt.request_id).where(
-                LearningReceipt.stu_id == student, LearningReceipt.kind == "practice",
-                LearningReceipt.result["course_id"].as_integer() == question.course_id,
-                LearningReceipt.result["kg_id"].as_integer() == question.kg_id,
-                LearningReceipt.result["kg_node_name"].as_string() == question.kg_node_name,
-                LearningReceipt.effects["mastery"].as_string() == "pending",
-            ).limit(1))
-            if pending is not None:
-                raise HTTPException(409, "此知识点已有待同步作答，请先核对并恢复原结果")
-            version, node_uid = question_version(question), question.kg_node_uid
-            result = await PracticeService().submit_exercise(student, data, db, commit=False, apply_effects=False)
-            scoped = bool(result.course_id and result.kg_node_name)
-            row = LearningReceipt(
-                stu_id=student, request_id=request_id, kind="practice", fingerprint=fingerprint,
-                result=result.model_dump(mode="json"),
-                context=dict(node_uid=node_uid, question_version=version),
-                effects=dict(answer_saved="success", grading="success",
-                             mastery="pending" if scoped else "not_applicable",
-                             review="pending", profile="pending",
-                             plan="not_applicable", task_progress="not_applicable"),
-            )
-            db.add(row)
-        # 首次保存失败整体回滚；保存成功后的中断由回执恢复。
-        await db.commit()
+        async with UnitOfWork(db) as uow:
+            if row is None:
+                question = await db.scalar(select(Question).where(
+                    Question.question_id == data.question_id, visible(Question, student)))
+                if question is None:
+                    raise HTTPException(404, "题目不存在或不可访问")
+                pending = await db.scalar(select(LearningReceipt.request_id).where(
+                    LearningReceipt.stu_id == student, LearningReceipt.kind == "practice",
+                    LearningReceipt.result["course_id"].as_integer() == question.course_id,
+                    LearningReceipt.result["kg_id"].as_integer() == question.kg_id,
+                    LearningReceipt.result["kg_node_name"].as_string() == question.kg_node_name,
+                    LearningReceipt.effects["mastery"].as_string() == "pending",
+                ).limit(1))
+                if pending is not None:
+                    raise HTTPException(409, "此知识点已有待同步作答，请先核对并恢复原结果")
+                version, node_uid = question_version(question), question.kg_node_uid
+                result = await PracticeService().submit_exercise(student, data, db, commit=False, apply_effects=False)
+                scoped = bool(result.course_id and result.kg_node_name)
+                row = LearningReceipt(
+                    stu_id=student, request_id=request_id, kind="practice", fingerprint=fingerprint,
+                    result=result.model_dump(mode="json"),
+                    context=dict(node_uid=node_uid, question_version=version),
+                    effects=dict(answer_saved="success", grading="success",
+                                 mastery="pending" if scoped else "not_applicable",
+                                 review="pending", profile="pending",
+                                 plan="not_applicable", task_progress="not_applicable"),
+                )
+                db.add(row)
+                # 判分快照先持久化；后续效果失败只回滚本阶段，保留回执供恢复。
+                await uow.checkpoint()
         return await self.recover(db, student, request_id)
 
     async def recover(self, db, student, request_id):
-        await self._lock(db, student)
-        row = await self._get(db, student, request_id)
-        if row is None:
-            raise HTTPException(404, "学习结果回执不存在")
-        if row.kind == "practice" and "pending" in row.effects.values():
-            await self._sync_practice(db, student, row)
-        await db.commit()
+        async with UnitOfWork(db) as uow:
+            await self._lock(db, student)
+            row = await self._get(db, student, request_id)
+            if row is None:
+                raise HTTPException(404, "学习结果回执不存在")
+            if row.kind == "practice" and "pending" in row.effects.values():
+                await self._sync_practice(db, student, row, uow)
         return self._response(row)
 
-    async def _sync_practice(self, db, student, row):
+    async def _sync_practice(self, db, student, row, uow):
         result, effects = row.result, dict(row.effects)
         question_id, course_id = result["question_id"], result["course_id"]
         node, graph, node_uid = result["kg_node_name"], result["kg_id"], row.context["node_uid"]
@@ -132,7 +133,6 @@ class LearningReceiptService:
             row.effects = {name: "blocked" if value == "pending" else value for name, value in effects.items()}
             row.context = dict(row.context, reason="source_changed")
             return
-        deferred = DeferredCommitSession(db)
         operations = {
             "mastery": lambda: MasteryService().update_knowledge_mastery(
                 student, course_id, node, result["question_type"], score, correct, db,
@@ -140,13 +140,13 @@ class LearningReceiptService:
             "review": lambda: ReviewService().enqueue(
                 student, db, question_id=question_id, kg_node_name=node,
                 wrong=correct is False or (score is not None and score < 6), transactional=True),
-            "profile": lambda: DailyService().invalidate_today(student, deferred),
+            "profile": lambda: DailyService().invalidate_today(student, db, commit=False),
         }
         for name, operation in operations.items():
             if effects[name] != "pending":
                 continue
             try:
-                async with db.begin_nested():
+                async with uow.savepoint():
                     await operation()
             except Exception:
                 logger.warning("学习回执效果待恢复：%s", name, exc_info=True)

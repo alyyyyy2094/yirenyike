@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.account_scope import visible
+from app.core.unit_of_work import DeferredSession
 from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import (LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningAttempt, LearningCommand)
@@ -36,16 +37,13 @@ def uid():
     return str(uuid4())
 
 
-class DeferredCommitSession:
-    """既有服务的 commit 在当前任务事务内只 flush，最终由控制器原子提交。"""
-    def __init__(self, session):
-        self.session = session
+class DeferredCommitSession(DeferredSession):
+    """兼容旧导入：AM-03 过渡期把 commit 降为 flush。
 
-    def __getattr__(self, name):
-        return getattr(self.session, name)
+    新代码请直接使用 ``UnitOfWork.deferred``；本类别只保留给未迁移的旧 service，
+    迁移完成后删除。
+    """
 
-    async def commit(self):
-        await self.session.flush()
 
 class LearningRunCommonMixin:
     async def _lock_student(self, db, student):

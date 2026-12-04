@@ -455,7 +455,8 @@ class OperationService:
             "per_question": per_question,
         }
 
-    async def submit(self, stu_id: int, question_id: int, actions: list, db) -> dict:
+    async def submit(self, stu_id: int, question_id: int, actions: list, db,
+                     *, commit: bool = True) -> dict:
         q = await db.get(OperationQuestion, question_id)
         if q is None or not q.enabled:
             raise LookupError("操作题不存在或已停用")
@@ -529,7 +530,10 @@ class OperationService:
                 await db.rollback()
                 raise
 
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
         perfect = result["is_correct"] and result["first_wrong_idx"] is None
         return {
             "record_id": record_id,

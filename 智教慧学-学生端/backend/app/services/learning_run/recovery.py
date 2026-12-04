@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from sqlalchemy import select
+
+from app.core.unit_of_work import UnitOfWork
 from app.models.learning_run import (LearningActivity, LearningExposure, LearningAttempt)
 from app.services.consolidation_service import ReviewService
 from app.services.daily_service import DailyService
@@ -15,7 +17,7 @@ from app.services.learning_general_resources import (exposed_rule_variants, repl
 from app.services.learning_two_evidence import check_forms, evidence_of
 from app.services.learning_verification_rules import exposed_checkpoint_structure
 from app.services.mastery_service import MasteryService
-from app.services.learning_run.common import DeferredCommitSession, EFFECTS, logger, uid
+from app.services.learning_run.common import EFFECTS, logger, uid
 from app.schemas.learning_goal import GoalPlan
 from app.services.learning_agent_decision_service import enqueue
 from app.services.learning_goal_plan import historical_focus_gap
@@ -29,55 +31,53 @@ class LearningRunRecoveryMixin:
     async def recover(self, db, student, attempt_id):
         run = None
         try:
-            await self._lock_student(db, student)
-            attempt, run, activity = await self._attempt(db, student, attempt_id, True)
-            if attempt.status != "graded":
-                return
-            await self._catalog(db, run)
-            resource = await self._resource(db, run, activity)
-            await MasteryService().update_knowledge_mastery(student, run.course_id, run.node_name, resource.content["question_type"],
-                attempt.score, attempt.correct, db, kg_id=run.kg_id, kg_node_uid=run.node_uid,
-                difficulty=resource.difficulty, commit=False, strict=True)
-            await ReviewService().enqueue(student, db, question_id=attempt.question_id, kg_node_name=run.node_name,
-                                          wrong=not attempt.correct, transactional=True)
-            deferred = DeferredCommitSession(db)
-            await DailyService().invalidate_today(student, deferred)
-            attempt.effects = {name: "success" for name in ("answer_saved", "grading", *EFFECTS)}
-            attempt.status = "synced"
-            # 记忆节点是辅助证据：懒创建，失败只记日志，不回滚原判分与账本。
-            try:
-                async with db.begin_nested():
-                    await LearningMemoryLifecycleService().record_attempt_memory(
-                        db, student, run=run, activity=activity, resource=resource, attempt=attempt,
-                    )
-            except Exception:
-                logger.warning("学习记忆节点写入失败 attempt=%s", attempt.id, exc_info=True)
-            if (attempt.correct is False and attempt.submitted_at
-                    and (issue := checkpoint_issue(resource.content, attempt.answer))):
-                run.planning_input = {**(run.planning_input or {}), "checkpoint_feedback": {
-                    "method": checkpoint_method(resource.content), "label": issue.label, "attempt_id": attempt.id,
-                    "activity_id": activity.id, "hint": issue.hint,
-                    "submitted_at": attempt.submitted_at.isoformat(),
-                }}
-            if activity.mode == "independent_check" and (not attempt.correct or attempt.assisted):
-                activity.status = "replaced"
-                if run.status not in ("ended", "completed"):
-                    await self._replacement(db, run, activity)
-            else:
-                activity.status = "completed"
-            run.version += 1
-            run.phase = "activities"
-            await self._advance(db, run)
-            if (run.planning_input or {}).get("planning_mode") != "rules":
-                await enqueue(db, run)
-            await db.commit()
+            async with UnitOfWork(db):
+                await self._lock_student(db, student)
+                attempt, run, activity = await self._attempt(db, student, attempt_id, True)
+                if attempt.status != "graded":
+                    return
+                await self._catalog(db, run)
+                resource = await self._resource(db, run, activity)
+                await MasteryService().update_knowledge_mastery(student, run.course_id, run.node_name, resource.content["question_type"],
+                    attempt.score, attempt.correct, db, kg_id=run.kg_id, kg_node_uid=run.node_uid,
+                    difficulty=resource.difficulty, commit=False, strict=True)
+                await ReviewService().enqueue(student, db, question_id=attempt.question_id, kg_node_name=run.node_name,
+                                              wrong=not attempt.correct, transactional=True)
+                await DailyService().invalidate_today(student, db, commit=False)
+                attempt.effects = {name: "success" for name in ("answer_saved", "grading", *EFFECTS)}
+                attempt.status = "synced"
+                # 记忆节点是辅助证据：懒创建，失败只记日志，不回滚原判分与账本。
+                try:
+                    async with db.begin_nested():
+                        await LearningMemoryLifecycleService().record_attempt_memory(
+                            db, student, run=run, activity=activity, resource=resource, attempt=attempt,
+                        )
+                except Exception:
+                    logger.warning("学习记忆节点写入失败 attempt=%s", attempt.id, exc_info=True)
+                if (attempt.correct is False and attempt.submitted_at
+                        and (issue := checkpoint_issue(resource.content, attempt.answer))):
+                    run.planning_input = {**(run.planning_input or {}), "checkpoint_feedback": {
+                        "method": checkpoint_method(resource.content), "label": issue.label, "attempt_id": attempt.id,
+                        "activity_id": activity.id, "hint": issue.hint,
+                        "submitted_at": attempt.submitted_at.isoformat(),
+                    }}
+                if activity.mode == "independent_check" and (not attempt.correct or attempt.assisted):
+                    activity.status = "replaced"
+                    if run.status not in ("ended", "completed"):
+                        await self._replacement(db, run, activity)
+                else:
+                    activity.status = "completed"
+                run.version += 1
+                run.phase = "activities"
+                await self._advance(db, run)
+                if (run.planning_input or {}).get("planning_mode") != "rules":
+                    await enqueue(db, run)
         except Exception:
             # 答案/判分已在前一事务保存；本事务所有效果一起回滚，恢复不重新判分。
             logger.exception(
                 "学习任务恢复失败 attempt=%s run=%s",
                 attempt_id, getattr(run, "id", None),
             )
-            await db.rollback()
 
     async def _resume_verification(self, db, run):
         resources = {row.id: row for row in await self._run_resources(db, run)} if (run.planning_input or {}).get("target") else {}
