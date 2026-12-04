@@ -53,7 +53,10 @@ class BodySizeLimitMiddleware:
             if not replayed:
                 replayed = True
                 return {"type": "http.request", "body": bytes(body), "more_body": False}
-            return {"type": "http.disconnect"}
+            # 请求体已回放完，后续 receive 必须交给原始 receive 等待真实断开。
+            # 这里不能立即返回 http.disconnect：StreamingResponse 会把它当成客户端
+            # 已断开并取消整个流，表现为 200 但 0 行事件，后端误判模型不可用。
+            return await receive()
 
         await self.app(scope, replay, send)
 
