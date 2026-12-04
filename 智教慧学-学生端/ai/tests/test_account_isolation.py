@@ -124,7 +124,8 @@ class AccountScopeTests(unittest.IsolatedAsyncioTestCase):
         )
         with patch('app.tasks.worker.registry.discover'), \
              patch('app.tasks.worker.registry.get', return_value=SimpleNamespace(handler=handler)), \
-             patch('app.tasks.worker.aioredis.from_url', return_value=queue):
+             patch('app.tasks.worker.get_redis', return_value=queue), \
+             patch('app.tasks.worker.close_redis', AsyncMock()):
             with self.assertRaises(asyncio.CancelledError):
                 await start_worker()
         self.assertEqual(seen, [7,8])

@@ -44,6 +44,23 @@ async def test_connection_falls_back_to_single_and_closes():
     conn.close.assert_awaited_once()
 
 
+def test_pool_stats_reports_sizes():
+    pool = _FakePool()
+    pool.get_size = lambda: 3
+    pool.get_idle_size = lambda: 1
+    pool.get_min_size = lambda: 1
+    pool.get_max_size = lambda: 5
+    pgvector.set_pool(pool)
+    try:
+        assert pgvector.pool_stats() == {
+            "initialized": True, "size": 3, "idle": 1,
+            "min_size": 1, "max_size": 5,
+        }
+    finally:
+        pgvector.set_pool(None)
+    assert pgvector.pool_stats() == {"initialized": False}
+
+
 @pytest.mark.asyncio
 async def test_init_and_close_pool():
     pool = _FakePool()

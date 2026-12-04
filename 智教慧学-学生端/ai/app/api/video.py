@@ -12,13 +12,13 @@ import re
 import uuid
 from pathlib import Path
 
-import redis.asyncio as aioredis
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.config import settings
 from app.account_scope import current_student
+from app.db.redis import get_redis
 from app.video_pipeline import downloaders, screenshots, transcriber
 from app.video_pipeline.bilibili import BiliUrlError, resolve_video_url
 
@@ -66,7 +66,7 @@ async def start_video_note(
         raise HTTPException(status_code=400, detail=f"不支持的笔记风格：{style}")
 
     task_id = str(uuid.uuid4())
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     await r.lpush("chuma:tasks", json.dumps({
         "type": "video_note",
         "student_id": current_student.get(),
@@ -79,7 +79,6 @@ async def start_video_note(
         "title": (title or "").strip() or None,
         "output_key": f"video:result:{task_id}",
     }))
-    await r.aclose()
     return VideoParseSubmitResponse(
         task_id=task_id,
         status="pending",
@@ -91,14 +90,11 @@ async def start_video_note(
 @router.get("/notes/status/{task_id}")
 async def get_video_note_status(task_id: str):
     """查询视频笔记任务状态；完成后返回元信息与笔记 Markdown"""
-    r = aioredis.from_url(settings.REDIS_URL)
-    try:
-        result = await r.get(f"video:result:{task_id}")
-        if result is None:
-            return {"task_id": task_id, "status": "processing"}
-        return json.loads(result)
-    finally:
-        await r.aclose()
+    r = get_redis()
+    result = await r.get(f"video:result:{task_id}")
+    if result is None:
+        return {"task_id": task_id, "status": "processing"}
+    return json.loads(result)
 
 
 @router.get("/capabilities")

@@ -21,6 +21,7 @@ def get_redis():
     global _client
     if _client is None:
         _client = aioredis.from_url(settings.REDIS_URL)
+        logger.info("Redis 共享客户端已创建")
     return _client
 
 

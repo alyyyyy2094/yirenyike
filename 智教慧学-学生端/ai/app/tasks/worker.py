@@ -10,11 +10,9 @@ import asyncio
 import json
 import logging
 
-import redis.asyncio as aioredis
-
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(name)s: %(message)s')
 
-from app.config import settings
+from app.db.redis import close_redis, get_redis
 from app.tasks.registry import registry
 from app.account_scope import current_student
 
@@ -59,7 +57,7 @@ async def start_worker():
     """
     registry.discover("app.tasks")
 
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     try:
         while True:
             try:
@@ -116,7 +114,7 @@ async def start_worker():
             finally:
                 current_student.reset(token)
     finally:
-        await r.aclose()
+        await close_redis()
 
 
 def main() -> None:

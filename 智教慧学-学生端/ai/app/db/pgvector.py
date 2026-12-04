@@ -47,6 +47,20 @@ def set_pool(pool) -> None:
     _pool = pool
 
 
+def pool_stats() -> dict[str, int | bool]:
+    """只读池状态（供健康检查/指标接入；未初始化时 initialized=False）。"""
+    pool = _pool
+    if pool is None:
+        return {"initialized": False}
+    return {
+        "initialized": True,
+        "size": pool.get_size(),
+        "idle": pool.get_idle_size(),
+        "min_size": pool.get_min_size(),
+        "max_size": pool.get_max_size(),
+    }
+
+
 @asynccontextmanager
 async def connection(dsn: str | None = None):
     """优先复用进程池；未初始化时新建单连接并在退出时关闭。"""

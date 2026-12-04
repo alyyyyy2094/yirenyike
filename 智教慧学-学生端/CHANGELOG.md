@@ -2,6 +2,7 @@
 
 - fix（2026-12-04）：修复 Agent 请求体大小中间件取消流式响应导致的“模型服务暂时不可用”：回放请求体后必须委托原始 `receive` 等待真实断开，不能立即返回 `http.disconnect`。真实回合已返回完整归并排序回答，HTTP 流 315 帧，Agent **272 项**测试通过。
 - fix（2026-12-04）：Agent 模型 HTTPS 改为 `truststore` 注入系统证书库，修复代理 TLS 解密下间歇 `CERTIFICATE_VERIFY_FAILED` 导致模型服务不可用；新增 `truststore>=0.9` 依赖并补充 Agent README。三路并发真实模型调用与 Agent 270 项测试通过。
+- refactor（2026-12-04）：AM-06 第三批任务与视频 Redis 复用：`api/video.py`、`tasks/kg_build.py`/`paper_parse.py`/`video_note.py` 与 worker 消费循环统一使用 `app/db/redis.py` 共享客户端，移除每任务/每进度回调 `from_url` 与重复关闭；worker 退出调用 `close_redis()`；新增 `pgvector.pool_stats()` 只读池状态。AI 全量 **514 passed / 3 skipped**。
 - refactor（2026-12-04）：AM-06 第二批连接池与 Redis 共享：新增 `app/db/pgvector.py` 进程级 asyncpg 池（未初始化回退单连接）与 `app/db/redis.py` 共享客户端；RAG 检索、切片入库、AGE 语义查找、试卷切片删除及 `api/kg.py`/`api/exam.py`/`node_split.py` 统一复用，不再每请求 `asyncpg.connect`/`aioredis.from_url`；`init_rag_pool`/`close_rag_pool`/`set_rag_pool` 保留兼容委托。AI 全量 **513 passed / 3 skipped**。
 - refactor（2026-12-04）：AM-06 第一批 AI 数据库连接收口：新增 `app/db/dsn.py` 统一 `AGE_*` → psycopg3 conninfo / pgvector URL，`age_client.build_dsn` 与 `config.get_pgvector_dsn` 改为兼容委托；`graph_registry.py`、`agent/tools/question_analysis_db.py` 从 psycopg2 迁 psycopg3（`dict_row`）；删除无调用方的 `kg_pipeline/graph_access.py`，图谱鉴权只保留 `app/graph_access.py`；补 AI 表所有权清单。AI 全量 **509 passed / 3 skipped**。
 - fix（2026-12-04）：AM-02 迁移缓存异步修复：`cache_migration`/`load_migration` 改为 async，plan 路由 `await` 写入并关闭 Redis 客户端；缓存 key/TTL 统一为 `kg:migration:{task_id}` / 1h；后端确认成功后删除缓存，重复确认与过期均返回 404；新增异步缓存单测、真实 Redis 往返与后端 404 回归。

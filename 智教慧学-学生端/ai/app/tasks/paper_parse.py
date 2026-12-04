@@ -4,9 +4,7 @@ import json
 import logging
 import os
 
-import redis.asyncio as aioredis
-
-from app.config import settings
+from app.db.redis import get_redis
 from app.exam_pipeline.models import PaperParseResult
 from app.exam_pipeline.pipeline import ExamPipeline
 from app.tasks.registry import task_handler
@@ -57,7 +55,7 @@ async def run_paper_parse(task_data: dict):
             except OSError:
                 md_text = ""
 
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     try:
         if result.status == "pending_confirm" and md_text:
             await r.set(f"exam:text:{task_id}", md_text, ex=86400)
@@ -65,6 +63,4 @@ async def run_paper_parse(task_data: dict):
     except Exception as e:
         logger.error(f"[ExamParse] Task {task_id}: failed to write result {output_key}: {e}", exc_info=True)
         raise
-    finally:
-        await r.aclose()
     logger.info(f"[ExamParse] Task {task_id}: {result.status} ({result.question_count} questions)")
