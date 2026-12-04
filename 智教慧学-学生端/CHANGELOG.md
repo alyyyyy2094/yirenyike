@@ -1,5 +1,7 @@
 # 更新日志
 
+- refactor（2026-12-04）：AM-11 第二批试卷面板：`PaperListPanel.vue` **1107→101 行**，拆出清单、单卷详情、题面校对、原卷查看、改挂弹层 5 个组件；单卷统计/章分组、挂接置信度、答案校验文案、原卷页码与题面清洗下沉到 `paperModel.ts`。新增 9 项单测与 1 条试卷清单 E2E，前端 **44 文件/339 项**、`vue-tsc` 和生产构建通过。
+
 - refactor（2026-12-04）：AM-11 第一批拆分今日复习页：`ReviewQueue.vue` **1622→415 行**，新增 `features/review/model.ts` 纯函数与 `useReviewQueue`/`useReviewStudy`，拆出到期/概览/排期/闪卡/回忆弹层 5 个组件；逾期 30/7 天分层、默认筛选、搜索、深链接、7 天柱高与自评文案不再写在页面；SM-2、回执、账号隔离和原有无障碍文案不变。前端 **42 文件/330 项**、`vue-tsc`、生产构建与 `review-recall` 2 条 E2E 通过，见[验收](docs/verification/前端AM11-ReviewQueue纯函数抽取与拆分验收-2026-12-04.md)。
 
 - build（2026-12-04）：补做 CM-21 Docker 镜像实际构建：`yirenyike-backend:cm22` 与 `yirenyike-ai:cm22` 均构建成功；容器内 `import app.main` 通过，uid 999 非 root，AI 为 CPU 版 torch 2.15.0+cpu，镜像内无 `.env`。本机 Docker Hub DNS 异常，使用已有 `docker.m.daocloud.io/library/python:3.12-slim` 本地标签绕行，未改 Dockerfile。运行态全链路未验，见[验收](docs/verification/代码管理CM21-Docker构建验收-2026-12-04.md)。
