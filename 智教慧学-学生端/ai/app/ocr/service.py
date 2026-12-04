@@ -12,18 +12,48 @@ from typing import Optional, Callable, Awaitable
 from fastapi import UploadFile
 from loguru import logger
 
-from mineru.cli.common import (
-    aio_do_parse,
-    do_parse,
-    normalize_upload_filename,
-    normalize_task_stem,
-    read_fn,
-    uniquify_task_stems,
-)
-
 from app.config import settings
 from app.ocr.schemas import StoredUpload, OcrParseParams
 from app.ocr.batching import pdf_ranges, write_pdf_batch, collect_batch
+
+
+# MinerU 只在真正 OCR 时导入：AI 服务启动、健康检查和不需要 OCR 的单元测试
+# 不应被迫加载 torch/模型依赖。生产镜像仍由 requirements.lock 安装完整依赖；
+# CI 使用 requirements.ci.txt 轻量依赖时，缺 mineru 的 OCR 用例单独 skip。
+def normalize_upload_filename(filename: str) -> str:
+    from mineru.cli.common import normalize_upload_filename as _fn
+
+    return _fn(filename)
+
+
+def normalize_task_stem(stem: str) -> str:
+    from mineru.cli.common import normalize_task_stem as _fn
+
+    return _fn(stem)
+
+
+def uniquify_task_stems(stems: list[str]) -> tuple[list[str], list[str]]:
+    from mineru.cli.common import uniquify_task_stems as _fn
+
+    return _fn(stems)
+
+
+def read_fn(path: Path) -> bytes:
+    from mineru.cli.common import read_fn as _fn
+
+    return _fn(path)
+
+
+def do_parse(**kwargs) -> None:
+    from mineru.cli.common import do_parse as _fn
+
+    return _fn(**kwargs)
+
+
+async def aio_do_parse(**kwargs) -> None:
+    from mineru.cli.common import aio_do_parse as _fn
+
+    return await _fn(**kwargs)
 
 
 # 支持的文件后缀

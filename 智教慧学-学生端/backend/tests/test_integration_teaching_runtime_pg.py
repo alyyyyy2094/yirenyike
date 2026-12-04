@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """P3 真实 PostgreSQL 集成：迁移后的表、行锁租约、等待恢复与事件保留。
 
-设置 TEST_TEACHING_RUNTIME_POSTGRES_URL 后运行；否则跳过，SQLite 用例不能替代。
+设置 TEST_TEACHING_RUNTIME_POSTGRES_URL 或 INTEGRATION_DATABASE_URL 后运行；
+默认使用随机 schema，不触碰业务表；否则跳过，SQLite 用例不能替代。
 """
 from __future__ import annotations
 
@@ -31,14 +32,17 @@ from app.schemas.teaching_runtime import (
 )
 from app.services.teaching_runtime.p3.runtime import ExecutionLost, TeachingRuntime, utcnow
 from app.services.teaching_runtime.p5.formal import FormalCommandAdapter
+from integration_guard import guarded_database_url
 
-PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL")
+PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL") or os.getenv("INTEGRATION_DATABASE_URL")
+if PG_URL:
+    PG_URL = guarded_database_url(PG_URL)
 LIBS = os.getenv("P2_CANDIDATE_LIBS") or os.getenv("TEACHING_RUNTIME_LIBS")
 if LIBS:
     sys.path.insert(0, LIBS)
 
 
-@unittest.skipUnless(PG_URL, "需要 TEST_TEACHING_RUNTIME_POSTGRES_URL 指向隔离 PostgreSQL")
+@unittest.skipUnless(PG_URL, "需要 TEST_TEACHING_RUNTIME_POSTGRES_URL 或 INTEGRATION_DATABASE_URL 指向隔离 PostgreSQL")
 class TeachingRuntimeP3PostgresTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.schema = "verify_p3_" + uuid4().hex

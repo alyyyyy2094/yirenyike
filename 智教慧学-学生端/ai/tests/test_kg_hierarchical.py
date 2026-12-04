@@ -472,14 +472,8 @@ class TestCrossChapterExtractor:
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-# Mock mineru and OCR modules (not available in local dev environment)
-import sys
-for _mod in ["mineru", "mineru.cli", "mineru.cli.common", "mineru.cli.doc_analyze",
-             "mineru.model", "mineru.model.doc_analyze", "mineru.pipeline",
-             "app.ocr.service", "app.ocr.schemas"]:
-    if _mod not in sys.modules:
-        sys.modules[_mod] = MagicMock()
-
+# app.ocr.service 已改为按需导入 MinerU；这里不再用 sys.modules 占位，
+# 避免把 MagicMock 泄漏给后续真正需要 MinerU 的上传用例。
 from app.kg_pipeline.pipeline import KGPipeline
 
 

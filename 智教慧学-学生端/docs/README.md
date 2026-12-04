@@ -1,6 +1,6 @@
 # 一人一课：文档导航
 
-> 更新日期：2026-12-04。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
+> 更新日期：2026-12-05。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
 >
 > 当前状态只维护在 [STATUS](STATUS.md)。本页只做导航，不复制进度、测试数或待办，避免多处漂移。
 
@@ -22,6 +22,7 @@
 | [AM-06 第三批任务与视频 Redis 复用验收](verification/架构治理AM06-3任务与视频Redis复用验收-2026-12-04.md) | 视频路由/任务 worker 共享 Redis 与池状态 |
 | [STATUS 历史快照截至 2026-12-04](engineering/STATUS历史快照-截至-2026-12-04.md) | 已移出的 Agent 流式/HTTPS 修复流水 |
 | [AM13-14 验收](verification/AM13-14真实集成骨架与运行态治理验收-2026-12-04.md) | 真实 PG/AGE/Redis 骨架、CI integration job、restart 策略与启动脚本 |
+| [AM-13 剩余闸门验收](verification/AM13-剩余集成闸门验收-2026-12-05.md) | AI 轻量 CI 转强制、backend lock 统一、跨账号 HTTP/迁移降级/回执回滚与 SSE 路由级闸门 |
 | [AM-14 运行观测与仓库卫生验收](verification/架构治理AM14运行观测与仓库卫生验收-2026-12-04.md) | 请求号透传、受保护 `/metrics`、仓库盘点脚本与未覆盖边界 |
 | [AM-14 第二批指标接入观测栈验收](verification/架构治理AM14-2指标接入观测栈验收-2026-12-05.md) | metrics-gateway、Prometheus 抓取、告警、Grafana 面板与冒烟边界 |
 | [请求号与基础指标接口](interfaces/运行态请求号与基础指标-接口-2026-12-04.md) | `X-Request-ID` 规则、指标名、认证与边界 |
