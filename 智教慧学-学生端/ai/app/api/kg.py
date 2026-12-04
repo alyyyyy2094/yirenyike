@@ -106,7 +106,11 @@ async def build_migration_plan_route(req: dict):
     )
     task_id = str(_uuid.uuid4())
     r = aioredis.from_url(app_settings.REDIS_URL)
-    cache_migration(r, task_id, plan, old_name, new_name)
+    try:
+        # 必须 await：异步 Redis 客户端不 await 时协程不会执行，确认阶段必然 404
+        await cache_migration(r, task_id, plan, old_name, new_name)
+    finally:
+        await r.aclose()
     return {"task_id": task_id, "old_graph_name": old_name, "new_graph_name": new_name, **plan}
 
 

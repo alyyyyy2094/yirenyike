@@ -2,6 +2,7 @@
 
 - fix（2026-12-04）：修复 Agent 请求体大小中间件取消流式响应导致的“模型服务暂时不可用”：回放请求体后必须委托原始 `receive` 等待真实断开，不能立即返回 `http.disconnect`。真实回合已返回完整归并排序回答，HTTP 流 315 帧，Agent **272 项**测试通过。
 - fix（2026-12-04）：Agent 模型 HTTPS 改为 `truststore` 注入系统证书库，修复代理 TLS 解密下间歇 `CERTIFICATE_VERIFY_FAILED` 导致模型服务不可用；新增 `truststore>=0.9` 依赖并补充 Agent README。三路并发真实模型调用与 Agent 270 项测试通过。
+- fix（2026-12-04）：AM-02 迁移缓存异步修复：`cache_migration`/`load_migration` 改为 async，plan 路由 `await` 写入并关闭 Redis 客户端；缓存 key/TTL 统一为 `kg:migration:{task_id}` / 1h；后端确认成功后删除缓存，重复确认与过期均返回 404；新增异步缓存单测、真实 Redis 往返与后端 404 回归。
 - fix（2026-12-04）：AM-01 AI 追加合并事务化：`storage_append.write_append` 改 `autocommit=False` 单事务，最后一条边失败时节点/别名/边/章节挂载全部回滚；图名会话级 advisory lock 覆盖"刷新快照 → BGE 挂载计算 → 事务写入"，并发确认不会按旧快照重复建边；描述融合/BGE 外部调用留在事务外；新增单元回滚测试与真实 AGE 并发/回滚集成测试（默认跳过）。
 - docs（2026-12-04）：新增[代码架构长期维护与并行治理计划](docs/plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)，登记 AM-01～AM-14 工作流、四条并行 lane、文件所有权、验收与停止条件；同步计划索引和 STATUS，未改业务代码。
 - build（2026-12-04）：补做 CM-21 Docker 镜像实际构建：`yirenyike-backend:cm22` 与 `yirenyike-ai:cm22` 均构建成功；容器内 `import app.main` 通过，uid 999 非 root，AI 为 CPU 版 torch 2.15.0+cpu，镜像内无 `.env`。本机 Docker Hub DNS 异常，使用已有 `docker.m.daocloud.io/library/python:3.12-slim` 本地标签绕行，未改 Dockerfile。运行态全链路未验，见[验收](docs/verification/代码管理CM21-Docker构建验收-2026-12-04.md)。

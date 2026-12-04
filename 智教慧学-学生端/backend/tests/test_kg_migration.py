@@ -69,6 +69,10 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
         task_guard = patch('app.services.account_access.require_task', AsyncMock())
         task_guard.start()
         self.addCleanup(task_guard.stop)
+        # 缓存消费是 Redis 副作用，单独由 MigrationCacheTests 覆盖。
+        drop_guard = patch('app.api.kg_migration._drop_cached_plan', AsyncMock())
+        self.drop_cached_plan = drop_guard.start()
+        self.addCleanup(drop_guard.stop)
         self.engine = create_engine("sqlite:///:memory:")
         self.session = _prepare(self.engine)
         from app.core.account_scope import actor_id
@@ -133,6 +137,8 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
             g2 = self.session.get(KgGraph, 2)
             self.assertEqual(g1.scope, "material")
             self.assertEqual(g2.scope, "base")
+            # 确认成功后消费缓存：同一 task 不能再次执行
+            self.drop_cached_plan.assert_awaited_once_with("task-1")
         finally:
             await client.aclose()
             app.dependency_overrides.clear()
@@ -146,6 +152,7 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
                 await migration_confirm("task", request, {"id": 7}, self.db)
         self.assertEqual(error.exception.status_code, 409)
         self.db.commit.assert_not_awaited()
+        self.drop_cached_plan.assert_not_awaited()
         self.assertEqual(self.session.get(Question, 102).kg_node_name, "二叉排序树")
 
     async def test_confirm_rejects_changed_target_name(self):
@@ -155,6 +162,7 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
                 await migration_confirm("task", request, {"id": 7}, self.db)
         self.assertEqual(error.exception.status_code, 400)
         self.db.execute.assert_not_awaited()
+        self.drop_cached_plan.assert_not_awaited()
 
     async def test_confirm_rejects_unknown_pair(self):
         async def user_override():
@@ -174,6 +182,26 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await client.aclose()
             app.dependency_overrides.clear()
+
+
+class MigrationCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def test_expired_plan_returns_404_and_closes_client(self):
+        from app.api import kg_migration
+        client = SimpleNamespace(get=AsyncMock(return_value=None), aclose=AsyncMock())
+        with patch("app.api.kg_migration.aioredis.from_url", return_value=client):
+            with self.assertRaises(HTTPException) as error:
+                await kg_migration._load_cached_plan("gone")
+        self.assertEqual(error.exception.status_code, 404)
+        client.get.assert_awaited_once_with("kg:migration:gone")
+        client.aclose.assert_awaited_once()
+
+    async def test_drop_uses_shared_key_prefix(self):
+        from app.api import kg_migration
+        client = SimpleNamespace(delete=AsyncMock(return_value=1), aclose=AsyncMock())
+        with patch("app.api.kg_migration.aioredis.from_url", return_value=client):
+            await kg_migration._drop_cached_plan("task-9")
+        client.delete.assert_awaited_once_with("kg:migration:task-9")
+        client.aclose.assert_awaited_once()
 
 
 class MigrationPlanApiTests(unittest.IsolatedAsyncioTestCase):
