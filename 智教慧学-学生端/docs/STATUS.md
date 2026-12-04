@@ -3,10 +3,7 @@
 > - A 层：47/47 小节各有至少一个可判分检查点。
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0。
 > - 47×10 能力矩阵：ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
-## Agent 模型流式请求修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-model-http-log-20261204`）
-- [x] `BodySizeLimitMiddleware` 回放请求体后改为委托原始 `receive` 等待真实断开；原实现第二次 `receive` 直接返回 `http.disconnect`，使 `StreamingResponse` 被取消，表现为 200/0 行事件，后端误判 `MODEL_UNAVAILABLE`。新增流式回归 2 项；真实 HTTP 流 315 帧，真实学习回合返回完整归并排序回答；Agent **272 项**测试通过。
-## Agent 模型 HTTPS 证书修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/agent-truststore-20261204`）
-- [x] Agent `llm_planning.py` 注入 `truststore` 使用系统证书库；新增 `truststore>=0.9` 依赖并更新 README。代理 TLS 解密下原先间歇 `CERTIFICATE_VERIFY_FAILED`，表现为 `/ready` 正常但回合落到“模型服务暂时不可用”。三路并发真实模型调用、Agent 270 项测试通过；本机外部 venv 已安装 0.10.5。
+- 2026-12-04 Agent 模型流式请求与 HTTPS 证书修复已完成，见[历史快照](engineering/STATUS历史快照-截至-2026-12-04.md)。
 ## 代码架构长期维护与并行治理（2026-12-04，负责人：项目维护者，[计划](plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)：AM-01～AM-14 / 四条 lane / 文件所有权与验收边界）
 - [x] AM-01/AM-02 图谱合并事务与迁移缓存修复（2026-12-04，负责人：实施 AI Agent，分支 `fix/am-01-02-kg-transaction-migration`）：`write_append` 改单事务 + 图名 advisory lock，并发确认按锁内最新快照判重；`cache_migration`/`load_migration` 改 async 并 await，确认后消费缓存（重复确认/过期 404）。AI 全量 **502 passed / 3 skipped**，后端 `test_kg_migration.py` **7 项**。见[AM-01](verification/架构治理AM01追加合并事务化验收-2026-12-04.md)与[AM-02](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md)。
 - [x] AM-06 AI 数据库连接收口（2026-12-04，负责人：实施 AI Agent，分支 `fix/am-01-02-kg-transaction-migration`）：第一批统一 DSN、删重复鉴权、psycopg2 退场；第二批新增 `app/db/pgvector.py` 进程池（未初始化回退单连接）与 `app/db/redis.py` 共享客户端，RAG/入库/语义查找/试卷切片删除/`api/kg.py`/`api/exam.py`/`node_split.py` 复用；第三批 `api/video.py`、`tasks/kg_build.py`/`paper_parse.py`/`video_note.py`、worker 循环统一共享 Redis，worker 退出 `close_redis()`，`pgvector.pool_stats()` 提供池 size/idle/min/max。AI 全量 **514 passed / 3 skipped**，真实本机 PostgreSQL 连接池/向量检索与 Redis 缓存通过。见[第一批](verification/架构治理AM06-1数据库连接收口验收-2026-12-04.md)、[第二批](verification/架构治理AM06-2连接池与Redis共享验收-2026-12-04.md)与[第三批](verification/架构治理AM06-3任务与视频Redis复用验收-2026-12-04.md)验收。
