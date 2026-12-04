@@ -43,7 +43,7 @@ class AccountScopeTests(unittest.IsolatedAsyncioTestCase):
         conn = SimpleNamespace(fetch=fetch, close=AsyncMock())
         token = current_student.set(7)
         try:
-            with patch('app.engines.rag.pipeline.asyncpg.connect', AsyncMock(return_value=conn)):
+            with patch('app.db.pgvector.asyncpg.connect', AsyncMock(return_value=conn)):
                 await RagPipeline(pg_dsn='unused')._vector_search([0.0], course_id=1, kg_graph_ids=[6], source_names=['同名笔记.md'])
         finally:
             current_student.reset(token)
@@ -63,7 +63,7 @@ class AccountScopeTests(unittest.IsolatedAsyncioTestCase):
         ingestion = DocIngestion(pg_dsn='unused')
         token = current_student.set(8)
         try:
-            with patch('app.engines.rag.ingestion.asyncpg.connect', AsyncMock(return_value=conn)):
+            with patch('app.db.pgvector.asyncpg.connect', AsyncMock(return_value=conn)):
                 await ingestion._batch_insert([{'text':'私有片段','entities':[], 'heading_path':[], 'sub_index':0,'parent_index':0}], [[0.0]], 6, 1, '同名笔记.md')
                 self.assertFalse(await ingestion.has_source(6, '同名笔记.md'))
         finally:

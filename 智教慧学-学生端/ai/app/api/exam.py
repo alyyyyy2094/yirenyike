@@ -10,12 +10,13 @@ import json
 import logging
 import uuid
 
-import redis.asyncio as aioredis
 from fastapi import APIRouter, Body, HTTPException
 from pydantic import BaseModel
 
 from app.config import settings
 from app.account_scope import current_student
+from app.db import pgvector
+from app.db.redis import get_redis
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import remote_profile
 from app.kg_pipeline.extraction import _kg_extraction_profile as _kg_profile
@@ -34,7 +35,7 @@ async def start_paper_parse(
 ):
     """提交试卷解析任务（异步）：拆题 → 挂接 → 挂起等人工确认"""
     task_id = str(uuid.uuid4())
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     await r.lpush("chuma:tasks", json.dumps({
         "type": "paper_parse",
         "student_id": current_student.get(),
@@ -55,7 +56,7 @@ async def start_paper_parse(
 @router.get("/parse/status/{task_id}")
 async def get_paper_parse_status(task_id: str):
     """查询解析任务状态；完成后返回整卷拆题+挂接结果"""
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     result = await r.get(f"exam:result:{task_id}")
     if result is None:
         return {"task_id": task_id, "status": "processing"}
@@ -204,13 +205,7 @@ async def delete_paper_chunks(
     source: str = Body(..., embed=True),
 ):
     """删除指定来源（试卷）的检索切片——删试卷时的存档/切片清理配套"""
-    import asyncpg
-
-    from app.config import get_pgvector_dsn
-
-    dsn = get_pgvector_dsn()
-    conn = await asyncpg.connect(dsn)
-    try:
+    async with pgvector.connection() as conn:
         deleted = await conn.fetchval(
             "WITH del AS ("
             "  DELETE FROM document_chunks "
@@ -221,8 +216,6 @@ async def delete_paper_chunks(
             kg_graph_id, source, current_student.get(),
         )
         return {"chunks_deleted": int(deleted or 0)}
-    finally:
-        await conn.close()
 
 
 _ANSWER_TYPE_HINT = {

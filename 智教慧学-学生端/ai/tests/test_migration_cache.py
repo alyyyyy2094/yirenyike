@@ -70,7 +70,7 @@ async def test_plan_route_awaits_cache_write_and_closes_client():
     plan = {"mappings": [], "unmatched": []}
 
     with patch("app.api.kg.require_graph_access", AsyncMock(side_effect=lambda name, write=False: name)), \
-         patch("app.api.kg.aioredis.from_url", return_value=redis), \
+         patch("app.api.kg.get_redis", return_value=redis) as get_redis, \
          patch("app.kg_pipeline.migration.build_migration_plan", return_value=plan):
         result = await build_migration_plan_route(
             {"old_graph_name": "kg_old", "new_graph_name": "kg_new"}
@@ -80,6 +80,8 @@ async def test_plan_route_awaits_cache_write_and_closes_client():
     key, _payload, ttl = redis.set_calls[0]
     assert key == migration_cache_key(result["task_id"])
     assert ttl == MIGRATION_TTL
-    assert redis.closed is True
+    get_redis.assert_called_once()
+    # 共享客户端由进程生命周期管理，路由不负责关闭
+    assert redis.closed is False
     assert result["old_graph_name"] == "kg_old"
     assert result["mappings"] == []

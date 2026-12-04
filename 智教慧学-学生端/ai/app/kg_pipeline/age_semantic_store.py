@@ -5,7 +5,8 @@ from typing import Sequence
 
 import asyncpg
 
-from app.config import get_pgvector_dsn, settings
+from app.config import settings
+from app.db import pgvector
 
 logger = logging.getLogger(__name__)
 
@@ -33,64 +34,60 @@ async def search_node_embeddings(
     if not selected_graphs:
         return []
 
-    conn = None
     scored: list[tuple[float, dict]] = []
     try:
-        conn = await asyncpg.connect(get_pgvector_dsn())
-        for graph_name in selected_graphs:
-            entity_table = (
-                f"{_quote_identifier(graph_name)}.{_quote_identifier('Entity')}"
-            )
-            try:
-                rows = await conn.fetch(
-                    f"""
-                    SELECT properties::text::jsonb ->> 'id' AS node_id,
-                           properties::text::jsonb ->> 'name' AS node_name,
-                           properties::text::jsonb ->> 'type' AS node_type,
-                           properties::text::jsonb ->> 'description' AS description,
-                           1 - (
-                               (((properties::text::jsonb -> 'embedding')::text)
-                                   ::vector({settings.BGE_M3_DIM}))
-                               <=> $1::vector
-                           ) AS semantic_score
-                    FROM {entity_table}
-                    WHERE properties::text::jsonb ? 'embedding'
-                    ORDER BY
-                        (((properties::text::jsonb -> 'embedding')::text)
-                            ::vector({settings.BGE_M3_DIM}))
-                        <=> $1::vector
-                    LIMIT $2
-                    """,
-                    str(list(query_vector)),
-                    top_k,
+        async with pgvector.connection() as conn:
+            for graph_name in selected_graphs:
+                entity_table = (
+                    f"{_quote_identifier(graph_name)}.{_quote_identifier('Entity')}"
                 )
-            except (asyncpg.UndefinedTableError, asyncpg.UndefinedColumnError) as e:
-                logger.warning(
-                    "AGE semantic node lookup unavailable for graph '%s': %s",
-                    graph_name,
-                    e,
-                )
-                continue
+                try:
+                    rows = await conn.fetch(
+                        f"""
+                        SELECT properties::text::jsonb ->> 'id' AS node_id,
+                               properties::text::jsonb ->> 'name' AS node_name,
+                               properties::text::jsonb ->> 'type' AS node_type,
+                               properties::text::jsonb ->> 'description' AS description,
+                               1 - (
+                                   (((properties::text::jsonb -> 'embedding')::text)
+                                       ::vector({settings.BGE_M3_DIM}))
+                                   <=> $1::vector
+                               ) AS semantic_score
+                        FROM {entity_table}
+                        WHERE properties::text::jsonb ? 'embedding'
+                        ORDER BY
+                            (((properties::text::jsonb -> 'embedding')::text)
+                                ::vector({settings.BGE_M3_DIM}))
+                            <=> $1::vector
+                        LIMIT $2
+                        """,
+                        str(list(query_vector)),
+                        top_k,
+                    )
+                except (asyncpg.UndefinedTableError, asyncpg.UndefinedColumnError) as e:
+                    logger.warning(
+                        "AGE semantic node lookup unavailable for graph '%s': %s",
+                        graph_name,
+                        e,
+                    )
+                    continue
 
-            for row in rows:
-                score = float(row["semantic_score"])
-                scored.append((score, {
-                    "id": row["node_id"],
-                    "name": row["node_name"] or row["node_id"],
-                    "type": row["node_type"] or "Concept",
-                    "description": row["description"] or "",
-                    "graph_name": graph_name,
-                    "semantic_score": score,
-                    "match_type": "age_property_semantic",
-                }))
+                for row in rows:
+                    score = float(row["semantic_score"])
+                    scored.append((score, {
+                        "id": row["node_id"],
+                        "name": row["node_name"] or row["node_id"],
+                        "type": row["node_type"] or "Concept",
+                        "description": row["description"] or "",
+                        "graph_name": graph_name,
+                        "semantic_score": score,
+                        "match_type": "age_property_semantic",
+                    }))
     except Exception as e:
         # Graphs may not have been backfilled yet. The caller retains its
         # runtime node-name embedding fallback.
         logger.warning("AGE property embedding lookup unavailable: %s", e)
         return []
-    finally:
-        if conn is not None:
-            await conn.close()
 
     scored.sort(key=lambda item: item[0], reverse=True)
     return [node for _, node in scored[:top_k]]

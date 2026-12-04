@@ -6,12 +6,11 @@ import logging
 import uuid
 from pathlib import Path
 
-import redis.asyncio as aioredis
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.config import settings
 from app.account_scope import current_student
+from app.db.redis import get_redis
 from app.graph_access import require_graph_access
 from app.kg_pipeline.markdown_hygiene import sanitize_markdown_for_merge
 from app.kg_pipeline.models import PipelineResult
@@ -46,7 +45,7 @@ async def start_kg_build(
     graph_name = await require_graph_access(graph_name, write=True)
     task_id = str(uuid.uuid4())
 
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     await r.lpush("chuma:tasks", json.dumps({
         "type": "kg_build",
         "student_id": current_student.get(),
@@ -68,7 +67,7 @@ async def start_kg_build(
 @router.get("/build/status/{task_id}")
 async def get_build_status(task_id: str):
     """查询构建任务状态；处理中时附带 chunk 级进度（改善项 5）"""
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     result = await r.get(f"kg:result:{task_id}")
     if result is None:
         resp = {"task_id": task_id, "status": "processing"}
@@ -90,7 +89,6 @@ async def build_migration_plan_route(req: dict):
     """
     import uuid as _uuid
 
-    from app.config import settings as app_settings
     from app.kg_pipeline.migration import build_migration_plan, cache_migration
     from app.kg_pipeline.storage import AgeStorage
 
@@ -105,19 +103,16 @@ async def build_migration_plan_route(req: dict):
         build_migration_plan, AgeStorage(graph_name=old_name), AgeStorage(graph_name=new_name)
     )
     task_id = str(_uuid.uuid4())
-    r = aioredis.from_url(app_settings.REDIS_URL)
-    try:
-        # 必须 await：异步 Redis 客户端不 await 时协程不会执行，确认阶段必然 404
-        await cache_migration(r, task_id, plan, old_name, new_name)
-    finally:
-        await r.aclose()
+    r = get_redis()
+    # 必须 await：异步 Redis 客户端不 await 时协程不会执行，确认阶段必然 404
+    await cache_migration(r, task_id, plan, old_name, new_name)
     return {"task_id": task_id, "old_graph_name": old_name, "new_graph_name": new_name, **plan}
 
 
 @router.get("/build/result/{task_id}")
 async def get_build_result(task_id: str):
     """获取构建结果"""
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     result = await r.get(f"kg:result:{task_id}")
     if result is None:
         raise HTTPException(status_code=404, detail="Result not found")
@@ -421,7 +416,7 @@ async def start_kg_merge(
             logger.warning("[KG] Merge input sanitize skipped (io error): %s", e)
 
     task_id = str(uuid.uuid4())
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     await r.lpush("chuma:tasks", json.dumps({
         "type": "kg_build",
         "student_id": current_student.get(),
@@ -444,7 +439,7 @@ async def start_kg_merge(
 @router.get("/merge/preview/{task_id}")
 async def get_merge_preview(task_id: str):
     """查询追加合并进度；抽取完成后返回合并预览（status=pending_confirm + plan）"""
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     result = await r.get(f"kg:result:{task_id}")
     if result is None:
         return {"task_id": task_id, "status": "processing"}
@@ -465,7 +460,7 @@ async def confirm_kg_merge(task_id: str, payload: ConfirmMergeRequest | None = N
     from app.kg_pipeline import storage_append
     from app.kg_pipeline.pipeline import KGPipeline
 
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     raw = await r.get(f"kg:pending:{task_id}")
     if raw is None:
         raise HTTPException(status_code=404, detail="合并预览不存在或已过期（有效期 1 小时）")
@@ -520,7 +515,7 @@ async def confirm_kg_merge(task_id: str, payload: ConfirmMergeRequest | None = N
 @router.post("/merge/discard/{task_id}")
 async def discard_kg_merge(task_id: str):
     """放弃合并：清理待确认缓存，不落库任何内容"""
-    r = aioredis.from_url(settings.REDIS_URL)
+    r = get_redis()
     raw = await r.get(f"kg:pending:{task_id}")
     if raw is None:
         raise HTTPException(status_code=404, detail="合并预览不存在或已过期")
