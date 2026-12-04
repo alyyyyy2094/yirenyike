@@ -1,5 +1,6 @@
 # 更新日志
 
+- fix（2026-12-04）：教学协调者回答范围收口：先判断学生问的是定义、步骤、复杂度、易错点、条件还是完整讲解，只回答被问到的部分；事实卡只展开相关字段，`unreviewed` 状态只在结尾说明一次。真实“一句话解释归并排序”已从整篇讲义降为一段定义 + 一句复杂度，Agent 10 项定向测试通过。
 - fix（2026-12-04）：修复 Agent 请求体大小中间件取消流式响应导致的“模型服务暂时不可用”：回放请求体后必须委托原始 `receive` 等待真实断开，不能立即返回 `http.disconnect`。真实回合已返回完整归并排序回答，HTTP 流 315 帧，Agent **272 项**测试通过。
 - fix（2026-12-04）：Agent 模型 HTTPS 改为 `truststore` 注入系统证书库，修复代理 TLS 解密下间歇 `CERTIFICATE_VERIFY_FAILED` 导致模型服务不可用；新增 `truststore>=0.9` 依赖并补充 Agent README。三路并发真实模型调用与 Agent 270 项测试通过。
 - refactor（2026-12-04）：AM-06 第三批任务与视频 Redis 复用：`api/video.py`、`tasks/kg_build.py`/`paper_parse.py`/`video_note.py` 与 worker 消费循环统一使用 `app/db/redis.py` 共享客户端，移除每任务/每进度回调 `from_url` 与重复关闭；worker 退出调用 `close_redis()`；新增 `pgvector.pool_stats()` 只读池状态。AI 全量 **514 passed / 3 skipped**。

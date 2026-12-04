@@ -7,7 +7,7 @@ from pydantic import SecretStr, ValidationError
 from learning_agent.llm_planning import Completion
 from learning_agent.service import create_app
 from learning_agent.settings import ModelSettings
-from learning_agent.teaching_step import TeachingStepInput, decide_teaching_step
+from learning_agent.teaching_step import PROMPT, TeachingStepInput, decide_teaching_step
 
 
 PAYLOAD = {
@@ -167,6 +167,7 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_delegation_rejects_wrong_service_or_student_before_model(self):
         app = create_app(self.settings, SecretStr("fixture-service"))
+
         with patch("learning_agent.service.decide_teaching_step", new=AsyncMock(
                 return_value={"decision": DECISION})) as delegate:
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
@@ -176,3 +177,13 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
                         headers={"X-Service-Token": token, "X-Student-ID": student})
                     self.assertEqual(response.status_code, expected)
             self.assertEqual(delegate.await_count, 1)
+
+
+class PromptScopeTests(unittest.TestCase):
+    def test_fact_card_prompt_only_expands_the_asked_fields(self):
+        self.assertIn("只回答被问到的部分", PROMPT)
+        self.assertIn("只选与当前问题直接相关的字段", PROMPT)
+        self.assertNotIn(
+            "用 cards 的 conditions/complexity/steps/invariants/common_errors 组织回答",
+            PROMPT,
+        )
