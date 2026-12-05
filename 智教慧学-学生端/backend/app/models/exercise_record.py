@@ -14,6 +14,8 @@ class ExerciseRecord(Base):
     kg_id = Column(BigInteger, ForeignKey("kg_graphs.id"), nullable=True)
     course_id = Column(BigInteger, ForeignKey("courses.course_id"), nullable=True)
     kg_node_name = Column(String(128), nullable=True, index=True)
+    # 稳定节点 UID（AGE n.uid）；与题目的 kg_node_uid 同源双写，旧数据可空
+    kg_node_uid = Column(String(36), nullable=True, index=True)
     question_type = Column(String(32), nullable=True)
     question_difficulty = Column(SmallInteger, nullable=True)
     # 本次作答是否用了提示/讲解（P3 过程信号，仅标注不进 kg_degree）

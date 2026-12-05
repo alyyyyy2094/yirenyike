@@ -21,23 +21,50 @@ class MistakePatternService:
             name, uid = await resolve_graph_node(data.kg_id, data.node_name, db, subject="共性条目")
 
         # 幂等：同 (学生, 图, 知识点, 题型) 的 active 条目刷新描述，不重复堆积。
-        filters = [
+        # 知识点身份 UID 优先；旧行 UID 为空时按名字回退并在本轮补齐。
+        base_filters = [
             MistakePattern.stu_id == student_id,
             MistakePattern.status == "active",
             MistakePattern.question_type.is_(None) if data.question_type is None
             else MistakePattern.question_type == data.question_type,
         ]
+        existing = None
         if data.kg_id is None:
-            filters += [MistakePattern.kg_id.is_(None), MistakePattern.kg_node_name.is_(None)]
+            existing = await db.scalar(select(MistakePattern).where(
+                *base_filters,
+                MistakePattern.kg_id.is_(None),
+                MistakePattern.kg_node_name.is_(None),
+            ))
         else:
-            filters += [MistakePattern.kg_id == data.kg_id, MistakePattern.kg_node_name == name]
-        existing = await db.scalar(select(MistakePattern).where(*filters))
+            by_uid = None
+            if uid:
+                by_uid = await db.scalar(select(MistakePattern).where(
+                    *base_filters,
+                    MistakePattern.kg_id == data.kg_id,
+                    MistakePattern.kg_node_uid == uid,
+                ))
+            by_name = await db.scalar(select(MistakePattern).where(
+                *base_filters,
+                MistakePattern.kg_id == data.kg_id,
+                MistakePattern.kg_node_name == name,
+            ))
+            if by_name is not None and uid and by_name.kg_node_uid and by_name.kg_node_uid != uid:
+                from fastapi import HTTPException
+                raise HTTPException(409, "知识点身份冲突，请刷新图谱后重试")
+            if by_uid is not None and by_name is not None and by_uid.id != by_name.id:
+                from fastapi import HTTPException
+                raise HTTPException(409, "知识点身份存在重复条目，请先处理历史数据")
+            existing = by_uid or by_name
 
         if existing is not None:
             existing.description = data.description
             existing.suggestion = data.suggestion
             existing.evidence = data.evidence
             existing.last_seen = datetime.now(timezone.utc)
+            if name and existing.kg_node_name != name:
+                existing.kg_node_name = name
+            if uid and existing.kg_node_uid is None:
+                existing.kg_node_uid = uid
             if data.course_id is not None:
                 existing.course_id = data.course_id
             await commit_or_flush(db)

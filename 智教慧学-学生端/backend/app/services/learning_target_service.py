@@ -10,7 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
-from sqlalchemy import bindparam, func, select, text
+from sqlalchemy import and_, bindparam, func, or_, select, text
 
 from app.models.document_chunk import DocumentChunkRow
 from app.models.question import Question
@@ -534,7 +534,9 @@ class LearningTargetService:
         }
         learner = None
         if match.node is not None and match.section is not None:
-            counts = await self._counts(db, course, match.node, match.section, match.capability)
+            counts = await self._counts(
+                db, course, match.node, match.section, match.capability, index,
+            )
             if include_learner and student is not None:
                 from app.services.learning_chapter_service import section_learner
                 learner = await section_learner(
@@ -553,7 +555,8 @@ class LearningTargetService:
             raise HTTPException(409, "目标节点身份已变化，请重新确认目标")
         return node
 
-    async def _counts(self, db, course, node: dict, section: dict, capability: Capability | None) -> dict:
+    async def _counts(self, db, course, node: dict, section: dict,
+                      capability: Capability | None, index: GraphIndex) -> dict:
         section_name = str(section.get("name") or "")
         section_pattern = f"%{section_name}%"
         # visible：走当前学生账号范围（OwnedResource 的 owner/is_public 过滤）。
@@ -579,27 +582,51 @@ class LearningTargetService:
         node_names = list(capability.practice_node_names) if capability and capability.practice_node_names else [
             str(node.get("name") or "")
         ]
+        node_names = [name for name in node_names if name]
+        node_uids = sorted({
+            str(index.nodes_by_name[name].get("uid"))
+            for name in node_names
+            if name in index.nodes_by_name and index.nodes_by_name[name].get("uid")
+        })
+        question_filter = (
+            or_(
+                Question.kg_node_uid.in_(node_uids),
+                and_(Question.kg_node_uid.is_(None), Question.kg_node_name.in_(node_names)),
+            )
+            if node_uids
+            else Question.kg_node_name.in_(node_names)
+        )
         rows = (await db.execute(
             select(Question.question_id, Question.question_description, Question.question_type).where(
                 Question.course_id == course.course_id,
                 Question.kg_id == course.kg_id,
-                Question.kg_node_name.in_(node_names),
+                question_filter,
             )
         )).all()
         total_rows = []
         if node_names:
+            identity_sql = (
+                "(kg_node_uid IN :uids OR (kg_node_uid IS NULL AND kg_node_name IN :names))"
+                if node_uids else "kg_node_name IN :names"
+            )
             total_stmt = text(
-                """
+                f"""
                 SELECT question_description, question_type FROM questions
                 WHERE course_id = :course_id AND kg_id = :kg_id
-                  AND kg_node_name IN :names
+                  AND {identity_sql}
                 """
-            ).bindparams(bindparam("names", expanding=True))
-            total_rows = (await db.execute(total_stmt, {
+            ).bindparams(
+                bindparam("names", expanding=True),
+                *( [bindparam("uids", expanding=True)] if node_uids else [] ),
+            )
+            params = {
                 "course_id": course.course_id,
                 "kg_id": course.kg_id,
                 "names": node_names,
-            })).all()
+            }
+            if node_uids:
+                params["uids"] = node_uids
+            total_rows = (await db.execute(total_stmt, params)).all()
         # 当前任务控制器只支持单选 A/B/C/D；其他题型可留在普通题库，不能计入可执行的练习。
         def runnable(row) -> bool:
             return row.question_type == "single_choice" and _practice_match(row.question_description, capability)

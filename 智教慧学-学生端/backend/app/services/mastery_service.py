@@ -24,6 +24,8 @@ from app.core.unit_of_work import commit_or_flush
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
+from app.services.graph_snapshot import GraphUnavailable, load_graph_snapshot
+from app.services.kg_identity import GraphIdentityIndex
 
 logger = logging.getLogger(__name__)
 
@@ -375,17 +377,19 @@ class MasteryService:
         await db.flush()
         return hierarchy
 
-    async def _get_graph_name(self, course: Course | None, db: AsyncSession) -> Optional[str]:
+    async def _get_graph(self, course: Course | None, db: AsyncSession) -> KgGraph | None:
         if isinstance(course, int):
             course = await db.get(Course, course)
         # 层级入口已读取课程，直接复用，避免同一次请求重复查 courses。
         if course is None or course.kg_id is None:
             return None
-
         graph_result = await db.execute(
             select(KgGraph).where(KgGraph.id == course.kg_id)
         )
-        graph = graph_result.scalar_one_or_none()
+        return graph_result.scalar_one_or_none()
+
+    async def _get_graph_name(self, course: Course | None, db: AsyncSession) -> Optional[str]:
+        graph = await self._get_graph(course, db)
         return graph.graph_name if graph else None
 
     async def _fetch_graph_data(self, graph_name: str) -> Optional[dict[str, Any]]:
@@ -468,31 +472,53 @@ class MasteryService:
         )
         mastery_rows = mastery_result.scalars().all()
 
-        graph_name = await self._get_graph_name(course, db)
-        if graph_name is None:
+        graph = await self._get_graph(course, db)
+        if graph is None:
             return self._empty_hierarchy(course_id, course_name)
 
-        # 图谱染色网关已拉过同一张图时复用结果，避免第二次上游全图查询。
-        data = graph_data if graph_data is not None else await self._fetch_graph_data(graph_name)
+        # 图谱染色网关已拉过同一张图时复用结果；否则走版本化快照，避免每次拉全图。
+        if graph_data is not None:
+            data = graph_data
+        else:
+            try:
+                data = (await load_graph_snapshot(graph, self._fetch_graph_data)).data
+            except GraphUnavailable:
+                return self._empty_hierarchy(course_id, course_name)
         if data is None:
             return self._empty_hierarchy(course_id, course_name)
 
-        # 名字沿用图谱出口；同名身份不唯一或双方UID矛盾时不借用个人记录。
-        nodes_by_name = {}
-        for node in data.get("nodes", []):
-            nodes_by_name.setdefault(node.get("name"), []).append(node)
-        mastery_rows = [m for m in mastery_rows if len(nodes_by_name.get(m.kg_node_name, [])) == 1
-            and (not m.kg_node_uid or not nodes_by_name[m.kg_node_name][0].get("uid")
-                 or m.kg_node_uid == nodes_by_name[m.kg_node_name][0]["uid"])]
+        # UID 优先、名字回退：改名后旧名字行按 UID 归到当前图名字；重建后 UID
+        # 变化则由新 UID 决定，旧同名行不借给新节点。同名多节点只在空 UID 时拒绝。
+        identity = GraphIdentityIndex(data.get("nodes", []))
+        rows_by_name: dict[str, list] = {}
+        for row in mastery_rows:
+            node = identity.resolve(row.kg_node_name, row.kg_node_uid)
+            if node is None:
+                continue
+            current_name = str(node.get("name") or "").strip()
+            if current_name:
+                rows_by_name.setdefault(current_name, []).append(row)
         now = _utcnow()
-        degree_map = {m.kg_node_name: effective_degree(
-            m.kg_degree, m.answered_count, getattr(m, "last_answered_at", None), now,
-        ) for m in mastery_rows}
-        answered_map = {m.kg_node_name: int(m.answered_count or 0) for m in mastery_rows}
-        correct_map = {m.kg_node_name: int(m.correct_count or 0) for m in mastery_rows}
-        confidence_map = {
-            m.kg_node_name: confidence_of(m.answered_count) for m in mastery_rows
-        }
+        degree_map: dict[str, float] = {}
+        answered_map: dict[str, int] = {}
+        correct_map: dict[str, int] = {}
+        confidence_map: dict[str, float] = {}
+        for name, rows in rows_by_name.items():
+            total = sum(max(0, int(row.answered_count or 0)) for row in rows)
+            if total <= 0:
+                continue
+            weighted = sum(
+                effective_degree(
+                    row.kg_degree, row.answered_count,
+                    getattr(row, "last_answered_at", None), now,
+                ) * max(0, int(row.answered_count or 0))
+                for row in rows
+            )
+            degree_map[name] = weighted / total
+            answered_map[name] = total
+            correct_map[name] = sum(int(row.correct_count or 0) for row in rows)
+            confidence_map[name] = confidence_of(total)
+        nodes_by_name = identity.name_groups
 
         hierarchy = self._parse_hierarchy(data)
         chapters = [

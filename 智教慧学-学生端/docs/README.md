@@ -17,6 +17,8 @@
 | [AM-03 事务边界设计与试点](engineering/AM-03事务边界设计与试点-2026-12-04.md) | UnitOfWork 所有权规则、事务感知助手、写入口与全量收口 |
 | [AM-03 事务边界试点验收](verification/AM-03事务边界试点验收-2026-12-04.md) | 试点阶段的定向/全量回归与真实 PG 隔离 schema |
 | [AM-03 事务所有权全量收口验收](verification/AM-03事务所有权全量收口验收-2026-12-05.md) | 177 处 commit/24 处 rollback 收口、静态闸门与全量回归 |
+| [AM-04 知识点 UID 身份收口验收](verification/架构治理AM04知识点UID身份收口验收-2026-12-05.md) | ExerciseRecord UID、迁移 060、UID 优先读取、580 行回填/回滚与四类身份回归 |
+| [AM-05 图快照与读模型验收](verification/架构治理AM05图快照与读模型验收-2026-12-05.md) | Redis 版本化整图快照、25 个 `load_scope` 收口、stale 降级与快照指标 |
 | [CM-21 Docker 构建验收](verification/代码管理CM21-Docker构建验收-2026-12-04.md) | backend/ai 镜像实际构建、容器内导入与未验证边界 |
 | [AM-01 追加合并事务化验收](verification/架构治理AM01追加合并事务化验收-2026-12-04.md) | 单事务回滚、图级合并互斥与真实 AGE 并发验证 |
 | [AM-02 迁移缓存异步修复验收](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md) | 迁移计划异步写入 Redis、确认消费与过期 404 |
@@ -28,6 +30,7 @@
 | [AM-13 剩余闸门验收](verification/AM13-剩余集成闸门验收-2026-12-05.md) | AI 轻量 CI 转强制、backend lock 统一、跨账号 HTTP/迁移降级/回执回滚与 SSE 路由级闸门 |
 | [AM-14 运行观测与仓库卫生验收](verification/架构治理AM14运行观测与仓库卫生验收-2026-12-04.md) | 请求号透传、受保护 `/metrics`、仓库盘点脚本与未覆盖边界 |
 | [AM-14 第二批指标接入观测栈验收](verification/架构治理AM14-2指标接入观测栈验收-2026-12-05.md) | metrics-gateway、Prometheus 抓取、告警、Grafana 面板与冒烟边界 |
+| [AM-14 第三批收尾验收](verification/架构治理AM14-3收尾验收-2026-12-05.md) | 旧 worktree 容器退场、restart 策略实测、仓库 `--apply`、Prometheus/Grafana 实际抓取与面板查询 |
 | [请求号与基础指标接口](interfaces/运行态请求号与基础指标-接口-2026-12-04.md) | `X-Request-ID` 规则、指标名、认证与边界 |
 | [文档规范](文档规范.md) | 新增/移动文档前先读 |
 

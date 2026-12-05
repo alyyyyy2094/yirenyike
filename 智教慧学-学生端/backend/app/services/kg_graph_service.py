@@ -8,7 +8,7 @@ from typing import Optional
 from uuid import uuid4
 
 import redis.asyncio as aioredis
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -118,6 +118,13 @@ class KgGraphService:
             select(KgGraph).where(KgGraph.id == graph_id)
         )
         return result.scalar_one_or_none()
+
+    async def touch_graph(self, graph_id: int, db: AsyncSession) -> None:
+        """图内容被 AI 侧改写但统计未变时，bump 版本以失效图快照缓存。"""
+        await db.execute(
+            update(KgGraph).where(KgGraph.id == graph_id).values(updated_at=func.now())
+        )
+        await commit_or_flush(db)
 
     async def update_graph_stats(
         self,

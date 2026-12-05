@@ -116,7 +116,9 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("二叉排序树", mastery)
             self.assertEqual((mastery["BST"].kg_node_uid, mastery["BST"].answered_count), ("u-new-bst", 2))
             self.assertEqual(self.session.get(Question, 102).kg_node_name, "BST")
-            self.assertEqual(self.session.get(ExerciseRecord, 2).kg_node_name, "BST")
+            record_2 = self.session.get(ExerciseRecord, 2)
+            self.assertEqual(record_2.kg_node_name, "BST")
+            self.assertEqual(record_2.kg_node_uid, "u-new-bst")
             # 未在确认对中的知识点（队列）只做图身份换绑，uid 不动
             self.assertEqual(mastery["队列"].kg_id, 2)
             self.assertIsNone(mastery["队列"].kg_node_uid)
@@ -125,6 +127,7 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(question.kg_id, 2)
             record = self.session.get(ExerciseRecord, 1)
             self.assertEqual(record.kg_id, 2)
+            self.assertEqual(record.kg_node_uid, "u-new-list")
             stuck = self.session.get(StuckPoint, 1)
             self.assertEqual(stuck.kg_id, 2)
             self.assertEqual(stuck.kg_node_uid, "u-new-list")

@@ -134,7 +134,8 @@ class ApiSqlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.create(kg_id=99, node_name="栈")).status_code, 404)
         self.assertEqual((await self.create(kg_id=14, node_name="栈")).status_code, 409)
         for body, expected in [({"nodes": [{"name": "队列"}]}, 422),
-                               ({"nodes": [{"name": "栈"}, {"name": "栈"}]}, 409), ({}, 503)]:
+                               ({"nodes": [{"name": "栈"}, {"name": "栈"}]}, 409),
+                               ({"nodes": [{"name": "栈"}]}, 409), ({}, 503)]:
             fake = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=body)))
             with patch("app.services.kg_node.httpx.AsyncClient", return_value=fake):
                 self.assertEqual((await self.create(kg_id=12, node_name="栈")).status_code, expected)

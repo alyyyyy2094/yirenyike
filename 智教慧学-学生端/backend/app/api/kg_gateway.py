@@ -809,5 +809,9 @@ async def analyze_node_split(request: Request, current_user: dict = Depends(get_
 @router.post("/split/confirm/{task_id}")
 async def confirm_node_split(task_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     """确认拆分：单事务新建拆分节点并重定向裁决簇的边（题目/掌握度按名保留在原名节点）"""
-    await require_task('kg_split', task_id)
-    return await _proxy(request, "POST", f"/kg/split/confirm/{task_id}")
+    task = await require_task('kg_split', task_id)
+    result = await _proxy(request, "POST", f"/kg/split/confirm/{task_id}")
+    # 拆分改了 AGE 内容但未必改统计；显式 bump 版本，避免图快照继续命中旧图。
+    async with async_session() as db:
+        await KgGraphService().touch_graph(task.target_graph_id, db)
+    return result

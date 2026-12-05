@@ -59,7 +59,7 @@ class ExamQuestion(Base):
     question_difficulty = Column(SmallInteger, nullable=True)
     # 挂接基准图知识点；confidence 低于阈值时为 NULL，进人工确认
     kg_node_name = Column(String(128), nullable=True)
-    kg_node_uid = Column(String(36), nullable=True)
+    kg_node_uid = Column(String(36), nullable=True, index=True)
     # exact / substring / semantic / context / manual；context不伪造数值置信度
     match_type = Column(String(20), nullable=True)
     confidence = Column(Float, nullable=True)

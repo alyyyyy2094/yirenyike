@@ -35,6 +35,9 @@ _duration_count: Counter[str] = Counter()
 _duration_sum_ms: Counter[str] = Counter()
 _duration_buckets: Counter[tuple[str, int]] = Counter()
 _exceptions: Counter[str] = Counter()
+_graph_snapshot_events: Counter[str] = Counter()
+_graph_snapshot_duration_sum_ms: Counter[str] = Counter()
+_graph_snapshot_duration_count: Counter[str] = Counter()
 
 logger = logging.getLogger("app.access")
 
@@ -87,6 +90,16 @@ def _record_request(method: str, route: str, status: int, duration_ms: int,
                 _duration_buckets[(route, boundary)] += 1
         if failed:
             _exceptions[route] += 1
+
+
+def record_graph_snapshot(event: str, duration_ms: int) -> None:
+    """记录图快照命中/回源/降级事件；标签只保留固定事件名，避免高基数。"""
+    allowed = {"hit", "miss", "stale", "timeout", "error", "unavailable", "bypass"}
+    label = event if event in allowed else "other"
+    with _lock:
+        _graph_snapshot_events[label] += 1
+        _graph_snapshot_duration_sum_ms[label] += max(0, int(duration_ms))
+        _graph_snapshot_duration_count[label] += 1
 
 
 class RequestContextMiddleware:
@@ -168,6 +181,19 @@ def render_metrics() -> list[str]:
             f'backend_request_exceptions_total{{route="{_escape_label(route)}"}} {count}'
             for route, count in sorted(_exceptions.items())
         )
+        lines.extend(
+            f'backend_graph_snapshot_total{{event="{_escape_label(event)}"}} {count}'
+            for event, count in sorted(_graph_snapshot_events.items())
+        )
+        for event in sorted(_graph_snapshot_duration_count):
+            lines.append(
+                f'backend_graph_snapshot_duration_ms_sum{{event="{_escape_label(event)}"}} '
+                f'{_graph_snapshot_duration_sum_ms[event]}'
+            )
+            lines.append(
+                f'backend_graph_snapshot_duration_ms_count{{event="{_escape_label(event)}"}} '
+                f'{_graph_snapshot_duration_count[event]}'
+            )
         return lines
 
 
@@ -186,3 +212,6 @@ def reset_metrics() -> None:
         _duration_sum_ms.clear()
         _duration_buckets.clear()
         _exceptions.clear()
+        _graph_snapshot_events.clear()
+        _graph_snapshot_duration_sum_ms.clear()
+        _graph_snapshot_duration_count.clear()

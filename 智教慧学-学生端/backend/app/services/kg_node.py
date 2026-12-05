@@ -10,13 +10,15 @@ from sqlalchemy import select
 from app.core.account_scope import service_headers
 from app.core.config import settings
 from app.models.kg_graph import KgGraph
+from app.services.kg_identity import normalize_uid
 
 
 async def resolve_graph_node(kg_id, node_name, db, subject: str = "条目"):
-    """核对知识点属于所选图谱并返回（规范名字, UID）。
+    """核对知识点属于所选图谱并返回（规范名字, 稳定 UID）。
 
     失败语义与既有卡点一致：图不存在 404 / 未构建完成 409 / 名字不在图 422 /
-    身份不唯一 409 / 图谱接口不可用 503。UID 缺失（旧节点）允许，返回 None。
+    身份不唯一 409 / 图谱接口不可用 503。新写入必须有 UID；旧图节点缺 UID 时
+    返回 409，先完成图谱重建或 UID 回填再挂接。
     """
     graph = await db.scalar(select(KgGraph).where(KgGraph.id == kg_id))
     if graph is None:
@@ -37,9 +39,12 @@ async def resolve_graph_node(kg_id, node_name, db, subject: str = "条目"):
             if len(matches) != 1:
                 raise HTTPException(409, "知识点身份不唯一，暂不能关联")
             node = matches[0]
-            uid = node.get("uid") or None
-            if uid is not None and (not isinstance(uid, str) or len(uid) > 36):
-                raise ValueError("图谱UID格式异常")
+            try:
+                uid = normalize_uid(node.get("uid"))
+            except ValueError:
+                raise HTTPException(409, "图谱 UID 格式异常，暂不能关联") from None
+            if uid is None:
+                raise HTTPException(409, "知识点缺少稳定 UID，暂不能关联；请先重建图谱或完成 UID 回填")
             return node["name"], uid
     except HTTPException:
         raise

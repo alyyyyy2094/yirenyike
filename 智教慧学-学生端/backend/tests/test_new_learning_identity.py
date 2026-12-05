@@ -57,6 +57,13 @@ class NewIdentityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await svc.ingest_questions(self.db, [self.item()], 1))["ingested"], 1)
         self.assertEqual(self.session.query(Question).one().kg_node_uid, "stack")
 
+    async def test_ingest_rejects_linked_node_without_uid(self):
+        self.data = {"nodes": [{"id": "s", "name": "栈"}], "edges": []}
+        result = await PracticeService().ingest_questions(self.db, [self.item()], 1)
+        self.assertEqual(result["ingested"], 0)
+        self.assertEqual(result["skipped"][0]["reason"], "missing_node_uid")
+        self.assertEqual(self.session.query(Question).count(), 0)
+
     async def test_unavailable_graph_never_ingests(self):
         self.data = None
         with self.assertRaises(RuntimeError):

@@ -180,7 +180,8 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
                                .values(kg_node_name=m["new_name"], kg_node_uid=m["new_uid"], kg_id=new_id))
         migrated_questions += res.rowcount or 0
         await db.execute(update(ExerciseRecord).where(ExerciseRecord.kg_id == old_id,
-            ExerciseRecord.kg_node_name == m["old_name"]).values(kg_id=new_id, kg_node_name=m["new_name"]))
+            ExerciseRecord.kg_node_name == m["old_name"]).values(
+                kg_id=new_id, kg_node_name=m["new_name"], kg_node_uid=m["new_uid"]))
         # 卡点只迁移用户确认的名字映射，双写目标名字与UID，不把旧UID冒充为新图锚点。
         await db.execute(update(StuckPoint).where(StuckPoint.kg_id == old_id,
             StuckPoint.kg_node_name == m["old_name"]).values(

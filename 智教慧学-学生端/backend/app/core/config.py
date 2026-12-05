@@ -56,6 +56,13 @@ class Settings(BaseSettings):
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
+
+    # 图快照：按 KgGraph 版本缓存 AI 全量图，普通学情读取不再每次拉全图。
+    GRAPH_SNAPSHOT_CACHE_ENABLED: bool = True
+    GRAPH_SNAPSHOT_TTL_SECONDS: int = Field(default=900, ge=1, le=86400)
+    GRAPH_SNAPSHOT_STALE_SECONDS: int = Field(default=604800, ge=60, le=2592000)
+    GRAPH_SNAPSHOT_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=30)
+
     # 原卷需长期对照时指定持久目录；空值兼容既有临时上传目录。
     EXAM_UPLOAD_DIR: str = ""
 

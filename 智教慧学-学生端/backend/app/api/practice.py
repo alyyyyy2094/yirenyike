@@ -118,11 +118,14 @@ async def list_courses(db: AsyncSession = Depends(get_db)):
 async def list_questions(
     course_id: Optional[int] = Query(None),
     kg_node_name: Optional[str] = Query(None),
+    kg_node_uid: Optional[str] = Query(None, max_length=36),
     difficulty: Optional[int] = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
     service = PracticeService()
-    return await service.list_questions(db, course_id, kg_node_name, difficulty)
+    return await service.list_questions(
+        db, course_id, kg_node_name, difficulty, kg_node_uid,
+    )
 
 
 @router.get("/questions/{question_id}", response_model=QuestionResponse)

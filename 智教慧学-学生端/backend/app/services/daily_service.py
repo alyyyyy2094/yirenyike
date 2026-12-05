@@ -10,7 +10,6 @@
   本机凌晨不开机也不穿帮。
 """
 from app.core.unit_of_work import commit_or_flush, reset_session_after_error
-import asyncio
 import logging
 import math
 from datetime import datetime, time, timedelta, timezone
@@ -18,6 +17,8 @@ from datetime import datetime, time, timedelta, timezone
 from sqlalchemy import select, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.services.graph_snapshot import GraphUnavailable, load_graph_snapshot
+from app.services.kg_identity import same_identity
 
 from app.models.course import Course
 from app.models.daily import DailyProfile, DailyQuestion
@@ -54,12 +55,13 @@ class DailyService:
         data_by_course = {}
         svc = MasteryService()
         for course in courses:
-            name = await svc._get_graph_name(course, db)
-            if name:
+            graph = await svc._get_graph(course, db)
+            if graph:
                 try:
-                    data_by_course[course.course_id] = await asyncio.wait_for(
-                        svc._fetch_graph_data(name), timeout=2.0)
-                except TimeoutError:
+                    data_by_course[course.course_id] = (
+                        await load_graph_snapshot(graph, svc._fetch_graph_data)
+                    ).data
+                except GraphUnavailable:
                     data_by_course[course.course_id] = None
         # 快照只记录身份签名；换绑、改名、UID变化或上游失效后不沿用旧图快照。
         signature = [[c.course_id, c.kg_id, sorted(
@@ -150,9 +152,11 @@ class DailyService:
                 latest[question.question_id] = (record, question)
         for record, question in latest.values():
             course = by_course.get(question.course_id)
-            if course is None or not self._question_valid(question, course, data_by_course.get(course.course_id)) or (
-                record.course_id, record.kg_id, record.kg_node_name
-            ) != (question.course_id, question.kg_id, question.kg_node_name):
+            if (course is None
+                    or not self._question_valid(question, course, data_by_course.get(course.course_id))
+                    or (record.course_id, record.kg_id) != (question.course_id, question.kg_id)
+                    or not same_identity(record.kg_node_name, record.kg_node_uid,
+                                         question.kg_node_name, question.kg_node_uid)):
                 continue
             judged = self._judged(record, question)
             if judged is None or not yesterday_start <= record.created_at < datetime.combine(today + timedelta(days=1), time.min):
@@ -298,10 +302,14 @@ class DailyService:
                         ExerciseRecord.question_id == daily.question_id,
                     ).order_by(ExerciseRecord.do_id.desc()).limit(1)
                 )).first()
-                answered_today = bool(latest is not None and today_start <= latest.created_at <
-                    today_start + timedelta(days=1) and (
-                    latest.course_id, latest.kg_id, latest.kg_node_name
-                    ) == (q.course_id, q.kg_id, q.kg_node_name) and self._judged(latest, q) is not None)
+                answered_today = bool(
+                    latest is not None
+                    and today_start <= latest.created_at < today_start + timedelta(days=1)
+                    and (latest.course_id, latest.kg_id) == (q.course_id, q.kg_id)
+                    and same_identity(latest.kg_node_name, latest.kg_node_uid,
+                                      q.kg_node_name, q.kg_node_uid)
+                    and self._judged(latest, q) is not None
+                )
                 question_payload = {
                     "question_id": q.question_id,
                     "question_description": q.question_description,

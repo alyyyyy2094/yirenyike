@@ -6,6 +6,7 @@ P3 接入生产运行时后，写动作仍通过既有命令服务执行，不�
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from typing import Any, Callable, Protocol
 
@@ -25,6 +26,8 @@ from app.services.teaching_runtime.contracts import (
     ToolResult,
     ToolScope,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ToolAdapter(Protocol):
@@ -98,6 +101,7 @@ class ToolExecutor:
             return self._failure(call, started, ErrorCode.DOMAIN_RULE_VIOLATION, ErrorCategory.INPUT,
                                  str(exc) or "动作不满足业务规则", model_correctable=True)
         except Exception:
+            logger.exception("learning tool failed: %s", call.name)
             return self._failure(call, started, ErrorCode.INTERNAL, ErrorCategory.INTERNAL,
                                  "工具执行失败")
 

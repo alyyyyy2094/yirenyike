@@ -30,7 +30,7 @@ class MistakePattern(Base):
     kg_id = Column(BigInteger, ForeignKey("kg_graphs.id", ondelete="SET NULL"), nullable=True)
     kg_node_name = Column(String(128), nullable=True)
     node_name = synonym("kg_node_name")
-    kg_node_uid = Column(String(36), nullable=True)
+    kg_node_uid = Column(String(36), nullable=True, index=True)
     # 粒度＝知识点 × 题型：题型可空（如未挂接或跨题型共性）
     question_type = Column(String(32), nullable=True)
     description = Column(Text, nullable=False)            # 共性误区（一句话理解偏差）
