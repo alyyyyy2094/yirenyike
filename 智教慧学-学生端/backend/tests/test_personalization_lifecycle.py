@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.database import Base
 from app.models import Course, Student
 from app.models.consolidation import ReviewGradeLog
+from app.schemas.learning_insight_out import (StrategyAttemptList, StrategyAttribution,
+                                               StrategyLongTermAttribution)
 from app.models.learning_run import LearningAttempt, LearningRun, LearningStrategyAttempt
 from app.services.consolidation_service import PreferenceService
 from app.services.learning_run_service import now
@@ -46,10 +48,12 @@ class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
             ))
             await db.commit()
             rows = await service.list(db, 101, 10)
+            StrategyAttemptList.model_validate({"course_id": 10, "items": rows, "total": len(rows)})
             self.assertEqual(len(rows), 2)
             persisted = (await db.execute(select(LearningStrategyAttempt))).scalars().all()
             self.assertEqual({row.run_id for row in persisted}, {"run-1"})
             report = await service.report(db, 101, 10)
+            StrategyAttribution.model_validate(report)
             self.assertEqual(report["sample_size"], 2)
             bucket = report["by_strategy"][0]
             self.assertEqual(bucket["strategy"], "contrast")
@@ -110,6 +114,7 @@ class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
             await db.commit()
             service = LearningStrategyAttemptService()
             report = await service.long_term_report(db, 101, 10, window_days=7)
+            StrategyLongTermAttribution.model_validate(report)
             self.assertEqual(report["sample_size"], 1)
             bucket = report["by_strategy"][0]
             self.assertEqual(bucket["followup_attempts"], 1)

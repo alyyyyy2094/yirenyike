@@ -115,7 +115,7 @@ class ReflectionApiTests(unittest.TestCase):
         self.assertEqual(response.json()["feedback"]["score"], 2)
 
     def test_long_term_attribution(self):
-        report = {"course_id": 1, "sample_size": 0, "by_strategy": [], "note": "无样本"}
+        report = {"course_id": 1, "window_days": 30, "sample_size": 0, "by_strategy": [], "note": "无样本"}
         with patch("app.api.learning_personalization.LearningStrategyAttemptService.long_term_report",
                    AsyncMock(return_value=report)):
             response = self.client.get("/api/learning/strategy-attribution/long-term?course_id=1")

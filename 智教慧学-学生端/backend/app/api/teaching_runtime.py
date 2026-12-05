@@ -33,6 +33,7 @@ from app.schemas.teaching_runtime import (
     RuntimeEffect,
     RuntimeExposure,
     RuntimeRollout,
+    RuntimeTeachingState,
     RuntimeTurnAccepted,
     RuntimeTurnSnapshot,
     RuntimeTurnSummary,
@@ -286,7 +287,7 @@ async def read_capabilities(user=Depends(get_current_user)):
     return {"default": "tutor", "caps": public_capabilities()}
 
 
-@router.get("/workspace/runtime/teaching-state")
+@router.get("/workspace/runtime/teaching-state", response_model=RuntimeTeachingState)
 async def read_teaching_state(
     course_id: int = Query(gt=0, lt=2**63),
     conversation_id: str | None = Query(default=None, min_length=1, max_length=64),

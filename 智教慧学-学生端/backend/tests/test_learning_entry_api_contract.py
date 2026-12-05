@@ -55,6 +55,14 @@ def test_memory_evidence_and_progress_endpoints_declare_response_models():
     assert dashboard["additionalProperties"]["type"] == "number"
 
 
+def test_memory_and_strategy_read_endpoints_declare_response_models():
+    assert _ref(_schema("/api/learning/learning-memory")) == "LearningMemoryRead"
+    assert _ref(_schema("/api/learning/strategy-attempts")) == "StrategyAttemptList"
+    assert _ref(_schema("/api/learning/strategy-attribution")) == "StrategyAttribution"
+    assert _ref(_schema("/api/learning/strategy-attribution/long-term")) == "StrategyLongTermAttribution"
+    assert _ref(_schema("/api/learning/workspace/runtime/teaching-state")) == "RuntimeTeachingState"
+
+
 def test_entry_schemas_keep_expected_fields():
     schemas = app.openapi()["components"]["schemas"]
     assert {"source", "course_id", "scope", "node_name", "goal"} <= set(

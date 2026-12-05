@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 110,
+  "modeled_operations": 115,
   "missing": [
     {
       "method": "POST",
@@ -313,10 +313,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/learning/learning-memory"
-    },
-    {
-      "method": "GET",
       "path": "/api/learning/mastery/hierarchy"
     },
     {
@@ -392,24 +388,8 @@
       "path": "/api/learning/sections/tutor"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/strategy-attempts"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/strategy-attribution"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/strategy-attribution/long-term"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/time-log"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/workspace/runtime/teaching-state"
     },
     {
       "method": "DELETE",

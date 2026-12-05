@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.schemas.learning_evidence import EvidenceSnapshot
 from app.schemas.learning_evidence_out import (MemoryAnchorRegistry, MemoryCoverage, MemoryNodeList)
+from app.schemas.learning_insight_out import LearningMemoryRead
 from app.schemas.learning_weakness import WeaknessProfile
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
 from app.services.learning_micro_topic_drills import public_micro_topic_drills
@@ -27,7 +28,7 @@ async def read_evidence_snapshot(
     return await LearningEvidenceSnapshotService().build(db, user["id"], course_id)
 
 
-@router.get("/learning/learning-memory")
+@router.get("/learning/learning-memory", response_model=LearningMemoryRead)
 async def read_learning_memory(
     course_id: int = Query(gt=0, lt=2**63),
     limit: int = Query(default=20, ge=1, le=50),

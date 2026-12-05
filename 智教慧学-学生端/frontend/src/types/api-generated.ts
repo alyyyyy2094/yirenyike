@@ -1089,6 +1089,33 @@ export interface LearningGoalContractRead {
   created_at?: string | null;
 }
 
+export interface LearningMemoryProfile {
+  weak_concepts?: string[];
+  teaching_notes?: string[];
+  source: string;
+  read_only: boolean;
+}
+
+export interface LearningMemoryRead {
+  course_id: number;
+  conversation_count: number;
+  lifecycle_nodes?: MemoryNodeRead[];
+  lifecycle_available: boolean;
+  session: LearningMemorySession;
+  profile: LearningMemoryProfile;
+  boundary: string;
+}
+
+export interface LearningMemorySession {
+  turn_count: number;
+  capabilities?: Record<string, number>;
+  recent_goals?: string[];
+  failed_turns: number;
+  plan_nodes?: MemoryPlanNode[];
+  execution_nodes?: MemoryExecutionNode[];
+  note: string;
+}
+
 export interface LearningProgress {
   course_mastery?: StudentCourseMasteryResponse[];
   knowledge_mastery?: StudentKnowledgeMasteryResponse[];
@@ -1477,6 +1504,15 @@ export interface MemoryCoverageItem {
   last_updated?: string | null;
 }
 
+export interface MemoryExecutionNode {
+  turn_id: string;
+  revision?: number | null;
+  type: string;
+  status: string;
+  source_refs?: string[];
+  summary: string;
+}
+
 export interface MemoryNodeCreate {
   course_id: number;
   node_type: string;
@@ -1522,6 +1558,15 @@ export interface MemoryNodeSupersede {
   confidence?: string;
   source_ref?: string;
   evidence_refs?: string[] | null;
+}
+
+export interface MemoryPlanNode {
+  turn_id: string;
+  revision?: number | null;
+  capability: string;
+  status: string;
+  goal: string;
+  strategy: string;
 }
 
 export interface MergeNoteRequest {
@@ -2332,6 +2377,22 @@ export interface RuntimeRollout {
   authority: RuntimeAuthority;
 }
 
+export interface RuntimeTeachingState {
+  schema_version: string;
+  version: number;
+  capability?: string | null;
+  capability_state?: Record<string, unknown>;
+  run_id?: string | null;
+  section_uid?: string | null;
+  goal?: Record<string, unknown>;
+  constraints?: Record<string, unknown>[];
+  evidence?: Record<string, unknown>[];
+  hypotheses?: Record<string, unknown>[];
+  strategy?: Record<string, unknown>;
+  artifacts?: Record<string, unknown>[];
+  budget?: Record<string, number | null>;
+}
+
 export interface RuntimeTurnAccepted {
   conversation_id: string;
   turn_id: string;
@@ -2593,6 +2654,51 @@ export interface StartGoalSession {
   request_id: string;
   course_id: number;
   goal: string;
+}
+
+export interface StrategyAttemptList {
+  course_id: number;
+  items?: LearnerStrategyAttempt[];
+  total: number;
+}
+
+export interface StrategyAttribution {
+  course_id: number;
+  sample_size: number;
+  by_strategy?: StrategyBucket[];
+  note: string;
+}
+
+export interface StrategyBucket {
+  strategy: string;
+  attempts: number;
+  independent_correct: number;
+  assisted_correct: number;
+  incorrect: number;
+  hint_requested: number;
+  avg_hint_rung: number;
+  independent_rate?: number | null;
+}
+
+export interface StrategyLongTermAttribution {
+  course_id: number;
+  window_days: number;
+  sample_size: number;
+  by_strategy?: StrategyLongTermBucket[];
+  note: string;
+}
+
+export interface StrategyLongTermBucket {
+  strategy: string;
+  attempts: number;
+  followup_attempts: number;
+  followup_correct: number;
+  independent_followup_correct: number;
+  retention_reviews: number;
+  retention_good: number;
+  followup_accuracy?: number | null;
+  independent_followup_rate?: number | null;
+  retention_rate?: number | null;
 }
 
 export interface StrengthItem {

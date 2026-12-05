@@ -231,6 +231,26 @@ class RuntimeCancelResult(BaseModel):
     cancel_requested: bool = False
 
 
+class RuntimeTeachingState(BaseModel):
+    """教学运行时的只读状态摘要；动态目标/策略/证据保留为受控字典。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: str
+    version: int
+    capability: str | None = None
+    capability_state: dict[str, Any] = Field(default_factory=dict)
+    run_id: str | None = None
+    section_uid: str | None = None
+    goal: dict[str, Any] = Field(default_factory=dict)
+    constraints: list[dict[str, Any]] = Field(default_factory=list)
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    strategy: dict[str, Any] = Field(default_factory=dict)
+    artifacts: list[dict[str, Any]] = Field(default_factory=list)
+    budget: dict[str, float | None] = Field(default_factory=dict)
+
+
 class RuntimeEventPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
