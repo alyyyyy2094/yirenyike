@@ -75,7 +75,13 @@ async def lifespan(app):
         await close_shared_http_client()
 
 
-app = FastAPI(lifespan=lifespan, title="一人一课 Backend", version="0.1.0")
+app = FastAPI(
+    lifespan=lifespan,
+    title="一人一课 Backend",
+    version="0.1.0",
+    # AM-10：应用级默认账号范围；公开路径在 account_scope 内显式登记。
+    dependencies=[Depends(account_scope)],
+)
 
 
 @app.middleware('http')
@@ -199,10 +205,12 @@ async def readiness_check(
             },
         )
     try:
+        # raw-sql: allowed readiness probe; only alembic/runtime metadata, no student rows.
         await db.execute(text("SELECT 1"))
         version = await db.scalar(text("SELECT version_num FROM alembic_version LIMIT 1"))
         if not version:
             raise RuntimeError("alembic_version 为空")
+        # raw-sql: allowed readiness probe; table names are fixed literals, no student rows.
         for table in ("learning_turns", "learning_turn_effects", "learning_preview_exposures"):
             await db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
     except Exception as exc:

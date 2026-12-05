@@ -34,7 +34,9 @@ from app.models.kg_graph import KgGraph
 from app.models.learning import StudentKnowledgeMastery
 from app.models.learning_receipt import LearningReceipt
 from app.models.question import Question
+from app.models.mistake_pattern import MistakePattern
 from app.models.source_document import SourceDocument
+from app.models.stuck_point import StuckPoint
 from app.models.user import Student
 from integration_guard import guarded_database_url, guarded_redis_url
 
@@ -214,6 +216,23 @@ class RealServiceIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     kg_node_name="栈", kg_degree=0.9, answered_count=5,
                 ),
             ])
+            stuck_a = StuckPoint(
+                stu_id=students[0].stu_id, kg_id=public_graph.id, kg_node_name="栈",
+                description=f"私有卡点A-{suffix}", source="manual", status="open",
+            )
+            stuck_b = StuckPoint(
+                stu_id=students[1].stu_id, kg_id=public_graph.id, kg_node_name="栈",
+                description=f"私有卡点B-{suffix}", source="manual", status="open",
+            )
+            pattern_a = MistakePattern(
+                stu_id=students[0].stu_id, course_id=course.course_id, kg_id=public_graph.id,
+                kg_node_name="队列", description=f"私有共性A-{suffix}", source="insight",
+            )
+            pattern_b = MistakePattern(
+                stu_id=students[1].stu_id, course_id=course.course_id, kg_id=public_graph.id,
+                kg_node_name="队列", description=f"私有共性B-{suffix}", source="insight",
+            )
+            db.add_all([stuck_a, stuck_b, pattern_a, pattern_b])
             await db.commit()
             return {
                 "suffix": suffix,
@@ -224,6 +243,8 @@ class RealServiceIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 "source_a": source_a.id, "source_b": source_b.id, "source_public": source_public.id,
                 "paper_a": paper_a.id, "paper_b": paper_b.id,
                 "exam_question_a": exam_question_a.id, "exam_question_b": exam_question_b.id,
+                "stuck_a": stuck_a.id, "stuck_b": stuck_b.id,
+                "pattern_a": pattern_a.id, "pattern_b": pattern_b.id,
             }
 
     async def test_account_scope_filters_on_real_postgres(self):
@@ -309,6 +330,23 @@ class RealServiceIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     json={"answer": "B"},
                 )).status_code, 404)
 
+                stuck_items = (await client.get("/api/stuck-points")).json()["items"]
+                self.assertEqual(
+                    {item["id"] for item in stuck_items if ids["suffix"] in item["description"]},
+                    {ids["stuck_a"]},
+                )
+                pattern_items = (await client.get("/api/mistake-patterns")).json()["items"]
+                self.assertEqual(
+                    {item["id"] for item in pattern_items if ids["suffix"] in item["description"]},
+                    {ids["pattern_a"]},
+                )
+                self.assertEqual((await client.patch(
+                    f"/api/stuck-points/{ids['stuck_b']}", json={"status": "resolved"},
+                )).status_code, 404)
+                self.assertEqual((await client.patch(
+                    f"/api/mistake-patterns/{ids['pattern_b']}", json={"status": "resolved"},
+                )).status_code, 404)
+
                 current["id"] = ids["student_b"]
                 materials = (await client.get("/api/materials")).json()["items"]
                 self.assertEqual(
@@ -320,6 +358,16 @@ class RealServiceIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     f"/api/practice/questions/{ids['question_a']}")).status_code, 404)
                 self.assertEqual((await client.get(
                     f"/api/exam/papers/{ids['paper_a']}")).status_code, 404)
+                stuck_items = (await client.get("/api/stuck-points")).json()["items"]
+                self.assertEqual(
+                    {item["id"] for item in stuck_items if ids["suffix"] in item["description"]},
+                    {ids["stuck_b"]},
+                )
+                pattern_items = (await client.get("/api/mistake-patterns")).json()["items"]
+                self.assertEqual(
+                    {item["id"] for item in pattern_items if ids["suffix"] in item["description"]},
+                    {ids["pattern_b"]},
+                )
         finally:
             app.dependency_overrides.pop(get_db, None)
             app.dependency_overrides.pop(get_current_user, None)

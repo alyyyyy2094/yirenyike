@@ -568,6 +568,7 @@ class LearningTargetService:
             )
         )
         # total：课程内来源总量，用于区分“没有教材”和“教材存在但当前账号不可见”。
+        # raw-sql: allowed read-only total-vs-visible aggregate; no row writes.
         textbook_total = await db.scalar(
             text(
                 """
@@ -609,6 +610,7 @@ class LearningTargetService:
                 "(kg_node_uid IN :uids OR (kg_node_uid IS NULL AND kg_node_name IN :names))"
                 if node_uids else "kg_node_name IN :names"
             )
+            # raw-sql: allowed read-only total-vs-visible aggregate; no row writes.
             total_stmt = text(
                 f"""
                 SELECT question_description, question_type FROM questions
