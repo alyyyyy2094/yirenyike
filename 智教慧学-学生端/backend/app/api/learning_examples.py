@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import TypeAdapter, ValidationError
 
 from app.core.deps import get_current_user
+from app.schemas.learning_example_out import ExampleDetail, ExampleList
 from app.schemas.visual_spec import (
     ArraySpec,
     GraphSpec,
@@ -26,7 +27,7 @@ from app.services.learning_examples.catalog import (
 router = APIRouter()
 
 
-@router.get("/learning/examples")
+@router.get("/learning/examples", response_model=ExampleList)
 async def list_examples(
     section_code: str | None = Query(default=None, max_length=8),
     method: str | None = Query(default=None, max_length=32),
@@ -42,7 +43,7 @@ async def list_examples(
     return {"examples": items, "count": len(items)}
 
 
-@router.get("/learning/examples/random")
+@router.get("/learning/examples/random", response_model=ExampleDetail)
 async def random_example(
     section_code: str | None = Query(default=None, max_length=8),
     method: str | None = Query(default=None, max_length=32),
@@ -64,7 +65,7 @@ async def random_example(
     return payload
 
 
-@router.get("/learning/examples/{example_id}")
+@router.get("/learning/examples/{example_id}", response_model=ExampleDetail)
 async def read_example(example_id: str, user=Depends(get_current_user)):
     if get_example(example_id) is None:
         raise HTTPException(404, {"code": "EXAMPLE_NOT_FOUND", "message": "示例不存在"})

@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 120,
+  "modeled_operations": 125,
   "missing": [
     {
       "method": "POST",
@@ -276,20 +276,8 @@
       "path": "/api/learning/evaluation-methods/{mode}/check"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/examples"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/examples/random"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/examples/validate"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/examples/{example_id}"
     },
     {
       "method": "POST",
@@ -326,10 +314,6 @@
     {
       "method": "POST",
       "path": "/api/learning/memory-nodes/{node_id}/supersede"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/receipts/{request_id}"
     },
     {
       "method": "POST",
@@ -458,10 +442,6 @@
     {
       "method": "DELETE",
       "path": "/api/review/{item_id}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/review/{item_id}/study"
     },
     {
       "method": "POST",

@@ -8,6 +8,7 @@ from app.schemas.learning import (
     MasteryBatchRequest, MasteryBatchResponse,
 )
 from app.schemas.learning_evidence_out import LearningProgress, MasteryEvidence
+from app.schemas.learning_receipt_out import LearningReceiptRead
 from app.services.learning_service import LearningService
 from app.services.mastery_service import MasteryService
 from app.services.learning_receipt_service import LearningReceiptService
@@ -17,7 +18,7 @@ router = APIRouter()
 ReceiptPath = Annotated[str, Path(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9._:-]+$")]
 
 
-@router.get("/receipts/{request_id}")
+@router.get("/receipts/{request_id}", response_model=LearningReceiptRead)
 async def get_learning_receipt(request_id: ReceiptPath, response: Response,
                                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"

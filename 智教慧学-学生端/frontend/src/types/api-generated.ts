@@ -612,6 +612,43 @@ export interface ExamQuestionItem {
   lint_warnings?: string[];
 }
 
+export interface ExampleDetail {
+  example_id: string;
+  title: string;
+  algorithm: string;
+  section_codes?: string[];
+  methods?: string[];
+  arguments?: Record<string, unknown>;
+  difficulty: string;
+  input_kind: string;
+  tags?: string[];
+  supports_practice: boolean;
+  supports_demo: boolean;
+  graph?: Record<string, unknown> | null;
+  diagram?: Record<string, unknown> | null;
+  nodes?: unknown[] | null;
+  edges?: unknown[] | null;
+}
+
+export interface ExampleList {
+  examples?: ExampleSummary[];
+  count: number;
+}
+
+export interface ExampleSummary {
+  example_id: string;
+  title: string;
+  algorithm: string;
+  section_codes?: string[];
+  methods?: string[];
+  arguments?: Record<string, unknown>;
+  difficulty: string;
+  input_kind: string;
+  tags?: string[];
+  supports_practice: boolean;
+  supports_demo: boolean;
+}
+
 export interface ExerciseRecordCreate {
   question_id: number;
   course_id: number;
@@ -1156,6 +1193,11 @@ export interface LearningProgress {
   knowledge_mastery?: StudentKnowledgeMasteryResponse[];
 }
 
+export interface LearningReceiptRead {
+  result: Record<string, unknown>;
+  receipt: LearningWriteReceipt;
+}
+
 export interface LearningRunActivity {
   id: string;
   position: number;
@@ -1397,6 +1439,14 @@ export interface LearningSpine {
   why?: string[];
   metacognition?: SpineMetacognition;
   note?: string;
+}
+
+export interface LearningWriteReceipt {
+  request_id: string;
+  kind: string;
+  status: "synced" | "pending" | "blocked";
+  effects: Record<string, string>;
+  reason?: string | null;
 }
 
 export interface LoginRequest {
@@ -2272,6 +2322,15 @@ export interface ReviewRunSource {
   kind: "review_item";
   id: number;
   version: string;
+}
+
+export interface ReviewStudyRead {
+  item_id: number;
+  target_type: string;
+  prompt: string;
+  due_date: string;
+  stage: "recall" | "check" | "reference_unavailable";
+  reference?: Record<string, unknown> | null;
 }
 
 export interface RouteStep {

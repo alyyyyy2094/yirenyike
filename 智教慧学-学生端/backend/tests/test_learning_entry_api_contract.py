@@ -71,6 +71,14 @@ def test_method_and_catalog_read_endpoints_declare_response_models():
     assert _ref(_schema("/api/learning/evidence/diagnostic-topics")) == "DiagnosticTopicList"
 
 
+def test_example_review_and_receipt_read_endpoints_declare_response_models():
+    assert _ref(_schema("/api/learning/examples")) == "ExampleList"
+    assert _ref(_schema("/api/learning/examples/random")) == "ExampleDetail"
+    assert _ref(_schema("/api/learning/examples/{example_id}")) == "ExampleDetail"
+    assert _ref(_schema("/api/review/{item_id}/study")) == "ReviewStudyRead"
+    assert _ref(_schema("/api/learning/receipts/{request_id}")) == "LearningReceiptRead"
+
+
 def test_entry_schemas_keep_expected_fields():
     schemas = app.openapi()["components"]["schemas"]
     assert {"source", "course_id", "scope", "node_name", "goal"} <= set(
