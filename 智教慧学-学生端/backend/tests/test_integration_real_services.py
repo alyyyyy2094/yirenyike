@@ -364,16 +364,46 @@ class RealServiceIntegrationTests(unittest.IsolatedAsyncioTestCase):
             route_table = await conn.scalar(text(
                 "SELECT to_regclass('public.learning_route_verifications')"
             ))
+            uid_column = await conn.scalar(text(
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name='exercise_records' "
+                "AND column_name='kg_node_uid'"
+            ))
+            uid_indexes = await conn.scalar(text(
+                "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ("
+                "'ix_exercise_records_kg_node_uid',"
+                "'ix_student_knowledge_mastery_kg_node_uid',"
+                "'ix_stuck_points_kg_node_uid',"
+                "'ix_mistake_patterns_kg_node_uid',"
+                "'ix_exam_questions_kg_node_uid')"
+            ))
         self.assertNotEqual(version, heads[0])
         self.assertIsNone(route_table)
+        self.assertEqual(uid_column, 0)
+        self.assertEqual(uid_indexes, 0)
         self._run_alembic("upgrade", "head")
         async with self.engine.connect() as conn:
             version = await conn.scalar(text("SELECT version_num FROM alembic_version"))
             route_table = await conn.scalar(text(
                 "SELECT to_regclass('public.learning_route_verifications')"
             ))
+            uid_column = await conn.scalar(text(
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name='exercise_records' "
+                "AND column_name='kg_node_uid'"
+            ))
+            uid_indexes = await conn.scalar(text(
+                "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ("
+                "'ix_exercise_records_kg_node_uid',"
+                "'ix_student_knowledge_mastery_kg_node_uid',"
+                "'ix_stuck_points_kg_node_uid',"
+                "'ix_mistake_patterns_kg_node_uid',"
+                "'ix_exam_questions_kg_node_uid')"
+            ))
         self.assertEqual(version, heads[0])
         self.assertIsNotNone(route_table)
+        self.assertEqual(uid_column, 1)
+        self.assertEqual(uid_indexes, 5)
 
     async def test_receipt_atomic_rolls_back_multi_table_writes(self):
         ids = await self._seed_account_data()

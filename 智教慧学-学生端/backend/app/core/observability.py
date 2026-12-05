@@ -1,17 +1,23 @@
-"""请求标识、访问日志与进程内基础指标。
+"""请求标识、基础追踪、访问日志与进程内基础指标。
 
-只做单实例运行观测：不新增 Prometheus 客户端依赖，不记录学生原话、提示词
-或模型正文。指标标签限定为请求方法、路由模板、状态码和固定耗时桶，避免把
-路径参数或任意 URL 当成标签造成高基数。
+只做单实例运行观测：不新增 OpenTelemetry/Prometheus 客户端依赖，不记录学生
+原话、提示词或模型正文。指标标签限定为请求方法、路由模板、状态码和固定耗时
+桶，避免把路径参数或任意 URL 当成标签造成高基数。
 
 请求号从入站 `X-Request-ID` 继承（只接受短 ASCII 字符集），缺失或非法时生成
 32 位十六进制；它同时写回响应头，并由 `service_headers()` 继续传给 AI/Agent，
 便于一次页面操作在后端、AI 和 Agent 日志中按同一标识检索。
+
+W3C `traceparent` 只做轻量关联：合法入站值继承 trace-id 并生成本服务 span-id，
+缺失或非法时生成新的 trace-id/span-id；响应头写回，访问日志同时输出 trace_id
+和 span_id，backend→AI/Agent 继续透传当前 traceparent。该实现不做采样决策、
+不收集 span、不替代 OpenTelemetry。
 """
 from __future__ import annotations
 
 import logging
 import re
+import secrets
 import time
 import uuid
 from collections import Counter
@@ -23,12 +29,18 @@ from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 REQUEST_ID_HEADER = "X-Request-ID"
+TRACEPARENT_HEADER = "traceparent"
 MAX_REQUEST_ID_LENGTH = 64
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]+$")
+_TRACEPARENT_PATTERN = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$")
+_ZERO_TRACE_ID = "0" * 32
+_ZERO_SPAN_ID = "0" * 16
 _DURATION_BUCKETS_MS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000)
 _QUIET_PATHS = frozenset({"/health", "/metrics"})
 
 _request_id: ContextVar[str] = ContextVar("request_id", default="")
+_trace_id: ContextVar[str] = ContextVar("trace_id", default="")
+_span_id: ContextVar[str] = ContextVar("span_id", default="")
 _lock = Lock()
 _requests: Counter[tuple[str, str, str]] = Counter()
 _duration_count: Counter[str] = Counter()
@@ -65,12 +77,36 @@ def request_id_headers() -> dict[str, str]:
     return {REQUEST_ID_HEADER: current} if current else {}
 
 
+def get_trace_context() -> tuple[str, str]:
+    """当前请求的 W3C trace-id / span-id；后台任务没有上下文时返回空串。"""
+    return _trace_id.get(), _span_id.get()
+
+
+def trace_headers() -> dict[str, str]:
+    """用于 backend→AI/Agent 的 traceparent 透传；无上下文时不发送。"""
+    trace_id, span_id = get_trace_context()
+    if not trace_id or not span_id:
+        return {}
+    return {TRACEPARENT_HEADER: f"00-{trace_id}-{span_id}-01"}
+
+
 def _resolve_request_id(value: str | None) -> str:
     candidate = (value or "").strip()
     if (candidate and len(candidate) <= MAX_REQUEST_ID_LENGTH
             and _REQUEST_ID_PATTERN.fullmatch(candidate)):
         return candidate
     return uuid.uuid4().hex
+
+
+def _resolve_trace_context(value: str | None) -> tuple[str, str]:
+    """继承合法入站 trace-id，并为当前服务生成新的 span-id。"""
+    candidate = (value or "").strip().lower()
+    match = _TRACEPARENT_PATTERN.fullmatch(candidate)
+    if match:
+        trace_id, parent_span_id, _flags = match.groups()
+        if trace_id != _ZERO_TRACE_ID and parent_span_id != _ZERO_SPAN_ID:
+            return trace_id, secrets.token_hex(8)
+    return secrets.token_hex(16), secrets.token_hex(8)
 
 
 def _route_label(scope: Scope) -> str:
@@ -112,8 +148,13 @@ class RequestContextMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        request_id = _resolve_request_id(Headers(scope=scope).get(REQUEST_ID_HEADER))
+        headers = Headers(scope=scope)
+        request_id = _resolve_request_id(headers.get(REQUEST_ID_HEADER))
+        trace_id, span_id = _resolve_trace_context(headers.get(TRACEPARENT_HEADER))
+        traceparent = f"00-{trace_id}-{span_id}-01"
         token = _request_id.set(request_id)
+        trace_token = _trace_id.set(trace_id)
+        span_token = _span_id.set(span_id)
         started = time.perf_counter()
         status = 500
         failed = False
@@ -122,7 +163,9 @@ class RequestContextMiddleware:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = int(message["status"])
-                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                response_headers = MutableHeaders(scope=message)
+                response_headers[REQUEST_ID_HEADER] = request_id
+                response_headers[TRACEPARENT_HEADER] = traceparent
             await send(message)
 
         try:
@@ -130,8 +173,9 @@ class RequestContextMiddleware:
         except Exception:
             failed = True
             logger.exception(
-                "request_failed method=%s route=%s request_id=%s",
+                "request_failed method=%s route=%s request_id=%s trace_id=%s span_id=%s",
                 scope.get("method", ""), _route_label(scope), request_id,
+                trace_id, span_id,
             )
             raise
         finally:
@@ -140,9 +184,13 @@ class RequestContextMiddleware:
             _record_request(scope.get("method", ""), route, status, duration_ms, failed)
             if str(scope.get("path", "")) not in _QUIET_PATHS:
                 logger.info(
-                    "request method=%s route=%s status=%s duration_ms=%d request_id=%s",
+                    "request method=%s route=%s status=%s duration_ms=%d request_id=%s "
+                    "trace_id=%s span_id=%s",
                     scope.get("method", ""), route, status, duration_ms, request_id,
+                    trace_id, span_id,
                 )
+            _span_id.reset(span_token)
+            _trace_id.reset(trace_token)
             _request_id.reset(token)
 
 

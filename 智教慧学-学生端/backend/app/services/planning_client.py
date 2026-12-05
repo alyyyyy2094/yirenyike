@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import HTTPException
 from app.core.config import settings
-from app.core.observability import request_id_headers
+from app.core.observability import request_id_headers, trace_headers
 from app.services.agent_signing import signature_headers
 
 
@@ -54,6 +54,7 @@ class PlanningClient:
             "X-Service-Token": settings.AI_SERVICE_TOKEN,
             "X-Student-ID": str(student),
             **request_id_headers(),
+            **trace_headers(),
             **signature_headers(
                 settings.PLANNING_AGENT_SIGNING_SECRET.get_secret_value(),
                 "POST", path, body,
@@ -112,6 +113,7 @@ class PlanningClient:
             "X-Service-Token": settings.AI_SERVICE_TOKEN,
             "X-Student-ID": str(student),
             **request_id_headers(),
+            **trace_headers(),
             **signature_headers(
                 settings.PLANNING_AGENT_SIGNING_SECRET.get_secret_value(),
                 "POST", path, body,
