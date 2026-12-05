@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios'
 import request from '@/utils/request'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+import type { RuntimeRollout as GeneratedRuntimeRollout } from '@/types/api-generated'
 import { readSSE } from './sse'
 
 export type RuntimeTurnStatus = 'accepted' | 'running' | 'waiting' | 'finished' | 'failed' | 'cancelled'
@@ -182,17 +183,8 @@ export interface RuntimeActivityConstraints {
   frozen: boolean
 }
 
-export interface RuntimeRollout {
-  target_version: string
-  control_version: string
-  canary_percent: number
-  salt: string
-  drain_enabled: boolean
-  formal_command_version: string | null
-  conversation_id?: string
-  bucket?: number
-  assigned_version?: string
-}
+// 由 backend OpenAPI 生成；见 backend/tools/export_openapi.py。
+export type RuntimeRollout = GeneratedRuntimeRollout
 
 export interface RuntimeTurnSummary {
   snapshot?: RuntimeTurnSnapshot | null

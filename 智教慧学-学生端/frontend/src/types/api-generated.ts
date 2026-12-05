@@ -1,0 +1,2187 @@
+/* eslint-disable */
+// Generated from backend OpenAPI by backend/tools/export_openapi.py.
+// Do not edit by hand; run `python tools/export_openapi.py --write`.
+
+export interface AcceptRuntimeTurn {
+  request_id: string;
+  course_id?: number | null;
+  conversation_id?: string | null;
+  message?: string;
+  material?: RuntimeMaterial | null;
+  visual_spec?: Record<string, unknown> | null;
+  example_id?: string | null;
+  capability?: string | null;
+  command?: RuntimeCommand | null;
+  run_id?: string | null;
+  section_uid?: string | null;
+  reading_focus?: RuntimeReadingFocus | null;
+  expected_revision?: number | null;
+  expected_teaching_version?: number | null;
+}
+
+export interface AdjustmentCommand {
+  request_id: string;
+  expected_version: number;
+  proposal_id: string;
+}
+
+export interface AdoptAssistantAction {
+  action_id: string;
+}
+
+export interface AnswerAssistantProbe {
+  request_id: string;
+  action_id: string;
+  prediction: string;
+}
+
+export interface AnswerPreviewItem {
+  id: number;
+  question_no: string;
+  question_type: string;
+  answer?: string | null;
+  blind_answer?: string | null;
+  issues?: VerifyIssueOut[];
+}
+
+export interface AnswerPreviewResponse {
+  paper_id: number;
+  generated: number;
+  verified: number;
+  llm_ok: boolean;
+  flagged: number;
+  items?: AnswerPreviewItem[];
+}
+
+export interface ArchiveNoteRequest {
+  target_graph_id?: number | null;
+}
+
+export type ArtifactStatus = "draft" | "validated" | "submitted" | "stale";
+
+export interface AskLearningAssistant {
+  request_id: string;
+  course_id: number;
+  section_uid: string;
+  question: string;
+  previous_probe?: string | null;
+}
+
+export interface AskSectionRequest {
+  request_id: string;
+  course_id: number;
+  section_uid: string;
+  question: string;
+}
+
+export interface Body_create_ocr_task_api_ocr_tasks_post {
+  files: string[];
+  lang?: string;
+  formula_enable?: boolean;
+  table_enable?: boolean;
+  start_page_id?: number;
+  end_page_id?: number;
+}
+
+export interface Body_start_kg_build_api_kg_build_post {
+  file: string;
+  course_id?: number | null;
+  scope?: string;
+}
+
+export interface Body_start_kg_merge_api_kg_merge_upload_post {
+  file: string;
+  target_graph_id?: number | null;
+}
+
+export interface Body_submit_video_note_api_video_notes_post {
+  url: string;
+  style?: string;
+  screenshot?: boolean;
+  video_understanding?: boolean;
+}
+
+export interface Body_upload_local_video_api_video_notes_upload_post {
+  file: string;
+  style?: string;
+  screenshot?: boolean;
+  video_understanding?: boolean;
+}
+
+export interface Body_upload_paper_api_exam_papers_post {
+  file: string;
+  kg_graph_id?: number | null;
+}
+
+export interface CalendarDay {
+  date: string;
+  answered: number;
+  correct: number;
+  minutes: number;
+}
+
+export interface CancelRuntimeExecution {
+  request_id: string;
+  expected_generation?: number | null;
+}
+
+export interface CardSkipItem {
+  kg_node_name: string;
+  reason: "not_in_graph" | "exists" | "identity_conflict";
+}
+
+export interface ChapterProgress {
+  total?: number;
+  completed?: number;
+  in_progress?: number;
+  not_started?: number;
+  verified?: number;
+}
+
+export interface ChapterSectionProgress {
+  status?: "not_started" | "in_progress" | "completed";
+  verification_status?: "not_available" | "not_started" | "learned" | "verified";
+  run_id?: string | null;
+  run_status?: string | null;
+  completion_mode?: string | null;
+  independent_passed?: number;
+  required_checks?: number;
+}
+
+export interface ChapterStatus {
+  chapter_uid: string;
+  chapter_name: string;
+  progress?: ChapterProgress;
+  counts?: StudyCategoryCounts;
+  sections?: SectionStatus[];
+  recommended_section_uid?: string | null;
+  evidence_sections?: number;
+  recent_answered?: number;
+  recent_correct?: number;
+  recent_accuracy?: number | null;
+  previous_answered?: number;
+  previous_correct?: number;
+  previous_accuracy?: number | null;
+  accuracy_delta?: number | null;
+  average_mastery?: number | null;
+  mastery_sections?: number;
+  evidence_strength?: "strong" | "medium" | "weak" | "insufficient";
+  focus_items?: string[];
+  conclusion?: string;
+}
+
+export interface ChapterSummaryRequest {
+  course_id: number;
+  chapter: string;
+  minutes_per_session?: number;
+}
+
+export interface CheckpointFeedback {
+  method: string;
+  label: string;
+  attempt_id: string;
+  hint: string;
+  submitted_at: string;
+}
+
+export interface CoachingMessage {
+  request_id: string;
+  message: string;
+}
+
+export interface ConfirmGoal {
+  expected_turn: number;
+  option_uid?: string | null;
+  action_option_id?: string | null;
+  action_option_ids?: string[] | null;
+  method?: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links" | null;
+  minutes?: number;
+  accept_reading_only?: boolean;
+}
+
+export interface ConfirmedGoalRef {
+  session_id: string;
+  version: number;
+  action_option_id?: string | null;
+  method?: string | null;
+}
+
+export interface ControlRun {
+  request_id: string;
+  expected_version: number;
+  action: "confirm" | "pause" | "suspend_for_chat" | "resume" | "end" | "replan";
+  decision_id?: string | null;
+}
+
+export interface CourseAttentionItem {
+  kind: "continue_task" | "review_due" | "weak" | "verify" | "start";
+  priority?: number;
+  title: string;
+  section_uid?: string | null;
+  chapter_uid?: string | null;
+  capability_id?: string | null;
+  method?: string | null;
+  reason?: string;
+  action_label?: string;
+  target?: "workbench" | "review" | "practice" | "stuck" | "mistakes" | "route";
+  run_id?: string | null;
+  minutes?: number | null;
+  evidence_refs?: string[];
+  sample_size?: number;
+}
+
+export interface CourseResponse {
+  course_id: number;
+  course_name: string;
+  course_description?: string | null;
+  kg_id?: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CourseRouteRequest {
+  course_id: number;
+  minutes_per_session?: number;
+  chapter_uids?: string[];
+}
+
+export interface CourseStatus {
+  status: "resolved" | "rejected";
+  message: string;
+  course_id: number;
+  course_name: string;
+  captured_at: string;
+  evidence_version: string;
+  window_days?: number;
+  learner?: CourseStatusLearner;
+  sources?: EvidenceSource[];
+  chapters?: ChapterStatus[];
+  conclusions?: string[];
+  suggestions?: SectionStatus[];
+  next_step?: SectionStatus | null;
+  headline?: string;
+  attention?: CourseAttentionItem[];
+  route_version?: string;
+}
+
+export interface CourseStatusLearner {
+  total?: number;
+  verified?: number;
+  verified_methods?: number;
+  in_progress?: number;
+  observed_difficulty?: number;
+  pending_verification?: number;
+  unevaluated?: number;
+  answered?: number;
+  correct?: number;
+  wrong_total?: number;
+  wrong_recent?: number;
+  recent_answered?: number;
+  recent_correct?: number;
+  recent_accuracy?: number | null;
+  previous_answered?: number;
+  previous_correct?: number;
+  previous_accuracy?: number | null;
+  accuracy_delta?: number | null;
+  open_stuck?: number;
+  active_mistakes?: number;
+  review_total?: number;
+  review_due?: number;
+  review_stability?: number | null;
+  evidence_coverage?: number;
+  average_mastery?: number | null;
+  mastery_sections?: number;
+  evidence_strength?: "strong" | "medium" | "weak" | "insufficient";
+  has_records?: boolean;
+}
+
+export interface CourseStatusRequest {
+  course_id: number;
+  window_days?: number;
+}
+
+export interface CoverageGenerateRequest {
+  course_id: number;
+  kg_node_name: string;
+  count?: number;
+}
+
+export interface CreateRun {
+  request_id: string;
+  course_id: number;
+  goal: string;
+  scope: string;
+  scope_confirmed: true;
+  minutes?: number;
+  planning_mode?: "agent" | "rules";
+  source?: StuckRunSource | SkillRunSource | ReviewRunSource | OperationRunSource | null;
+  confirmed_goal?: ConfirmedGoalRef | null;
+}
+
+export interface CreateRuntimeConversation {
+  course_id: number;
+  title?: string;
+}
+
+export interface DiagnoseSectionRequest {
+  course_id: number;
+  section_uid: string;
+  limit?: number;
+}
+
+export interface DistillConfirmRequest {
+  items: DistillItem[];
+}
+
+export interface DistillItem {
+  kg_node_name: string;
+  merged_description: string;
+  merged_evidence?: string;
+  source_ids: number[];
+}
+
+export interface EvaluationCheck {
+  response?: string;
+  rubric_id?: string | null;
+  correct_answer?: string | null;
+}
+
+export interface EvidenceFlags {
+  verified?: boolean;
+  in_progress?: boolean;
+  observed_difficulty?: boolean;
+  pending_verification?: boolean;
+  missing_records?: boolean;
+}
+
+export interface EvidenceItem {
+  id: string;
+  title: string;
+  detail?: string;
+  count?: number;
+}
+
+export interface EvidenceSource {
+  id: string;
+  label: string;
+  count?: number;
+  last_at?: string | null;
+}
+
+export interface ExamQuestionItem {
+  id: number;
+  question_no: string;
+  question_type: string;
+  content: string;
+  options?: string[];
+  score?: number | null;
+  answer?: string | null;
+  kg_node_name?: string | null;
+  kg_node_uid?: string | null;
+  match_type?: string | null;
+  confidence?: number | null;
+  confirmed?: boolean;
+  source_reviewed?: boolean;
+  requires_source_review?: boolean;
+  source_fingerprint?: string;
+  lint_warnings?: string[];
+}
+
+export interface ExerciseRecordCreate {
+  question_id: number;
+  course_id: number;
+  kg_node_name?: string | null;
+  question_type: string;
+  question_difficulty: number;
+  do_stu_answer: string;
+  hint_level?: number | null;
+  used_lecture?: boolean | null;
+}
+
+export interface ExerciseRecordListResponse {
+  do_id: number;
+  question_id: number;
+  question_description: string;
+  course_name?: string | null;
+  question_type?: string | null;
+  question_difficulty?: number | null;
+  do_stu_answer: string;
+  do_score?: number | null;
+  do_isTrue?: boolean | null;
+  kg_node_name?: string | null;
+  kg_node_uid?: string | null;
+  assisted?: boolean | null;
+  created_at: string;
+}
+
+export interface ExerciseSubmissionResponse {
+  do_id: number;
+  question_id: number;
+  stu_id: number;
+  kg_id?: number | null;
+  course_id?: number | null;
+  kg_node_name?: string | null;
+  kg_node_uid?: string | null;
+  question_type?: string | null;
+  question_difficulty?: number | null;
+  do_stu_answer: string;
+  do_score?: number | null;
+  do_isTrue?: boolean | null;
+  iserror_firstly?: boolean | null;
+  assisted?: boolean | null;
+  misconception?: string | null;
+  misconception_id?: string | null;
+  created_at: string;
+  receipt?: WriteReceiptOut | null;
+}
+
+export interface GenerateFromNoteRequest {
+  count?: number;
+}
+
+export interface HTTPValidationError {
+  detail?: ValidationError[];
+}
+
+export interface KgGraphResponse {
+  id: number;
+  graph_name: string;
+  original_filename: string;
+  course_id?: number | null;
+  node_count: number;
+  edge_count: number;
+  chunk_count: number;
+  status: string;
+  scope?: string;
+  is_public?: boolean;
+  quality_report?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface KgGraphScopeUpdate {
+  scope: string;
+}
+
+export interface LearnerEngagement {
+  recent_answered?: number;
+  recent_accuracy?: number | null;
+  active_runs?: number;
+  paused_runs?: number;
+  completed_runs_7d?: number;
+}
+
+export interface LearnerHintDependence {
+  window_days?: number;
+  total_attempts?: number;
+  assisted_attempts?: number;
+  assisted_rate?: number | null;
+  note?: string;
+}
+
+export interface LearnerMasteryItem {
+  node_name: string;
+  section_uid: string;
+  section_name: string;
+  belief: number;
+  uncertainty: number;
+  mastery_degree: number;
+  mastery_band?: "untracked" | "weak" | "developing" | "solid" | "proficient";
+  mastery_label?: string;
+  answered?: number;
+  correct?: number;
+  accuracy?: number | null;
+  last_answered_at?: string | null;
+  evidence_refs?: string[];
+  calibration?: "heuristic_projection";
+}
+
+export interface LearnerMisconception {
+  id: string;
+  description: string;
+  suggestion?: string;
+  node_name?: string | null;
+  question_type?: string | null;
+  evidence?: string;
+  status?: "active" | "resolved";
+  first_seen?: string | null;
+  last_seen?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface LearnerPreferences {
+  explanation_style?: string;
+  strictness?: string;
+  answer_policy?: "full" | "hints_only";
+  examples_first?: boolean;
+  pace?: "slow" | "normal" | "fast";
+  personalization?: boolean;
+  goal?: string | null;
+  exam_date?: string | null;
+}
+
+export interface LearnerReviewItem {
+  id: number;
+  target_type: "question" | "node" | "card";
+  node_name?: string | null;
+  question_stem?: string | null;
+  due_date: string;
+  overdue_days?: number;
+  reps?: number;
+  interval_days?: number;
+  ease_factor?: number;
+  course_scoped?: boolean;
+}
+
+export interface LearnerStateSnapshot {
+  status?: "resolved" | "rejected";
+  message?: string;
+  course_id: number;
+  course_name?: string;
+  captured_at: string;
+  evidence_version?: string;
+  window_days?: number;
+  personalization_enabled?: boolean;
+  weak_nodes?: LearnerMasteryItem[];
+  strong_nodes?: LearnerMasteryItem[];
+  weaknesses?: LearnerWeakness[];
+  misconceptions?: LearnerMisconception[];
+  stuck_points?: LearnerStuckPoint[];
+  review_due_total?: number;
+  review_due_items?: LearnerReviewItem[];
+  next_section_uid?: string | null;
+  next_section_name?: string | null;
+  next_chapter_uid?: string | null;
+  next_action?: "start" | "continue" | "review" | "verify" | null;
+  next_reason?: string;
+  next_minutes?: number | null;
+  next_run_id?: string | null;
+  hint_dependence?: LearnerHintDependence;
+  engagement?: LearnerEngagement;
+  preferences?: LearnerPreferences;
+  strategy_history?: LearnerStrategyAttempt[];
+  strategy_history_available?: boolean;
+  reflections?: ReflectionOut[];
+  reflection_available?: boolean;
+  note?: string;
+}
+
+export interface LearnerStrategyAttempt {
+  strategy: string;
+  scaffold_level?: number;
+  hint_rung?: number;
+  outcome?: string;
+  evidence_ref?: string;
+  created_at?: string | null;
+}
+
+export interface LearnerStuckPoint {
+  id: string;
+  node_name?: string | null;
+  description: string;
+  section_uid: string;
+  section_name: string;
+  source?: string;
+  created_at?: string | null;
+}
+
+export interface LearnerWeakness {
+  weakness_id: string;
+  scope?: "section" | "method" | "node";
+  status: "active" | "pending" | "resolved";
+  severity?: "low" | "medium" | "high";
+  confidence?: "low" | "medium" | "high";
+  claim: string;
+  basis?: string;
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  method_label?: string | null;
+  node_name?: string | null;
+  evidence_refs?: string[];
+  first_seen?: string | null;
+  last_seen?: string | null;
+  next_probe?: string;
+  resolved_by?: string | null;
+}
+
+export interface LearningCalendarResponse {
+  start_date: string;
+  today: string;
+  days: CalendarDay[];
+  streak: number;
+}
+
+export interface LearningSpine {
+  status?: "resolved" | "rejected";
+  message?: string;
+  course_id: number;
+  course_name?: string;
+  captured_at: string;
+  evidence_version?: string;
+  goal?: SpineGoal;
+  plan?: SpinePlan;
+  task?: SpineTask;
+  primary_action?: SpineAction | null;
+  review_due?: number;
+  next?: SpineNext | null;
+  why?: string[];
+  metacognition?: SpineMetacognition;
+  note?: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+  user_type?: string;
+}
+
+export interface MaintenanceApplyRequest {
+  plan: Record<string, unknown>;
+  approval_token: string;
+}
+
+export interface MaintenancePlanRequest {
+  student_id?: number | null;
+  course_id?: number | null;
+  evidence_retention_days?: number;
+  max_evidence_per_anchor?: number;
+  deleted_retention_days?: number;
+}
+
+export interface MasteryBatchRequest {
+  course_id: number;
+  node_names?: string[] | null;
+}
+
+export interface MasteryBatchResponse {
+  course_id: number;
+  masteries: Record<string, unknown>;
+  answered_counts: Record<string, unknown>;
+  node_states?: Record<string, unknown>;
+}
+
+export interface MasteryNodeState {
+  kg_id?: number | null;
+  kg_node_uid?: string | null;
+  mastery: number;
+  mastery_status: "weak" | "learning" | "mastered";
+  answered_count: number;
+  correct_count: number;
+  confidence?: "none" | "low" | "medium" | "high";
+  updated_at?: string | null;
+}
+
+export interface MemoryNodeCreate {
+  course_id: number;
+  node_type: string;
+  claim: string;
+  source_ref?: string;
+  confidence?: string;
+  anchor_level?: string | null;
+  section_uid?: string | null;
+  method?: string | null;
+  detail_key?: string | null;
+  node_uid?: string | null;
+  evidence_refs?: string[];
+}
+
+export interface MemoryNodeSupersede {
+  claim: string;
+  confidence?: string;
+  source_ref?: string;
+  evidence_refs?: string[] | null;
+}
+
+export interface MergeNoteRequest {
+  target_graph_id?: number | null;
+}
+
+export interface MessageGoalSession {
+  request_id: string;
+  message: string;
+}
+
+export interface MethodProgress {
+  method: string;
+  label: string;
+  capability_id: string;
+  can_verify?: boolean;
+  progress: ChapterSectionProgress;
+}
+
+export interface MigrationConfirmItem {
+  old_name: string;
+  new_name: string;
+}
+
+export interface MigrationConfirmRequest {
+  confirmed: MigrationConfirmItem[];
+}
+
+export interface MigrationPlanRequest {
+  old_graph_id: number;
+  new_graph_id: number;
+}
+
+export interface MistakeInsightResponse {
+  insights?: Record<string, unknown>[];
+  detail_count?: number;
+  truncated?: boolean;
+}
+
+export interface MistakePattern {
+  course_id: number | null;
+  kg_id: number | null;
+  node_name: string | null;
+  wrong_question_count: number;
+  question_type_counts: Record<string, unknown>;
+  last_recorded_at: string | null;
+  summary: string;
+}
+
+export interface MistakePatternCreate {
+  confirmed: true;
+  description: string;
+  suggestion?: string;
+  evidence?: string;
+  question_type?: string | null;
+  source?: "insight" | "manual";
+  kg_id?: number | null;
+  node_name?: string | null;
+  course_id?: number | null;
+}
+
+export interface MistakePatternList {
+  total: number;
+  items: MistakePatternResponse[];
+}
+
+export interface MistakePatternPatch {
+  description?: string | null;
+  suggestion?: string | null;
+  evidence?: string | null;
+  status?: "active" | "resolved" | null;
+}
+
+export interface MistakePatternResponse {
+  id: number;
+  course_id: number | null;
+  kg_id: number | null;
+  node_name: string | null;
+  kg_node_name: string | null;
+  kg_node_uid: string | null;
+  question_type: string | null;
+  description: string;
+  suggestion: string;
+  evidence: string;
+  source: "insight" | "manual";
+  status: "active" | "resolved";
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+}
+
+export interface MistakePatternsResponse {
+  total_wrong_questions: number;
+  total_patterns: number;
+  items: MistakePattern[];
+  basis?: string;
+}
+
+export interface NavigationExistingRun {
+  id: string;
+  status: string;
+  updated_at?: string | null;
+}
+
+export interface NavigationRequest {
+  course_id: number;
+  chapter_uid?: string | null;
+  section_uid?: string | null;
+  capability_id?: string | null;
+  method?: string | null;
+}
+
+export interface NavigationResponse {
+  status: "resolved" | "needs_selection" | "rejected";
+  message: string;
+  course_id: number;
+  course_name: string;
+  chapter_uid?: string | null;
+  chapter_name?: string | null;
+  section?: NavigationSection | null;
+  chapter_sections?: NavigationSection[];
+  target?: NavigationTarget | null;
+  existing_run?: NavigationExistingRun | null;
+}
+
+export interface NavigationSection {
+  section_uid: string;
+  section_name: string;
+  status: "verified" | "in_progress" | "observed_difficulty" | "pending_verification" | "unevaluated";
+  capability_id?: string | null;
+  progress?: ChapterSectionProgress;
+  has_run?: boolean;
+  run_id?: string | null;
+}
+
+export interface NavigationTarget {
+  section_uid: string;
+  section_name: string;
+  chapter_uid: string;
+  chapter_name: string;
+  capability_id?: string | null;
+  method?: string | null;
+  method_label?: string | null;
+  reading_only?: boolean;
+  action?: "start" | "continue" | "review" | "verify";
+  goal_text: string;
+}
+
+export interface NodeMastery {
+  node_name: string;
+  node_uid?: string | null;
+  mastery_degree?: number;
+  mastery_band?: "untracked" | "weak" | "developing" | "solid" | "proficient";
+  mastery_label?: string;
+  answered?: number;
+  correct?: number;
+  accuracy?: number | null;
+  last_answered_at?: string | null;
+}
+
+export interface OperationDraftOut {
+  title: string;
+  description?: string | null;
+  structure_type: string;
+  initial_state: Record<string, unknown>;
+  expected_ops: Record<string, unknown>[];
+  values_pool?: string[] | null;
+  hint?: string | null;
+  difficulty?: number;
+  kg_node_name?: string | null;
+}
+
+export interface OperationGenerateRequest {
+  structure_type: "linked_list" | "tree_traversal";
+  count?: number;
+}
+
+export interface OperationGenerateResponse {
+  drafts: OperationDraftOut[];
+  skipped?: number;
+  invalid_reasons?: string[];
+}
+
+export interface OperationIngestRequest {
+  drafts: Record<string, unknown>[];
+}
+
+export interface OperationIngestResponse {
+  inserted: number;
+  ids?: number[];
+  skipped?: number;
+}
+
+export interface OperationListResponse {
+  questions: OperationQuestionOut[];
+}
+
+export interface OperationQuestionOut {
+  id: number;
+  course_id?: number | null;
+  structure_type: string;
+  title: string;
+  description?: string | null;
+  initial_state: Record<string, unknown>;
+  expected_ops: Record<string, unknown>[];
+  values_pool: string[];
+  hint?: string | null;
+  difficulty: number;
+  kg_node_name?: string | null;
+}
+
+export interface OperationRunSource {
+  kind: "operation_record";
+  id: number;
+  version: string;
+}
+
+export interface OperationStatusResponse {
+  total: number;
+  right: number;
+  wrong: number;
+  untouched: number;
+  per_question: Record<string, unknown>;
+}
+
+export interface OperationStepResult {
+  step_idx: number;
+  expected: Record<string, unknown>;
+  ok: boolean;
+  attempts: number;
+  error?: string | null;
+}
+
+export interface OperationSubmitRequest {
+  actions: Record<string, unknown>[];
+}
+
+export interface OperationSubmitResponse {
+  record_id: number;
+  is_correct: boolean;
+  perfect: boolean;
+  first_wrong_idx?: number | null;
+  steps: OperationStepResult[];
+  overflow_actions?: string[];
+  final_state: Record<string, unknown>;
+  mastery_recorded?: boolean;
+  stuck_candidates?: StuckCandidateOut[];
+  receipt?: WriteReceiptOut | null;
+}
+
+export interface PaperDetail {
+  id: number;
+  original_filename: string;
+  kg_graph_id: number;
+  status: string;
+  error?: string | null;
+  question_count?: number;
+  total_score?: number | null;
+  ingested_count?: number;
+  created_at?: string | null;
+  questions?: ExamQuestionItem[];
+}
+
+export interface PaperListItem {
+  id: number;
+  original_filename: string;
+  kg_graph_id: number;
+  status: string;
+  error?: string | null;
+  question_count?: number;
+  total_score?: number | null;
+  ingested_count?: number;
+  created_at?: string | null;
+}
+
+export interface PaperSubmitResponse {
+  paper_id: number;
+  task_id: string;
+  status: string;
+  status_url: string;
+}
+
+export interface PreferenceOut {
+  exam_date: string | null;
+  goal: string | null;
+  explanation_style: string;
+  strictness: string;
+  answer_policy?: "full" | "hints_only";
+  examples_first?: boolean;
+  pace?: "slow" | "normal" | "fast";
+  personalization: boolean;
+}
+
+export interface PreferenceUpdate {
+  exam_date?: string | null;
+  goal?: string | null;
+  explanation_style?: "neutral" | "example" | "exam" | null;
+  strictness?: "direct" | "socratic" | null;
+  answer_policy?: "full" | "hints_only" | null;
+  examples_first?: boolean | null;
+  pace?: "slow" | "normal" | "fast" | null;
+  personalization?: boolean | null;
+}
+
+export interface QuestionAnswerRequest {
+  answer: string;
+}
+
+export interface QuestionIngestItem {
+  question_description: string;
+  question_answer: string;
+  question_type: string;
+  question_options?: string[] | Record<string, unknown> | null;
+  option_misconceptions?: Record<string, unknown> | null;
+  question_explanation?: string | null;
+  kg_node_name?: string | null;
+  kg_id?: number | null;
+  kg_node_uid?: string | null;
+  question_difficulty?: number;
+}
+
+export interface QuestionIngestRequest {
+  course_id?: number | null;
+  items: QuestionIngestItem[];
+}
+
+export interface QuestionRelinkRequest {
+  kg_node_name: string;
+}
+
+export interface QuestionResponse {
+  question_id: number;
+  kg_id?: number | null;
+  question_description: string;
+  question_answer: string;
+  question_options?: unknown | null;
+  option_misconceptions?: unknown | null;
+  question_type: string;
+  question_difficulty: number;
+  question_explanation?: string | null;
+  course_id: number;
+  kg_node_name?: string | null;
+  kg_node_uid?: string | null;
+  source_paper_id?: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuestionSourceReviewRequest {
+  content: string;
+  options: string[];
+  question_type: "single_choice" | "multiple_choice" | "true_false" | "fill_blank" | "Q_A";
+  expected_fingerprint: string;
+  reviewed?: boolean;
+}
+
+export interface RecommendationEvidence {
+  mastery?: number | null;
+  answered_count?: number;
+  current_wrong_question_count?: number;
+}
+
+export interface RecommendationRequest {
+  course_id: number;
+  exclude_question_ids?: number[];
+}
+
+export interface RecommendationResponse {
+  course_id: number;
+  status: "ready" | "empty" | "exhausted";
+  mode: "new" | "retry" | "none";
+  reason_code: "weak_new" | "mistake_new" | "new_question" | "wrong_retry" | "no_questions" | "all_excluded" | "completed";
+  reason: string;
+  question?: RecommendedQuestion | null;
+  evidence?: RecommendationEvidence;
+}
+
+export interface RecommendedQuestion {
+  question_id: number;
+  question_description: string;
+  question_options?: unknown;
+  question_type: string;
+  question_difficulty: number;
+  course_id: number;
+  kg_id?: number | null;
+  kg_node_name?: string | null;
+  kg_node_uid?: string | null;
+}
+
+export interface ReflectionCheck {
+  item: string;
+  met?: boolean;
+}
+
+export interface ReflectionCreate {
+  course_id: number;
+  phase: "before" | "during" | "after";
+  response: string;
+  run_id?: string | null;
+  section_uid?: string | null;
+  self_rating?: number | null;
+}
+
+export interface ReflectionFeedback {
+  score?: number;
+  checklist?: ReflectionCheck[];
+  suggestion?: string;
+  next_prompt?: string;
+}
+
+export interface ReflectionList {
+  course_id: number;
+  items?: ReflectionOut[];
+  total?: number;
+}
+
+export interface ReflectionOut {
+  id: number;
+  course_id: number;
+  phase: "before" | "during" | "after";
+  run_id?: string | null;
+  section_uid?: string | null;
+  prompt?: string;
+  response?: string;
+  feedback?: ReflectionFeedback;
+  self_rating?: number | null;
+  created_at: string;
+}
+
+export interface RequestTutoring {
+  request_id: string;
+  expected_version: number;
+  request_kind: "hint" | "explanation";
+  student_question: string;
+  knowledge_scope?: "current_material" | "related_sources";
+  reply_to_id?: string | null;
+}
+
+export interface RescueOverviewResponse {
+  paper_count: number;
+  linked_question_count: number;
+  unlinked_question_count: number;
+  node_count: number;
+  sample_warning: boolean;
+  items: RescuePathItem[];
+}
+
+export interface RescuePathItem {
+  rank: number;
+  kg_node_name: string;
+  kg_id: number;
+  kg_node_uid?: string | null;
+  identity_conflict?: boolean;
+  paper_count: number;
+  question_count: number;
+  total_score: number;
+  avg_score_per_paper: number;
+  freq_ratio: number;
+  score_ratio: number;
+  mastery: number;
+  mastery_known: boolean;
+  roi: number;
+  advice?: string | null;
+}
+
+export interface ResolveDrawing {
+  message: string;
+  run_id?: string | null;
+  activity_id?: string | null;
+}
+
+export interface ResolveGoal {
+  course_id: number;
+  goal: string;
+}
+
+export interface ResolveRunSource {
+  request_id: string;
+  expected_version: number;
+  confirmed: true;
+}
+
+export interface ResolveTarget {
+  course_id: number;
+  goal?: string;
+  object?: string;
+  action?: string;
+  constraints?: string[];
+  node_uid?: string | null;
+}
+
+export interface ResumeRuntimeWait {
+  request_id: string;
+  answer?: string;
+  answer_kind?: "text" | "prediction" | "condition_correction" | "choice";
+  structured_answer?: Record<string, unknown> | null;
+  selected_option?: string | null;
+  expected_revision?: number | null;
+  approval?: boolean | null;
+}
+
+export interface ReviewCardGenerateRequest {
+  kg_node_names: string[];
+  graph_name?: string | null;
+}
+
+export interface ReviewCardGenerateResponse {
+  created: string[];
+  skipped: CardSkipItem[];
+  omitted?: number;
+}
+
+export interface ReviewDueResponse {
+  items: ReviewItemOut[];
+  total: number;
+}
+
+export interface ReviewForecastDay {
+  date: string;
+  count: number;
+}
+
+export interface ReviewGradeOut {
+  id: number;
+  target_type: string;
+  question_id: number | null;
+  kg_node_name: string | null;
+  question_stem?: string | null;
+  card_meta?: Record<string, unknown> | null;
+  interval_days: number;
+  reps: number;
+  ease_factor: number;
+  due_date: string;
+  last_result: string | null;
+  overdue_days?: number;
+  receipt?: WriteReceiptOut | null;
+}
+
+export interface ReviewGradeRequest {
+  rating: "forget" | "hard" | "good";
+  expected_due_date?: string | null;
+}
+
+export interface ReviewItemOut {
+  id: number;
+  target_type: string;
+  question_id: number | null;
+  kg_node_name: string | null;
+  question_stem?: string | null;
+  card_meta?: Record<string, unknown> | null;
+  interval_days: number;
+  reps: number;
+  ease_factor: number;
+  due_date: string;
+  last_result: string | null;
+  overdue_days?: number;
+}
+
+export interface ReviewRecallAnswer {
+  attempt_id: string;
+  answer: string;
+}
+
+export interface ReviewRecallFocus {
+  requested?: string | null;
+  actual: string;
+  matched: boolean;
+}
+
+export interface ReviewRecallQuestion {
+  attempt_id: string;
+  question: string;
+  options: Record<string, unknown>;
+  answer_fields?: string[] | null;
+  field_input?: string | null;
+  focus?: ReviewRecallFocus | null;
+}
+
+export interface ReviewRecallReceipt {
+  attempt_id: string;
+  answer: string;
+  correct: boolean;
+  expected: string;
+  explanation: string;
+  due_date: string;
+  focus?: ReviewRecallFocus | null;
+  diagnostic_skill?: string | null;
+  course_id?: number | null;
+}
+
+export interface ReviewRunSource {
+  kind: "review_item";
+  id: number;
+  version: string;
+}
+
+export interface RouteVerificationHint {
+  verification_id: string;
+  hint: string;
+  hinted?: boolean;
+}
+
+export interface RouteVerificationHintRequest {
+  request_id: string;
+}
+
+export interface RouteVerificationIssueRequest {
+  request_id: string;
+  step_id: number;
+}
+
+export interface RouteVerificationQuestion {
+  verification_id: string;
+  plan_id: number;
+  plan_version: number;
+  step_id: number;
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  method_label: string;
+  basis: string;
+  scope: string;
+  prompt: string;
+  options?: RouteVerificationQuestionOption[];
+  allow_free_text?: boolean;
+  hint_available?: boolean;
+  expires_at?: string | null;
+  completion_standard: string;
+  note?: string;
+}
+
+export interface RouteVerificationQuestionOption {
+  id: string;
+  label: string;
+}
+
+export interface RouteVerificationResult {
+  verification_id: string;
+  status: "open" | "passed" | "failed" | "assisted" | "exited" | "stale";
+  correct?: boolean | null;
+  independent?: boolean;
+  message: string;
+  basis: string;
+  completion_standard: string;
+  meets_original_standard?: boolean;
+  verified_forms?: string[];
+  remaining_forms?: number;
+  evidence_ref: string;
+  explanation?: string;
+  adjustment?: StudyPlanRead | null;
+}
+
+export interface RouteVerificationSubmitRequest {
+  request_id: string;
+  answer?: string;
+  used_hint?: boolean;
+  exited?: boolean;
+}
+
+export type RunBody = Record<string, unknown>;
+
+export interface RunCommand {
+  request_id: string;
+  expected_version: number;
+}
+
+export interface RuntimeActivityConstraints {
+  run_id: string;
+  version: number;
+  scope: string;
+  status: string;
+  policy: Record<string, unknown>;
+  policy_source: string;
+  required_checks: number;
+  expected_modes: string[];
+  started_prefix: string[];
+  frozen: boolean;
+}
+
+export interface RuntimeArtifact {
+  artifact_id: string;
+  type: string;
+  version: string;
+  status: ArtifactStatus;
+  source_refs?: string[];
+  dependency_refs?: string[];
+  data?: Record<string, unknown>;
+}
+
+export interface RuntimeAuthority {
+  authoritative_version: string;
+  authority_owner: string;
+  default_target_version: string;
+  formal_write_entry: string;
+  versions: RuntimeVersionPolicy[];
+}
+
+export interface RuntimeCancelResult {
+  turn_id: string;
+  execution_id?: string | null;
+  status: TurnStatus;
+  generation?: number;
+  cancel_requested?: boolean;
+}
+
+export interface RuntimeCapability {
+  id: string;
+  label: string;
+  description: string;
+  answer_policy: string;
+  write_policy: string;
+  artifact_types: string[];
+}
+
+export interface RuntimeCapabilityList {
+  default: string;
+  caps: RuntimeCapability[];
+}
+
+export interface RuntimeCommand {
+  kind?: "auto" | "note" | "formal" | "read_learning_evidence" | "read_visible_source" | "find_reference" | "find_exercise" | "simulate_example" | "compare_trace" | "list_resumable_runs" | "skill_practice" | "edit_example" | "practice_example";
+  arguments?: Record<string, unknown>;
+}
+
+export interface RuntimeConversation {
+  id: string;
+  course_id: number;
+  title: string;
+  revision: number;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RuntimeEffect {
+  effect_id: string;
+  action: string;
+  status: string;
+  target_ref: string;
+  result?: Record<string, unknown>;
+  error_code?: string | null;
+  error_message?: string | null;
+  created_at?: string | null;
+  finished_at?: string | null;
+}
+
+export interface RuntimeExposure {
+  source_kind: string;
+  source_id?: string | null;
+  section_uid?: string | null;
+  variant_signature: string;
+  created_at?: string | null;
+}
+
+export interface RuntimeMaterial {
+  name: string;
+  text: string;
+  kind: "text" | "csv" | "image_ocr" | "pdf_ocr";
+}
+
+export interface RuntimeReadingFocus {
+  activity_id: string;
+  focus_id: string;
+}
+
+export interface RuntimeRollout {
+  target_version: string;
+  control_version: string;
+  canary_percent: number;
+  salt: string;
+  drain_enabled: boolean;
+  formal_command_version?: string | null;
+  conversation_id?: string | null;
+  bucket?: number | null;
+  assigned_version?: string | null;
+  authority: RuntimeAuthority;
+}
+
+export interface RuntimeTurnAccepted {
+  conversation_id: string;
+  turn_id: string;
+  status: TurnStatus;
+  capability?: string;
+  revision?: number;
+  last_event_seq?: number;
+  idempotent?: boolean;
+}
+
+export interface RuntimeTurnSnapshot {
+  conversation_id: string;
+  turn_id: string;
+  course_id: number;
+  status: TurnStatus;
+  revision?: number;
+  generation?: number;
+  execution_id?: string | null;
+  wait?: RuntimeWait | null;
+  artifacts?: RuntimeArtifact[];
+  last_event_seq?: number;
+  event_floor?: number;
+  error?: Record<string, unknown> | null;
+  result?: Record<string, unknown> | null;
+  capability?: string;
+  capability_state?: Record<string, unknown>;
+  cancel_requested?: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+  teaching_state_version?: number;
+  strategy?: string | null;
+  hypotheses?: Record<string, unknown>[];
+  task_context?: Record<string, unknown>;
+  budget?: Record<string, unknown>;
+  turn_budget?: Record<string, unknown>;
+  expert_calls?: Record<string, unknown>[];
+}
+
+export interface RuntimeTurnSummary {
+  snapshot?: RuntimeTurnSnapshot | null;
+  conversation_id: string;
+  turn_id: string;
+  status: TurnStatus;
+  kind: string;
+  message?: string;
+  capability?: string;
+  revision?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+  last_event_seq?: number;
+  wait_id?: string | null;
+}
+
+export interface RuntimeVersionPolicy {
+  version: string;
+  status: "authoritative" | "experimental" | "disabled";
+  enabled: boolean;
+  owner: string;
+  review_by?: string | null;
+  retirement_condition: string;
+}
+
+export interface RuntimeWait {
+  wait_id: string;
+  kind: WaitKind;
+  status?: WaitStatus;
+  prompt?: string;
+  binding?: Record<string, unknown>;
+  expires_at?: string | null;
+  consumed_by_turn?: string | null;
+  options?: WaitOption[];
+  allow_free_text?: boolean;
+  free_text_label?: string;
+}
+
+export interface RuntimeWaitResumed {
+  conversation_id: string;
+  turn_id: string;
+  previous_turn_id: string;
+  wait_id: string;
+  status: TurnStatus;
+  capability?: string;
+  revision?: number;
+  idempotent?: boolean;
+}
+
+export interface SectionEvidence {
+  answered?: number;
+  correct?: number;
+  wrong_total?: number;
+  wrong_recent?: number;
+  recent_answered?: number;
+  recent_correct?: number;
+  recent_accuracy?: number | null;
+  previous_answered?: number;
+  previous_correct?: number;
+  previous_accuracy?: number | null;
+  accuracy_delta?: number | null;
+  open_stuck?: number;
+  active_mistakes?: number;
+  review_total?: number;
+  review_due?: number;
+  mastery_degree?: number;
+  mastery_band?: "untracked" | "weak" | "developing" | "solid" | "proficient";
+  mastery_label?: string;
+  evidence_strength?: "strong" | "medium" | "weak" | "insufficient";
+  nodes?: NodeMastery[];
+  weak_nodes?: NodeMastery[];
+  strong_nodes?: NodeMastery[];
+  wrong_items?: EvidenceItem[];
+  stuck_items?: EvidenceItem[];
+  mistake_items?: EvidenceItem[];
+  first_evidence_at?: string | null;
+  last_evidence_at?: string | null;
+  run_ids?: string[];
+  refs?: string[];
+  sources?: string[];
+  checkpoint_feedback?: CheckpointFeedback | null;
+}
+
+export interface SectionRecommendation {
+  action: "start" | "continue" | "review" | "verify";
+  stage: "continue" | "weak" | "new" | "verify";
+  reason_code: string;
+  reason_text: string;
+  priority?: number;
+  estimated_minutes?: number;
+  can_verify?: boolean;
+}
+
+export interface SectionStatus {
+  section_uid: string;
+  section_name: string;
+  chapter_uid: string;
+  chapter_name: string;
+  capability_id?: string | null;
+  readiness: TargetReadiness;
+  status: "verified" | "in_progress" | "observed_difficulty" | "pending_verification" | "unevaluated";
+  flags: EvidenceFlags;
+  evidence: SectionEvidence;
+  progress?: ChapterSectionProgress;
+  methods?: MethodProgress[];
+  conclusion?: string;
+  recommendation?: SectionRecommendation | null;
+}
+
+export interface SkillRunSource {
+  kind: "skill_tree";
+  graph_id: number;
+  target_uid: string;
+  node_uid: string;
+  version: string;
+}
+
+export interface SpineAction {
+  kind?: "continue_task" | "start_task" | "review" | "verify" | "plan" | "none";
+  title?: string;
+  description?: string;
+  minutes?: number;
+  section_uid?: string | null;
+  chapter_uid?: string | null;
+  capability_id?: string | null;
+  method?: string | null;
+  run_id?: string | null;
+  why?: string;
+  evidence_refs?: string[];
+}
+
+export interface SpineGoal {
+  goal_id?: string | null;
+  outcome?: string;
+  source?: "contract" | "plan" | "course";
+  success_evidence?: string[];
+  constraints?: string[];
+}
+
+export interface SpineMetacognition {
+  before?: string;
+  during?: string;
+  after?: string;
+  question_quality?: string;
+}
+
+export interface SpineNext {
+  kind?: "task" | "review" | "verify" | "plan" | "none";
+  title?: string;
+  due_at?: string | null;
+  success_criteria?: string;
+}
+
+export interface SpinePlan {
+  plan_id?: number | null;
+  status?: "active" | "draft" | "none";
+  position?: number | null;
+  total?: number | null;
+  step_id?: number | null;
+  section_uid?: string | null;
+  section_name?: string | null;
+  chapter_uid?: string | null;
+  capability_id?: string | null;
+  method?: string | null;
+  method_label?: string | null;
+  message?: string;
+}
+
+export interface SpineTask {
+  run_id?: string | null;
+  goal?: string | null;
+  status?: string | null;
+  current_activity_id?: string | null;
+  next_activity_mode?: string | null;
+  independent_passed?: number;
+  minutes?: number | null;
+}
+
+export interface StartGoalSession {
+  request_id: string;
+  course_id: number;
+  goal: string;
+}
+
+export interface StrengthItem {
+  strength_id: string;
+  scope?: "section" | "method" | "node";
+  claim: string;
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  method_label?: string | null;
+  node_name?: string | null;
+  evidence_refs?: string[];
+  evidence?: WeaknessEvidenceSummary;
+}
+
+export interface StuckCandidateOut {
+  kg_id?: number | null;
+  kg_node_uid?: string | null;
+  kg_node_name?: string | null;
+  description: string;
+  evidence?: string | null;
+  source?: "operation";
+}
+
+export interface StuckPointCreate {
+  confirmed: true;
+  description: string;
+  evidence?: string;
+  source?: "manual" | "chat" | "feedback" | "review" | "operation";
+  kg_id?: number | null;
+  node_name?: string | null;
+}
+
+export interface StuckPointList {
+  total: number;
+  items: StuckPointResponse[];
+}
+
+export interface StuckPointPatch {
+  description?: string | null;
+  evidence?: string | null;
+  status?: "open" | "resolved" | null;
+}
+
+export interface StuckPointRedo {
+  kg_node_name: string | null;
+  question_ids: number[];
+  total: number;
+}
+
+export interface StuckPointResponse {
+  id: number;
+  kg_id: number | null;
+  node_name: string | null;
+  kg_node_name: string | null;
+  kg_node_uid: string | null;
+  description: string;
+  evidence: string;
+  source: "manual" | "chat" | "feedback" | "review" | "operation";
+  status: "open" | "resolved";
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+}
+
+export interface StuckRunSource {
+  kind: "stuck_point";
+  id: number;
+  version: string;
+}
+
+export interface StudentRegisterRequest {
+  stu_name: string;
+  stu_email?: string | null;
+  stu_pwd?: string | null;
+  stu_gender?: string | null;
+}
+
+export interface StudentResponse {
+  stu_id: number;
+  stu_name: string;
+  stu_gender?: string | null;
+  stu_email?: string | null;
+  stu_level?: string | null;
+  created_at: string;
+}
+
+export interface StudentUpdateRequest {
+  stu_name?: string | null;
+  stu_email?: string | null;
+  stu_pwd?: string | null;
+  stu_gender?: string | null;
+}
+
+export interface StudyCategoryCounts {
+  total?: number;
+  verified?: number;
+  verified_methods?: number;
+  in_progress?: number;
+  observed_difficulty?: number;
+  pending_verification?: number;
+  unevaluated?: number;
+}
+
+export interface StudyPlanDiff {
+  against_plan_id?: number | null;
+  against_version?: number | null;
+  added?: string[];
+  removed?: string[];
+  kept?: number;
+  summary?: string;
+}
+
+export interface StudyPlanDraftRequest {
+  course_id: number;
+  goal?: string;
+  deadline?: string | null;
+  weekly_minutes?: number;
+  request_id?: string | null;
+}
+
+export interface StudyPlanHistoryItem {
+  plan_id: number;
+  status: "draft" | "active" | "superseded" | "archived" | "ended";
+  plan_version?: number | null;
+  goal_text?: string;
+  deadline?: string | null;
+  weekly_minutes?: number;
+  created_at?: string | null;
+  confirmed_at?: string | null;
+  ended_at?: string | null;
+  step_count?: number;
+  completed_count?: number;
+  diff?: StudyPlanDiff;
+}
+
+export interface StudyPlanHistoryResponse {
+  status: "resolved" | "none";
+  message?: string;
+  items?: StudyPlanHistoryItem[];
+}
+
+export interface StudyPlanListResponse {
+  status: "resolved" | "none";
+  message?: string;
+  current?: StudyPlanRead | null;
+  draft?: StudyPlanRead | null;
+}
+
+export interface StudyPlanProgress {
+  total?: number;
+  completed?: number;
+  in_progress?: number;
+  pending?: number;
+}
+
+export interface StudyPlanRead {
+  plan_id: number;
+  status: "draft" | "active" | "superseded" | "archived" | "ended";
+  plan_version?: number | null;
+  course_id: number;
+  course_name: string;
+  goal_text?: string;
+  deadline?: string | null;
+  weekly_minutes?: number;
+  summary?: string;
+  rationale?: string;
+  evidence_version?: string;
+  evidence_captured_at?: string | null;
+  confirmed_at?: string | null;
+  ended_at?: string | null;
+  evidence_changed?: boolean;
+  steps?: StudyPlanStep[];
+  progress?: StudyPlanProgress;
+  schedule?: StudySchedule;
+  this_week?: StudyPlanStep[];
+  later?: StudyPlanStep[];
+  next_step?: StudyPlanStep | null;
+  message?: string;
+  plan_version_label?: string;
+}
+
+export interface StudyPlanRevisionChange {
+  diagnostic_skill?: string | null;
+  kind: "remove_verified" | "keep_weak" | "keep" | "add_weak" | "stale";
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  reason: string;
+  evidence_refs?: string[];
+}
+
+export interface StudyPlanRevisionProposal {
+  status: "resolved" | "none";
+  message?: string;
+  course_id: number;
+  plan_id?: number | null;
+  plan_version?: number | null;
+  evidence_version?: string;
+  requires_confirmation?: boolean;
+  changes?: StudyPlanRevisionChange[];
+  summary?: string;
+  note?: string;
+}
+
+export interface StudyPlanStep {
+  id: number;
+  position: number;
+  chapter_uid: string;
+  chapter_name: string;
+  section_uid: string;
+  section_name: string;
+  capability_id?: string | null;
+  method?: string | null;
+  method_label?: string | null;
+  reading_only?: boolean;
+  action: "start" | "continue" | "review" | "verify";
+  stage: "continue" | "weak" | "new" | "verify";
+  reason_code: string;
+  reason_text: string;
+  estimated_minutes: number;
+  status: "verified" | "in_progress" | "observed_difficulty" | "pending_verification" | "unevaluated";
+  flags: EvidenceFlags;
+  progress?: ChapterSectionProgress;
+  run_id?: string | null;
+  completed?: boolean;
+  available?: boolean;
+  evidence_snapshot?: StudyPlanStepEvidence | null;
+}
+
+export interface StudyPlanStepEvidence {
+  captured_at: string;
+  status: "verified" | "in_progress" | "observed_difficulty" | "pending_verification" | "unevaluated";
+  flags: EvidenceFlags;
+  evidence: SectionEvidence;
+}
+
+export interface StudySchedule {
+  remaining_steps?: number;
+  remaining_minutes?: number;
+  weeks_needed?: number;
+  estimated_finish_date?: string | null;
+  deadline?: string | null;
+  on_time?: boolean | null;
+  margin_days?: number | null;
+  weeks?: StudyScheduleWeek[];
+  note?: string;
+}
+
+export interface StudyScheduleWeek {
+  week: number;
+  start_date: string;
+  minutes?: number;
+  step_positions?: number[];
+  focus?: string[];
+}
+
+export interface StudyStatusExplainRequest {
+  course_id: number;
+  window_days?: number;
+}
+
+export interface StudyStatusExplanation {
+  explanation: string;
+  model?: string;
+  read_only?: boolean;
+}
+
+export interface SubmitAttempt {
+  request_id: string;
+  expected_version: number;
+  answer: string;
+}
+
+export interface SubmitSkillChecks {
+  request_id: string;
+  expected_version: number;
+  answers: Record<string, unknown>;
+}
+
+export interface TargetReadiness {
+  can_study: boolean;
+  can_practice: boolean;
+  can_verify: boolean;
+  textbook_chunks: number;
+  textbook_total?: number;
+  bank_questions: number;
+  bank_total?: number;
+  practice_questions: number;
+  practice_total?: number;
+  verification_rule?: string | null;
+  planned_verification_rule?: string | null;
+  gaps?: string[];
+}
+
+export interface TeachingNote {
+  note_id: string;
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  note: string;
+  source?: "checkpoint_feedback" | "mistake_pattern" | "stuck_point" | "review_due";
+  evidence_ref?: string;
+}
+
+export interface TimeLogBatchRequest {
+  logs: TimeLogItem[];
+}
+
+export interface TimeLogItem {
+  scene: string;
+  duration_seconds: number;
+  started_at: string;
+  ended_at: string;
+  meta?: Record<string, unknown> | null;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type?: string;
+  user_type: string;
+  user_id: number;
+  user_name: string;
+  user_email?: string | null;
+}
+
+export type TurnStatus = "accepted" | "running" | "waiting" | "finished" | "failed" | "cancelled";
+
+export interface TutorSectionRequest {
+  request_id: string;
+  course_id: number;
+  section_uid: string;
+  question: string;
+  intent?: "question" | "errors";
+  reply_to_id?: string | null;
+}
+
+export interface UnderstandGoal {
+  request_id: string;
+  course_id: number;
+  goal: string;
+}
+
+export interface UnknownArea {
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  method_label?: string | null;
+  reason?: string;
+}
+
+export interface UpdateRuntimeConversation {
+  title?: string | null;
+  archived?: boolean | null;
+}
+
+export interface ValidationError {
+  loc: string | number[];
+  msg: string;
+  type: string;
+}
+
+export interface VerifyIssueOut {
+  level: string;
+  severity: string;
+  message: string;
+}
+
+export interface VisualValidationRequest {
+  spec: Record<string, unknown>;
+}
+
+export type WaitKind = "learner_answer" | "clarification" | "approval";
+
+export interface WaitOption {
+  id: string;
+  label: string;
+  description?: string;
+  recommended?: boolean;
+}
+
+export type WaitStatus = "open" | "consumed" | "expired";
+
+export interface WarmupCheck {
+  request_id: string;
+  expected_version: number;
+  answer: string;
+}
+
+export interface WeaknessContestCreate {
+  course_id: number;
+  weakness_id: string;
+  reason?: string;
+}
+
+export interface WeaknessContestList {
+  course_id: number;
+  items?: WeaknessContestOut[];
+  total?: number;
+}
+
+export interface WeaknessContestOut {
+  id: number;
+  course_id: number;
+  weakness_id: string;
+  section_uid?: string | null;
+  claim?: string;
+  reason?: string;
+  status?: "open" | "verified" | "upheld" | "rejected";
+  resolution?: string;
+  next_probe?: string;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface WeaknessEvidenceSummary {
+  answered?: number;
+  wrong_total?: number;
+  recent_answered?: number;
+  recent_accuracy?: number | null;
+  open_stuck?: number;
+  active_mistakes?: number;
+  review_due?: number;
+  mastery_degree?: number;
+  mastery_band?: "untracked" | "weak" | "developing" | "solid" | "proficient";
+  evidence_strength?: "strong" | "medium" | "weak" | "insufficient";
+}
+
+export interface WeaknessItem {
+  weakness_id: string;
+  scope?: "section" | "method" | "node";
+  status: "active" | "pending" | "resolved" | "insufficient";
+  severity?: "low" | "medium" | "high";
+  confidence?: "low" | "medium" | "high";
+  claim: string;
+  basis?: string;
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  method_label?: string | null;
+  node_name?: string | null;
+  evidence_refs?: string[];
+  evidence?: WeaknessEvidenceSummary;
+  first_seen?: string | null;
+  last_seen?: string | null;
+  next_probe?: string;
+  resolved_by?: string | null;
+}
+
+export interface WeaknessProfile {
+  schema_version?: "weakness-profile/1.0.0";
+  status?: "resolved" | "rejected";
+  message?: string;
+  course_id: number;
+  captured_at: string;
+  evidence_version: string;
+  window_days?: number;
+  personalization_enabled?: boolean;
+  summary?: WeaknessSummary;
+  weaknesses?: WeaknessItem[];
+  strengths?: StrengthItem[];
+  unknowns?: UnknownArea[];
+  teaching_notes?: TeachingNote[];
+  note?: string;
+}
+
+export interface WeaknessSummary {
+  active?: number;
+  pending?: number;
+  resolved?: number;
+  strengths?: number;
+  unknowns?: number;
+  high_severity?: number;
+}
+
+export interface WeekStats {
+  answered: number;
+  correct: number;
+  mastered_nodes: number;
+  stuck_resolved: number;
+  review_done: number;
+  minutes: number;
+}
+
+export interface WeeklyReportResponse {
+  week_start: string;
+  this_week: WeekStats;
+  last_week: WeekStats;
+}
+
+export interface WriteReceiptOut {
+  request_id: string;
+  kind: "practice" | "operation" | "review_grade" | "assistant" | "assistant_probe";
+  status: "synced" | "pending" | "blocked";
+  effects: Record<string, unknown>;
+  reason?: string | null;
+}

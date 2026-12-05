@@ -263,6 +263,56 @@ class RuntimeAuthority(BaseModel):
     versions: list[RuntimeVersionPolicy]
 
 
+class RuntimeRollout(BaseModel):
+    """P8 灰度与 AM-08 权威版本的只读响应。"""
+
+    target_version: str
+    control_version: str
+    canary_percent: int
+    salt: str
+    drain_enabled: bool
+    formal_command_version: str | None = None
+    conversation_id: str | None = None
+    bucket: int | None = None
+    assigned_version: str | None = None
+    authority: RuntimeAuthority
+
+
+class RuntimeExposure(BaseModel):
+    source_kind: str
+    source_id: str | None = None
+    section_uid: str | None = None
+    variant_signature: str
+    created_at: datetime | None = None
+
+
+class RuntimeActivityConstraints(BaseModel):
+    run_id: str
+    version: int
+    scope: str
+    status: str
+    policy: dict[str, Any]
+    policy_source: str
+    required_checks: int
+    expected_modes: list[str]
+    started_prefix: list[str]
+    frozen: bool
+
+
+class RuntimeCapability(BaseModel):
+    id: str
+    label: str
+    description: str
+    answer_policy: str
+    write_policy: str
+    artifact_types: list[str]
+
+
+class RuntimeCapabilityList(BaseModel):
+    default: str
+    caps: list[RuntimeCapability]
+
+
 class RuntimeTurnSummary(BaseModel):
     snapshot: RuntimeTurnSnapshot | None = None
     model_config = ConfigDict(extra="forbid")

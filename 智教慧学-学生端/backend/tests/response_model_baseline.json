@@ -1,0 +1,679 @@
+{
+  "generated_by": "backend/tools/audit_response_models.py",
+  "total_operations": 248,
+  "modeled_operations": 80,
+  "missing": [
+    {
+      "method": "POST",
+      "path": "/api/ai/agent/chat"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/analysis/question"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/analysis/stuck_extract"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/chat/deep"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/chat/guided"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/chat/quick"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/daily/today"
+    },
+    {
+      "method": "POST",
+      "path": "/api/exam/advice"
+    },
+    {
+      "method": "GET",
+      "path": "/api/exam/papers/status/{task_id}"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/exam/papers/{paper_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/exam/papers/{paper_id}/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/api/exam/papers/{paper_id}/ingest"
+    },
+    {
+      "method": "GET",
+      "path": "/api/exam/papers/{paper_id}/source"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/exam/questions/{question_id}"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/exam/questions/{question_id}/answer"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/exam/questions/{question_id}/source-review"
+    },
+    {
+      "method": "POST",
+      "path": "/api/internal/daily/refresh"
+    },
+    {
+      "method": "POST",
+      "path": "/api/internal/learning-memory/maintenance/apply"
+    },
+    {
+      "method": "POST",
+      "path": "/api/internal/learning-memory/maintenance/plan"
+    },
+    {
+      "method": "GET",
+      "path": "/api/internal/learning-memory/maintenance/status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/build"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/build/quality/{kg_graph_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/build/result/{task_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/build/status/{task_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/graph/data"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/kg/graph/edge"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/graph/edge"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/kg/graph/edge"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/graph/neighbors"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/graph/node"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/graph/node-states"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/kg/graph/node/{node_id}"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/kg/graph/node/{node_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/graph/search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/merge/confirm/{task_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/merge/discard/{task_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/kg/merge/preview/{task_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/merge/upload"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/migration/confirm/{task_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/migration/plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/split/analyze"
+    },
+    {
+      "method": "POST",
+      "path": "/api/kg/split/confirm/{task_id}"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/knowledge/graphs/{graph_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/graphs/{graph_id}/stats"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/activities/{activity_id}/acknowledge"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/activities/{activity_id}/enter"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/activities/{activity_id}/review"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/activities/{activity_id}/tutor"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/activities/{activity_id}/warmup-check"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/assistant/delegation"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/assistant/mcp"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/assistant/mcp"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/assistant/turns"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/assistant/turns/{request_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/assistant/turns/{request_id}/adopt"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/assistant/turns/{request_id}/probe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/diagnose"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/attempts/{attempt_id}/diagnosis"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/explain"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/help"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/recover"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/replace"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/attempts/{attempt_id}/result"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/retry-practice"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/submit"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/tutor"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/attempts/{attempt_id}/workspace-coaching"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/catalogs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/catalogs/{course_id}/readiness"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/chapters/summary"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/courses/route"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/dashboard-progress"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/diagnoses/{diagnosis_id}/checks"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/evaluation-methods"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/evaluation-methods/{mode}/check"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/evidence/diagnostic-topics"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/evidence/snapshot"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/examples"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/examples/random"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/examples/resolve"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/examples/validate"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/examples/{example_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/goals/contracts/current"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/goals/contracts/{goal_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/goals/contracts/{goal_id}/route-proposal"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/goals/resolve"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/goals/sessions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/goals/sessions/{session_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/goals/sessions/{session_id}/confirmation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/goals/sessions/{session_id}/messages"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/goals/sessions/{session_id}/route"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/goals/understand"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/learning-memory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/mastery/evidence"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/mastery/hierarchy"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/mcp"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/mcp"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/memory-anchors"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/memory-coverage"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/memory-nodes"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/memory-nodes"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/learning/memory-nodes/{node_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/memory-nodes/{node_id}/supersede"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/methods"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/methods/{method}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/micro-topics"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/progress"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/receipts/{request_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/receipts/{request_id}/recover"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/runs"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/runs"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/learning/runs/{run_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/runs/{run_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/runs/{run_id}/adjustments/{decision_id}/{action}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/runs/{run_id}/commands"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/runs/{run_id}/source/resolve"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/runs/{run_id}/workspace-coaching"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/sections/ask"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/sections/diagnose"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/sections/tutor"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/sections/tutor"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/sources/operation-records/{record_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/sources/review-items/{item_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/sources/skill-tree"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/sources/stuck-points/{source_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/strategy-attempts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/strategy-attribution"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/strategy-attribution/long-term"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/targets/resolve"
+    },
+    {
+      "method": "POST",
+      "path": "/api/learning/time-log"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/workspace/runtime/teaching-state"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/learning/workspace/runtime/turns/{turn_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/workspace/runtime/turns/{turn_id}/events"
+    },
+    {
+      "method": "GET",
+      "path": "/api/materials"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/materials/{material_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/materials/{material_id}"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/mistake-patterns/{item_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ocr/limits"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ocr/tasks"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ocr/tasks/{task_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ocr/tasks/{task_id}/result"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/calibration"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/coverage"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/dashboard/new-question"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/dashboard/record-question"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/next-question"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/question-status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/practice/questions/coverage-generate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/practice/questions/ingest"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/questions/{question_id}/calibration"
+    },
+    {
+      "method": "POST",
+      "path": "/api/practice/questions/{question_id}/skip"
+    },
+    {
+      "method": "GET",
+      "path": "/api/practice/wrong-records/grouped"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/review/{item_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/review/{item_id}/study"
+    },
+    {
+      "method": "POST",
+      "path": "/api/stuck-points/distill/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/api/stuck-points/distill/preview"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/stuck-points/{item_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/video/capabilities"
+    },
+    {
+      "method": "GET",
+      "path": "/api/video/notes"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video/notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/video/notes/shot/{task_id}/{filename}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/video/notes/status/{task_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video/notes/upload"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/video/notes/{note_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video/notes/{note_id}/archive"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video/notes/{note_id}/merge"
+    },
+    {
+      "method": "POST",
+      "path": "/api/video/notes/{note_id}/questions/generate"
+    }
+  ]
+}

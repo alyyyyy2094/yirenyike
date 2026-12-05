@@ -25,10 +25,14 @@ from app.schemas.teaching_runtime import (
     CancelRuntimeExecution,
     CreateRuntimeConversation,
     ResumeRuntimeWait,
+    RuntimeActivityConstraints,
     RuntimeAuthority,
     RuntimeCancelResult,
+    RuntimeCapabilityList,
     RuntimeConversation,
     RuntimeEffect,
+    RuntimeExposure,
+    RuntimeRollout,
     RuntimeTurnAccepted,
     RuntimeTurnSnapshot,
     RuntimeTurnSummary,
@@ -215,7 +219,7 @@ async def read_runtime_effect(
     }
 
 
-@router.get("/workspace/runtime/exposures")
+@router.get("/workspace/runtime/exposures", response_model=list[RuntimeExposure])
 async def list_runtime_exposures(
     course_id: int = Query(gt=0, lt=2**63),
     limit: int = Query(default=50, ge=1, le=100),
@@ -235,7 +239,7 @@ async def list_runtime_exposures(
     } for row in rows]
 
 
-@router.get("/workspace/runtime/activity-constraints")
+@router.get("/workspace/runtime/activity-constraints", response_model=RuntimeActivityConstraints)
 async def read_activity_constraints(
     run_id: str = Query(min_length=1, max_length=64),
     user=Depends(get_current_user),
@@ -261,7 +265,7 @@ async def read_activity_constraints(
     }
 
 
-@router.get("/workspace/runtime/rollout")
+@router.get("/workspace/runtime/rollout", response_model=RuntimeRollout)
 async def read_runtime_rollout(
     course_id: int = Query(gt=0, lt=2**63),
     user=Depends(get_current_user),
@@ -276,7 +280,7 @@ async def read_runtime_authority(user=Depends(get_current_user)):
     return authority_status()
 
 
-@router.get("/workspace/runtime/capabilities")
+@router.get("/workspace/runtime/capabilities", response_model=RuntimeCapabilityList)
 async def read_capabilities(user=Depends(get_current_user)):
     """公开能力注册表；前端模式选择器与旧客户端回退都读这里。"""
     return {"default": "tutor", "caps": public_capabilities()}
