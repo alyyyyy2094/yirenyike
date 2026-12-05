@@ -419,6 +419,52 @@ export interface DiagnoseSectionRequest {
   limit?: number;
 }
 
+export interface DiagnosticEvidence {
+  skill_id: string;
+  topic: string;
+  form: string;
+  label: string;
+  section: string;
+  section_uid?: string | null;
+  convention: string;
+  observable: string;
+  status: "independent" | "pending" | "observed";
+  next_probe: string;
+  count: number;
+  independent_shapes: number;
+  wrong_shapes: number;
+  wrong_refs: string[];
+  latest: DiagnosticObservation;
+  hypothesis?: DiagnosticHypothesis | null;
+}
+
+export interface DiagnosticHypothesis {
+  id: string;
+  claim: string;
+  status: "mixed" | "tentative";
+  support: string[];
+  counter: string[];
+  support_rule: string;
+  refutation_rule: string;
+}
+
+export interface DiagnosticObservation {
+  skill_id: string;
+  rule_version: string;
+  catalog_version: string;
+  shape: string;
+  correct: boolean;
+  assisted: boolean;
+  difference?: string;
+  matches?: string[];
+  ref: string;
+  at: string;
+  turn_id?: string | null;
+  conversation_id?: string | null;
+  run_id?: string | null;
+  section_uid?: string | null;
+}
+
 export interface DistillConfirmRequest {
   items: DistillItem[];
 }
@@ -442,12 +488,40 @@ export interface EvaluationCheck {
   correct_answer?: string | null;
 }
 
+export interface EvidenceCounts {
+  verified_sections?: number;
+  verified_methods?: number;
+  learned_methods?: number;
+  observed_difficulty?: number;
+  pending_verification?: number;
+  unknown_sections?: number;
+}
+
+export interface EvidenceFact {
+  kind: "verified_section" | "verified_method" | "learned_section" | "learned_method" | "completed_run" | "in_progress_run" | "attempt_record" | "review_due";
+  ref: string;
+  label: string;
+  detail?: string;
+  method?: string | null;
+  count?: number;
+}
+
 export interface EvidenceFlags {
   verified?: boolean;
   in_progress?: boolean;
   observed_difficulty?: boolean;
   pending_verification?: boolean;
   missing_records?: boolean;
+}
+
+export interface EvidenceHypothesis {
+  id: string;
+  claim: string;
+  basis: string;
+  status?: "observed" | "insufficient" | "contradicted";
+  confidence?: "low" | "medium" | "high";
+  evidence_refs?: string[];
+  scope?: string;
 }
 
 export interface EvidenceItem {
@@ -457,11 +531,31 @@ export interface EvidenceItem {
   count?: number;
 }
 
+export interface EvidenceSnapshot {
+  course_id: number;
+  captured_at: string;
+  evidence_version: string;
+  personalization_enabled?: boolean;
+  facts?: EvidenceFact[];
+  hypotheses?: EvidenceHypothesis[];
+  unknowns?: EvidenceUnknown[];
+  counts?: EvidenceCounts;
+  diagnostics?: DiagnosticEvidence[];
+  note?: string;
+}
+
 export interface EvidenceSource {
   id: string;
   label: string;
   count?: number;
   last_at?: string | null;
+}
+
+export interface EvidenceUnknown {
+  section_uid: string;
+  section_name: string;
+  method?: string | null;
+  reason?: string;
 }
 
 export interface ExamQuestionItem {
@@ -995,6 +1089,11 @@ export interface LearningGoalContractRead {
   created_at?: string | null;
 }
 
+export interface LearningProgress {
+  course_mastery?: StudentCourseMasteryResponse[];
+  knowledge_mastery?: StudentKnowledgeMasteryResponse[];
+}
+
 export interface LearningRunActivity {
   id: string;
   position: number;
@@ -1269,6 +1368,34 @@ export interface MasteryBatchResponse {
   node_states?: Record<string, MasteryNodeState>;
 }
 
+export interface MasteryEvidence {
+  course_id: number;
+  kg_id: number;
+  node_uid: string;
+  node_name: string;
+  mastery?: MasteryNodeState | null;
+  answered_question_coverage: number;
+  independent_passes: number;
+  review_count: number;
+  last_evidence_at?: string | null;
+  verification_scopes?: string[];
+  pending_receipts?: MasteryPendingReceipt[];
+  limit_per_source: number;
+  exercises?: MasteryExerciseEvidence[];
+  task_attempts?: MasteryTaskAttempt[];
+  operation_attempts?: MasteryOperationAttempt[];
+}
+
+export interface MasteryExerciseEvidence {
+  record_id: number;
+  question_id: number;
+  correct?: boolean | null;
+  score?: number | null;
+  difficulty?: number | null;
+  assisted?: boolean | null;
+  first_recorded_at?: string | null;
+}
+
 export interface MasteryNodeState {
   kg_id?: number | null;
   kg_node_uid?: string | null;
@@ -1278,6 +1405,76 @@ export interface MasteryNodeState {
   correct_count: number;
   confidence?: "none" | "low" | "medium" | "high";
   updated_at?: string | null;
+}
+
+export interface MasteryOperationAttempt {
+  record_id: number;
+  question_id: number;
+  correct: boolean;
+  retried: boolean;
+  created_at?: string | null;
+}
+
+export interface MasteryPendingReceipt {
+  request_id: string;
+  effects?: Record<string, string>;
+}
+
+export interface MasteryTaskAttempt {
+  attempt_id: string;
+  run_id: string;
+  mode: string;
+  status: string;
+  correct?: boolean | null;
+  score?: number | null;
+  assisted: boolean;
+  submitted_at?: string | null;
+  effects?: Record<string, string>;
+}
+
+export interface MemoryAnchor {
+  detail_key: string;
+  label: string;
+  method: string;
+  section_code: string;
+  micro_topic_id: string;
+  description: string;
+}
+
+export interface MemoryAnchorRegistry {
+  version: string;
+  note: string;
+  items?: MemoryAnchor[];
+}
+
+export interface MemoryCoverage {
+  course_id: number;
+  registry_version: string;
+  registered: number;
+  covered: number;
+  ratio: number;
+  active_nodes: number;
+  by_method?: MemoryCoverageBucket[];
+  items?: MemoryCoverageItem[];
+  boundary: string;
+}
+
+export interface MemoryCoverageBucket {
+  method: string;
+  label: string;
+  registered: number;
+  covered: number;
+  active: number;
+}
+
+export interface MemoryCoverageItem {
+  detail_key: string;
+  label: string;
+  method: string;
+  section_code: string;
+  covered: boolean;
+  active_count: number;
+  last_updated?: string | null;
 }
 
 export interface MemoryNodeCreate {
@@ -1292,6 +1489,32 @@ export interface MemoryNodeCreate {
   detail_key?: string | null;
   node_uid?: string | null;
   evidence_refs?: string[];
+}
+
+export interface MemoryNodeList {
+  course_id: number;
+  items?: MemoryNodeRead[];
+  total: number;
+}
+
+export interface MemoryNodeRead {
+  id: string;
+  node_type: "evidence" | "fact" | "abstract";
+  claim: string;
+  source_ref: string;
+  confidence: "low" | "medium" | "high";
+  anchor_level?: "course" | "section" | "method" | "checkpoint" | "micro_topic" | "node" | null;
+  section_uid?: string | null;
+  method?: string | null;
+  detail_key?: string | null;
+  node_uid?: string | null;
+  evidence_refs?: string[];
+  valid_from?: string | null;
+  valid_to?: string | null;
+  status: "active" | "superseded" | "deleted";
+  supersedes_id?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface MemoryNodeSupersede {
@@ -2439,6 +2662,24 @@ export interface StuckRunSource {
   kind: "stuck_point";
   id: number;
   version: string;
+}
+
+export interface StudentCourseMasteryResponse {
+  stu_id: number;
+  course_id: number;
+  course_degree: number;
+  course_process?: number | null;
+  updated_at: string;
+}
+
+export interface StudentKnowledgeMasteryResponse {
+  stu_id: number;
+  course_id: number;
+  kg_node_name: string;
+  kg_degree: number;
+  answered_count: number;
+  correct_count: number;
+  updated_at: string;
 }
 
 export interface StudentRegisterRequest {

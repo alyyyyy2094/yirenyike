@@ -95,7 +95,7 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
     def test_memory_coverage_is_forwarded(self):
         service = AsyncMock()
         service.coverage = AsyncMock(return_value={
-            "course_id": 1, "registered": 11, "covered": 2, "ratio": 0.1818,
+            "course_id": 1, "registry_version": "test", "registered": 11, "covered": 2, "ratio": 0.1818,
             "active_nodes": 3, "by_method": [], "items": [], "boundary": "",
         })
         with patch("app.services.learning_memory_lifecycle.LearningMemoryLifecycleService",

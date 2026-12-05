@@ -43,6 +43,18 @@ def test_review_and_diagnosis_endpoints_declare_response_models():
     assert _ref(_schema("/api/learning/attempts/{attempt_id}/explain", "post")) == "AttemptExplanationRead"
 
 
+def test_memory_evidence_and_progress_endpoints_declare_response_models():
+    assert _ref(_schema("/api/learning/evidence/snapshot")) == "EvidenceSnapshot"
+    assert _ref(_schema("/api/learning/memory-anchors")) == "MemoryAnchorRegistry"
+    assert _ref(_schema("/api/learning/memory-coverage")) == "MemoryCoverage"
+    assert _ref(_schema("/api/learning/memory-nodes")) == "MemoryNodeList"
+    assert _ref(_schema("/api/learning/mastery/evidence")) == "MasteryEvidence"
+    assert _ref(_schema("/api/learning/progress")) == "LearningProgress"
+    dashboard = _schema("/api/learning/dashboard-progress")
+    assert dashboard["type"] == "object"
+    assert dashboard["additionalProperties"]["type"] == "number"
+
+
 def test_entry_schemas_keep_expected_fields():
     schemas = app.openapi()["components"]["schemas"]
     assert {"source", "course_id", "scope", "node_name", "goal"} <= set(

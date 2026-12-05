@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 103,
+  "modeled_operations": 110,
   "missing": [
     {
       "method": "POST",
@@ -268,10 +268,6 @@
       "path": "/api/learning/courses/route"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/dashboard-progress"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/diagnoses/{diagnosis_id}/checks"
     },
@@ -286,10 +282,6 @@
     {
       "method": "GET",
       "path": "/api/learning/evidence/diagnostic-topics"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/evidence/snapshot"
     },
     {
       "method": "GET",
@@ -325,10 +317,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/learning/mastery/evidence"
-    },
-    {
-      "method": "GET",
       "path": "/api/learning/mastery/hierarchy"
     },
     {
@@ -338,18 +326,6 @@
     {
       "method": "POST",
       "path": "/api/learning/mcp"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/memory-anchors"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/memory-coverage"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/memory-nodes"
     },
     {
       "method": "POST",
@@ -374,10 +350,6 @@
     {
       "method": "GET",
       "path": "/api/learning/micro-topics"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/progress"
     },
     {
       "method": "GET",
