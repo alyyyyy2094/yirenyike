@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from app.core.config import settings
+from app.core.unit_of_work import commit_or_flush
 from app.models.learning_run import LearningGoalSession, LearningGoalSessionTurn
 from app.schemas.learning_goal import (
     GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalPlan, GoalRecall,
@@ -340,7 +341,7 @@ class LearningGoalService:
         )
         db.add(session)
         db.add(turn)
-        await db.commit()
+        await commit_or_flush(db)
         try:
             understanding = await self._understand_goal(
                 db, student, body.course_id, body.goal, [], body.request_id
@@ -351,7 +352,7 @@ class LearningGoalService:
             session = await db.get(LearningGoalSession, session.id, populate_existing=True)
             turn.status, turn.error_code, turn.finished_at = 'failed', 'GOAL_UNDERSTANDING_UNAVAILABLE', now()
             session.status = 'failed'
-            await db.commit()
+            await commit_or_flush(db)
             raise
         await LearningRunService()._lock_student(db, student)
         turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
@@ -362,7 +363,7 @@ class LearningGoalService:
         turn.status, turn.finished_at = 'completed', now()
         session.status, session.current_turn = understanding.status, 1
         session.result = understanding.model_dump()
-        await db.commit()
+        await commit_or_flush(db)
         return await self._public_session(db, session)
 
     async def message(self, db, student, session_id: str, body: MessageGoalSession) -> GoalSession:
@@ -407,7 +408,7 @@ class LearningGoalService:
         if previous_result.get("confirmed"):
             # 提交修订即暂停旧建议的采纳；已执行任务仍保有自己的版本。
             session.result = {key: value for key, value in previous_result.items() if key != "confirmed"}
-        await db.commit()
+        await commit_or_flush(db)
         try:
             understanding = await self._understand_goal(
                 db, student, session.course_id, session.original_goal, clarifications, body.request_id
@@ -416,7 +417,7 @@ class LearningGoalService:
             await LearningRunService()._lock_student(db, student)
             turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
             turn.status, turn.error_code, turn.finished_at = 'failed', 'GOAL_UNDERSTANDING_UNAVAILABLE', now()
-            await db.commit()
+            await commit_or_flush(db)
             raise
         await LearningRunService()._lock_student(db, student)
         turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
@@ -441,7 +442,7 @@ class LearningGoalService:
         session.status = understanding.status
         session.current_turn = turn.turn_index
         session.result = understanding.model_dump()
-        await db.commit()
+        await commit_or_flush(db)
         return await self._public_session(db, session)
 
     async def read_session(self, db, student, session_id: str) -> GoalSession:

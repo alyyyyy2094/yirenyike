@@ -3,6 +3,7 @@
 路由层不直接构造查询（service 层模式，与 practice/mastery 一致）。
 删除语义：删存档 + 删该资料的检索切片；已并入图谱的知识贡献不回抽。
 """
+from app.core.unit_of_work import commit_or_flush
 from sqlalchemy import select as sqa_select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,5 +32,5 @@ async def delete_material(db: AsyncSession, material_id: int) -> dict | None:
         return None
     deleted_chunks = await delete_chunks_for_source(db, row.kg_graph_id, row.filename)
     await db.delete(row)
-    await db.commit()
+    await commit_or_flush(db)
     return {"id": material_id, "deleted_chunks": deleted_chunks}

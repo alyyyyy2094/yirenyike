@@ -30,6 +30,7 @@ from app.models.source_document import SourceDocument
 from app.services.kg_graph_service import KgGraphService
 from app.services.mastery_service import MasteryService
 from app.core.account_scope import require_graph
+from app.core.unit_of_work import commit_or_flush
 from app.services.account_access import remember_task, require_task
 
 import logging
@@ -709,7 +710,7 @@ async def start_kg_merge(
                 db.add(SourceDocument(
                     kg_graph_id=target_id, filename=original_name, content=text_content,
                 ))
-            await db.commit()
+            await commit_or_flush(db)
     except Exception as exc:
         logger.warning(f"资料原文存档失败（合并不受影响）: {exc}")
 

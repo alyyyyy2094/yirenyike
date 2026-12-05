@@ -23,6 +23,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.upload import safe_unlink, save_upload_to_temp
+from app.core.unit_of_work import commit_or_flush
 from app.models.kg_graph import KgGraph
 from app.models.source_document import SourceDocument
 from app.models.video_note import VideoNote
@@ -88,7 +89,7 @@ async def submit_video_note(
 
     note = VideoNote(stu_id=current_user["id"], task_id=task_id, status="pending")
     db.add(note)
-    await db.commit()
+    await commit_or_flush(db)
     return {"task_id": task_id, "status": "pending", "note_id": note.id}
 
 
@@ -159,7 +160,7 @@ async def upload_local_video(
             title=os.path.splitext(original)[0][:512], url=None,
         )
         db.add(note)
-        await db.commit()
+        await commit_or_flush(db)
     except Exception:
         # 未成功入队/落库时立即清理，避免 500MB 临时文件滞留。
         safe_unlink(file_path, root=_VIDEO_UPLOAD_DIR)
@@ -207,7 +208,7 @@ async def video_note_status(
         note.error = (upstream.get("error") or "未知错误")[:2000]
     else:
         note.status = "processing"
-    await db.commit()
+    await commit_or_flush(db)
     await db.refresh(note)
     if note.status in ("completed", "failed"):
         await _cleanup_local_file(task_id)
@@ -250,7 +251,7 @@ async def delete_video_note(
         raise HTTPException(status_code=404, detail="笔记不存在")
     task_id = note.task_id
     await db.delete(note)  # ORM 实例删除（delete() 表达式触发 Mimosa 误报，见 STATUS 2026-10-09）
-    await db.commit()
+    await commit_or_flush(db)
     if task_id:
         await _cleanup_local_file(task_id)
         try:
@@ -418,7 +419,7 @@ async def archive_note_to_materials(note_id: int, data: ArchiveNoteRequest,
         db.add(row)
         await db.flush()
         material_id = row.id
-    await db.commit()
+    await commit_or_flush(db)
 
     chunks_ingested, chunk_note = 0, ""
     try:

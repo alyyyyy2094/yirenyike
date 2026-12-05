@@ -1,5 +1,5 @@
 """卡点只读写学生自己的条目，关联采用既有图谱接口的规范名字出口。"""
-
+from app.core.unit_of_work import commit_or_flush
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import select, func
@@ -21,7 +21,7 @@ class StuckPointService:
         item = StuckPoint(stu_id=student_id, kg_id=data.kg_id, node_name=name, kg_node_uid=uid,
                           description=data.description, evidence=data.evidence, source=data.source, status="open")
         db.add(item)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(item)
         return item
 
@@ -53,14 +53,14 @@ class StuckPointService:
             if key == "status" and value != item.status:
                 item.resolved_at = datetime.now(timezone.utc) if value == "resolved" else None
             setattr(item, key, value)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(item)
         return item
 
     async def delete(self, student_id, item_id, db):
         item = await self.owned_item(student_id, item_id, db, lock=True)
         await db.delete(item)
-        await db.commit()
+        await commit_or_flush(db)
 
     async def distill_groups(self, student_id, db, min_cards=2):
         rows = (await db.execute(select(StuckPoint).where(
@@ -101,7 +101,7 @@ class StuckPointService:
             db.add(StuckPoint(stu_id=student_id, kg_id=first.kg_id,
                 kg_node_name=first.kg_node_name, kg_node_uid=first.kg_node_uid,
                 description=item["merged_description"], evidence=item["merged_evidence"], source="chat"))
-        await db.commit()
+        await commit_or_flush(db)
         return {"groups_merged": len(prepared), "cards_resolved": len(used)}
 
     async def redo(self, student_id, item_id, db, limit=10):

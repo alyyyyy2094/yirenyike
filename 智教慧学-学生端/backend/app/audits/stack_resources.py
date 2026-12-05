@@ -1,4 +1,5 @@
 """栈资源审核包：教材原文快照、共享题库练习和程序复算的新操作变式。"""
+from app.core.unit_of_work import commit_or_flush
 import re
 from uuid import NAMESPACE_URL, uuid5
 from app.models import Question
@@ -137,5 +138,5 @@ async def install_stack(db, course_id, node_uid, lesson, question_id):
             changed += 1
     if changed:
         existing.revision += 1
-    await db.commit()
+    await commit_or_flush(db)
     return dict(course_id=course_id, scope=SCOPE, resources=len(pack), changed=changed, catalog_version=existing.revision)

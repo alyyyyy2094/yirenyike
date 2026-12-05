@@ -1,4 +1,5 @@
 """确定性辅导控制：帮助先提交、一次模型委托、迟到复核与持久只读恢复。"""
+from app.core.unit_of_work import commit_or_flush
 from copy import deepcopy
 from datetime import timedelta
 import re
@@ -198,7 +199,7 @@ class LearningTutoringService:
             and r.request_kind==body.request_kind and r.student_question==body.student_question and r.status in ('completed','pending','deferred')),None)
         if existing:
             self.control._save_command(db,student,run,command_kind,body,fingerprint,tutoring_id=existing.id)
-            await db.commit()
+            await commit_or_flush(db)
             return dict(run=await self.control.read(db,student,run.id))
         row_id = uid()
         if not problem:
@@ -224,7 +225,7 @@ class LearningTutoringService:
         if problem:
             row.result = dict(text=problem)
             row.finished_at = now()
-            await db.commit()
+            await commit_or_flush(db)
             return dict(run=await self.control.read(db,student,run.id))
         basis['command_request_id'] = body.request_id
         values.update(based_on=basis,evidence_digest=signature)
@@ -234,7 +235,7 @@ class LearningTutoringService:
         if knowledge_snapshot is not None:
             row.model_input['knowledge_snapshot'] = deepcopy(knowledge_snapshot)
         row_id,run_id = row.id,run.id
-        await db.commit()
+        await commit_or_flush(db)
         # 此处进程退出只留下pending，GET或同命令重放绝不自动重发模型请求。
         try:
             response = await self.client.tutor(payload)
@@ -290,7 +291,7 @@ class LearningTutoringService:
         row.finished_at = now()
         from app.services.learning_agent_budget import finish
         await finish(db, run, "tutoring:" + row.id, row.status, row.call_record)
-        await db.commit()
+        await commit_or_flush(db)
         return dict(run=await self.control.read(db,student,run_id))
 
     def _validate(self, response, payload):

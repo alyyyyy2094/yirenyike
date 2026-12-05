@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.unit_of_work import commit_or_flush
 from app.models.kg_graph import KgGraph
 from app.schemas.kg_graph import KgGraphResponse
 
@@ -60,7 +61,7 @@ class KgGraphService:
             status="pending",
         )
         db.add(kg_graph)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(kg_graph)
         return KgGraphResponse.model_validate(kg_graph)
 
@@ -91,7 +92,7 @@ class KgGraphService:
         if kg_graph is None:
             return None
         kg_graph.scope = scope
-        await db.commit()
+        await commit_or_flush(db)
         return kg_graph
 
     async def save_quality_report(
@@ -105,7 +106,7 @@ class KgGraphService:
         kg_graph = result.first()
         if kg_graph:
             kg_graph.quality_report = quality_report
-            await db.commit()
+            await commit_or_flush(db)
 
     async def get_graph_by_id(
         self,
@@ -137,7 +138,7 @@ class KgGraphService:
             kg_graph.edge_count = edge_count
             kg_graph.chunk_count = chunk_count
             kg_graph.status = status
-            await db.commit()
+            await commit_or_flush(db)
 
     async def reconcile_pending_graphs(
         self,
@@ -211,7 +212,7 @@ class KgGraphService:
         graph_name = kg_graph.graph_name
         file_path = kg_graph.file_path
         await db.execute(delete(KgGraph).where(KgGraph.id == graph_id))
-        await db.commit()
+        await commit_or_flush(db)
         # 清理本地文件
         if file_path and os.path.exists(file_path):
             try:

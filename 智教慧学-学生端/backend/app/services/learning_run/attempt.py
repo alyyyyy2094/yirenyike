@@ -1,5 +1,6 @@
 """活动进入、作答、求助、补练与结果读取。"""
 from __future__ import annotations
+from app.core.unit_of_work import checkpoint_or_commit
 
 import re
 from fastapi import HTTPException
@@ -49,7 +50,7 @@ class LearningRunAttemptMixin:
                 await self._advance(db, run)
                 run.version += 1
                 self._save_command(db, student, run, "enter:" + activity_id, body, fingerprint, replaced=True)
-                await db.commit()
+                await checkpoint_or_commit(db)
                 return {"run": await self.read(db, student, run.id), "content": None, "notice": "该题已在其他活动中看过，已重新选择验证题"}
             if exposure is None:
                 db.add(LearningExposure(stu_id=student, resource_id=resource.id, activity_id=activity.id, helped=False))
@@ -65,7 +66,7 @@ class LearningRunAttemptMixin:
             activity.status = "in_progress"
             run.version += 1
             self._save_command(db, student, run, "enter:" + activity_id, body, fingerprint)
-            await db.commit()
+            await checkpoint_or_commit(db)
         elif prior.result.get("replaced"):
             return {"run": await self.read(db, student, run.id), "content": None, "notice": "该活动已换为新题"}
         # 任何内容发出前，首次曝光事务已经提交；独立题绝不附答案、解析或提示。
@@ -118,7 +119,7 @@ class LearningRunAttemptMixin:
             run.version += 1
             await self._advance(db, run)
             self._save_command(db, student, run, "acknowledge:" + activity_id, body, fingerprint)
-            await db.commit()
+            await checkpoint_or_commit(db)
         return await self.read(db, student, run.id)
 
     async def help(self, db, student, attempt_id, body):
@@ -140,7 +141,7 @@ class LearningRunAttemptMixin:
             state.snapshot_version += 1
             run.version += 1
             self._save_command(db, student, run, "help:" + attempt_id, body, fingerprint)
-            await db.commit()
+            await checkpoint_or_commit(db)
         hint = resource.content["hint"]
         if resource.review_source == "general-bank-v2026-11-08":
             # 旧题库的 hint 实际上可能是完整解析，练习中的提示只引导找条件。
@@ -211,7 +212,7 @@ class LearningRunAttemptMixin:
             state.evidence_version += 1
             state.snapshot_version += 1
             self._save_command(db, student, run, "submit:" + attempt_id, body, fingerprint, attempt_id=attempt.id)
-            await db.commit()
+            await checkpoint_or_commit(db)
         await self.recover(db, student, attempt_id)
         return await self.attempt_result(db, student, attempt_id)
 
@@ -232,7 +233,7 @@ class LearningRunAttemptMixin:
             await self._advance(db, run)
             run.version += 1
             self._save_command(db, student, run, kind, body, fingerprint, attempt_id=attempt.id)
-            await db.commit()
+            await checkpoint_or_commit(db)
         return await self.read(db, student, run.id)
 
     async def attempt_result(self, db, student, attempt_id):
@@ -317,7 +318,7 @@ class LearningRunAttemptMixin:
                                 if exposure is None:
                                     review.pop("practice")
                                 else:
-                                    await db.commit()
+                                    await checkpoint_or_commit(db)
                         diagnosis["verification_review"] = review
                         if resource.content.get("quick_partition_verification"):
                             diagnosis["quick_verification_review"] = review
@@ -379,7 +380,7 @@ class LearningRunAttemptMixin:
             "notice": message,
         }
         self._save_command(db, student, run, "warmup-check:" + activity.id, body, fingerprint, **payload)
-        await db.commit()
+        await checkpoint_or_commit(db)
         return {"run": await self.read(db, student, run.id), **payload}
 
     async def retry_practice(self, db, student, attempt_id, body):
@@ -404,7 +405,7 @@ class LearningRunAttemptMixin:
                 resource_id=reserve.id, resource_version=reserve.version, mode="practice", status="pending"))
             run.version += 1
             self._save_command(db, student, run, kind, body, fingerprint)
-            await db.commit()
+            await checkpoint_or_commit(db)
         return await self.read(db, student, run.id)
 
     async def explain_general(self, db, student, attempt_id):

@@ -1,4 +1,5 @@
 """经结构和答案核验的中序遍历资源；仅受控初始化写入，普通请求不自动造资源。"""
+from app.core.unit_of_work import commit_or_flush
 import hashlib
 import json
 from uuid import NAMESPACE_URL, uuid5
@@ -173,5 +174,5 @@ async def install_catalog(db, course_id, node_uid):
                             node_name=catalog.node_name, node_uid=catalog.node_uid, revision=catalog.revision))
     else:
         topic_row.revision = catalog.revision
-    await db.commit()
+    await commit_or_flush(db)
     return dict(course_id=course_id, node_uid=node_uid, catalog_version=catalog.revision, resources=13, changed=changed)

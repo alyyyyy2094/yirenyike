@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password, verify_password, create_access_token
+from app.core.unit_of_work import commit_or_flush
 from app.models.user import Student
 from app.schemas.auth import (
     StudentRegisterRequest,
@@ -33,7 +34,7 @@ class AuthService:
         )
         db.add(student)
         try:
-            await db.commit()
+            await commit_or_flush(db)
         except IntegrityError:
             rollback = getattr(db, "rollback", None)
             if rollback is not None:
@@ -84,6 +85,6 @@ class AuthService:
         if data.stu_gender is not None:
             student.stu_gender = data.stu_gender
 
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(student)
         return StudentResponse.model_validate(student)

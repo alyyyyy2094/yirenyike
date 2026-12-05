@@ -20,11 +20,12 @@ from typing import Any, Protocol, TypedDict
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, inspect, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.unit_of_work import checkpoint_or_commit, reset_session_after_error
 from app.models.learning_run import LearnerCourseState, LearningRun, LearningWorkspaceContext
 from app.models.teaching_runtime import LearningConversation, LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
@@ -277,7 +278,7 @@ class TeachingRuntime:
         self.db.add(row)
         await self.db.flush()
         result = RuntimeConversation.model_validate(row)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return result
 
     async def list_conversations(
@@ -321,7 +322,7 @@ class TeachingRuntime:
         await self.db.flush()
         await self.db.refresh(row)
         result = RuntimeConversation.model_validate(row)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return result
 
     @staticmethod
@@ -344,7 +345,7 @@ class TeachingRuntime:
         try:
             await self.db.flush()
         except IntegrityError:
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             query = select(LearningWorkspaceContext).where(
                 LearningWorkspaceContext.stu_id == student,
                 LearningWorkspaceContext.course_id == course_id,
@@ -441,7 +442,7 @@ class TeachingRuntime:
         self.db.add(event)
         turn.last_event_seq = max(int(turn.last_event_seq or 0), seq)
         if commit:
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
         return seq
 
     @staticmethod
@@ -593,7 +594,7 @@ class TeachingRuntime:
         try:
             await self.db.flush()
         except IntegrityError:
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             existing = (await self.db.execute(
                 select(LearningTurn).where(
                     LearningTurn.stu_id == student,
@@ -625,7 +626,7 @@ class TeachingRuntime:
              "label": capability if capability != "auto" else "自动"},
             context=context, commit=False,
         )
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return RuntimeTurnAccepted(
             conversation_id=conversation_id,
             turn_id=turn.id,
@@ -811,7 +812,7 @@ class TeachingRuntime:
             raise problem(409, ErrorCode.WAIT_CONSUMED, "该等待不可继续")
         if turn.wait_expires_at and turn.wait_expires_at < utcnow():
             turn.wait_status = WaitStatus.EXPIRED.value
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             raise problem(409, ErrorCode.WAIT_EXPIRED, "该等待已过期")
 
         context = await self._turn_context(turn)
@@ -898,7 +899,7 @@ class TeachingRuntime:
             {"kind": "resume", "resume_from": wait_id, "answer": body.answer[:400]},
             context=context, commit=False,
         )
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return RuntimeWaitResumed(
             conversation_id=conversation_id, turn_id=new_turn.id, previous_turn_id=turn.id,
             wait_id=wait_id, status=TurnStatus.ACCEPTED, capability=capability,
@@ -926,7 +927,7 @@ class TeachingRuntime:
         )
         if turn.status in ("accepted", "waiting"):
             await self._finalize_cancelled(turn, execution, commit=False)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return RuntimeCancelResult(
             turn_id=turn.id, execution_id=execution.id, status=TurnStatus(turn.status),
             generation=int(turn.generation or 0), cancel_requested=True,
@@ -938,7 +939,7 @@ class TeachingRuntime:
             raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "运行中的回合需先取消再删除")
         turn.deleted_at = utcnow()
         turn.updated_at = utcnow()
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return {"deleted": True, "turn_id": turn.id}
 
     async def cleanup(
@@ -1007,7 +1008,7 @@ class TeachingRuntime:
             await self.db.execute(delete(LearningExecution).where(LearningExecution.turn_id == turn.id))
             await self.db.execute(delete(LearningTurn).where(LearningTurn.id == turn.id))
             turns_deleted += 1
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return {"events_deleted": events_deleted, "turns_deleted": turns_deleted}
 
     # ------------------------------------------------------------------ 租约与恢复
@@ -1047,7 +1048,7 @@ class TeachingRuntime:
             and (turn.lease_expires_at is None or turn.lease_expires_at > now)
         )
         if context_blocks:
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             return False
         observed_generation = int(turn.generation or 0)
         generation = observed_generation if same_owner else observed_generation + 1
@@ -1093,9 +1094,9 @@ class TeachingRuntime:
             )
         )
         if result.rowcount != 1:
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             return False
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return True
 
     async def renew_lease(self, turn_id: str, *, owner: str, generation: int,
@@ -1117,7 +1118,7 @@ class TeachingRuntime:
             ).values(lease_expires_at=expires, updated_at=now)
         )
         if result.rowcount != 1:
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             return False
         turn = (await self.db.execute(
             select(LearningTurn).where(LearningTurn.id == turn_id)
@@ -1127,7 +1128,7 @@ class TeachingRuntime:
             if context.lease_owner == owner:
                 context.lease_expires_at = expires
                 context.updated_at = now
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return True
 
     async def _release_lease(self, turn: LearningTurn, owner: str, *, generation: int | None = None) -> None:
@@ -1151,7 +1152,7 @@ class TeachingRuntime:
         await self.db.execute(
             update(LearningTurn).where(*turn_conditions).values(lease_owner=None, lease_expires_at=None)
         )
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
 
     async def recoverable_turns(self, *, limit: int = 10) -> list[str]:
         now = utcnow()
@@ -1216,6 +1217,11 @@ class TeachingRuntime:
             final = state
             async for value in graph.astream(state, stream_mode="values"):
                 final = value  # type: ignore[assignment]
+                # 图内正式命令失败会回滚写入口事务，SQLAlchemy 随之 expire 已加载对象；
+                # 继续访问 turn/execution 前先刷新，避免同步懒加载触发 MissingGreenlet。
+                if inspect(turn).expired or inspect(execution).expired:
+                    await self.db.refresh(turn)
+                    await self.db.refresh(execution)
                 await self._ensure_execution_right(
                     turn, generation, owner=owner, execution_id=execution.id,
                 )
@@ -1236,10 +1242,10 @@ class TeachingRuntime:
             # 新执行器已经接管；旧进程不得覆盖快照、事件或终态。
             logger.warning("teaching_runtime_execution_lost turn=%s generation=%s: %s",
                            turn_id, generation, exc)
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             return None
         except TurnDeadlineExceeded as exc:
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             if turn is None:
                 return None
             turn = await self.db.get(LearningTurn, turn_id)
@@ -1264,7 +1270,7 @@ class TeachingRuntime:
             return self._snapshot(turn) if finalized else None
         except Exception as exc:
             logger.exception("teaching_runtime_turn_failed turn=%s", turn_id)
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             execution = None
             if turn is not None:
                 turn = await self.db.get(LearningTurn, turn_id)
@@ -1289,7 +1295,7 @@ class TeachingRuntime:
                     if fresh is not None:
                         await self._release_lease(fresh, owner, generation=generation)
                 except Exception:
-                    await self.db.rollback()
+                    await reset_session_after_error(self.db)
 
     async def _begin_execution(self, turn: LearningTurn) -> LearningExecution:
         count = await self.db.scalar(
@@ -1318,7 +1324,7 @@ class TeachingRuntime:
              "generation": turn.generation},
             execution_id=execution.id, commit=False,
         )
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return execution
 
     async def _initial_state(self, turn: LearningTurn) -> RuntimeGraphState:
@@ -1471,12 +1477,12 @@ class TeachingRuntime:
             )
         )
         if result.rowcount != 1:
-            await self.db.rollback()
+            await reset_session_after_error(self.db)
             raise ExecutionLost("执行尝试已被新代际接管")
         execution.snapshot = data
         execution.schema_version = CONTRACT_VERSION
         execution.checkpoint_ref = f"snapshot:{turn.id}:{execution.attempt_no}"
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
 
     async def _close_after_graph(
         self, turn: LearningTurn, execution: LearningExecution, state: RuntimeGraphState
@@ -1493,7 +1499,7 @@ class TeachingRuntime:
                     "cancelled" if turn.status == "cancelled" else "failed"
                 )
                 execution.finished_at = utcnow()
-                await self.db.commit()
+                await checkpoint_or_commit(self.db)
             return
         if phase == "waiting" or turn.status == "waiting":
             execution.status = "suspended"
@@ -1501,7 +1507,7 @@ class TeachingRuntime:
             turn.status = TurnStatus.WAITING.value
             turn.updated_at = utcnow()
             await self._event(turn, "execution_suspended", {"execution_id": execution.id}, execution_id=execution.id, commit=False)
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             return
         # 图没有给出终态：保守失败，避免回合永久 running。
         await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, "运行时未产生终态", state=state)
@@ -1571,7 +1577,7 @@ class TeachingRuntime:
                     allow_cancelled=True,
                 )
             except (ExecutionLost, TurnCancelled):
-                await self.db.rollback()
+                await reset_session_after_error(self.db)
                 return False
         turn.status = TurnStatus.CANCELLED.value
         turn.finished_at = utcnow()
@@ -1595,7 +1601,7 @@ class TeachingRuntime:
         except (TurnCancelled, ExecutionLost):
             pass
         if commit:
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
         return True
 
     async def _finalize_failed(
@@ -1614,7 +1620,7 @@ class TeachingRuntime:
             except (ExecutionLost, TurnCancelled) as exc:
                 logger.warning("teaching_runtime_finalize_blocked turn=%s generation=%s: %s",
                                turn.id, expected_generation, exc)
-                await self.db.rollback()
+                await reset_session_after_error(self.db)
                 return False
         code_value = code.value if isinstance(code, ErrorCode) else str(code)
         error = {"code": code_value, "message": message[:500]}
@@ -1647,7 +1653,7 @@ class TeachingRuntime:
             turn, "turn_finished", {"status": "failed"},
             execution_id=execution.id if execution else None, commit=False,
         )
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return True
 
     # ------------------------------------------------------------------ 图节点
@@ -1882,7 +1888,7 @@ class TeachingRuntime:
             budget=state.get("budget"), trace=await self._result_trace(turn), trace_ref=f"turn:{turn.id}:trace",
         )
         turn.result = merge_result({"artifacts": artifacts}, envelope)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return {**state, "phase": "waiting", "wait_id": wait_id, "status": TurnStatus.WAITING.value}
 
     def _merge_resume(self, command: dict[str, Any], resume: dict[str, Any]) -> dict[str, Any]:
@@ -2007,7 +2013,7 @@ class TeachingRuntime:
             "artifact_id": artifact["artifact_id"], "type": artifact["type"],
             "status": artifact["status"], "data": artifact.get("data", {}),
         }, commit=False)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return {
             **state, "phase": "tool_done", "tool_result": data, "tool_error": None,
             "text": text, "artifact": artifact, "steps": int(state.get("steps", 0)) + 1,
@@ -2265,7 +2271,7 @@ class TeachingRuntime:
         }, commit=False)
         await self._event(turn, "turn_finished", {"status": "finished"}, commit=False)
         await self._finish_result(turn, state)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return {**state, "phase": "finished", "status": TurnStatus.FINISHED.value, "text": text, "artifacts": artifacts}
 
     async def _finish_result(self, turn: LearningTurn, state: RuntimeGraphState) -> None:

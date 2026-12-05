@@ -8,6 +8,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from app.core.config import settings
+from app.core.unit_of_work import checkpoint_or_commit
 from app.models.teaching_runtime import LearningTurn
 from app.services.teaching_runtime.contracts import ErrorCode
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState, problem
@@ -117,7 +118,7 @@ class P5TeachingRuntime(P4TeachingRuntime):
         }, execution_id=turn.execution_id)
         # 失败也保留效果摘要，刷新快照后仍可看到原命令、状态和公开错误。
         turn.result = {**dict(turn.result or {}), "formal_effect": effect}
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         return {
             **state, "phase": "failed",
             "error": {"code": code, "message": message[:300]},

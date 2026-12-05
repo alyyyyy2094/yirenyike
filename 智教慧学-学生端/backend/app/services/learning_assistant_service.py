@@ -1,4 +1,5 @@
 """有界 Agent 工具循环；仅生成已核验入口，不代替任务控制器与学习账本。"""
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 import asyncio
 from datetime import datetime, timedelta, timezone
 from time import monotonic
@@ -128,28 +129,28 @@ class LearningAssistantService:
             effects=dict(agent="pending"), result=dict(id=body.request_id, status="running", message="正在查证据并选择工具",
                 trace=[], actions=[], selected_action_id=None, model_requests=0, tool_calls=0))
         db.add(row)
-        await db.commit()
+        await commit_or_flush(db)
         try:
             await asyncio.wait_for(self._loop(db, student, row), timeout=TURN_TIMEOUT)
         except TimeoutError:
-            await db.rollback()
+            await reset_session_after_error(db)
             row = await _owned(db, student, body.request_id)
             try:
                 await asyncio.wait_for(self._close_bounded(db, student, row, "time_budget"), timeout=CLOSE_TIMEOUT)
             except Exception:
-                await db.rollback()
+                await reset_session_after_error(db)
                 row = await _owned(db, student, body.request_id)
                 row.result = dict(row.result, status="failed", actions=[], selected_action_id=None, message="本次查询已超时，当前没有可重新核验的学习动作；已查记录保留。",
                                   close_reason="time_budget", gaps=["最终整理及当前可执行入口未完成"])
                 row.effects = dict(agent="blocked")
-                await db.commit()
+                await commit_or_flush(db)
         except Exception as error:
-            await db.rollback()
+            await reset_session_after_error(db)
             row = await _owned(db, student, body.request_id)
             message = error.detail if isinstance(error, HTTPException) and isinstance(error.detail, str) else "工具建议暂未完成；已查记录保留，请稍后用新请求号重试。"
             row.result = dict(row.result, status="failed", message=message, actions=[], selected_action_id=None)
             row.effects = dict(agent="blocked")
-            await db.commit()
+            await commit_or_flush(db)
         return _result(row)
 
     async def _loop(self, db, student, row):
@@ -159,7 +160,7 @@ class LearningAssistantService:
             await LearningReceiptService()._lock(db, student)
             row.context = dict(row.context, model_requests=step)
             row.result = dict(row.result, model_requests=step)
-            await db.commit()  # 先预留次数；失败和发送状态未知不能自动补发。
+            await commit_or_flush(db)  # 先预留次数；失败和发送状态未知不能自动补发。
             ctx = row.context
             preference = await db.get(UserPreference, student, populate_existing=True)
             if preference is not None and preference.personalization is False:
@@ -213,7 +214,7 @@ class LearningAssistantService:
                 row.result = dict(row.result, status="completed", message=summary, actions=ctx["actions"], selected_action_id=selected,
                                   close_reason="model", gaps=[])
                 row.effects = dict(agent="success")
-                await db.commit()
+                await commit_or_flush(db)
                 return
             name, arguments = choice.get("tool"), choice.get("arguments", {})
             if choice.get("kind") != "tool" or name not in REGISTRY or not isinstance(arguments, dict):
@@ -237,7 +238,7 @@ class LearningAssistantService:
             row.context = dict(ctx, observations=[*ctx["observations"], observation], actions=list({a["id"]: a for a in [*ctx["actions"], *actions]}.values())[:15])
             row.result = dict(row.result, trace=[*row.result["trace"], dict(tool=name, arguments=arguments)],
                               tool_calls=len(row.result["trace"]) + 1, actions=row.context["actions"])
-            await db.commit()
+            await commit_or_flush(db)
         await self._close_bounded(db, student, row, "model_budget")
 
     async def _close_bounded(self, db, student, row, reason):
@@ -280,7 +281,7 @@ class LearningAssistantService:
                           actions=actions, selected_action_id=selected["id"], close_reason=reason, gaps=gaps)
         # 只是程序成功收尾，不能把模型未完成的整理记成模型成功。
         row.effects = dict(agent="not_applicable")
-        await db.commit()
+        await commit_or_flush(db)
 
     async def adopt(self, db, student, request_id, action_id):
         row = await _owned(db, student, request_id)

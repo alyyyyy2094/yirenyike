@@ -31,6 +31,7 @@ from app.core.config import settings
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
 from app.core.upload import read_text_if_text, save_upload_to_temp
+from app.core.unit_of_work import commit_or_flush
 from app.models.source_document import SourceDocument
 from app.schemas.exam import (
     AnswerPreviewItem,
@@ -102,7 +103,7 @@ async def review_question_source(
     question.source_review_hash = source_fingerprint(question) if data.reviewed else ''
     question.source_reviewed_by = current_user['id'] if data.reviewed else None
     question.source_reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None) if data.reviewed else None
-    await db.commit()
+    await commit_or_flush(db)
     return {'id': question.id, 'source_reviewed': source_reviewed(question), 'changed': changed}
 
 
@@ -243,7 +244,7 @@ async def upload_paper(
                 db.add(SourceDocument(
                     kg_graph_id=kg_graph_id, filename=original_name, content=text_content,
                 ))
-            await db.commit()
+            await commit_or_flush(db)
         except Exception as exc:
             logger.warning(f"试卷原文存档失败（解析不受影响）: {exc}")
 
@@ -445,7 +446,7 @@ async def delete_paper(
             )).scalar_one_or_none()
             if existing is not None:
                 await sdb.delete(existing)
-                await sdb.commit()
+                await commit_or_flush(sdb)
     except Exception as exc:
         logger.warning(f"删除试卷资料存档失败（尽力而为）: {exc}")
     try:

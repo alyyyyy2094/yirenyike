@@ -141,7 +141,8 @@ async def submit(question_id: int, data: OperationSubmitRequest,
     try:
         if request_id is not None:
             async def execute(session):
-                result = await OperationService().submit(user["id"], question_id, data.actions, session)
+                result = await OperationService().submit(
+                    user["id"], question_id, data.actions, session, commit=False)
                 effects = dict(answer_saved="success", grading="success",
                                mastery="success" if result["mastery_recorded"] else "not_applicable",
                                review="not_applicable", plan="not_applicable", task_progress="not_applicable")

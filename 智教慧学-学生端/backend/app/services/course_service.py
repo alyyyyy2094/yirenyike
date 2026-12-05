@@ -1,4 +1,5 @@
 """Course 业务逻辑层"""
+from app.core.unit_of_work import commit_or_flush
 from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +11,7 @@ class CourseService:
     async def create_course(self, data: CourseCreate, db: AsyncSession) -> CourseResponse:
         course = Course(course_name=data.course_name, course_description=data.course_description, kg_id=data.kg_id)
         db.add(course)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(course)
         return CourseResponse.model_validate(course)
 
@@ -37,7 +38,7 @@ class CourseService:
             course.course_description = data.course_description
         if data.kg_id is not None:
             course.kg_id = data.kg_id
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(course)
         return CourseResponse.model_validate(course)
 
@@ -47,5 +48,5 @@ class CourseService:
         if course is None:
             return False
         await db.delete(course)
-        await db.commit()
+        await commit_or_flush(db)
         return True

@@ -1,5 +1,6 @@
 """任务创建、规划与提案校验。"""
 from __future__ import annotations
+from app.core.unit_of_work import checkpoint_or_commit
 
 from copy import deepcopy
 from fastapi import HTTPException
@@ -86,7 +87,7 @@ class LearningRunCreateMixin:
         await db.flush()
         self._save_command(db, student, run, "create", body, fingerprint, **({'source': source} if source else {}))
         payload = await self._prepare(db, run, body.request_id, mode=body.planning_mode)
-        await db.commit()
+        await checkpoint_or_commit(db)
         if payload is not None:
             await self._call_planner(db, student, run.id, payload)
         return await self.read(db, student, run.id)
@@ -173,7 +174,7 @@ class LearningRunCreateMixin:
         await db.flush()
         self._save_command(db, student, run, "create", body, fingerprint,
                            general={"capability_id": candidate.capability_id, "section_name": candidate.section_name})
-        await db.commit()
+        await checkpoint_or_commit(db)
         return await self.read(db, student, run.id)
 
     async def _prepare(self, db, run, request_id, *, mode="agent"):
@@ -269,7 +270,7 @@ class LearningRunCreateMixin:
         await self._lock_student(db, student)
         run = await self._run(db, student, run_id, True)
         if run.status != "planning" or run.planning_input != payload:
-            await db.commit()
+            await checkpoint_or_commit(db)
             return
         if not isinstance(result, dict):
             result = dict(success=False, error=dict(code='MODEL_SERVICE_UNAVAILABLE'))
@@ -291,7 +292,7 @@ class LearningRunCreateMixin:
             run.gaps = ["规划未通过校验或来源已有变化；请重新读取并手动重新规划"]
         await finish(db, run, "plan:" + payload["context"]["command_request_id"], run.status, run.call_record)
         run.version += 1
-        await db.commit()
+        await checkpoint_or_commit(db)
 
     async def _validate_proposal(self, db, run, proposal):
         engine = "rules" if (run.planning_input or {}).get("planning_mode") == "rules" else "llm"

@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_, select
 
 from app.core.config import settings
+from app.core.unit_of_work import commit_or_flush
 from app.models.learning_run import LearningRun, LearningSectionAsk
 from app.schemas.learning_section import (
     AskSectionRequest,
@@ -158,7 +159,7 @@ class LearningSectionAskService:
             model_reserved=True, evidence_digest=evidence_digest, model_input=payload,
         )
         db.add(row)
-        await db.commit()
+        await commit_or_flush(db)
         response = None
         try:
             response = await PlanningClient().ask_section(payload)
@@ -180,7 +181,7 @@ class LearningSectionAskService:
                               isinstance(error.get('code'), str) and re.fullmatch(r'[A-Z0-9_]{1,80}', error['code'])
                               else 'SECTION_QA_UNAVAILABLE')
         row.finished_at = now()
-        await db.commit()
+        await commit_or_flush(db)
         return _public(row, await self._remaining(db, student, body.section_uid))
 
     async def tutor(self, db, student: int, body: TutorSectionRequest) -> SectionTutoringResult:
@@ -239,7 +240,7 @@ class LearningSectionAskService:
             model_input=dict(payload, context_digest=context_digest),
         )
         db.add(row)
-        await db.commit()
+        await commit_or_flush(db)
         response = None
         try:
             response = await PlanningClient().tutor_section(payload)
@@ -270,7 +271,7 @@ class LearningSectionAskService:
                                   isinstance(error.get('code'), str) and re.fullmatch(r'[A-Z0-9_]{1,80}', error['code'])
                                   else 'SECTION_TUTORING_UNAVAILABLE')
         row.finished_at = now()
-        await db.commit()
+        await commit_or_flush(db)
         return self._public_tutor(row, await self._remaining(db, student, body.section_uid))
 
     async def history(self, db, student: int, course_id: int, section_uid: str) -> SectionTutoringHistory:

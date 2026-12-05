@@ -1,4 +1,5 @@
 """用已有复习项排期，在到期时核验新变式（循环队列、中序、P6 方法）。"""
+from app.core.unit_of_work import commit_or_flush
 from datetime import timedelta
 from uuid import uuid4
 
@@ -233,7 +234,7 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
             signatures = [question["variant_id"], shape] if shape else [question["variant_id"]]
             meta["seen"] = list(dict.fromkeys([*meta.get("seen", []), *signatures]))
             item.card_meta = meta
-            await db.commit()
+            await commit_or_flush(db)
         question = active["content"]
         return dict(attempt_id=active["attempt_id"], question=question["question_description"],
                     options=question["question_options"],
@@ -271,7 +272,7 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
     item.card_meta = meta
     db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,
                           grade=rating, course_id=course_id_from_card_meta(meta)))
-    await db.commit()
+    await commit_or_flush(db)
     return receipt
 
 
@@ -318,7 +319,7 @@ async def queue_recall(db, student: int, item_id: int, *, attempt_id=None, answe
             meta["active"] = active
             meta["seen"] = [*meta["seen"], question["variant_id"]]
             item.card_meta = meta
-            await db.commit()
+            await commit_or_flush(db)
         question = active["content"]
         return dict(attempt_id=active["attempt_id"], question=question["question_description"],
                     options=question["question_options"])
@@ -337,5 +338,5 @@ async def queue_recall(db, student: int, item_id: int, *, attempt_id=None, answe
     item.card_meta = meta
     db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,
                           grade=rating, course_id=course_id_from_card_meta(meta)))
-    await db.commit()
+    await commit_or_flush(db)
     return receipt

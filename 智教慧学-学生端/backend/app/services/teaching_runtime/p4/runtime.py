@@ -20,6 +20,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.core.unit_of_work import checkpoint_or_commit
 from app.models.consolidation import UserPreference
 from app.models.teaching_runtime import LearningExecution, LearningExpertCall, LearningTurn
 from app.schemas.teaching_runtime import ResumeRuntimeWait, RuntimeTurnSnapshot
@@ -291,7 +292,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 "evidence_count": len(teaching.evidence),
                 "hypothesis_count": len(teaching.hypotheses),
             }, commit=False)
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
 
     async def _coordinator_decide(self, *, student_id: int, payload: dict[str, Any],
                                   timeout: float) -> tuple[TeachingDecision, dict[str, Any]]:
@@ -1634,7 +1635,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             existing.status = "unknown"
             existing.error_code = existing.error_code or "EXPERT_OUTCOME_UNKNOWN"
             existing.finished_at = utcnow()
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             await self._event(turn, "expert_error", {
                 "expert_call_id": existing.id, "role": role,
                 "status": "unknown", "error_code": "EXPERT_OUTCOME_UNKNOWN",
@@ -1666,7 +1667,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         await self._event(turn, "expert_started", {"expert_call_id": call_id, "role": role, "purpose": purpose},
                           execution_id=turn.execution_id, commit=False)
         row.status = "running"
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         if not await self.renew_lease(
             turn.id, owner=str(state.get("lease_owner") or turn.lease_owner or ""),
             generation=int(state.get("generation", 0)),
@@ -1690,7 +1691,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             row.error_code = "EXPERT_TIMEOUT"
             row.error_message = "专家调用超过本次回合剩余时间"
             row.finished_at = utcnow()
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             await self._event(turn, "expert_error", {
                 "expert_call_id": call_id, "role": role, "status": "failed",
                 "error_code": "EXPERT_TIMEOUT",
@@ -1710,7 +1711,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             row.status = "failed"
             row.error_code = "EXPERT_UNAVAILABLE"
             row.finished_at = utcnow()
-            await self.db.commit()
+            await checkpoint_or_commit(self.db)
             await self._event(turn, "expert_error", {
                 "expert_call_id": call_id, "role": role, "status": "failed",
                 "error_code": "EXPERT_UNAVAILABLE",
@@ -1732,7 +1733,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         row.latency_ms = result.latency_ms
         row.error_code = result.error_code
         row.finished_at = utcnow()
-        await self.db.commit()
+        await checkpoint_or_commit(self.db)
         event_type = "expert_finished" if result.status == "completed" else "expert_error"
         await self._event(turn, event_type, {
             "expert_call_id": result.expert_call_id, "role": result.role,

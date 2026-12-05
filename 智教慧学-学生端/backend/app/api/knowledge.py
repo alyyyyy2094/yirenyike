@@ -7,6 +7,7 @@ from app.core.deps import get_current_user
 from app.schemas.kg_graph import KgGraphResponse, KgGraphScopeUpdate
 from app.services.kg_graph_service import KgGraphService
 from app.core.account_scope import require_graph, service_headers
+from app.core.unit_of_work import commit_or_flush
 
 router = APIRouter()
 
@@ -130,7 +131,7 @@ async def delete_graph(
         await db.execute(
             delete(DocumentChunkRow).where(DocumentChunkRow.kg_graph_id == graph_id),
         )
-        await db.commit()
+        await commit_or_flush(db)
 
     async with async_session() as db:
         await kg_service.delete_graph(graph_id, db)

@@ -9,6 +9,7 @@
   定时任务（ai APScheduler → /api/internal/daily/refresh）只是预热，
   本机凌晨不开机也不穿帮。
 """
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 import asyncio
 import logging
 import math
@@ -217,9 +218,9 @@ class DailyService:
             snapshot = await self.build_profile_snapshot(student_id, db, scope=scope)
             try:
                 db.add(DailyProfile(stu_id=student_id, profile_date=today, snapshot=snapshot))
-                await db.commit()
+                await commit_or_flush(db)
             except IntegrityError:
-                await db.rollback()
+                await reset_session_after_error(db)
 
         has_question = (await db.scalars(
             select(DailyQuestion.id).where(
@@ -231,15 +232,16 @@ class DailyService:
             if daily is not None:
                 try:
                     db.add(daily)
-                    await db.commit()
+                    await commit_or_flush(db)
                 except IntegrityError:
-                    await db.rollback()
+                    await reset_session_after_error(db)
 
-    async def invalidate_today(self, student_id: int, db: AsyncSession) -> None:
+    async def invalidate_today(self, student_id: int, db: AsyncSession, *, commit: bool = True) -> None:
         """当日画像快照失效（做题判分后调用）：下次 GET /api/daily/today 惰性重算。
 
         只删画像不动每日一题（当日一题固定不变，答完不换题）；
         无当日行时零副作用；失败由调用方安静降级。
+        回执/任务事务内调用时传 ``commit=False``，由外层 UnitOfWork 统一提交。
         """
         today = _utcnow().date()
         rows = (await db.scalars(
@@ -251,7 +253,10 @@ class DailyService:
             return
         for row in rows:
             await db.delete(row)
-        await db.commit()
+        if commit:
+            await commit_or_flush(db)
+        else:
+            await db.flush()
 
     async def get_today(self, student_id: int, db: AsyncSession) -> dict:
         """当日画像 + 每日一题（含实时做题状态），供 GET /api/daily/today"""
@@ -267,7 +272,7 @@ class DailyService:
         )).first()
         if profile is not None and profile.snapshot.get("identity_scope") != scope[2]:
             profile.snapshot = await self.build_profile_snapshot(student_id, db, scope=scope)
-            await db.commit()
+            await commit_or_flush(db)
 
         daily = (await db.scalars(
             select(DailyQuestion).where(

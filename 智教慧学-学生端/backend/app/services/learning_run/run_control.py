@@ -1,5 +1,6 @@
 """任务控制与删除。"""
 from __future__ import annotations
+from app.core.unit_of_work import checkpoint_or_commit
 
 from datetime import timedelta
 from fastapi import HTTPException
@@ -80,7 +81,7 @@ class LearningRunControlMixin:
         if payload is None:
             run.version += 1
         self._save_command(db, student, run, body.action, body, fingerprint)
-        await db.commit()
+        await checkpoint_or_commit(db)
         if payload:
             await self._call_planner(db, student, run_id, payload)
         return await self.read(db, student, run_id)
@@ -120,5 +121,5 @@ class LearningRunControlMixin:
         await db.execute(delete(LearningAttempt).where(LearningAttempt.run_id == run.id))
         await db.execute(delete(LearningActivity).where(LearningActivity.run_id == run.id))
         await db.delete(run)
-        await db.commit()
+        await checkpoint_or_commit(db)
         return {"deleted": True, "run_id": run_id}

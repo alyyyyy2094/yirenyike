@@ -7,6 +7,7 @@
 - 提示、退出、路线版本变化都保留原安排。
 """
 from __future__ import annotations
+from app.core.unit_of_work import commit_or_flush
 
 import hashlib
 from datetime import timedelta
@@ -220,7 +221,7 @@ class LearningRouteVerificationService:
             created_at=_now(),
         )
         db.add(row)
-        await db.commit()
+        await commit_or_flush(db)
         await db.refresh(row)
         return await self._question_response(row, step)
 
@@ -238,7 +239,7 @@ class LearningRouteVerificationService:
         question = course_checkpoints.RuleQuestion.model_validate(row.question)
         if not row.hinted:
             row.hinted = 1
-            await db.commit()
+            await commit_or_flush(db)
         return RouteVerificationHint(
             verification_id=row.id,
             hint=question.hint or "先圈出题面给的条件，按题目指定规则只推一步。",
@@ -267,12 +268,12 @@ class LearningRouteVerificationService:
                 or step.section_uid != row.section_uid):
             row.status = "stale"
             row.finished_at = _now()
-            await db.commit()
+            await commit_or_flush(db)
             raise HTTPException(409, "路线版本已变化，请刷新路线后重新核验")
         if row.expires_at and row.expires_at < _now():
             row.status = "stale"
             row.finished_at = _now()
-            await db.commit()
+            await commit_or_flush(db)
             raise HTTPException(409, "这次核验已过期，请重新发起")
 
         question = course_checkpoints.RuleQuestion.model_validate(row.question)
@@ -290,7 +291,7 @@ class LearningRouteVerificationService:
                 basis=basis, completion_standard=standard, evidence_ref=evidence_ref,
             )
             row.result = result.model_dump(mode="json")
-            await db.commit()
+            await commit_or_flush(db)
             return result
 
         if body.used_hint:
@@ -345,7 +346,7 @@ class LearningRouteVerificationService:
             adjustment=adjustment,
         )
         row.result = result.model_dump(mode="json")
-        await db.commit()
+        await commit_or_flush(db)
         return result
 
     async def _adjustment_draft(self, db, plan, step, verification) -> StudyPlanRead | None:
@@ -408,7 +409,7 @@ class LearningRouteVerificationService:
                 estimated_minutes=item.estimated_minutes,
                 evidence_snapshot=item.evidence_snapshot,
             ))
-        await db.commit()
+        await commit_or_flush(db)
         return await LearningStudyPlanService().read(db, int(plan.stu_id), draft.id)
 
 

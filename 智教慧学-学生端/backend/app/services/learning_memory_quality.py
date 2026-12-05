@@ -4,6 +4,7 @@
 显式确认后执行。交叉核对只做规则提示，不写成教学因果或掌握度结论。
 """
 from __future__ import annotations
+from app.core.unit_of_work import commit_or_flush
 
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -418,5 +419,5 @@ class LearningMemoryQualityService:
                 LearningMemoryNode.status == "deleted",
             ))
             purge_count = int(result.rowcount or 0)
-        await db.commit()
+        await commit_or_flush(db)
         return {"soft_deleted": soft_count, "purged": purge_count}

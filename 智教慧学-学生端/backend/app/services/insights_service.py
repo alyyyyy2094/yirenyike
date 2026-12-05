@@ -12,6 +12,7 @@
 
 聚合模式与 daily_service 同款：拉明细行 + Python 分桶（跨 SQLite/PG 可复算）。
 """
+from app.core.unit_of_work import commit_or_flush
 from datetime import date, datetime, time, timedelta, timezone
 import math
 
@@ -91,7 +92,7 @@ class InsightsService:
         for row in clean:
             db.add(row)
         if clean:
-            await db.commit()
+            await commit_or_flush(db)
         return len(clean)
 
     async def calendar(self, student_id: int, db: AsyncSession, weeks: int = 26) -> dict:

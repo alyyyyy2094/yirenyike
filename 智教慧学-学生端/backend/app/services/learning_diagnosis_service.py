@@ -1,4 +1,5 @@
 """已提交证据诊断：先持久预留，事务外调用，回锁复核；无学习账本写入。"""
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from datetime import timedelta
 from copy import deepcopy
 import re
@@ -138,7 +139,7 @@ class LearningDiagnosisService:
             and r.evidence_digest == signature and r.status in ('completed', 'pending', 'deferred')), None)
         if existing:
             self.control._save_command(db, student, run, kind, body, fingerprint, diagnosis_id=existing.id)
-            await db.commit()
+            await commit_or_flush(db)
             return dict(run=await self.control.read(db, student, run.id))
         if (not problem and teaching and teaching['schema_version'] != 'stack-teaching.v1'
                 and not teaching['assessment']):
@@ -150,7 +151,7 @@ class LearningDiagnosisService:
                     summary=teaching['observation'], teaching=teaching, skill_checks=public_checks(checks)))
             db.add(row)
             self.control._save_command(db, student, run, kind, body, fingerprint, diagnosis_id=row.id)
-            await db.commit()
+            await commit_or_flush(db)
             return dict(run=await self.control.read(db, student, run.id))
         row_id = uid()
         if not problem:
@@ -163,7 +164,7 @@ class LearningDiagnosisService:
         if problem:
             row.result = dict(status='deferred_business_issue', summary=problem)
             row.finished_at = now()
-            await db.commit()
+            await commit_or_flush(db)
             return dict(run=await self.control.read(db, student, run.id))
         state = await db.get(LearnerCourseState, (student, run.course_id), populate_existing=True)
         basis = dict(student_id=str(student), course_id=str(run.course_id), learning_run_id=run.id,
@@ -185,7 +186,7 @@ class LearningDiagnosisService:
         if checks:
             row.model_input = dict(**row.model_input,skill_checks=deepcopy(checks))
         diagnosis_id, run_id, task_version = row.id, run.id, run.version
-        await db.commit()
+        await commit_or_flush(db)
         # 预留已经提交，进程退出/请求超时不会默默重放模型调用。
         try:
             response = await self.client.diagnose(payload)
@@ -227,7 +228,7 @@ class LearningDiagnosisService:
         row.finished_at = now()
         from app.services.learning_agent_budget import finish
         await finish(db, run, "diagnosis:" + row.id, row.status, row.call_record)
-        await db.commit()
+        await commit_or_flush(db)
         return dict(run=await self.control.read(db, student, run_id))
 
     def _validate(self, response, payload):
@@ -287,7 +288,7 @@ class LearningDiagnosisService:
         inline = teaching.get('schema_version') in ('bfs-traversal-teaching.v1', 'tree-traversal-teaching.v1')
         if prior:
             if inline and (version := prior.result.get('auto_diagnosis_version')) is not None:
-                await db.commit()
+                await commit_or_flush(db)
                 return await self._diagnose_after_checks(db, student, run.id, focus.id, row.id, version)
             return dict(run=await self.control.read(db,student,run.id))
         self.control._version(run,body.expected_version)
@@ -308,7 +309,7 @@ class LearningDiagnosisService:
         state.snapshot_version+=1
         extra = dict(auto_diagnosis_version=run.version) if inline else {}
         self.control._save_command(db,student,run,kind,body,fingerprint,diagnosis_id=row.id,**extra)
-        await db.commit()
+        await commit_or_flush(db)
         if inline:
             return await self._diagnose_after_checks(db, student, run.id, focus.id, row.id, run.version)
         return dict(run=await self.control.read(db,student,run.id),notice='核验已保存，不计分；可根据核验结果更新分析。')
@@ -321,6 +322,6 @@ class LearningDiagnosisService:
         except HTTPException as exc:
             if exc.status_code != 409:
                 raise
-            await db.rollback()
+            await reset_session_after_error(db)
             return dict(run=await self.control.read(db, student, run_id),
                         notice="小测已保存，可以查看逐题反馈。Agent 暂未生成分析。")

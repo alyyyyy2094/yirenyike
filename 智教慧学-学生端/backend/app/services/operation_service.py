@@ -27,6 +27,7 @@ import httpx
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from app.models.operation import OperationQuestion, OperationRecord
 
 logger = logging.getLogger(__name__)
@@ -455,7 +456,8 @@ class OperationService:
             "per_question": per_question,
         }
 
-    async def submit(self, stu_id: int, question_id: int, actions: list, db) -> dict:
+    async def submit(self, stu_id: int, question_id: int, actions: list, db,
+                     *, commit: bool = True) -> dict:
         q = await db.get(OperationQuestion, question_id)
         if q is None or not q.enabled:
             raise LookupError("操作题不存在或已停用")
@@ -526,10 +528,13 @@ class OperationService:
                     mastery_recorded = True
             except Exception:
                 # 同一事务不能在部分账本写入失败后继续提交作答。
-                await db.rollback()
+                await reset_session_after_error(db)
                 raise
 
-        await db.commit()
+        if commit:
+            await commit_or_flush(db)
+        else:
+            await db.flush()
         perfect = result["is_correct"] and result["first_wrong_idx"] is None
         return {
             "record_id": record_id,
@@ -629,7 +634,7 @@ class OperationService:
             db.add(row)
             await db.flush()
             inserted.append(row.id)
-        await db.commit()
+        await commit_or_flush(db)
         return {"inserted": len(inserted), "ids": inserted, "skipped": skipped}
 
     @staticmethod

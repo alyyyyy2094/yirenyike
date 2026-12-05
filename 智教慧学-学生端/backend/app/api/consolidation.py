@@ -175,7 +175,8 @@ async def review_grade(item_id: int, data: ReviewGradeRequest,
             raise HTTPException(422, "使用回执自评时须提交当前复习项的 expected_due_date")
 
         async def execute(session):
-            item, count = await ReviewService().grade_with_effects(user["id"], item_id, data, session)
+            item, count = await ReviewService().grade_with_effects(
+                user["id"], item_id, data, session, commit=False)
             if item is None:
                 raise HTTPException(404, "复习项不存在")
             result = ReviewItemOut.model_validate(item).model_dump(mode="json")
