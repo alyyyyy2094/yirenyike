@@ -356,7 +356,9 @@ class RealServiceIntegrationTests(unittest.IsolatedAsyncioTestCase):
         heads = self._script_heads()
         self.assertEqual(len(heads), 1, f"迁移必须单 head：{heads}")
         await self._migrate_if_needed()
-        self._run_alembic("downgrade", "-1")
+        # 显式回到 058：059 才建 learning_route_verifications；不能用 -1，
+        # 否则新增迁移后只会退到 059，路由表仍在，且数据库会停在旧 head。
+        self._run_alembic("downgrade", "058")
         async with self.engine.connect() as conn:
             version = await conn.scalar(text("SELECT version_num FROM alembic_version"))
             route_table = await conn.scalar(text(
