@@ -30,6 +30,7 @@
 | [AM-13 剩余闸门验收](verification/AM13-剩余集成闸门验收-2026-12-05.md) | AI 轻量 CI 转强制、backend lock 统一、跨账号 HTTP/迁移降级/回执回滚与 SSE 路由级闸门 |
 | [AM-14 运行观测与仓库卫生验收](verification/架构治理AM14运行观测与仓库卫生验收-2026-12-04.md) | 请求号透传、受保护 `/metrics`、仓库盘点脚本与未覆盖边界 |
 | [AM-14 第二批指标接入观测栈验收](verification/架构治理AM14-2指标接入观测栈验收-2026-12-05.md) | metrics-gateway、Prometheus 抓取、告警、Grafana 面板与冒烟边界 |
+| [AM-14 第三批收尾验收](verification/架构治理AM14-3收尾验收-2026-12-05.md) | 旧 worktree 容器退场、restart 策略实测、仓库 `--apply`、Prometheus/Grafana 实际抓取与面板查询 |
 | [请求号与基础指标接口](interfaces/运行态请求号与基础指标-接口-2026-12-04.md) | `X-Request-ID` 规则、指标名、认证与边界 |
 | [文档规范](文档规范.md) | 新增/移动文档前先读 |
 
