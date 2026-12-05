@@ -1,6 +1,7 @@
 """P5 正式命令适配。
 
 原则：
+- AM-08：本适配器是 `learning_turn_effects` 与正式学习命令的唯一写入口；
 - 只接受显式、结构化的 `formal` 命令，不从自然语言自由生成；
 - 每个效果先写 `learning_turn_effects`，再把同一个 `effect_id` 作为原命令
   `request_id`，重放返回原结果；

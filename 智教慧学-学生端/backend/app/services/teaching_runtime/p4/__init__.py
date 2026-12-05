@@ -1,7 +1,8 @@
 """教学运行时按版本构建：P5 正式命令 → P4 协调者 → P3 只读骨架。
 
-P8 起支持按会话稳定分桶的灰度；调用方传入 `conversation_id` 时按分桶结果
-选择版本，后台恢复则传入受理时记录的 `runtime_version`。
+AM-08 后默认入口只有一个权威版本 P3；P4/P5 仅在显式开关打开时参与新命令
+路由，历史回合按受理时记录的 `runtime_version` 读取。P8 分桶只负责实验版本
+的灰度，不改变“默认走 P3”的权威口径；退场条件见 `authority.py`。
 """
 from __future__ import annotations
 

@@ -242,6 +242,27 @@ class RuntimeEventPage(BaseModel):
     terminal: bool = False
 
 
+class RuntimeVersionPolicy(BaseModel):
+    """AM-08：运行时版本的权威/实验状态与退场条件。"""
+
+    version: str
+    status: Literal["authoritative", "experimental", "disabled"]
+    enabled: bool
+    owner: str
+    review_by: str | None = None
+    retirement_condition: str
+
+
+class RuntimeAuthority(BaseModel):
+    """AM-08：默认入口权威版本、正式写入口和 P4/P5 退场条件。"""
+
+    authoritative_version: str
+    authority_owner: str
+    default_target_version: str
+    formal_write_entry: str
+    versions: list[RuntimeVersionPolicy]
+
+
 class RuntimeTurnSummary(BaseModel):
     snapshot: RuntimeTurnSnapshot | None = None
     model_config = ConfigDict(extra="forbid")
