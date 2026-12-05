@@ -729,7 +729,9 @@ class LearningChapterService:
             section_uid = str(section.get("uid") or "")
             section_name = str(section.get("name") or "")
             capability = capability_for_section(section_name)
-            counts = await LearningTargetService()._counts(db, course, section, section, capability)
+            counts = await LearningTargetService()._counts(
+                db, course, section, section, capability, index,
+            )
             section_runs = runs_by_section.get(section_uid, [])
             evidence, priority = await _evidence(db, student, course, section, capability, section_runs)
             result.append(_section_summary(

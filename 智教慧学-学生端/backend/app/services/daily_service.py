@@ -18,6 +18,7 @@ from datetime import datetime, time, timedelta, timezone
 from sqlalchemy import select, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.services.kg_identity import same_identity
 
 from app.models.course import Course
 from app.models.daily import DailyProfile, DailyQuestion
@@ -150,9 +151,11 @@ class DailyService:
                 latest[question.question_id] = (record, question)
         for record, question in latest.values():
             course = by_course.get(question.course_id)
-            if course is None or not self._question_valid(question, course, data_by_course.get(course.course_id)) or (
-                record.course_id, record.kg_id, record.kg_node_name
-            ) != (question.course_id, question.kg_id, question.kg_node_name):
+            if (course is None
+                    or not self._question_valid(question, course, data_by_course.get(course.course_id))
+                    or (record.course_id, record.kg_id) != (question.course_id, question.kg_id)
+                    or not same_identity(record.kg_node_name, record.kg_node_uid,
+                                         question.kg_node_name, question.kg_node_uid)):
                 continue
             judged = self._judged(record, question)
             if judged is None or not yesterday_start <= record.created_at < datetime.combine(today + timedelta(days=1), time.min):
@@ -298,10 +301,14 @@ class DailyService:
                         ExerciseRecord.question_id == daily.question_id,
                     ).order_by(ExerciseRecord.do_id.desc()).limit(1)
                 )).first()
-                answered_today = bool(latest is not None and today_start <= latest.created_at <
-                    today_start + timedelta(days=1) and (
-                    latest.course_id, latest.kg_id, latest.kg_node_name
-                    ) == (q.course_id, q.kg_id, q.kg_node_name) and self._judged(latest, q) is not None)
+                answered_today = bool(
+                    latest is not None
+                    and today_start <= latest.created_at < today_start + timedelta(days=1)
+                    and (latest.course_id, latest.kg_id) == (q.course_id, q.kg_id)
+                    and same_identity(latest.kg_node_name, latest.kg_node_uid,
+                                      q.kg_node_name, q.kg_node_uid)
+                    and self._judged(latest, q) is not None
+                )
                 question_payload = {
                     "question_id": q.question_id,
                     "question_description": q.question_description,

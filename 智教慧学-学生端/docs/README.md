@@ -17,6 +17,7 @@
 | [AM-03 事务边界设计与试点](engineering/AM-03事务边界设计与试点-2026-12-04.md) | UnitOfWork 所有权规则、事务感知助手、写入口与全量收口 |
 | [AM-03 事务边界试点验收](verification/AM-03事务边界试点验收-2026-12-04.md) | 试点阶段的定向/全量回归与真实 PG 隔离 schema |
 | [AM-03 事务所有权全量收口验收](verification/AM-03事务所有权全量收口验收-2026-12-05.md) | 177 处 commit/24 处 rollback 收口、静态闸门与全量回归 |
+| [AM-04 知识点 UID 身份收口验收](verification/架构治理AM04知识点UID身份收口验收-2026-12-05.md) | ExerciseRecord UID、迁移 060、UID 优先读取、580 行回填/回滚与四类身份回归 |
 | [CM-21 Docker 构建验收](verification/代码管理CM21-Docker构建验收-2026-12-04.md) | backend/ai 镜像实际构建、容器内导入与未验证边界 |
 | [AM-01 追加合并事务化验收](verification/架构治理AM01追加合并事务化验收-2026-12-04.md) | 单事务回滚、图级合并互斥与真实 AGE 并发验证 |
 | [AM-02 迁移缓存异步修复验收](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md) | 迁移计划异步写入 Redis、确认消费与过期 404 |

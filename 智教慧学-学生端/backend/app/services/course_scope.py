@@ -2,7 +2,19 @@
 import asyncio
 from sqlalchemy import select
 from app.models.course import Course
+from app.services.kg_identity import GraphIdentityIndex
 from app.services.mastery_service import MasteryService
+
+
+class ScopeNodes(dict):
+    """名字→节点映射，附带 UID 优先解析器；旧调用方的 nodes.get(name) 不变。"""
+
+    def __init__(self, identity: GraphIdentityIndex):
+        super().__init__(identity.by_name)
+        self.identity = identity
+
+    def resolve(self, name, uid):
+        return self.identity.resolve(name, uid)
 
 
 async def load_scope(db, course_id=None, *, lock=False):
@@ -23,14 +35,17 @@ async def load_scope(db, course_id=None, *, lock=False):
         data = None
     if data is None:
         raise RuntimeError("graph_unavailable")
-    groups = {}
-    for node in data.get("nodes", []):
-        groups.setdefault(node.get("name"), []).append(node)
-    nodes = {name: rows[0] for name, rows in groups.items() if name and len(rows) == 1}
+    nodes = ScopeNodes(GraphIdentityIndex(data.get("nodes", [])))
     return course, data, nodes
 
 
 def matches(row, course, nodes):
+    if row.kg_id != course.kg_id:
+        return False
+    resolver = getattr(nodes, "resolve", None)
+    if resolver is not None:
+        return resolver(row.kg_node_name, row.kg_node_uid) is not None
+    # 兼容直接传入普通 dict 的旧测试/调用方。
     node = nodes.get(row.kg_node_name)
-    return bool(row.kg_id == course.kg_id and node is not None and (
+    return bool(node is not None and (
         not row.kg_node_uid or not node.get("uid") or row.kg_node_uid == node["uid"]))

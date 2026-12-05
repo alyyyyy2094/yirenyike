@@ -328,7 +328,9 @@ class LearningSectionService:
                 status="rejected", message="该小节还没有审核能力描述，暂不能诊断。",
                 section_uid=section_uid, section_name=section_name,
             )
-        counts = await LearningTargetService()._counts(db, course, section, section, capability)
+        counts = await LearningTargetService()._counts(
+            db, course, section, section, capability, index,
+        )
         resolution = build_resolution(
             TargetMatch("resolved", "", node=section, section=section, capability=capability), counts
         )

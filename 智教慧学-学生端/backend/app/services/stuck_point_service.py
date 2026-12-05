@@ -3,6 +3,7 @@ from app.core.unit_of_work import commit_or_flush
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import select, func
+from app.services.kg_identity import identity_clause
 from app.services.kg_node import resolve_graph_node
 from app.models.stuck_point import StuckPoint
 from app.models.question import Question
@@ -25,7 +26,8 @@ class StuckPointService:
         await db.refresh(item)
         return item
 
-    async def list(self, student_id, db, kg_id=None, status=None, limit=100, offset=0, kg_node_name=None, item_id=None):
+    async def list(self, student_id, db, kg_id=None, status=None, limit=100, offset=0,
+                   kg_node_name=None, item_id=None, kg_node_uid=None):
         filters = [StuckPoint.stu_id == student_id]
         if item_id is not None:
             filters.append(StuckPoint.id == item_id)
@@ -33,8 +35,8 @@ class StuckPointService:
             filters.append(StuckPoint.kg_id == kg_id)
         if status is not None:
             filters.append(StuckPoint.status == status)
-        if kg_node_name is not None:
-            filters.append(StuckPoint.kg_node_name == kg_node_name)
+        if kg_node_name is not None or kg_node_uid is not None:
+            filters.append(identity_clause(StuckPoint, kg_node_name, kg_node_uid))
         total = await db.scalar(select(func.count()).select_from(StuckPoint).where(*filters))
         items = (await db.execute(select(StuckPoint).where(*filters).order_by(
             StuckPoint.created_at.desc(), StuckPoint.id.desc()).limit(limit).offset(offset))).scalars().all()

@@ -31,6 +31,7 @@ class QuestionResponse(BaseModel):
     question_explanation: Optional[str] = None
     course_id: int
     kg_node_name: Optional[str] = None
+    kg_node_uid: Optional[str] = None
     # 期末急救 M3：来源试卷（exam_papers.id）；NULL=常规题库题（分类题库的来源筛选用）
     source_paper_id: Optional[int] = None
     created_at: datetime
@@ -58,6 +59,7 @@ class ExerciseRecordResponse(BaseModel):
     kg_id: Optional[int] = None
     course_id: Optional[int] = None
     kg_node_name: Optional[str] = None
+    kg_node_uid: Optional[str] = None
     question_type: Optional[str] = None
     question_difficulty: Optional[int] = None
     do_stu_answer: str
@@ -89,6 +91,7 @@ class ExerciseRecordListResponse(BaseModel):
     do_score: Optional[float] = None
     do_isTrue: Optional[bool] = None
     kg_node_name: Optional[str] = None
+    kg_node_uid: Optional[str] = None
     assisted: Optional[bool] = None
     created_at: datetime
     class Config:

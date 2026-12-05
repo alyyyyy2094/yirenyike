@@ -12,7 +12,7 @@ class StuckPoint(Base):
     kg_id = Column(BigInteger, ForeignKey("kg_graphs.id", ondelete="SET NULL"), nullable=True)
     kg_node_name = Column(String(128), nullable=True)
     node_name = synonym("kg_node_name")
-    kg_node_uid = Column(String(36), nullable=True)
+    kg_node_uid = Column(String(36), nullable=True, index=True)
     description = Column(Text, nullable=False)
     evidence = Column(Text, nullable=False, default="", server_default="")
     source = Column(String(16), nullable=False, default="manual", server_default="manual")

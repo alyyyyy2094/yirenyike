@@ -13,6 +13,8 @@ from app.models.question import Question
 from app.models.exercise_record import ExerciseRecord
 from app.models.course import Course
 from app.models.learning import StudentKnowledgeMastery
+from app.services.kg_identity import identity_clause, same_identity
+from app.services.kg_node import resolve_graph_node
 from app.services.question_lint import lint_question
 from app.schemas.practice import (
     QuestionCreate,
@@ -47,6 +49,13 @@ class QAScoreUnavailableError(RuntimeError):
 class PracticeService:
     async def create_question(self, data: QuestionCreate, db: AsyncSession) -> QuestionResponse:
         kg_id = await self._get_course_kg_id(data.course_id, db)
+        if data.kg_node_name:
+            name, uid = await resolve_graph_node(
+                kg_id, data.kg_node_name, db, subject="题目",
+            )
+            if data.kg_node_uid and data.kg_node_uid != uid:
+                raise HTTPException(409, "题目知识点 UID 与当前图谱不一致")
+            data = data.model_copy(update={"kg_node_name": name, "kg_node_uid": uid})
         question = Question(
             question_description=data.question_description,
             question_answer=data.question_answer,
@@ -93,13 +102,22 @@ class PracticeService:
         validation = await validate_batch(db, items, course.course_id)
         ingested, skipped, warnings = 0, [], []
         for idx, item in enumerate(items):
-            name = item.kg_node_name
-            node = nodes.get(name) if name else None
+            name = (item.kg_node_name or "").strip() or None
+            expected_graph = getattr(item, "kg_id", None)
+            expected_uid = getattr(item, "kg_node_uid", None)
+            resolver = getattr(nodes, "resolve", None)
+            node = resolver(name, expected_uid) if resolver is not None else (
+                nodes.get(name) if name else None
+            )
             if name and node is None:
                 skipped.append({"index": idx, "reason": "invalid_node_identity"})
                 continue
-            expected_graph = getattr(item, "kg_id", None)
-            expected_uid = getattr(item, "kg_node_uid", None)
+            if node is not None:
+                name = str(node.get("name") or "").strip() or name
+            if name and not (node or {}).get("uid"):
+                # 新写入的挂接题必须有稳定 UID；旧图节点需先完成 UID 回填/重建。
+                skipped.append({"index": idx, "reason": "missing_node_uid"})
+                continue
             if ((expected_graph is not None and expected_graph != course.kg_id)
                     or (expected_uid and node and node.get("uid") and expected_uid != node["uid"])):
                 skipped.append({"index": idx, "reason": "stale_graph_identity"})
@@ -208,12 +226,13 @@ class PracticeService:
         course_id: Optional[int] = None,
         kg_node_name: Optional[str] = None,
         difficulty: Optional[int] = None,
+        kg_node_uid: Optional[str] = None,
     ) -> list[QuestionResponse]:
         query = select(Question)
         if course_id is not None:
             query = query.where(Question.course_id == course_id)
-        if kg_node_name is not None:
-            query = query.where(Question.kg_node_name == kg_node_name)
+        if kg_node_name is not None or kg_node_uid is not None:
+            query = query.where(identity_clause(Question, kg_node_name, kg_node_uid))
         if difficulty is not None:
             query = query.where(Question.question_difficulty == difficulty)
         result = await db.execute(query.order_by(Question.question_id))
@@ -306,6 +325,7 @@ class PracticeService:
             existing_record.do_score = do_score
             existing_record.kg_id = kg_id
             existing_record.kg_node_name = kg_node_name
+            existing_record.kg_node_uid = kg_node_uid or existing_record.kg_node_uid
             existing_record.course_id = course_id
             existing_record.question_type = question_type
             existing_record.question_difficulty = question_difficulty
@@ -356,6 +376,7 @@ class PracticeService:
                 kg_id=kg_id,
                 course_id=course_id,
                 kg_node_name=kg_node_name,
+                kg_node_uid=kg_node_uid,
                 question_type=question_type,
                 question_difficulty=question_difficulty,
                 assisted=assisted,
@@ -621,6 +642,7 @@ class PracticeService:
                     do_score=record.do_score,
                     do_isTrue=record.do_isTrue,
                     kg_node_name=record.kg_node_name,
+                    kg_node_uid=record.kg_node_uid,
                     created_at=record.created_at,
                 )
             )
@@ -657,6 +679,7 @@ class PracticeService:
                     do_score=record.do_score,
                     do_isTrue=record.do_isTrue,
                     kg_node_name=record.kg_node_name,
+                    kg_node_uid=record.kg_node_uid,
                     created_at=record.created_at,
                 )
             )
@@ -694,6 +717,7 @@ class PracticeService:
                     do_score=record.do_score,
                     do_isTrue=record.do_isTrue,
                     kg_node_name=record.kg_node_name,
+                    kg_node_uid=record.kg_node_uid,
                     created_at=record.created_at,
                 )
             )
@@ -739,6 +763,7 @@ class PracticeService:
                     do_score=record.do_score,
                     do_isTrue=record.do_isTrue,
                     kg_node_name=record.kg_node_name,
+                    kg_node_uid=record.kg_node_uid,
                     created_at=record.created_at,
                 )
             )
@@ -846,6 +871,7 @@ class PracticeService:
             kg_id=q.kg_id,
             course_id=q.course_id,
             kg_node_name=q.kg_node_name,
+            kg_node_uid=q.kg_node_uid,
             question_type=q.question_type,
             question_difficulty=q.question_difficulty,
             do_stu_answer=SKIPPED_ANSWER_SENTINEL,
@@ -889,7 +915,9 @@ class PracticeService:
         status = {}
         for qid, r in latest.items():
             q = by_id[qid]
-            if (r.course_id, r.kg_id, r.kg_node_name) != (q.course_id, q.kg_id, q.kg_node_name):
+            if ((r.course_id, r.kg_id) != (q.course_id, q.kg_id)
+                    or not same_identity(r.kg_node_name, r.kg_node_uid,
+                                         q.kg_node_name, q.kg_node_uid)):
                 continue
             # 跳过哨兵优先（最新一次交互是跳过——即使更早做过错题，也沉到跳过档）；
             # 客观判分优先；填空/简答按既有六分线，未判分不伪装成错题。
@@ -925,7 +953,14 @@ class PracticeService:
                 ExerciseRecord.do_id == latest_id,
                 ExerciseRecord.course_id == Question.course_id,
                 ExerciseRecord.kg_id.is_not_distinct_from(Question.kg_id),
-                ExerciseRecord.kg_node_name.is_not_distinct_from(Question.kg_node_name),
+                or_(
+                    and_(ExerciseRecord.kg_node_uid.is_not(None),
+                         Question.kg_node_uid.is_not(None),
+                         ExerciseRecord.kg_node_uid == Question.kg_node_uid),
+                    and_(or_(ExerciseRecord.kg_node_uid.is_(None),
+                             Question.kg_node_uid.is_(None)),
+                         ExerciseRecord.kg_node_name.is_not_distinct_from(Question.kg_node_name)),
+                ),
                 or_(ExerciseRecord.do_isTrue.is_not(None), ExerciseRecord.do_score.is_not(None)),
             )
         )
@@ -946,12 +981,17 @@ class PracticeService:
                 and_(
                     StudentKnowledgeMastery.stu_id == stu_id,
                     StudentKnowledgeMastery.course_id == course_id,
-                    StudentKnowledgeMastery.kg_node_name == Question.kg_node_name,
                     StudentKnowledgeMastery.answered_count > 0,
                     or_(StudentKnowledgeMastery.kg_id == Question.kg_id,
                         and_(StudentKnowledgeMastery.kg_id.is_(None), Question.kg_id.is_(None))),
-                    or_(StudentKnowledgeMastery.kg_node_uid.is_(None), Question.kg_node_uid.is_(None),
-                        StudentKnowledgeMastery.kg_node_uid == Question.kg_node_uid),
+                    or_(
+                        and_(StudentKnowledgeMastery.kg_node_uid.is_not(None),
+                             Question.kg_node_uid.is_not(None),
+                             StudentKnowledgeMastery.kg_node_uid == Question.kg_node_uid),
+                        and_(or_(StudentKnowledgeMastery.kg_node_uid.is_(None),
+                                 Question.kg_node_uid.is_(None)),
+                             StudentKnowledgeMastery.kg_node_name == Question.kg_node_name),
+                    ),
                 ),
             )
             .where(

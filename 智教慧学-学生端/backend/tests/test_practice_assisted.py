@@ -29,7 +29,8 @@ class AssistedAnnotationTests(unittest.IsolatedAsyncioTestCase):
         self.session.add(Course(course_id=1, course_name='数据结构', kg_id=6))
         self.session.add(Question(question_id=1, question_description='栈后进先出？',
                                   question_answer='true', question_type='true_false',
-                                  question_difficulty=1, course_id=1, kg_id=6, kg_node_name='栈'))
+                                  question_difficulty=1, course_id=1, kg_id=6,
+                                  kg_node_name='栈', kg_node_uid='u1'))
         self.session.commit()
         graph = patch('app.services.mastery_service.MasteryService._fetch_graph_data',
                       AsyncMock(return_value={'nodes': [{'name': '栈', 'uid': 'u1', 'type': 'KnowledgePoint'}],
@@ -53,7 +54,9 @@ class AssistedAnnotationTests(unittest.IsolatedAsyncioTestCase):
     async def test_hint_and_lecture_mark_assisted_without_affecting_mastery(self):
         await PracticeService().submit_exercise(
             1, self.payload(hint_level=2, used_lecture=True), self.db)
-        self.assertTrue(self.session.query(ExerciseRecord).one().assisted)
+        record = self.session.query(ExerciseRecord).one()
+        self.assertTrue(record.assisted)
+        self.assertEqual(record.kg_node_uid, 'u1')
         mastery = self.session.get(StudentKnowledgeMastery, (1, 1, '栈'))
         self.assertEqual(mastery.kg_degree, 4.0)  # 难度1 做对=4.0；辅助对不减分（仅标注）
 
