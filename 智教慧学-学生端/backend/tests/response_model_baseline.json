@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 83,
+  "modeled_operations": 93,
   "missing": [
     {
       "method": "POST",
@@ -272,14 +272,6 @@
       "path": "/api/learning/attempts/{attempt_id}/workspace-coaching"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/catalogs"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/catalogs/{course_id}/readiness"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/chapters/summary"
     },
@@ -332,14 +324,6 @@
       "path": "/api/learning/examples/{example_id}"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/goals/contracts/current"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/goals/contracts/{goal_id}"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/goals/contracts/{goal_id}/route-proposal"
     },
@@ -352,20 +336,12 @@
       "path": "/api/learning/goals/sessions"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/goals/sessions/{session_id}"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/goals/sessions/{session_id}/confirmation"
     },
     {
       "method": "POST",
       "path": "/api/learning/goals/sessions/{session_id}/messages"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/goals/sessions/{session_id}/route"
     },
     {
       "method": "POST",
@@ -478,22 +454,6 @@
     {
       "method": "POST",
       "path": "/api/learning/sections/tutor"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/sources/operation-records/{record_id}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/sources/review-items/{item_id}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/sources/skill-tree"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/sources/stuck-points/{source_id}"
     },
     {
       "method": "GET",

@@ -1,0 +1,38 @@
+"""目录、来源与目标合同读端点的 OpenAPI 契约；只读 schema，不连接数据库。"""
+from app.main import app
+
+
+def _schema(path: str, method: str = "get") -> dict:
+    return app.openapi()["paths"][path][method]["responses"]["200"]["content"]["application/json"]["schema"]
+
+
+def _ref(schema: dict) -> str:
+    return schema["$ref"].rsplit("/", 1)[-1]
+
+
+def test_entry_read_endpoints_declare_response_models():
+    catalogs = _schema("/api/learning/catalogs")
+    assert catalogs["type"] == "array"
+    assert _ref(catalogs["items"]) == "LearningCatalogRead"
+    assert _ref(_schema("/api/learning/catalogs/{course_id}/readiness")) == "LearningCatalogReadiness"
+    for path in (
+        "/api/learning/sources/stuck-points/{source_id}",
+        "/api/learning/sources/skill-tree",
+        "/api/learning/sources/review-items/{item_id}",
+        "/api/learning/sources/operation-records/{record_id}",
+    ):
+        assert _ref(_schema(path)) == "LearningSourceDraft", path
+    assert _ref(_schema("/api/learning/goals/sessions/{session_id}")) == "GoalSession"
+    assert _ref(_schema("/api/learning/goals/sessions/{session_id}/route")) == "ConfirmedGoalRoute"
+    assert _ref(_schema("/api/learning/goals/contracts/current")) == "LearningGoalContractRead"
+    assert _ref(_schema("/api/learning/goals/contracts/{goal_id}")) == "LearningGoalContractRead"
+
+
+def test_entry_schemas_keep_expected_fields():
+    schemas = app.openapi()["components"]["schemas"]
+    assert {"source", "course_id", "scope", "node_name", "goal"} <= set(
+        schemas["LearningSourceDraft"]["properties"])
+    assert {"course_id", "catalog_version", "scope_label", "completion_policy"} <= set(
+        schemas["LearningCatalogRead"]["properties"])
+    assert {"id", "goal_id", "version", "contract", "anchors", "route"} <= set(
+        schemas["LearningGoalContractRead"]["properties"])

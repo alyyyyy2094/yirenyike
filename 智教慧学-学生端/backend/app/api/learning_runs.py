@@ -12,7 +12,10 @@ from app.models.learning_run import LearningGoalContract, LearningTopic
 from app.schemas.learning_run import (CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, WarmupCheck,
                                      ResolveGoal, ResolveRunSource)
 from app.schemas.learning_run_out import LearningAttemptResult, LearningRunRead
-from app.schemas.learning_goal import ConfirmGoal, MessageGoalSession, StartGoalSession, UnderstandGoal
+from app.schemas.learning_entry_out import (LearningCatalogRead, LearningCatalogReadiness, LearningGoalContractRead,
+                                             LearningSourceDraft)
+from app.schemas.learning_goal import (ConfirmedGoalRoute, ConfirmGoal, GoalSession, MessageGoalSession,
+                                        StartGoalSession, UnderstandGoal)
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest, CourseRouteRequest
 from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
@@ -43,14 +46,15 @@ async def reply_workspace_coaching(attempt_id: str, data: CoachingMessage,
     return await ReceiptCoaching().reply(db, user["id"], attempt_id, data)
 
 
-@router.get('/sources/stuck-points/{source_id}')
+@router.get('/sources/stuck-points/{source_id}', response_model=LearningSourceDraft,
+            response_model_exclude_unset=True)
 async def stuck_source(source_id: int = Path(gt=0), user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     from app.services.learning_run_source import prepare
     result, _ = await prepare(db, user['id'], source_id)
     return result
 
 
-@router.get('/sources/skill-tree')
+@router.get('/sources/skill-tree', response_model=LearningSourceDraft, response_model_exclude_unset=True)
 async def skill_source(course_id: int = Query(gt=0, lt=2**63), graph_id: int = Query(gt=0, lt=2**63),
                        target_uid: str = Query(min_length=1, max_length=160), node_uid: str = Query(min_length=1, max_length=160),
                        user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
@@ -59,7 +63,8 @@ async def skill_source(course_id: int = Query(gt=0, lt=2**63), graph_id: int = Q
     return result
 
 
-@router.get('/sources/review-items/{item_id}')
+@router.get('/sources/review-items/{item_id}', response_model=LearningSourceDraft,
+            response_model_exclude_unset=True)
 async def review_source(item_id: int = Path(gt=0), user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     from app.services.learning_personal_source import review_prepare
     result, _ = await review_prepare(db, user['id'], item_id)
@@ -72,7 +77,8 @@ async def resolve_source(run_id: str, data: ResolveRunSource, user=Depends(get_c
     return await resolve(db, user['id'], run_id, data)
 
 
-@router.get("/sources/operation-records/{record_id}")
+@router.get("/sources/operation-records/{record_id}", response_model=LearningSourceDraft,
+            response_model_exclude_unset=True)
 async def operation_source(record_id: int = Path(gt=0, lt=2**63),
                            user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from app.services.learning_personal_source import operation_prepare
@@ -117,7 +123,7 @@ async def request_diagnosis(attempt_id: str, data: RunCommand, user=Depends(get_
     return await LearningDiagnosisService().request(db, user['id'], attempt_id, data)
 
 
-@router.get("/catalogs")
+@router.get("/catalogs", response_model=list[LearningCatalogRead])
 async def catalogs(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Course.course_id, Course.course_name, LearningTopic.revision, LearningTopic.scope)
         .join(LearningTopic, LearningTopic.course_id == Course.course_id)
@@ -128,7 +134,7 @@ async def catalogs(user=Depends(get_current_user), db: AsyncSession = Depends(ge
                  scope=r.scope, scope_label=topic(r.scope)["label"], completion_policy=topic(r.scope)["policy"]) for r in rows if r.scope in TOPICS]
 
 
-@router.get("/catalogs/{course_id}/readiness")
+@router.get("/catalogs/{course_id}/readiness", response_model=LearningCatalogReadiness)
 async def catalog_readiness(course_id: int = Path(gt=0, lt=2**63),
                             scope: str = Query(min_length=1, max_length=80),
                             user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -194,7 +200,7 @@ async def message_goal_session(session_id: str, data: MessageGoalSession,
     return await LearningGoalService().message(db, user["id"], session_id, data)
 
 
-@router.get("/goals/sessions/{session_id}")
+@router.get("/goals/sessions/{session_id}", response_model=GoalSession)
 async def read_goal_session(session_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """只读读取本人目标会话、问答轮次与剩余轮次；不调用模型。"""
     from app.services.learning_goal_service import LearningGoalService
@@ -207,14 +213,14 @@ async def confirm_goal_session(session_id: str, data: ConfirmGoal, user=Depends(
     return await LearningWriteEntry(db).confirm_goal(user["id"], session_id, data)
 
 
-@router.get("/goals/sessions/{session_id}/route")
+@router.get("/goals/sessions/{session_id}/route", response_model=ConfirmedGoalRoute)
 async def confirmed_goal_route(session_id: str, version: int = Query(ge=1),
                                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from app.services.learning_confirmed_goal import route_for_version
     return await route_for_version(db, user["id"], session_id, version)
 
 
-@router.get("/goals/contracts/current")
+@router.get("/goals/contracts/current", response_model=LearningGoalContractRead)
 async def current_goal_contract(course_id: int = Query(gt=0, lt=2**63),
                                 user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """读取本人该课程最近一份已确认目标合同；只读，不创建任务。"""
@@ -228,7 +234,7 @@ async def current_goal_contract(course_id: int = Query(gt=0, lt=2**63),
     return LearningGoalContractService.public(row)
 
 
-@router.get("/goals/contracts/{goal_id}")
+@router.get("/goals/contracts/{goal_id}", response_model=LearningGoalContractRead)
 async def read_goal_contract(goal_id: str, version: int = Query(ge=1),
                              user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """读取本人已确认目标的合同、锚点和路线；只读，不创建任务。"""

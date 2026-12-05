@@ -1,5 +1,9 @@
 import request from '@/utils/request'
-import type { LearningRunReceipt } from '@/types/api-generated'
+import type {
+  LearningCatalogRead,
+  LearningCatalogReadiness,
+  LearningRunReceipt,
+} from '@/types/api-generated'
 import type { ExampleGraph } from './learningTools'
 import type { CheckpointMethod } from './learningCoaching'
 
@@ -177,14 +181,9 @@ export interface LearningRun {
   tutoring_budget?: { unlimited?: boolean; remaining: number | null; remaining_by_activity: Record<string, number | null>; limit?: number | null; activity_limit?: number | null;
     reserved?: number; completed?: number; failed?: number; pending?: number; known_model_requests?: number; unknown_reservations?: number }
 }
-export interface LearningCatalog {
-  course_id: number
-  course_name: string
-  catalog_version: number
-  scope: string
-  completion_policy?: LearningRun['completion_policy']
-  scope_label: string
-}
+// 由 backend OpenAPI 生成；见 backend/tools/export_openapi.py。
+export type LearningCatalog = LearningCatalogRead
+
 export interface LearningTreeDiagram {
   kind: 'binary_tree' | 'rotation'
   root: string
@@ -791,10 +790,8 @@ export const learningRunsApi = {
       params: { course_id: courseId, section_uid: sectionUid },
     }),
   operationSource: (id: number) => request.get<OperationLearningSource>(`/learning/sources/operation-records/${id}`),
-  readiness: (courseId: number, scope: string) => request.get<{
-    course_id: number; kg_id: number; node_uid: string; scope: string; catalog_version: string
-    ready: boolean; gaps: string[]; counts: Record<string, number> | null
-  }>(`/learning/catalogs/${courseId}/readiness`, { params: { scope } }),
+  readiness: (courseId: number, scope: string) =>
+    request.get<LearningCatalogReadiness>(`/learning/catalogs/${courseId}/readiness`, { params: { scope } }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: (params: { limit?: number; offset?: number; resumable?: boolean } = {}) =>
     request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),

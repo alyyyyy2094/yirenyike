@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from app.models.stuck_point import StuckPoint
 from app.models.learning_run import LearningCommand
 from app.models.course import Course
+from app.schemas.learning_entry_out import LearningSourceDraft
 from app.schemas.learning_run import CreateRun, ControlRun, ResolveRunSource
 from app.services.learning_catalog import digest
 from app.services.learning_run_source import prepare, resolve_source
@@ -48,6 +49,7 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_preview_and_read_are_read_only_and_source_is_persistent(self):
         preview, _ = await prepare(self.db, 101, self.point.id)
+        LearningSourceDraft.model_validate(preview)
         self.assertEqual((preview['course_id'], preview['scope']), (10, 'binary_tree.inorder'))
         self.assertFalse(self.model.calls)
         run = await self.create()

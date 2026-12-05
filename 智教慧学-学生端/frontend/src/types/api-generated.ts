@@ -199,11 +199,39 @@ export interface ConfirmGoal {
   accept_reading_only?: boolean;
 }
 
+export interface ConfirmedGoal {
+  version: number;
+  plan: GoalPlan;
+  selections?: ConfirmedGoalSelection[];
+  minutes: number;
+  reading_only?: boolean;
+  capability_steps?: GoalCapabilityStep[];
+}
+
 export interface ConfirmedGoalRef {
   session_id: string;
   version: number;
   action_option_id?: string | null;
   method?: string | null;
+}
+
+export interface ConfirmedGoalRoute {
+  version: number;
+  steps?: GoalRouteStep[];
+  next_step?: GoalRouteStep | null;
+  gaps?: string[];
+}
+
+export interface ConfirmedGoalSelection {
+  action_option_id: string;
+  name: string;
+  action: string;
+  method?: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links" | "";
+  node_uid?: string | null;
+  node_name?: string;
+  section_uid?: string | null;
+  section_name?: string | null;
+  evidence?: string;
 }
 
 export interface ControlRun {
@@ -439,6 +467,196 @@ export interface GenerateFromNoteRequest {
   count?: number;
 }
 
+export interface GoalActionOption {
+  option_id: string;
+  name: string;
+  action: string;
+  method?: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links" | "";
+  node_uid?: string | null;
+  node_name?: string;
+  section_uid?: string | null;
+  section_name?: string | null;
+  can_verify?: boolean;
+  recommended?: boolean;
+  reason?: string;
+  evidence?: string;
+}
+
+export interface GoalAudit {
+  request_id: string;
+  guard: "passed" | "rejected";
+  fallback?: "none" | "course_topic";
+  model?: string | null;
+  prompt_sha256?: string | null;
+  inventory_ok?: boolean;
+  inventory?: GoalSpan[];
+  original_summary?: GoalSummary | null;
+  original_uncovered?: string[];
+  added?: GoalSpan[];
+  search_terms?: string[];
+  recall?: GoalRecall;
+}
+
+export interface GoalCapabilityStep {
+  capability_id: string;
+  version: string;
+  label: string;
+  section_uid: string;
+  method?: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links" | "";
+  rule_id?: string | null;
+  action_option_id?: string | null;
+  node_uid?: string | null;
+  reading_only?: boolean;
+  materials: GoalMaterialAnchor[];
+}
+
+export interface GoalClause {
+  quote: string;
+  action?: string;
+  method?: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links" | "";
+  scope: GoalScope;
+  verification_gap?: string;
+  focus_capability?: string | null;
+  blockers?: string[];
+}
+
+export interface GoalConstraint {
+  text: string;
+  quote: string;
+}
+
+export interface GoalMaterialAnchor {
+  section_uid: string;
+  section_name: string;
+  role?: "primary" | "related";
+  excerpt?: string;
+}
+
+export interface GoalMethodOption {
+  method: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links";
+  name: string;
+  section_uid?: string | null;
+  section_name?: string | null;
+}
+
+export interface GoalPlan {
+  scope: GoalScope;
+  excluded?: GoalScopeOption[];
+  ordered?: boolean;
+  clauses?: GoalClause[];
+  capability_mode?: "off" | "pilot" | "course";
+  focus_capability?: string | null;
+  reading_offer?: boolean;
+  object?: string;
+  action?: string;
+  method?: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links" | "";
+  action_options?: GoalActionOption[];
+  action_question?: string;
+  method_options?: GoalMethodOption[];
+  method_question?: string;
+  excluded_methods?: string[];
+  node_uid?: string | null;
+  conditions?: string[];
+  preferences?: string[];
+  quotes?: string[];
+  minutes?: number | null;
+  suggested_minutes?: number | null;
+  blockers?: string[];
+  verification_gap?: string | null;
+  evidence?: string;
+  recall?: GoalRecall;
+}
+
+export interface GoalRecall {
+  source?: "original" | "expanded" | "none";
+  terms?: string[];
+  used_terms?: string[];
+  rejected_terms?: string[];
+  before?: string[];
+  after?: string[];
+}
+
+export interface GoalRouteStep {
+  section_uid: string;
+  title: string;
+  scope: string;
+  reason: string;
+  minutes: number;
+  state: "start" | "continue" | "done" | "later" | "blocked";
+  run_id?: string | null;
+  action_option_id?: string | null;
+  method?: "bfs" | "dfs" | "floyd" | "floyd_each" | "dijkstra" | "preorder" | "inorder" | "postorder" | "levelorder" | "bracket_match" | "binary_number" | "quick_partition" | "prim" | "shell_sort" | "binary_insert" | "heap_sort" | "huffman_code" | "expression_eval" | "number_base_out" | "number_base_in" | "hash_chain" | "hash_quadratic" | "hash_double" | "hash_rehash" | "inorder_iterative" | "preorder_iterative" | "huffman_decode" | "merge_sort_full" | "radix_sort_full" | "traversal_space" | "sparse_triple" | "sparse_cross" | "threaded_inorder" | "postorder_iterative" | "huffman_optimality" | "critical_path" | "avl_rotate" | "btree_order" | "bplus_order" | "multiway_merge" | "replacement_selection" | "loser_tree" | "doubly_insert" | "doubly_delete" | "doubly_links" | "";
+  capability_id?: string | null;
+  capability?: GoalCapabilityStep | null;
+}
+
+export interface GoalScope {
+  status: "resolved" | "needs_clarification" | "unsupported";
+  kind: "section" | "chapter" | "chapters" | "sections" | "course" | "unknown";
+  section_uid?: string | null;
+  section_name?: string | null;
+  chapter_uid?: string | null;
+  chapter_name?: string | null;
+  options?: GoalScopeOption[];
+  reason?: string;
+  message?: string;
+}
+
+export interface GoalScopeOption {
+  kind: "section" | "chapter";
+  uid: string;
+  name: string;
+}
+
+export interface GoalSession {
+  id: string;
+  status: "intent" | "clarify" | "reject" | "failed";
+  original_goal: string;
+  object?: string;
+  action?: string;
+  constraints?: GoalConstraint[];
+  uncovered?: string[];
+  question?: string;
+  search_terms?: string[];
+  scope?: GoalScope | null;
+  current_turn?: number;
+  pending?: boolean;
+  plan?: GoalPlan | null;
+  confirmed?: ConfirmedGoal | null;
+  turns?: GoalSessionTurn[];
+  remaining_turns?: number | null;
+  remaining_daily?: number | null;
+  daily_limit?: number | null;
+  audit: GoalAudit;
+  model?: string | null;
+  message?: string;
+}
+
+export interface GoalSessionTurn {
+  id: string;
+  index: number;
+  question?: string;
+  answer?: string;
+  status: "pending" | "completed" | "failed";
+  created_at?: string | null;
+}
+
+export interface GoalSpan {
+  role: "current" | "condition" | "excluded";
+  text: string;
+  quote: string;
+}
+
+export interface GoalSummary {
+  status: "intent" | "clarify" | "reject";
+  object?: string;
+  action?: string;
+  constraints?: GoalConstraint[];
+  uncovered?: string[];
+  question?: string;
+  search_terms?: string[];
+}
+
 export interface HTTPValidationError {
   detail?: ValidationError[];
 }
@@ -640,6 +858,45 @@ export interface LearningCalendarResponse {
   today: string;
   days: CalendarDay[];
   streak: number;
+}
+
+export interface LearningCatalogRead {
+  course_id: number;
+  course_name: string;
+  catalog_version: number;
+  scope: string;
+  scope_label: string;
+  completion_policy: LearningRunCompletionPolicy;
+}
+
+export interface LearningCatalogReadiness {
+  course_id: number;
+  kg_id: number;
+  node_uid: string;
+  scope: string;
+  catalog_version: number;
+  ready: boolean;
+  gaps?: string[];
+  counts?: LearningCatalogReadinessCounts | null;
+}
+
+export interface LearningCatalogReadinessCounts {
+  learn: number;
+  practice: number;
+  independent_check: number;
+  unseen_distinct_checks: number;
+}
+
+export interface LearningGoalContractRead {
+  id: string;
+  goal_id: string;
+  version: number;
+  status: string;
+  outcome: string;
+  contract: Record<string, unknown>;
+  anchors?: Record<string, unknown>[];
+  route: Record<string, unknown>;
+  created_at?: string | null;
 }
 
 export interface LearningRunActivity {
@@ -846,6 +1103,25 @@ export interface LearningRunVerification {
   checks?: LearningRunCheck[];
   retest?: LearningRunRetest | null;
   fallback_reason?: string | null;
+}
+
+export interface LearningSourceDraft {
+  source: LearningSourceRef;
+  course_id: number;
+  scope: string;
+  node_name: string;
+  goal: string;
+  target_name?: string | null;
+  target_id?: string | null;
+}
+
+export interface LearningSourceRef {
+  kind: "stuck_point" | "skill_tree" | "review_item" | "operation_record";
+  version: string;
+  id?: number | null;
+  graph_id?: number | null;
+  target_uid?: string | null;
+  node_uid?: string | null;
 }
 
 export interface LearningSpine {

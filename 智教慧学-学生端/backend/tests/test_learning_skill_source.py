@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, func
 from app.models import Course, KgGraph
 from app.models.learning_run import LearningCommand, LearningRun
+from app.schemas.learning_entry_out import LearningSourceDraft
 from app.schemas.learning_run import CreateRun, ControlRun, ResolveRunSource
 from app.services.learning_skill_source import prepare, load_facts
 from app.services.learning_run_source import resolve_source
@@ -39,6 +40,7 @@ class SkillSourceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_preview_persistence_and_replay_do_not_add_tasks_or_calls(self):
         draft, _ = await prepare(self.db, 101, 10, 20, 'uid:goal', 'fixture:node')
+        LearningSourceDraft.model_validate(draft)
         self.assertEqual(draft['target_name'], '原最终目标')
         self.assertFalse(self.model.calls)
         request_id = self.key()

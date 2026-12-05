@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.models import Course, Question, ReviewItem, ReviewGradeLog
 from app.models.learning_run import LearningCommand, LearningTopic, LearningRun
+from app.schemas.learning_entry_out import LearningSourceDraft
 from app.schemas.learning_run import ControlRun, CreateRun
 from app.services.learning_personal_source import review_prepare
 import test_learning_runs as fixtures
@@ -43,6 +44,7 @@ class PersonalSourceTests(unittest.IsolatedAsyncioTestCase):
     async def test_review_source_resolves_unique_name_without_grading(self):
         item = self.review()
         draft, binding = await review_prepare(self.db, 101, item.id)
+        LearningSourceDraft.model_validate(draft)
         self.assertEqual(draft['source']['kind'], 'review_item')
         self.assertEqual((draft['course_id'], draft['scope'], draft['node_name']), (10, 'binary_tree.inorder', '中序遍历'))
         self.assertEqual(draft['goal'], '我想学会中序遍历。')
