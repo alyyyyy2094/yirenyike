@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 115,
+  "modeled_operations": 120,
   "missing": [
     {
       "method": "POST",
@@ -272,16 +272,8 @@
       "path": "/api/learning/diagnoses/{diagnosis_id}/checks"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/evaluation-methods"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/evaluation-methods/{mode}/check"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/evidence/diagnostic-topics"
     },
     {
       "method": "GET",
@@ -334,18 +326,6 @@
     {
       "method": "POST",
       "path": "/api/learning/memory-nodes/{node_id}/supersede"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/methods"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/methods/{method}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/micro-topics"
     },
     {
       "method": "GET",

@@ -63,6 +63,14 @@ def test_memory_and_strategy_read_endpoints_declare_response_models():
     assert _ref(_schema("/api/learning/workspace/runtime/teaching-state")) == "RuntimeTeachingState"
 
 
+def test_method_and_catalog_read_endpoints_declare_response_models():
+    assert _ref(_schema("/api/learning/methods")) == "MethodList"
+    assert _ref(_schema("/api/learning/methods/{method}")) == "MethodDetail"
+    assert _ref(_schema("/api/learning/evaluation-methods")) == "EvaluationCatalog"
+    assert _ref(_schema("/api/learning/micro-topics")) == "MicroTopicCatalog"
+    assert _ref(_schema("/api/learning/evidence/diagnostic-topics")) == "DiagnosticTopicList"
+
+
 def test_entry_schemas_keep_expected_fields():
     schemas = app.openapi()["components"]["schemas"]
     assert {"source", "course_id", "scope", "node_name", "goal"} <= set(

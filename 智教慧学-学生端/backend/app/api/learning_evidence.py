@@ -8,6 +8,7 @@ from app.core.deps import get_current_user
 from app.schemas.learning_evidence import EvidenceSnapshot
 from app.schemas.learning_evidence_out import (MemoryAnchorRegistry, MemoryCoverage, MemoryNodeList)
 from app.schemas.learning_insight_out import LearningMemoryRead
+from app.schemas.learning_method_out import DiagnosticTopicList, MicroTopicCatalog
 from app.schemas.learning_weakness import WeaknessProfile
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
 from app.services.learning_micro_topic_drills import public_micro_topic_drills
@@ -40,7 +41,7 @@ async def read_learning_memory(
     return await LearningMemoryService().build(db, user["id"], course_id, limit=limit)
 
 
-@router.get("/learning/micro-topics")
+@router.get("/learning/micro-topics", response_model=MicroTopicCatalog)
 async def list_micro_topics(
     course_id: int | None = Query(default=None, gt=0, lt=2**63),
     user=Depends(get_current_user),
@@ -59,7 +60,7 @@ async def list_micro_topics(
     }
 
 
-@router.get("/learning/evidence/diagnostic-topics")
+@router.get("/learning/evidence/diagnostic-topics", response_model=DiagnosticTopicList)
 async def list_diagnostic_topics(user=Depends(get_current_user)):
     from app.services.learning_skill_diagnostics import course_topics, topic_diagnostics
 

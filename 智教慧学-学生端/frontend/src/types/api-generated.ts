@@ -465,6 +465,16 @@ export interface DiagnosticObservation {
   section_uid?: string | null;
 }
 
+export interface DiagnosticTopic {
+  id: string;
+  label: string;
+  section: string;
+}
+
+export interface DiagnosticTopicList {
+  topics?: DiagnosticTopic[];
+}
+
 export interface DistillConfirmRequest {
   items: DistillItem[];
 }
@@ -482,10 +492,35 @@ export interface DrawingTargetResult {
   occurrence: number;
 }
 
+export interface EvaluationCatalog {
+  methods?: EvaluationMethod[];
+  rubrics?: EvaluationRubric[];
+}
+
 export interface EvaluationCheck {
   response?: string;
   rubric_id?: string | null;
   correct_answer?: string | null;
+}
+
+export interface EvaluationMethod {
+  mode: string;
+  label: string;
+  executor: string;
+  executor_version: string;
+  auto_judgement: string;
+  requires_manual_review: boolean;
+  accepted_response: string;
+  boundaries?: string[];
+}
+
+export interface EvaluationRubric {
+  rubric_id: string;
+  section_code: string;
+  method: string;
+  mode: string;
+  min_matched: number;
+  note: string;
 }
 
 export interface EvidenceCounts {
@@ -1578,12 +1613,77 @@ export interface MessageGoalSession {
   message: string;
 }
 
+export interface MethodDetail {
+  method: string;
+  section_code: string;
+  label: string;
+  capability_id: string;
+  rule_id?: string | null;
+  diagram_type: string;
+  limitations: string;
+  boundary_cases?: string[];
+  description: string;
+  summary: string;
+  steps?: unknown[];
+  diagram?: Record<string, unknown>;
+}
+
+export interface MethodList {
+  methods?: MethodSummary[];
+}
+
 export interface MethodProgress {
   method: string;
   label: string;
   capability_id: string;
   can_verify?: boolean;
   progress: ChapterSectionProgress;
+}
+
+export interface MethodSummary {
+  method: string;
+  section_code: string;
+  label: string;
+  diagram: string;
+  limitations: string;
+}
+
+export interface MicroTopic {
+  id: string;
+  label: string;
+  section_code: string;
+  section_name: string;
+  capability_id: string;
+  method?: string | null;
+  description: string;
+  misconceptions?: MicroTopicMisconception[];
+  can_teach: boolean;
+  can_verify: boolean;
+  verification_rule?: string | null;
+  graph_links?: Record<string, unknown>[];
+}
+
+export interface MicroTopicCatalog {
+  topics?: MicroTopic[];
+  drills?: MicroTopicDrill[];
+  graph_link_status: string;
+  note: string;
+}
+
+export interface MicroTopicDrill {
+  id: string;
+  label: string;
+  section_code: string;
+  verification_rule?: string | null;
+  question_ids?: string[];
+  misconception_ids?: string[];
+  can_verify: boolean;
+  basis: string;
+}
+
+export interface MicroTopicMisconception {
+  id: string;
+  claim: string;
 }
 
 export interface MigrationConfirmItem {
