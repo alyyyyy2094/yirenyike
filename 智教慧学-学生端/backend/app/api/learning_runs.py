@@ -11,6 +11,7 @@ from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningGoalContract, LearningTopic
 from app.schemas.learning_run import (CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, WarmupCheck,
                                      ResolveGoal, ResolveRunSource)
+from app.schemas.learning_run_out import LearningAttemptResult, LearningRunRead
 from app.schemas.learning_goal import ConfirmGoal, MessageGoalSession, StartGoalSession, UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest, CourseRouteRequest
@@ -308,7 +309,7 @@ async def read_section_tutoring(course_id: int = Query(gt=0, lt=2**63),
     return await LearningSectionAskService().history(db, user["id"], course_id, section_uid)
 
 
-@router.get("/runs")
+@router.get("/runs", response_model=list[LearningRunRead], response_model_exclude_unset=True)
 async def runs(summary: bool = Query(False), limit: int = Query(20, ge=1, le=100),
                offset: int = Query(0, ge=0), resumable: bool = Query(False),
                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -322,7 +323,7 @@ async def create_run(data: CreateRun, user=Depends(get_current_user), db: AsyncS
     return await LearningWriteEntry(db).create_run(user["id"], data)
 
 
-@router.get("/runs/{run_id}")
+@router.get("/runs/{run_id}", response_model=LearningRunRead, response_model_exclude_unset=True)
 async def read_run(run_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().read(db, user["id"], run_id)
 
@@ -362,7 +363,7 @@ async def submit_attempt(attempt_id: str, data: SubmitAttempt, user=Depends(get_
     return await LearningWriteEntry(db).submit_attempt(user["id"], attempt_id, data)
 
 
-@router.get("/attempts/{attempt_id}/result")
+@router.get("/attempts/{attempt_id}/result", response_model=LearningAttemptResult, response_model_exclude_unset=True)
 async def attempt_result(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().attempt_result(db, user["id"], attempt_id)
 

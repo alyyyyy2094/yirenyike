@@ -4,6 +4,6 @@
 
 `runbook/backfill_kg_node_uid.py`：知识点 UID 只读盘点、空 UID 回填和按报告回滚；默认 dry-run，`--apply` 才写，`--rollback-report` 需同时加 `--apply`。
 
-`export_openapi.py`：从 `app.main:app` 生成 OpenAPI 和 `frontend/src/types/api-generated.ts`；`--write` 更新，`--check` 用于 CI 漂移检查，`--json-out` 可选导出 `openapi.json`。
+`export_openapi.py`：从 `app.main:app` 生成 OpenAPI 和 `frontend/src/types/api-generated.ts`；`--write` 更新，`--check` 用于 CI 漂移检查，`--json-out` 可选导出 `openapi.json`。无 `properties` 的对象按 `additionalProperties` 生成 `Record<string, T>`。
 
 `audit_response_models.py`：审计 `/api/**` 路由的 `response_model` 覆盖率，基线在 `backend/tests/response_model_baseline.json`；`--write` 更新存量基线，`--check` 拦截新增无模型路由。

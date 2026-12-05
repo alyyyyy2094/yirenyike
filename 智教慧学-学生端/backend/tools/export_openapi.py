@@ -78,6 +78,9 @@ def _ts_type(schema: dict) -> str:
     if kind == "object" or "properties" in schema:
         props = schema.get("properties") or {}
         if not props:
+            additional = schema.get("additionalProperties")
+            if isinstance(additional, dict):
+                return f"Record<string, {_ts_type(additional)}>"
             return "Record<string, unknown>"
         required = set(schema.get("required") or [])
         lines = []

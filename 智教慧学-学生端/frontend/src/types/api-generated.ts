@@ -605,11 +605,247 @@ export interface LearnerWeakness {
   resolved_by?: string | null;
 }
 
+export interface LearningAttemptDiagnosis {
+  kind: string;
+  focus: "correct" | "wrong" | "assisted";
+  study_point?: Record<string, unknown> | null;
+  student_answer?: string | null;
+  correct_answer?: string | null;
+  student_answer_text?: string | null;
+  correct_answer_text?: string | null;
+  question?: string | null;
+  diagram?: Record<string, unknown> | null;
+  path_feedback?: Record<string, unknown>[];
+  checkpoint_deviation?: Record<string, unknown> | null;
+  verification_review?: Record<string, unknown> | null;
+  quick_verification_review?: Record<string, unknown> | null;
+  reading_review?: Record<string, unknown> | null;
+  assisted: boolean;
+  method: string;
+  explanation: string;
+  source?: Record<string, unknown>;
+  next_action: "continue" | "review_rule";
+}
+
+export interface LearningAttemptResult {
+  run: LearningRunRead;
+  receipt: LearningRunReceipt;
+  explanation?: string | null;
+  diagnosis?: LearningAttemptDiagnosis | null;
+  can_retry_practice?: boolean | null;
+}
+
 export interface LearningCalendarResponse {
   start_date: string;
   today: string;
   days: CalendarDay[];
   streak: number;
+}
+
+export interface LearningRunActivity {
+  id: string;
+  position: number;
+  mode: "learn" | "practice" | "independent_check";
+  status: "pending" | "in_progress" | "completed" | "replaced";
+  title: string;
+  resource_version: string;
+  answer_format?: "fields" | "tree_order" | null;
+  verification_form?: string | null;
+  verification_slot?: number | null;
+  quick_verification_form?: "partition" | "bounds" | null;
+  diagnostic_check?: "bfs" | "tree" | null;
+  checkpoint_method?: string | null;
+  attempt?: LearningRunReceipt | null;
+}
+
+export interface LearningRunBudget {
+  unlimited: boolean;
+  limit?: number | null;
+  reserved: number;
+  remaining?: number | null;
+  roles?: Record<string, number | null>;
+  role_limits?: Record<string, number | null>;
+}
+
+export interface LearningRunCheck {
+  form: string;
+  label: string;
+  slot?: number | null;
+  passed: boolean;
+  first_pass?: boolean | null;
+}
+
+export interface LearningRunCompletionPolicy {
+  revision?: string | null;
+  prefix_modes?: string[] | null;
+  required_distinct_new_variants?: number | null;
+  required_distinct_new_trees?: number | null;
+  variant_label?: string | null;
+  require_unassisted?: boolean | null;
+  completion_mode?: "learned" | "verified" | null;
+  verification_available?: boolean | null;
+  completion_description?: string | null;
+  capability_id?: string | null;
+}
+
+export interface LearningRunDecision {
+  id: string;
+  status: string;
+  evidence_ids?: string[];
+  diagnosis_id?: string | null;
+  proposal?: Record<string, unknown> | null;
+  return_activity_id?: string | null;
+  error_code?: string | null;
+}
+
+export interface LearningRunDiagnosis {
+  id: string;
+  attempt_id: string;
+  status: string;
+  result?: Record<string, unknown> | null;
+  error_code?: string | null;
+  created_at: string;
+  finished_at?: string | null;
+}
+
+export interface LearningRunExplanation {
+  analysis?: string[];
+  cited_evidence?: string[];
+  arrangement: string;
+  completion: string;
+  basis_status: string;
+}
+
+export interface LearningRunOutcome {
+  method: string;
+  last_difficulty?: Record<string, unknown> | null;
+  verified_action?: string | null;
+  unverified: string;
+  next_action: string;
+  passed: number;
+  required: number;
+}
+
+export interface LearningRunProposal {
+  decision_id: string;
+  goal_summary: string;
+  activities?: LearningRunProposalActivity[];
+}
+
+export interface LearningRunProposalActivity {
+  mode: string;
+  title: string;
+}
+
+export interface LearningRunRead {
+  id: string;
+  course_id: number;
+  goal: string;
+  scope: string;
+  minutes: number;
+  version: number;
+  status: "planning" | "awaiting_confirmation" | "active" | "paused" | "completed" | "ended" | "blocked";
+  phase: string;
+  gaps?: string[];
+  created_at: string;
+  updated_at: string;
+  planning_requests: number;
+  completion_policy?: LearningRunCompletionPolicy;
+  current_activity_id?: string | null;
+  independent_passed?: number;
+  source?: LearningRunSource | null;
+  confirmed_goal?: Record<string, unknown> | null;
+  section_uid?: string | null;
+  planning_mode?: "agent" | "rules" | null;
+  agent_budget?: LearningRunBudget | null;
+  can_resume_verification?: boolean | null;
+  proposal?: LearningRunProposal | null;
+  learning_outcome?: LearningRunOutcome | null;
+  verification_checks?: LearningRunVerification | null;
+  quick_partition_checks?: LearningRunVerification | null;
+  explanation?: LearningRunExplanation | null;
+  activities?: LearningRunActivity[];
+  diagnoses?: LearningRunDiagnosis[];
+  tutorings?: LearningRunTutoring[];
+  decisions?: LearningRunDecision[];
+  tutoring_budget?: LearningRunTutoringBudget | null;
+  next_activity_mode?: "learn" | "practice" | "independent_check" | null;
+}
+
+export interface LearningRunReceipt {
+  id: string;
+  activity_id: string;
+  status: "open" | "graded" | "synced" | "replaced";
+  answer_saved: boolean;
+  correct: boolean | null;
+  assisted: boolean;
+  effects: Record<string, "success" | "pending">;
+}
+
+export interface LearningRunRetest {
+  status: "scheduled" | "due" | "passed" | "needs_practice";
+  due_at?: string | null;
+  checked_at?: string | null;
+  focus?: string | null;
+  preferred_label?: string | null;
+}
+
+export interface LearningRunSource {
+  kind: "stuck_point" | "skill_tree" | "review_item" | "operation_record";
+  version: string;
+  course_id: number;
+  kg_id: number;
+  node_uid: string;
+  node_name: string;
+  scope: string;
+  state: "available" | "changed" | "resolved" | "unavailable";
+  message: string;
+  can_resolve: boolean;
+  id?: number | null;
+  graph_id?: number | null;
+  target_uid?: string | null;
+  target_name?: string | null;
+  target_id?: string | null;
+  node_id?: string | null;
+  path_version?: string | null;
+  target_type?: string | null;
+  question_id?: number | null;
+}
+
+export interface LearningRunTutoring {
+  id: string;
+  activity_id: string;
+  attempt_id?: string | null;
+  target_kind: string;
+  request_kind: string;
+  student_question: string;
+  reply_to_id?: string | null;
+  model_reserved: boolean;
+  error_code?: string | null;
+  status: string;
+  result?: Record<string, unknown> | null;
+  created_at: string;
+  finished_at?: string | null;
+}
+
+export interface LearningRunTutoringBudget {
+  unlimited: boolean;
+  limit?: number | null;
+  activity_limit?: number | null;
+  reserved: number;
+  completed: number;
+  failed: number;
+  pending: number;
+  known_model_requests: number;
+  unknown_reservations: number;
+  remaining?: number | null;
+  remaining_by_activity?: Record<string, number | null>;
+}
+
+export interface LearningRunVerification {
+  checks?: LearningRunCheck[];
+  retest?: LearningRunRetest | null;
+  fallback_reason?: string | null;
 }
 
 export interface LearningSpine {
@@ -656,9 +892,9 @@ export interface MasteryBatchRequest {
 
 export interface MasteryBatchResponse {
   course_id: number;
-  masteries: Record<string, unknown>;
-  answered_counts: Record<string, unknown>;
-  node_states?: Record<string, unknown>;
+  masteries: Record<string, number>;
+  answered_counts: Record<string, number>;
+  node_states?: Record<string, MasteryNodeState>;
 }
 
 export interface MasteryNodeState {
@@ -735,7 +971,7 @@ export interface MistakePattern {
   kg_id: number | null;
   node_name: string | null;
   wrong_question_count: number;
-  question_type_counts: Record<string, unknown>;
+  question_type_counts: Record<string, number>;
   last_recorded_at: string | null;
   summary: string;
 }
@@ -913,7 +1149,7 @@ export interface OperationStatusResponse {
   right: number;
   wrong: number;
   untouched: number;
-  per_question: Record<string, unknown>;
+  per_question: Record<string, string>;
 }
 
 export interface OperationStepResult {
@@ -1263,7 +1499,7 @@ export interface ReviewRecallFocus {
 export interface ReviewRecallQuestion {
   attempt_id: string;
   question: string;
-  options: Record<string, unknown>;
+  options: Record<string, string>;
   answer_fields?: string[] | null;
   field_input?: string | null;
   focus?: ReviewRecallFocus | null;
@@ -1965,7 +2201,7 @@ export interface SubmitAttempt {
 export interface SubmitSkillChecks {
   request_id: string;
   expected_version: number;
-  answers: Record<string, unknown>;
+  answers: Record<string, "A" | "B" | "C" | "D">;
 }
 
 export interface TargetReadiness {
@@ -2182,6 +2418,6 @@ export interface WriteReceiptOut {
   request_id: string;
   kind: "practice" | "operation" | "review_grade" | "assistant" | "assistant_probe";
   status: "synced" | "pending" | "blocked";
-  effects: Record<string, unknown>;
+  effects: Record<string, "success" | "pending" | "blocked" | "not_applicable">;
   reason?: string | null;
 }

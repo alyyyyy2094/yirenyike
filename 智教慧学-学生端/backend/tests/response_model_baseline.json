@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 80,
+  "modeled_operations": 83,
   "missing": [
     {
       "method": "POST",
@@ -256,10 +256,6 @@
       "path": "/api/learning/attempts/{attempt_id}/replace"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/attempts/{attempt_id}/result"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/attempts/{attempt_id}/retry-practice"
     },
@@ -444,19 +440,11 @@
       "path": "/api/learning/receipts/{request_id}/recover"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/runs"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/runs"
     },
     {
       "method": "DELETE",
-      "path": "/api/learning/runs/{run_id}"
-    },
-    {
-      "method": "GET",
       "path": "/api/learning/runs/{run_id}"
     },
     {

@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import type { LearningRunReceipt } from '@/types/api-generated'
 import type { ExampleGraph } from './learningTools'
 import type { CheckpointMethod } from './learningCoaching'
 
@@ -57,15 +58,9 @@ export interface LearningDiagnosis {
     observations?: { evidence_id: string; correct: boolean; assisted: boolean; answer: string; reference_answer: string }[] }
 }
 
-export interface LearningReceipt {
-  id: string
-  activity_id: string
-  status: 'open' | 'graded' | 'synced' | 'replaced'
-  answer_saved: boolean
-  correct: boolean | null
-  assisted: boolean
-  effects: Record<string, 'success' | 'pending'>
-}
+// 由 backend OpenAPI 生成；见 backend/tools/export_openapi.py。
+export type LearningReceipt = LearningRunReceipt
+
 export interface LearningStudyPoint {
   id: string
   title: string
