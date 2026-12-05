@@ -15,6 +15,7 @@ from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, L
                                      LearningCatalog, LearningResource, LearnerCourseState, LearningGoalContract,
                                      LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
                                      LearningTopic)
+from app.schemas.learning_review_out import AttemptExplanationRead
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand
 from app.schemas.learning_target import TargetCandidate, TargetReadiness, TargetResolution
 from app.services.learning_capabilities import capability_for_id
@@ -305,6 +306,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result["diagnosis"]["kind"], "rule_variant")
                 self.assertEqual(result["diagnosis"]["focus"], "correct")
                 explained = await self.service.explain_general(self.db, 101, attempt_id)
+                AttemptExplanationRead.model_validate(explained)
                 self.assertEqual(explained["explanation"], "正确")
                 run = result["run"]
             self.assertEqual(run["status"], "completed")

@@ -10,6 +10,7 @@ from sqlalchemy import select, func
 import test_learning_runs as baseline
 from app.models.learning_run import LearningDiagnosis, LearningAttempt, LearningResource, LearningRun, LearningActivity
 from app.models import StudentKnowledgeMastery, ExerciseRecord
+from app.schemas.learning_run_out import LearningRunDiagnosis
 from app.services.learning_diagnosis_service import LearningDiagnosisService
 from app.services.learning_run_service import now
 
@@ -78,7 +79,9 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
         await self.diagnostic.request(self.db,101,focus,body)
         await self.diagnostic.request(self.db,101,focus,self.body(run))
         self.assertEqual(len(self.diagnostic_model.payloads),1)
-        self.assertEqual(len(await self.diagnostic.read(self.db,101,focus)),1)
+        diagnoses = await self.diagnostic.read(self.db,101,focus)
+        self.assertEqual(len(diagnoses),1)
+        LearningRunDiagnosis.model_validate(diagnoses[0])
         self.assertEqual(before,(self.session.get(LearningRun,run['id']).version,self.session.get(StudentKnowledgeMastery,(101,10,'中序遍历')).answered_count,
                 self.session.scalar(select(func.count()).select_from(ExerciseRecord))))
 

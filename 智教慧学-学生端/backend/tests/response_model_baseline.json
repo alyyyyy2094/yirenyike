@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 97,
+  "modeled_operations": 103,
   "missing": [
     {
       "method": "POST",
@@ -192,10 +192,6 @@
       "path": "/api/learning/activities/{activity_id}/enter"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/activities/{activity_id}/review"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/activities/{activity_id}/tutor"
     },
@@ -234,14 +230,6 @@
     {
       "method": "POST",
       "path": "/api/learning/attempts/{attempt_id}/diagnose"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/attempts/{attempt_id}/diagnosis"
-    },
-    {
-      "method": "POST",
-      "path": "/api/learning/attempts/{attempt_id}/explain"
     },
     {
       "method": "POST",
@@ -310,10 +298,6 @@
     {
       "method": "GET",
       "path": "/api/learning/examples/random"
-    },
-    {
-      "method": "POST",
-      "path": "/api/learning/examples/resolve"
     },
     {
       "method": "POST",
@@ -424,20 +408,12 @@
       "path": "/api/learning/runs/{run_id}/source/resolve"
     },
     {
-      "method": "GET",
-      "path": "/api/learning/runs/{run_id}/workspace-coaching"
-    },
-    {
       "method": "POST",
       "path": "/api/learning/sections/ask"
     },
     {
       "method": "POST",
       "path": "/api/learning/sections/diagnose"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/sections/tutor"
     },
     {
       "method": "POST",

@@ -21,6 +21,7 @@ from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, L
                                      LearningWorkspaceContext, LearningReflection, LearningStrategyAttempt,
                                      LearningMemoryNode, LearningWeaknessContest)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
+from app.schemas.learning_review_out import ActivityReviewRead
 from app.schemas.learning_run_out import LearningAttemptResult, LearningRunRead
 from app.services.learning_catalog import install_catalog, reviewed_pack, resource_version
 from app.services.learning_run_service import LearningRunService
@@ -193,6 +194,13 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         attempt_id = next(a["attempt"]["id"] for a in restored["activities"] if a["attempt"])
         LearningAttemptResult.model_validate(
             await LearningRunService(self.model).attempt_result(self.db, 101, attempt_id))
+        service = LearningRunService(self.model)
+        for activity in (
+            next(a for a in restored["activities"] if a["mode"] == "learn"),
+            next(a for a in restored["activities"] if a["mode"] == "independent_check" and a["attempt"]),
+        ):
+            ActivityReviewRead.model_validate(
+                await service.review_activity(self.db, 101, activity["id"]))
 
     async def test_no_resource_body_or_answer_before_enter_and_no_answer_at_enter(self):
         run = await self.active()

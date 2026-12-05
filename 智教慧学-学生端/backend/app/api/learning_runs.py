@@ -11,7 +11,8 @@ from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningGoalContract, LearningTopic
 from app.schemas.learning_run import (CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, WarmupCheck,
                                      ResolveGoal, ResolveRunSource)
-from app.schemas.learning_run_out import LearningAttemptResult, LearningRunRead
+from app.schemas.learning_run_out import LearningAttemptResult, LearningRunDiagnosis, LearningRunRead
+from app.schemas.learning_review_out import ActivityReviewRead, AttemptExplanationRead, CoachingTurnList
 from app.schemas.learning_entry_out import (GoalResolutionRead, LearningCatalogRead, LearningCatalogReadiness,
                                              LearningGoalContractRead, LearningSourceDraft)
 from app.schemas.learning_goal import (ConfirmedGoalRoute, ConfirmGoal, GoalSession, GoalUnderstanding,
@@ -19,11 +20,12 @@ from app.schemas.learning_goal import (ConfirmedGoalRoute, ConfirmGoal, GoalSess
 from app.schemas.learning_agent_contracts import GoalRoute
 from app.schemas.learning_target import ResolveTarget, TargetResolution
 from app.schemas.learning_chapter import ChapterSummaryRequest, CourseRouteRequest
-from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
+from app.schemas.learning_section import (AskSectionRequest, DiagnoseSectionRequest, SectionTutoringHistory,
+                                          TutorSectionRequest)
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
-from app.schemas.learning_drawing import ResolveDrawing
+from app.schemas.learning_drawing import ResolveDrawing, ResolveDrawingResult
 from app.services.learning_tutoring_service import LearningTutoringService
 from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
@@ -36,7 +38,8 @@ from app.services.learning_tool_access import require_answer_tool_access
 router = APIRouter()
 
 
-@router.get("/runs/{run_id}/workspace-coaching")
+@router.get("/runs/{run_id}/workspace-coaching", response_model=CoachingTurnList,
+            response_model_exclude_unset=True)
 async def read_workspace_coaching(run_id: str, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     return await ReceiptCoaching().read(db, user["id"], run_id)
 
@@ -103,7 +106,7 @@ async def tutor_attempt(attempt_id: str, data: RequestTutoring, user=Depends(get
     return await LearningTutoringService().request(db,user['id'],attempt_id,'attempt',data)
 
 
-@router.post('/examples/resolve')
+@router.post('/examples/resolve', response_model=ResolveDrawingResult)
 async def resolve_drawing(data: ResolveDrawing, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     from app.services.learning_drawing_service import LearningDrawingService
     await require_answer_tool_access(db, user["id"])
@@ -112,7 +115,7 @@ async def resolve_drawing(data: ResolveDrawing, user=Depends(get_current_user), 
     return result
 
 
-@router.get('/attempts/{attempt_id}/diagnosis')
+@router.get('/attempts/{attempt_id}/diagnosis', response_model=list[LearningRunDiagnosis])
 async def read_diagnosis(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from app.services.learning_diagnosis_service import LearningDiagnosisService
     return await LearningDiagnosisService().read(db, user['id'], attempt_id)
@@ -307,7 +310,7 @@ async def tutor_section(data: TutorSectionRequest, user=Depends(get_current_user
     return await LearningSectionAskService().tutor(db, user["id"], data)
 
 
-@router.get("/sections/tutor")
+@router.get("/sections/tutor", response_model=SectionTutoringHistory)
 async def read_section_tutoring(course_id: int = Query(gt=0, lt=2**63),
                                 section_uid: str = Query(min_length=1, max_length=160),
                                 user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -350,7 +353,8 @@ async def enter(activity_id: str, data: RunCommand, user=Depends(get_current_use
     return await LearningWriteEntry(db).enter_activity(user["id"], activity_id, data)
 
 
-@router.get("/activities/{activity_id}/review")
+@router.get("/activities/{activity_id}/review", response_model=ActivityReviewRead,
+            response_model_exclude_unset=True)
 async def review_activity(activity_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().review_activity(db, user["id"], activity_id)
 
@@ -390,7 +394,7 @@ async def warmup_check(activity_id: str, data: WarmupCheck, user=Depends(get_cur
     return await LearningWriteEntry(db).warmup_check(user["id"], activity_id, data)
 
 
-@router.post("/attempts/{attempt_id}/explain")
+@router.post("/attempts/{attempt_id}/explain", response_model=AttemptExplanationRead)
 async def explain_attempt(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """通用任务的规则讲解：只对已提交作答返回受控资源说明，不调用模型。"""
     return await LearningRunService().explain_general(db, user["id"], attempt_id)

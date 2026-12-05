@@ -19,6 +19,16 @@ export interface AcceptRuntimeTurn {
   expected_teaching_version?: number | null;
 }
 
+export interface ActivityReviewRead {
+  kind: "reading" | "answer";
+  content?: Record<string, unknown> | null;
+  receipt?: LearningRunReceipt | null;
+  student_answer?: string | null;
+  correct_answer?: string | null;
+  explanation?: string | null;
+  notice?: string | null;
+}
+
 export interface AdjustmentCommand {
   request_id: string;
   expected_version: number;
@@ -72,6 +82,15 @@ export interface AskSectionRequest {
   course_id: number;
   section_uid: string;
   question: string;
+}
+
+export interface AttemptExplanationRead {
+  attempt_id: string;
+  activity_id: string;
+  explanation: string;
+  hint: string;
+  method: string;
+  source?: Record<string, unknown>;
 }
 
 export interface Body_create_ocr_task_api_ocr_tasks_post {
@@ -184,9 +203,52 @@ export interface CheckpointFeedback {
   submitted_at: string;
 }
 
+export interface CoachingEvidence {
+  resource_id: string;
+  version: string;
+  question: string;
+  selected?: string[];
+  position?: number | null;
+  method: string;
+  checkpoint?: string | null;
+  observation?: string | null;
+}
+
 export interface CoachingMessage {
   request_id: string;
   message: string;
+}
+
+export interface CoachingPreview {
+  question: string;
+  options?: CoachingPreviewOption[];
+}
+
+export interface CoachingPreviewOption {
+  value: string;
+  text: string;
+}
+
+export interface CoachingRepair {
+  label: string;
+  correct?: boolean | null;
+}
+
+export interface CoachingTurnList {
+  turns?: CoachingTurnRead[];
+}
+
+export interface CoachingTurnRead {
+  id: string;
+  attempt_id: string;
+  message: string;
+  created_at: string;
+  reply: string;
+  focus: "receipt" | "preview";
+  evidence: CoachingEvidence;
+  repair?: CoachingRepair | null;
+  preview?: CoachingPreview | null;
+  proposal?: "retry_practice" | null;
 }
 
 export interface ConfirmGoal {
@@ -366,6 +428,12 @@ export interface DistillItem {
   merged_description: string;
   merged_evidence?: string;
   source_ids: number[];
+}
+
+export interface DrawingTargetResult {
+  vertex: string;
+  event: "enqueue" | "dequeue";
+  occurrence: number;
 }
 
 export interface EvaluationCheck {
@@ -1702,6 +1770,17 @@ export interface ResolveDrawing {
   activity_id?: string | null;
 }
 
+export interface ResolveDrawingResult {
+  status: "ok" | "clarify" | "rejected";
+  reply?: string;
+  clarification?: string;
+  target?: DrawingTargetResult | null;
+  description?: string;
+  graph?: Record<string, unknown> | null;
+  steps?: Record<string, unknown>[];
+  target_index?: number | null;
+}
+
 export interface ResolveGoal {
   course_id: number;
   goal: string;
@@ -2116,6 +2195,13 @@ export interface RuntimeWaitResumed {
   idempotent?: boolean;
 }
 
+export interface SectionAskCitation {
+  source_id: string;
+  title: string;
+  kind: "textbook" | "personal" | "rule";
+  excerpt: string;
+}
+
 export interface SectionEvidence {
   answered?: number;
   correct?: number;
@@ -2179,6 +2265,36 @@ export interface SectionStatus {
   methods?: MethodProgress[];
   conclusion?: string;
   recommendation?: SectionRecommendation | null;
+}
+
+export interface SectionTutoringErrorRef {
+  index: number;
+  attempt_id: string;
+  question: string;
+  student_answer: string;
+  correct_answer: string;
+}
+
+export interface SectionTutoringHistory {
+  section_uid: string;
+  section_name: string;
+  turns?: SectionTutoringTurn[];
+  remaining?: number | null;
+}
+
+export interface SectionTutoringTurn {
+  id: string;
+  question: string;
+  intent: "question" | "errors";
+  answer: string;
+  focus?: string;
+  check_question?: string;
+  error_analysis?: string;
+  error_refs?: SectionTutoringErrorRef[];
+  uncertainty?: string;
+  followup?: string;
+  citations?: SectionAskCitation[];
+  created_at?: string | null;
 }
 
 export interface SkillRunSource {

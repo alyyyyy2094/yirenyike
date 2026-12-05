@@ -1,5 +1,6 @@
 import request from '@/utils/request'
 import type {
+  AttemptExplanationRead,
   GoalResolutionRead,
   LearningCatalogRead,
   LearningCatalogReadiness,
@@ -800,7 +801,7 @@ export const learningRunsApi = {
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
   review: (id: string) => request.get<LearningActivityReview>(`/learning/activities/${encodeURIComponent(id)}/review`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),
-  explainGeneral: (id: string) => request.post<{ explanation: string; hint: string; method: string; source: Record<string, unknown> }>(
+  explainGeneral: (id: string) => request.post<AttemptExplanationRead>(
     `/learning/attempts/${encodeURIComponent(id)}/explain`, {}),
   // 同一次操作的 request_id 与请求体由调用方保留；网络重试不能生成新标识。
   mutate: (path: string, body: Record<string, unknown>) => request.post<LearningRun | LearningMutationResult>(path, body, { timeout: 65000 }),

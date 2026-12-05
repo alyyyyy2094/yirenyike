@@ -32,6 +32,17 @@ def test_entry_read_endpoints_declare_response_models():
     assert _ref(_schema("/api/learning/targets/resolve", "post")) == "TargetResolution"
 
 
+def test_review_and_diagnosis_endpoints_declare_response_models():
+    assert _ref(_schema("/api/learning/runs/{run_id}/workspace-coaching")) == "CoachingTurnList"
+    diagnoses = _schema("/api/learning/attempts/{attempt_id}/diagnosis")
+    assert diagnoses["type"] == "array"
+    assert _ref(diagnoses["items"]) == "LearningRunDiagnosis"
+    assert _ref(_schema("/api/learning/activities/{activity_id}/review")) == "ActivityReviewRead"
+    assert _ref(_schema("/api/learning/sections/tutor")) == "SectionTutoringHistory"
+    assert _ref(_schema("/api/learning/examples/resolve", "post")) == "ResolveDrawingResult"
+    assert _ref(_schema("/api/learning/attempts/{attempt_id}/explain", "post")) == "AttemptExplanationRead"
+
+
 def test_entry_schemas_keep_expected_fields():
     schemas = app.openapi()["components"]["schemas"]
     assert {"source", "course_id", "scope", "node_name", "goal"} <= set(
