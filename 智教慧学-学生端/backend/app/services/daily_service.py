@@ -10,7 +10,6 @@
   本机凌晨不开机也不穿帮。
 """
 from app.core.unit_of_work import commit_or_flush, reset_session_after_error
-import asyncio
 import logging
 import math
 from datetime import datetime, time, timedelta, timezone
@@ -18,6 +17,7 @@ from datetime import datetime, time, timedelta, timezone
 from sqlalchemy import select, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.services.graph_snapshot import GraphUnavailable, load_graph_snapshot
 from app.services.kg_identity import same_identity
 
 from app.models.course import Course
@@ -55,12 +55,13 @@ class DailyService:
         data_by_course = {}
         svc = MasteryService()
         for course in courses:
-            name = await svc._get_graph_name(course, db)
-            if name:
+            graph = await svc._get_graph(course, db)
+            if graph:
                 try:
-                    data_by_course[course.course_id] = await asyncio.wait_for(
-                        svc._fetch_graph_data(name), timeout=2.0)
-                except TimeoutError:
+                    data_by_course[course.course_id] = (
+                        await load_graph_snapshot(graph, svc._fetch_graph_data)
+                    ).data
+                except GraphUnavailable:
                     data_by_course[course.course_id] = None
         # 快照只记录身份签名；换绑、改名、UID变化或上游失效后不沿用旧图快照。
         signature = [[c.course_id, c.kg_id, sorted(

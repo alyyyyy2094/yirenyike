@@ -20,6 +20,8 @@ _DEFAULTS = {
     "AGE_PASSWORD": "chuma",
     "AGE_GRAPH_NAME": "chuma",
     "SERVICE_TOKEN": "ci-service-token-0123456789abcdef0123456789abcdef",
+    # 测试用内存 SQLite/替身图，关闭 Redis 图快照避免跨用例复用同一 graph_id 的数据。
+    "GRAPH_SNAPSHOT_CACHE_ENABLED": "false",
 }
 
 for key, value in _DEFAULTS.items():

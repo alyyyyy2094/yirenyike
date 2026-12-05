@@ -24,6 +24,7 @@ from app.core.unit_of_work import commit_or_flush
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
+from app.services.graph_snapshot import GraphUnavailable, load_graph_snapshot
 from app.services.kg_identity import GraphIdentityIndex
 
 logger = logging.getLogger(__name__)
@@ -376,17 +377,19 @@ class MasteryService:
         await db.flush()
         return hierarchy
 
-    async def _get_graph_name(self, course: Course | None, db: AsyncSession) -> Optional[str]:
+    async def _get_graph(self, course: Course | None, db: AsyncSession) -> KgGraph | None:
         if isinstance(course, int):
             course = await db.get(Course, course)
         # 层级入口已读取课程，直接复用，避免同一次请求重复查 courses。
         if course is None or course.kg_id is None:
             return None
-
         graph_result = await db.execute(
             select(KgGraph).where(KgGraph.id == course.kg_id)
         )
-        graph = graph_result.scalar_one_or_none()
+        return graph_result.scalar_one_or_none()
+
+    async def _get_graph_name(self, course: Course | None, db: AsyncSession) -> Optional[str]:
+        graph = await self._get_graph(course, db)
         return graph.graph_name if graph else None
 
     async def _fetch_graph_data(self, graph_name: str) -> Optional[dict[str, Any]]:
@@ -469,12 +472,18 @@ class MasteryService:
         )
         mastery_rows = mastery_result.scalars().all()
 
-        graph_name = await self._get_graph_name(course, db)
-        if graph_name is None:
+        graph = await self._get_graph(course, db)
+        if graph is None:
             return self._empty_hierarchy(course_id, course_name)
 
-        # 图谱染色网关已拉过同一张图时复用结果，避免第二次上游全图查询。
-        data = graph_data if graph_data is not None else await self._fetch_graph_data(graph_name)
+        # 图谱染色网关已拉过同一张图时复用结果；否则走版本化快照，避免每次拉全图。
+        if graph_data is not None:
+            data = graph_data
+        else:
+            try:
+                data = (await load_graph_snapshot(graph, self._fetch_graph_data)).data
+            except GraphUnavailable:
+                return self._empty_hierarchy(course_id, course_name)
         if data is None:
             return self._empty_hierarchy(course_id, course_name)
 
