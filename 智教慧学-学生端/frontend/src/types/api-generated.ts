@@ -576,6 +576,20 @@ export interface GoalRecall {
   after?: string[];
 }
 
+export interface GoalResolutionRead {
+  status: "resolved" | "needs_clarification" | "needs_resources";
+  choices: LearningCatalogRead[];
+  message: string;
+}
+
+export interface GoalRoute {
+  schema_version?: "agent-contracts/1.0.0";
+  goal_id: string;
+  steps: RouteStep[];
+  blocked?: string[];
+  notes?: string;
+}
+
 export interface GoalRouteStep {
   section_uid: string;
   title: string;
@@ -655,6 +669,20 @@ export interface GoalSummary {
   uncovered?: string[];
   question?: string;
   search_terms?: string[];
+}
+
+export interface GoalUnderstanding {
+  request_id: string;
+  status: "intent" | "clarify" | "reject";
+  object?: string;
+  action?: string;
+  constraints?: GoalConstraint[];
+  uncovered?: string[];
+  question?: string;
+  search_terms?: string[];
+  scope?: GoalScope | null;
+  plan?: GoalPlan | null;
+  audit: GoalAudit;
 }
 
 export interface HTTPValidationError {
@@ -1799,6 +1827,27 @@ export interface ReviewRunSource {
   version: string;
 }
 
+export interface RouteStep {
+  schema_version?: "agent-contracts/1.0.0";
+  step_id: string;
+  position: number;
+  anchor_id: string;
+  capability: "tutor" | "practice" | "demo" | "diagnose" | "plan" | "review" | "task";
+  action: string;
+  resource_refs?: string[];
+  verification_rule?: string | null;
+  can_verify?: boolean;
+  estimated_minutes?: number;
+  prerequisite_refs?: string[];
+  review_due_refs?: string[];
+  estimated_success?: number | null;
+  target_success?: number;
+  why?: string;
+  depends_on?: string[];
+  status?: "planned" | "blocked" | "reading_only";
+  note?: string;
+}
+
 export interface RouteVerificationHint {
   verification_id: string;
   hint: string;
@@ -2099,6 +2148,11 @@ export interface SectionEvidence {
   refs?: string[];
   sources?: string[];
   checkpoint_feedback?: CheckpointFeedback | null;
+}
+
+export interface SectionOption {
+  section_uid: string;
+  section_name: string;
 }
 
 export interface SectionRecommendation {
@@ -2480,6 +2534,38 @@ export interface SubmitSkillChecks {
   answers: Record<string, "A" | "B" | "C" | "D">;
 }
 
+export interface TargetCandidate {
+  capability_id?: string | null;
+  capability_version?: string | null;
+  node_uid: string;
+  node_name: string;
+  node_type?: string | null;
+  section_uid?: string | null;
+  section_name?: string | null;
+  action?: string;
+  method?: string;
+  readiness: TargetReadiness;
+  learner?: TargetLearner | null;
+}
+
+export interface TargetLearner {
+  mastery_degree?: number;
+  answered?: number;
+  correct?: number;
+  wrong_count?: number;
+  open_stuck?: number;
+  active_mistakes?: number;
+  review_total?: number;
+  review_due?: number;
+  plan_pending?: number;
+  runs_completed?: number;
+  runs_active?: number;
+  progress_status?: "not_started" | "in_progress" | "completed";
+  verification_status?: "not_available" | "not_started" | "learned" | "verified";
+  reason?: string;
+  priority?: number;
+}
+
 export interface TargetReadiness {
   can_study: boolean;
   can_practice: boolean;
@@ -2493,6 +2579,15 @@ export interface TargetReadiness {
   verification_rule?: string | null;
   planned_verification_rule?: string | null;
   gaps?: string[];
+}
+
+export interface TargetResolution {
+  status: "resolved" | "needs_clarification" | "unsupported_capability" | "needs_resources" | "rejected";
+  message: string;
+  candidates?: TargetCandidate[];
+  section_options?: SectionOption[];
+  reasons?: string[];
+  near_miss?: string[];
 }
 
 export interface TeachingNote {

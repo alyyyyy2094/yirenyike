@@ -26,6 +26,10 @@ def test_entry_read_endpoints_declare_response_models():
     assert _ref(_schema("/api/learning/goals/sessions/{session_id}/route")) == "ConfirmedGoalRoute"
     assert _ref(_schema("/api/learning/goals/contracts/current")) == "LearningGoalContractRead"
     assert _ref(_schema("/api/learning/goals/contracts/{goal_id}")) == "LearningGoalContractRead"
+    assert _ref(_schema("/api/learning/goals/resolve", "post")) == "GoalResolutionRead"
+    assert _ref(_schema("/api/learning/goals/understand", "post")) == "GoalUnderstanding"
+    assert _ref(_schema("/api/learning/goals/contracts/{goal_id}/route-proposal", "post")) == "GoalRoute"
+    assert _ref(_schema("/api/learning/targets/resolve", "post")) == "TargetResolution"
 
 
 def test_entry_schemas_keep_expected_fields():

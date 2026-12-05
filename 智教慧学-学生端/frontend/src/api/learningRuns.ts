@@ -1,5 +1,6 @@
 import request from '@/utils/request'
 import type {
+  GoalResolutionRead,
   LearningCatalogRead,
   LearningCatalogReadiness,
   LearningRunReceipt,
@@ -256,7 +257,8 @@ export type LearningActivityReview = { kind: 'reading'; content: ActivityContent
   student_answer: string | null; correct_answer?: string | null; explanation?: string;
 }
 
-export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
+// 由 backend OpenAPI 生成；见 backend/tools/export_openapi.py。
+export type GoalResolution = GoalResolutionRead
 export interface GoalConstraint { text: string; quote: string }
 export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
 export type GoalScopeStatus = 'resolved' | 'needs_clarification' | 'unsupported'

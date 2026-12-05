@@ -201,6 +201,12 @@ class LearningReliabilityTests(unittest.IsolatedAsyncioTestCase):
         await self.post(f"/learning/runs/{run['id']}/commands", dict(action="confirm", request_id=str(uuid4()),
                         expected_version=run["version"], decision_id=run["proposal"]["decision_id"]), status=409)
 
+    async def test_goal_resolution_reuses_catalog_response_model(self):
+        resolved = await self.post("/learning/goals/resolve", dict(course_id=10, goal="中序遍历"))
+        self.assertEqual(resolved["status"], "resolved")
+        self.assertEqual(resolved["choices"][0]["scope"], "binary_tree.inorder")
+        self.assertIn("completion_policy", resolved["choices"][0])
+
     async def test_catalog_list_and_readiness_use_response_models(self):
         catalogs = await self.get("/learning/catalogs")
         self.assertEqual(len(catalogs), 1)

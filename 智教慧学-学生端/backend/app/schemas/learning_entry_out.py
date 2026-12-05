@@ -35,6 +35,16 @@ class LearningCatalogReadinessCounts(BaseModel):
     unseen_distinct_checks: int
 
 
+class GoalResolutionRead(BaseModel):
+    """有限目录内的目标解析结果；`choices` 复用目录项。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["resolved", "needs_clarification", "needs_resources"]
+    choices: list[LearningCatalogRead]
+    message: str
+
+
 class LearningCatalogReadiness(BaseModel):
     """目录就绪度；资源不足时 `counts` 可为空，但 `gaps` 说明原因。"""
 

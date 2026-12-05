@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 93,
+  "modeled_operations": 97,
   "missing": [
     {
       "method": "POST",
@@ -325,14 +325,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/learning/goals/contracts/{goal_id}/route-proposal"
-    },
-    {
-      "method": "POST",
-      "path": "/api/learning/goals/resolve"
-    },
-    {
-      "method": "POST",
       "path": "/api/learning/goals/sessions"
     },
     {
@@ -342,10 +334,6 @@
     {
       "method": "POST",
       "path": "/api/learning/goals/sessions/{session_id}/messages"
-    },
-    {
-      "method": "POST",
-      "path": "/api/learning/goals/understand"
     },
     {
       "method": "GET",
@@ -466,10 +454,6 @@
     {
       "method": "GET",
       "path": "/api/learning/strategy-attribution/long-term"
-    },
-    {
-      "method": "POST",
-      "path": "/api/learning/targets/resolve"
     },
     {
       "method": "POST",

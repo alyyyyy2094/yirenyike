@@ -12,11 +12,12 @@ from app.models.learning_run import LearningGoalContract, LearningTopic
 from app.schemas.learning_run import (CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, WarmupCheck,
                                      ResolveGoal, ResolveRunSource)
 from app.schemas.learning_run_out import LearningAttemptResult, LearningRunRead
-from app.schemas.learning_entry_out import (LearningCatalogRead, LearningCatalogReadiness, LearningGoalContractRead,
-                                             LearningSourceDraft)
-from app.schemas.learning_goal import (ConfirmedGoalRoute, ConfirmGoal, GoalSession, MessageGoalSession,
-                                        StartGoalSession, UnderstandGoal)
-from app.schemas.learning_target import ResolveTarget
+from app.schemas.learning_entry_out import (GoalResolutionRead, LearningCatalogRead, LearningCatalogReadiness,
+                                             LearningGoalContractRead, LearningSourceDraft)
+from app.schemas.learning_goal import (ConfirmedGoalRoute, ConfirmGoal, GoalSession, GoalUnderstanding,
+                                        MessageGoalSession, StartGoalSession, UnderstandGoal)
+from app.schemas.learning_agent_contracts import GoalRoute
+from app.schemas.learning_target import ResolveTarget, TargetResolution
 from app.schemas.learning_chapter import ChapterSummaryRequest, CourseRouteRequest
 from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
 from app.schemas.learning_adjustment import AdjustmentCommand
@@ -166,7 +167,7 @@ async def catalog_readiness(course_id: int = Path(gt=0, lt=2**63),
                 catalog_version=catalog.revision, ready=not gaps, gaps=gaps, counts=counts)
 
 
-@router.post("/goals/resolve")
+@router.post("/goals/resolve", response_model=GoalResolutionRead)
 async def resolve(data: ResolveGoal, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     await LearningRunService()._course(db, user["id"], data.course_id)
     available = []
@@ -178,7 +179,7 @@ async def resolve(data: ResolveGoal, user=Depends(get_current_user), db: AsyncSe
     return resolve_goal(data.goal, available)
 
 
-@router.post("/goals/understand")
+@router.post("/goals/understand", response_model=GoalUnderstanding)
 async def understand_goal(data: UnderstandGoal, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """自由目标理解：越权守卫、清单/摘要两段 Agent 调用与程序化 constraints 兜底。"""
     from app.services.learning_goal_service import LearningGoalService
@@ -249,7 +250,7 @@ async def read_goal_contract(goal_id: str, version: int = Query(ge=1),
     return LearningGoalContractService.public(row)
 
 
-@router.post("/goals/contracts/{goal_id}/route-proposal")
+@router.post("/goals/contracts/{goal_id}/route-proposal", response_model=GoalRoute)
 async def propose_goal_route(goal_id: str, version: int = Query(ge=1),
                              user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """按本人弱点和合同锚点生成只读路线草案；不创建任务。"""
@@ -262,7 +263,7 @@ async def propose_goal_route(goal_id: str, version: int = Query(ge=1),
         raise HTTPException(404, str(exc)) from None
 
 
-@router.post("/targets/resolve")
+@router.post("/targets/resolve", response_model=TargetResolution)
 async def resolve_target(data: ResolveTarget, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """通用目标只读解析：图稳定 UID、小节、审核能力与资源就绪；不建任务。"""
     from app.services.learning_target_service import LearningTargetService
