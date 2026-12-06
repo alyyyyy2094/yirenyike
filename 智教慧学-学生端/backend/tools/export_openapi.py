@@ -22,6 +22,7 @@ DEFAULT_TYPES = PROJECT_ROOT / "frontend" / "src" / "types" / "api-generated.ts"
 
 # 仅用于 schema 生成；不改变运行时配置，也不会写入仓库。
 _PLACEHOLDERS = {
+    "AI_SERVICE_URL": "http://127.0.0.1:8001",
     "AI_SERVICE_TOKEN": "ci-schema-token-0123456789abcdef0123456789abcdef",
     "SERVICE_TOKEN": "ci-schema-token-0123456789abcdef0123456789abcdef",
     "JWT_SECRET_KEY": "ci-schema-jwt-0123456789abcdef0123456789abcdef",

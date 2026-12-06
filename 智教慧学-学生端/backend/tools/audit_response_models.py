@@ -18,6 +18,7 @@ from pathlib import Path
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 BASELINE = BACKEND_ROOT / "tests" / "response_model_baseline.json"
 _PLACEHOLDERS = {
+    "AI_SERVICE_URL": "http://127.0.0.1:8001",
     "AI_SERVICE_TOKEN": "ci-schema-token-0123456789abcdef0123456789abcdef",
     "SERVICE_TOKEN": "ci-schema-token-0123456789abcdef0123456789abcdef",
     "JWT_SECRET_KEY": "ci-schema-jwt-0123456789abcdef0123456789abcdef",
