@@ -25,15 +25,23 @@ from app.schemas.teaching_runtime import (
     CancelRuntimeExecution,
     CreateRuntimeConversation,
     ResumeRuntimeWait,
+    RuntimeActivityConstraints,
+    RuntimeAuthority,
     RuntimeCancelResult,
+    RuntimeCapabilityList,
     RuntimeConversation,
     RuntimeEffect,
+    RuntimeExposure,
+    RuntimeRollout,
+    RuntimeTeachingState,
     RuntimeTurnAccepted,
     RuntimeTurnSnapshot,
     RuntimeTurnSummary,
     RuntimeWaitResumed,
     UpdateRuntimeConversation,
 )
+from app.services.teaching_runtime.authority import authority_status
+from app.services.teaching_runtime.p3.runtime import TeachingRuntime
 from app.services.teaching_runtime.p4 import build_teaching_runtime
 from app.services.teaching_runtime.capabilities import public_capabilities
 from app.services.teaching_runtime.rollout import (
@@ -67,6 +75,31 @@ def _spawn(turn_id: str) -> None:
     task = asyncio.create_task(_run_turn(turn_id), name=f"teaching-turn-{turn_id}")
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
+
+
+async def _runtime_for_turn(db: AsyncSession, student: int, turn_id: str):
+    """读取/订阅按回合受理版本路由；旧回合缺版本时由 rollout 回退 P3。"""
+    turn = (await db.execute(select(LearningTurn).where(
+        LearningTurn.id == turn_id,
+        LearningTurn.stu_id == student,
+        LearningTurn.deleted_at.is_(None),
+    ))).scalars().first()
+    version = runtime_version_for_turn(turn) if turn is not None else None
+    return build_teaching_runtime(db, runtime_version=version)
+
+
+async def _runtime_for_conversation(
+    db: AsyncSession, student: int, course_id: int, conversation_id: str | None,
+):
+    """教学状态按该会话最近回合的受理版本路由，避免历史 P4/P5 状态被 P3 读空。"""
+    target = conversation_id or TeachingRuntime.conversation_id(student, course_id)
+    turn = (await db.execute(select(LearningTurn).where(
+        LearningTurn.stu_id == student,
+        LearningTurn.conversation_id == target,
+        LearningTurn.deleted_at.is_(None),
+    ).order_by(LearningTurn.created_at.desc()).limit(1))).scalars().first()
+    version = runtime_version_for_turn(turn) if turn is not None else None
+    return build_teaching_runtime(db, runtime_version=version)
 
 
 def _sse(event: dict) -> str:
@@ -158,7 +191,8 @@ async def read_runtime_turn(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await build_teaching_runtime(db).snapshot(user["id"], turn_id)
+    runtime = await _runtime_for_turn(db, user["id"], turn_id)
+    return await runtime.snapshot(user["id"], turn_id)
 
 
 @router.get("/workspace/runtime/effects/{effect_id}", response_model=RuntimeEffect)
@@ -186,7 +220,7 @@ async def read_runtime_effect(
     }
 
 
-@router.get("/workspace/runtime/exposures")
+@router.get("/workspace/runtime/exposures", response_model=list[RuntimeExposure])
 async def list_runtime_exposures(
     course_id: int = Query(gt=0, lt=2**63),
     limit: int = Query(default=50, ge=1, le=100),
@@ -206,7 +240,7 @@ async def list_runtime_exposures(
     } for row in rows]
 
 
-@router.get("/workspace/runtime/activity-constraints")
+@router.get("/workspace/runtime/activity-constraints", response_model=RuntimeActivityConstraints)
 async def read_activity_constraints(
     run_id: str = Query(min_length=1, max_length=64),
     user=Depends(get_current_user),
@@ -232,29 +266,36 @@ async def read_activity_constraints(
     }
 
 
-@router.get("/workspace/runtime/rollout")
+@router.get("/workspace/runtime/rollout", response_model=RuntimeRollout)
 async def read_runtime_rollout(
     course_id: int = Query(gt=0, lt=2**63),
     user=Depends(get_current_user),
 ):
     conversation_id = f"course:{user['id']}:{course_id}"
-    return rollout_status(conversation_id)
+    return {**rollout_status(conversation_id), "authority": authority_status()}
 
 
-@router.get("/workspace/runtime/capabilities")
+@router.get("/workspace/runtime/authority", response_model=RuntimeAuthority)
+async def read_runtime_authority(user=Depends(get_current_user)):
+    """AM-08：默认权威版本、正式写入口与 P4/P5 退场条件。"""
+    return authority_status()
+
+
+@router.get("/workspace/runtime/capabilities", response_model=RuntimeCapabilityList)
 async def read_capabilities(user=Depends(get_current_user)):
     """公开能力注册表；前端模式选择器与旧客户端回退都读这里。"""
     return {"default": "tutor", "caps": public_capabilities()}
 
 
-@router.get("/workspace/runtime/teaching-state")
+@router.get("/workspace/runtime/teaching-state", response_model=RuntimeTeachingState)
 async def read_teaching_state(
     course_id: int = Query(gt=0, lt=2**63),
     conversation_id: str | None = Query(default=None, min_length=1, max_length=64),
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await build_teaching_runtime(db).teaching_state(user["id"], course_id, conversation_id=conversation_id)
+    runtime = await _runtime_for_conversation(db, user["id"], course_id, conversation_id)
+    return await runtime.teaching_state(user["id"], course_id, conversation_id=conversation_id)
 
 
 @router.get("/workspace/runtime/turns/{turn_id}/events")
@@ -266,7 +307,7 @@ async def stream_runtime_events(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    runtime = build_teaching_runtime(db)
+    runtime = await _runtime_for_turn(db, user["id"], turn_id)
     if last_event_id:
         try:
             after_seq = max(after_seq, int(last_event_id))

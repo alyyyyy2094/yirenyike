@@ -231,6 +231,26 @@ class RuntimeCancelResult(BaseModel):
     cancel_requested: bool = False
 
 
+class RuntimeTeachingState(BaseModel):
+    """教学运行时的只读状态摘要；动态目标/策略/证据保留为受控字典。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: str
+    version: int
+    capability: str | None = None
+    capability_state: dict[str, Any] = Field(default_factory=dict)
+    run_id: str | None = None
+    section_uid: str | None = None
+    goal: dict[str, Any] = Field(default_factory=dict)
+    constraints: list[dict[str, Any]] = Field(default_factory=list)
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    strategy: dict[str, Any] = Field(default_factory=dict)
+    artifacts: list[dict[str, Any]] = Field(default_factory=list)
+    budget: dict[str, float | None] = Field(default_factory=dict)
+
+
 class RuntimeEventPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -240,6 +260,77 @@ class RuntimeEventPage(BaseModel):
     last_seq: int = Field(default=0, ge=0)
     event_floor: int = Field(default=0, ge=0)
     terminal: bool = False
+
+
+class RuntimeVersionPolicy(BaseModel):
+    """AM-08：运行时版本的权威/实验状态与退场条件。"""
+
+    version: str
+    status: Literal["authoritative", "experimental", "disabled"]
+    enabled: bool
+    owner: str
+    review_by: str | None = None
+    retirement_condition: str
+
+
+class RuntimeAuthority(BaseModel):
+    """AM-08：默认入口权威版本、正式写入口和 P4/P5 退场条件。"""
+
+    authoritative_version: str
+    authority_owner: str
+    default_target_version: str
+    formal_write_entry: str
+    versions: list[RuntimeVersionPolicy]
+
+
+class RuntimeRollout(BaseModel):
+    """P8 灰度与 AM-08 权威版本的只读响应。"""
+
+    target_version: str
+    control_version: str
+    canary_percent: int
+    salt: str
+    drain_enabled: bool
+    formal_command_version: str | None = None
+    conversation_id: str | None = None
+    bucket: int | None = None
+    assigned_version: str | None = None
+    authority: RuntimeAuthority
+
+
+class RuntimeExposure(BaseModel):
+    source_kind: str
+    source_id: str | None = None
+    section_uid: str | None = None
+    variant_signature: str
+    created_at: datetime | None = None
+
+
+class RuntimeActivityConstraints(BaseModel):
+    run_id: str
+    version: int
+    scope: str
+    status: str
+    policy: dict[str, Any]
+    policy_source: str
+    required_checks: int
+    expected_modes: list[str]
+    started_prefix: list[str]
+    frozen: bool
+
+
+class RuntimeCapability(BaseModel):
+    id: str
+    label: str
+    description: str
+    answer_policy: str
+    write_policy: str
+    artifact_types: list[str]
+
+
+class RuntimeCapabilityList(BaseModel):
+    default: str
+    caps: list[RuntimeCapability]
 
 
 class RuntimeTurnSummary(BaseModel):

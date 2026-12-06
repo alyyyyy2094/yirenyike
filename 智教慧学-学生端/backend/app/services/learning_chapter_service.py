@@ -543,6 +543,7 @@ async def build_course_data_index(db, student: int, course,
         DocumentChunkRow.kg_graph_id == course.kg_id,
         DocumentChunkRow.chunk_metadata["source"].astext.like(TEXTBOOK_SOURCE),
     ))).scalars().all()]
+    # raw-sql: allowed read-only total-vs-visible aggregate; no row writes.
     total_paths = [str(path or "") for path in (await db.execute(text(
         "SELECT metadata->>'chapter_path' FROM document_chunks "
         "WHERE kg_graph_id = :kg_id AND metadata->>'source' LIKE :source"
@@ -559,6 +560,7 @@ async def build_course_data_index(db, student: int, course,
     ]
     total_questions = [
         (str(name or ""), str(description or ""), str(question_type or ""))
+        # raw-sql: allowed read-only total-vs-visible aggregate; no row writes.
         for name, description, question_type in (await db.execute(text(
             "SELECT kg_node_name, question_description, question_type FROM questions "
             "WHERE course_id = :course_id AND kg_id = :kg_id"

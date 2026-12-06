@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from app.core.config import settings
+from app.schemas.learning_gateway_out import DynamicJSON, OcrLimits
 
 router = APIRouter()
 
@@ -12,7 +13,7 @@ router = APIRouter()
 from app.services.ai_client import ai_headers as _ai_headers
 
 
-@router.get("/limits")
+@router.get("/limits", response_model=OcrLimits)
 async def get_ocr_limits():
     """前端读取同一上传策略，避免硬编码与服务端配置不一致。"""
     return {
@@ -85,7 +86,7 @@ async def create_ocr_task(
         return result
 
 
-@router.get("/tasks/{task_id}")
+@router.get("/tasks/{task_id}", response_model=DynamicJSON)
 async def get_ocr_task_status(task_id: str):
     """查询 OCR 任务状态 — 转发到 AI 引擎"""
     from app.services.account_access import require_task

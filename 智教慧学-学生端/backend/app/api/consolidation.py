@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.schemas.learning_receipt import ReceiptKey, WriteReceiptOut, require_write_receipt
+from app.schemas.learning_receipt_out import ReviewStudyRead
 from app.services.learning_receipt_service import LearningReceiptService
 from app.schemas.consolidation import (
     PreferenceOut,
@@ -158,7 +159,7 @@ class ReviewGradeOut(ReviewItemOut):
     receipt: WriteReceiptOut | None = None
 
 
-@router.get("/review/{item_id}/study")
+@router.get("/review/{item_id}/study", response_model=ReviewStudyRead)
 async def review_study(item_id: int, response: Response, reveal: bool = False,
                        user: dict = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"

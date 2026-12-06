@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.deps import get_current_user
+from app.schemas.learning_method_out import (EvaluationCatalog, MethodDetail, MethodList)
 from app.services.learning_evaluation_methods import METHODS, RUBRICS, evaluate
 from app.services.learning_method_visuals import build_visualization, list_methods
 
@@ -18,13 +19,13 @@ class EvaluationCheck(BaseModel):
     correct_answer: str | None = Field(default=None, max_length=8)
 
 
-@router.get("/learning/methods")
+@router.get("/learning/methods", response_model=MethodList)
 async def read_methods(user=Depends(get_current_user)):
     """方法目录；只返回名称、章节、图示类型和限制说明。"""
     return {"methods": list_methods()}
 
 
-@router.get("/learning/methods/{method}")
+@router.get("/learning/methods/{method}", response_model=MethodDetail)
 async def read_method(method: str, user=Depends(get_current_user)):
     """单个方法的完整复算步骤与图示；方法不存在时 404。"""
     try:
@@ -33,7 +34,7 @@ async def read_method(method: str, user=Depends(get_current_user)):
         raise HTTPException(404, "没有这个方法演示") from None
 
 
-@router.get("/learning/evaluation-methods")
+@router.get("/learning/evaluation-methods", response_model=EvaluationCatalog)
 async def read_evaluation_methods(user=Depends(get_current_user)):
     """A604 评价方式与量表目录；只读。"""
     return {

@@ -21,6 +21,8 @@ from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, L
                                      LearningWorkspaceContext, LearningReflection, LearningStrategyAttempt,
                                      LearningMemoryNode, LearningWeaknessContest)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
+from app.schemas.learning_review_out import ActivityReviewRead
+from app.schemas.learning_run_out import LearningAttemptResult, LearningRunRead
 from app.services.learning_catalog import install_catalog, reviewed_pack, resource_version
 from app.services.learning_run_service import LearningRunService
 
@@ -187,6 +189,18 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         restored = await LearningRunService(self.model).read(self.db, 101, run["id"])
         self.assertEqual(restored["status"], "completed")
         self.assertEqual(len(self.model.calls), 1)
+        # 读端点响应模型必须覆盖真实完整投影，避免 response_model 静默丢字段。
+        LearningRunRead.model_validate(restored)
+        attempt_id = next(a["attempt"]["id"] for a in restored["activities"] if a["attempt"])
+        LearningAttemptResult.model_validate(
+            await LearningRunService(self.model).attempt_result(self.db, 101, attempt_id))
+        service = LearningRunService(self.model)
+        for activity in (
+            next(a for a in restored["activities"] if a["mode"] == "learn"),
+            next(a for a in restored["activities"] if a["mode"] == "independent_check" and a["attempt"]),
+        ):
+            ActivityReviewRead.model_validate(
+                await service.review_activity(self.db, 101, activity["id"]))
 
     async def test_no_resource_body_or_answer_before_enter_and_no_answer_at_enter(self):
         run = await self.active()
@@ -292,11 +306,13 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(page[0]["tutorings"], [])
         self.assertEqual(page[0]["independent_passed"], 0)
         self.assertIn("completion_policy", page[0])
+        LearningRunRead.model_validate(page[0])
         self.assertEqual(await self.service.list_runs(self.db, 101, summary=True, limit=1, offset=1), [])
         resumable = await self.service.list_runs(self.db, 101, resumable=True, limit=1)
         self.assertEqual(resumable[0]["id"], run["id"])
         self.assertEqual(resumable[0]["activities"], [])
         self.assertEqual(resumable[0]["next_activity_mode"], run["activities"][0]["mode"])
+        LearningRunRead.model_validate(resumable[0])
         self.assertEqual(await self.service.list_runs(self.db, 102, resumable=True, limit=1), [])
 
     async def test_delete_run_requires_ended_and_removes_dependents(self):

@@ -5,6 +5,10 @@ from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.schemas.learning_evidence import EvidenceSnapshot
+from app.schemas.learning_evidence_out import (MemoryAnchorRegistry, MemoryCoverage, MemoryNodeList)
+from app.schemas.learning_insight_out import LearningMemoryRead
+from app.schemas.learning_method_out import DiagnosticTopicList, MicroTopicCatalog
 from app.schemas.learning_weakness import WeaknessProfile
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
 from app.services.learning_micro_topic_drills import public_micro_topic_drills
@@ -15,7 +19,7 @@ from app.services.learning_weakness_profile import LearningWeaknessProfileServic
 router = APIRouter()
 
 
-@router.get("/learning/evidence/snapshot")
+@router.get("/learning/evidence/snapshot", response_model=EvidenceSnapshot)
 async def read_evidence_snapshot(
     course_id: int = Query(gt=0, lt=2**63),
     user=Depends(get_current_user),
@@ -25,7 +29,7 @@ async def read_evidence_snapshot(
     return await LearningEvidenceSnapshotService().build(db, user["id"], course_id)
 
 
-@router.get("/learning/learning-memory")
+@router.get("/learning/learning-memory", response_model=LearningMemoryRead)
 async def read_learning_memory(
     course_id: int = Query(gt=0, lt=2**63),
     limit: int = Query(default=20, ge=1, le=50),
@@ -37,7 +41,7 @@ async def read_learning_memory(
     return await LearningMemoryService().build(db, user["id"], course_id, limit=limit)
 
 
-@router.get("/learning/micro-topics")
+@router.get("/learning/micro-topics", response_model=MicroTopicCatalog)
 async def list_micro_topics(
     course_id: int | None = Query(default=None, gt=0, lt=2**63),
     user=Depends(get_current_user),
@@ -56,7 +60,7 @@ async def list_micro_topics(
     }
 
 
-@router.get("/learning/evidence/diagnostic-topics")
+@router.get("/learning/evidence/diagnostic-topics", response_model=DiagnosticTopicList)
 async def list_diagnostic_topics(user=Depends(get_current_user)):
     from app.services.learning_skill_diagnostics import course_topics, topic_diagnostics
 
@@ -94,14 +98,14 @@ class MemoryNodeSupersede(BaseModel):
     evidence_refs: list[str] | None = Field(default=None, max_length=20)
 
 
-@router.get("/learning/memory-anchors")
+@router.get("/learning/memory-anchors", response_model=MemoryAnchorRegistry)
 async def list_memory_anchors(user=Depends(get_current_user)):
     """检查点记忆锚点注册表；只读，用于前端和工具对齐 detail_key。"""
     from app.services.learning_memory_anchors import public_registry
     return public_registry()
 
 
-@router.get("/learning/memory-coverage")
+@router.get("/learning/memory-coverage", response_model=MemoryCoverage)
 async def learning_memory_coverage(
     course_id: int = Query(gt=0, lt=2**63),
     user=Depends(get_current_user),
@@ -112,7 +116,7 @@ async def learning_memory_coverage(
     return await LearningMemoryLifecycleService().coverage(db, user["id"], course_id)
 
 
-@router.get("/learning/memory-nodes")
+@router.get("/learning/memory-nodes", response_model=MemoryNodeList)
 async def list_memory_nodes(
     course_id: int = Query(gt=0, lt=2**63),
     status: str | None = Query(default=None, pattern="^(active|superseded|deleted)$"),

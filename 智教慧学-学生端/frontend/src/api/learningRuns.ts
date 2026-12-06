@@ -1,4 +1,11 @@
 import request from '@/utils/request'
+import type {
+  AttemptExplanationRead,
+  GoalResolutionRead,
+  LearningCatalogRead,
+  LearningCatalogReadiness,
+  LearningRunReceipt,
+} from '@/types/api-generated'
 import type { ExampleGraph } from './learningTools'
 import type { CheckpointMethod } from './learningCoaching'
 
@@ -57,15 +64,9 @@ export interface LearningDiagnosis {
     observations?: { evidence_id: string; correct: boolean; assisted: boolean; answer: string; reference_answer: string }[] }
 }
 
-export interface LearningReceipt {
-  id: string
-  activity_id: string
-  status: 'open' | 'graded' | 'synced' | 'replaced'
-  answer_saved: boolean
-  correct: boolean | null
-  assisted: boolean
-  effects: Record<string, 'success' | 'pending'>
-}
+// 由 backend OpenAPI 生成；见 backend/tools/export_openapi.py。
+export type LearningReceipt = LearningRunReceipt
+
 export interface LearningStudyPoint {
   id: string
   title: string
@@ -182,14 +183,9 @@ export interface LearningRun {
   tutoring_budget?: { unlimited?: boolean; remaining: number | null; remaining_by_activity: Record<string, number | null>; limit?: number | null; activity_limit?: number | null;
     reserved?: number; completed?: number; failed?: number; pending?: number; known_model_requests?: number; unknown_reservations?: number }
 }
-export interface LearningCatalog {
-  course_id: number
-  course_name: string
-  catalog_version: number
-  scope: string
-  completion_policy?: LearningRun['completion_policy']
-  scope_label: string
-}
+// 由 backend OpenAPI 生成；见 backend/tools/export_openapi.py。
+export type LearningCatalog = LearningCatalogRead
+
 export interface LearningTreeDiagram {
   kind: 'binary_tree' | 'rotation'
   root: string
@@ -262,7 +258,8 @@ export type LearningActivityReview = { kind: 'reading'; content: ActivityContent
   student_answer: string | null; correct_answer?: string | null; explanation?: string;
 }
 
-export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
+// 由 backend OpenAPI 生成；见 backend/tools/export_openapi.py。
+export type GoalResolution = GoalResolutionRead
 export interface GoalConstraint { text: string; quote: string }
 export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
 export type GoalScopeStatus = 'resolved' | 'needs_clarification' | 'unsupported'
@@ -796,17 +793,15 @@ export const learningRunsApi = {
       params: { course_id: courseId, section_uid: sectionUid },
     }),
   operationSource: (id: number) => request.get<OperationLearningSource>(`/learning/sources/operation-records/${id}`),
-  readiness: (courseId: number, scope: string) => request.get<{
-    course_id: number; kg_id: number; node_uid: string; scope: string; catalog_version: string
-    ready: boolean; gaps: string[]; counts: Record<string, number> | null
-  }>(`/learning/catalogs/${courseId}/readiness`, { params: { scope } }),
+  readiness: (courseId: number, scope: string) =>
+    request.get<LearningCatalogReadiness>(`/learning/catalogs/${courseId}/readiness`, { params: { scope } }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: (params: { limit?: number; offset?: number; resumable?: boolean } = {}) =>
     request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
   review: (id: string) => request.get<LearningActivityReview>(`/learning/activities/${encodeURIComponent(id)}/review`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),
-  explainGeneral: (id: string) => request.post<{ explanation: string; hint: string; method: string; source: Record<string, unknown> }>(
+  explainGeneral: (id: string) => request.post<AttemptExplanationRead>(
     `/learning/attempts/${encodeURIComponent(id)}/explain`, {}),
   // 同一次操作的 request_id 与请求体由调用方保留；网络重试不能生成新标识。
   mutate: (path: string, body: Record<string, unknown>) => request.post<LearningRun | LearningMutationResult>(path, body, { timeout: 65000 }),

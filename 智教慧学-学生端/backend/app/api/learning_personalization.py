@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.schemas.learning_insight_out import (StrategyAttemptList, StrategyAttribution,
+                                               StrategyLongTermAttribution)
 from app.schemas.learning_personalization import (
     LearnerStateSnapshot,
     LearningSpine,
@@ -48,7 +50,7 @@ async def read_learning_spine(
     )
 
 
-@router.get("/learning/strategy-attempts")
+@router.get("/learning/strategy-attempts", response_model=StrategyAttemptList)
 async def read_strategy_attempts(
     course_id: int = Query(gt=0, lt=2**63),
     anchor_id: str | None = Query(default=None, max_length=64),
@@ -63,7 +65,7 @@ async def read_strategy_attempts(
     return {"course_id": course_id, "items": rows, "total": len(rows)}
 
 
-@router.get("/learning/strategy-attribution")
+@router.get("/learning/strategy-attribution", response_model=StrategyAttribution)
 async def read_strategy_attribution(
     course_id: int = Query(gt=0, lt=2**63),
     user=Depends(get_current_user),
@@ -73,7 +75,7 @@ async def read_strategy_attribution(
     return await LearningStrategyAttemptService().report(db, user["id"], course_id)
 
 
-@router.get("/learning/strategy-attribution/long-term")
+@router.get("/learning/strategy-attribution/long-term", response_model=StrategyLongTermAttribution)
 async def read_strategy_long_term_attribution(
     course_id: int = Query(gt=0, lt=2**63),
     window_days: int = Query(default=30, ge=1, le=180),

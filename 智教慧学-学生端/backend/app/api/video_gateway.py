@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.schemas.learning_gateway_out import DynamicJSON, VideoNoteList, VideoNoteSummary
 from app.core.upload import safe_unlink, save_upload_to_temp
 from app.core.unit_of_work import commit_or_flush
 from app.models.kg_graph import KgGraph
@@ -170,7 +171,7 @@ async def upload_local_video(
     return {"task_id": task_id, "status": "pending", "note_id": note.id}
 
 
-@router.get("/notes/status/{task_id}")
+@router.get("/notes/status/{task_id}", response_model=VideoNoteSummary)
 async def video_note_status(
     task_id: str,
     db: AsyncSession = Depends(get_db),
@@ -215,7 +216,7 @@ async def video_note_status(
     return _note_out(note)
 
 
-@router.get("/notes")
+@router.get("/notes", response_model=VideoNoteList)
 async def list_video_notes(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
@@ -292,7 +293,7 @@ async def video_note_shot(task_id: str, filename: str,
     )
 
 
-@router.get("/capabilities")
+@router.get("/capabilities", response_model=DynamicJSON)
 async def video_capabilities():
     """能力探测（前端开关明牌）：多模态配置 / whisper 模型缓存 / ffmpeg 可用性"""
     return await _ai_get("/video/capabilities")

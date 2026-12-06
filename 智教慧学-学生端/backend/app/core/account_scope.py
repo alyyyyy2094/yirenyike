@@ -1,30 +1,95 @@
-"""请求级账号范围与ORM防线；公共教材只读，私人资源默认拒绝跨账号访问。"""
+"""请求级账号范围与 ORM 防线；公共教材只读，私人资源默认拒绝跨账号访问。
+
+AM-10：应用级默认依赖。除显式公开路径（登录/注册、健康检查、指标、服务间
+回调）外，所有路由先建立 actor 上下文，再由 ORM 过滤器和写入口拒绝跨账号
+读写；新路由不再需要逐个挂 `dependencies=protected` 才受保护。
+"""
+import inspect
 from contextvars import ContextVar
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import event, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, with_loader_criteria
-from app.core.deps import get_current_user
+from app.core.database import get_db
+from app.core.deps import get_current_user, security_scheme_strict
 from app.core.ownership import OwnedResource
 
 actor_id: ContextVar[int | None] = ContextVar('account_actor', default=None)
 
+# 只允许这些路径绕过学生 JWT；新增公开路径必须同时更新测试和文档。
+PUBLIC_PATHS = frozenset({
+    "/", "/health", "/ready", "/metrics", "/openapi.json",
+    "/docs", "/docs/oauth2-redirect", "/redoc", "/favicon.ico",
+})
+PUBLIC_PREFIXES = (
+    "/api/auth/register",       # 学生注册
+    "/api/auth/login",          # 学生登录
+    "/api/learning/assistant/mcp",  # 云委托 JWT，由 delegated_scope 自行校验
+    "/api/internal/learning-memory/maintenance",  # 服务令牌运维入口
+)
 
-async def account_scope(user=Depends(get_current_user)):
+
+def is_public_path(path: str) -> bool:
+    """公开路径必须显式登记；未登记的 API 路径默认按受保护处理。"""
+    return path in PUBLIC_PATHS or any(path.startswith(prefix) for prefix in PUBLIC_PREFIXES)
+
+
+async def account_scope(request: Request, db: AsyncSession = Depends(get_db)):
+    """建立当前请求的 actor 上下文；未登记公开的路由一律要求学生身份。"""
+    if request.method == "OPTIONS" or is_public_path(request.url.path):
+        yield
+        return
+    if actor_id.get() is not None:
+        # 兼容既有的按路由依赖和测试内显式 actor；不重复认证。
+        yield
+        return
+
+    override = request.app.dependency_overrides.get(get_current_user)
+    override_generator = None
+    if override is not None:
+        # 测试常用 `def current_user(request)` 按请求头切换账号；无参 override 也兼容。
+        try:
+            parameters = inspect.signature(override).parameters.values()
+            required = [
+                item for item in parameters
+                if item.default is inspect.Parameter.empty
+                and item.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            ]
+        except (TypeError, ValueError):
+            required = []
+        overridden = override(request) if len(required) == 1 else override()
+        if inspect.isasyncgen(overridden):
+            override_generator = overridden
+            try:
+                user = await anext(overridden)
+            except StopAsyncIteration:
+                user = {}
+        elif inspect.isawaitable(overridden):
+            user = await overridden
+        else:
+            user = overridden
+    else:
+        credentials = await security_scheme_strict(request)
+        user = await get_current_user(credentials=credentials, db=db)
+
     token = actor_id.set(user['id'])
     try:
         yield
     finally:
+        if override_generator is not None:
+            await override_generator.aclose()
         actor_id.reset(token)
 
 
 def service_headers() -> dict[str, str]:
     from app.core.config import settings
-    from app.core.observability import request_id_headers
+    from app.core.observability import request_id_headers, trace_headers
     headers = {'X-Service-Token': settings.AI_SERVICE_TOKEN}
     if actor_id.get() is not None:
         headers['X-Student-ID'] = str(actor_id.get())
     headers.update(request_id_headers())
+    headers.update(trace_headers())
     return headers
 
 

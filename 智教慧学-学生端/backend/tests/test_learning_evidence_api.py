@@ -63,7 +63,13 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
 
     def test_learning_memory_is_read_only(self):
         with patch("app.services.learning_memory.LearningMemoryService.build",
-                   AsyncMock(return_value={"course_id": 1, "session": {"turn_count": 2}})):
+                   AsyncMock(return_value={
+                "course_id": 1, "conversation_count": 0, "lifecycle_nodes": [], "lifecycle_available": True,
+                "session": {"turn_count": 2, "capabilities": {}, "recent_goals": [], "failed_turns": 0,
+                            "plan_nodes": [], "execution_nodes": [], "note": ""},
+                "profile": {"weak_concepts": [], "teaching_notes": [], "source": "", "read_only": True},
+                "boundary": "",
+            })):
             response = self.client.get("/api/learning/learning-memory?course_id=1")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["session"]["turn_count"], 2)
@@ -95,7 +101,7 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
     def test_memory_coverage_is_forwarded(self):
         service = AsyncMock()
         service.coverage = AsyncMock(return_value={
-            "course_id": 1, "registered": 11, "covered": 2, "ratio": 0.1818,
+            "course_id": 1, "registry_version": "test", "registered": 11, "covered": 2, "ratio": 0.1818,
             "active_nodes": 3, "by_method": [], "items": [], "boundary": "",
         })
         with patch("app.services.learning_memory_lifecycle.LearningMemoryLifecycleService",

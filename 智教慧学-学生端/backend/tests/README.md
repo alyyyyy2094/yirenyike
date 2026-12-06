@@ -4,11 +4,13 @@
 
 ## 1. 自动收集的集成用例
 
-- `test_integration_real_services.py`：真实 PostgreSQL/AGE/pgvector + Redis 骨架；覆盖迁移单 head、关键 schema、账号范围、跨账号 HTTP 路由、事务回滚/回执恢复、迁移降级再升级、Redis 与 `/ready`。
+- `test_integration_real_services.py`：真实 PostgreSQL/AGE/pgvector + Redis 骨架；覆盖迁移单 head、关键 schema、账号范围、跨账号 HTTP 路由、事务回滚/回执恢复、迁移 060 降级再升级、Redis 与 `/ready`。
 - `test_integration_teaching_runtime_pg.py`：P3 教学运行时真实 PostgreSQL 随机 schema 用例。
 - `test_integration_teaching_runtime_p4_pg.py`：P4 教学运行时真实 PostgreSQL 随机 schema 用例。
 
 三者默认 skip；设置 `INTEGRATION_DATABASE_URL` + `INTEGRATION_REDIS_URL`（或 `TEST_TEACHING_RUNTIME_POSTGRES_URL`）后运行。连接保护见 `integration_guard.py`：库名必须含 `_ci`/`_integration`/`_test`，默认只允许本机。
+
+CI 的 `integration` job 在同一套真实 PostgreSQL/AGE/Redis 上还会安装 AI 轻量依赖，并运行 `ai/tests/test_kg_append_age_integration.py`（AM-01 真实 AGE 追加合并）与 `ai/tests/test_migration_cache_redis_integration.py`（AM-02 真实 Redis 迁移缓存）。
 
 ## 2. 手工验收 CLI（不被 pytest 收集）
 

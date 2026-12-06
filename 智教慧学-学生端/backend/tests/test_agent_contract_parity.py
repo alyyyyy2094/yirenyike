@@ -10,11 +10,17 @@ AGENT_ROOT = Path(__file__).resolve().parents[2] / "agents" / "learning_agent"
 if str(AGENT_ROOT) not in sys.path:
     sys.path.insert(0, str(AGENT_ROOT))
 
+from learning_agent.contracts import SCHEMA_VERSION, PlanningInput  # noqa: E402
 from learning_agent.teaching_step import TeachingStepDecision  # noqa: E402
 
 
 def _literal_values(field):
     return set(get_args(field.annotation))
+
+
+def test_agent_planning_schema_version_uses_single_constant():
+    """Agent 规划入口的 schema_version 必须由唯一常量派生，避免字段漂移。"""
+    assert get_args(PlanningInput.model_fields["schema_version"].annotation) == (SCHEMA_VERSION,)
 
 
 def test_decision_fields_and_enums_match_agent_contract():

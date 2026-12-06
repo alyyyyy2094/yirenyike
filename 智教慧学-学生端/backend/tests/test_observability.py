@@ -10,7 +10,8 @@ from fastapi import FastAPI
 from app.core.account_scope import service_headers
 from app.core.config import settings
 from app.core.observability import (
-    REQUEST_ID_HEADER, RequestContextMiddleware, get_request_id, reset_metrics,
+    REQUEST_ID_HEADER, TRACEPARENT_HEADER, RequestContextMiddleware,
+    get_request_id, get_trace_context, reset_metrics,
 )
 from app.main import app
 
@@ -46,6 +47,34 @@ class ObservabilityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(response.headers[REQUEST_ID_HEADER], "bad id with spaces")
         self.assertRegex(response.headers[REQUEST_ID_HEADER], GENERATED_REQUEST_ID)
 
+    async def test_traceparent_inherits_trace_id_and_generates_span(self):
+        incoming = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        response = await self.client.get(
+            "/health", headers={TRACEPARENT_HEADER: incoming},
+        )
+        self.assertEqual(
+            response.headers[TRACEPARENT_HEADER].split("-")[1],
+            "4bf92f3577b34da6a3ce929d0e0e4736",
+        )
+        self.assertNotEqual(
+            response.headers[TRACEPARENT_HEADER].split("-")[2],
+            "00f067aa0ba902b7",
+        )
+        self.assertRegex(
+            response.headers[TRACEPARENT_HEADER],
+            r"^00-[0-9a-f]{32}-[0-9a-f]{16}-01$",
+        )
+
+    async def test_invalid_traceparent_is_replaced(self):
+        response = await self.client.get(
+            "/health", headers={TRACEPARENT_HEADER: "00-xyz-invalid"},
+        )
+        self.assertRegex(
+            response.headers[TRACEPARENT_HEADER],
+            r"^00-[0-9a-f]{32}-[0-9a-f]{16}-01$",
+        )
+        self.assertNotIn("xyz", response.headers[TRACEPARENT_HEADER])
+
     async def test_metrics_requires_service_token_and_reports_requests(self):
         await self.client.get("/health")
 
@@ -68,20 +97,37 @@ class RequestContextPropagationTests(unittest.IsolatedAsyncioTestCase):
 
         @test_app.get("/echo")
         async def echo():
-            return {"request_id": get_request_id(), "headers": service_headers()}
+            trace_id, span_id = get_trace_context()
+            return {
+                "request_id": get_request_id(),
+                "trace_id": trace_id,
+                "span_id": span_id,
+                "headers": service_headers(),
+            }
 
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=test_app), base_url="http://test",
         ) as client:
             response = await client.get(
-                "/echo", headers={REQUEST_ID_HEADER: "unit-test-request-1"},
+                "/echo", headers={
+                    REQUEST_ID_HEADER: "unit-test-request-1",
+                    TRACEPARENT_HEADER: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+                },
             )
 
         self.assertEqual(response.status_code, 200, response.text)
         body = response.json()
         self.assertEqual(body["request_id"], "unit-test-request-1")
         self.assertEqual(body["headers"][REQUEST_ID_HEADER], "unit-test-request-1")
+        self.assertEqual(
+            body["headers"][TRACEPARENT_HEADER],
+            f"00-{body['trace_id']}-{body['span_id']}-01",
+        )
         self.assertEqual(response.headers[REQUEST_ID_HEADER], "unit-test-request-1")
+        self.assertEqual(
+            response.headers[TRACEPARENT_HEADER],
+            f"00-{body['trace_id']}-{body['span_id']}-01",
+        )
 
 
 if __name__ == "__main__":

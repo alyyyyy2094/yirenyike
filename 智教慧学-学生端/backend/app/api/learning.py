@@ -7,6 +7,9 @@ from app.core.deps import get_current_user
 from app.schemas.learning import (
     MasteryBatchRequest, MasteryBatchResponse,
 )
+from app.schemas.learning_evidence_out import LearningProgress, MasteryEvidence
+from app.schemas.learning_gateway_out import DynamicJSON
+from app.schemas.learning_receipt_out import LearningReceiptRead
 from app.services.learning_service import LearningService
 from app.services.mastery_service import MasteryService
 from app.services.learning_receipt_service import LearningReceiptService
@@ -16,7 +19,7 @@ router = APIRouter()
 ReceiptPath = Annotated[str, Path(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9._:-]+$")]
 
 
-@router.get("/receipts/{request_id}")
+@router.get("/receipts/{request_id}", response_model=LearningReceiptRead)
 async def get_learning_receipt(request_id: ReceiptPath, response: Response,
                                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     response.headers["Cache-Control"] = "private, no-store"
@@ -30,7 +33,7 @@ async def recover_learning_receipt(request_id: ReceiptPath, response: Response, 
     return await LearningReceiptService().recover(db, user["id"], request_id)
 
 
-@router.get("/mastery/evidence")
+@router.get("/mastery/evidence", response_model=MasteryEvidence)
 async def mastery_evidence(response: Response, course_id: int = Query(gt=0, lt=2**63),
                            node_uid: str = Query(min_length=1, max_length=160), limit: int = Query(20, ge=1, le=50),
                            user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -39,7 +42,7 @@ async def mastery_evidence(response: Response, course_id: int = Query(gt=0, lt=2
     return await read_mastery_evidence(db, user["id"], course_id, node_uid, limit)
 
 
-@router.get("/progress")
+@router.get("/progress", response_model=LearningProgress)
 async def get_learning_progress(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -51,7 +54,7 @@ async def get_learning_progress(
     return {"course_mastery": course_mastery, "knowledge_mastery": knowledge_mastery}
 
 
-@router.get("/dashboard-progress")
+@router.get("/dashboard-progress", response_model=dict[str, float])
 async def get_dashboard_progress(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -67,7 +70,7 @@ async def get_dashboard_progress(
     return {str(m.course_id): m.course_process if m.course_process is not None else 0.0 for m in course_masteries}
 
 
-@router.get("/mastery/hierarchy")
+@router.get("/mastery/hierarchy", response_model=DynamicJSON)
 async def get_mastery_hierarchy(
     course_id: int = Query(..., description="学科 ID"),
     current_user: dict = Depends(get_current_user),
