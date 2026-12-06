@@ -8,6 +8,7 @@ from app.schemas.learning import (
     MasteryBatchRequest, MasteryBatchResponse,
 )
 from app.schemas.learning_evidence_out import LearningProgress, MasteryEvidence
+from app.schemas.learning_gateway_out import DynamicJSON
 from app.schemas.learning_receipt_out import LearningReceiptRead
 from app.services.learning_service import LearningService
 from app.services.mastery_service import MasteryService
@@ -69,7 +70,7 @@ async def get_dashboard_progress(
     return {str(m.course_id): m.course_process if m.course_process is not None else 0.0 for m in course_masteries}
 
 
-@router.get("/mastery/hierarchy")
+@router.get("/mastery/hierarchy", response_model=DynamicJSON)
 async def get_mastery_hierarchy(
     course_id: int = Query(..., description="学科 ID"),
     current_user: dict = Depends(get_current_user),

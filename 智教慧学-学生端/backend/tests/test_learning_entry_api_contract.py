@@ -79,6 +79,41 @@ def test_example_review_and_receipt_read_endpoints_declare_response_models():
     assert _ref(_schema("/api/learning/receipts/{request_id}")) == "LearningReceiptRead"
 
 
+def test_remaining_read_endpoints_declare_response_models():
+    expected = {
+        "/api/auth/me": "CurrentUser",
+        "/api/daily/today": "DailyToday",
+        "/api/knowledge/graphs/{graph_id}/stats": "GraphStats",
+        "/api/internal/learning-memory/maintenance/status": "DynamicJSON",
+        "/api/ocr/limits": "OcrLimits",
+        "/api/ocr/tasks/{task_id}": "DynamicJSON",
+        "/api/kg/build/status/{task_id}": "DynamicJSON",
+        "/api/kg/build/quality/{kg_graph_id}": "KgBuildQuality",
+        "/api/kg/build/result/{task_id}": "DynamicJSON",
+        "/api/kg/merge/preview/{task_id}": "DynamicJSON",
+        "/api/materials": "MaterialList",
+        "/api/materials/{material_id}": "MaterialDetail",
+        "/api/exam/papers/status/{task_id}": "DynamicJSON",
+        "/api/video/capabilities": "DynamicJSON",
+        "/api/video/notes": "VideoNoteList",
+        "/api/video/notes/status/{task_id}": "VideoNoteSummary",
+        "/api/practice/coverage": "PracticeCoverage",
+        "/api/practice/questions/{question_id}/calibration": "PracticeQuestionCalibration",
+        "/api/practice/calibration": "PracticeCalibration",
+        "/api/practice/next-question": "PracticeNextQuestion",
+        "/api/practice/question-status": "PracticeQuestionStatus",
+        "/api/practice/dashboard/new-question": "PracticeDashboardQuestion",
+        "/api/practice/dashboard/record-question": "PracticeDashboardQuestion",
+        "/api/learning/assistant/turns/{request_id}": "DynamicJSON",
+        "/api/learning/mastery/hierarchy": "DynamicJSON",
+    }
+    for path, name in expected.items():
+        assert _ref(_schema(path)) == name, path
+    grouped = _schema("/api/practice/wrong-records/grouped")
+    assert grouped["type"] == "object"
+    assert _ref(grouped["additionalProperties"]) == "PracticeWrongGroup"
+
+
 def test_entry_schemas_keep_expected_fields():
     schemas = app.openapi()["components"]["schemas"]
     assert {"source", "course_id", "scope", "node_name", "goal"} <= set(

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.schemas.learning_gateway_out import MaterialDetail, MaterialList
 from app.services import material_service
 
 router = APIRouter()
@@ -24,7 +25,7 @@ def _to_list_item(row) -> dict:
     }
 
 
-@router.get("")
+@router.get("", response_model=MaterialList)
 async def list_materials(
     kg_graph_id: int | None = None,
     db: AsyncSession = Depends(get_db),
@@ -34,7 +35,7 @@ async def list_materials(
     return {"total": len(rows), "items": [_to_list_item(r) for r in rows]}
 
 
-@router.get("/{material_id}")
+@router.get("/{material_id}", response_model=MaterialDetail)
 async def get_material(material_id: int, db: AsyncSession = Depends(get_db)):
     """查看资料原版全文（content 为 NULL 表示二进制资料，不支持在线预览）"""
     row = await material_service.get_material(db, material_id)

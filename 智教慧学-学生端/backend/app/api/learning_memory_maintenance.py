@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import verify_service_token
+from app.schemas.learning_gateway_out import DynamicJSON
 from app.services.learning_memory_maintenance import (
     ApprovalInvalid,
     LearningMemoryMaintenanceService,
@@ -78,7 +79,7 @@ async def apply_maintenance_plan(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.get("/internal/learning-memory/maintenance/status")
+@router.get("/internal/learning-memory/maintenance/status", response_model=DynamicJSON)
 async def maintenance_status(
     _: None = Depends(verify_service_token),
     db: AsyncSession = Depends(get_db),

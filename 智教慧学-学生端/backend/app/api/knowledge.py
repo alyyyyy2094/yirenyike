@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import async_session
+from app.schemas.learning_gateway_out import GraphStats
 from app.core.deps import get_current_user
 from app.schemas.kg_graph import KgGraphResponse, KgGraphScopeUpdate
 from app.services.kg_graph_service import KgGraphService
@@ -39,7 +40,7 @@ async def set_graph_scope(graph_id: int, data: KgGraphScopeUpdate,
         return KgGraphResponse.model_validate(graph)
 
 
-@router.get("/graphs/{graph_id}/stats")
+@router.get("/graphs/{graph_id}/stats", response_model=GraphStats)
 async def get_graph_stats(graph_id: int):
     """获取图谱资源统计（供删除确认用）"""
     from sqlalchemy import select, func

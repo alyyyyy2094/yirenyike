@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.schemas.learning_gateway_out import DynamicJSON, KgBuildQuality
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
 from app.core.upload import read_text_if_text, save_upload_to_temp
@@ -194,7 +195,7 @@ async def start_kg_build(
 # GET /build/status/{task_id} — 查询构建状态，完成时更新 PostgreSQL
 # ---------------------------------------------------------------------------
 
-@router.get("/build/status/{task_id}")
+@router.get("/build/status/{task_id}", response_model=DynamicJSON)
 async def get_build_status(task_id: str, request: Request):
     """查询构建任务状态，完成或失败时自动更新 PostgreSQL 统计
 
@@ -260,7 +261,7 @@ async def get_build_status(task_id: str, request: Request):
 # GET /build/quality/{kg_graph_id} — 构建质量报告（改善项 5）
 # ---------------------------------------------------------------------------
 
-@router.get("/build/quality/{kg_graph_id}")
+@router.get("/build/quality/{kg_graph_id}", response_model=KgBuildQuality)
 async def get_build_quality(kg_graph_id: int):
     """获取图谱的构建质量报告（失败 chunk 数/剪枝删除数/孤立点数/章节覆盖率/耗时）
 
@@ -284,7 +285,7 @@ async def get_build_quality(kg_graph_id: int):
 # GET /build/result/{task_id} — 获取构建结果
 # ---------------------------------------------------------------------------
 
-@router.get("/build/result/{task_id}")
+@router.get("/build/result/{task_id}", response_model=DynamicJSON)
 async def get_build_result(task_id: str, request: Request):
     """获取构建结果"""
     await require_task('kg_build', task_id)
@@ -749,7 +750,7 @@ async def start_kg_merge(
     return result
 
 
-@router.get("/merge/preview/{task_id}")
+@router.get("/merge/preview/{task_id}", response_model=DynamicJSON)
 async def get_merge_preview(task_id: str, request: Request):
     """合并预览/进度查询 — 代理到 AI 引擎"""
     await require_task('kg_merge', task_id)

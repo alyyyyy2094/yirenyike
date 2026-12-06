@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import Student
 from app.schemas.learning_assistant import AskLearningAssistant, AdoptAssistantAction, AnswerAssistantProbe
+from app.schemas.learning_gateway_out import DynamicJSON
 from app.schemas.learning_run import RunBody
 from app.schemas.learning_section import DiagnoseSectionRequest
 from app.services.learning_assistant_service import LearningAssistantService, bind_scope
@@ -24,7 +25,7 @@ async def ask(data: AskLearningAssistant, user=Depends(get_current_user), db=Dep
     return await LearningAssistantService().ask(db, user["id"], data)
 
 
-@router.get("/assistant/turns/{request_id}")
+@router.get("/assistant/turns/{request_id}", response_model=DynamicJSON)
 async def read(request_id: str, user=Depends(get_current_user), db=Depends(get_db)):
     return await LearningAssistantService().read(db, user["id"], request_id)
 

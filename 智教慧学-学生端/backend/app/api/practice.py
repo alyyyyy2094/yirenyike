@@ -15,6 +15,10 @@ from app.schemas.practice import (
     ExerciseRecordListResponse,
 )
 from app.schemas.course import CourseResponse
+from app.schemas.learning_gateway_out import (PracticeCalibration, PracticeCoverage,
+                                              PracticeDashboardQuestion, PracticeNextQuestion,
+                                              PracticeQuestionCalibration, PracticeQuestionStatus,
+                                              PracticeWrongGroup)
 from app.schemas.learning_receipt import ReceiptKey, require_write_receipt
 from app.services.practice_service import PracticeService, QAScoreUnavailableError
 from app.services.learning_write_entry import LearningWriteEntry
@@ -77,7 +81,7 @@ async def ingest_questions(data: QuestionIngestRequest,
         raise HTTPException(status_code=503, detail=str(exc))
 
 
-@router.get("/coverage")
+@router.get("/coverage", response_model=PracticeCoverage)
 async def coverage(course_id: int = Query(..., ge=1),
                    current_user: dict = Depends(get_current_user),
                    db: AsyncSession = Depends(get_db)):
@@ -137,7 +141,7 @@ async def get_question(question_id: int, db: AsyncSession = Depends(get_db)):
     return result
 
 
-@router.get("/questions/{question_id}/calibration")
+@router.get("/questions/{question_id}/calibration", response_model=PracticeQuestionCalibration)
 async def question_calibration(
     question_id: int,
     min_attempts: int = Query(default=3, ge=1, le=100),
@@ -152,7 +156,7 @@ async def question_calibration(
     return result
 
 
-@router.get("/calibration")
+@router.get("/calibration", response_model=PracticeCalibration)
 async def course_calibration(
     course_id: int = Query(..., ge=1),
     min_attempts: int = Query(default=3, ge=1, le=100),
@@ -206,7 +210,7 @@ async def get_exercise_records(
         return await service.get_student_exercise_records(stu_id, db)
 
 
-@router.get("/wrong-records/grouped")
+@router.get("/wrong-records/grouped", response_model=dict[int, PracticeWrongGroup])
 async def get_wrong_records_grouped(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -220,7 +224,7 @@ async def get_wrong_records_grouped(
     return await service.get_student_wrong_records_grouped(stu_id, db)
 
 
-@router.get("/next-question")
+@router.get("/next-question", response_model=PracticeNextQuestion)
 async def get_next_question(
     course_id: int = Query(..., gt=0),
     kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=不限知识点"),
@@ -271,7 +275,7 @@ async def skip_question(
     return {"skipped": True, "question_id": question_id}
 
 
-@router.get("/question-status")
+@router.get("/question-status", response_model=PracticeQuestionStatus)
 async def get_question_status(
     course_id: int = Query(..., gt=0),
     current_user: dict = Depends(get_current_user),
@@ -282,7 +286,7 @@ async def get_question_status(
     return {"status": {str(k): v for k, v in status.items()}}
 
 
-@router.get("/dashboard/new-question")
+@router.get("/dashboard/new-question", response_model=PracticeDashboardQuestion)
 async def get_dashboard_new_question(
     course_id: int = Query(...),
     current_user: dict = Depends(get_current_user),
@@ -310,7 +314,7 @@ async def get_dashboard_new_question(
     return {"question": question.model_dump(), "random_index": random_index, "id_list": id_list}
 
 
-@router.get("/dashboard/record-question")
+@router.get("/dashboard/record-question", response_model=PracticeDashboardQuestion)
 async def get_dashboard_record_question(
     course_id: int = Query(...),
     current_user: dict = Depends(get_current_user),

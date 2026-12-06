@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 125,
+  "modeled_operations": 151,
   "missing": [
     {
       "method": "POST",
@@ -28,20 +28,8 @@
       "path": "/api/ai/chat/quick"
     },
     {
-      "method": "GET",
-      "path": "/api/auth/me"
-    },
-    {
-      "method": "GET",
-      "path": "/api/daily/today"
-    },
-    {
       "method": "POST",
       "path": "/api/exam/advice"
-    },
-    {
-      "method": "GET",
-      "path": "/api/exam/papers/status/{task_id}"
     },
     {
       "method": "DELETE",
@@ -84,24 +72,8 @@
       "path": "/api/internal/learning-memory/maintenance/plan"
     },
     {
-      "method": "GET",
-      "path": "/api/internal/learning-memory/maintenance/status"
-    },
-    {
       "method": "POST",
       "path": "/api/kg/build"
-    },
-    {
-      "method": "GET",
-      "path": "/api/kg/build/quality/{kg_graph_id}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/kg/build/result/{task_id}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/kg/build/status/{task_id}"
     },
     {
       "method": "GET",
@@ -152,10 +124,6 @@
       "path": "/api/kg/merge/discard/{task_id}"
     },
     {
-      "method": "GET",
-      "path": "/api/kg/merge/preview/{task_id}"
-    },
-    {
       "method": "POST",
       "path": "/api/kg/merge/upload"
     },
@@ -178,10 +146,6 @@
     {
       "method": "DELETE",
       "path": "/api/knowledge/graphs/{graph_id}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/knowledge/graphs/{graph_id}/stats"
     },
     {
       "method": "POST",
@@ -214,10 +178,6 @@
     {
       "method": "POST",
       "path": "/api/learning/assistant/turns"
-    },
-    {
-      "method": "GET",
-      "path": "/api/learning/assistant/turns/{request_id}"
     },
     {
       "method": "POST",
@@ -293,10 +253,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/learning/mastery/hierarchy"
-    },
-    {
-      "method": "GET",
       "path": "/api/learning/mcp"
     },
     {
@@ -364,15 +320,7 @@
       "path": "/api/learning/workspace/runtime/turns/{turn_id}/events"
     },
     {
-      "method": "GET",
-      "path": "/api/materials"
-    },
-    {
       "method": "DELETE",
-      "path": "/api/materials/{material_id}"
-    },
-    {
-      "method": "GET",
       "path": "/api/materials/{material_id}"
     },
     {
@@ -380,44 +328,12 @@
       "path": "/api/mistake-patterns/{item_id}"
     },
     {
-      "method": "GET",
-      "path": "/api/ocr/limits"
-    },
-    {
       "method": "POST",
       "path": "/api/ocr/tasks"
     },
     {
       "method": "GET",
-      "path": "/api/ocr/tasks/{task_id}"
-    },
-    {
-      "method": "GET",
       "path": "/api/ocr/tasks/{task_id}/result"
-    },
-    {
-      "method": "GET",
-      "path": "/api/practice/calibration"
-    },
-    {
-      "method": "GET",
-      "path": "/api/practice/coverage"
-    },
-    {
-      "method": "GET",
-      "path": "/api/practice/dashboard/new-question"
-    },
-    {
-      "method": "GET",
-      "path": "/api/practice/dashboard/record-question"
-    },
-    {
-      "method": "GET",
-      "path": "/api/practice/next-question"
-    },
-    {
-      "method": "GET",
-      "path": "/api/practice/question-status"
     },
     {
       "method": "POST",
@@ -428,16 +344,8 @@
       "path": "/api/practice/questions/ingest"
     },
     {
-      "method": "GET",
-      "path": "/api/practice/questions/{question_id}/calibration"
-    },
-    {
       "method": "POST",
       "path": "/api/practice/questions/{question_id}/skip"
-    },
-    {
-      "method": "GET",
-      "path": "/api/practice/wrong-records/grouped"
     },
     {
       "method": "DELETE",
@@ -456,24 +364,12 @@
       "path": "/api/stuck-points/{item_id}"
     },
     {
-      "method": "GET",
-      "path": "/api/video/capabilities"
-    },
-    {
-      "method": "GET",
-      "path": "/api/video/notes"
-    },
-    {
       "method": "POST",
       "path": "/api/video/notes"
     },
     {
       "method": "GET",
       "path": "/api/video/notes/shot/{task_id}/{filename}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/video/notes/status/{task_id}"
     },
     {
       "method": "POST",

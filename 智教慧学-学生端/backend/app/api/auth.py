@@ -14,6 +14,7 @@ from app.schemas.auth import (
     LoginRequest, StudentResponse, TokenResponse,
     StudentUpdateRequest,
 )
+from app.schemas.learning_gateway_out import CurrentUser
 from app.services.auth_service import AuthService, DuplicateEmailError
 
 router = APIRouter()
@@ -51,7 +52,7 @@ async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends
     return result
 
 
-@router.get("/me")
+@router.get("/me", response_model=CurrentUser)
 async def get_current_user_info(current_user: dict = Depends(get_current_user)):
     """获取当前登录用户的完整信息（姓名、邮箱、性别等）"""
     return current_user

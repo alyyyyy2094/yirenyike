@@ -413,6 +413,21 @@ export interface CreateRuntimeConversation {
   title?: string;
 }
 
+export interface CurrentUser {
+  id: number;
+  user_type: string;
+  name: string;
+  email?: string | null;
+  gender?: string | null;
+  stu_level?: string | null;
+}
+
+export interface DailyToday {
+  date: string;
+  profile?: Record<string, unknown> | null;
+  question?: Record<string, unknown> | null;
+}
+
 export interface DiagnoseSectionRequest {
   course_id: number;
   section_uid: string;
@@ -491,6 +506,8 @@ export interface DrawingTargetResult {
   event: "enqueue" | "dequeue";
   occurrence: number;
 }
+
+export type DynamicJSON = Record<string, unknown>;
 
 export interface EvaluationCatalog {
   methods?: EvaluationMethod[];
@@ -919,8 +936,25 @@ export interface GoalUnderstanding {
   audit: GoalAudit;
 }
 
+export interface GraphStats {
+  graph_id: number;
+  graph_name: string;
+  original_filename?: string | null;
+  node_count: number;
+  edge_count: number;
+  chunk_count: number;
+  status: string;
+}
+
 export interface HTTPValidationError {
   detail?: ValidationError[];
+}
+
+export interface KgBuildQuality {
+  graph_id: number;
+  graph_name: string;
+  status: string;
+  quality_report: Record<string, unknown>;
 }
 
 export interface KgGraphResponse {
@@ -1544,6 +1578,28 @@ export interface MasteryTaskAttempt {
   effects?: Record<string, string>;
 }
 
+export interface MaterialDetail {
+  id: number;
+  kg_graph_id?: number | null;
+  filename: string;
+  has_content: boolean;
+  created_at?: string | null;
+  content?: string | null;
+}
+
+export interface MaterialList {
+  total: number;
+  items?: MaterialSummary[];
+}
+
+export interface MaterialSummary {
+  id: number;
+  kg_graph_id?: number | null;
+  filename: string;
+  has_content: boolean;
+  created_at?: string | null;
+}
+
 export interface MemoryAnchor {
   detail_key: string;
   label: string;
@@ -1877,6 +1933,13 @@ export interface NodeMastery {
   last_answered_at?: string | null;
 }
 
+export interface OcrLimits {
+  max_file_mb: number;
+  max_files: number;
+  max_total_mb: number;
+  pdf_batch_pages: number;
+}
+
 export interface OperationDraftOut {
   title: string;
   description?: string | null;
@@ -1997,6 +2060,75 @@ export interface PaperSubmitResponse {
   task_id: string;
   status: string;
   status_url: string;
+}
+
+export interface PracticeCalibration {
+  course_id: number;
+  min_attempts: number;
+  total: number;
+  mismatch: number;
+  items?: PracticeCalibrationItem[];
+  note: string;
+}
+
+export interface PracticeCalibrationItem {
+  question_id: number;
+  question_difficulty?: number | null;
+  label_band: string;
+  attempts: number;
+  correct: number;
+  p_value?: number | null;
+  observed_band: string;
+  calibration: string;
+}
+
+export interface PracticeCoverage {
+  course_id: number;
+  graph_available: boolean;
+  summary?: Record<string, number>;
+  chapters?: Record<string, unknown>[];
+  priority_gaps?: Record<string, unknown>[];
+}
+
+export interface PracticeDashboardQuestion {
+  question?: QuestionResponse | null;
+  random_index: number;
+  id_list?: number[];
+}
+
+export interface PracticeNextQuestion {
+  question?: QuestionResponse | null;
+  stats: PracticeQuestionStats;
+  reason_code?: string | null;
+}
+
+export interface PracticeQuestionCalibration {
+  question_id: number;
+  question_difficulty?: number | null;
+  label_band: string;
+  attempts: number;
+  correct: number;
+  p_value?: number | null;
+  observed_band: string;
+  calibration: string;
+}
+
+export interface PracticeQuestionStats {
+  total: number;
+  untouched: number;
+  wrong: number;
+  skipped: number;
+  done_right: number;
+  served_tier: string;
+}
+
+export interface PracticeQuestionStatus {
+  status?: Record<string, string>;
+}
+
+export interface PracticeWrongGroup {
+  course_name: string;
+  records?: ExerciseRecordListResponse[];
 }
 
 export interface PreferenceOut {
@@ -3283,6 +3415,27 @@ export interface VerifyIssueOut {
   level: string;
   severity: string;
   message: string;
+}
+
+export interface VideoNoteList {
+  notes?: VideoNoteSummary[];
+}
+
+export interface VideoNoteSummary {
+  id: number;
+  task_id: string;
+  status: string;
+  error?: string | null;
+  bvid?: string | null;
+  p?: number | null;
+  title?: string | null;
+  uploader?: string | null;
+  duration?: number | null;
+  url?: string | null;
+  subtitle_track?: string | null;
+  llm_calls?: number | null;
+  markdown?: string | null;
+  created_at?: string | null;
 }
 
 export interface VisualValidationRequest {

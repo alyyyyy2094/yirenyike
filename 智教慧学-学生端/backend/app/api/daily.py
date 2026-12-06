@@ -9,12 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, verify_service_token
+from app.schemas.learning_gateway_out import DailyToday
 from app.services.daily_service import DailyService
 
 router = APIRouter()
 
 
-@router.get("/daily/today")
+@router.get("/daily/today", response_model=DailyToday)
 async def get_daily_today(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

@@ -11,6 +11,7 @@
 """
 
 from app.core.account_scope import service_headers
+from app.schemas.learning_gateway_out import DynamicJSON
 
 import logging
 import os
@@ -274,7 +275,7 @@ async def upload_paper(
     )
 
 
-@router.get("/papers/status/{task_id}")
+@router.get("/papers/status/{task_id}", response_model=DynamicJSON)
 async def get_paper_status(
     task_id: str,
     current_user: dict = Depends(get_current_user),
