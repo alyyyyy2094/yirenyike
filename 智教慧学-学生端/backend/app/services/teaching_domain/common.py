@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.services.teaching_runtime.p4.preflight import (
+from app.services.teaching_domain.preflight import (
     bfs_drawing_check_from_message,
     graph_algorithm_check_from_message,
     shortest_path_check_from_message,

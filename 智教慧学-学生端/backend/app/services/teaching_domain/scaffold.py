@@ -8,8 +8,8 @@
 """
 from __future__ import annotations
 
-from app.services.teaching_runtime.p4.actions import decide_action
-from app.services.teaching_runtime.p4.state import TeachingState, TeachingStrategyAttempt
+from app.services.teaching_domain.actions import decide_action
+from app.services.teaching_domain.state import TeachingState, TeachingStrategyAttempt
 
 INDEPENDENT_MAX_RUNG = 2
 MAX_RUNG = 5

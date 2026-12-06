@@ -9,8 +9,8 @@ from __future__ import annotations
 import hashlib
 import json
 
-from app.services.teaching_runtime.p4 import pilot
-from app.services.teaching_runtime.p4.course_checkpoints import RuleQuestion
+from app.services.teaching_domain import pilot
+from app.services.teaching_domain.course_checkpoints import RuleQuestion
 
 CONTRACT_VERSION = "teaching-contract/1.0.0"
 PILOT_BANK_VERSION = "teaching-pilot-v1"

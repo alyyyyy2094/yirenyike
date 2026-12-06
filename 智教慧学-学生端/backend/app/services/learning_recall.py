@@ -117,7 +117,7 @@ async def quick_retest_status(db, run):
 def _recall_variant(capability_id, method, meta, excluded, seed):
     from app.services.learning_external_exercises import adapt_bfs_exercise
     from app.services.learning_quick_partition_checks import METHOD, boundary_instance, verification_content
-    from app.services.teaching_runtime.p4.pilot import source_shape
+    from app.services.teaching_domain.pilot import source_shape
 
     special = bool(meta.get("verification_run_id"))
     preferred = str(meta.get("preferred_form") or "")
@@ -228,7 +228,7 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
                 raise HTTPException(409, f"暂时没有新的{METHOD_NAMES.get(method, method)}复习题") from None
             active = dict(attempt_id=uuid4().hex, content=question)
             meta["active"] = active
-            from app.services.teaching_runtime.p4.pilot import source_shape
+            from app.services.teaching_domain.pilot import source_shape
 
             shape = source_shape(question["source"]["instance"], method)
             signatures = [question["variant_id"], shape] if shape else [question["variant_id"]]

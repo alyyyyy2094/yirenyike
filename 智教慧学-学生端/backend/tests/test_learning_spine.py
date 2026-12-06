@@ -11,8 +11,6 @@ from app.services.learning_spine import (
     choose_primary_action,
     next_step,
 )
-from app.services.teaching_runtime.p4.coordinator import build_step_input
-from app.services.teaching_runtime.p4.state import empty_state
 
 
 def _step(*, action: str = "start", run_id: str | None = None,
@@ -94,30 +92,6 @@ class SpineNextTests(unittest.TestCase):
         self.assertEqual(next_step(SimpleNamespace(kind="review"), plan, _state()).kind, "verify")
         follow = next_step(SimpleNamespace(kind="start_task", section_uid="other"), plan, _state())
         self.assertEqual(follow.kind, "task")
-
-
-class CoordinatorPayloadTests(unittest.TestCase):
-    def test_build_step_input_carries_personalization_context(self):
-        payload = build_step_input(
-            state=empty_state(), message="继续 BFS", last_observation=None,
-            student_id=101, course_id=10, section_uid="s63",
-            independent_check=False,
-            remaining={"model_calls": 2, "expert_calls": 1, "tool_calls": 2, "steps": 3},
-            personalization_context={"weak_nodes": [{"node_name": "BFS"}]},
-        )
-        self.assertEqual(payload["personalization_context"]["weak_nodes"][0]["node_name"], "BFS")
-        self.assertEqual(payload["teaching_policy"]["max_hint_rung"], 3)
-        self.assertEqual(payload["teaching_policy"]["hint_rung"], 0)
-
-    def test_independent_check_caps_hint_rung(self):
-        payload = build_step_input(
-            state=empty_state(), message="独立做一道", last_observation=None,
-            student_id=101, course_id=10, section_uid="s63",
-            independent_check=True,
-            remaining={"model_calls": 2, "expert_calls": 1, "tool_calls": 2, "steps": 3},
-        )
-        self.assertEqual(payload["teaching_policy"]["max_hint_rung"], 2)
-        self.assertEqual(payload["teaching_policy"]["answer_policy"], "hints_only")
 
 
 class SpineServiceTests(unittest.IsolatedAsyncioTestCase):
