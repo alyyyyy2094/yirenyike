@@ -1,4 +1,4 @@
-import { nextTick, onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, onScopeDispose, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { Question } from '@/api/practice'
 import {
@@ -52,6 +52,8 @@ export function usePracticeAsk(options: PracticeAskOptions) {
   const aiAnalysis = ref<QuestionAnalysisResult | null>(null)
   const aiLoading = ref(false)
   const showAiAnalysis = ref(false)
+  let questionVersion = 0
+  onScopeDispose(() => { questionVersion += 1 })
 
   function askContextPrefix(): string {
     const q = options.question()
@@ -82,6 +84,7 @@ export function usePracticeAsk(options: PracticeAskOptions) {
   async function sendAsk() {
     const text = askInput.value.trim()
     if (!text || askRunning.value || !options.question()) return
+    const version = questionVersion
     const questionId = options.question()!.question_id
     askInput.value = ''
     askRunning.value = true
@@ -89,6 +92,7 @@ export function usePracticeAsk(options: PracticeAskOptions) {
     const reply = reactive<AskMsg>({ role: 'assistant', content: '', streaming: true })
     askMessages.value.push(reply)
     await nextTick()
+    if (version !== questionVersion) return
     scrollAskLog()
     const message = `${askContextPrefix()}\n【我的问题】${text}`
     const history: ChatHistoryItem[] = askMessages.value
@@ -100,14 +104,17 @@ export function usePracticeAsk(options: PracticeAskOptions) {
         message,
         history.slice(0, -1),
         (chunk) => {
+          if (version !== questionVersion) return
           reply.content += chunk.content || ''
           scrollAskLog()
         },
         () => {
+          if (version !== questionVersion) return
           reply.streaming = false
           askRunning.value = false
         },
         (err) => {
+          if (version !== questionVersion) return
           reply.streaming = false
           if (!reply.content) reply.content = `（AI 暂时不可用：${err.message}）`
           askRunning.value = false
@@ -115,6 +122,7 @@ export function usePracticeAsk(options: PracticeAskOptions) {
         { questionId },
       )
     } catch {
+      if (version !== questionVersion) return
       reply.streaming = false
       askRunning.value = false
     }
@@ -127,6 +135,7 @@ export function usePracticeAsk(options: PracticeAskOptions) {
 
   async function requestGuided(level: number, unveil = false) {
     if (!options.question() || askRunning.value) return
+    const version = questionVersion
     const repeat = !unveil && guidedLevel.value >= level
     guidedLevel.value = unveil ? guidedLevel.value : Math.max(guidedLevel.value, level)
     if (unveil) usedLecture.value = true
@@ -136,27 +145,32 @@ export function usePracticeAsk(options: PracticeAskOptions) {
     const reply = reactive<AskMsg>({ role: 'assistant', content: '', streaming: true })
     askMessages.value.push(reply)
     await nextTick()
+    if (version !== questionVersion) return
     scrollAskLog()
     try {
       await sendGuidedHint(
         options.question()!.question_id,
         { level, unveil, repeat, studentAnswer: options.submittedAnswer() || undefined },
-        (meta) => { reply.meta = meta },
+        (meta) => { if (version === questionVersion) reply.meta = meta },
         (chunk) => {
+          if (version !== questionVersion) return
           reply.content += chunk.content || ''
           scrollAskLog()
         },
         () => {
+          if (version !== questionVersion) return
           reply.streaming = false
           askRunning.value = false
         },
         (err) => {
+          if (version !== questionVersion) return
           reply.streaming = false
           reply.content += `${reply.content ? '\n' : ''}（${err.message}）`
           askRunning.value = false
         },
       )
     } catch {
+      if (version !== questionVersion) return
       reply.streaming = false
       askRunning.value = false
     }
@@ -165,6 +179,7 @@ export function usePracticeAsk(options: PracticeAskOptions) {
   async function triggerAiAnalysis() {
     const question = options.question()
     if (!question || aiLoading.value) return
+    const version = questionVersion
     aiLoading.value = true
     showAiAnalysis.value = true
     aiAnalysis.value = null
@@ -175,6 +190,7 @@ export function usePracticeAsk(options: PracticeAskOptions) {
         options.submittedAnswer() || undefined,
         stuId,
       )
+      if (version !== questionVersion) return
       aiAnalysis.value = result
       if (result.status === 'db_error') {
         ElMessage.error(result.error_message || 'AI 分析服务异常，请稍后重试')
@@ -182,11 +198,12 @@ export function usePracticeAsk(options: PracticeAskOptions) {
         ElMessage.warning(result.error_message || '题目数据不存在，无法分析')
       }
     } catch (error) {
+      if (version !== questionVersion) return
       console.error('获取 AI 分析失败:', error)
       aiAnalysis.value = null
       ElMessage.error('获取 AI 分析失败，请稍后重试')
     } finally {
-      aiLoading.value = false
+      if (version === questionVersion) aiLoading.value = false
     }
   }
 
@@ -205,6 +222,7 @@ export function usePracticeAsk(options: PracticeAskOptions) {
   }
 
   function resetAsk() {
+    questionVersion += 1
     askMessages.value = []
     askInput.value = ''
     askRunning.value = false
