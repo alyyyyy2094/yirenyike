@@ -214,7 +214,7 @@ onMounted(async () => {
       </section>
       <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>暂无已就绪的课程。可先到学习资料准备课程图谱。</p>
-        <RouterLink class="aly-btn-ghost" to=STUDENT_LIBRARY>学习资料</RouterLink>
+        <RouterLink class="aly-btn-ghost" :to="STUDENT_LIBRARY">学习资料</RouterLink>
       </section>
       <section v-else-if="!plan" class="aly-panel route-empty">
         <div class="empty-copy">

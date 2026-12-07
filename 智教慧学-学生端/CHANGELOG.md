@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-07）：修复学生端 12 处路由常量被当作字面量的导航链接，覆盖练习页与 404 页返回入口。
+
 - fix（2026-12-07）：练习页切题或提交后丢弃迟到的拍照 OCR 响应，切题后隔离旧题 AI 分析与问答响应。
 
 - fix（2026-12-06）：PR #168 CI 修复：`export_openapi.py` 与 `audit_response_models.py` 在无 `.env` 的 CI 环境补 `AI_SERVICE_URL` 占位，避免 `Settings` 校验在生成 OpenAPI 前失败；新增对应回归测试。本地契约 `--check` 与工具测试通过。

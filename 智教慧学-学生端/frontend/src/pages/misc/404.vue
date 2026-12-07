@@ -3,7 +3,7 @@
     <section class="not-found-card aly-panel">
       <img :src="brandMark" width="45" height="45" alt="一人一课" />
       <h1>页面未找到</h1>
-      <RouterLink to=STUDENT_HOME class="aly-btn">返回学习首页</RouterLink>
+      <RouterLink :to="STUDENT_HOME" class="aly-btn">返回学习首页</RouterLink>
     </section>
   </main>
 </template>

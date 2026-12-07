@@ -190,7 +190,7 @@ const lastReading = computed(() => currentRun.value?.activities
         </template>
         <div class="ws-actions">
           <button v-if="currentRun.status === 'completed' && lastWrong" class="ws-btn primary" :disabled="busy || resultLoading" @click="readResult(lastWrong.id)">回看易错题</button>
-          <router-link v-if="currentRun.status === 'completed'" class="ws-btn" :class="{ primary: !lastWrong }" to=STUDENT_REVIEW>查看复习</router-link>
+          <router-link v-if="currentRun.status === 'completed'" class="ws-btn" :class="{ primary: !lastWrong }" :to="STUDENT_REVIEW">查看复习</router-link>
           <button v-if="boundGoal" class="ws-btn" @click="showRoute">查看学习路线</button>
           <button class="ws-btn" @click="overview">开始新目标</button>
         </div>

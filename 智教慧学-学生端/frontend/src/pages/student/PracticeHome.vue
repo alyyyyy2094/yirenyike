@@ -160,7 +160,7 @@ const navigateToPanel = (course: Course) => {
           </article>
           <div v-if="!courses.length" class="aly-empty module-empty">
             <span>暂无课程题库。可先查看结构操作，或在学习资料中准备课程。</span>
-            <RouterLink class="aly-btn-ghost" to=STUDENT_LIBRARY>学习资料</RouterLink>
+            <RouterLink class="aly-btn-ghost" :to="STUDENT_LIBRARY">学习资料</RouterLink>
           </div>
 
           <!-- 结构操作：独立于课程的题型模块（过程性知识载体，M1 栈/队列） -->

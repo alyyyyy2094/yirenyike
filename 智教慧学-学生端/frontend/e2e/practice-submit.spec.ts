@@ -42,4 +42,7 @@ test('普通练习作答提交后显示判分与解析', async ({ page }) => {
   await expect(page.getByText('回答正确')).toBeVisible()
   await expect(page.getByText('正确答案：')).toBeVisible()
   await expect(page.getByText('栈是后进先出结构')).toBeVisible()
+  await page.getByRole('link', { name: '练习首页', exact: true }).click()
+  await expect(page).toHaveURL(/\/student\/practice$/)
+  await expect(page.getByRole('heading', { name: '题目练习', level: 1 })).toBeVisible()
 })

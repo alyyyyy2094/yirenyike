@@ -196,7 +196,7 @@ onMounted(async () => {
           <button class="aly-btn-ghost" type="button" :disabled="loading || coursesLoading" @click="refresh">
             <RefreshCw :size="14" /> {{ loading || coursesLoading ? '刷新中…' : '刷新' }}
           </button>
-          <router-link class="aly-btn-ghost" to=STUDENT_ROUTE>
+          <router-link class="aly-btn-ghost" :to="STUDENT_ROUTE">
             <Route :size="14" /> 学习路线
           </router-link>
         </div>
@@ -209,7 +209,7 @@ onMounted(async () => {
 
       <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
-        <router-link class="aly-btn-ghost" to=STUDENT_LIBRARY>去知识库</router-link>
+        <router-link class="aly-btn-ghost" :to="STUDENT_LIBRARY">去知识库</router-link>
       </section>
 
       <template v-else>

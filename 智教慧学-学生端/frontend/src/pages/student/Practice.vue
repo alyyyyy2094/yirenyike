@@ -2,7 +2,7 @@
   <div class="aly-page practice-page">
     <header class="course-heading practice-heading">
       <h1>{{ isFlowMode ? '刷题练习' : '题目练习' }}</h1>
-      <RouterLink class="aly-btn-ghost" to=STUDENT_PRACTICE>练习首页</RouterLink>
+      <RouterLink class="aly-btn-ghost" :to="STUDENT_PRACTICE">练习首页</RouterLink>
     </header>
     <SkillPathProgress :revision="skillRevision" :busy="submitting || flowLoading" :can-continue="isAnswerSubmitted || (flowExhausted && (flowStats?.total ?? 0) > 0)"
       @continue="continueSkillPractice" />
