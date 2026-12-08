@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
   "total_operations": 248,
-  "modeled_operations": 151,
+  "modeled_operations": 152,
   "missing": [
     {
       "method": "POST",
@@ -98,10 +98,6 @@
     {
       "method": "POST",
       "path": "/api/kg/graph/node"
-    },
-    {
-      "method": "GET",
-      "path": "/api/kg/graph/node-states"
     },
     {
       "method": "DELETE",

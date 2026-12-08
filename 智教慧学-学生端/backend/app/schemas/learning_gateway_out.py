@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -189,3 +190,44 @@ class VideoNoteList(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     notes: list[VideoNoteSummary] = Field(default_factory=list)
+
+
+class GraphNodeStuckPoint(BaseModel):
+    """图谱节点详情里的卡点条目（只读投影）。"""
+
+    id: int
+    description: str
+    evidence: str = ""
+    source: str
+    created_at: datetime | None = None
+
+
+class GraphNodeMistakePattern(BaseModel):
+    """图谱节点详情里的错题共性条目（只读投影）。"""
+
+    id: int
+    description: str
+    suggestion: str = ""
+    question_type: str | None = None
+    source: str
+
+
+class GraphNodeReviewItem(BaseModel):
+    """图谱节点详情里的到期复习条目（只读投影）。"""
+
+    id: int
+    target_type: str
+    question_id: int | None = None
+    question_stem: str | None = None
+    card_meta: dict[str, Any] | None = None
+    due_date: datetime
+    overdue_days: int
+
+
+class GraphNodeStates(BaseModel):
+    """单词识点（节点名）的学习状态明细：卡点 / 错题共性 / 到期复习。"""
+
+    node_name: str
+    stuck_points: list[GraphNodeStuckPoint]
+    mistake_patterns: list[GraphNodeMistakePattern]
+    review_items: list[GraphNodeReviewItem]

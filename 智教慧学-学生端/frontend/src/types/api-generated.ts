@@ -936,6 +936,39 @@ export interface GoalUnderstanding {
   audit: GoalAudit;
 }
 
+export interface GraphNodeMistakePattern {
+  id: number;
+  description: string;
+  suggestion?: string;
+  question_type?: string | null;
+  source: string;
+}
+
+export interface GraphNodeReviewItem {
+  id: number;
+  target_type: string;
+  question_id?: number | null;
+  question_stem?: string | null;
+  card_meta?: Record<string, unknown> | null;
+  due_date: string;
+  overdue_days: number;
+}
+
+export interface GraphNodeStates {
+  node_name: string;
+  stuck_points: GraphNodeStuckPoint[];
+  mistake_patterns: GraphNodeMistakePattern[];
+  review_items: GraphNodeReviewItem[];
+}
+
+export interface GraphNodeStuckPoint {
+  id: number;
+  description: string;
+  evidence?: string;
+  source: string;
+  created_at?: string | null;
+}
+
 export interface GraphStats {
   graph_id: number;
   graph_name: string;
