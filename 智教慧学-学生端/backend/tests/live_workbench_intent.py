@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import settings
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
+from app.models.teaching_runtime import LearningConversation, LearningTurn
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand
 from app.services.learning_skill_diagnostics import observations
 from app.services.learning_tool_service import simulate_example
@@ -86,6 +87,51 @@ async def main(agent_url, selected):
                     assert {"split", "merge"} <= {frame["phase"] for frame in second["process_steps"]}
                     assert second["process_steps"][-1]["array"] == sorted(second["parameters"]["values"])
 
+                async def presentation(chat):
+                    await send(chat, "展示续接主题", "带我学习归并排序")
+                    original = await send(chat, "具体数组完整过程", "先看一个具体数组的完整归并过程")
+                    old = next((item.data for item in original.artifacts if item.type == "demonstrate_method"), None)
+                    assert old and old["parameters"]["values"] == [3, 1, 2, 5, 4], [item.type for item in original.artifacts]
+                    change = await send(chat, "保留算例换展示", "换一种演示方法，这个不太好看")
+                    assert change.wait is None and change.status.value == "finished", change.wait
+                    new = artifact(change)
+                    assert new and new["algorithm"] == "merge_sort_full" and new["presentation"] == "process"
+                    assert new["parameters"]["values"] == old["parameters"]["values"]
+                    assert {"split", "merge"} <= {frame["phase"] for frame in new["process_steps"]}
+                    assert new["process_steps"][-1]["array"] == sorted(old["parameters"]["values"])
+                    table = artifact(await send(chat, "换回逐趟表格", "还是换成表格看吧"))
+                    assert table and table["presentation"] == "table"
+                    assert table["parameters"]["values"] == old["parameters"]["values"]
+                    assert table["steps"][-1]["values"] == sorted(old["parameters"]["values"])
+
+                async def presentation_resume(chat):
+                    original = await send(chat, "旧版固定演示", "用一个具体数组演示完整二路归并排序", capability="demo")
+                    turn = await db.get(LearningTurn, original.turn_id)
+                    assert any(item["type"] == "demonstrate_method" for item in turn.result["artifacts"])
+                    turn.result = {**turn.result, "artifacts": [
+                        {**item, "data": {key: value for key, value in item["data"].items() if key != "parameters"}}
+                        for item in turn.result["artifacts"]
+                    ]}
+                    conversation = await db.get(LearningConversation, chat.id)
+                    conversation.teaching_state = {**conversation.teaching_state, "example_arguments": {}}
+                    await db.commit()
+
+                    async def legacy_wait(turn, state, message):
+                        return await rt._problem_data_wait(turn, state, message, "这段对话还没有可复用的例子")
+
+                    with (patch("app.services.teaching_runtime.p4.demo.example_reference", return_value=({}, "")),
+                          patch.object(rt, "_clarify_example_reference", side_effect=legacy_wait)):
+                        waiting = await send(chat, "旧版澄清", "换一种演示方法，这个不太好看")
+                    assert waiting.wait and waiting.wait.binding["input_mode"] == "problem_data"
+                    accepted = await rt.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+                        request_id="旧版澄清恢复", answer="完整二路归并排序",
+                    ))
+                    result = await run_turn(accepted.turn_id, "旧版澄清恢复")
+                    assert not result.wait and result.status.value == "finished"
+                    data = artifact(result)
+                    assert data and data["algorithm"] == "merge_sort_full" and data["presentation"] == "process"
+                    assert data["parameters"]["values"] == [3, 1, 2, 5, 4]
+
                 async def graph(chat):
                     await send(chat, "BFS 原图", "用无向边 A-B、A-C、B-D、C-D，从 A 开始演示 BFS。", capability="demo")
                     reorder = artifact(await send(chat, "改邻接顺序", "用刚才那张图，把 A 的邻接顺序改成 C、B 后对照演示 BFS。"))
@@ -135,7 +181,7 @@ async def main(agent_url, selected):
                     assert data and data["algorithm"] == "merge_sort_full"
                     assert data["process_steps"][-1]["array"] == [1, 3, 6, 7]
 
-                for case in (merge, graph, floyd, switch, repair):
+                for case in (merge, presentation, presentation_resume, graph, floyd, switch, repair):
                     if selected and case.__name__ not in selected:
                         continue
                     chat = await rt.create_conversation(101, CreateRuntimeConversation(course_id=10))
@@ -150,14 +196,14 @@ async def main(agent_url, selected):
                         print(f"通过 {case.__name__}", flush=True)
     finally:
         await engine.dispose()
-    print(f"共 {len(selected) or 5} 组，失败 {failures} 组，记录 {len(measurements)} 个回合。", flush=True)
+    print(f"共 {len(selected) or 7} 组，失败 {failures} 组，记录 {len(measurements)} 个回合。", flush=True)
     return failures
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agent-url", required=True, help="运行本轮 Agent 代码的本机地址")
-    parser.add_argument("--case", action="append", choices=("merge", "graph", "floyd", "switch", "repair"), default=[])
+    parser.add_argument("--case", action="append", choices=("merge", "presentation", "presentation_resume", "graph", "floyd", "switch", "repair"), default=[])
     args = parser.parse_args()
     endpoint = args.agent_url
     if urlparse(endpoint).hostname not in ("localhost", "127.0.0.1", "::1"):

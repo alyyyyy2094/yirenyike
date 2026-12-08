@@ -19,7 +19,12 @@ const names: Record<string, string> = {
 const index = ref(props.initialStep ?? 0)
 watch(() => props.data, () => { index.value = props.initialStep ?? 0 })
 
-const recursiveMerge = computed(() => props.algorithm === 'merge_sort_full' && Array.isArray(props.data.process_steps))
+const mergeTable = computed(() => props.algorithm === 'merge_sort_full' && props.data.presentation === 'table')
+const originalMergeValues = computed(() => {
+  const parameters = props.data.parameters as { values?: number[] } | undefined
+  return parameters?.values ?? []
+})
+const recursiveMerge = computed(() => props.algorithm === 'merge_sort_full' && !mergeTable.value && Array.isArray(props.data.process_steps))
 const steps = computed<Array<Record<string, any>>>(() => {
   const frames = recursiveMerge.value ? props.data.process_steps : props.data.steps
   return Array.isArray(frames) ? frames : []
@@ -161,6 +166,17 @@ function activeClass(position: number) {
           <span v-for="(item, position) in stackItems" :key="position" class="stack-item" :class="{ top: position === stackItems.length - 1 }">{{ item }}</span>
           <p v-if="step?.popped">出栈：{{ step.popped }}</p>
         </div>
+        <table v-else-if="mergeTable" class="codes">
+          <thead><tr><th scope="col">归并轮次</th><th scope="col">数组</th></tr></thead>
+          <tbody>
+            <tr v-if="originalMergeValues.length">
+              <th scope="row">原数组</th><td>{{ originalMergeValues.join('、') }}</td>
+            </tr>
+            <tr v-for="row in steps" :key="row.pass">
+              <th scope="row">第 {{ row.pass }} 趟</th><td>{{ row.values?.join('、') }}</td>
+            </tr>
+          </tbody>
+        </table>
         <div v-else-if="recursiveMerge && step" class="merge-visual">
           <div v-if="step.left && step.right" class="merge-branches">
             <div v-for="(branch, branchIndex) in [step.left, step.right]" :key="branchIndex">
@@ -206,7 +222,7 @@ function activeClass(position: number) {
       </div>
     </div>
 
-    <div v-if="steps.length > 1" class="example-nav" aria-label="演算步骤">
+    <div v-if="!mergeTable && steps.length > 1" class="example-nav" aria-label="演算步骤">
       <button v-if="!compact" type="button" :disabled="index === 0" @click="index = 0">从头看</button>
       <button type="button" :disabled="index === 0" @click="index--">上一步</button>
       <span class="example-step-count">第 {{ index + 1 }} / {{ steps.length }} 步</span>

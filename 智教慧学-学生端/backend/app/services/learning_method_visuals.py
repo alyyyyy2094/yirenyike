@@ -123,6 +123,17 @@ def _example(method: str) -> tuple[tuple, str]:
     return examples[method]
 
 
+def method_example_parameters(data: dict) -> dict:
+    """还原已登记的固定算例；历史记录须与原说明一致。"""
+    method = data.get("method")
+    if method not in {"heap_sort", "merge_sort_full", "radix_sort_full"}:
+        return {}
+    args, description = _example(method)
+    if data.get("description") != description:
+        return {}
+    return {"algorithm": method, "values": list(args[0])}
+
+
 def build_visualization(method: str) -> dict:
     support = support_for(method)
     if support is None:
@@ -224,7 +235,9 @@ def build_visualization(method: str) -> dict:
     if diagram is None:
         diagram = _table(steps if isinstance(steps, list) else [steps])
     rule_id = method_rule_id(capability_id, method)
+    parameters = method_example_parameters({"method": method, "description": description})
     return {
+        **({"parameters": parameters} if parameters else {}),
         "method": method,
         "section_code": support.section_code,
         "label": METHOD_NAMES.get(method, method),

@@ -1125,7 +1125,10 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         focus = (state.get("task_context") or {}).get("reading_focus")
         generic_demo = (state.get("last_observation") or {}).get("kind") == "process_demo_request"
         repair_demo = (state.get("last_observation") or {}).get("kind") == "demo_mismatch"
-        finalize_only = (remaining["model_calls"] <= 1 and not (generic_demo or repair_demo)) or bool(focus)
+        reference_unavailable = (state.get("last_observation") or {}).get("kind") == "demo_reference_unavailable"
+        finalize_only = (remaining["model_calls"] <= 1 and not (
+            generic_demo or repair_demo or reference_unavailable
+        )) or bool(focus)
         teaching = TeachingState.model_validate(state["teaching"])
         message = str(state.get("message") or "")
         if state.get("last_observation") and isinstance(state["last_observation"], dict):
@@ -1213,7 +1216,10 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 protected=protected, personalization=personalization, section_uid=section_uid,
             )
             addons["remaining_seconds"] = int(max(0, min(300, self._remaining_seconds(state))))
-        allowed_action_names = set() if focus else {"demonstrate_process"} if generic_demo else {"simulate_example"} if repair_demo else None
+        allowed_action_names = (
+            set() if focus or reference_unavailable else
+            {"demonstrate_process"} if generic_demo else {"simulate_example"} if repair_demo else None
+        )
         payload = build_step_input(
             state=teaching, message=message, last_observation=observation,
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
@@ -1227,7 +1233,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             has_material=bool(material_source),
             allow_open_review=allow_open_review,
             allowed_action_names=allowed_action_names,
-            allow_experts=not (focus or generic_demo or repair_demo),
+            allow_experts=not (focus or generic_demo or repair_demo or reference_unavailable),
             turn_context=addons,
         )
         if payload["context_budget"].get("fits") is False:
@@ -1265,6 +1271,10 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         except CoordinatorError as exc:
             if focus:
                 return await self._reading_fallback(state, focus)
+            if reference_unavailable:
+                return await self._problem_data_wait(
+                    turn, state, message, observation["prompt"], input_mode="example_reference",
+                )
             if state.get("stream_published"):
                 # 预览已经发给学生，不再自动重生成，避免同一回合出现两段互相矛盾的正文。
                 return {**state, "phase": "failed", "error": {
@@ -1302,6 +1312,9 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.MODEL_OUTPUT_INVALID.value, "message": str(exc)[:300]}}
         self._record_tokens(state, usage)
+        if reference_unavailable:
+            prompt = decision.wait.prompt if decision.kind == "wait" and decision.wait else observation["prompt"]
+            return await self._problem_data_wait(turn, state, message, prompt, input_mode="example_reference")
         if repair_demo and decision.kind not in {"wait", "tool"}:
             return await self._partial_finish(turn, state, "演算结果与要求不一致", headline="本次演示未能完成")
         if (critical_path_intro and decision.kind in {"respond", "finish"}
@@ -1573,6 +1586,9 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         name = str(decision.get("name") or "tool")
         arguments = dict(decision.get("arguments") or {})
         data = state.get("tool_result") or {}
+        if name == "demonstrate_method":
+            # 固定示例也必须留下可执行参数。无等价演算时不要误用更早的数组。
+            teaching.example_arguments = dict(data.get("parameters") or {})
         if name == "simulate_example" and data.get("algorithm"):
             teaching.example_arguments = {
                 key: value for key, value in arguments.items()
@@ -1582,6 +1598,11 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 parameters = interactive.public_parameters(arguments)
                 state["artifact"]["data"]["parameters"] = parameters
                 state["artifact"]["data"]["practice_forms"] = interactive.available_forms(parameters)
+                if data.get("algorithm") == "merge_sort_full":
+                    presentation = (state.get("demo_expectation") or {}).get("presentation") or "process"
+                    state["artifact"]["data"]["presentation"] = presentation
+                    if presentation == "table":
+                        state["text"] = f"{data.get('description', '')}\n\n下方表格展示每一趟归并后的数组。"
         summary = str(state.get("text") or "")
         summary_limit = 2600 if name == "read_fact_card" else 1200
         if name == "read_visible_source":
