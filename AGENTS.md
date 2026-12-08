@@ -101,6 +101,7 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
 4. 注释、文档、commit message 一律中文；代码遵循各服务现有风格（backend 的 service 层模式、ai 的 dataclass + 降级路径模式、agents 的 dataclass + Protocol + 严格 JSON Schema 模式）；
 5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然；agents 的模型/服务令牌配置在工程外，新增配置须同步 `agents/learning_agent/README.md`，只写配置名，不写实际值；
 6. **图谱名字挂接纪律**：任何新的图谱节点名字挂接代码，归一化必须走 `normalize_name`、关系词必须走既有词表常量，禁止出现第二套归一化逻辑（详见 docs/plans/一人一课-图谱决策-节点稳定UID与名字挂接纪律.md）。
+7. **「默认关闭」≠「未使用」**：任何「退场 / 删除 / 视为死代码」默认关闭的组件或开关前，必须先核对部署侧 `.env` 实际配置（`TEACHING_RUNTIME_*` 等），确认没有显式启用、也没有被别处引用；只在计划里凭「代码默认值为 False」就判定可删即事故（AM-08 曾据此删掉本机在用的 P4/P5，已 revert #169/#172）。
 
 ## Git 规范（多人协作）
 
