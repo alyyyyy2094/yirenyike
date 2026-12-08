@@ -7,12 +7,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.unit_of_work import checkpoint_or_commit
-from app.models.teaching_runtime import (
-    LearningEvent,
-    LearningExecution,
-    LearningExpertCall,
-    LearningTurn,
-)
+from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
     CancelRuntimeExecution,
     ResumeRuntimeWait,
@@ -35,7 +30,6 @@ from app.services.teaching_runtime.contracts import (
     WaitStatus,
     WaitOption,
 )
-from app.services.teaching_runtime.legacy_p4_state import load_state, public_state
 from app.services.teaching_runtime.p3.common import (
     TERMINAL_TURN_STATUSES,
     canonical_hash,
@@ -43,8 +37,6 @@ from app.services.teaching_runtime.p3.common import (
     problem,
     utcnow,
 )
-
-_LEGACY_P4_VERSIONS = {"p4", "p5"}
 
 
 logger = logging.getLogger(__name__)
@@ -54,49 +46,7 @@ class TeachingReadMixin:
     async def snapshot(self, student: int, turn_id: str) -> RuntimeTurnSnapshot:
         turn = await self._turn(student, turn_id)
         context = await self._turn_context(turn, lock=False)
-        base = self._snapshot(turn, event_floor=int(context.event_floor or 0))
-        version = (turn.input or {}).get("_runtime_version")
-        if version not in _LEGACY_P4_VERSIONS:
-            return base
-        # AM-08 退场后旧 P4/P5 回合仍可读：把原 P4 快照扩展字段在这里补齐，
-        # 不依赖已删除的 P4 执行栈。新 P3 回合不受影响。
-        teaching = load_state(context.teaching_state)
-        execution = (await self.db.execute(
-            select(LearningExecution).where(LearningExecution.turn_id == turn_id)
-            .order_by(LearningExecution.attempt_no.desc()).limit(1)
-        )).scalars().first()
-        turn_budget = dict((execution.snapshot or {}).get("budget") or {}) if execution else {}
-        rows = (await self.db.execute(
-            select(LearningExpertCall).where(LearningExpertCall.turn_id == turn_id)
-            .order_by(LearningExpertCall.created_at.asc()).limit(8)
-        )).scalars().all()
-        result = dict(base.result or {})
-        if not result:
-            result = {
-                "text": (base.wait.prompt if base.wait else ""),
-                "artifacts": [],
-                "capability": teaching.capability,
-                "capability_label": teaching.capability,
-                "status": "waiting" if base.status.value == "waiting" else base.status.value,
-                "response_text": (base.wait.prompt if base.wait else ""),
-                "sources": [], "render_hints": {"capability": True},
-                "usage": {}, "error": None, "trace": [], "trace_ref": None,
-            }
-        return base.model_copy(update={
-            "result": result,
-            "capability": teaching.capability,
-            "capability_state": dict(teaching.capability_state),
-            "teaching_state_version": int(context.teaching_version or 0),
-            "strategy": teaching.strategy.intent,
-            "hypotheses": [item.model_dump(mode="json") for item in teaching.hypotheses],
-            "budget": teaching.budget.model_dump(mode="json"),
-            "turn_budget": turn_budget,
-            "expert_calls": [
-                {"id": row.id, "role": row.role, "purpose": row.purpose, "status": row.status,
-                 "latency_ms": row.latency_ms, "error_code": row.error_code}
-                for row in rows
-            ],
-        })
+        return self._snapshot(turn, event_floor=int(context.event_floor or 0))
 
     def _snapshot(self, turn: LearningTurn, *, event_floor: int = 0) -> RuntimeTurnSnapshot:
         wait = None
@@ -141,31 +91,13 @@ class TeachingReadMixin:
         )
 
     async def teaching_state(self, student: int, course_id: int, *, conversation_id: str | None = None) -> dict:
-        """默认 P3 未启用教学状态时返回空摘要；旧 P4/P5 回合按存储状态读回。"""
+        """P3 未启用教学状态时返回空摘要，保持 API 形状稳定。"""
         if conversation_id:
-            context = await self._resolve_context(student, course_id, conversation_id, lock=False)
+            await self._resolve_context(student, course_id, conversation_id, lock=False)
         else:
-            context = await self._course(student, course_id)
-        if await self._conversation_uses_legacy_state(context):
-            teaching = load_state(context.teaching_state)
-            return {**public_state(teaching), "version": int(context.teaching_version or 0)}
+            await self._course(student, course_id)
         return {"schema_version": "teaching-state/1.0.0", "version": 0, "goal": {}, "constraints": [],
                 "evidence": [], "hypotheses": [], "strategy": {}, "artifacts": [], "budget": {}}
-
-    async def _conversation_uses_legacy_state(self, context) -> bool:
-        """会话最近一个回合若由已退场的 P4/P5 受理，则按存储教学状态读回。"""
-        conversation_id = getattr(context, "id", None)
-        if not conversation_id:
-            return False
-        latest = (await self.db.execute(
-            select(LearningTurn.input).where(
-                LearningTurn.conversation_id == conversation_id,
-                LearningTurn.deleted_at.is_(None),
-            ).order_by(LearningTurn.revision.desc()).limit(1)
-        )).scalars().first()
-        if not isinstance(latest, dict):
-            return False
-        return latest.get("_runtime_version") in _LEGACY_P4_VERSIONS
 
     async def list_turns(
         self, student: int, course_id: int, *, conversation_id: str | None = None,

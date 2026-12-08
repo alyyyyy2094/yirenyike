@@ -35,7 +35,7 @@ from app.services.learning_course_status_service import (
 )
 from app.services.learning_route_verification import LearningRouteVerificationService
 from app.services.learning_target_service import build_index
-from app.services.teaching_domain import course_checkpoints
+from app.services.teaching_runtime.p4 import course_checkpoints
 
 COURSE = SimpleNamespace(course_id=10, course_name="数据结构", kg_id=20)
 CAPTURED = datetime(2026, 12, 3, 8, 0, 0)

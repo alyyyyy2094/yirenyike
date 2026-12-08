@@ -33,8 +33,8 @@
 | [AM-14 第三批收尾验收](verification/架构治理AM14-3收尾验收-2026-12-05.md) | 旧 worktree 容器退场、restart 策略实测、仓库 `--apply`、Prometheus/Grafana 实际抓取与面板查询 |
 | [AM-13/14 剩余收口验收](verification/AM13-14剩余收口验收-2026-12-05.md) | AI 真实 AGE/Redis 进 CI、迁移 060 回滚断言、traceparent、单 worker 指标与登录自启动脚本 |
 | [AM-08 权威版本与 P4/P5 退场条件](engineering/AM-08教学运行时权威版本与P4P5退场条件-2026-12-05.md) | P3 为默认权威、P3 六模块拆分、P4/P5 负责人/复核日期/退场条件 |
-| [AM-08 P4/P5 教学运行时退场决策](engineering/AM-08-P4P5退场决策-2026-12-06.md) | P4/P5 执行栈删除、课程域迁出、旧回合只读，P3 唯一权威 |
-| [AM-08 P4/P5 退场验收](verification/AM-08-P4P5退场验收-2026-12-06.md) | 工厂恒 P3、权威 `retired`、旧回合可读、退场命令 410 |
+| [AM-08 P4/P5 退场决策](engineering/AM-08-P4P5退场决策-2026-12-06.md) | 已撤销（2026-12-08 revert #169）；保留为历史决策记录 |
+| [AM-08 P4/P5 退场验收](verification/AM-08-P4P5退场验收-2026-12-06.md) | 已撤销（2026-12-08）；保留为历史验收记录 |
 | [教学运行时权威版本与退场接口](interfaces/教学运行时权威版本与退场-接口-2026-12-05.md) | `/authority` 与 `/rollout.authority` 字段 |
 | [AM-08 教学运行时收敛验收](verification/AM-08教学运行时收敛验收-2026-12-05.md) | P3 拆分、默认 P3、历史回退、正式写入口与定向回归 |
 | [AM-10 账号隔离默认化](engineering/AM-10账号隔离默认化-2026-12-05.md) | 应用级默认 scope、公开路径白名单、raw SQL 审计与 worker actor |

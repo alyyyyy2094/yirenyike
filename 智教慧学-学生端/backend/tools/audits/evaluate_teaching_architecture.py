@@ -17,9 +17,9 @@ from app.audits.learning_algorithm_conventions import (
 from app.services.learning_example_algorithms import quick_partition_trace
 from app.audits.teaching_experiment import assign_group, summarize
 from app.services.teaching_runtime.context_budget import compile_context, fit_payload
-from app.services.teaching_domain import actions, contract, pilot
-from app.services.teaching_domain.course_checkpoints import select_question
-from app.services.teaching_domain.state import TeachingState, TeachingStrategyAttempt
+from app.services.teaching_runtime.p4 import actions, contract, pilot
+from app.services.teaching_runtime.p4.course_checkpoints import select_question
+from app.services.teaching_runtime.p4.state import TeachingState, TeachingStrategyAttempt
 from tools.evaluate_checkpoint_pilot import check_choice
 
 

@@ -51,16 +51,17 @@ class WriteEntryTests(unittest.IsolatedAsyncioTestCase):
             result = await entry.submit_practice(101, object(), None)
         self.assertEqual(result, {"ok": True})
 
-    async def test_rest_calls_facade(self):
-        # P5 已随 AM-08 退场，正式命令不再有独立适配器；直接 REST 仍统一走 LearningWriteEntry。
+    async def test_rest_and_formal_call_facade(self):
         root = Path(__file__).resolve().parents[1]
         for relative in (
             "app/api/learning_runs.py",
             "app/api/practice.py",
+            "app/services/teaching_runtime/p5/formal.py",
         ):
             source = (root / relative).read_text(encoding="utf-8")
             self.assertIn("LearningWriteEntry", source, relative)
-            self.assertIn("LearningWriteEntry(db)", source, relative)
+            self.assertIn("self.writes." if relative.endswith("formal.py") else "LearningWriteEntry(db)",
+                          source, relative)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ def test_agent_timeouts_are_above_model_timeout():
     # Agent 默认模型超时 30 秒；后端必须留出余量，避免提前断开后重复调用。
     assert settings.PLANNING_AGENT_TIMEOUT_SECONDS > 30
     assert settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS > 30
+    assert settings.TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS > 30
 
 
 def test_plan_only_sends_v02_and_rejects_legacy_payload_without_request():

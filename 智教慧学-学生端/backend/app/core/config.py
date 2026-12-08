@@ -106,22 +106,36 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_TURN_RETENTION_DAYS: int = Field(default=7, ge=1, le=3650)
     TEACHING_RUNTIME_SNAPSHOT_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)
     TEACHING_RUNTIME_FOLLOW_TIMEOUT_SECONDS: int = Field(default=90, ge=5, le=600)
-    # P3 默认关闭自由文本模型步；只读显式动作不依赖模型。
+    # P3 默认关闭自由文本模型步；只读显式动作不依赖模型。P4 再打开教学策略。
     TEACHING_RUNTIME_MODEL_STEP_ENABLED: bool = False
+    # P4：协调者、教学状态与按需专家。总开关关闭时回到 P3 只读回执。
+    TEACHING_RUNTIME_TEACHING_ENABLED: bool = False
+    # 全课程带练默认用固定题，影子和主动选题仅在原双专题记录或对照。
+    TEACHING_RUNTIME_CHECKPOINT_PILOT: Literal["off", "fixed", "shadow", "active"] = "fixed"
+    TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS: int = Field(default=3, ge=1, le=8)
+    TEACHING_RUNTIME_EXPERT_CALLS: int = Field(default=1, ge=0, le=3)
+    TEACHING_RUNTIME_TOOL_CALLS: int = Field(default=4, ge=0, le=10)
+    TEACHING_RUNTIME_STEP_LIMIT: int = Field(default=5, ge=1, le=12)
     TEACHING_RUNTIME_TURN_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=300)
-    # 模型/工具单次超时必须小于统一回合截止时间；租约 TTL = 该超时 + 5s。
+    # 协调者/专家超时必须大于 Agent 模型超时（默认 30 秒），避免提前断开后重复计费。
     TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS: int = Field(default=40, ge=5, le=180)
+    TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS: int = Field(default=40, ge=5, le=180)
     TEACHING_RUNTIME_TOOL_TIMEOUT_SECONDS: int = Field(default=20, ge=2, le=120)
+    # 协调者上下文预算（估算 token）；超限时按字段优先级裁剪，不阻断教学。
+    TEACHING_RUNTIME_CONTEXT_TOKENS: int = Field(default=12000, ge=2000, le=60000)
+    TEACHING_RUNTIME_TEACHING_STATE_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)
     # Capability 层：显式能力/LLM 路由/等待选项；关闭时全部回落 tutor。
     TEACHING_RUNTIME_CAPABILITIES_ENABLED: bool = True
     TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED: bool = True
     TEACHING_RUNTIME_BRAVE_SEARCH_KEY: SecretStr = SecretStr("")
+    # P5：显式正式命令适配；默认关闭，关闭时 formal 命令返回 WRITE_NOT_ENABLED。
+    TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED: bool = False
     # 仅测试/单请求验证使用：接收后同步执行，不创建后台任务。
     TEACHING_RUNTIME_INLINE_RUN: bool = False
-    # 只读灰度字段：P4/P5 退场后 target_version 恒为 P3，仅保留接口形状。
+    # P8：按会话稳定分桶灰度。100 表示全部使用最高已启用版本，0 表示全部回退 P3。
     TEACHING_RUNTIME_CANARY_PERCENT: int = Field(default=100, ge=0, le=100)
     TEACHING_RUNTIME_CANARY_SALT: str = "teaching-runtime-p8"
-    # 排空期间只拒绝新回合/等待恢复，不中断已受理执行与后台恢复。
+    # P8：排空期间只拒绝新回合/等待恢复，不中断已受理执行与后台恢复。
     TEACHING_RUNTIME_DRAIN_ENABLED: bool = False
 
     # Apache AGE（知识图谱图数据库）

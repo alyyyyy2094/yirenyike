@@ -19,7 +19,7 @@ from app.services.teaching_runtime.catalog import (
     SIMULATE_EXAMPLE,
     VERIFY_MATERIAL_QUOTES,
 )
-from app.services.teaching_domain.strategies import (
+from app.services.teaching_runtime.p4.strategies import (
     ACTION_CATALOG,
     available_actions,
 )
