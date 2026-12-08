@@ -12,8 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from app.services.learning_example_algorithms import bfs_trace, quick_partition_trace
 from app.services.learning_verification_rules import generate_variants
-from app.services.teaching_runtime.p4.bfs_coaching import bfs_shape
-from app.services.teaching_runtime.p4.course_checkpoints import RuleQuestion, course_registry, select_question
+from app.services.teaching_domain.bfs_coaching import bfs_shape
+from app.services.teaching_domain.course_checkpoints import RuleQuestion, course_registry, select_question
 
 
 Method = Literal["bfs", "quick_partition"]

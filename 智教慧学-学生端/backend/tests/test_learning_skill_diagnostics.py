@@ -17,7 +17,7 @@ from app.services.learning_skill_diagnostics import (
     summarize,
     topic_diagnostics,
 )
-from app.services.teaching_runtime.p4 import (
+from app.services.teaching_domain import (
     course_checkpoints,
     pilot,
     practice_selection,
@@ -148,27 +148,6 @@ class SkillDiagnosticsTests(unittest.TestCase):
                          ["queue.updates_when_full", "queue.full_rear_only"])
         self.assertEqual(summary["candidates"][0]["support"], ["turn:1"])
         self.assertEqual(summary["candidates"][1]["support"], ["turn:1"])
-
-    def test_multiple_candidate_causes_choose_discriminating_field(self):
-        from app.services.teaching_runtime.p4.practice import PracticeMixin
-
-        question = practice_selection.select(
-            practice_selection.NextPractice("circular_queue", "full_rejection", ""), set())
-        wait = pilot.PilotWait(case_id="case", mode="fixed", question=question,
-                               stage="practice", focus="full_rejection", standalone=True)
-        target = PracticeMixin()._next_practice_target(
-            {"checkpoint_pilot": wait.model_dump()},
-            {"correct": False, "diagnostic": {
-                "skill_id": "queue.full",
-                "matches": ["queue.updates_when_full", "queue.full_rear_only"],
-            }},
-            [],
-        )
-        self.assertEqual(target.method, "circular_queue")
-        self.assertEqual(target.field, "count")
-        self.assertIn("先用一道短题区分", target.reason)
-        next_question = practice_selection.select(target, set())
-        self.assertEqual(next_question.answer_fields, ["count"])
 
     def test_new_bfs_and_queue_rules_generate_selectable_questions(self):
         self.assertEqual(len(topic_diagnostics()), 51)

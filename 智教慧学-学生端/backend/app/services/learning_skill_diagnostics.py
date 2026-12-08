@@ -86,7 +86,7 @@ _FORM_LABELS = {
 
 
 def skill_for(topic: str, form: str = "") -> Skill | None:
-    from app.services.teaching_runtime.p4.course_checkpoints import course_registry, exercise_scope
+    from app.services.teaching_domain.course_checkpoints import course_registry, exercise_scope
 
     if topic not in course_registry()[0] and topic != "circular_queue":
         return None
@@ -112,7 +112,7 @@ def resolve_skill(skill_id: str) -> Skill | None:
 
 
 def course_topics() -> list[dict]:
-    from app.services.teaching_runtime.p4.course_checkpoints import course_registry, exercise_scope
+    from app.services.teaching_domain.course_checkpoints import course_registry, exercise_scope
 
     return [{"id": key, "label": topic.label, "section": exercise_scope(key)[1]}
             for key, topic in course_registry()[0].items()]
@@ -134,14 +134,14 @@ def public_diagnostic_rules() -> list[dict]:
 
 
 def topic_diagnostics() -> list[dict]:
-    from app.services.teaching_runtime.p4.course_checkpoints import exercise_scope
+    from app.services.teaching_domain.course_checkpoints import exercise_scope
 
     return [{"id": rule.id, "label": rule.label, "section": exercise_scope(rule.topic)[1]}
             for rule in _rules()[1].values()]
 
 
 def resource_skill(content: dict, capability: str, method: str = "", *, prefer_method: bool = True) -> Skill | None:
-    from app.services.teaching_runtime.p4.course_checkpoints import course_registry, exercise_topic
+    from app.services.teaching_domain.course_checkpoints import course_registry, exercise_topic
 
     source = content.get("source") or {}
     if not source.get("rule_id"):
@@ -319,7 +319,7 @@ def section_targets(diagnostics: list[dict], sections) -> dict:
 
 def summarize(checks: list[dict]) -> list[dict]:
     """相同结构的重试不提升独立证据强度。新版规则单独保留。"""
-    from app.services.teaching_runtime.p4.course_checkpoints import exercise_scope
+    from app.services.teaching_domain.course_checkpoints import exercise_scope
 
     groups: dict[str, list] = {}
     for row in checks:

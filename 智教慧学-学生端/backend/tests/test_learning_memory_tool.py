@@ -6,7 +6,6 @@ import unittest
 from app.services.teaching_runtime.capabilities import get_capability
 from app.services.teaching_runtime.catalog import build_readonly_executor
 from app.services.teaching_runtime.contracts import ToolCall, ToolContext
-from app.services.teaching_runtime.p4.runtime import memory_observation
 from app.services.teaching_runtime.policy import allows_during_independent_check
 from app.services.tool_specs import TOOL_SPECS
 
@@ -78,27 +77,6 @@ class LearningMemoryToolTests(unittest.IsolatedAsyncioTestCase):
         denied = await self._executor().execute(call, self._ctx(section_uid="u-other"))
         self.assertFalse(denied.ok)
         self.assertEqual(denied.error.code.value, "FORBIDDEN_SCOPE")
-
-    def test_memory_observation_surfaces_claims_to_coordinator(self):
-        observation = memory_observation({
-            "found": True, "no_record": False,
-            "anchor": {"matched_level": "checkpoint"},
-            "items": [{
-                "id": "mem-1", "node_type": "fact",
-                "claim": "已在 BFS 队列状态上独立通过", "confidence": "medium",
-                "status": "active", "evidence_refs": ["attempt:1"],
-            }],
-            "boundary": "只读学生记忆，不是教材证据或掌握度结论。",
-        }, "")
-        self.assertIn("fact：已在 BFS 队列状态上独立通过", observation["summary"])
-        self.assertEqual(observation["memory_items"][0]["id"], "mem-1")
-        self.assertTrue(observation["found"])
-        missing = memory_observation({
-            "found": False, "no_record": True,
-            "boundary": "没有记录时不代表学生不会。",
-        }, "")
-        self.assertTrue(missing["no_record"])
-        self.assertEqual(missing["memory_items"], [])
 
     async def test_tool_requires_personalization(self):
         result = await self._executor().execute(ToolCall(

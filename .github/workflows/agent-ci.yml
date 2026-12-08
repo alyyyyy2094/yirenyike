@@ -44,10 +44,8 @@ jobs:
       - run: pip install -r requirements.ci.txt
       - run: >-
           python -m pytest -q
-          tests/test_teaching_runtime_p4.py
           tests/test_teaching_runtime_capabilities.py
           tests/test_teaching_runtime_api.py
-          tests/test_teaching_runtime_p5.py
           tests/test_learning_assistant.py
           tests/test_learning_agent_decisions.py
           tests/test_learning_diagnosis.py
@@ -63,6 +61,8 @@ jobs:
           tests/test_learning_conversation.py
           tests/test_planning_client.py
           tests/test_teaching_runtime_context_budget.py
+          tests/test_teaching_runtime_authority.py
+          tests/test_teaching_runtime_rollout.py
 
   lint:
     runs-on: ubuntu-latest
@@ -80,10 +80,9 @@ jobs:
           python -m ruff check --select E9,F63,F7,F82
           agents/learning_agent/learning_agent
           agents/learning_agent/tests
-          backend/app/services/teaching_runtime/p4
+          backend/app/services/teaching_domain
+          backend/app/services/teaching_runtime
           backend/app/services/tool_specs.py
-          backend/app/services/teaching_runtime/policy.py
-          backend/app/services/teaching_runtime/catalog.py
           backend/app/services/learning_tool_registry.py
           backend/app/services/planning_client.py
           backend/tests/test_agent_contract_parity.py
@@ -101,7 +100,7 @@ jobs:
           backend/app/services/tool_specs.py
           backend/app/services/planning_client.py
           backend/app/services/teaching_runtime/context_budget.py
-          backend/app/services/teaching_runtime/p4/common.py
+          backend/app/services/teaching_domain/common.py
 
   docs:
     runs-on: ubuntu-latest

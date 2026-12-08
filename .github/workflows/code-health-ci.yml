@@ -150,7 +150,6 @@ jobs:
           python -m pytest -q
           tests/test_integration_real_services.py
           tests/test_integration_teaching_runtime_pg.py
-          tests/test_integration_teaching_runtime_p4_pg.py
       - name: Install AI lightweight CI dependencies
         working-directory: 智教慧学-学生端/ai
         run: pip install -r requirements.ci.txt

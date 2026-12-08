@@ -112,7 +112,17 @@ def main() -> int:
                 continue
             resolved = (path.parent / unquote(target)).resolve()
             if not resolved.exists():
-                errors.append(f"断链：{rel(path)} -> {match.group(1)}")
+                # 历史 plans 是只读决策记录（《文档规范》第 5/7 节）。其中的代码路径
+                # 可能因后续重构被移动/删除（如 AM-08 退场删除 P4/P5），属于归档引用，
+                # 降级为警告而不阻断，避免为了过闸改写历史正文。
+                is_plan_code_ref = (
+                    "/docs/plans/" in path.as_posix()
+                    and re.match(r"\.\./\.\./(backend|ai|frontend|agents|local-run)/", match.group(1)) is not None
+                )
+                if is_plan_code_ref:
+                    warnings.append(f"历史计划代码链接已失效：{rel(path)} -> {match.group(1)}")
+                else:
+                    errors.append(f"断链：{rel(path)} -> {match.group(1)}")
 
     tracked = {p.resolve() for p in files}
 
