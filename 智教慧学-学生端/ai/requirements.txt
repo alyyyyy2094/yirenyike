@@ -18,6 +18,8 @@ defusedxml>=0.7
 # FastAPI 上传路由与图片读取不能只依赖 mineru/mcp 的传递依赖
 python-multipart==0.0.32
 Pillow>=10.0,<13
+# OCR 服务层直接 import loguru；此前仅由 mineru 传递提供，显式声明避免精简安装时缺失
+loguru==0.8.0
 
 # === 知识图谱构建 Pipeline ===
 networkx>=3.0

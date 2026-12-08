@@ -133,8 +133,12 @@ class DailyService:
         for course in courses:
             data = data_by_course.get(course.course_id)
             if data is not None:
-                hierarchy = await MasteryService().get_mastery_hierarchy(
-                    student_id, course.course_id, db, graph_data=data)
+                try:
+                    hierarchy = await MasteryService().get_mastery_hierarchy(
+                        student_id, course.course_id, db, graph_data=data)
+                except GraphUnavailable:
+                    # 图谱不可用时跳过该课程进度，不把故障写成 0 进度。
+                    continue
                 process_by_course[course.course_id] = hierarchy["course_process"]
 
         # 昨日 + 今日统计：先取每题最大do_id，再核对身份/判分/UTC日期；

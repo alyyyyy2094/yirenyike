@@ -147,18 +147,22 @@ class MCPClient:
             return False
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
-        """调用 MCP Server 的工具 — 根据工具注册时的映射直接路由到正确的 server"""
+        """调用 MCP Server 的工具 — 根据工具注册时的映射直接路由到正确的 server
+
+        失败时统一返回「执行出错」前缀，与 tool_registry._looks_failed 的词表对齐，
+        避免把失败结果误判为成功并告诉模型"已获取资料"。
+        """
         if not self._sessions:
-            return "MCP 服务暂不可用（未连接）"
+            return "执行出错: MCP 服务暂不可用（未连接）"
 
         # 查找工具归属的 server，直接路由
         server_name = self._tool_server_map.get(name)
         if server_name is None:
-            return f"未找到工具 '{name}' 所属的 MCP Server"
+            return f"执行出错: 未找到工具 '{name}' 所属的 MCP Server"
 
         session = self._sessions.get(server_name)
         if session is None:
-            return f"工具 '{name}' 所属的 MCP Server '{server_name}' 未连接"
+            return f"执行出错: 工具 '{name}' 所属的 MCP Server '{server_name}' 未连接"
 
         try:
             result = await asyncio.wait_for(
@@ -178,10 +182,10 @@ class MCPClient:
             return "\n".join(parts) if parts else "(empty result)"
 
         except asyncio.TimeoutError:
-            return f"工具调用超时 (Server: {server_name})"
+            return f"执行出错: 工具调用超时 (Server: {server_name})"
         except Exception as e:
             logger.error(f"MCP tool '{name}' on server '{server_name}' failed: {e}")
-            return f"工具执行异常: {str(e)}"
+            return f"执行出错: {str(e)}"
 
     async def close(self):
         """关闭所有 MCP 连接"""

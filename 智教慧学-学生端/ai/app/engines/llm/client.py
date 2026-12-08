@@ -325,10 +325,13 @@ class LLMClient:
                 yield {"content": "⚠️ 大模型服务网络暂时不可用（错误码 LLM_NETWORK）", "reasoning": ""}
             except httpx.HTTPStatusError as e:
                 logger.exception("LLM stream HTTP failure status=%s", e.response.status_code)
+                # 状态码错误不重试：continue 会重新发请求并重复输出错误帧。
                 yield {
                     "content": f"⚠️ 大模型服务暂时不可用（错误码 LLM_HTTP_{e.response.status_code}）",
                     "reasoning": "",
                 }
+                return
             except Exception:
                 logger.exception("LLM stream internal failure")
                 yield {"content": "⚠️ 大模型服务内部错误（错误码 LLM_INTERNAL）", "reasoning": ""}
+                return

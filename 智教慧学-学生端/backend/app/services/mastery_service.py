@@ -354,8 +354,19 @@ class MasteryService:
     async def sync_course_mastery(
         self, stu_id: int, course_id: int, db: AsyncSession
     ) -> dict[str, Any]:
-        """Recompute and upsert student_course_mastery for dashboards."""
-        hierarchy = await self.get_mastery_hierarchy(stu_id, course_id, db)
+        """Recompute and upsert student_course_mastery for dashboards.
+
+        图谱服务不可用时保留已有 course_mastery 行，不写 0、不抛给调用方，
+        避免后台聚合把"图谱故障"落成"学习进度归零"。
+        """
+        try:
+            hierarchy = await self.get_mastery_hierarchy(stu_id, course_id, db)
+        except GraphUnavailable as exc:
+            logger.warning(
+                "[MasteryService] skip course mastery sync, graph unavailable "
+                "stu_id=%s course_id=%s: %s", stu_id, course_id, exc,
+            )
+            return {}
         result = await db.execute(
             select(StudentCourseMastery).where(
                 StudentCourseMastery.stu_id == stu_id,
@@ -482,10 +493,18 @@ class MasteryService:
         else:
             try:
                 data = (await load_graph_snapshot(graph, self._fetch_graph_data)).data
-            except GraphUnavailable:
-                return self._empty_hierarchy(course_id, course_name)
+            except GraphUnavailable as exc:
+                # 图谱服务不可用与"课程未绑图"是两回事：不能把故障渲染成 0 掌握度，
+                # 否则前端会把整张图涂成"未学"，掌握度看起来像真实结论。
+                logger.error(
+                    "[MasteryService] graph snapshot unavailable course=%s graph=%s: %s",
+                    course_id, getattr(graph, "graph_name", None), exc,
+                )
+                raise GraphUnavailable(
+                    "知识图谱服务暂不可用，掌握度暂不可计算，请稍后重试"
+                ) from exc
         if data is None:
-            return self._empty_hierarchy(course_id, course_name)
+            raise GraphUnavailable("知识图谱数据为空，掌握度暂不可计算")
 
         # UID 优先、名字回退：改名后旧名字行按 UID 归到当前图名字；重建后 UID
         # 变化则由新 UID 决定，旧同名行不借给新节点。同名多节点只在空 UID 时拒绝。
