@@ -1296,6 +1296,152 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("起点：C", data["description"])
         self.assertEqual(data["steps"][0]["queue"], ["C"])
 
+    async def test_intent_merge_flow_keeps_method_and_lengthens_input(self):
+        router = FakeRouter("tutor", actions=(
+            {"capability": "tutor", "instruction": "讲解归并排序", "method": "merge_sort"},
+        ))
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "intent-merge-anchor", "带我学习归并排序")
+        router.capability = "demo"
+        router.actions = ({"capability": "demo", "instruction": "用流程图演示归并排序", "method": "merge_sort"},)
+        first = await self.chat_turn(runtime, chat, "intent-merge-demo", "来个流程演示图")
+        router.actions = ({"capability": "demo", "instruction": "沿用归并算例并换长一点", "reuse_example": True},)
+        second = await self.chat_turn(runtime, chat, "intent-merge-longer", "这个太短了，来个长点的数组")
+        a, b = [next(item.data for item in result.artifacts if item.type == "simulate_example")
+                for result in (first, second)]
+        self.assertEqual((a["algorithm"], b["algorithm"]), ("merge_sort_full", "merge_sort_full"))
+        self.assertGreater(len(b["parameters"]["values"]), len(a["parameters"]["values"]))
+        self.assertEqual({frame["phase"] for frame in b["process_steps"]}, {"input", "split", "merge"})
+        self.assertEqual(b["process_steps"][-1]["array"], sorted(b["parameters"]["values"]))
+
+    async def test_context_enrichment_reaches_both_model_ports_and_can_be_disabled(self):
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        accepted = await self.accept(runtime, request_id="enrichment-base", conversation_id=chat.id, run_id=None,
+                                     section_uid=None, capability="demo", message="无向边 A-B(2)、A-C(1)、B-C(17)，从 A 开始演示 Dijkstra。")
+        base = await runtime.run_turn(accepted.turn_id, owner="context-test")
+        self.assertEqual(base.status.value, "finished")
+        with patch.object(settings, "TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED", True):
+            await self.chat_turn(runtime, chat, "enrichment-on", "刚才图里 B-C 的直连边权是多少？")
+        route_context = router.calls[-1]["turn_context"]
+        self.assertEqual(route_context["reference"]["turn_id"], base.turn_id)
+        payload = self.coordinator.payloads[-1]
+        self.assertEqual(payload["turn_context"]["reference"]["parameters"]["weighted_edges"][-1], ["B", "C", 17])
+        self.assertTrue(payload["turn_context"]["tool_outcomes"])
+        with patch.object(settings, "TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED", False):
+            await self.chat_turn(runtime, chat, "enrichment-off", "刚才图里 B-C 的直连边权是多少？")
+        self.assertNotIn("turn_context", router.calls[-1])
+        self.assertNotIn("turn_context", self.coordinator.payloads[-1])
+
+    async def test_intent_graph_edits_change_only_requested_data(self):
+        router = FakeRouter("demo")
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "intent-graph-base", "用无向边 A-B、A-C、B-D、C-D，从 A 开始演示 BFS。")
+        router.actions = ({"capability": "demo", "instruction": "把 A 的邻接顺序改成 C、B 并演示 BFS",
+                           "method": "bfs", "reuse_example": True},)
+        reordered = await self.chat_turn(runtime, chat, "intent-graph-order", "用刚才那张图，把 A 的邻接顺序改成 C、B 后演示 BFS。")
+        data = next(item.data for item in reordered.artifacts if item.type == "simulate_example")
+        self.assertEqual(data["parameters"]["neighbor_order"], {"A": ["C", "B"]})
+        self.assertEqual(data["steps"][1]["queue"], ["C", "B"])
+        router.actions = ({"capability": "demo", "instruction": "原图删掉 C-D 再演示 BFS",
+                           "method": "bfs", "reuse_example": True},)
+        removed = await self.chat_turn(runtime, chat, "intent-graph-delete", "用刚才那张图，删掉 C-D 后演示 BFS，从 A 开始。")
+        data = next(item.data for item in removed.artifacts if item.type == "simulate_example")
+        self.assertEqual(data["parameters"]["edges"], [["A", "B"], ["A", "C"], ["B", "D"]])
+        self.assertEqual(data["parameters"]["neighbor_order"], {"A": ["C", "B"]})
+
+    async def test_intent_floyd_switch_reuses_weights(self):
+        router = FakeRouter("demo")
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "intent-path-base", "用无向带权边 A-B(2)、A-C(5)、B-C(1)，从 A 开始用 Dijkstra 演示最短路径。")
+        router.actions = ({"capability": "demo", "instruction": "复用原图改用 Floyd", "method": "floyd", "reuse_example": True},)
+        result = await self.chat_turn(runtime, chat, "intent-path-floyd", "沿用原图，改用 Floyd 演示。")
+        data = next(item.data for item in result.artifacts if item.type == "simulate_example")
+        self.assertEqual(data["method"], "floyd")
+        self.assertEqual(data["parameters"]["weighted_edges"], [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]])
+
+    async def test_intent_switch_from_scenario_wait_does_not_create_wrong_evidence(self):
+        from app.services.learning_skill_diagnostics import observations
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        base = await self.accept(runtime, request_id="intent-queue", message="演示队列", conversation_id=chat.id,
+                                 run_id=None, section_uid=None, capability="demo", visual_spec={
+                                     "kind": "linear", "structure": "circular_queue", "capacity": 3,
+                                     "operations": [3, 5, None, 8, 6],
+                                 })
+        await runtime.run_turn(base.turn_id, owner="intent-test")
+        practice = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="intent-practice", conversation_id=chat.id, message="练习该算例",
+            capability="auto", command=RuntimeCommand(kind="practice_example", arguments={"base_turn_id": base.turn_id, "form": "state"}),
+        ))
+        waiting = await runtime.run_turn(practice.turn_id, owner="intent-test")
+        resumed = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="intent-switch", answer="先不练了，给我讲一下堆排序",
+        ))
+        done = await runtime.run_turn(resumed.turn_id, owner="intent-test")
+        self.assertIn("讲解完成", done.result["response_text"])
+        self.assertFalse(any(item.type == "practice_feedback" for item in done.artifacts))
+        self.assertFalse(any(row.get("turn_id") == done.turn_id for row in await observations(self.db, 101, 10)))
+
+    async def test_intent_clarification_can_resume_as_an_explicit_demo(self):
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "intent-clarify-anchor", "带我学习归并排序")
+        runtime.coordinator.decide = AsyncMock(return_value=(TeachingDecision.model_validate({
+            "kind": "wait", "strategy": "clarify", "wait": {"kind": "clarification",
+                "prompt": "你想看哪部分？", "expected_fields": ["target"], "allow_free_text": True},
+        }), {}))
+        waiting = await self.chat_turn(runtime, chat, "intent-clarify", "怎么又变成这种了")
+        self.assertIsNotNone(waiting.wait)
+        router.capability = "demo"
+        resumed = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="intent-clarify-demo", answer="来个完整的演示，从拆分子表到合并",
+        ))
+        done = await runtime.run_turn(resumed.turn_id, owner="intent-test")
+        result = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(result["algorithm"], "merge_sort_full")
+        self.assertEqual(result["process_steps"][-1]["phase"], "merge")
+
+    async def test_intent_mismatch_feeds_coordinator_without_publishing_wrong_artifact(self):
+        from app.models.teaching_runtime import LearningEvent
+        from app.services.learning_tool_service import ExampleInput, simulate_example
+
+        runtime = await self.runtime(FakeRouter("demo"))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        runtime.coordinator.decide = AsyncMock(return_value=(TeachingDecision.model_validate({
+            "kind": "tool", "strategy": "explain", "action": {"name": "simulate_example", "arguments": {
+                "algorithm": "merge_sort_full", "values": [9, 2, 7, 1],
+            }},
+        }), {"prompt_tokens": 1, "completion_tokens": 1}))
+        wrong = {"algorithm": "multiway_merge", "description": "错误算例", "steps": []}
+        correct = simulate_example(ExampleInput(algorithm="merge_sort_full", values=[9, 2, 7, 1], mode="demonstrate"))
+        with patch("app.services.teaching_runtime.catalog.simulate_example", side_effect=[wrong, correct]):
+            result = await self.chat_turn(runtime, chat, "intent-mismatch", "用 [9, 2, 7, 1] 画归并排序流程图")
+        runtime.coordinator.decide.assert_awaited_once()
+        observation = runtime.coordinator.decide.call_args.kwargs["payload"]["last_observation"]
+        self.assertEqual(observation["kind"], "demo_mismatch")
+        self.assertEqual(observation["actual"]["algorithm"], "multiway_merge")
+        self.assertEqual([item.data.get("algorithm") for item in result.artifacts], ["merge_sort_full"])
+        events = await self.db.scalars(select(LearningEvent).where(
+            LearningEvent.turn_id == result.turn_id, LearningEvent.type == "artifact_validated",
+        ))
+        self.assertEqual([event.payload["data"]["algorithm"] for event in events], ["merge_sort_full"])
+
     async def test_followup_can_switch_from_bfs_to_dfs_on_same_undirected_graph(self):
         router = FakeRouter("demo", actions=(
             {"capability": "demo", "instruction": "同一张图改做 DFS", "reuse_example": True, "method": "dfs"},

@@ -16,7 +16,7 @@ _DRAW_REQUEST = re.compile(r"画.{0,8}图|绘图|图示|有向图|带权图|AOE\
 _QUICK_VARIANT = re.compile(r"双指针|交换法|哨兵划分|挖坑法|填坑法|\b(?:lomuto|hoare)\b|三路|three[ -]way", re.I)
 _QUICK_PIVOT = re.compile(r"(?:枢轴|基准)(?:的)?下标\s*(?:为|是|=|：|:)?\s*(\d+)")
 _QUICK_PIVOT_VALUE = re.compile(r"(?:枢轴|基准)(?:值)?\s*(?:为|是|=|：|:)\s*(-?\d+)")
-_REUSE_GRAPH = re.compile(r"(?:同一批|同一组|刚才|上一步|原来|原先)(?:的|那张|那个|这些)?(?:图|边|例子)|复用(?:刚才的)?(?:图|边)")
+_REUSE_GRAPH = re.compile(r"(?:同一批|同一组|同一张|同一个|刚才|上一步|原来|原先)(?:的|那张|那个|这些)?(?:图|边|例子|算例|数组)|(?:复用|沿用|原)(?:刚才的|原来的)?(?:图|边|例子|算例|数组)")
 _ACTION_BOUNDARY = re.compile(r"[，,；;。！？\n]\s*(?=再|然后|接着|最后|随后)")
 _HINT_ONLY = re.compile(
     r"(?:只|先|就)\s*(?:给|要)[^。！？]{0,8}提示|只\s*提示|不剧透|我先(?:回答|答)|我做你看|"

@@ -8,14 +8,17 @@ from app.services.learning_goal_plan import METHODS, METHOD_SECTION
 
 _SECTION = re.compile(r"(?<![\d.])[1-8]\.\d{1,2}(?![\d.])")
 _ALGORITHMS = {
-    "dijkstra": "shortest_path", "floyd": "shortest_path", "quick_sort": "quick_partition",
+    "dijkstra": "shortest_path", "floyd": "shortest_path", "floyd_each": "shortest_path",
+    "quick_sort": "quick_partition",
 }
+_METHOD_ALIASES = {"merge_sort": "merge_sort_full"}
 _NAMES = (
     ("kruskal", r"\bkruskal\b|克鲁斯卡尔|克鲁斯喀尔"),
     ("trie", r"\btrie\b|字典树|前缀树|单词查找树"),
     ("bipartite", r"二分图|二部图|\bbipartite(?: graph)?\b"),
     ("binary_search", r"(?:二分|折半)(?:查找|搜索)|\bbinary[ -]search\b(?! tree)"),
     ("quick_partition", r"\bquick[ -]*sort\b|快排|快速排序"),
+    ("merge_sort_full", r"\bmerge[ -]*sort\b|归并排序"),
     ("bfs", r"广搜|宽度优先|\bbreadth[ -]first (?:search|traversal)\b"),
     ("dfs", r"深搜|\bdepth[ -]first (?:search|traversal)\b"),
     ("critical_path", r"关键路径|\baoe\b"),
@@ -49,6 +52,7 @@ _METHOD_IDS = frozenset(METHOD_SECTION) | {method for method, _ in _PATTERNS} | 
 
 
 def method_id(value: str | None) -> str:
+    value = _METHOD_ALIASES.get(value, value) if value else None
     return value if value in _METHOD_IDS else ""
 
 

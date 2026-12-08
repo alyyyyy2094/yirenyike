@@ -88,6 +88,9 @@ def build_step_input(
     hints_only: bool = False,
     has_material: bool = False,
     allow_open_review: bool = False,
+    allowed_action_names: set[str] | None = None,
+    allow_experts: bool = True,
+    turn_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     allowed_tools = set(tools_for(capability, independent=independent_check))
     if not has_material:
@@ -96,6 +99,8 @@ def build_step_input(
         allowed_tools.discard("review_open_answer")
     if hints_only:
         allowed_tools.difference_update({"simulate_example", "demonstrate_method", "demonstrate_process", "analyze_quantitative"})
+    if allowed_action_names is not None:
+        allowed_tools.intersection_update(allowed_action_names)
     capability_spec = get_capability(capability)
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -113,7 +118,7 @@ def build_step_input(
             if item["name"] in allowed_tools
             and (section_uid or item["name"] not in {"read_learning_evidence", "read_visible_source"})
         ],
-        "available_experts": available_experts(),
+        "available_experts": available_experts() if allow_experts else [],
         "budget": {
             "model_calls_left": max(0, remaining.get("model_calls", 0)),
             "expert_calls_left": max(0, remaining.get("expert_calls", 0)),
@@ -142,6 +147,10 @@ def build_step_input(
     }
     if repair_error:
         payload["repair_error"] = repair_error[:500]
+    if turn_context:
+        from app.services.teaching_runtime.p4.turn_context import add_tool_outcomes, bound_turn_context
+        add_tool_outcomes(turn_context, payload["available_actions"] if not finalize_only else [])
+        payload["turn_context"] = bound_turn_context(turn_context)
     # 统一上下文预算：超限时按字段优先级裁剪，不改变业务事实。
     from app.core.config import settings
     from app.services.teaching_runtime.context_budget import compile_context

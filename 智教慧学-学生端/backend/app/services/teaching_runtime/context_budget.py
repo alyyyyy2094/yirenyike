@@ -12,7 +12,7 @@ REQUIRED_FIELDS = (
     "permissions", "budget",
 )
 OPTIONAL_FIELDS = (
-    "personalization_context", "available_actions", "available_experts", "repair_error",
+    "turn_context", "personalization_context", "available_actions", "available_experts", "repair_error",
 )
 REQUIRED_STATE_FIELDS = (
     "task", "capability", "goal", "constraints", "strategy", "scaffold",
@@ -53,8 +53,10 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
         return estimate_tokens(str(data))
 
     if estimate() > max_tokens:
+        if data.pop("turn_context", None):
+            dropped.append("turn_context")
         # 个人化上下文最先让位；工具清单是模型可行动的前提，不能整块静默删掉。
-        if data.pop("personalization_context", None):
+        if estimate() > max_tokens and data.pop("personalization_context", None):
             dropped.append("personalization_context")
         if estimate() > max_tokens and isinstance(data.get("teaching_policy"), dict):
             policy = data["teaching_policy"]

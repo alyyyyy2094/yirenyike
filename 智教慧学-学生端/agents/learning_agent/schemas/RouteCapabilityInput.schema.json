@@ -61,6 +61,20 @@
       ],
       "default": null,
       "title": "Current Example"
+    },
+    "turn_context": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "maxProperties": 12,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Turn Context"
     }
   },
   "required": [

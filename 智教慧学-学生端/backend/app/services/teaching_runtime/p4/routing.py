@@ -16,8 +16,10 @@ from app.services.teaching_runtime.p4.common import (
     legacy_wait_capability as _legacy_wait_capability,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
+from app.services.teaching_runtime.p4.intent import resumed_request
 from app.services.teaching_runtime.p4.preflight import replace_array_in_problem, unweighted_critical_activities
 from app.services.teaching_runtime.p4.state import TeachingState, dump_state, set_capability
+from app.services.teaching_runtime.p4.turn_context import bound_turn_context, build_turn_context, public_reference
 
 
 class RoutingMixin:
@@ -50,17 +52,37 @@ class RoutingMixin:
             if current is None:
                 await self._event(turn, "route_started")
             route_started = time.monotonic()
+            history_rows = await self._recent_chat_turns(turn) if current is None else []
+            route_context = None
+            protected = False
+            if settings.TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED and current is None:
+                protected = bool(state.get("hints_only")) or await self._independent_check(
+                    turn.stu_id, state["course_id"], state=state,
+                )
+                reference = public_reference(history_rows, teaching, message) if not protected else {}
+                route_context = build_turn_context(
+                    state=state, teaching=teaching, turn_input=turn.input or {}, message=message,
+                    reference=reference, phase="route", observation={}, remaining=self._remaining(state),
+                    protected=protected,
+                )
+                if reference.get("parameters") == teaching.example_arguments and reference.get("parameters"):
+                    route_context["reference"].pop("parameters")
+                    route_context["reference"]["parameters_via"] = "current_example"
+                route_context = bound_turn_context(route_context)
             route = await route_capability(
                 student_id=int(state["student_id"]), course_id=int(state["course_id"]),
                 message=message, current=current,
                 has_task=has_task,
                 port=self.capability_router,
-                history=await self._route_history(turn),
-                current_example=teaching.example_arguments or None,
+                history=self._format_route_history(history_rows) if not protected else None,
+                current_example=(teaching.example_arguments or None) if not protected else None,
+                turn_context=route_context,
             )
             if current is None:
                 route_ms = max(0, int((time.monotonic() - route_started) * 1000))
-                await self._event(turn, "route_finished", {"duration_ms": route_ms})
+                await self._event(turn, "route_finished", {"duration_ms": route_ms, **(
+                    {"context_sections": sorted(route_context)} if route_context else {}
+                )})
                 budget = dict(state.get("budget") or {})
                 budget["route_calls"] = 1
                 state["budget"] = budget
@@ -145,6 +167,7 @@ class RoutingMixin:
             actions = [{"capability": "practice", "instruction": message}]
         if actions and len(actions) == len(clauses):
             for action, clause in zip(actions, clauses):
+                action["source_message"] = clause
                 reuse = bool(_REUSE_GRAPH.search(clause))
                 if (not action.get("instruction") or reuse or _HINT_ONLY.search(clause)
                         or self._problem_data_supplied(clause, topic_algorithm=_topic_from_message(clause)["algorithm"])
@@ -248,6 +271,9 @@ class RoutingMixin:
             state = await self._switch_capability(turn, state, "demo")
             message = f"{source_message}\n补充的演示条件：{answer}"
             return await self._demo_turn(turn, {**state, "message": message, "resume": None}, message)
+        if (not selected and not state.get("pending_actions") and wait_payload.get("expected_fields") == ["target"]
+                and not self._has_started_task(state) and (request := resumed_request(answer))):
+            return await self._route_new_chat_request(turn, state, request)
         if answer and not selected and wait_payload.get("expected_fields") == ["topic"]:
             if self._reviewed_section(answer) or _topic_from_message(answer).get("algorithm"):
                 capability = _legacy_wait_capability(wait_payload)
@@ -282,6 +308,18 @@ class RoutingMixin:
             **state, "resume": None, "last_observation": observation,
             "steps": int(state.get("steps", 0)) + 1,
         })
+
+
+    async def _route_new_chat_request(self, turn, state: RuntimeGraphState, message: str) -> RuntimeGraphState:
+        state = await self._sync_task_context(turn, {
+            **state, "message": message, "resume": None, "capability": "auto", "capability_source": "auto",
+            "current_action": None, "pending_actions": [], "last_observation": None,
+        })
+        state = await self._ensure_goal_scope(turn, state)
+        state = await self._resolve_capability(turn, state)
+        routed = str(state.get("message") or message)
+        await self._remember_topic(turn, state, routed)
+        return await self._dispatch_capability(turn, state, routed)
 
 
     async def _switch_capability(self, turn, state: RuntimeGraphState,
