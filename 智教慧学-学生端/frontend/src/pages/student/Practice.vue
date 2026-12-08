@@ -2,7 +2,7 @@
   <div class="aly-page practice-page">
     <header class="course-heading practice-heading">
       <h1>{{ isFlowMode ? '刷题练习' : '题目练习' }}</h1>
-      <RouterLink class="aly-btn-ghost" to=STUDENT_PRACTICE>练习首页</RouterLink>
+      <RouterLink class="aly-btn-ghost" :to="STUDENT_PRACTICE">练习首页</RouterLink>
     </header>
     <SkillPathProgress :revision="skillRevision" :busy="submitting || flowLoading" :can-continue="isAnswerSubmitted || (flowExhausted && (flowStats?.total ?? 0) > 0)"
       @continue="continueSkillPractice" />
@@ -151,11 +151,11 @@
               <div v-else-if="isQa">
                 <div class="ocr-row">
                   <input ref="ocrFileInput" type="file" accept="image/*" capture="environment" hidden @change="onOcrPick" />
-                  <button class="ocr-btn" :disabled="ocrRunning || isAnswerSubmitted" @click="ocrFileInput?.click()">
+                  <button class="ocr-btn" :disabled="ocrRunning || submitting || isAnswerSubmitted" @click="ocrFileInput?.click()">
                     <svg viewBox="0 0 24 24" class="ocr-ico"><path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /><circle cx="12" cy="13.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7" /></svg>
                   拍照上传答案
                   </button>
-                  <button class="ocr-btn ocr-btn-ghost" :disabled="ocrRunning || isAnswerSubmitted" @click="triggerOcrPick">
+                  <button class="ocr-btn ocr-btn-ghost" :disabled="ocrRunning || submitting || isAnswerSubmitted" @click="triggerOcrPick">
                     从相册选图
                   </button>
                   <span v-if="ocrRunning" class="ocr-status">OCR 识别中…</span>
@@ -441,7 +441,10 @@ function captureAskForStuck() {
   if (snapshot) void requestStuckExtract(snapshot)
 }
 
-const { ocrFileInput, ocrRunning, ocrError, triggerOcrPick, onOcrPick } = usePracticeOcr(userAnswer)
+const { ocrFileInput, ocrRunning, ocrError, triggerOcrPick, onOcrPick } = usePracticeOcr(
+  userAnswer, () => isQa.value && !submitting.value && !isAnswerSubmitted.value
+    ? currentQuestion.value?.question_id : undefined,
+)
 
 const fillBlankCount = computed(() => {
   const ans = currentQuestion.value?.question_answer ?? ''

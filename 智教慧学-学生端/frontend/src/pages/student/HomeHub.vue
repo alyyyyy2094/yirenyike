@@ -190,8 +190,8 @@ const review = computed(() => {
               <button v-else-if="planError || spineError" class="aly-btn" type="button" @click="refreshHome">重新读取</button>
               <RouterLink v-else-if="courseId" class="aly-btn" :to="{ path: STUDENT_ROUTE, query: courseQuery }">查看学习路线 <ArrowRight :size="16" /></RouterLink>
               <template v-else>
-                <RouterLink class="aly-btn" to=STUDENT_PRACTICE>题目练习 <ArrowRight :size="16" /></RouterLink>
-                <RouterLink class="text-link" to=STUDENT_LIBRARY>学习资料</RouterLink>
+                <RouterLink class="aly-btn" :to="STUDENT_PRACTICE">题目练习 <ArrowRight :size="16" /></RouterLink>
+                <RouterLink class="text-link" :to="STUDENT_LIBRARY">学习资料</RouterLink>
               </template>
               <span v-if="minutes && minutes > 0" class="minutes"><Clock3 :size="15" />约 {{ minutes }} 分钟</span>
             </div>
@@ -222,7 +222,7 @@ const review = computed(() => {
             </template>
             <p v-else-if="bookmarkLoading || loading" role="status">正在读取复习安排…</p>
             <p v-else-if="due === 0">今天没有到期的复习。</p>
-            <RouterLink v-else class="text-link" to=STUDENT_REVIEW>查看复习队列 <ChevronRight :size="14" /></RouterLink>
+            <RouterLink v-else class="text-link" :to="STUDENT_REVIEW">查看复习队列 <ChevronRight :size="14" /></RouterLink>
           </section>
         </aside>
       </div>

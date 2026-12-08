@@ -106,7 +106,7 @@ onMounted(async () => {
 
       <section v-else-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
-        <router-link class="aly-btn-ghost" to=STUDENT_LIBRARY>去知识库</router-link>
+        <router-link class="aly-btn-ghost" :to="STUDENT_LIBRARY">去知识库</router-link>
       </section>
 
       <template v-else>

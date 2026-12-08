@@ -1,5 +1,9 @@
 # 更新日志
 
+- fix（2026-12-07）：修复学生端 12 处路由常量被当作字面量的导航链接，覆盖练习页与 404 页返回入口。
+
+- fix（2026-12-07）：练习页切题或提交后丢弃迟到的拍照 OCR 响应，切题后隔离旧题 AI 分析与问答响应。
+
 - refactor（2026-12-06）：AM-08 P4/P5 教学运行时退场。删除 P4/P5 执行栈（`teaching_runtime/p4`、`p5`，约 5,300 行），P3 成为唯一权威/唯一被构造的运行时；`build_teaching_runtime` 迁到 `teaching_runtime/factory.py` 恒返回 P3；原 `p4/` 中被线上业务复用的 13 个课程域模块迁到 `app/services/teaching_domain/`，导入语义不变；旧 P4/P5 回合由 `p3/teaching.py` + `legacy_p4_state.py` 按 `_runtime_version` 回填只读扩展字段；`authority.py` 把 P4/P5 标为 `retired`，`/rollout` 恒 P3、`formal_command_version=null`；`formal` 与 `skill_practice`/`edit_example`/`practice_example` 返回 410；删除仅 P4/P5 使用的 8 个配置与两版本总开关，无数据库迁移（`alembic heads` 单 head）。定向 authority/rollout/api/capabilities/legacy_read **32 passed / 94 subtests**、后端全量见验收文档，`vue-tsc` 与契约 `--check` 通过；未改判分、掌握度、SM-2、正式写权限或前端功能。见[计划](docs/plans/一人一课-AM08-P4P5退场-计划-2026-12-06.md)、[决策](docs/engineering/AM-08-P4P5退场决策-2026-12-06.md)与[验收](docs/verification/AM-08-P4P5退场验收-2026-12-06.md)。
 - fix（2026-12-06）：PR #168 CI 修复：`export_openapi.py` 与 `audit_response_models.py` 在无 `.env` 的 CI 环境补 `AI_SERVICE_URL` 占位，避免 `Settings` 校验在生成 OpenAPI 前失败；新增对应回归测试。本地契约 `--check` 与工具测试通过。
 - refactor（2026-12-05）：AM-09 剩余 JSON GET 收尾第十批：新增 `learning_gateway_out.py`，把剩余 **26** 个可安全 JSON 化的 GET 一次补齐，含认证/每日/材料/知识统计、OCR/视频/考试/KG 网关、练习覆盖/校准/抽题、学习助手回合和掌握度层级；代理/运行时动态载荷用 `DynamicJSON`，SSE/文件/MCP/动态图共 **10** 个 GET 明确例外。response_model 覆盖 **151/248**，所有可 JSON 化 GET 已覆盖，生成 TS **3,193 行/88.2 KB**；backend 全量 **1877 passed / 18 skipped / 1342 subtests**、后端定向 **117 passed / 9 subtests** + 契约 **8 passed**、前端 **385 tests**、`vue-tsc` 与生产构建通过。见[记录](docs/engineering/AM-09剩余JSON-GET收尾-2026-12-05.md)与[验收](docs/verification/AM-09剩余JSON-GET收尾验收-2026-12-05.md)。
