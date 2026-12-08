@@ -263,15 +263,13 @@ class RuntimeEventPage(BaseModel):
 
 
 class RuntimeVersionPolicy(BaseModel):
-    """AM-08：运行时版本的权威/退场状态与退场条件。"""
+    """AM-08：运行时版本的权威/实验状态与退场条件。"""
 
     version: str
-    status: Literal["authoritative", "experimental", "disabled", "retired"]
+    status: Literal["authoritative", "experimental", "disabled"]
     enabled: bool
     owner: str
     review_by: str | None = None
-    retired_at: str | None = None
-    decision_ref: str | None = None
     retirement_condition: str
 
 

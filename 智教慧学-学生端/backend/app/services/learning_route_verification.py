@@ -35,7 +35,7 @@ from app.services.learning_general_resources import (
 )
 from app.services.learning_preview_exposure import record_preview_exposure
 from app.services.learning_run_service import LearningRunService
-from app.services.teaching_domain import course_checkpoints
+from app.services.teaching_runtime.p4 import course_checkpoints
 
 # 全课程已登记的知识点都可发起主动核验；具体题面仍由现有规则题生成器决定。
 VERIFICATION_TTL_MINUTES = 30

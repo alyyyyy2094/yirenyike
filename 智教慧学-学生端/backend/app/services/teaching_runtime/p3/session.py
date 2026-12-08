@@ -314,10 +314,10 @@ class SessionMixin:
         return context, True
 
     async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
-        if body.command is not None and body.command.kind == "formal":
-            # P5 正式命令适配已于 2026-12-06 退场，formal 命令不再受理。
-            raise problem(410, ErrorCode.WRITE_NOT_ENABLED,
-                          "正式命令适配已随 P5 退场；请改用直接 REST 写入口")
+        if body.command is not None and body.command.kind == "formal" \
+                and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
+            raise problem(403, ErrorCode.WRITE_NOT_ENABLED,
+                          "正式命令适配未启用；当前只允许只读教学动作")
         context = await self._resolve_context(student, body.course_id, body.conversation_id, lock=True)
         course_id = int(context.course_id)
         conversation_id = context.id if isinstance(context, LearningConversation) else self.conversation_id(student, course_id)

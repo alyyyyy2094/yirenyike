@@ -80,7 +80,7 @@ def test_external_exercise_catalog_works_offline_and_respects_withdrawal(query, 
 
 def test_all_registered_curriculum_topics_search_then_have_a_solvable_question():
     from app.services.learning_tool_topics import topic_from_message
-    from app.services.teaching_domain import course_checkpoints as course
+    from app.services.teaching_runtime.p4 import course_checkpoints as course
 
     registry = course.course_registry()[0]
     assert len(registry) == 94
@@ -94,7 +94,7 @@ def test_all_registered_curriculum_topics_search_then_have_a_solvable_question()
 
 
 def test_inline_sources_require_explicit_permission_and_exclude_seen_questions():
-    from app.services.teaching_domain import course_checkpoints as course
+    from app.services.teaching_runtime.p4 import course_checkpoints as course
 
     for topic in ("bfs", "circular_queue"):
         question = course.select_external_question(topic, "", "", set(), prefer_inline=True)

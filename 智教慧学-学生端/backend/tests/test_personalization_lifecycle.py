@@ -17,7 +17,7 @@ from app.services.consolidation_service import PreferenceService
 from app.services.learning_run_service import now
 from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
 from app.services.learning_strategy_attempts import LearningStrategyAttemptService
-from app.services.teaching_domain.state import TeachingStrategyAttempt
+from app.services.teaching_runtime.p4.state import TeachingStrategyAttempt
 
 
 class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):

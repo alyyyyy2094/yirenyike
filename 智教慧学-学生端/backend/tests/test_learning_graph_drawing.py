@@ -13,7 +13,7 @@ from app.services.learning_graph_drawing import (
     topological_trace,
 )
 from app.services.learning_tool_service import ExampleInput, simulate_example
-from app.services.teaching_domain.preflight import unweighted_critical_activities
+from app.services.teaching_runtime.p4.preflight import unweighted_critical_activities
 
 
 class GraphDrawingTests(unittest.TestCase):

@@ -2772,12 +2772,10 @@ export interface RuntimeTurnSummary {
 
 export interface RuntimeVersionPolicy {
   version: string;
-  status: "authoritative" | "experimental" | "disabled" | "retired";
+  status: "authoritative" | "experimental" | "disabled";
   enabled: boolean;
   owner: string;
   review_by?: string | null;
-  retired_at?: string | null;
-  decision_ref?: string | null;
   retirement_condition: string;
 }
 

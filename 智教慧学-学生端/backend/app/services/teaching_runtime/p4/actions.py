@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from app.services.teaching_domain.state import TeachingState, TeachingStrategyAttempt
+from app.services.teaching_runtime.p4.state import TeachingState, TeachingStrategyAttempt
 
 TeachingAction = Literal[
     "continue_hint",

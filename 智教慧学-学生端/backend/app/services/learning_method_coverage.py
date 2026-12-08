@@ -24,7 +24,7 @@ from app.services.learning_verification_rules import (
     method_rule_id,
     rule_meta,
 )
-from app.services.teaching_domain.course_checkpoints import (
+from app.services.teaching_runtime.p4.course_checkpoints import (
     course_registry,
     exercise_scope,
 )

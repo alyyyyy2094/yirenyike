@@ -1,13 +1,9 @@
-"""P8：教学运行时版本常量与历史回合兼容。
-
-AM-08 退场后 P4/P5 执行栈已删除，唯一权威运行时固定为 P3。本模块只保留：
-
-- 版本常量（`runtime_version_for_turn` 仍需识别历史 `p4`/`p5` 记录以读取旧回合）；
-- `runtime_version_for_turn` 读取受理时记录的版本，缺省/未知回退 P3；
-- 灰度状态只读口径，`target_version` 恒为 P3、不再有可切换的实验版本。
+"""P8：教学运行时按会话稳定分桶的灰度、排空与回退辅助。
 
 设计边界：
-- 分桶/灰度不再决定执行版本；历史字段 `canary_percent`/`salt` 只为兼容旧接口形状；
+- 分桶只由 `salt:conversation_id` 的哈希决定，同一学生/课程始终落在同一版本；
+- `percent=100` 保持既有行为，`percent=0` 全部回退 P3 只读骨架；
+- 实际运行版本写入 `learning_turns.input["_runtime_version"]`，后台恢复按回合版本路由；
 - 本模块不改业务账本，不写掌握度、作答或复习。
 """
 from __future__ import annotations
@@ -20,30 +16,43 @@ from app.core.config import settings
 VERSION_P3 = "p3"
 VERSION_P4 = "p4"
 VERSION_P5 = "p5"
-# 仍保留 p4/p5 以识别历史回合；执行只走 P3。
 SUPPORTED_VERSIONS = (VERSION_P3, VERSION_P4, VERSION_P5)
 
 
 def target_version() -> str:
-    """唯一权威运行时固定为 P3。"""
+    """返回当前配置下最高可用的运行时版本。"""
+    if settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
+        return VERSION_P5
+    if settings.TEACHING_RUNTIME_TEACHING_ENABLED:
+        return VERSION_P4
     return VERSION_P3
 
 
 def conversation_bucket(conversation_id: str) -> int:
-    """把会话稳定映射到 0～99；只用于只读诊断，不再影响执行版本。"""
+    """把会话稳定映射到 0～99；不使用 Python 进程随机哈希。"""
     material = f"{settings.TEACHING_RUNTIME_CANARY_SALT}:{conversation_id}".encode("utf-8")
     value = int(hashlib.sha256(material).hexdigest()[:8], 16)
     return value % 100
 
 
-def assigned_version(conversation_id: str | None = None) -> str:
-    """灰度已退场，任何会话都分配到 P3。"""
-    return VERSION_P3
+def assigned_version(conversation_id: str) -> str:
+    """按配置把会话分配到目标版本或 P3 对照版本。"""
+    target = target_version()
+    if target == VERSION_P3:
+        return VERSION_P3
+    percent = int(settings.TEACHING_RUNTIME_CANARY_PERCENT)
+    if percent >= 100:
+        return target
+    if percent <= 0:
+        return VERSION_P3
+    return target if conversation_bucket(conversation_id) < percent else VERSION_P3
 
 
-def assigned_version_for_command(conversation_id: str | None, command_kind: str | None = None) -> str:
-    """正式命令（formal）已随 P5 退场，命令一律回到 P3 路由。"""
-    return VERSION_P3
+def assigned_version_for_command(conversation_id: str, command_kind: str | None = None) -> str:
+    """正式命令必须落到 P5；P3/P4 不执行 formal，不能作为它的灰度对照。"""
+    if command_kind == "formal" and settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
+        return VERSION_P5
+    return assigned_version(conversation_id)
 
 
 def runtime_version_for_turn(turn: Any) -> str:
@@ -54,20 +63,20 @@ def runtime_version_for_turn(turn: Any) -> str:
 
 
 def rollout_status(conversation_id: str | None = None) -> dict[str, Any]:
-    """只读灰度状态，供运维查询和页面诊断；不包含账号密钥。"""
+    """返回只读灰度状态，供运维查询和页面诊断；不包含账号密钥。"""
     status: dict[str, Any] = {
-        "target_version": VERSION_P3,
+        "target_version": target_version(),
         "control_version": VERSION_P3,
         "canary_percent": int(settings.TEACHING_RUNTIME_CANARY_PERCENT),
         "salt": settings.TEACHING_RUNTIME_CANARY_SALT,
         "drain_enabled": bool(settings.TEACHING_RUNTIME_DRAIN_ENABLED),
-        # P5 已退场：正式命令版本恒为 None。
-        "formal_command_version": None,
+        # 正式命令不参与 P3 对照；开启 P5 时始终走 P5。
+        "formal_command_version": VERSION_P5 if settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED else None,
     }
     if conversation_id:
         status.update({
             "conversation_id": conversation_id,
             "bucket": conversation_bucket(conversation_id),
-            "assigned_version": VERSION_P3,
+            "assigned_version": assigned_version(conversation_id),
         })
     return status

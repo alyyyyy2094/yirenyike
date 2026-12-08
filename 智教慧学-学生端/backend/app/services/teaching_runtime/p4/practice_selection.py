@@ -10,7 +10,7 @@ from app.services.learning_exercise_features import (
 from app.services.learning_online_search import practice_search_term
 from app.services.learning_quick_partition_checks import boundary_instance
 from app.services.learning_verification_rules import checkpoint_structure, generate_variants, _optionize
-from app.services.teaching_domain import course_checkpoints as course
+from app.services.teaching_runtime.p4 import course_checkpoints as course
 
 
 QUICK = "quick_partition"

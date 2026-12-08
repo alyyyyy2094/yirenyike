@@ -41,8 +41,8 @@ from app.schemas.teaching_runtime import (
     UpdateRuntimeConversation,
 )
 from app.services.teaching_runtime.authority import authority_status
-from app.services.teaching_runtime.factory import build_teaching_runtime
 from app.services.teaching_runtime.p3.runtime import TeachingRuntime
+from app.services.teaching_runtime.p4 import build_teaching_runtime
 from app.services.teaching_runtime.capabilities import public_capabilities
 from app.services.teaching_runtime.rollout import (
     VERSION_P3,
@@ -54,9 +54,6 @@ from app.services.teaching_runtime.rollout import (
 router = APIRouter()
 logger = logging.getLogger(__name__)
 _TASKS: set[asyncio.Task] = set()
-
-# P4/P5 退场后仅存执行链路；这些命令只在已退场的运行时里实现，统一返回 410。
-_RETIRED_COMMANDS = {"skill_practice", "edit_example", "practice_example"}
 
 
 def _draining() -> None:
@@ -161,9 +158,9 @@ async def accept_runtime_turn(
         f"course:{user['id']}:{data.course_id}" if data.course_id is not None else None
     )
     command_kind = data.command.kind if data.command is not None else None
-    if command_kind in _RETIRED_COMMANDS:
-        raise HTTPException(status_code=410, detail="课程检查点和算例带练已随 P4/P5 退场，不再提供。")
     version = assigned_version_for_command(conversation_id or "", command_kind)
+    if version == VERSION_P3 and command_kind in {"skill_practice", "edit_example", "practice_example"}:
+        raise HTTPException(status_code=409, detail="当前会话未开启课程检查点和算例带练。")
     runtime = build_teaching_runtime(db, runtime_version=version)
     accepted = await runtime.accept_turn(user["id"], data)
     if not accepted.idempotent:
