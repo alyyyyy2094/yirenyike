@@ -1,5 +1,6 @@
 # 更新日志
 
+- feat（2026-12-08）：工作台按决策阶段附加意图、算例差异、等待、证据、工具和进度上下文，并提供同模型线上调用对照脚本。
 - fix（2026-12-08）：工作台保留续问中的算例修改，普通带练切换话题时保留诊断正确性，并在发布前校验演算结果，补齐二路归并拆分与合并演示。
 - revert（2026-12-08）：撤销 AM-08 P4/P5 退场（#169）。本机以 `TEACHING_RUNTIME_TEACHING_ENABLED=true` 显式运行 P4/P5，退场后运行时对话退化为 P3 只读骨架占位话术、无法带学（如「带我学习归并排序」）。恢复 `teaching_runtime/p4`、`p5` 执行栈与相关配置/测试/CI，`target_version()` 重新按开关返回 p4/p5。保留 AM-09 node-states 模型（#171）与 AM-12 前端修复（#170，无冲突）。
 - refactor（2026-12-08）：AM-09 补口：`GET /api/kg/graph/node-states`（本项目自有结构化返回）补 `GraphNodeStates` 显式响应模型，`response_model` 覆盖 151→152/248。其余 96 条为写路径与文件/SSE/MCP/AI 动态图例外，按计划边界不套静态模型（见验收文档）。`export_openapi.py --check`、`audit_response_models.py --check` 通过。

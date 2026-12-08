@@ -19,6 +19,7 @@ from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDir
 from app.services.teaching_runtime.p4.intent import resumed_request
 from app.services.teaching_runtime.p4.preflight import replace_array_in_problem, unweighted_critical_activities
 from app.services.teaching_runtime.p4.state import TeachingState, dump_state, set_capability
+from app.services.teaching_runtime.p4.turn_context import bound_turn_context, build_turn_context, public_reference
 
 
 class RoutingMixin:
@@ -51,17 +52,37 @@ class RoutingMixin:
             if current is None:
                 await self._event(turn, "route_started")
             route_started = time.monotonic()
+            history_rows = await self._recent_chat_turns(turn) if current is None else []
+            route_context = None
+            protected = False
+            if settings.TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED and current is None:
+                protected = bool(state.get("hints_only")) or await self._independent_check(
+                    turn.stu_id, state["course_id"], state=state,
+                )
+                reference = public_reference(history_rows, teaching, message) if not protected else {}
+                route_context = build_turn_context(
+                    state=state, teaching=teaching, turn_input=turn.input or {}, message=message,
+                    reference=reference, phase="route", observation={}, remaining=self._remaining(state),
+                    protected=protected,
+                )
+                if reference.get("parameters") == teaching.example_arguments and reference.get("parameters"):
+                    route_context["reference"].pop("parameters")
+                    route_context["reference"]["parameters_via"] = "current_example"
+                route_context = bound_turn_context(route_context)
             route = await route_capability(
                 student_id=int(state["student_id"]), course_id=int(state["course_id"]),
                 message=message, current=current,
                 has_task=has_task,
                 port=self.capability_router,
-                history=await self._route_history(turn),
-                current_example=teaching.example_arguments or None,
+                history=self._format_route_history(history_rows) if not protected else None,
+                current_example=(teaching.example_arguments or None) if not protected else None,
+                turn_context=route_context,
             )
             if current is None:
                 route_ms = max(0, int((time.monotonic() - route_started) * 1000))
-                await self._event(turn, "route_finished", {"duration_ms": route_ms})
+                await self._event(turn, "route_finished", {"duration_ms": route_ms, **(
+                    {"context_sections": sorted(route_context)} if route_context else {}
+                )})
                 budget = dict(state.get("budget") or {})
                 budget["route_calls"] = 1
                 state["budget"] = budget

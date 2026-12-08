@@ -79,6 +79,9 @@ from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.learning_external_exercises import exercise_reference, inline_exercise_reference
 from app.services import learning_skill_diagnostics as skills, learning_interactive_examples as interactive
 from app.services.teaching_runtime.p4.intent import LONGER_ARRAY, PROCESS_REQUEST, demo_discrepancy
+from app.services.teaching_runtime.p4.turn_context import (
+    REFERENCE_REQUEST, build_turn_context, public_reference, public_wait,
+)
 from app.services.learning_examples.catalog import (
     ExampleSpec,
     get_example,
@@ -998,16 +1001,22 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         })
 
 
-    async def _route_history(self, turn) -> list[str]:
+    async def _recent_chat_turns(self, turn) -> list[LearningTurn]:
         if not turn.conversation_id.startswith("chat-"):
             return []
         rows = await self.db.scalars(select(LearningTurn).where(
             LearningTurn.stu_id == turn.stu_id, LearningTurn.conversation_id == turn.conversation_id,
+            LearningTurn.input["course_id"].as_integer() == (turn.input or {}).get("course_id"),
             LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
             LearningTurn.status == "finished",
         ).order_by(LearningTurn.revision.desc()).limit(4))
+        return list(rows)
+
+
+    @staticmethod
+    def _format_route_history(rows: list[LearningTurn]) -> list[str]:
         history = []
-        for row in reversed(list(rows)):
+        for row in reversed(rows):
             message = str((row.input or {}).get("display_message") or (row.input or {}).get("message") or "")[:350]
             result = str((row.result or {}).get("response_text") or (row.result or {}).get("text") or "")[:450]
             if message:
@@ -1131,6 +1140,8 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
         capability = str(state.get("capability") or teaching.capability or "tutor")
         observation = dict(state.get("last_observation") or {})
+        if "wait" in observation:
+            observation["wait"] = public_wait(observation["wait"], (turn.input or {}).get("wait_kind"))
         if focus:
             if independent_check:
                 return await self._reading_fallback(state, focus)
@@ -1189,6 +1200,20 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 )
                 state["scaffold_processed_turn"] = turn.id
                 teaching = TeachingState.model_validate(state["teaching"])
+        addons = None
+        if settings.TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED:
+            raw = str((state.get("current_action") or {}).get("source_message") or learner_input.get("message") or message)
+            protected = independent_check or bool(state.get("hints_only"))
+            reference = public_reference(await self._recent_chat_turns(turn), teaching, raw) if (
+                not protected and REFERENCE_REQUEST.search(raw)
+            ) else {}
+            addons = build_turn_context(
+                state=state, teaching=teaching, turn_input=learner_input, message=message,
+                reference=reference, phase="coordinate", observation=observation, remaining=remaining,
+                protected=protected, personalization=personalization, section_uid=section_uid,
+            )
+            addons["remaining_seconds"] = int(max(0, min(300, self._remaining_seconds(state))))
+        allowed_action_names = set() if focus else {"demonstrate_process"} if generic_demo else {"simulate_example"} if repair_demo else None
         payload = build_step_input(
             state=teaching, message=message, last_observation=observation,
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
@@ -1201,23 +1226,19 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             hints_only=bool(state.get("hints_only")),
             has_material=bool(material_source),
             allow_open_review=allow_open_review,
+            allowed_action_names=allowed_action_names,
+            allow_experts=not (focus or generic_demo or repair_demo),
+            turn_context=addons,
         )
-        if focus:
-            payload["available_actions"] = []
-            payload["available_experts"] = []
-        elif generic_demo or repair_demo:
-            tool = "simulate_example" if repair_demo else "demonstrate_process"
-            payload["available_actions"] = [
-                item for item in payload["available_actions"] if item["name"] == tool
-            ]
-            payload["available_experts"] = []
         if payload["context_budget"].get("fits") is False:
             if focus:
                 return await self._reading_fallback(state, focus)
             return await self._partial_finish(turn, state, "当前题面与必要约束超出上下文预算")
         self._bump(state, "model_calls")
         completed = "\n\n".join(state.get("partial_replies") or [])
-        await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000]})
+        await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000], **(
+            {"context_sections": sorted(payload["turn_context"])} if payload.get("turn_context") else {}
+        )})
         if not await self.renew_lease(
             turn.id, owner=str(state.get("lease_owner") or turn.lease_owner or ""),
             generation=int(state.get("generation", 0)),
@@ -1525,6 +1546,11 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         if decision.get("name") and (result.get("tool_result") is not None or result.get("tool_error")):
             fingerprint = _hash({"name": decision["name"], "arguments": decision.get("arguments") or {}})
             result["tool_history"] = list(dict.fromkeys([*state.get("tool_history", []), fingerprint]))
+            if settings.TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED:
+                activity = {"name": str(decision["name"]), "status": "completed"}
+                if error := result.get("tool_error"):
+                    activity.update(status="failed", code=str(error.get("code") or "TOOL_ERROR"))
+                result["tool_activity"] = [*state.get("tool_activity", [])[-3:], activity]
         if result.get("tool_error"):
             self._bump(result, "tool_calls")
             result["last_observation"] = {

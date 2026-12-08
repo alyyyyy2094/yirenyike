@@ -100,6 +100,7 @@ class RuntimeGraphState(TypedDict, total=False):
     current_action: dict[str, Any] | None
     plan_hints_only: bool
     tool_history: list[str]
+    tool_activity: list[dict[str, str]]
     demo_expectation: dict[str, Any] | None
     demo_repair_attempted: bool
     partial_replies: list[str]

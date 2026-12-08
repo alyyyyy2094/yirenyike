@@ -123,6 +123,20 @@
       "title": "Context Budget",
       "type": "object"
     },
+    "turn_context": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "maxProperties": 12,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Turn Context"
+    },
     "repair_error": {
       "anyOf": [
         {

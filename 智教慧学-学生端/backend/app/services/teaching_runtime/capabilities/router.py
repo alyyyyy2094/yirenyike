@@ -14,7 +14,8 @@ from .spec import CapabilityId, CapabilityRoute
 class CapabilityRouterPort(Protocol):
     async def route(self, *, student_id: int, course_id: int, message: str,
                     current: str | None = None, has_task: bool = False,
-                    history: list[str] | None = None, current_example: dict | None = None) -> dict[str, Any]:
+                    history: list[str] | None = None, current_example: dict | None = None,
+                    turn_context: dict | None = None) -> dict[str, Any]:
         ...
 
 
@@ -73,6 +74,7 @@ async def route_capability(
     port: CapabilityRouterPort | None = None,
     history: list[str] | None = None,
     current_example: dict | None = None,
+    turn_context: dict | None = None,
 ) -> CapabilityRoute:
     """执行 auto 路由；任何异常都降级为 tutor，不抛给回合执行器。"""
     if not message.strip():
@@ -91,6 +93,8 @@ async def route_capability(
             context["history"] = history
         if current_example:
             context["current_example"] = current_example
+        if turn_context:
+            context["turn_context"] = turn_context
         raw = await port.route(
             student_id=student_id, course_id=course_id, message=message[:4000],
             current=current, has_task=has_task,

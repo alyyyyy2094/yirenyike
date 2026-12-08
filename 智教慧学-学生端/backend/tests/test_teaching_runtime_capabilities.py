@@ -1316,6 +1316,27 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({frame["phase"] for frame in b["process_steps"]}, {"input", "split", "merge"})
         self.assertEqual(b["process_steps"][-1]["array"], sorted(b["parameters"]["values"]))
 
+    async def test_context_enrichment_reaches_both_model_ports_and_can_be_disabled(self):
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        accepted = await self.accept(runtime, request_id="enrichment-base", conversation_id=chat.id, run_id=None,
+                                     section_uid=None, capability="demo", message="无向边 A-B(2)、A-C(1)、B-C(17)，从 A 开始演示 Dijkstra。")
+        base = await runtime.run_turn(accepted.turn_id, owner="context-test")
+        self.assertEqual(base.status.value, "finished")
+        with patch.object(settings, "TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED", True):
+            await self.chat_turn(runtime, chat, "enrichment-on", "刚才图里 B-C 的直连边权是多少？")
+        route_context = router.calls[-1]["turn_context"]
+        self.assertEqual(route_context["reference"]["turn_id"], base.turn_id)
+        payload = self.coordinator.payloads[-1]
+        self.assertEqual(payload["turn_context"]["reference"]["parameters"]["weighted_edges"][-1], ["B", "C", 17])
+        self.assertTrue(payload["turn_context"]["tool_outcomes"])
+        with patch.object(settings, "TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED", False):
+            await self.chat_turn(runtime, chat, "enrichment-off", "刚才图里 B-C 的直连边权是多少？")
+        self.assertNotIn("turn_context", router.calls[-1])
+        self.assertNotIn("turn_context", self.coordinator.payloads[-1])
+
     async def test_intent_graph_edits_change_only_requested_data(self):
         router = FakeRouter("demo")
         runtime = await self.runtime(router)

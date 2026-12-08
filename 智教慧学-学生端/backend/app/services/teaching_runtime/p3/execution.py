@@ -266,7 +266,7 @@ class ExecutionMixin:
             "budget", "pending_actions", "current_action", "plan_hints_only", "hints_only",
             "artifacts", "partial_replies", "tool_history", "task_context", "task_context_provided",
             "teaching_version", "wait_id", "scaffold_processed_turn", "decision", "error",
-            "demo_expectation", "demo_repair_attempted", "tool_error",
+            "demo_expectation", "demo_repair_attempted", "tool_error", "tool_activity",
         )
         data = {key: state[key] for key in important if key in state}
         data["truncated"] = True

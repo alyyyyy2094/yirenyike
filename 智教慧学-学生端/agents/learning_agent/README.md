@@ -273,6 +273,8 @@ learning_agent/
 后续模型凭据与 AgentArts 平台凭据分别配置，真实凭据不进入源码、样例或 Git。首轮交接见仓库 `docs/interfaces/B线首轮规划契约-2026-11-03.md`；当前结构及诊断格式见 `docs/interfaces/三角色边界与诊断契约-2026-11-03.md`，本次验证见 `docs/verification/三角色结构与诊断契约验收-2026-11-03.md`。
 ## 教学动作路由
 
+`/route-capability` 与 `/teaching/step` 支持可选 `turn_context`。后端负责投影同会话引用、公开等待、实际结果、授权工具及预算，默认启用的后端需要配合支持该字段的 Agent。滚动升级时先更新 Agent，或暂设 `TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED=false`。关闭时两端使用原输入，详见[内部接口](../../docs/interfaces/工作台ReAct上下文投影-接口-2026-12-08.md)。
+
 工作台演示使用已有 `actions[].instruction` 和 `method`，保留学生对旧算例的原始修改。遇到后端拦截的演示，`/teaching/step` 可在 `last_observation.kind=demo_mismatch` 中收到预期、实参和差异，在本轮权限内补救一次。详见[演示约束与结果校验](../../docs/interfaces/工作台意图执行与结果校验-接口-2026-12-08.md)。
 
 `has_task` 表示后端已校验本轮绑定本人进行中或已暂停的正式任务。为 false 时，模型在其他教学能力中选择，开始学习目标仍由学生通过显式入口确认。
