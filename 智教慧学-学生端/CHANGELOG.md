@@ -1,5 +1,6 @@
 # 更新日志
 
+- refactor（2026-12-08）：AM-09 补口：`GET /api/kg/graph/node-states`（本项目自有结构化返回）补 `GraphNodeStates` 显式响应模型，`response_model` 覆盖 151→152/248。其余 96 条为写路径与文件/SSE/MCP/AI 动态图例外，按计划边界不套静态模型（见验收文档）。`export_openapi.py --check`、`audit_response_models.py --check` 通过。
 - fix（2026-12-07）：修复学生端 12 处路由常量被当作字面量的导航链接，覆盖练习页与 404 页返回入口。
 
 - fix（2026-12-07）：练习页切题或提交后丢弃迟到的拍照 OCR 响应，切题后隔离旧题 AI 分析与问答响应。

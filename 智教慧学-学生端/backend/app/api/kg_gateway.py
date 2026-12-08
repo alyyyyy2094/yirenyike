@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.schemas.learning_gateway_out import DynamicJSON, KgBuildQuality
+from app.schemas.learning_gateway_out import DynamicJSON, GraphNodeStates, KgBuildQuality
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
 from app.core.upload import read_text_if_text, save_upload_to_temp
@@ -575,7 +575,7 @@ async def get_graph_data(
 # GET /graph/node-states — 单个知识点的学习状态明细（个人，非代理）
 # ---------------------------------------------------------------------------
 
-@router.get("/graph/node-states")
+@router.get("/graph/node-states", response_model=GraphNodeStates)
 async def get_graph_node_states(
     node_name: str = Query(..., min_length=1, description="知识点名（图谱节点规范名）"),
     graph_name: str | None = Query(None, min_length=1, description="图谱名（用于按图过滤同名条目，可省）"),
