@@ -388,7 +388,7 @@ def checkpoint_structure(source: dict | None, *, include_quick: bool = True) -> 
     method = instance.get("method")
     if method != "bfs" and not (include_quick and method == "quick_partition"):
         return None
-    from app.services.teaching_runtime.p4.pilot import source_shape
+    from app.services.teaching_domain.pilot import source_shape
 
     return source_shape(instance, method)
 

@@ -8,7 +8,7 @@ from math import ceil
 from random import Random
 from time import perf_counter
 
-from app.services.teaching_runtime.p4 import pilot
+from app.services.teaching_domain import pilot
 
 
 def check_bfs() -> dict:

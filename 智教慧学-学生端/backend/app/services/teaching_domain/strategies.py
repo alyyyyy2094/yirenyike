@@ -8,9 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from app.services.teaching_runtime.p4.actions import consecutive_misses
-from app.services.teaching_runtime.p4.decisions import TeachingDecision
-from app.services.teaching_runtime.p4.state import TeachingStrategyAttempt
+from app.services.teaching_domain.actions import consecutive_misses
+from app.services.teaching_domain.decisions import TeachingDecision
+from app.services.teaching_domain.state import TeachingStrategyAttempt
 from app.services.tool_specs import TOOL_SPECS
 
 

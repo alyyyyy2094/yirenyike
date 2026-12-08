@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 
 from app.services.teaching_runtime.capabilities.router import parse_route
-from app.services.teaching_runtime.p4.decisions import TeachingDecision
+from app.services.teaching_domain.decisions import TeachingDecision
 
 AGENT_ROOT = Path(__file__).resolve().parents[2] / "agents" / "learning_agent"
 if str(AGENT_ROOT) not in sys.path:

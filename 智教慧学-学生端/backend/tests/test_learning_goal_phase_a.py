@@ -1516,7 +1516,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         return run
 
     async def test_resume_replenishes_exhausted_quick_partition_forms_without_losing_attempts(self):
-        from app.services.teaching_runtime.p4.pilot import partition_shape
+        from app.services.teaching_domain.pilot import partition_shape
 
         run = await self.quick_partition_at_verification()
         saved = self.session.get(LearningRun, run["id"])

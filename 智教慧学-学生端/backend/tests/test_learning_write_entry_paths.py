@@ -123,13 +123,10 @@ class WriteEntryPathTests(unittest.TestCase):
         self.assertIn("/submit", handlers)
         self.assertTrue(_calls_facade(handlers["/submit"]))
 
-    def test_p5_formal_adapter_uses_facade_for_formal_writes(self):
-        source = (ROOT / "app/services/teaching_runtime/p5/formal.py").read_text(encoding="utf-8")
-        for action in (
-            "create_run", "confirm_goal", "control_run", "submit_attempt",
-            "help_attempt", "replace_attempt", "retry_practice",
-        ):
-            self.assertIn(f"self.writes.{action}", source, action)
+    def test_p5_formal_adapter_retired(self):
+        # AM-08 退场：P5 正式命令适配器已删除，正式写入口收敛为 LearningWriteEntry。
+        self.assertFalse((ROOT / "app/services/teaching_runtime/p5").exists())
+        self.assertFalse((ROOT / "app/services/teaching_runtime/p4").exists())
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from contextlib import suppress
 from app.core.config import settings
 from app.core.database import async_session
 from app.models.teaching_runtime import LearningTurn
-from app.services.teaching_runtime.p4 import build_teaching_runtime
+from app.services.teaching_runtime.factory import build_teaching_runtime
 from app.services.teaching_runtime.rollout import VERSION_P3, runtime_version_for_turn
 
 logger = logging.getLogger(__name__)

@@ -19,10 +19,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.core.database import Base
-from unittest.mock import AsyncMock, patch
 
 from app.models import Course, KgGraph, Student
-from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn, LearningTurnEffect
+from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
     CancelRuntimeExecution,
@@ -31,7 +30,6 @@ from app.schemas.teaching_runtime import (
     RuntimeCommand,
 )
 from app.services.teaching_runtime.p3.runtime import ExecutionLost, TeachingRuntime, utcnow
-from app.services.teaching_runtime.p5.formal import FormalCommandAdapter
 from integration_guard import guarded_database_url
 
 PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL") or os.getenv("INTEGRATION_DATABASE_URL")
@@ -221,36 +219,6 @@ class TeachingRuntimeP3PostgresTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(done.status.value, "cancelled")
             page = await runtime.event_page(901, accepted.turn_id, 0)
             self.assertEqual([event["type"] for event in page.events].count("turn_finished"), 1)
-
-    async def test_formal_effect_receipt_survives_interrupt_before_turn_finishes(self):
-        async with self.sessions() as db:
-            runtime = TeachingRuntime(db)
-            accepted = await runtime.accept_turn(901, AcceptRuntimeTurn(
-                course_id=910, request_id="pg-effect", message="正式结束",
-                command=RuntimeCommand(kind="note", arguments={"text": "effect"}),
-            ))
-            turn = await runtime._turn(901, accepted.turn_id)
-            adapter = FormalCommandAdapter(db)
-            arguments = {"action": "end", "run_id": "run-pg", "expected_version": 1}
-            with patch.object(
-                FormalCommandAdapter, "_dispatch",
-                new=AsyncMock(return_value={"run": {"id": "run-pg", "status": "ended"}}),
-            ) as dispatch:
-                first = await adapter.execute(student=901, turn=turn, arguments=arguments)
-                self.assertEqual(first["status"], "applied")
-                await db.commit()
-            # 模拟回执已写入、回合尚未结束就中断：新会话重放必须返回同一回执。
-            async with self.sessions() as second:
-                replay_turn = await second.get(LearningTurn, accepted.turn_id)
-                replay = await FormalCommandAdapter(second).execute(
-                    student=901, turn=replay_turn, arguments=arguments,
-                )
-                self.assertEqual(replay["effect_id"], first["effect_id"])
-                self.assertEqual(replay["status"], "applied")
-                count = await second.scalar(select(LearningTurnEffect).where(
-                    LearningTurnEffect.id == first["effect_id"],
-                ))
-                self.assertIsNotNone(count)
 
 
 if __name__ == "__main__":
