@@ -93,6 +93,18 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         result = await decide_teaching_step(self.settings, inputs, fake)
         self.assertEqual(result["decision"]["action"]["arguments"]["algorithm"], "bfs")
 
+    async def test_demo_repair_normalizes_model_tool_key_at_the_transport_boundary(self):
+        inputs = TeachingStepInput.model_validate(dict(PAYLOAD, capability="demo", last_observation={"kind": "demo_mismatch"}))
+        fake = AsyncMock()
+        decision = dict(DECISION, kind="tool", strategy="explain", wait=None, action={"tool": "simulate_example",
+                        "arguments": {"algorithm": "merge_sort_full", "values": [7, 1, 6, 3]}})
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["action"]["name"], "simulate_example")
+        untouched = inputs.model_copy(update={"last_observation": {}})
+        with self.assertRaises(ValidationError):
+            await decide_teaching_step(self.settings, untouched, fake)
+
     async def test_condition_update_aliases_and_trailing_text_are_normalized(self):
         inputs = TeachingStepInput.model_validate(PAYLOAD)
         fake = AsyncMock()
@@ -184,7 +196,7 @@ class PromptScopeTests(unittest.TestCase):
         self.assertIn("只回答被问到的部分", PROMPT)
         self.assertIn("只选与当前问题直接相关的字段", PROMPT)
         self.assertIn("只给答案，不附 chunk_id", PROMPT)
-        self.assertIn("一句话/简要回答不显示这条状态", PROMPT)
+        self.assertIn("审校与来源状态保存在回合元数据中", PROMPT)
         self.assertNotIn(
             "用 cards 的 conditions/complexity/steps/invariants/common_errors 组织回答",
             PROMPT,

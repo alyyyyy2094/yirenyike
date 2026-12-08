@@ -118,6 +118,29 @@ def merge_sort_passes(values: list[int]) -> list[list[int]]:
     return passes
 
 
+def merge_sort_trace(values: list[int]) -> list[dict]:
+    """记录递归拆分和回溯合并，逐趟练习继续使用 merge_sort_passes。"""
+    steps = [{"phase": "input", "array": list(values), "text": "从整个待排数组开始。"}]
+
+    def visit(segment: list[int], start: int) -> list[int]:
+        if len(segment) <= 1:
+            return segment
+        middle = len(segment) // 2
+        left, right = segment[:middle], segment[middle:]
+        scope = [start, start + len(segment) - 1]
+        steps.append({"phase": "split", "range": scope, "array": segment, "left": left, "right": right,
+                      "text": f"拆分下标 {scope[0]}～{scope[1]} 的子表。"})
+        left = visit(left, start)
+        right = visit(right, start + middle)
+        ordered = merge_ordered(left, right)
+        steps.append({"phase": "merge", "range": scope, "array": ordered, "left": left, "right": right,
+                      "text": f"合并下标 {scope[0]}～{scope[1]} 范围内的两个有序子表。"})
+        return ordered
+
+    visit(list(values), 0)
+    return steps
+
+
 def radix_passes(values: list[int]) -> list[list[int]]:
     digits = max((len(str(abs(value))) for value in values), default=0)
     result = list(values)

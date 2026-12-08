@@ -461,10 +461,10 @@ class PracticeMixin:
         return await self._decision_state(turn, state, self._tool_decision("simulate_example", base, state))
 
 
-    async def _start_scenario_practice(self, turn, state, base_turn_id, form):
+    async def _start_scenario_practice(self, turn, state, base_turn_id, form, *, base=None):
         if not await self._checkpoint_pilot_allowed(turn, state):
             return self._finish_with_artifact(state, "当前活动不开放算例练习。", "teaching_response", {})
-        base = await self._versioned_example(turn, state, base_turn_id)
+        base = base or await self._versioned_example(turn, state, base_turn_id)
         try:
             if not base or not isinstance(form, str):
                 raise ValueError("missing example")
@@ -500,8 +500,14 @@ class PracticeMixin:
     async def _resume_scenario_practice(self, turn, state, practice, answer, selected):
         if await self._independent_check(turn.stu_id, state["course_id"], state=state):
             return self._finish_with_artifact(state, "请先完成当前的独立验证。", "teaching_response", {})
-        if re.fullmatch(r"退出|跳过|结束练习", answer.strip()):
-            return self._finish_with_artifact(state, "已结束这次算例练习。", "teaching_response", {})
+        from app.services.teaching_runtime.p4.intent import resumed_request
+
+        if not selected and (request := resumed_request(answer)) is not None:
+            if not request:
+                return self._finish_with_artifact(state, "已结束这次算例练习。", "teaching_response", {})
+            if not self._has_started_task(state):
+                return await self._route_new_chat_request(turn, state, request)
+            return await self._scenario_wait(turn, state, practice["prompt"], "scenario_practice", practice)
         if _HINT_REQUEST.search(answer):
             return await self._scenario_wait(
                 turn, state, practice["prompt"] + "\n先从初态逐步写下每次操作的变化。", "scenario_practice", practice,
@@ -512,6 +518,10 @@ class PracticeMixin:
         if not tokens or len(tokens) > 24:
             return await self._scenario_wait(turn, state, practice["prompt"], "scenario_practice", practice)
         expected = practice["expected"]
+        if expected and all(re.fullmatch(r"-?\d+", value) for value in expected) and any(
+            not re.fullmatch(r"-?\d+", value) for value in tokens
+        ):
+            return await self._scenario_wait(turn, state, practice["prompt"], "scenario_practice", practice)
         correct = tokens == [value.casefold() for value in expected]
         position = next((i for i, (chosen, actual) in enumerate(zip(tokens, expected), 1)
                          if chosen != actual.casefold()), min(len(tokens), len(expected)) + 1)
@@ -532,11 +542,11 @@ class PracticeMixin:
         return self._finish_with_artifact(state, note, "practice_feedback", data)
 
 
-    async def _start_example_comparison(self, turn, state, changes, base_turn_id=None):
+    async def _start_example_comparison(self, turn, state, changes, base_turn_id=None, *, base=None):
         if (not turn.conversation_id.startswith("chat-") or (state.get("task_context") or {}).get("run_id")
                 or await self._independent_check(turn.stu_id, state["course_id"], state=state)):
             return self._finish_with_artifact(state, "当前可在普通对话里对照这个算例。", "teaching_response", {})
-        base = await self._versioned_example(turn, state, base_turn_id)
+        base = base or await self._versioned_example(turn, state, base_turn_id)
         if base and state.get("visual_spec"):
             try:
                 edited = self._visual_spec_arguments(state)

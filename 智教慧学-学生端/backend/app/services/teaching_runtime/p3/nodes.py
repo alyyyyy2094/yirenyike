@@ -315,6 +315,18 @@ class NodesMixin:
             "artifact_status": "validated", "artifact": state.get("artifact"),
         }}
 
+    def _tool_result_differences(self, state, name, arguments, data) -> list[str]:
+        return []
+
+    async def _reject_mismatched_tool(self, turn, state, name, arguments, data, differences):
+        await self._event(turn, "tool_error", {"name": name, "code": "DEMO_INTENT_MISMATCH",
+                                               "fields": differences}, commit=False)
+        return {**state, "phase": "tool_done", "tool_result": None, "artifact": None, "text": "",
+                "tool_error": {"code": "DEMO_INTENT_MISMATCH", "fields": differences,
+                               "actual": {"algorithm": (data or arguments).get("algorithm"),
+                                          "method": (data or arguments).get("method"), "arguments": arguments}},
+                "steps": int(state.get("steps", 0)) + 1}
+
     async def node_tool(self, state: RuntimeGraphState) -> RuntimeGraphState:
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
@@ -332,6 +344,8 @@ class NodesMixin:
             task_section = str((state.get("task_context") or {}).get("section_uid") or "")
             if task_section:
                 arguments.setdefault("section_uid", task_section)
+        if differences := self._tool_result_differences(state, name, arguments, None):
+            return await self._reject_mismatched_tool(turn, state, name, arguments, None, differences)
         section_uid = arguments.get("section_uid")
         personalization = await self._personalization(state["student_id"], state["course_id"])
         independent_check = await self._independent_check(state["student_id"], state["course_id"], state=state)
@@ -385,6 +399,8 @@ class NodesMixin:
             await self._event(turn, "tool_error", {"name": name, **error}, commit=False)
             return {**state, "phase": "tool_done", "tool_error": error, "steps": int(state.get("steps", 0)) + 1}
         data = result.data or {}
+        if differences := self._tool_result_differences(state, name, arguments, data):
+            return await self._reject_mismatched_tool(turn, state, name, arguments, data, differences)
         text, artifact = self._artifact(name, data, state, decision)
         await self._event(turn, "tool_finished", {
             "name": name, "duration_ms": result.duration_ms,
@@ -460,6 +476,8 @@ class NodesMixin:
         elif name == "review_open_answer":
             source_refs.append(f"learner-answer:{data['source_turn']}")
             text = "根据你的作答给出了逐项修改建议，供你修改和复核。"
+        elif name == "simulate_example" and data.get("process_steps"):
+            text = str(data.get("description") or "") + "\n\n可在下方逐步查看拆分和合并。"
         elif name == "simulate_example":
             feedback = data.get("feedback")
             feedback_text = ""

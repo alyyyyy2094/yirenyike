@@ -15,9 +15,9 @@ def public_parameters(arguments: dict) -> dict:
     return {key: value for key, value in arguments.items() if key not in omitted and value is not None}
 
 
-def spoken_change(message: str, base: dict) -> dict:
-    """只有明确的改动和对照请求才进入版本比较。"""
-    if not re.search(r"对比|对照|比较|变化|会怎样|会怎么样", message):
+def spoken_change(message: str, base: dict, *, comparison_only: bool = True) -> dict:
+    """从学生原话提取已支持的算例改动。"""
+    if comparison_only and not re.search(r"对比|对照|比较|变化|会怎样|会怎么样", message):
         return {}
     algorithm = base.get("algorithm")
     if algorithm in {"circular_queue", "queue"} and (
@@ -28,7 +28,7 @@ def spoken_change(message: str, base: dict) -> dict:
         return {"start": match[1].upper()}
     if algorithm == "bfs":
         edges = [tuple(edge) for edge in base.get("edges", [])]
-        if match := re.search(r"(添加|增加|删掉|删除|去掉)(?:一条)?(?:边)?\s*([A-Z\u3400-\u9fff])\s*(?:->|→|到|与|[-－])\s*([A-Z\u3400-\u9fff])", message, re.I):
+        if match := re.search(r"(添加|增加|删掉|删除|去掉|移除)(?:一条)?(?:边)?\s*([A-Z\u3400-\u9fff])\s*(?:->|→|到|与|[-－])\s*([A-Z\u3400-\u9fff])", message, re.I):
             edge = (match[2].upper(), match[3].upper())
             removed = [edge, edge[::-1]]
             if match[1] in ("添加", "增加") and not any(pair in edges for pair in removed):

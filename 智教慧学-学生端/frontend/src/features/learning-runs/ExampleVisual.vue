@@ -13,13 +13,17 @@ const names: Record<string, string> = {
   bfs: 'BFS', dfs: 'DFS', prim: 'Prim', shortest_path: '最短路径', topological: '拓扑排序',
   critical_path: '关键路径', tree_traversal: '二叉树遍历对照', tree_inorder: '二叉树中序',
   huffman: '哈夫曼', circular_queue: '循环队列', queue: '普通队列', stack: '栈',
-  quick_partition: '快排划分', binary_search: '折半查找', linked_list: '单链表', kmp_next: 'KMP 匹配',
+  quick_partition: '快排划分', merge_sort_full: '二路归并排序',
+  binary_search: '折半查找', linked_list: '单链表', kmp_next: 'KMP 匹配',
 }
 const index = ref(props.initialStep ?? 0)
 watch(() => props.data, () => { index.value = props.initialStep ?? 0 })
 
-const steps = computed<Array<Record<string, any>>>(() =>
-  Array.isArray(props.data.steps) ? props.data.steps as Array<Record<string, any>> : [])
+const recursiveMerge = computed(() => props.algorithm === 'merge_sort_full' && Array.isArray(props.data.process_steps))
+const steps = computed<Array<Record<string, any>>>(() => {
+  const frames = recursiveMerge.value ? props.data.process_steps : props.data.steps
+  return Array.isArray(frames) ? frames : []
+})
 const step = computed(() => steps.value[index.value] ?? null)
 const stepText = computed(() => {
   const nodeId = step.value?.active
@@ -157,6 +161,22 @@ function activeClass(position: number) {
           <span v-for="(item, position) in stackItems" :key="position" class="stack-item" :class="{ top: position === stackItems.length - 1 }">{{ item }}</span>
           <p v-if="step?.popped">出栈：{{ step.popped }}</p>
         </div>
+        <div v-else-if="recursiveMerge && step" class="merge-visual">
+          <div v-if="step.left && step.right" class="merge-branches">
+            <div v-for="(branch, branchIndex) in [step.left, step.right]" :key="branchIndex">
+              <span>{{ branchIndex === 0 ? '左子表' : '右子表' }}</span>
+              <div class="array-visual">
+                <span v-for="(value, position) in branch" :key="position" class="array-cell">{{ value }}</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <span>{{ step.phase === 'merge' ? '合并结果' : step.phase === 'split' ? '待拆分子表' : '原数组' }}</span>
+            <div class="array-visual">
+              <span v-for="(value, position) in arrayValues" :key="position" class="array-cell">{{ value }}</span>
+            </div>
+          </div>
+        </div>
         <div v-else-if="algorithm === 'quick_partition' && arrayValues.length" class="array-visual">
           <span v-for="(value, position) in arrayValues" :key="position" class="array-cell"
             :class="activeClass(position)">
@@ -231,6 +251,8 @@ function activeClass(position: number) {
 .stack-item.top { border-color: var(--color-primary); background: var(--accent-soft); }
 .stack-visual p { flex: 1 1 100%; margin: 2px 0 0; color: var(--text-secondary); font-size: 11px; }
 .array-visual { display: flex; flex-wrap: wrap; gap: 4px; }
+.merge-visual { display: grid; gap: 8px; }
+.merge-branches { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .array-cell { min-width: 30px; padding: 5px 7px; border: 1px solid var(--bg-divider); border-radius: 5px; text-align: center; font-size: 12px; }
 .array-cell small { display: block; color: var(--text-secondary); font-size: 10px; }
 .array-cell.low { border-color: var(--color-primary); }

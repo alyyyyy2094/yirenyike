@@ -48,7 +48,7 @@ _METHOD_ALIASES = {
     "后序遍历": "postorder", "后序": "postorder", "后根": "postorder",
     "层次遍历": "levelorder", "层序遍历": "levelorder", "按层遍历": "levelorder",
     "希尔排序": "shell_sort", "折半插入排序": "binary_insert", "堆排序": "heap_sort",
-    "归并排序": "merge_sort_full", "基数排序": "radix_sort_full",
+    "归并排序": "merge_sort_full", "merge_sort": "merge_sort_full", "基数排序": "radix_sort_full",
     "括号匹配": "bracket_match", "表达式求值": "expression_eval",
     "链地址法": "hash_chain", "拉链法": "hash_chain", "二次探测": "hash_quadratic",
     "双重散列": "hash_double", "再散列": "hash_rehash",

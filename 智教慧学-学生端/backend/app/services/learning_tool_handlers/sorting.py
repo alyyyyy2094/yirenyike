@@ -4,6 +4,7 @@ from __future__ import annotations
 from app.services.learning_algorithms.sort import (
     binary_search_trace,
     heap_sort_steps,
+    merge_sort_trace,
     merge_steps,
     quick_partition_trace,
     radix_steps,
@@ -98,7 +99,11 @@ def handle(args) -> dict | None:
                     "text": f"第 {frame['pass']} 趟按{digit}分配收集：{values}",
                 })
             description = f"基数排序，初始数组 {args.values}，从低位到高位逐趟分配和收集。"
-        return {"algorithm": args.algorithm, "description": description, "steps": steps}
+        result = {"algorithm": args.algorithm, "description": description, "steps": steps}
+        if args.algorithm == "merge_sort_full" and args.mode == "demonstrate":
+            result["process_steps"] = merge_sort_trace(args.values)
+            result["description"] = f"完整二路归并排序，初始数组 {args.values}，先递归拆分，再逐层合并。"
+        return result
     if args.algorithm == "quick_partition":
         if args.values is None or any(
             value is not None for value in (

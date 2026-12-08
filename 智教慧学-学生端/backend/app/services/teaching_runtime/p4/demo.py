@@ -5,10 +5,11 @@ import re
 import unicodedata
 from typing import Any
 
+from app.services import learning_interactive_examples as interactive
 from app.services.learning_examples.catalog import get_example, select_example
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_method_support import SUPPORTS
-from app.services.learning_tool_topics import algorithm_id, topic_from_message as _topic_from_message
+from app.services.learning_tool_topics import algorithm_id, method_id, topic_from_message as _topic_from_message
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState
 from app.services.teaching_runtime.p4.checkpoint_coaching import checkpoint_review_from_message
 from app.services.teaching_runtime.p4.common import (
@@ -16,6 +17,7 @@ from app.services.teaching_runtime.p4.common import (
     drawing_from_wait_prompt as _drawing_from_wait_prompt,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
+from app.services.teaching_runtime.p4.intent import LONGER_ARRAY, PROCESS_REQUEST
 from app.services.teaching_runtime.p4.preflight import (
     GRAPH_ALGORITHMS, bfs_drawing_check_from_message, binary_search_arguments,
     circular_queue_check_from_message, graph_algorithm_check_from_message, graph_data_supplied,
@@ -55,7 +57,7 @@ class DemoMixin:
         arguments = dict(teaching.example_arguments)
         previous_algorithm = arguments.get("algorithm")
         topic = _topic_from_message(str(action.get("instruction") or ""))
-        requested_method = action.get("method") or topic.get("method")
+        requested_method = method_id(action.get("method")) or topic.get("method")
         requested_algorithm = algorithm_id(requested_method)
         if requested_algorithm and requested_algorithm != previous_algorithm:
             if requested_algorithm == "topological" and previous_algorithm == "critical_path":
@@ -72,6 +74,12 @@ class DemoMixin:
                 if allow_missing:
                     return None
                 raise ValueError("原图是有向图，当前 BFS 只支持无向图。请确认是否按无向边重新演算。")
+        if arguments.get("algorithm") == "shortest_path" and requested_method in {"dijkstra", "floyd", "floyd_each"}:
+            arguments["path_method"] = "floyd" if requested_method.startswith("floyd") else "dijkstra"
+            if requested_method == "floyd_each":
+                arguments["floyd_view"] = "matrix"
+            elif requested_method == "dijkstra":
+                arguments.pop("floyd_view", None)
         if (start := action.get("start")) is not None:
             start = str(start).upper()
             edges = arguments.get("edges") or arguments.get("weighted_edges") or []
@@ -100,13 +108,52 @@ class DemoMixin:
             if visual is not None:
                 return await self._demo_from_arguments(turn, state, visual)
         is_chat = turn.conversation_id.startswith("chat-")
+        action = state.get("current_action") or {}
+        original = str(action.get("source_message") or (turn.input or {}).get("message") or message)
+        previous = TeachingState.model_validate(state["teaching"])
+        if is_chat and previous.topic.get("method") and not _topic_from_message(original).get("method") and (
+            PROCESS_REQUEST.search(original) or LONGER_ARRAY.search(original)
+        ):
+            message = original
+            state["current_action"] = {**action, "method": previous.topic["method"]}
         topic = await self._remember_topic(turn, state, message) if is_chat else self._active_topic(state, message)
         teaching = TeachingState.model_validate(state["teaching"])
         task_method = (state.get("task_context") or {}).get("method")
         algorithm = topic.get("algorithm", "")
+        process = algorithm == "merge_sort_full" and bool(PROCESS_REQUEST.search(f"{original} {message}"))
+        state["demo_expectation"] = {"algorithm": algorithm, "method": topic.get("method"), "recursive_merge": process}
         supplied = self._problem_data_supplied(message, topic_algorithm=algorithm)
-        reuse = not supplied or self._explicit_reuse(state, message)
+        explicit_reuse = self._explicit_reuse(state, original)
+        if explicit_reuse:
+            state["current_action"] = {**(state.get("current_action") or {}), "reuse_example": True,
+                                       "method": _topic_from_message(original).get("method") or action.get("method")}
+        reuse = not supplied or explicit_reuse
         try:
+            base = teaching.example_arguments
+            changes = interactive.spoken_change(original, base, comparison_only=False) if base and (
+                _REUSE_GRAPH.search(original) or action.get("reuse_example")
+            ) else {}
+            if changes and (not algorithm or algorithm == base.get("algorithm")):
+                return await self._demo_from_arguments(turn, state, {**base, **changes})
+            if algorithm and (process or LONGER_ARRAY.search(original) or (
+                algorithm in {"merge_sort_full", "heap_sort", "radix_sort_full", "selection_sort"}
+                and integer_array(original) is not None
+            )):
+                example = select_example(algorithm=algorithm, capability="demo", seed=0)
+                args = dict(base) if base.get("algorithm") == algorithm else dict(example.arguments if example else {})
+                values = integer_array(original)
+                if values is not None and args.get("values") is not None:
+                    args["values"] = values
+                    args.pop("pivot_index", None)
+                elif LONGER_ARRAY.search(original) and args.get("values"):
+                    minimum = len(args["values"]) + 1
+                    if minimum > 12:
+                        raise ValueError("当前数组已达到 12 项演算上限，请指定要对照的局部区间")
+                    args["values"] = [8, 3, 11, 1, 6, 4, 10, 2, 9, 5, 12, 7][:min(12, max(8, minimum))]
+                    state["demo_expectation"]["min_values"] = minimum
+                if args.get("values"):
+                    state["demo_expectation"]["recursive_merge"] = algorithm == "merge_sort_full"
+                    return await self._demo_from_arguments(turn, state, args)
             visual = self._reused_example(state) if reuse else None
             if visual is None and supplied and algorithm == "binary_search":
                 visual = binary_search_arguments(message)
@@ -169,7 +216,6 @@ class DemoMixin:
                          or algorithm in {"binary_search", "quick_partition", "circular_queue", "stack"}):
             return await self._problem_data_wait(turn, state, message)
         method = topic.get("method") if is_chat else (state.get("current_action") or {}).get("method")
-        original = str((turn.input or {}).get("message") or "")
         if is_chat and topic.get("algorithm") and _DRAW_REQUEST.search(f"{original} {message}"):
             spec = select_example(algorithm=topic["algorithm"], capability="demo")
             if spec is not None and spec.input_kind == "graph":
@@ -286,6 +332,10 @@ class DemoMixin:
             method = self._active_topic(state, str(state.get("message") or "")).get("method")
             if args.get("algorithm") == "shortest_path" and method in {"floyd", "floyd_each"}:
                 args["path_method"] = "floyd"
+        expected = dict(state.get("demo_expectation") or {})
+        expected.setdefault("algorithm", args.get("algorithm"))
+        expected["parameters"] = interactive.public_parameters(args)
+        state["demo_expectation"] = expected
         decision = self._tool_decision("simulate_example", args, state)
         return await self._decision_state(turn, state, decision)
 
