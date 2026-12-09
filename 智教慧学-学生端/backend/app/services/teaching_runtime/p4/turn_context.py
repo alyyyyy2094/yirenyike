@@ -111,6 +111,11 @@ def public_reference(rows, teaching: TeachingState, message: str) -> dict[str, A
             reference["method"] = str(method)[:40]
         if presentation := data.get("presentation") or data.get("diagram_type"):
             reference["presentation"] = str(presentation)[:24]
+        if (artifact["type"] == "simulate_example" and artifact["status"] == "validated"
+                and parameters.get("algorithm") == "merge_sort_full" and presentation == "process"):
+            split = next((frame for frame in data.get("process_steps", []) if frame.get("phase") == "split"), None)
+            if split:
+                reference["first_split"] = {side: _small_value(split[side]) for side in ("left", "right")}
         return reference
     return {}
 

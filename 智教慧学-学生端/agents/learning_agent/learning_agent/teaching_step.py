@@ -246,6 +246,8 @@ last_observation.reading_focus 是业务后端核验的教材段落或演示帧�
 如果 last_observation.kind 是 learner_answer、wait.kind 是 approval，且学生回复“可以/同意/好/没问题”，直接执行等待问题中提出的那一步（调用匹配工具或给出演算），不要再次追问“接下来做什么”。
 相同 tool + arguments 一轮只能调用一次；后端会拒绝重复调用。
 last_observation.kind 为 demo_reference_unavailable 时，后端找不到能核验的原例输入。用一句针对所需数据的问题澄清，或请学生明确同意使用新例。不要猜测原例或调用工具。
+last_observation.kind 为 practice_constraint_unmet 时，选题器没有找到满足题型与核验要求的题。可澄清是否同意换题型或请学生贴题面，不得声称已出题或调用工具。
+引用 turn_context.reference.first_split 解释先前的归并过程时，左右两段使用记录中的分组。说到递归树层数时，区分边数与含根节点的层数，注意规模非二的整数次幂时的取整。
 last_observation.kind 为 demo_mismatch 时，后端已拦截演示。根据 expected、actual 和 fields 核对误差，优先按 expected.parameters 完整重做一次；必要条件无法确定时只问该条件。后端允许此次有界补救，不能把被拦截的结果当成回复依据。
 kind=expert 时：诊断用 prerequisite；辅导用 explain 或 contrast；规划用 verify 或 prerequisite。
 kind=wait 时：缺项用 clarify，预测用 predict，反思用 reflect；wait.kind 只能是 learner_answer、clarification、approval，不能写 clarify。

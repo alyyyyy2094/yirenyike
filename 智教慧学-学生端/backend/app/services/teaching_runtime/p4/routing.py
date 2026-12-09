@@ -10,13 +10,14 @@ from app.services.learning_tool_topics import topic_from_message as _topic_from_
 from app.services.teaching_runtime.capabilities import FREE_TEXT_OPTION, get_capability, route_capability
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState
 from app.services.teaching_runtime.p4.common import (
-    _ACTION_BOUNDARY, _AFTER_ANSWER, _DRAW_ACTION, _GENERIC_PRACTICE, _HINT_ONLY,
-    _HINT_REQUEST, _NEXT_PRACTICE, _PLAN_WIDE_HINT, _PRACTICE_REQUEST, _REUSE_GRAPH,
+    _AFTER_ANSWER, _HINT_ONLY, _HINT_REQUEST, _NEXT_PRACTICE, _PLAN_WIDE_HINT, _REUSE_GRAPH,
     drawing_from_wait_prompt as _drawing_from_wait_prompt,
     legacy_wait_capability as _legacy_wait_capability,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
-from app.services.teaching_runtime.p4.intent import presentation_request, resumed_request
+from app.services.teaching_runtime.p4.intent import (
+    action_clauses, explicit_action_capability, presentation_request, resumed_request,
+)
 from app.services.teaching_runtime.p4.preflight import replace_array_in_problem, unweighted_critical_activities
 from app.services.teaching_runtime.p4.state import TeachingState, dump_state, set_capability
 from app.services.teaching_runtime.p4.turn_context import bound_turn_context, build_turn_context, public_reference
@@ -104,6 +105,14 @@ class RoutingMixin:
                 if actions:
                     action, *pending = actions
                     capability = action["capability"]
+                    if any(item.get("intent_explicit") for item in actions):
+                        needs_clarification = False
+                        state.pop("clarification", None)
+                    if pending:
+                        await self._event(turn, "action_plan", {"actions": [
+                            {"step_id": item["step_id"], "capability": item["capability"]}
+                            for item in actions
+                        ]})
                     wide = bool(_PLAN_WIDE_HINT.search(message) or (len(actions) == 1 and route.hints_only))
                     state.update(current_action=action, pending_actions=pending, message=action["instruction"],
                                  plan_hints_only=wide, hints_only=wide or bool(action.get("hints_only")))
@@ -147,26 +156,24 @@ class RoutingMixin:
             message = message[:deferred.start()].rstrip("，,；;。 ")
         else:
             deferred = None
-        clauses = _ACTION_BOUNDARY.split(message)
+        clauses = action_clauses(message)
         if (deferred and actions and actions[-1]["capability"] == "tutor"
                 and any(action["capability"] == "practice" for action in actions[:-1])):
             actions.pop()
-        if len(clauses) > len(actions) and 1 < len(clauses) <= 6:
-            explicit = []
-            for clause in clauses:
-                method = _topic_from_message(clause)["algorithm"]
-                if method and _DRAW_ACTION.search(clause):
-                    explicit.append({"capability": "demo", "method": method})
-                elif _GENERIC_PRACTICE.search(clause) or _PRACTICE_REQUEST.search(clause):
-                    explicit.append({"capability": "practice"})
-                else:
-                    break
-            if len(explicit) == len(clauses):
-                actions = explicit
+        declared = [explicit_action_capability(clause) for clause in clauses]
+        explicit_plan = 1 < len(clauses) <= 6 and all(declared)
+        if explicit_plan and [action["capability"] for action in actions] != declared:
+            # 仅在原话能明确区分所有交付物时重建动作。歧义子句沿用模型判断。
+            actions = [
+                {"capability": kind, "instruction": clause, "method": _topic_from_message(clause).get("method")}
+                for clause, kind in zip(clauses, declared)
+            ]
         if deferred and not actions and capability == "practice":
             actions = [{"capability": "practice", "instruction": message}]
         if actions and len(actions) == len(clauses):
             for action, clause in zip(actions, clauses):
+                if explicit_plan:
+                    action["intent_explicit"] = True
                 action["source_message"] = clause
                 reuse = bool(_REUSE_GRAPH.search(clause))
                 if (not action.get("instruction") or reuse or _HINT_ONLY.search(clause)

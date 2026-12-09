@@ -1391,6 +1391,47 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("原始数据", finished.result["response_text"])
         self.assertEqual(len(self.coordinator.payloads), 1)
 
+    async def test_intent_compound_restores_an_omitted_explanation(self):
+        router = FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "画归并排序的演示流程图", "method": "merge_sort_full"},
+        ))
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        runtime._personalization_context = AsyncMock(return_value=None)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        result = await self.chat_turn(
+            runtime, chat, "compound-explain-demo", "为什么归并排序的递归树是 log₂n 层？然后画归并排序流程图",
+        )
+        self.assertEqual(result.status.value, "finished", result.result)
+        self.assertIn("讲解完成。", result.result["response_text"])
+        self.assertEqual([item.type for item in result.artifacts], ["simulate_example"])
+        self.assertEqual(len(self.coordinator.payloads), 1)
+        events = (await runtime.event_page(101, result.turn_id)).events
+        self.assertEqual([event["data"]["executed"] for event in events if event["type"] == "action_completed"],
+                         ["tutor", "demo"])
+
+    async def test_intent_reviewed_wait_keeps_new_format_and_searches_on_source_followup(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(runtime, chat, "initial-choice", "来一道归并排序单选题")
+        self.assertEqual(first.wait.binding["question_type"], "single_choice")
+        resumed = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(
+            request_id="change-format", answer="不要这种题型，换一种",
+        ))
+        fill = await runtime.run_turn(resumed.turn_id, owner="intent-test")
+        self.assertEqual(fill.wait.binding["question_type"], "Fill_blanks")
+        self.assertFalse(fill.wait.options)
+        with patch("app.services.teaching_runtime.catalog.discover", new=AsyncMock(return_value=([], "empty"))) as search:
+            resumed = await runtime.resume_wait(101, fill.wait.wait_id, ResumeRuntimeWait(
+                request_id="change-source", answer="通过联网搜索",
+            ))
+            online = await runtime.run_turn(resumed.turn_id, owner="intent-test")
+        search.assert_awaited_once_with("归并排序", "中文", "exercise", allow_other_language=True)
+        self.assertEqual(online.wait.binding["question_type"], "Fill_blanks")
+        self.assertEqual([item.type for item in online.artifacts], ["find_reference"])
+        self.assertEqual(online.artifacts[0].data["online_status"], "empty")
+
     async def test_context_enrichment_reaches_both_model_ports_and_can_be_disabled(self):
         router = FakeRouter("tutor")
         runtime = await self.runtime(router)

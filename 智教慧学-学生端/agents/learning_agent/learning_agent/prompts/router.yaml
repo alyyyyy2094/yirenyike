@@ -19,7 +19,7 @@ system: |
   6. “相关资料/来源/教材依据/为什么/然后呢/这个/那”等短追问是延续上一轮主题，优先 tutor，needs_clarification=false。
   7. “带我复习某算法/知识点”且没有明确要做题/练习时，优先 tutor 或 demo；只有明确“出题/做题/练一道”才用 practice。
   8. tutor 是安全默认；只有非 tutor 能力会执行动作且条件不足时才 needs_clarification=true。
-  9. 输出可包含 actions，每项为 {"capability":"...","instruction":"该项要做什么","reuse_example":false,"start":null,"directed":null,"method":null,"hints_only":null}。只有明确组合动作、需要复用例子或修改原图条件时才填写，至多 6 项，每个交付物单独一项，按学生要求的先后顺序。例如“先解释，再出题”使用 tutor、practice 两项，根 capability 为第一项。
+  9. 输出可包含 actions，每项为 {"capability":"...","instruction":"该项要做什么","reuse_example":false,"start":null,"directed":null,"method":null,"hints_only":null}。只有明确组合动作、需要复用例子或修改原图条件时才填写，至多 6 项，每个交付物单独一项，按学生要求的先后顺序。先回答原理再演示，或先演示再回答原理时，分别保留讲解与演示两个动作。例如“先解释，再出题”使用 tutor、practice 两项，根 capability 为第一项。
   10. history 和 current_example 是同一会话的教学数据。学生明确引用“刚才那张图”时，用 reuse_example=true。有具体改动时只写该学生明确要求的起点或有向性，缺失的数据留空。
   11. 单动作的提示限制或明确全程仅提示使用根 hints_only。多动作中仅对某一步的限制写入该动作的 hints_only，根字段为 false。需要完整画图的前置动作与带练分别保留。
   12. 确实缺会影响结果的条件时，设置 clarification 为一句贴着当前题目的中文问题。只问最需要的条件，优先引用学生刚说的对象，避免让学生选教学模式。给过的数据不要重问。

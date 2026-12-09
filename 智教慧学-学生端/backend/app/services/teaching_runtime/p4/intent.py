@@ -5,6 +5,13 @@ import re
 from typing import Any
 
 
+_ORDERED_CLAUSES = re.compile(r"(?<=[，,；;。！？?!\n])\s*(?=再|然后|接着|最后|随后)")
+_EXPLAIN_CLAUSE = re.compile(r"为什么|为何|什么意思|怎么理解|怎么算|解释|讲(?:讲|解|一下)|[?？]$")
+_DEMO_CLAUSE = re.compile(r"(?:画|演示|演算|给我(?:一[个张])?)[^。！？?]{0,30}(?:流程图|流程演示图|过程图|递归树)|"
+                          r"画[^。！？?]{0,18}图|"
+                          r"^(?:(?:先|再|然后|接着|最后|随后|请|帮我|给我)\s*)*(?:画(?:出|一下)?|演示|演算)")
+_PRACTICE_CLAUSE = re.compile(r"出(?:一[道题]|题)|(?:给我|来|找|做|练)(?:一[道题]|[道个]?题)|考我|做.{0,12}练习")
+
 PROCESS_REQUEST = re.compile(r"流程(?:演示)?图|拆分.{0,16}合并|分治流程|递归(?:拆分|过程)|完整(?:的)?演示")
 _CHANGE_PRESENTATION = re.compile(
     r"(?:换|改)(?:成|用)?(?:一?种|个)?(?:演示|展示|呈现)(?:方法|方式|形式)|换个(?:画法|表现形式)|换一种(?:图|画法)"
@@ -16,6 +23,28 @@ _PROCEED_WITH = re.compile(
     r"(?:讲解|讲一下|讲讲|解释|演示|演算|出题|画.{0,8}图|流程(?:演示)?图)"
 )
 _STOP_PRACTICE = re.compile(r"^(?:先)?(?:不练了|不做了|不答了|退出|跳过|结束(?:这次)?练习)[，,。；;\s]*")
+
+
+def action_clauses(message: str) -> list[str]:
+    """保留子句原文，避免后续拆掉问号而丢失问句语义。"""
+    return [clause.strip() for clause in _ORDERED_CLAUSES.split(message) if clause.strip()]
+
+
+def explicit_action_capability(clause: str) -> str:
+    """只认明确的交付要求；含糊子句仍使用路由提议。"""
+    if _PRACTICE_CLAUSE.search(clause):
+        return "practice"
+    if re.match(r"^(?:(?:再|然后|接着|最后|随后)\s*)*(?:为什么|为何|怎么理解)", clause):
+        return "tutor"
+    if _DEMO_CLAUSE.search(clause):
+        return "demo"
+    if _EXPLAIN_CLAUSE.search(clause):
+        return "tutor"
+    return ""
+
+
+def explanation_only(message: str) -> bool:
+    return bool(re.search(r"只(?:想|要|需要|用)?\s*(?:解释|讲解|讲讲|说明)", message))
 
 
 def presentation_request(message: str) -> str:

@@ -78,7 +78,7 @@ from app.services.learning_online_search import public_query
 from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.learning_external_exercises import exercise_reference, inline_exercise_reference
 from app.services import learning_skill_diagnostics as skills, learning_interactive_examples as interactive
-from app.services.teaching_runtime.p4.intent import LONGER_ARRAY, PROCESS_REQUEST, demo_discrepancy
+from app.services.teaching_runtime.p4.intent import LONGER_ARRAY, PROCESS_REQUEST, demo_discrepancy, explanation_only
 from app.services.teaching_runtime.p4.turn_context import (
     REFERENCE_REQUEST, build_turn_context, public_reference, public_wait,
 )
@@ -133,6 +133,7 @@ from app.services.teaching_runtime.p4.preflight import (
     shortest_path_check_from_message,
     stack_operations_from_message,
 )
+from app.services.teaching_runtime.p4.practice_intent import practice_intent
 from app.services.teaching_runtime.p4.state import (
     TeachingState,
     add_artifact,
@@ -392,7 +393,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             and not run_id and not teaching.run_id
             and teaching.goal.status != "confirmed"
             and not (_FOLLOWUP.search(message) or _FOLLOWUP_REFERENCE.search(message)
-                     or PROCESS_REQUEST.search(message) or LONGER_ARRAY.search(message)
+                     or PROCESS_REQUEST.search(message) or LONGER_ARRAY.search(message) or practice_intent(message)
                      or _TOPIC_CONTINUATION.fullmatch(message) or _NEXT_PRACTICE.fullmatch(message)
                      or (_REFERENCE_REQUEST.search(message) and not public_query(message, None))
                      or (_QUICK_VARIANT.search(message) and teaching.topic.get("algorithm") == "quick_partition"
@@ -507,14 +508,27 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         pending = list(proposed.get("pending_actions") or [])
         decision = dict(proposed.get("decision") or {})
         if (proposed.get("phase") != "decided" or decision.get("kind") != "finish"
-                or decision.get("artifact_type") == "teaching_partial" or not pending):
+                or decision.get("artifact_type") == "teaching_partial"):
+            return proposed
+        action = proposed.get("current_action") or {}
+        if pending or (action.get("step_id") or 0) > 1:
+            turn = await self._turn(proposed["student_id"], proposed["turn_id"])
+            await self._ensure_not_cancelled(turn, int(proposed.get("generation", 0)))
+            artifact = decision.get("artifact") or proposed.get("artifact") or {}
+            await self._event(turn, "action_completed", {
+                "step_id": action.get("step_id"),
+                "planned": action.get("capability"),
+                "executed": proposed.get("capability"),
+                "artifact_id": artifact.get("artifact_id"),
+                "artifact_type": artifact.get("type") or decision.get("artifact_type"),
+                "status": "blocked" if decision.get("artifact_type") == "practice_constraint_unmet" else "completed",
+            })
+        if not pending:
             return proposed
         reply = str(decision.get("text") or proposed.get("text") or "").strip()
         previous = list(proposed.get("partial_replies") or [])
         if reply:
             previous.append(reply)
-            turn = await self._turn(proposed["student_id"], proposed["turn_id"])
-            await self._ensure_not_cancelled(turn, int(proposed.get("generation", 0)))
             await self._event(turn, "text_preview", {"text": "\n\n".join(previous)[:8000]})
         artifacts = list(proposed.get("artifacts") or [])
         artifact = decision.get("artifact") or proposed.get("artifact")
@@ -577,6 +591,20 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                          "artifact": None, "text": "", "explicit_command": False}
                 return await self._adaptive_chat_practice(
                     turn, state, practice_selection.NextPractice(**lookup), sources=sources,
+                )
+            if request := (state.get("decision") or {}).get("practice_request"):
+                status = (state.get("tool_result") or {}).get("online_status")
+                notice = {
+                    "searched": "检索到的站外资料列在来源卡。若有匹配的站内题，将另行展示。",
+                    "empty": "联网检索没有找到可用题源。",
+                    "disabled": "在线检索已关闭。",
+                    "no_topic": "当前主题没有可用的联网题源。",
+                }.get(status, "在线检索暂不可用。")
+                return await self._reviewed_practice(
+                    turn, {**state, "explicit_command": False, "decision": None,
+                           "tool_result": None, "tool_error": None, "artifact": None,
+                           "partial_replies": [*(state.get("partial_replies") or []), notice]},
+                    **request,
                 )
             if lookup := (state.get("decision") or {}).get("external_practice"):
                 data = state.get("tool_result") or {}
@@ -660,6 +688,8 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 return await self._start_example_comparison(turn, state, changes, base=base)
             if form := interactive.spoken_practice(learner_text):
                 return await self._start_scenario_practice(turn, state, None, form, base=base)
+        if practice_resume := await self._resume_practice_intent(turn, state, learner_text):
+            return practice_resume
         if (resume and not resume_selected and _EXERCISE_ONLINE.search(learner_text)
                 and _EXERCISE_CARD_REQUEST.search(learner_text) and not _ACTION_BOUNDARY.search(learner_text)
                 and not (wait_payload.get("checkpoint_pilot") or {}).get("standalone")
@@ -701,7 +731,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                     return replacement
         if (not resume and command.get("kind") in (None, "auto")
                 and state.get("capability") in (None, "auto", "tutor", "practice", "diagnose")
-                and not _ACTION_BOUNDARY.search(learner_text)):
+                and not (_ACTION_BOUNDARY.search(learner_text) or practice_intent(learner_text))):
             topic = self._active_topic(state, learner_text)
             if (_EXERCISE_ONLINE.search(learner_text) and _EXERCISE_CARD_REQUEST.search(learner_text)
                     and not state.get("pending_actions") and not state.get("current_action")
@@ -854,8 +884,12 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         message = str(state.get("message") or "")
         is_chat = turn.conversation_id.startswith("chat-")
         if is_chat:
-            original = str((turn.input or {}).get("message") or "")
+            action = state.get("current_action") or {}
             pending = list(state.get("pending_actions") or [])
+            scoped_action = bool(pending or (action.get("step_id") or 0) > 1)
+            original = str(action.get("source_message") if scoped_action else (turn.input or {}).get("message") or "")
+            if scoped_action and not action.get("source_message"):
+                original = message
             if (not pending and not state.get("partial_replies")
                     and (_PUBLIC_EXERCISE.search(original) or _FOLLOWUP_REFERENCE.search(original)
                          or self._problem_data_supplied(original, topic_algorithm=_topic_from_message(message)["algorithm"])
@@ -879,6 +913,11 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 teaching = TeachingState.model_validate(state["teaching"])
                 bfs_args = _drawing_from_wait_prompt(message) or teaching.example_arguments
                 return await self._start_bfs_coaching(turn, state, bfs_args, message)
+        if (is_chat and state.get("capability_source") != "explicit" and capability in {"tutor", "practice", "demo"}
+                and practice_intent(original)):
+            if capability != "practice":
+                state = await self._switch_capability(turn, state, "practice")
+            return await self._practice_turn(turn, state, original)
         if is_chat and _OPEN_REVIEW_REQUEST.search(message):
             if capability != "tutor":
                 state = await self._switch_capability(turn, state, "tutor")
@@ -906,7 +945,14 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             state["explicit_command"] = not bool(_REFERENCE_EXPLANATION.search(message))
             return await self._decision_state(turn, state, self._tool_decision(
                 "find_reference", arguments, state))
+        if is_chat and capability in {"tutor", "demo"} and explanation_only(original):
+            if capability != "tutor":
+                state = await self._switch_capability(turn, state, "tutor")
+            return await self._coordinator_decision(
+                turn, {**state, "message": original, "steps": int(state.get("steps", 0)) + 1},
+            )
         if (is_chat and not scoped_source and capability in {"tutor", "demo"} and not state.get("hints_only")
+                and not (scoped_action and capability == "tutor" and action.get("intent_explicit"))
                 and not (turn.input or {}).get("material") and not _GENERIC_PRACTICE.search(message)
                 and not _PRACTICE_REQUEST.search(message)):
             topic = self._active_topic(state, message)
@@ -1125,9 +1171,12 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         focus = (state.get("task_context") or {}).get("reading_focus")
         generic_demo = (state.get("last_observation") or {}).get("kind") == "process_demo_request"
         repair_demo = (state.get("last_observation") or {}).get("kind") == "demo_mismatch"
-        reference_unavailable = (state.get("last_observation") or {}).get("kind") == "demo_reference_unavailable"
+        unavailable_kind = (state.get("last_observation") or {}).get("kind")
+        reference_unavailable = unavailable_kind == "demo_reference_unavailable"
+        practice_unavailable = unavailable_kind == "practice_constraint_unmet"
+        clarification_only = reference_unavailable or practice_unavailable
         finalize_only = (remaining["model_calls"] <= 1 and not (
-            generic_demo or repair_demo or reference_unavailable
+            generic_demo or repair_demo or clarification_only
         )) or bool(focus)
         teaching = TeachingState.model_validate(state["teaching"])
         message = str(state.get("message") or "")
@@ -1217,7 +1266,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             )
             addons["remaining_seconds"] = int(max(0, min(300, self._remaining_seconds(state))))
         allowed_action_names = (
-            set() if focus or reference_unavailable else
+            set() if focus or clarification_only else
             {"demonstrate_process"} if generic_demo else {"simulate_example"} if repair_demo else None
         )
         payload = build_step_input(
@@ -1233,7 +1282,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             has_material=bool(material_source),
             allow_open_review=allow_open_review,
             allowed_action_names=allowed_action_names,
-            allow_experts=not (focus or generic_demo or repair_demo or reference_unavailable),
+            allow_experts=not (focus or generic_demo or repair_demo or clarification_only),
             turn_context=addons,
         )
         if payload["context_budget"].get("fits") is False:
@@ -1275,6 +1324,8 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 return await self._problem_data_wait(
                     turn, state, message, observation["prompt"], input_mode="example_reference",
                 )
+            if practice_unavailable:
+                return self._finish_with_artifact(state, observation["prompt"], unavailable_kind, observation)
             if state.get("stream_published"):
                 # 预览已经发给学生，不再自动重生成，避免同一回合出现两段互相矛盾的正文。
                 return {**state, "phase": "failed", "error": {
@@ -1315,6 +1366,10 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         if reference_unavailable:
             prompt = decision.wait.prompt if decision.kind == "wait" and decision.wait else observation["prompt"]
             return await self._problem_data_wait(turn, state, message, prompt, input_mode="example_reference")
+        if practice_unavailable:
+            question = decision.wait.prompt if decision.kind == "wait" and decision.wait else ""
+            text = "\n\n".join(dict.fromkeys(filter(None, (observation["prompt"], question))))
+            return self._finish_with_artifact(state, text, unavailable_kind, observation)
         if repair_demo and decision.kind not in {"wait", "tool"}:
             return await self._partial_finish(turn, state, "演算结果与要求不一致", headline="本次演示未能完成")
         if (critical_path_intro and decision.kind in {"respond", "finish"}

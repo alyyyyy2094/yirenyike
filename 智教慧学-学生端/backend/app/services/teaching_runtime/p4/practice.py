@@ -23,6 +23,7 @@ from app.services.learning_reviewed_questions import by_section, practice_varian
 from app.services.learning_tool_service import ExampleInput, simulate_example
 from app.services.learning_tool_topics import algorithm_id, method_id, topic_from_message as _topic_from_message
 from app.services.learning_two_evidence import evidence_family, form_key
+from app.services.teaching_runtime.capabilities import FREE_TEXT_OPTION
 from app.services.teaching_runtime.contracts import WaitKind
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState
 from app.services.teaching_runtime.p4 import course_checkpoints, pilot, practice_selection
@@ -32,6 +33,7 @@ from app.services.teaching_runtime.p4.common import (
     drawing_from_wait_prompt as _drawing_from_wait_prompt,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
+from app.services.teaching_runtime.p4.practice_intent import PracticeIntent, practice_intent, question_type_label
 from app.services.teaching_runtime.p4.preflight import binary_search_arguments
 from app.services.teaching_runtime.p4.state import TeachingState, dump_state, set_capability
 
@@ -76,6 +78,10 @@ class PracticeMixin:
         topic = (await self._remember_topic(turn, state, message) if turn.conversation_id.startswith("chat-")
                  else self._active_topic(state, message))
         algorithm = topic.get("algorithm", "")
+        original = str((state.get("current_action") or {}).get("source_message") or message)
+        if request := practice_intent(original):
+            previous = await self._latest_practice_format(turn)
+            return await self._practice_with_intent(turn, state, original, request.resolve_format(previous))
         supplied = self._problem_data_supplied(message, topic_algorithm=algorithm)
         reuse = not supplied or self._explicit_reuse(state, message)
         try:
@@ -234,18 +240,104 @@ class PracticeMixin:
         return max(names, key=lambda entry: len(entry[0]))[1] if names else None
 
 
+    def _waiting_practice_format(self, payload: dict) -> str:
+        if payload.get("question_type"):
+            return str(payload["question_type"])
+        if payload.get("reviewed_id") and (question := self._reviewed_question(payload)):
+            return question.question_type
+        if question := (payload.get("checkpoint_pilot") or {}).get("question"):
+            return "single_choice" if question.get("choices") else "Fill_blanks"
+        return ""
+
+    async def _latest_practice_format(self, turn) -> str:
+        previous = await self.db.scalar(select(LearningTurn).where(
+            LearningTurn.stu_id == turn.stu_id, LearningTurn.conversation_id == turn.conversation_id,
+            LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
+            LearningTurn.input["course_id"].as_integer() == (turn.input or {}).get("course_id"),
+            LearningTurn.wait_kind == WaitKind.LEARNER_ANSWER.value,
+        ).order_by(LearningTurn.revision.desc()).limit(1))
+        if previous is None:
+            return ""
+        latest_scope = ((turn.input or {}).get("task_context") or {})
+        previous_scope = ((previous.input or {}).get("task_context") or {})
+        if any(latest_scope.get(key) != previous_scope.get(key) for key in ("run_id", "section_uid")):
+            return ""
+        return self._waiting_practice_format(previous.wait_payload or {})
+
+    async def _resume_practice_intent(self, turn, state, message: str) -> RuntimeGraphState | None:
+        resume = state.get("resume") or {}
+        if (not resume or resume.get("selected_option") not in (None, "", FREE_TEXT_OPTION)
+                or not turn.conversation_id.startswith("chat-")
+                or (turn.input or {}).get("wait_kind") != "learner_answer" or state.get("pending_actions")):
+            return None
+        payload = resume.get("wait_payload") or {}
+        if not (payload.get("reviewed_id") or (payload.get("checkpoint_pilot") or {}).get("standalone")
+                or payload.get("scenario_practice") or payload.get("missing") == ["prediction"]):
+            return None
+        request = practice_intent(message, waiting=True)
+        if not request:
+            return None
+        previous = self._waiting_practice_format(payload)
+        if request.online and not (request.question_type or request.change_format):
+            prior = (state.get("current_action") or {}).get("source_message") or ""
+            earlier = practice_intent(prior)
+            request = replace(earlier, online=True) if earlier else replace(request, question_type=previous)
+        state = {**state, "current_action": None, "resume": None, "message": message}
+        return await self._practice_with_intent(turn, state, message, request.resolve_format(previous))
+
+    async def _practice_with_intent(self, turn, state, message: str, request: PracticeIntent):
+        if await self._independent_check(turn.stu_id, state["course_id"], state=state):
+            return self._finish_with_artifact(
+                state, "先完成当前的独立验证题，再切换练习。", "teaching_response", {},
+            )
+        if request.change_format and not request.question_type:
+            return self._finish_with_artifact(
+                state, "你希望改成填空题还是单选题？", "teaching_response", {},
+            )
+        topic = await self._remember_topic(turn, state, message)
+        state = await self._switch_capability(turn, state, "practice")
+        if request.online:
+            label = self._topic_label(topic, "")
+            query = public_query(message, None) or public_query(label, None) or label
+            if not query:
+                return self._finish_with_artifact(
+                    state, "请告诉我想联网查找哪个知识点的练习。", "teaching_response", {},
+                )
+            arguments = {"query": query, "kind": "exercise", "online": "expand"}
+            result = await self._decision_state(turn, state, self._tool_decision("find_reference", arguments, state))
+            result["decision"]["practice_request"] = {
+                "section_code": topic.get("section_code", ""), "method": topic.get("method", ""),
+                "question_type": request.question_type,
+            }
+            return result
+        return await self._reviewed_practice(
+            turn, state, topic.get("section_code", ""), method=topic.get("method", ""),
+            question_type=request.question_type,
+        )
+
     async def _reviewed_practice(self, turn, state: RuntimeGraphState, section_code: str,
-                                 *, method: str = "") -> RuntimeGraphState:
+                                 *, method: str = "", question_type: str = "") -> RuntimeGraphState:
         from app.services.learning_general_resources import exposed_rule_variants
 
         rows = by_section().get(section_code, ())
         seen = await exposed_rule_variants(self.db, turn.stu_id, state["course_id"])
         question = next((row for row in rows if (not method or row.method == method)
+                         and (not question_type or row.question_type == question_type)
                          and f"rule:{row.structure_signature}" not in seen), None)
         if question is None and method:
-            question = next((row for row in practice_variants(section_code, method)
-                             if f"rule:{row.structure_signature}" not in seen), None)
+            candidates = practice_variants(section_code, method, question_type) if question_type else practice_variants(section_code, method)
+            question = next((row for row in candidates if f"rule:{row.structure_signature}" not in seen), None)
         if question is None:
+            if question_type:
+                label = question_type_label(question_type)
+                text = f"当前没有符合要求且可核验的{label}。可以改选另一种题型，或贴出题面。"
+                observation = {"kind": "practice_constraint_unmet", "prompt": text,
+                               "question_type": question_type, "reason": "no_verified_candidate"}
+                if self._remaining(state)["model_calls"] <= 0:
+                    return self._finish_with_artifact(state, text, "practice_constraint_unmet", observation)
+                return await self._coordinator_decision(turn, {
+                    **state, "steps": int(state.get("steps", 0)) + 1, "last_observation": observation,
+                }, model_attempts=1)
             return await self._practice_source_fallback(
                 turn, state, {"section_code": section_code, "method": method},
             )
@@ -287,9 +379,11 @@ class PracticeMixin:
         return await self._wait_state(turn, state, {
             "wait_kind": WaitKind.LEARNER_ANSWER.value,
             "prompt": question.description,
-            "binding": {"section_code": question.section_code, "question_id": question.question_id},
+            "binding": {"section_code": question.section_code, "question_id": question.question_id,
+                        "question_type": question.question_type},
             "wait_payload": {"reviewed_id": question.question_id, "section_code": question.section_code,
-                             "reviewed_method": question.method, "practice_hint_rung": hint_rung},
+                             "reviewed_method": question.method, "practice_hint_rung": hint_rung,
+                             "question_type": question.question_type},
             "options": options[:4], "allow_free_text": True, "free_text_label": "输入作答或请求提示",
         })
 
@@ -335,8 +429,11 @@ class PracticeMixin:
         rows = by_section().get(section, ())
         question = next((row for row in rows if row.question_id == payload["reviewed_id"]), None)
         if question is None and (method := payload.get("reviewed_method")):
-            question = next((row for row in practice_variants(section, str(method))
-                             if row.question_id == payload["reviewed_id"]), None)
+            # 老等待没有题型字段，继续按原种子找原题。
+            candidates = practice_variants(section, str(method))
+            if payload.get("question_type") == "Fill_blanks" and method == "merge_sort_full":
+                candidates += practice_variants(section, str(method), "Fill_blanks")
+            question = next((row for row in candidates if row.question_id == payload["reviewed_id"]), None)
         return question
 
 
@@ -623,6 +720,13 @@ class PracticeMixin:
                 return await self._reviewed_wait(turn, {
                     **state, "partial_replies": ["可以选一个选项，或者告诉我你想核对哪一步。"],
                 }, question, hint_rung=hint_rung)
+        if question.item_kind == "practice_sequence_fill":
+            normalized = unicodedata.normalize("NFKC", answer).strip("[] ")
+            if not re.fullmatch(r"[+-]?\d+(?:[\s,、]+[+-]?\d+)*", normalized):
+                return await self._reviewed_wait(turn, {
+                    **state, "partial_replies": ["请按题面顺序填写各个整数。"],
+                }, question, hint_rung=hint_rung)
+            answer = ",".join(re.findall(r"[+-]?\d+", normalized))
         grade = grade_question(question, answer)
         if grade["status"] != "graded":
             return self._finish_with_artifact(
