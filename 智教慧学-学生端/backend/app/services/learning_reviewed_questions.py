@@ -178,18 +178,30 @@ def by_method() -> dict[str, tuple[ReviewedQuestion, ...]]:
 
 
 @lru_cache(maxsize=64)
-def practice_variants(section_code: str, method: str) -> tuple[ReviewedQuestion, ...]:
+def practice_variants(section_code: str, method: str, question_type: str = "") -> tuple[ReviewedQuestion, ...]:
     """用已登记规则补足对话练习。固定种子让待答题能跨刷新复算。"""
     from app.services.learning_goal_plan import METHOD_SECTION
 
     if method not in METHOD_RULES or METHOD_SECTION.get(method) != section_code:
         return ()
-    variants = generate_variants(METHOD_CAPABILITIES[method], 6,
-                                 f"chat-practice-v1:{section_code}:{method}", method=method, minimum=1)
-    return tuple(
+    seed = f"chat-practice-v1:{section_code}:{method}"
+    if question_type == "Fill_blanks" and method == "merge_sort_full":
+        seed += ":sequence-fill"
+    variants = generate_variants(METHOD_CAPABILITIES[method], 6, seed, method=method, minimum=1)
+    rows = [
         replace(_from_instance(instance, section_code, method, "practice"), teacher_review="pending")
         for instance in variants
-    )
+    ]
+    if question_type == "Fill_blanks" and method == "merge_sort_full":
+        # 复用已核验的归并结果轨迹，显式改为逐项填写，供对话带练恢复与判分。
+        rows = [
+            replace(row, question_type=question_type, options={}, option_misconceptions={},
+                    item_kind="practice_sequence_fill",
+                    description=row.description.removesuffix("（ ）。") + "什么？请按顺序填写整数，以逗号分隔。",
+                    answer=",".join(map(str, row.source["instance"]["result"])))
+            for row in rows
+        ]
+    return tuple(row for row in rows if not question_type or row.question_type == question_type)
 
 
 def signatures() -> set[str]:

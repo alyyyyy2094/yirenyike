@@ -44,7 +44,7 @@ _TOPICS = {
 }
 _SECTION_TITLES = {name.split(" ", 1)[0]: name.split(" ", 1)[1]
                    for name in CAPABILITY_BY_SECTION if re.match(r"^\d+\.\d+ ", name)}
-_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort", "归并": "归并排序"}
+_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort", "归并": "归并排序", "二路归并": "归并排序"}
 _EQUIVALENT_TERMS = {
     "广度优先遍历": {"广度优先", "bfs", "breadth-first search"},
     "深度优先遍历": {"深度优先", "dfs", "depth-first search"},
@@ -118,7 +118,8 @@ def public_query(message: str, section: str | None) -> str:
     normalized = unicodedata.normalize("NFKC", message).casefold().replace("–", "-")
     if normalized in _PRACTICE_QUERY_BY_TEXT:
         return _PRACTICE_QUERY_BY_TEXT[normalized]
-    inferred = public_topic(message)
+    topic = public_topic(message)
+    inferred = _TOPIC_ALIASES.get(topic, topic)
     if inferred == "快速排序" or section == "8.3" and re.search(
         r"交换法|哨兵划分|挖坑法|填坑法|\b(?:hoare|lomuto)\b", normalized,
     ):

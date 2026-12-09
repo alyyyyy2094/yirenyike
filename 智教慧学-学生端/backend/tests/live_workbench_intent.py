@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import time
 from unittest.mock import AsyncMock, patch
 from urllib.parse import urlparse
@@ -14,6 +15,7 @@ from app.core.config import settings
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
 from app.models.teaching_runtime import LearningConversation, LearningTurn
+from app.services.learning_online_search import _load_opendsa_index, discover
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand
 from app.services.learning_skill_diagnostics import observations
 from app.services.learning_tool_service import simulate_example
@@ -33,7 +35,7 @@ async def fixture_fact_card(_ctx, args):
     return {"found": bool(summary), "concept": args.concept, "cards": [{"summary": summary}] if summary else []}
 
 
-async def main(agent_url, selected):
+async def main(agent_url, selected, *, live_search=False):
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -181,7 +183,139 @@ async def main(agent_url, selected):
                     assert data and data["algorithm"] == "merge_sort_full"
                     assert data["process_steps"][-1]["array"] == [1, 3, 6, 7]
 
-                for case in (merge, presentation, presentation_resume, graph, floyd, switch, repair):
+                async def resume(result, label, message):
+                    accepted = await rt.resume_wait(101, result.wait.wait_id, ResumeRuntimeWait(
+                        request_id=label, answer=message,
+                    ))
+                    return await run_turn(accepted.turn_id, label)
+
+                async def start_merge(chat, prefix):
+                    await send(chat, f"{prefix}-主题", "带我学习归并排序")
+
+                async def assert_compound(chat, text, order):
+                    await start_merge(chat, "复合")
+                    answer = await send(chat, "复合请求", text)
+                    assert answer.status.value == "finished" and answer.wait is None, answer.result
+                    assert [item.type for item in answer.artifacts].count("simulate_example") == 1
+                    assert all(item.type != "demonstrate_method" for item in answer.artifacts)
+                    visual = artifact(answer)
+                    assert visual and visual["presentation"] == "process"
+                    assert any(frame["phase"] == "split" for frame in visual["process_steps"])
+                    reply = (answer.result or {}).get("response_text", "")
+                    assert ("log" in reply.casefold() or "对数" in reply) and any(
+                        word in reply for word in ("折半", "减半", "一半", "二分", "二等分", "对半", "n/2", "n / 2")
+                    ), reply
+                    page = await rt.event_page(101, answer.turn_id)
+                    actual = [event["data"]["executed"] for event in page.events if event["type"] == "action_completed"]
+                    assert actual == order, actual
+                    usage = (answer.result or {})["usage"]
+                    assert usage["route_calls"] == 1 and usage["model_calls"] > 0
+
+                async def compound_forward(chat):
+                    await assert_compound(chat, "；递归树共 log₂n 层？然后给我一个演示流程图", ["tutor", "demo"])
+
+                async def compound_reverse(chat):
+                    await assert_compound(chat, "先画归并排序的演示流程图，然后解释递归树为什么有 log₂n 层",
+                                          ["demo", "tutor"])
+
+                async def compound_ascii(chat):
+                    await assert_compound(chat, "为什么递归树是 log2 n 层? 接着画归并排序流程图",
+                                          ["tutor", "demo"])
+
+                async def choice(chat, prefix):
+                    question = await send(chat, f"{prefix}-单选", "来一道归并排序单选题")
+                    assert question.wait.binding["question_type"] == "single_choice"
+                    assert question.wait.options
+                    return question
+
+                def assert_fill(result):
+                    assert result.wait and result.wait.binding.get("question_type") == "Fill_blanks", result.result
+                    assert not result.wait.options
+                    assert "填写" in result.wait.prompt
+
+                async def typed_fill(chat):
+                    question = await send(chat, "明确题型", "出一道归并排序填空题，不要选择题")
+                    assert_fill(question)
+                    row = await db.get(LearningTurn, question.turn_id)
+                    frozen = rt._reviewed_question(row.wait_payload)
+                    answered = await resume(question, "填空确定性判分", frozen.answer.replace(",", " "))
+                    assert artifact(answered, "practice_feedback")["correct"] is True
+
+                async def pending_format_switch(chat):
+                    first = await choice(chat, "换题型")
+                    second = await resume(first, "换掉单选", "不要这种题型，换一种")
+                    assert_fill(second)
+                    assert artifact(second, "practice_feedback") is None
+
+                async def pending_choice_switch(chat):
+                    first = await send(chat, "先给填空", "请出一道归并排序填空题")
+                    assert_fill(first)
+                    second = await resume(first, "改用单选", "换成单选题")
+                    assert second.wait and second.wait.binding.get("question_type") == "single_choice", second.result
+                    assert len(second.wait.options) == 4 and not artifact(second, "practice_feedback")
+
+                async def pending_online(chat):
+                    first = await choice(chat, "待答联网")
+                    public_link = {
+                        "title": "Mergesort", "original_title": "Mergesort", "language": "英文",
+                        "publisher": "OpenDSA", "kind": "exercise", "guide": "外站练习索引",
+                        "review_status": "discovered",
+                        "url": "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/Mergesort.html",
+                    }
+                    search = AsyncMock(wraps=discover) if live_search else AsyncMock(return_value=([public_link], "searched"))
+                    request_index = AsyncMock(wraps=_load_opendsa_index)
+                    with (patch("app.services.teaching_runtime.catalog.discover", new=search),
+                          patch("app.services.learning_online_search._load_opendsa_index", new=request_index)):
+                        result = await resume(first, "补充题源", "通过联网搜索")
+                    search.assert_awaited_once_with("归并排序", "中文", "exercise", allow_other_language=True)
+                    if live_search:
+                        request_index.assert_awaited_once()
+                    found = artifact(result, "find_reference")
+                    assert found and found["online_status"] in {"searched", "empty", "unavailable"}, result.result
+                    assert result.wait and result.wait.binding["question_type"] == "single_choice"
+                    assert artifact(result, "practice_feedback") is None
+                    if not live_search:
+                        assert found["online_status"] == "searched" and any(
+                            row["url"] == public_link["url"] and row.get("allowed_uses") == ["link"]
+                            for row in found["sources"]
+                        ), found
+                    print(json.dumps({"检索模式": "真实外站" if live_search else "受控外站",
+                                      "检索结果": found["online_status"],
+                                      "来源卡数量": len(found["sources"])}, ensure_ascii=False), flush=True)
+
+                async def pending_online_format(chat):
+                    first = await choice(chat, "题型与题源")
+                    with patch("app.services.teaching_runtime.catalog.discover",
+                               new=AsyncMock(return_value=([], "empty"))) as search:
+                        second = await resume(first, "外站无匹配", "联网找一道不同题型的归并排序题")
+                    search.assert_awaited_once()
+                    assert_fill(second)
+                    assert artifact(second, "find_reference")["online_status"] == "empty"
+                    assert "没有找到" in second.result["response_text"]
+
+                async def unmatched_format(chat):
+                    first = await choice(chat, "无候选")
+                    result = await resume(first, "换证明题", "换成证明题")
+                    assert not result.wait and artifact(result, "practice_feedback") is None
+                    failure = artifact(result, "practice_constraint_unmet")
+                    assert failure and failure["reason"] == "no_verified_candidate"
+                    assert "没有符合" in result.result["response_text"]
+
+                async def reference_explanation(chat):
+                    demo = artifact(await send(chat, "固定输入过程图", "对 [3, 1, 2, 5, 4] 画一个归并排序演示流程图"))
+                    frames = demo["process_steps"]
+                    split = next(frame for frame in frames if frame["phase"] == "split")
+                    assert split["left"] == [3, 1] and split["right"] == [2, 5, 4]
+                    result = await send(chat, "解释刚才的分组", "沿用刚才的流程图，只解释原数组第一次拆出的左右两组各是什么。")
+                    text = re.sub(r"\s", "", result.result["response_text"])
+                    assert re.search(r"3[,，、]1", text) and re.search(r"2[,，、]5[,，、]4", text), text
+                    assert not artifact(result), [item.type for item in result.artifacts]
+
+                cases = (merge, presentation, presentation_resume, graph, floyd, switch, repair,
+                         compound_forward, compound_reverse, compound_ascii, typed_fill,
+                         pending_format_switch, pending_choice_switch, pending_online, pending_online_format,
+                         unmatched_format, reference_explanation)
+                for case in cases:
                     if selected and case.__name__ not in selected:
                         continue
                     chat = await rt.create_conversation(101, CreateRuntimeConversation(course_id=10))
@@ -189,23 +323,28 @@ async def main(agent_url, selected):
                     try:
                         await case(chat)
                         assert any(usage.get("tokens", 0) for usage in measurements[start:]), "该组没有收到真实模型用量"
-                    except (AssertionError, KeyError) as exc:
+                    except (AssertionError, AttributeError, KeyError, TypeError) as exc:
                         failures += 1
                         print(f"失败 {case.__name__} {exc}", flush=True)
                     else:
                         print(f"通过 {case.__name__}", flush=True)
     finally:
         await engine.dispose()
-    print(f"共 {len(selected) or 7} 组，失败 {failures} 组，记录 {len(measurements)} 个回合。", flush=True)
+    print(f"共 {len(selected) or len(cases)} 组，失败 {failures} 组，记录 {len(measurements)} 个回合。", flush=True)
     return failures
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agent-url", required=True, help="运行本轮 Agent 代码的本机地址")
-    parser.add_argument("--case", action="append", choices=("merge", "presentation", "presentation_resume", "graph", "floyd", "switch", "repair"), default=[])
+    parser.add_argument("--case", action="append", choices=(
+        "merge", "presentation", "presentation_resume", "graph", "floyd", "switch", "repair",
+        "compound_forward", "compound_reverse", "compound_ascii", "typed_fill", "pending_format_switch",
+        "pending_choice_switch", "pending_online", "pending_online_format", "unmatched_format", "reference_explanation",
+    ), default=[])
+    parser.add_argument("--live-search", action="store_true", help="让待答联网用例实际访问外站")
     args = parser.parse_args()
     endpoint = args.agent_url
     if urlparse(endpoint).hostname not in ("localhost", "127.0.0.1", "::1"):
         parser.error("请使用本机 Agent 地址")
-    raise SystemExit(bool(asyncio.run(main(endpoint, set(args.case)))))
+    raise SystemExit(bool(asyncio.run(main(endpoint, set(args.case), live_search=args.live_search))))
