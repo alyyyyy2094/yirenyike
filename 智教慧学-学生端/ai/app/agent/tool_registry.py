@@ -148,7 +148,7 @@ class ToolRegistry:
             logger.error(f"Tool '{name}' execution failed: {e}")
             elapsed = time.perf_counter() - t0
             return ToolExecutionResult(
-                raw=f"执行出错: {str(e)}",
+                raw="执行出错: 工具执行异常（内部错误已记录）",
                 success=False,
                 summary="工具执行未成功",
                 duration_ms=round(elapsed * 1000),

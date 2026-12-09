@@ -1,7 +1,7 @@
 # 更新日志
 
 - fix（2026-12-09）：工作台固定排序演示保存原数组，二路归并可在逐趟表格与拆分合并过程间切换，并恢复旧对话中误进入的补数据澄清。
-
+- chore（2026-12-08）：代码清理 P0～P3。修 `tutor.yaml` 与协调者提示词的免责声明冲突；删除 11 个零引用 `app.audits` 兼容 shim（`operation_seeds` 因被 alembic 迁移直接导入保留）；后端 `Settings` 删去从未读取的 `AGE_*` 6 个字段（AGE 由 ai 服务独占，`extra="ignore"` 保证 `.env` 残留键不影响启动）；`ai/requirements.txt` 补显式 `loguru`。健壮性：图谱不可用时不再渲染成 0 掌握度（`/learning/mastery/hierarchy` 503、图谱染色给 `mastery_status=unavailable`），简答评分失败改 503 不再静默 0 分，MCP 失败前缀对齐使检索失败不再被当作成功，LLM 流式状态码/内部错误不再重复重试与重复报错。backend 全量 **1890 passed / 18 skipped / 1342 subtests**、ai **521 passed / 3 skipped**、agents **274 passed**。
 - feat（2026-12-08）：工作台按决策阶段附加意图、算例差异、等待、证据、工具和进度上下文，并提供同模型线上调用对照脚本。
 - fix（2026-12-08）：工作台保留续问中的算例修改，普通带练切换话题时保留诊断正确性，并在发布前校验演算结果，补齐二路归并拆分与合并演示。
 - revert（2026-12-08）：撤销 AM-08 P4/P5 退场（#169）。本机以 `TEACHING_RUNTIME_TEACHING_ENABLED=true` 显式运行 P4/P5，退场后运行时对话退化为 P3 只读骨架占位话术、无法带学（如「带我学习归并排序」）。恢复 `teaching_runtime/p4`、`p5` 执行栈与相关配置/测试/CI，`target_version()` 重新按开关返回 p4/p5。保留 AM-09 node-states 模型（#171）与 AM-12 前端修复（#170，无冲突）。

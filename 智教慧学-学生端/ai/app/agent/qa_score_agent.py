@@ -19,6 +19,10 @@ from app.engines.llm.profiles import deepseek_profile
 logger = logging.getLogger(__name__)
 
 
+class QaScoreUnavailable(RuntimeError):
+    """评分服务不可用（模型故障/输出不可解析）；调用方应返回失败而非 0 分。"""
+
+
 # ── 评分系统提示词 ─────────────────────────────────────────────
 QA_SCORE_SYSTEM_PROMPT = """你是一位资深的数据结构辅导老师，负责对学生的简答题作答进行评分。
 
@@ -102,8 +106,10 @@ class QaScoreAgent:
                 f"[QaScoreAgent] 评分生成异常: {e}",
                 exc_info=True,
             )
+            # 评分失败必须显式失败：静默返回 0 分会被当作"学生答错"写入判分与掌握度。
+            raise QaScoreUnavailable("评分服务暂不可用，请稍后重试") from e
 
-        return {"score": 0.0, "reason": "评分失败，默认 0 分"}
+        raise QaScoreUnavailable("评分服务未返回有效结果，请稍后重试")
 
     @staticmethod
     def _parse_score_json(text: str) -> dict[str, Any]:
@@ -138,7 +144,8 @@ class QaScoreAgent:
         logger.warning(
             f"[QaScoreAgent] 无法解析 LLM 输出为 JSON: {text[:200]}..."
         )
-        return {"score": 0.0, "reason": "解析失败"}
+        # 解析失败按失败处理，不返回 0 分（会被误记为答错）。
+        raise QaScoreUnavailable("评分结果解析失败，请稍后重试")
 
 
 # 便捷函数

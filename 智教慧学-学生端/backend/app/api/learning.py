@@ -1,6 +1,6 @@
 """学习管理路由"""
 from typing import Annotated
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -12,6 +12,7 @@ from app.schemas.learning_gateway_out import DynamicJSON
 from app.schemas.learning_receipt_out import LearningReceiptRead
 from app.services.learning_service import LearningService
 from app.services.mastery_service import MasteryService
+from app.services.graph_snapshot import GraphUnavailable
 from app.services.learning_receipt_service import LearningReceiptService
 from app.schemas.learning_run import RunBody
 
@@ -87,7 +88,11 @@ async def get_mastery_hierarchy(
     """
     stu_id = current_user.get("id")
     service = MasteryService()
-    return await service.get_mastery_hierarchy(stu_id, course_id, db)
+    try:
+        return await service.get_mastery_hierarchy(stu_id, course_id, db)
+    except GraphUnavailable:
+        # 图谱服务不可用时返回 503（可重试），而不是把故障渲染成 0 掌握度。
+        raise HTTPException(status_code=503, detail="知识图谱服务暂不可用，掌握度暂不可计算，请稍后重试")
 
 
 @router.post("/mastery/batch", response_model=MasteryBatchResponse)

@@ -139,13 +139,8 @@ class Settings(BaseSettings):
     # P8：排空期间只拒绝新回合/等待恢复，不中断已受理执行与后台恢复。
     TEACHING_RUNTIME_DRAIN_ENABLED: bool = False
 
-    # Apache AGE（知识图谱图数据库）
-    AGE_HOST: str
-    AGE_PORT: int
-    AGE_DB: str
-    AGE_USER: str
-    AGE_PASSWORD: str
-    AGE_GRAPH_NAME: str
+    # Apache AGE 连接由 ai 服务独占（ai/app/config.py 与 ai/app/db/dsn.py），
+    # backend 只经 HTTP 网关访问，不再声明 AGE_* 字段。
 
     # 服务间认证（兼容 ai/ 的 SERVICE_TOKEN 字段名）
     SERVICE_TOKEN: str
