@@ -1316,6 +1316,81 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({frame["phase"] for frame in b["process_steps"]}, {"input", "split", "merge"})
         self.assertEqual(b["process_steps"][-1]["array"], sorted(b["parameters"]["values"]))
 
+    async def test_intent_fixed_demo_can_change_view_after_legacy_wait(self):
+        from app.models.teaching_runtime import LearningConversation
+        from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
+
+        router = FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "用具体数组展示完整归并过程", "method": "merge_sort_full"},
+        ))
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(runtime, chat, "fixed-demo", "先看一个具体数组的完整归并过程")
+        sample = next(item.data for item in first.artifacts if item.type == "demonstrate_method")
+        self.assertEqual(sample["parameters"], {"algorithm": "merge_sort_full", "values": [3, 1, 2, 5, 4]})
+        turn = await self.db.get(LearningTurn, first.turn_id)
+        # 旧版本只存展示结果，没有结构化参数。
+        turn.result = {**turn.result, "artifacts": [
+            {**item, "data": {key: value for key, value in item["data"].items() if key != "parameters"}}
+            for item in turn.result["artifacts"]
+        ]}
+        conversation = await self.db.get(LearningConversation, chat.id)
+        conversation.teaching_state = {**conversation.teaching_state, "example_arguments": {}}
+        await self.db.commit()
+        router.actions = (
+            {"capability": "demo", "instruction": "换一种方式展示 [9, 8] 的完整二路归并排序",
+             "method": "merge_sort_full", "reuse_example": True},
+        )
+        change = "换一种演示方法，这个不太好看"
+
+        async def legacy_wait(turn, state, message):
+            return await runtime._problem_data_wait(turn, state, message, "这段对话还没有可复用的例子")
+
+        with (patch("app.services.teaching_runtime.p4.demo.example_reference", return_value=({}, "")),
+              patch.object(runtime, "_clarify_example_reference", side_effect=legacy_wait)):
+            waiting = await self.chat_turn(runtime, chat, "old-wait", change)
+        resumed = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="legacy-resume", answer="完整二路归并排序",
+        ))
+        result = await runtime.run_turn(resumed.turn_id, owner="intent-test")
+        self.assertIn(change, router.calls[-1]["message"])
+        self.assertIsNone(result.wait)
+        observed = next(item.data for item in result.artifacts if item.type == "simulate_example")
+        self.assertEqual(observed["parameters"]["values"], [3, 1, 2, 5, 4])
+        self.assertEqual(observed["presentation"], "process")
+        self.assertEqual({frame["phase"] for frame in observed["process_steps"]}, {"input", "split", "merge"})
+
+        table = await self.chat_turn(runtime, chat, "other-view", change)
+        observed = next(item.data for item in table.artifacts if item.type == "simulate_example")
+        self.assertEqual(observed["presentation"], "table")
+        self.assertEqual(observed["parameters"]["values"], [3, 1, 2, 5, 4])
+        self.assertEqual(observed["steps"][-1]["values"], [1, 2, 3, 4, 5])
+
+    async def test_intent_missing_demo_reference_asks_once_without_tools(self):
+        router = FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "用另一种方式展示归并排序", "method": "merge_sort_full",
+             "reuse_example": True},
+        ))
+        runtime = await self.runtime(router)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        runtime._personalization_context = AsyncMock(return_value=None)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        result = await self.chat_turn(runtime, chat, "missing", "换一种演示方法，这个不太好看")
+        self.assertIsNotNone(result.wait)
+        self.assertEqual(result.wait.binding["input_mode"], "example_reference")
+        payload, = self.coordinator.payloads
+        self.assertEqual(payload["last_observation"]["kind"], "demo_reference_unavailable")
+        self.assertEqual(payload["available_actions"], [])
+        resumed = await runtime.resume_wait(101, result.wait.wait_id, ResumeRuntimeWait(
+            request_id="method-only", answer="完整二路归并排序",
+        ))
+        finished = await runtime.run_turn(resumed.turn_id, owner="intent-test")
+        self.assertEqual(finished.status.value, "finished")
+        self.assertIsNone(finished.wait)
+        self.assertIn("原始数据", finished.result["response_text"])
+        self.assertEqual(len(self.coordinator.payloads), 1)
+
     async def test_context_enrichment_reaches_both_model_ports_and_can_be_disabled(self):
         router = FakeRouter("tutor")
         runtime = await self.runtime(router)

@@ -16,7 +16,7 @@ from app.services.teaching_runtime.p4.common import (
     legacy_wait_capability as _legacy_wait_capability,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
-from app.services.teaching_runtime.p4.intent import resumed_request
+from app.services.teaching_runtime.p4.intent import presentation_request, resumed_request
 from app.services.teaching_runtime.p4.preflight import replace_array_in_problem, unweighted_critical_activities
 from app.services.teaching_runtime.p4.state import TeachingState, dump_state, set_capability
 from app.services.teaching_runtime.p4.turn_context import bound_turn_context, build_turn_context, public_reference
@@ -221,15 +221,38 @@ class RoutingMixin:
             teaching = TeachingState.model_validate(state["teaching"])
         source_message = str(wait_payload.get("source_message") or teaching.goal.text
                              or wait_payload.get("prompt") or "")
-        if answer and wait_payload.get("input_mode") == "problem_data":
+        input_mode = wait_payload.get("input_mode")
+        if answer and input_mode in {"problem_data", "example_reference"}:
             capability = _legacy_wait_capability(wait_payload)
+            action = dict(state.get("current_action") or {})
+            reuse_wait = input_mode == "example_reference" or action.get("reuse_example")
+            topic = self._active_topic(state, source_message)
+            choose_example = bool(re.fullmatch(r"(?:请)?(?:用|换)(?:一?个)?(?:示例|例子)|随机|你定", answer))
+            if (capability == "demo" and not selected and not choose_example and not state.get("pending_actions")
+                    and turn.conversation_id.startswith("chat-") and not state.get("hints_only")):
+                has_data = self._problem_data_supplied(answer, topic_algorithm=topic.get("algorithm", ""))
+                request = resumed_request(answer) or (answer if presentation_request(answer) else "")
+                if request and not has_data:
+                    return await self._route_new_chat_request(turn, state, request)
+                if reuse_wait and not has_data:
+                    method = _topic_from_message(answer).get("method")
+                    if input_mode == "problem_data" and method:
+                        original = str(action.get("source_message") or source_message)
+                        if method == topic.get("method"):
+                            return await self._route_new_chat_request(turn, state, f"{original}\n补充：{answer}")
+                        return await self._route_new_chat_request(turn, state, answer)
+                    return self._finish_with_artifact(
+                        state, "继续用原例需要原始数据。你可以直接贴出数据，或回复「用示例」让我选一个新例子。",
+                        "teaching_response", {},
+                    )
             state = await self._switch_capability(turn, state, capability)
-            if re.fullmatch(r"(?:请)?(?:用|换)(?:一?个)?(?:示例|例子)|随机|你定", answer):
-                topic = self._active_topic(state, source_message)
+            if choose_example:
                 label = self._topic_label(topic, "")
                 message = f"随机出一道{label}练习" if capability == "practice" else f"用示例演示{label}"
             else:
                 message = replace_array_in_problem(source_message, answer)
+            if capability == "demo" and reuse_wait:
+                state["current_action"] = {**action, "reuse_example": False, "source_message": message}
             return await self._dispatch_capability(turn, {**state, "message": message, "resume": None}, message)
         # 新等待卡的选项优先；自由输入入口用保留 ID。
         if selected == FREE_TEXT_OPTION or (selected and selected not in {

@@ -9,6 +9,7 @@ from app.services.learning_interactive_examples import spoken_change
 from app.services.learning_tool_topics import topic_from_message
 from app.services.teaching_runtime.context_budget import estimate_tokens
 from app.services.teaching_runtime.p4.state import TeachingState
+from app.services.learning_method_visuals import method_example_parameters
 from app.services.tool_specs import TOOL_SPECS
 
 VERSION = "workbench-context/1.0.0"
@@ -66,26 +67,51 @@ def public_wait(data: Any, kind: str | None = None) -> dict[str, Any]:
     return result
 
 
-def public_reference(rows, teaching: TeachingState, message: str) -> dict[str, Any]:
-    if not REFERENCE_REQUEST.search(message):
-        return {}
+def _references(rows, teaching: TeachingState, message: str):
     target = topic_from_message(message).get("algorithm") or teaching.topic.get("algorithm")
     for row in rows:
+        scope = ((row.input or {}).get("task_context") or {})
+        if (scope.get("run_id") or None) != teaching.run_id:
+            continue
+        if teaching.run_id and teaching.section_uid and scope.get("section_uid") != teaching.section_uid:
+            continue
         for artifact in reversed((row.result or {}).get("artifacts") or []):
             if artifact.get("type") not in REFERENCE_TYPES or artifact.get("status") not in {"validated", "draft"}:
                 continue
             data = artifact.get("data") or {}
-            parameters = public_parameters(data.get("parameters")) if artifact.get("status") == "validated" else {}
+            parameters = {}
+            if artifact.get("status") == "validated":
+                parameters = data.get("parameters") or (
+                    method_example_parameters(data) if artifact["type"] == "demonstrate_method" else {}
+                )
             algorithm = parameters.get("algorithm") or data.get("algorithm")
             if target and algorithm and target != algorithm and {target, algorithm} != {"bfs", "dfs"}:
                 continue
-            reference = {"turn_id": row.id, "artifact_id": artifact.get("artifact_id"), "kind": artifact["type"],
-                         "status": artifact["status"]}
-            if parameters:
-                reference["parameters"] = parameters
-            if method := data.get("method") or algorithm:
-                reference["method"] = str(method)[:40]
-            return reference
+            yield row, artifact, data, parameters
+
+
+def example_reference(rows, teaching: TeachingState, message: str) -> tuple[dict, str]:
+    """只用已校验的演示输入恢复执行；草稿只供模型理解引用。"""
+    for _, artifact, data, parameters in _references(rows, teaching, message):
+        if artifact.get("status") == "validated" and artifact["type"] in {"simulate_example", "demonstrate_method"}:
+            presentation = data.get("presentation") or ("process" if data.get("process_steps") else data.get("diagram_type"))
+            return parameters, str(presentation or "")
+    return {}, ""
+
+
+def public_reference(rows, teaching: TeachingState, message: str) -> dict[str, Any]:
+    if not REFERENCE_REQUEST.search(message):
+        return {}
+    for row, artifact, data, parameters in _references(rows, teaching, message):
+        reference = {"turn_id": row.id, "artifact_id": artifact.get("artifact_id"), "kind": artifact["type"],
+                     "status": artifact["status"]}
+        if parameters := public_parameters(parameters):
+            reference["parameters"] = parameters
+        if method := data.get("method") or parameters.get("algorithm") or data.get("algorithm"):
+            reference["method"] = str(method)[:40]
+        if presentation := data.get("presentation") or data.get("diagram_type"):
+            reference["presentation"] = str(presentation)[:24]
+        return reference
     return {}
 
 

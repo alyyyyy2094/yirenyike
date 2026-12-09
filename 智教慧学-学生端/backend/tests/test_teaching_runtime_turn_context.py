@@ -12,7 +12,7 @@ from app.services.teaching_runtime.p4.turn_context import (
 class TurnContextTests(unittest.TestCase):
     def setUp(self):
         self.teaching = TeachingState(topic={"section_code": "6.3", "method": "bfs", "algorithm": "bfs"})
-        self.rows = [SimpleNamespace(id="turn-prev", result={"artifacts": [
+        self.rows = [SimpleNamespace(id="turn-prev", input={}, result={"artifacts": [
             {"type": "simulate_example", "status": "validated", "artifact_id": "graph-a",
              "data": {"parameters": {"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"]], "start": "A",
                                      "expected": "private-answer"}, "answer": "private-answer"}},
@@ -25,6 +25,13 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn("private-answer", str(observed))
         self.assertEqual(public_reference(self.rows, self.teaching, "刚才的归并排序"), {})
         self.assertEqual(public_reference(self.rows, self.teaching, "请讲解堆排序"), {})
+
+    def test_reference_does_not_cross_learning_task(self):
+        self.rows[0].input = {"task_context": {"run_id": "old-task", "section_uid": "6.3"}}
+        self.assertEqual(public_reference(self.rows, self.teaching, "刚才那张图"), {})
+        self.teaching.run_id = "old-task"
+        self.teaching.section_uid = "another-section"
+        self.assertEqual(public_reference(self.rows, self.teaching, "刚才那张图"), {})
 
     def test_context_includes_all_applicable_sections_but_no_private_wait(self):
         add_evidence(self.teaching, kind="learner.observation", ref="good", summary="一次受助的练习观察", section_uid="6.3",

@@ -5,10 +5,13 @@ import re
 import unicodedata
 from typing import Any
 
+from pydantic import ValidationError
+
 from app.services import learning_interactive_examples as interactive
 from app.services.learning_examples.catalog import get_example, select_example
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_method_support import SUPPORTS
+from app.services.learning_tool_service import ExampleInput
 from app.services.learning_tool_topics import algorithm_id, method_id, topic_from_message as _topic_from_message
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState
 from app.services.teaching_runtime.p4.checkpoint_coaching import checkpoint_review_from_message
@@ -17,7 +20,7 @@ from app.services.teaching_runtime.p4.common import (
     drawing_from_wait_prompt as _drawing_from_wait_prompt,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
-from app.services.teaching_runtime.p4.intent import LONGER_ARRAY, PROCESS_REQUEST
+from app.services.teaching_runtime.p4.intent import LONGER_ARRAY, PROCESS_REQUEST, presentation_request
 from app.services.teaching_runtime.p4.preflight import (
     GRAPH_ALGORITHMS, bfs_drawing_check_from_message, binary_search_arguments,
     circular_queue_check_from_message, graph_algorithm_check_from_message, graph_data_supplied,
@@ -25,6 +28,7 @@ from app.services.teaching_runtime.p4.preflight import (
     stack_operations_from_message,
 )
 from app.services.teaching_runtime.p4.state import TeachingState, dump_state, set_capability
+from app.services.teaching_runtime.p4.turn_context import REFERENCE_REQUEST, example_reference
 
 
 class DemoMixin:
@@ -120,14 +124,42 @@ class DemoMixin:
         teaching = TeachingState.model_validate(state["teaching"])
         task_method = (state.get("task_context") or {}).get("method")
         algorithm = topic.get("algorithm", "")
-        process = algorithm == "merge_sort_full" and bool(PROCESS_REQUEST.search(f"{original} {message}"))
-        state["demo_expectation"] = {"algorithm": algorithm, "method": topic.get("method"), "recursive_merge": process}
+        presentation = presentation_request(original)
         supplied = self._problem_data_supplied(message, topic_algorithm=algorithm)
         explicit_reuse = self._explicit_reuse(state, original)
-        if explicit_reuse:
+        if explicit_reuse or presentation == "alternate" or (presentation and REFERENCE_REQUEST.search(original)):
             state["current_action"] = {**(state.get("current_action") or {}), "reuse_example": True,
                                        "method": _topic_from_message(original).get("method") or action.get("method")}
         reuse = not supplied or explicit_reuse
+        can_reference = is_chat and not state.get("hints_only") and (
+            (state.get("current_action") or {}).get("reuse_example") or presentation
+        )
+        if can_reference and not await self._independent_check(turn.stu_id, state["course_id"], state=state):
+            parameters, previous_format = example_reference(await self._recent_chat_turns(turn), teaching, original)
+            if parameters:
+                try:
+                    validated = ExampleInput.model_validate(parameters)
+                except ValidationError:
+                    previous_format = ""
+                else:
+                    algorithm = algorithm or validated.algorithm
+                    teaching.example_arguments = validated.model_dump(mode="json", exclude_unset=True)
+                    state["teaching"] = dump_state(teaching)
+            if presentation == "alternate" and (algorithm or teaching.example_arguments.get("algorithm")) == "merge_sort_full":
+                presentation = "table" if previous_format == "process" else "process"
+
+        requires_reference = bool((state.get("current_action") or {}).get("reuse_example"))
+        if requires_reference and not teaching.example_arguments and not self._problem_data_supplied(
+            original, topic_algorithm=algorithm,
+        ):
+            return await self._clarify_example_reference(turn, state, original)
+
+        process = algorithm == "merge_sort_full" and presentation != "table" and (
+            presentation == "process" or bool(PROCESS_REQUEST.search(f"{original} {message}"))
+        )
+        state["demo_expectation"] = {"algorithm": algorithm, "method": topic.get("method"), "recursive_merge": process}
+        if algorithm == "merge_sort_full" and presentation in {"table", "process"}:
+            state["demo_expectation"]["presentation"] = presentation
         try:
             base = teaching.example_arguments
             changes = interactive.spoken_change(original, base, comparison_only=False) if base and (
@@ -135,7 +167,7 @@ class DemoMixin:
             ) else {}
             if changes and (not algorithm or algorithm == base.get("algorithm")):
                 return await self._demo_from_arguments(turn, state, {**base, **changes})
-            if algorithm and (process or LONGER_ARRAY.search(original) or (
+            if algorithm and (process or presentation == "table" or LONGER_ARRAY.search(original) or (
                 algorithm in {"merge_sort_full", "heap_sort", "radix_sort_full", "selection_sort"}
                 and integer_array(original) is not None
             )):
@@ -152,7 +184,7 @@ class DemoMixin:
                     args["values"] = [8, 3, 11, 1, 6, 4, 10, 2, 9, 5, 12, 7][:min(12, max(8, minimum))]
                     state["demo_expectation"]["min_values"] = minimum
                 if args.get("values"):
-                    state["demo_expectation"]["recursive_merge"] = algorithm == "merge_sort_full"
+                    state["demo_expectation"]["recursive_merge"] = algorithm == "merge_sort_full" and presentation != "table"
                     return await self._demo_from_arguments(turn, state, args)
             visual = self._reused_example(state) if reuse else None
             if visual is None and supplied and algorithm == "binary_search":
@@ -284,8 +316,17 @@ class DemoMixin:
         return bool(_DATA_DECLARATION.search(message))
 
 
+    async def _clarify_example_reference(self, turn, state, original):
+        prompt = "我没有找到可核验的原例。请贴出原始数据，或回复「用示例」让我选一个新例子。"
+        if not self._remaining(state)["model_calls"]:
+            return await self._problem_data_wait(turn, state, original, prompt, input_mode="example_reference")
+        return await self._coordinator_decision(turn, {
+            **state, "steps": int(state.get("steps", 0)) + 1,
+            "last_observation": {"kind": "demo_reference_unavailable", "text": original, "prompt": prompt},
+        }, model_attempts=1)
+
     async def _problem_data_wait(self, turn, state: RuntimeGraphState, message: str,
-                                 detail: str = "") -> RuntimeGraphState:
+                                 detail: str = "", *, input_mode: str = "problem_data") -> RuntimeGraphState:
         topic = self._active_topic(state, message)
         algorithm = topic.get("algorithm", "")
         if not detail and algorithm in GRAPH_ALGORITHMS:
@@ -298,7 +339,7 @@ class DemoMixin:
             kind="wait", strategy="clarify",
             wait=WaitDirective(kind="clarification", prompt=f"{detail.rstrip('。')}。",
                                expected_fields=["problem_data"],
-                               binding={"capability": state.get("capability"), "input_mode": "problem_data"},
+                               binding={"capability": state.get("capability"), "input_mode": input_mode},
                                allow_free_text=True),
         ))
 
@@ -344,7 +385,7 @@ class DemoMixin:
         raw = state.get("visual_spec")
         if not isinstance(raw, dict) or not raw:
             return None
-        from pydantic import TypeAdapter, ValidationError
+        from pydantic import TypeAdapter
         from app.schemas.visual_spec import (
             ArraySpec, GraphSpec, LinearSpec, StringSpec, TreeSpec, WeightSpec,
             validate_visual_spec,
