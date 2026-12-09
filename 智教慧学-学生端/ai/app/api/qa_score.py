@@ -2,10 +2,10 @@
 
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.agent.qa_score_agent import score_qa
+from app.agent.qa_score_agent import QaScoreUnavailable, score_qa
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +24,12 @@ async def qa_score(req: QaScoreRequest):
 
     根据题目题干、标准答案与学生回答，由大模型酌情给分。
     """
-    result = await score_qa(
-        req.question_description,
-        req.question_answer,
-        req.stu_answer,
-    )
-    return result
+    try:
+        return await score_qa(
+            req.question_description,
+            req.question_answer,
+            req.stu_answer,
+        )
+    except QaScoreUnavailable as exc:
+        # 评分失败显式返回 503，后端据此按"本次提交未保存"处理，不落 0 分。
+        raise HTTPException(status_code=503, detail=str(exc))

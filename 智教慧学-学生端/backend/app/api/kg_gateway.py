@@ -30,6 +30,7 @@ from app.core.upload import read_text_if_text, save_upload_to_temp
 from app.models.source_document import SourceDocument
 from app.services.kg_graph_service import KgGraphService
 from app.services.mastery_service import MasteryService
+from app.services.graph_snapshot import GraphUnavailable
 from app.core.account_scope import require_graph
 from app.core.unit_of_work import commit_or_flush
 from app.services.account_access import remember_task, require_task
@@ -559,7 +560,21 @@ async def get_graph_data(
         hierarchy = await MasteryService().get_mastery_hierarchy(
             current_user.get("id"), course_id, db, graph_data=data
         )
+    except GraphUnavailable:
+        # 图谱服务暂时不可用：不静默丢弃，也不假装"全未学"。
+        # 保持节点原样（mastery 缺省），并用顶层标记让前端提示"掌握度暂不可用"。
+        logger.warning(
+            "graph mastery unavailable graph_name=%s course_id=%s", graph_name, course_id,
+            exc_info=True,
+        )
+        data["mastery_status"] = "unavailable"
+        return data
     except Exception:
+        logger.warning(
+            "graph mastery aggregation failed graph_name=%s course_id=%s", graph_name, course_id,
+            exc_info=True,
+        )
+        data["mastery_status"] = "unavailable"
         return data
 
     mastery_map = _flatten_hierarchy_mastery(hierarchy)
