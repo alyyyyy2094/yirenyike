@@ -4,9 +4,9 @@
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0；47×10 能力矩阵 ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
 ## AgentArts 云端部署与真实 MCP 接入（2026-12-10，负责人：项目维护者）
 - [x] ECS `ecs-ff19`（2C4G，贵阳一，公网 IP 见部署环境）部署 PostgreSQL 16 + AGE 1.5 + pgvector 0.5、Redis 7、backend、最小 AGE 只读服务与 Caddy HTTPS；恢复 `chuma` 060（75 学生 / 512 题 / 403 切片 / 8 任务）。未备案域名被 80/443 的 Host/SNI 拦截，改用 Let's Encrypt IP 证书（shortlived + `default_sni`）；公网 MCP 走随机能力路径，由 Caddy 注入 30 天学生令牌。
-- [x] AgentArts 应用 `yirenyike-teaching-agent` 接入自定义 MCP `yirenyike-learning-workbench`，平台发现 7 个只读工具；版本 `v20261210135956` 部署成功，API 与网页渠道已发布。
-- [x] 真实链路验收：MCP `initialize`/`tools/list` 200；`read_learning_evidence` 6.3 掌握度 1.17 / 作答 9 / 错题 7 / 待复习 6；`simulate_example` BFS 步骤被原样采用；网页渠道复验通过。详见[部署记录](engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md)。
-- [ ] 演示前需重新生成 24 小时网页链接；IP 证书约 6 天自动续期；推理模型“深度思考”展示、完整 AI 能力、备份监控与计费关机未验。
+- [x] AgentArts 应用 `yirenyike-teaching-agent` 接入自定义 MCP `yirenyike-learning-workbench`，平台发现 7 个只读工具；版本 `v20261210142355` 部署成功，API 与网页渠道已发布。
+- [x] 真实链路验收：MCP `initialize`/`tools/list` 200；`read_learning_evidence` 6.3 掌握度 1.17 / 作答 9 / 错题 7 / 待复习 6，2.3/3.2/6.4/7.2 跨章节证据可读；`simulate_example` BFS 步骤被原样采用；预览调试复验通过。详见[部署记录](engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md)。
+- [ ] 演示前需确认网页渠道分享范围并重新生成 24 小时链接；IP 证书约 6 天自动续期；推理模型“深度思考”展示、完整 AI 能力、备份监控与计费关机未验。
 ## 代码清理 P0～P3（2026-12-08，分支 `chore/code-cleanup-p0-p3-20261208`）
 - [x] P0 提示词：`prompts/tutor.yaml` 与协调者 `PROMPT` 的免责声明口径冲突（一处要求说明 `unreviewed`、一处禁止），改为只保留「禁止输出免责声明、状态只进元数据」。
 - [x] P1 死代码：删除 11 个零引用 `app.audits` 兼容 shim（`chunk_sharing`/`external_resource_matrix`/`learning_agent_usage`/`learning_algorithm_conventions`/`learning_first_person_eval`/`learning_routing_eval`/`learning_workbench_eval`/`question_sharing`/`stack_resources`/`teaching_experiment`/`workbench_capability_matrix`）；`operation_seeds` 因被 alembic 019/020/021 直接 import 保留。`test_service_layering.py` 改为断言 shim 已删、保留项仍为 shim。

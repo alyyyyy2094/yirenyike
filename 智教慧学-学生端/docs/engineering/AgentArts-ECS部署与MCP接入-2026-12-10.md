@@ -37,7 +37,7 @@ https://<ECS 公网 IP>  ── Caddy（LE IP 证书，default_sni）
 | 应用 | `yirenyike-teaching-agent`，AgentArts agentId `747366a6-ee74-4fb4-9b2c-a7c919fe160e` |
 | 知识库 | `data-structures-47`（47 节 + 4 篇笔记） |
 | MCP | `yirenyike-learning-workbench`，7 个只读工具 |
-| 已部署版本 | `v20261210135956`（2026-12-10 14:00 左右） |
+| 已部署版本 | `v20261210142355`（2026-12-10 14:24，含 5 个小节 UID 对照） |
 | 数据库 | `chuma`，迁移 060；75 学生 / 512 题 / 403 切片 / 8 学习任务 |
 | 演示账号 | 学生 66 `a@demo.local`（密码不入库） |
 
@@ -108,15 +108,18 @@ backend 的掌握度/证据链路通过 `AI_SERVICE_URL/kg/graph/data` 拉整图
 | MCP 初始化 | `POST /mcp-<随机>` `initialize` | 200，协议 2025-06-18 |
 | MCP 工具 | `tools/list` | 7 个：find_reference / find_exercise / simulate_example / read_learning_evidence / list_resumable_runs / read_learning_memory / resolve_learning_target |
 | 6.3 证据 | `read_learning_evidence` | 掌握度 1.17、作答 9、正确 1、错题 7、待复习 6 |
+| 跨章节证据 | `read_learning_evidence` | 2.3 单链表 0.9/18/6；3.2 栈的应用 1.1/9/2；6.4 最小生成树 0.7/12/1；7.2 线性表上的查找 1.79/7/1 |
 | BFS 演算 | `simulate_example` | A–E 无向图，队列步骤 5 步，访问序 A→B→C→D→E |
 | AgentArts 预览 | 问“读取 6.3 学习证据” | 调用 `read_learning_evidence`，答案与库内一致 |
-| AgentArts 部署 | 版本 `v20261210135956` | “部署成功”，API/网页渠道已发布 |
-| 网页渠道 | 24h 链接 | 6.3 证据与 BFS 演算均通过 |
+| AgentArts 部署 | 版本 `v20261210142355` | “部署成功”，API/网页渠道已发布 |
+| 网页渠道 | 24h 链接 | 初次发布（`v20261210135956`）时 6.3 证据与 BFS 演算通过；更新到最新版本后分享范围变为“当前租户可用”，新外链报“无访问权限”，待演示前重新确认 |
+| 预览调试 | 控制台预览 | 6.3、3.2、7.2 证据与 BFS 演算均通过，工具调用链可见 |
 
 ## 已知边界与风险
 
 - **未备案域名拦截**：80/443 对未备案 Host/SNI 拦截，当前只能用 IP 证书；无法使用普通域名和标准 443 SNI。
 - **证书与链接时效**：IP 证书约 6 天；网页渠道链接 24 小时过期，演示前需重新生成并更新录屏脚本。
+- **网页渠道分享范围**：更新网页渠道到最新版本后分享范围变为“当前租户可用”，重新生成的外链在未登录租户会话时提示“无访问权限”；演示前需在渠道管理确认分享范围，或改用控制台预览/API 渠道录制。
 - **推理展示**：DeepSeek-V4.1-Flash 在前端展示“深度思考”，提示词已约束中文且不复述参数，但仍可能显示推理内容；演示时可折叠该区块。
 - **AI 能力不完整**：最小服务只有 `/kg/graph/data`，RAG、OCR、规划、题目分析等依赖完整 AI 引擎的接口不可用。
 - **演示凭据**：DB 密码为演示值；MCP 能力 URL 等同该学生只读权限；令牌、密码、随机路径均不入库。
