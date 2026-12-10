@@ -1,7 +1,7 @@
 # 一人一课 AgentArts ECS 部署与 MCP 接入记录（2026-12-10）
 
 > 类型：交接 | 状态：部分实现 | 创建：2026-12-10 | 更新：2026-12-10 | 负责人：项目维护者
-> 关联：AgentArts 应用 `yirenyike-teaching-agent`；ECS `ecs-ff19`；MCP `yirenyike-learning-workbench`
+> 关联：AgentArts 应用 `yirenyike-teaching-agent`；高代码运行时 `yirenyike-highcode`；ECS `ecs-ff19`；MCP `yirenyike-learning-workbench`
 > 边界：只代表 2026-12-10 的贵阳一演示环境，不代表生产部署；令牌、密码、MCP 随机路径不入库。
 
 ## 结论
@@ -14,18 +14,32 @@
 - 公网 MCP（Streamable HTTP）以能力路径暴露，Caddy 注入 30 天学生 JWT；AgentArts 自定义 MCP 成功发现 7 个工具并完成应用部署。
 - AgentArts 网页渠道验证：`read_learning_evidence` 返回 6.3 真实证据（掌握度 1.17、作答 9、错题 7、待复习 6）；`simulate_example` 返回 BFS 步骤并被原样采用。
 
+## 高代码运行时（2026-12-10 晚，全量搬运）
+
+低代码单智能体的「API Key 认证」在部署弹窗中被平台禁用，无法生成 `AGENTARTS_API_KEY`。因此把完整 `agents/learning_agent` 服务部署到 ECS，并新建 **AgentArts 高代码运行时**作为比赛入口：
+
+- **完整 Agent 服务**：ECS 容器 `chuma-agent`（镜像 `yirenyike_agent:latest`，端口 8081），依赖 `PLANNING_SERVICE_TOKEN` 与 DeepSeek 配置；backend `.env` 设 `PLANNING_AGENT_URL=http://agent:8081`。
+- **backend 全量辅导**：`POST /api/learning/sections/tutor` 由 backend 构造来源/错题/先修/证据上下文，再委托 `agents/learning_agent` 的 `/tutor-section`，返回 answer/focus/check_question/citations。
+- **Caddy 能力路径**：新增 `/tutor-<随机>` → 重写 `/api/learning/sections/tutor` 并注入同一学生 JWT，供运行时无密钥调用。
+- **高代码运行时**：`yirenyike-highcode`（ID `fd295a04-18dd-475a-97f5-1613b2ba270d`），ARM64 镜像 `swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v3`，监听 8080，入站认证 **API Key**，环境变量仅 `MCP_URL` 与 `TUTOR_URL`。
+- **运行时编排**：证据/演算/练习/来源/续接任务走确定性 MCP 工具并直接格式化；其余教学问题走 backend 全量辅导。镜像代码见 `agentarts/highcode/`，调用脚本见 `call_agent.py`。
+- **验证（API Key 调用）**：6.3 证据 200（掌握度 1.17 / 作答 9 / 错题 7 / 待复习 6）；BFS 演算 6 步队列；6.3 与 7.2 全量辅导返回 answer/focus/检查题/来源。调用地址与 Key 只保存在本机临时文件，不入库。
+- **注意**：运行时详情页的 API Key 名称/值显示 `--`，但用创建时生成的 Key 实测 200；Key 由 DEW 托管。
+
 ## 拓扑
 
 ```text
-AgentArts 应用 / 网页渠道
-        │  HTTPS（IAM 入站；网页渠道由平台托管）
+AgentArts 低代码应用 / 高代码运行时 yirenyike-highcode（API Key）
+        │  HTTPS（运行时入站 API Key；低代码网页渠道由平台托管）
         ▼
 https://<ECS 公网 IP>  ── Caddy（LE IP 证书，default_sni）
         │
-        ├── /mcp-<随机>  ── 重写 /api/learning/mcp + 注入 Bearer 学生 JWT
-        └── /*           ── backend:8000
+        ├── /mcp-<随机>    ── 重写 /api/learning/mcp + 注入 Bearer 学生 JWT
+        ├── /tutor-<随机>  ── 重写 /api/learning/sections/tutor + 注入 Bearer 学生 JWT
+        └── /*             ── backend:8000
                               ├── db:5432（AGE + pgvector）
                               ├── redis:6379
+                              ├── agent:8081（完整 agents/learning_agent 三角色服务）
                               └── ai:8000（最小 AGE 图只读服务）
 ```
 
@@ -38,6 +52,7 @@ https://<ECS 公网 IP>  ── Caddy（LE IP 证书，default_sni）
 | 知识库 | `data-structures-47`（47 节 + 4 篇笔记） |
 | MCP | `yirenyike-learning-workbench`，7 个只读工具 |
 | 已部署版本 | `v20261210142355`（2026-12-10 14:24，含 5 个小节 UID 对照） |
+| 高代码运行时 | `yirenyike-highcode`（ID `fd295a04-18dd-475a-97f5-1613b2ba270d`），ARM64 镜像 `teaching-agent:v3`，API Key 入站，8080 |
 | 数据库 | `chuma`，迁移 060；75 学生 / 512 题 / 403 切片 / 8 学习任务 |
 | 演示账号 | 学生 66 `a@demo.local`（密码不入库） |
 
@@ -114,12 +129,16 @@ backend 的掌握度/证据链路通过 `AI_SERVICE_URL/kg/graph/data` 拉整图
 | AgentArts 部署 | 版本 `v20261210142355` | “部署成功”，API/网页渠道已发布 |
 | 网页渠道 | 24h 链接 | 初次发布（`v20261210135956`）时 6.3 证据与 BFS 演算通过；分享范围已在“资源配置”改回“所有租户可用”；更新到 `v20261210142355` 后网页渠道请求报 `AgentArts.11010304`，旧链接同样报错，待平台侧排查 |
 | 预览调试 | 控制台预览 | 6.3、3.2、7.2 证据与 BFS 演算均通过，工具调用链可见 |
+| 高代码运行时 | `POST /runtimes/yirenyike-highcode/invocations` + API Key | 6.3 证据 200；BFS 6 步；6.3/7.2 全量辅导返回 answer/focus/检查题/来源 |
 
 ## 已知边界与风险
 
 - **未备案域名拦截**：80/443 对未备案 Host/SNI 拦截，当前只能用 IP 证书；无法使用普通域名和标准 443 SNI。
 - **证书与链接时效**：IP 证书约 6 天；网页渠道链接 24 小时过期，演示前需重新生成并更新录屏脚本。
 - **网页渠道运行时错误**：分享范围已改回“所有租户可用”，但更新到 `v20261210142355` 后网页渠道请求返回 `AgentArts.11010304`（旧链接同样报错）；运行时日志近 1 小时无数据，疑似请求在网关层被拦截，预览调试仍正常。演示前需平台侧排查或回退运行版本，必要时用控制台预览/API 渠道录制。
+- **高代码依赖 ECS**：`yirenyike-highcode` 的 `MCP_URL`/`TUTOR_URL` 指向 ECS；ECS 关机时只能返回工具不可用，不能完成真实辅导。比赛调用前先开机。
+- **高代码 Key 位置**：`AGENTARTS_API_KEY` 由 DEW 托管，创建时生成；本机临时文件保存，未写入仓库。运行时详情页显示 `--` 不表示 Key 无效，实测 200。
+- **高代码成本**：运行时规格 2000mCPU/8192MiB，空闲 15 分钟休眠；ECS 与运行时分别计费，演示结束应关机/释放。
 - **推理展示**：DeepSeek-V4.1-Flash 在前端展示“深度思考”，提示词已约束中文且不复述参数，但仍可能显示推理内容；演示时可折叠该区块。
 - **AI 能力不完整**：最小服务只有 `/kg/graph/data`，RAG、OCR、规划、题目分析等依赖完整 AI 引擎的接口不可用。
 - **演示凭据**：DB 密码为演示值；MCP 能力 URL 等同该学生只读权限；令牌、密码、随机路径均不入库。
