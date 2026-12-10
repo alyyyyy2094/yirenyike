@@ -21,6 +21,8 @@
 | [AM-04 知识点 UID 身份收口验收](verification/架构治理AM04知识点UID身份收口验收-2026-12-05.md) | ExerciseRecord UID、迁移 060、UID 优先读取、580 行回填/回滚与四类身份回归 |
 | [AM-05 图快照与读模型验收](verification/架构治理AM05图快照与读模型验收-2026-12-05.md) | Redis 版本化整图快照、25 个 `load_scope` 收口、stale 降级与快照指标 |
 | [CM-21 Docker 构建验收](verification/代码管理CM21-Docker构建验收-2026-12-04.md) | backend/ai 镜像实际构建、容器内导入与未验证边界 |
+| [AgentArts ECS 部署与 MCP 接入](engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md) | 贵阳一演示栈、Let's Encrypt IP 证书、公网 MCP 与 7 工具接入、已知边界 |
+| [代码清理 P0～P3 验收](verification/代码清理P0-P3-验收-2026-12-08.md) | 提示词口径、零引用 shim、backend 死配置与静默降级修复的验收证据 |
 | [AM-01 追加合并事务化验收](verification/架构治理AM01追加合并事务化验收-2026-12-04.md) | 单事务回滚、图级合并互斥与真实 AGE 并发验证 |
 | [AM-02 迁移缓存异步修复验收](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md) | 迁移计划异步写入 Redis、确认消费与过期 404 |
 | [AM-06 第一批数据库连接收口验收](verification/架构治理AM06-1数据库连接收口验收-2026-12-04.md) | DSN 单源、psycopg2 退场、重复鉴权删除与表所有权 |

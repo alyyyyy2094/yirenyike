@@ -1,5 +1,6 @@
 # 更新日志
 
+- feat（2026-12-10）：AgentArts 云端部署与真实 MCP 接入。ECS `ecs-ff19`（2C4G，贵阳一）部署 PostgreSQL 16 + AGE 1.5 + pgvector 0.5、Redis 7、backend、最小 AGE 只读服务与 Caddy HTTPS，恢复 `chuma` 060（75 学生/512 题/403 切片）；未备案域名 80/443 的 Host/SNI 拦截改用 Let's Encrypt IP 证书，公网 MCP 走随机能力路径并由 Caddy 注入 30 天学生令牌；AgentArts 应用 `yirenyike-teaching-agent` 接入 7 工具自定义 MCP `yirenyike-learning-workbench`，版本 `v20261210135956` 部署成功，`read_learning_evidence`（6.3 掌握度 1.17/作答 9/错题 7/待复习 6）与 `simulate_example` BFS 演算在网页渠道复验通过。见[部署记录](docs/engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md)。
 - fix（2026-12-09）：工作台按子动作执行复合请求；待答时可切换题型或指定联网，归并填空复用可验证规则，无匹配题型时回传缺口。
 - fix（2026-12-09）：工作台固定排序演示保存原数组，二路归并可在逐趟表格与拆分合并过程间切换，并恢复旧对话中误进入的补数据澄清。
 - chore（2026-12-08）：代码清理 P0～P3。修 `tutor.yaml` 与协调者提示词的免责声明冲突；删除 11 个零引用 `app.audits` 兼容 shim（`operation_seeds` 因被 alembic 迁移直接导入保留）；后端 `Settings` 删去从未读取的 `AGE_*` 6 个字段（AGE 由 ai 服务独占，`extra="ignore"` 保证 `.env` 残留键不影响启动）；`ai/requirements.txt` 补显式 `loguru`。健壮性：图谱不可用时不再渲染成 0 掌握度（`/learning/mastery/hierarchy` 503、图谱染色给 `mastery_status=unavailable`），简答评分失败改 503 不再静默 0 分，MCP 失败前缀对齐使检索失败不再被当作成功，LLM 流式状态码/内部错误不再重复重试与重复报错。backend 全量 **1890 passed / 18 skipped / 1342 subtests**、ai **521 passed / 3 skipped**、agents **274 passed**。

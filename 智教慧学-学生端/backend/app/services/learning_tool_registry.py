@@ -222,6 +222,16 @@ async def execute_tool(name, arguments, db, student, binding=None):
     tool = REGISTRY.get(name)
     if tool is None:
         raise HTTPException(422, "未注册的学习工具")
+    # 全课程 MCP 入口不带小节委托时，用参数里的 course_id 构造最小上下文；
+    # 需要节点白名单的工具（如 resolve_learning_target）仍应走小节委托。
+    if binding is None and isinstance(arguments.get("course_id"), int):
+        binding = {
+            "course_id": int(arguments["course_id"]),
+            "course_name": "",
+            "section_uid": arguments.get("section_uid"),
+            "node_uids": (),
+            "subject_id": "data_structures",
+        }
     spec = TOOL_SPECS[name]
     if spec.requires_personalization:
         preference = await db.get(UserPreference, student)
