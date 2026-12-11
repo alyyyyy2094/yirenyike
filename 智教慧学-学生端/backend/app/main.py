@@ -130,6 +130,9 @@ app.include_router(learning_assistant.cloud_router, prefix="/api/learning", tags
 app.include_router(agentarts_sessions.router, prefix="/api/agentarts", tags=["AgentArts 会话"])
 app.include_router(agentarts_chat.router, prefix="/api/agentarts", tags=["AgentArts 竞赛演示"])
 app.include_router(agentarts_workbench.router, prefix="/api/internal/agentarts/workbench", tags=["AgentArts 正式任务桥"])
+# 复用现有 Caddy /session-<随机> 能力路径，避免为演示新增一条公网入口；
+# 路径为 /session-<随机>/workbench/runs，仍由 verify_service_token 保护。
+app.include_router(agentarts_workbench.router, prefix="/api/agentarts/sessions/workbench", tags=["AgentArts 正式任务桥"])
 app.include_router(learning_mcp.router, prefix="/api/learning", tags=["学习工具"])
 app.include_router(learning_methods.router, prefix="/api", tags=["方法演示"])
 app.include_router(learning_evidence.router, prefix="/api", tags=["学情证据 P7"])

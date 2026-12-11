@@ -1,6 +1,6 @@
 # 一人一课高代码 AgentArts 运行时
 
-> 类型：交接 | 状态：部分实现 | 创建：2026-12-10 | 更新：2026-12-11 | 负责人：项目维护者
+> 类型：交接 | 状态：已部署 v10（正式任务桥） | 创建：2026-12-10 | 更新：2026-12-11 | 负责人：项目维护者
 > 边界：只读教学 + 创建/读取正式任务；判分、掌握度、SM-2、任务账本和作答提交仍由 backend 负责。
 
 ## 作用
@@ -53,7 +53,7 @@ agentarts/highcode/
 | `SECTION_URL` | 可选；Caddy `/catalog-<随机>`，返回 47 节目录（注入学生 JWT） |
 | `SESSION_URL` | 可选；Caddy `/session-<随机>`，读写会话（注入服务令牌） |
 | `SERVICE_TOKEN` | 可选；直连 backend 会话接口时的 `X-Service-Token` |
-| `WORKBENCH_URL` | 可选；backend 正式任务桥 `/api/internal/agentarts/workbench` |
+| `WORKBENCH_URL` | 可选；backend 正式任务桥。公网可复用 `https://<ECS>/session-<随机>/workbench`，本地为 `http://127.0.0.1:8006/api/internal/agentarts/workbench` |
 | `WORKBENCH_TOKEN` | 可选；正式任务桥服务令牌，与 backend `SERVICE_TOKEN` 一致 |
 | `STUDENT_ID` | 可选；演示学生 ID，必须与 backend `AGENTARTS_DEMO_STUDENT_ID` 一致 |
 | `COURSE_ID` | 课程 ID，默认 `1` |
@@ -105,7 +105,7 @@ python -m unittest discover -s tests -v
 cd 智教慧学-学生端/agentarts
 docker buildx build --platform linux/arm64 \
   -f highcode/Dockerfile \
-  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v7 \
+  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v10 \
   --push .
 ```
 

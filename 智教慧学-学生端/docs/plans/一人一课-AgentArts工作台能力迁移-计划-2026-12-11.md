@@ -1,6 +1,6 @@
 # AgentArts 工作台能力迁移计划
 
-> 类型：计划 | 状态：第一、二阶段首版已实施，第三阶段待部署 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
+> 类型：计划 | 状态：第一～三阶段已部署，生产回滚/多账号待验 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
 > 关联：[竞赛学生网页计划](一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[竞赛网页接口](../interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md)、[验收](../verification/AgentArts竞赛学生网页验收-2026-12-11.md)
 > 定位：把完整学习工作台能力收进 AgentArts 竞赛入口；正式任务可以在这个入口创建、继续、提交和恢复，但不能把业务写权限下放到云端运行时。
 
@@ -50,9 +50,11 @@ POST /api/internal/agentarts/workbench/runs/{run_id}/commands
 - 工具 `start_learning_task` / `read_learning_task`；
 - `actions` 返回 `{kind: learning_task, run_id, goal, status}`，页面可一键切到“教学任务”页签打开。
 
-### 第三阶段：AgentArts 编排 P3/P4 与镜像重部署
+### 第三阶段：AgentArts 编排 P3/P4 与镜像重部署（已部署首版）
 
-- 当前仓库已包含 `start_learning_task` / `read_learning_task` 代码和离线测试，但线上 `teaching-agent:v8` 尚未重建，正式任务工具在比赛环境暂不可用；
+- 已推送并部署 `teaching-agent:v10`；运行时 `yirenyike-highcode` 最新版本 `v10`、状态 READY；
+- ECS backend 已部署正式任务桥代码与环境变量，现有 `/session-<随机>/workbench/*` Caddy 路径可直达；
+- 本机验证：AgentArts 对话创建 6.3 任务 → 返回“打开教学任务” → 切换到“教学任务”页签 → ECS 工作台显示待确认安排并给出“确认并开始”；
 - 高代码运行时新增 `WORKBENCH_URL`/`WORKBENCH_TOKEN`，通过第二阶段内部接口受理 turn、读取快照、恢复等待和提交正式命令；
 - 返回结构复用 `RuntimeTurnSnapshot`/`RuntimeWait`/`RuntimeEffect`，前端工作台不需要第二套渲染；
 - 前端增加“AgentArts 编排”开关；关闭时退回现有 P3/P4，保证比赛现场可回滚；
