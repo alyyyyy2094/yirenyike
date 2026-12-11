@@ -27,7 +27,9 @@ const canGoBack = computed(() => {
   return Boolean(practiceGoal.value || router.options.history.state.back)
 })
 const locationTitle = computed(() => {
-  const item = studentNavigation.find(item => route.path === item.path || route.path.startsWith(item.path + '/'))
+  const item = studentNavigation
+    .filter(entry => route.path === entry.path || route.path.startsWith(entry.path + '/'))
+    .sort((left, right) => right.path.length - left.path.length)[0]
   return route.path === STUDENT_HOME ? '我的书桌' : item?.label ?? '学习工作台'
 })
 const dateLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())

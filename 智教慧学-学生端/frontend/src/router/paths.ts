@@ -14,6 +14,7 @@ export const STUDENT_PRACTICE_PANEL = '/student/practice/panel'
 export const STUDENT_OPERATION = '/student/practice/operation'
 export const STUDENT_MISTAKES = '/student/mistakes'
 export const STUDENT_CHAT = '/student/chat'
+export const STUDENT_AGENTARTS_CHAT = '/student/chat/agentarts'
 export const STUDENT_REVIEW = '/student/review'
 export const STUDENT_STUCK = '/student/stuck'
 export const STUDENT_RESCUE = '/student/rescue'
@@ -42,6 +43,7 @@ export const ROUTE_NAMES = {
   operation: 'student-operation',
   mistakes: 'student-mistakes',
   chat: 'student-chat',
+  agentartsChat: 'student-agentarts-chat',
   review: 'student-review',
   stuck: 'student-stuck',
   rescue: 'student-rescue',
@@ -66,6 +68,7 @@ export const practicePanelRoute = (query?: LocationQueryRaw) => location(STUDENT
 export const operationRoute = (query?: LocationQueryRaw) => location(STUDENT_OPERATION, query)
 export const mistakesRoute = (query?: LocationQueryRaw) => location(STUDENT_MISTAKES, query)
 export const chatRoute = (query?: LocationQueryRaw) => location(STUDENT_CHAT, query)
+export const agentartsChatRoute = (query?: LocationQueryRaw) => location(STUDENT_AGENTARTS_CHAT, query)
 export const reviewRoute = (query?: LocationQueryRaw) => location(STUDENT_REVIEW, query)
 export const stuckRoute = (query?: LocationQueryRaw) => location(STUDENT_STUCK, query)
 export const rescueRoute = (query?: LocationQueryRaw) => location(STUDENT_RESCUE, query)

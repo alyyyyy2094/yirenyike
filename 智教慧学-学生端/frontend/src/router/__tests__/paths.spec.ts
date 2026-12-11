@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  evidenceRoute, homeRoute, knowledgeRoute, planRoute, practicePanelRoute, practiceRoute,
-  reviewRoute, ROUTE_NAMES, stuckRoute, STUDENT_HOME, STUDENT_KNOWLEDGE, STUDENT_PLAN,
+  agentartsChatRoute, evidenceRoute, homeRoute, knowledgeRoute, planRoute, practicePanelRoute, practiceRoute,
+  reviewRoute, ROUTE_NAMES, stuckRoute, STUDENT_AGENTARTS_CHAT, STUDENT_HOME, STUDENT_KNOWLEDGE, STUDENT_PLAN,
   STUDENT_PRACTICE, STUDENT_PRACTICE_PANEL, STUDENT_REVIEW, STUDENT_STUCK,
 } from '../paths'
 
@@ -14,6 +14,7 @@ describe('student route paths', () => {
     expect(practiceRoute()).toEqual({ path: STUDENT_PRACTICE })
     expect(practicePanelRoute()).toEqual({ path: STUDENT_PRACTICE_PANEL })
     expect(knowledgeRoute()).toEqual({ path: STUDENT_KNOWLEDGE })
+    expect(agentartsChatRoute()).toEqual({ path: STUDENT_AGENTARTS_CHAT })
   })
 
   it('adds query only when provided', () => {

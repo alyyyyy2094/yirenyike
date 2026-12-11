@@ -1,0 +1,234 @@
+"""AgentArts 竞赛学生网页的服务端代理。
+
+浏览器只携带本人学生 JWT 调用本接口；AgentArts 运行时地址与 API Key 只从
+backend 环境变量读取。本接口只投影回答、状态、工具名、来源、会话和运行详情，
+不把工具参数、工具原始结果、模型私有推理或云凭据返回给页面。
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import uuid
+from typing import Literal
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, SecretStr
+
+from app.core.config import settings
+from app.core.deps import get_current_user
+from app.core.observability import request_id_headers, trace_headers
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+_MAX_RESPONSE_BYTES = 300_000
+_MAX_TOOL_CALLS = 16
+_MAX_SOURCES = 8
+_TOOL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+
+
+class AgentArtsChatRequest(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    message: str = Field(min_length=1, max_length=2000)
+    session_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=48,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    )
+
+
+class AgentArtsToolCallOut(BaseModel):
+    name: str
+    error: bool = False
+
+
+class AgentArtsRuntimeOut(BaseModel):
+    name: str
+    image: str
+
+
+class AgentArtsChatResponse(BaseModel):
+    response: str
+    status: Literal["success"]
+    tool_calls: list[AgentArtsToolCallOut]
+    session_id: str
+    runtime: AgentArtsRuntimeOut
+    sources: list[str]
+
+
+def _upstream_session_id(user_id: int, session_id: str) -> str:
+    """把浏览器会话名收束到当前学生命名空间，避免不同账号共用上游会话。"""
+    return f"web-u{user_id}-{session_id}"[:128]
+
+
+def _clean_label(value: object, limit: int = 120) -> str:
+    text = " ".join(str(value or "").split())
+    return text[:limit]
+
+
+def _project_tool_calls(raw: object) -> list[dict[str, object]]:
+    """只保留工具名与是否报错，丢弃参数、结果和任何内部载荷。"""
+    items = raw if isinstance(raw, list) else []
+    projected: list[dict[str, object]] = []
+    for item in items:
+        if len(projected) >= _MAX_TOOL_CALLS:
+            break
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        if not isinstance(name, str):
+            continue
+        name = name.strip()
+        if not _TOOL_NAME_PATTERN.fullmatch(name):
+            continue
+        projected.append({"name": name, "error": bool(item.get("error"))})
+    return projected
+
+
+def _collect_sources(raw: object) -> list[str]:
+    """从工具结果中提取可展示来源；只保留短标题，不透传原文或参数。"""
+    items = raw if isinstance(raw, list) else []
+    sources: list[str] = []
+
+    def add(label: object, limit: int = 120) -> None:
+        text = _clean_label(label, limit)
+        if text:
+            sources.append(text)
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        result = item.get("result")
+        if not isinstance(result, dict):
+            continue
+        if name == "read_learning_evidence":
+            add(result.get("section_name"))
+        elif name == "search_textbook":
+            hits = result.get("sections")
+            for hit in hits if isinstance(hits, list) else []:
+                if not isinstance(hit, dict):
+                    continue
+                code = _clean_label(hit.get("section_code"), 24)
+                title = _clean_label(hit.get("section_title") or hit.get("title"), 96)
+                add(f"{code} {title}".strip())
+        elif name == "find_reference":
+            entries = result.get("sources")
+            for entry in entries if isinstance(entries, list) else []:
+                if isinstance(entry, dict):
+                    add(entry.get("title") or entry.get("name"))
+        elif name == "find_exercise":
+            entries = result.get("exercises")
+            for entry in entries if isinstance(entries, list) else []:
+                if isinstance(entry, dict):
+                    add(entry.get("title") or entry.get("name"))
+
+    return list(dict.fromkeys(sources))[:_MAX_SOURCES]
+
+
+def _upstream_error(status_code: int) -> HTTPException:
+    """把运行时 HTTP 错误映射为页面可读、且不会触发前端登出的错误。"""
+    if status_code in (401, 403):
+        return HTTPException(
+            502,
+            "AgentArts 运行时鉴权失败；这是服务端演示配置问题，请联系管理员。",
+        )
+    if status_code == 404:
+        return HTTPException(502, "AgentArts 运行时调用地址不存在；请检查演示配置。")
+    if status_code == 429:
+        return HTTPException(503, "AgentArts 运行时当前繁忙，请稍后重试。")
+    if status_code >= 500:
+        return HTTPException(503, "AgentArts 运行时暂不可用（可能正在休眠或启动），请稍后重试。")
+    return HTTPException(502, f"AgentArts 运行时返回异常（HTTP {status_code}）。")
+
+
+async def _invoke_runtime(message: str, upstream_session_id: str) -> dict[str, object]:
+    url = settings.AGENTARTS_INVOKE_URL.strip()
+    api_key: SecretStr = settings.AGENTARTS_API_KEY
+    secret = api_key.get_secret_value().strip()
+    if not url or not secret:
+        raise HTTPException(503, "AgentArts 演示尚未配置调用地址或 API Key。")
+
+    body = json.dumps({"message": message}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {secret}",
+        "X-Hw-Agentarts-Session-Id": upstream_session_id,
+        **request_id_headers(),
+        **trace_headers(),
+    }
+    timeout = httpx.Timeout(
+        connect=5.0,
+        read=settings.AGENTARTS_TIMEOUT_SECONDS,
+        write=10.0,
+        pool=5.0,
+    )
+    try:
+        async with httpx.AsyncClient(
+            trust_env=False,
+            follow_redirects=False,
+            timeout=timeout,
+            limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+        ) as client:
+            response = await client.post(url, content=body, headers=headers)
+        if response.status_code != 200:
+            raise _upstream_error(response.status_code)
+        if len(response.content) > _MAX_RESPONSE_BYTES:
+            raise HTTPException(502, "AgentArts 运行时返回内容过长，已拒绝。")
+        try:
+            payload = response.json()
+        except (TypeError, ValueError):
+            raise HTTPException(502, "AgentArts 运行时返回了无法解析的结果。") from None
+    except HTTPException:
+        raise
+    except httpx.TimeoutException:
+        raise HTTPException(504, "AgentArts 运行时响应超时；实例可能正在冷启动，请稍后重试。") from None
+    except httpx.HTTPError:
+        raise HTTPException(503, "AgentArts 运行时暂不可达；若实例休眠，请稍后重试。") from None
+
+    if not isinstance(payload, dict):
+        raise HTTPException(502, "AgentArts 运行时返回了无法识别的结果。")
+    text = payload.get("response")
+    if not isinstance(text, str) or not text.strip():
+        raise HTTPException(502, "AgentArts 运行时没有返回回答。")
+    status = str(payload.get("status") or "").strip().lower()
+    if status != "success":
+        logger.warning("AgentArts 演示运行时返回非成功状态：%s", status or "unknown")
+        raise HTTPException(502, "AgentArts 运行时未完成本次回答，请稍后重试。")
+
+    raw_tools = payload.get("tool_calls")
+    return {
+        "response": text.strip(),
+        "status": "success",
+        "tool_calls": _project_tool_calls(raw_tools),
+        "sources": _collect_sources(raw_tools),
+    }
+
+
+@router.post("/chat", response_model=AgentArtsChatResponse)
+async def chat(data: AgentArtsChatRequest, user: dict = Depends(get_current_user)):
+    if not settings.AGENTARTS_DEMO_ENABLED:
+        raise HTTPException(404, "AgentArts 竞赛演示入口未开启。")
+
+    message = data.message.strip()
+    if not message:
+        raise HTTPException(422, "问题不能为空。")
+    client_session_id = data.session_id or uuid.uuid4().hex
+    result = await _invoke_runtime(message, _upstream_session_id(int(user["id"]), client_session_id))
+    logger.info(
+        "AgentArts 演示调用完成 status=%s tools=%d",
+        result["status"],
+        len(result["tool_calls"]),
+    )
+    return {
+        **result,
+        "session_id": client_session_id,
+        "runtime": {
+            "name": settings.AGENTARTS_RUNTIME_NAME.strip() or "yirenyike-highcode",
+            "image": settings.AGENTARTS_RUNTIME_IMAGE.strip() or "未配置",
+        },
+    }

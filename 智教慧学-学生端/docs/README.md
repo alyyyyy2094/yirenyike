@@ -1,6 +1,6 @@
 # 一人一课：文档导航
 
-> 更新日期：2026-12-09。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
+> 更新日期：2026-12-11。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
 >
 > 当前状态只维护在 [STATUS](STATUS.md)。本页只做导航，不复制进度、测试数或待办，避免多处漂移。
 
@@ -25,6 +25,8 @@
 | [AgentArts 高代码 P1～P3 改造](engineering/AgentArts-P1-P3改造-2026-12-11.md) | 47 节目录/知识库、Redis 会话、reply_to_id、工具补齐与复合意图；已部署 v7 |
 | [AgentArts 60 题准确率](verification/AgentArts-60题准确率-2026-12-11.md) | v7 基线 0/60；v8 评测模式 60/60（100%）、0 API 错误；含无小节路由修复 |
 | [AgentArts 60 题明细表](verification/AgentArts-60题评测明细表-2026-12-11.md) | 60 行逐题表格：题目、标准答案、实际答案、结果、耗时；附 CSV |
+| [AgentArts 竞赛学生网页接口](interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md) | `/api/agentarts/chat`、前后端开关、字段白名单、错误映射与下线步骤 |
+| [AgentArts 竞赛学生网页验收](verification/AgentArts竞赛学生网页验收-2026-12-11.md) | 代理/开关/页面/构建验证；真实运行时、浏览器四问与下线演练边界 |
 | [代码清理 P0～P3 验收](verification/代码清理P0-P3-验收-2026-12-08.md) | 提示词口径、零引用 shim、backend 死配置与静默降级修复的验收证据 |
 | [AM-01 追加合并事务化验收](verification/架构治理AM01追加合并事务化验收-2026-12-04.md) | 单事务回滚、图级合并互斥与真实 AGE 并发验证 |
 | [AM-02 迁移缓存异步修复验收](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md) | 迁移计划异步写入 Redis、确认消费与过期 404 |
@@ -32,6 +34,7 @@
 | [AM-06 第二批连接池与 Redis 共享验收](verification/架构治理AM06-2连接池与Redis共享验收-2026-12-04.md) | pgvector 进程池、单连接回退与共享 Redis 客户端 |
 | [AM-06 第三批任务与视频 Redis 复用验收](verification/架构治理AM06-3任务与视频Redis复用验收-2026-12-04.md) | 视频路由/任务 worker 共享 Redis 与池状态 |
 | [STATUS 历史快照截至 2026-12-04](engineering/STATUS历史快照-截至-2026-12-04.md) | 已移出的 Agent 流式/HTTPS 修复流水 |
+| [STATUS 历史快照截至 2026-12-08](engineering/STATUS历史快照-截至-2026-12-08.md) | 已移出的代码清理 P0～P3 流水 |
 | [AM13-14 验收](verification/AM13-14真实集成骨架与运行态治理验收-2026-12-04.md) | 真实 PG/AGE/Redis 骨架、CI integration job、restart 策略与启动脚本 |
 | [AM-13 剩余闸门验收](verification/AM13-剩余集成闸门验收-2026-12-05.md) | AI 轻量 CI 转强制、backend lock 统一、跨账号 HTTP/迁移降级/回执回滚与 SSE 路由级闸门 |
 | [AM-14 运行观测与仓库卫生验收](verification/架构治理AM14运行观测与仓库卫生验收-2026-12-04.md) | 请求号透传、受保护 `/metrics`、仓库盘点脚本与未覆盖边界 |
