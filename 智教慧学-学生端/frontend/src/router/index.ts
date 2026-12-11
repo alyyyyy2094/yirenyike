@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { setupGuards } from './guards'
+import { isAgentArtsDemoEnabled } from '@/api/agentarts'
 import {
   LOGIN_PATH, REGISTER_PATH, ROUTE_NAMES, STUDENT_HOME, STUDENT_PLAN,
 } from './paths'
@@ -79,6 +80,14 @@ const router = createRouter({
         { path: 'mistakes', name: ROUTE_NAMES.mistakes, component: () => import('@/pages/student/MistakePatterns.vue') },
         // AI 助学
         { path: 'chat', name: ROUTE_NAMES.chat, component: () => import('@/pages/student/Chat.vue') },
+        // AgentArts 竞赛演示页只在显式打开开关时注册；关闭后直达地址落到 404。
+        ...(isAgentArtsDemoEnabled()
+          ? [{
+              path: 'chat/agentarts',
+              name: ROUTE_NAMES.agentartsChat,
+              component: () => import('@/pages/student/AgentArtsChat.vue'),
+            }]
+          : []),
         // 巩固
         { path: 'review', name: ROUTE_NAMES.review, component: () => import('@/pages/student/ReviewQueue.vue') },
         { path: 'stuck', name: ROUTE_NAMES.stuck, component: () => import('@/pages/student/StuckBook.vue') },

@@ -39,6 +39,49 @@ export interface AdoptAssistantAction {
   action_id: string;
 }
 
+export interface AgentArtsChatRequest {
+  message: string;
+  session_id?: string | null;
+}
+
+export interface AgentArtsChatResponse {
+  response: string;
+  status: "success";
+  tool_calls: AgentArtsToolCallOut[];
+  session_id: string;
+  runtime: AgentArtsRuntimeOut;
+  sources: string[];
+}
+
+export interface AgentArtsMessage {
+  role: "user" | "assistant" | "system";
+  content: string;
+}
+
+export interface AgentArtsRuntimeOut {
+  name: string;
+  image: string;
+}
+
+export interface AgentArtsSessionPayload {
+  history?: AgentArtsMessage[];
+  last_tutor_id?: string | null;
+  last_section_uid?: string | null;
+}
+
+export interface AgentArtsSessionRead {
+  history?: AgentArtsMessage[];
+  last_tutor_id?: string | null;
+  last_section_uid?: string | null;
+  session_id: string;
+  updated_at: string;
+}
+
+export interface AgentArtsToolCallOut {
+  name: string;
+  error?: boolean;
+}
+
 export interface AnswerAssistantProbe {
   request_id: string;
   action_id: string;
@@ -2808,6 +2851,18 @@ export interface SectionAskCitation {
   title: string;
   kind: "textbook" | "personal" | "rule";
   excerpt: string;
+}
+
+export interface SectionDirectoryItem {
+  code: string;
+  title: string;
+  name: string;
+  uid: string;
+}
+
+export interface SectionDirectoryRead {
+  course_id: number;
+  sections: SectionDirectoryItem[];
 }
 
 export interface SectionEvidence {

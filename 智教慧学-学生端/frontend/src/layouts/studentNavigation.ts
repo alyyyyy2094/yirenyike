@@ -1,6 +1,7 @@
 import type { LearningIconName } from '@/components/LearningIcon.vue'
+import { isAgentArtsDemoEnabled } from '@/api/agentarts'
 import {
-  STUDENT_CHAT, STUDENT_EVIDENCE, STUDENT_HOME, STUDENT_KNOWLEDGE, STUDENT_LIBRARY,
+  STUDENT_AGENTARTS_CHAT, STUDENT_CHAT, STUDENT_EVIDENCE, STUDENT_HOME, STUDENT_KNOWLEDGE, STUDENT_LIBRARY,
   STUDENT_METHODS, STUDENT_MISTAKES, STUDENT_PLAN, STUDENT_PRACTICE, STUDENT_PREFERENCES,
   STUDENT_RESCUE, STUDENT_REVIEW, STUDENT_ROUTE, STUDENT_STUCK, STUDENT_STUDY,
 } from '@/router/paths'
@@ -41,6 +42,9 @@ export const secondaryNavigationGroups: StudentNavGroup[] = [
     items: [
       { path: STUDENT_KNOWLEDGE, label: '知识地图', icon: 'graph' },
       { path: STUDENT_METHODS, label: '方法演示', icon: 'methods' },
+      ...(isAgentArtsDemoEnabled()
+        ? [{ path: STUDENT_AGENTARTS_CHAT, label: 'AgentArts 竞赛版', icon: 'runtime' as const }]
+        : []),
       { path: STUDENT_CHAT, label: 'AI 答疑', icon: 'chat' },
       { path: STUDENT_RESCUE, label: '期末急救', icon: 'rescue' },
     ],

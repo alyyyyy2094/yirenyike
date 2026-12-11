@@ -1,0 +1,116 @@
+# AgentArts 竞赛学生网页接口
+
+> 类型：接口 | 状态：已实现（默认关闭） | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
+> 关联：[计划](../plans/一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[高代码改造](../engineering/AgentArts-P1-P3改造-2026-12-11.md)、[验收](../verification/AgentArts竞赛学生网页验收-2026-12-11.md)
+> 边界：比赛演示专用入口；只读教学展示，不写判分、掌握度、SM-2、任务账本或正式学习结论。
+
+## 架构
+
+```text
+浏览器 /student/chat/agentarts
+  → frontend api /api/agentarts/chat（学生 JWT）
+  → backend agentarts_chat
+  → AgentArts 高代码运行时（服务端 API Key）
+  → MCP / ECS 教学程序
+```
+
+AgentArts 调用地址与 API Key 只存在 backend `.env`；浏览器不接触云凭据。
+
+## 开关
+
+前后端默认关闭，必须同时开启：
+
+```text
+# backend .env
+AGENTARTS_DEMO_ENABLED=false
+AGENTARTS_INVOKE_URL=
+AGENTARTS_API_KEY=
+AGENTARTS_RUNTIME_NAME=yirenyike-highcode
+AGENTARTS_RUNTIME_IMAGE=teaching-agent:v8
+AGENTARTS_TIMEOUT_SECONDS=120
+
+# frontend .env.local
+VITE_AGENTARTS_DEMO_ENABLED=false
+```
+
+关闭时 backend 返回 404，前端不注册路由和菜单；直接访问 `/student/chat/agentarts` 落到 404 页。
+
+## POST /api/agentarts/chat
+
+请求（学生 JWT，客户端不得传学生 ID）：
+
+```json
+{
+  "message": "读取我 6.3 的学习证据",
+  "session_id": "demo-1"
+}
+```
+
+- `message`：1～2000 字符，去除首尾空白后不能为空。
+- `session_id`：可选，1～48 字符，仅允许 `A-Za-z0-9._:-`；缺省时后端生成。
+- 后端把会话映射为 `web-u<学生ID>-<session_id>` 后再发给运行时；不同账号即使传同一会话名也不会共用上游历史。
+- 请求体严格禁止额外字段（包括 `student_id`）。
+
+响应：
+
+```json
+{
+  "response": "……",
+  "status": "success",
+  "tool_calls": [
+    {"name": "read_learning_evidence", "error": false}
+  ],
+  "session_id": "demo-1",
+  "runtime": {
+    "name": "yirenyike-highcode",
+    "image": "teaching-agent:v8"
+  },
+  "sources": ["6.3 图的遍历"]
+}
+```
+
+- `response`：运行时回答原文，前端用安全 Markdown 渲染（原始 HTML 转义、外链限制为 http/https/mailto）。
+- `tool_calls`：只保留工具名与是否报错；不返回工具参数或工具原始结果。
+- `sources`：从证据、教材检索、外部资料和练习结果中提取的短标题，最多 8 条。
+- `runtime`：运行详情展示用，不包含模型、令牌或平台私有信息。
+- 运行时返回非 `success`、空回答或无法解析的载荷时，代理返回 502，不当作成功。
+
+## 上游错误映射
+
+| 上游情况 | backend 返回 | 页面文案 |
+| --- | --- | --- |
+| 运行时 401/403 | 502 | 运行时鉴权失败；这是服务端演示配置问题 |
+| 运行时 404 | 502 | 调用地址不存在；请检查演示配置 |
+| 运行时 429 | 503 | 运行时当前繁忙，请稍后重试 |
+| 运行时 5xx | 503 | 运行时暂不可用（可能休眠或启动中） |
+| 连接超时 | 504 | 运行时响应超时；实例可能正在冷启动 |
+| 连接失败 | 503 | 运行时暂不可达 |
+| 返回非 JSON / 超大 / 非 success | 502 | 返回异常或未完成回答 |
+
+上游 401/403 不原样透传，避免学生前端把它当作自己的 JWT 失效而退出登录。
+
+## 前端入口
+
+- 路由：`/student/chat/agentarts`，仅在 `VITE_AGENTARTS_DEMO_ENABLED=true` 时注册。
+- 菜单：学生端“更多工具 → 学习工具 → AgentArts 竞赛版”，同一开关控制。
+- 页面顶部显示课程、演示学生和 AgentArts 标识；每条回答展示工具、来源和“本次回答由 AgentArts 提供”。
+- 运行详情抽屉展示运行时、镜像、状态、工具名、会话、来源和耗时；不展示思维链、系统提示词、令牌或完整后端载荷。
+- 固定四问：6.3 证据、BFS 演算、证据 + 辅导复合意图、6.3 教材原文。
+
+## 下线步骤
+
+1. 关闭 `VITE_AGENTARTS_DEMO_ENABLED` 并重新构建前端，隐藏路由和菜单；
+2. 关闭 `AGENTARTS_DEMO_ENABLED` 并重启 backend，`/api/agentarts/chat` 返回 404；
+3. 删除或停用 AgentArts 运行时；
+4. 撤销运行时 API Key；
+5. 清理 Caddy 的 `/catalog-<随机>`、`/session-<随机>`（如不再使用）；
+6. 清理 Redis `agentarts:session:*`；
+7. 按演示学生/时间窗清理 `learning_section_asks` 等演示记录；
+8. 保留代码 tag、截图、视频和文档；
+9. 在 `docs/STATUS.md` 标记“竞赛入口已下线”。
+
+## 边界
+
+- 高代码运行时的工具身份由部署侧注入的演示学生 JWT/服务令牌决定；本入口只做登录学生校验和会话命名空间隔离，不实现运行时侧多账号隔离。
+- 页面不写掌握度、判分、任务状态或复习排期；`/sections/tutor` 产生的辅导记录仍按演示学生清理。
+- 运行时休眠、冷启动、ECS 开关机和 IP 证书时效仍按 AgentArts 部署记录管理。

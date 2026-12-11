@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { isAgentArtsDemoEnabled } from '@/api/agentarts'
+import { STUDENT_AGENTARTS_CHAT } from '@/router/paths'
 import {
   primaryNavigation,
   secondaryNavigation,
@@ -18,6 +20,27 @@ describe('学生端导航', () => {
     expect(primaryNavigation).toHaveLength(6)
     for (const item of secondaryNavigation) {
       expect(studentNavigation).toContainEqual(item)
+    }
+  })
+
+  it('默认关闭时不注册 AgentArts 竞赛版入口', () => {
+    expect(isAgentArtsDemoEnabled()).toBe(false)
+    expect(studentNavigation.some(item => item.path === STUDENT_AGENTARTS_CHAT)).toBe(false)
+  })
+
+  it('显式打开开关后才出现 AgentArts 竞赛版入口', async () => {
+    vi.stubEnv('VITE_AGENTARTS_DEMO_ENABLED', 'true')
+    vi.resetModules()
+    try {
+      const navigation = await import('../studentNavigation')
+      expect(navigation.studentNavigation).toContainEqual({
+        path: STUDENT_AGENTARTS_CHAT,
+        label: 'AgentArts 竞赛版',
+        icon: 'runtime',
+      })
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
     }
   })
 })

@@ -16,7 +16,7 @@ from app.schemas.learning_run import (CreateRun, ControlRun, RunBody, RunCommand
 from app.schemas.learning_run_out import LearningAttemptResult, LearningRunDiagnosis, LearningRunRead
 from app.schemas.learning_review_out import ActivityReviewRead, AttemptExplanationRead, CoachingTurnList
 from app.schemas.learning_entry_out import (GoalResolutionRead, LearningCatalogRead, LearningCatalogReadiness,
-                                             LearningGoalContractRead, LearningSourceDraft)
+                                             LearningGoalContractRead, LearningSourceDraft, SectionDirectoryRead)
 from app.schemas.learning_goal import (ConfirmedGoalRoute, ConfirmGoal, GoalSession, GoalUnderstanding,
                                         MessageGoalSession, StartGoalSession, UnderstandGoal)
 from app.schemas.learning_agent_contracts import GoalRoute
@@ -289,7 +289,7 @@ async def course_route(data: CourseRouteRequest, user=Depends(get_current_user),
     return await LearningChapterService().course_route(db, user["id"], data)
 
 
-@router.get("/sections/directory")
+@router.get("/sections/directory", response_model=SectionDirectoryRead)
 async def read_section_directory(course_id: int = Query(gt=0, lt=2**63),
                                  user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """当前课程可讲解小节目录；只读，供 AgentArts 高代码动态解析 47 节。"""

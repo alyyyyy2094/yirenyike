@@ -7,7 +7,7 @@ import { ChevronDown, LogOut, Moon, Sun } from 'lucide-vue-next'
 import { theme, toggleTheme } from '@/theme'
 import { useAuthStore } from '@/stores/auth'
 import LearningIcon from '@/components/LearningIcon.vue'
-import { primaryNavigation, secondaryNavigation, secondaryNavigationGroups, preferencesItem } from './studentNavigation'
+import { primaryNavigation, secondaryNavigation, secondaryNavigationGroups, preferencesItem, studentNavigation } from './studentNavigation'
 import StudentProfile from './StudentProfile.vue'
 
 const props = defineProps<{ publicPreview: boolean }>()
@@ -16,7 +16,12 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const isActive = (path: string) => route.path === path || route.path.startsWith(path + '/')
+/** 取最长的匹配路径，避免 /student/chat/agentarts 同时点亮父级 AI 答疑。 */
+const activePath = computed(() => studentNavigation
+  .map(item => item.path)
+  .filter(path => route.path === path || route.path.startsWith(path + '/'))
+  .sort((left, right) => right.length - left.length)[0] ?? '')
+const isActive = (path: string) => activePath.value === path
   || (props.publicPreview && path === STUDENT_PLAN)
 const moreActive = computed(() => secondaryNavigation.some(item => isActive(item.path)))
 const moreOpen = ref(moreActive.value)

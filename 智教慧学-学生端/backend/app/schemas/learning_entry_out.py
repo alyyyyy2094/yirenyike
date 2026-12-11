@@ -26,6 +26,24 @@ class LearningCatalogRead(BaseModel):
     completion_policy: LearningRunCompletionPolicy
 
 
+class SectionDirectoryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    title: str
+    name: str
+    uid: str
+
+
+class SectionDirectoryRead(BaseModel):
+    """`GET /learning/sections/directory` 的 47 节只读目录。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    course_id: int
+    sections: list[SectionDirectoryItem]
+
+
 class LearningCatalogReadinessCounts(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

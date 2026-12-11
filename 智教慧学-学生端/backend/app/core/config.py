@@ -59,6 +59,15 @@ class Settings(BaseSettings):
     # AgentArts 高代码会话保留时长；只影响会话历史，不影响学习账本。
     AGENTARTS_SESSION_TTL_SECONDS: int = Field(default=604800, ge=60, le=2592000)
 
+    # AgentArts 竞赛学生网页：默认关闭，仅比赛演示环境显式开启。
+    # API Key 只能放服务端环境变量，禁止下发浏览器或写入仓库。
+    AGENTARTS_DEMO_ENABLED: bool = False
+    AGENTARTS_INVOKE_URL: str = ""
+    AGENTARTS_API_KEY: SecretStr = SecretStr("")
+    AGENTARTS_RUNTIME_NAME: str = "yirenyike-highcode"
+    AGENTARTS_RUNTIME_IMAGE: str = "teaching-agent:v8"
+    AGENTARTS_TIMEOUT_SECONDS: float = Field(default=120.0, ge=5, le=300)
+
     # 图快照：按 KgGraph 版本缓存 AI 全量图，普通学情读取不再每次拉全图。
     GRAPH_SNAPSHOT_CACHE_ENABLED: bool = True
     GRAPH_SNAPSHOT_TTL_SECONDS: int = Field(default=900, ge=1, le=86400)
