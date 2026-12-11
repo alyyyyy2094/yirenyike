@@ -355,6 +355,42 @@ TOOL_DEFS: list[dict[str, Any]] = [
             "parameters": {"type": "object", "properties": {}},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "warmup_learning_activity",
+            "description": "提交练习前热身答案；只提交学生明确给出的选项，不替学生作答。",
+            "parameters": {
+                "type": "object",
+                "properties": {"answer": {"type": "string"}},
+                "required": ["answer"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "replace_learning_activity",
+            "description": "为使用过帮助的当前独立验证题换一道新题；只在学生明确要求换题时使用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "recover_learning_task",
+            "description": "同步已提交作答的判分、掌握度和复习效果；学生说“同步结果/恢复回执”时使用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_learning_task",
+            "description": "删除已结束的当前任务；只在学生明确说“删除任务”且任务已结束时使用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
 ]
 
 TOOL_NAMES = {item["function"]["name"] for item in TOOL_DEFS}
@@ -382,6 +418,10 @@ TASK_HINT_WORDS = ("提示", "给我点思路", "帮我想想")
 TASK_TUTOR_WORDS = ("辅导", "讲解", "讲讲这道", "为什么错", "分析这道")
 TASK_DIAGNOSE_WORDS = ("诊断", "分析一下我的答案", "错在哪里")
 TASK_RETRY_WORDS = ("补练", "再练一道", "再来一道")
+TASK_WARMUP_WORDS = ("热身",)
+TASK_REPLACE_WORDS = ("换一道", "换题", "换一题")
+TASK_RECOVER_WORDS = ("同步结果", "恢复回执", "补同步")
+TASK_DELETE_WORDS = ("删除任务", "删掉任务")
 TASK_ANSWER_WORDS = ("提交答案", "答案是", "我选", "提交作答")
 
 
@@ -733,6 +773,29 @@ class TeachingAgent:
             if self.workbench is None:
                 raise WorkbenchError("正式任务桥未配置")
             return await self.workbench.retry_practice()
+        if name == "warmup_learning_activity":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            answer = str(arguments.get("answer") or "").strip()
+            if not answer:
+                raise WorkbenchError("缺少热身答案")
+            return await self.workbench.warmup(answer)
+        if name == "replace_learning_activity":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.replace()
+        if name == "recover_learning_task":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.recover()
+        if name == "delete_learning_task":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            runs = await self.workbench.list_tasks(limit=1)
+            rows = runs.get("runs") if isinstance(runs, dict) else []
+            if not rows:
+                raise WorkbenchError("当前没有可删除的任务")
+            return await self.workbench.delete_task(str(rows[0].get("id") or ""))
         return await self.mcp.call(name, arguments)
 
     def _plan(self, text: str) -> tuple[list[tuple[str, dict[str, Any]]], bool, SectionInfo | None]:
@@ -787,6 +850,21 @@ class TeachingAgent:
             task_action = True
         if any(word in text for word in TASK_RETRY_WORDS):
             calls.append(("retry_learning_activity", {}))
+            task_action = True
+        if any(word in text for word in TASK_WARMUP_WORDS):
+            warmup_answer = extract_answer(text)
+            if warmup_answer:
+                calls.append(("warmup_learning_activity", {"answer": warmup_answer}))
+                task_action = True
+        if any(word in text for word in TASK_REPLACE_WORDS):
+            calls.append(("replace_learning_activity", {}))
+            task_action = True
+        if any(word in text for word in TASK_RECOVER_WORDS):
+            calls.append(("recover_learning_task", {}))
+            task_action = True
+        if any(word in text for word in TASK_DELETE_WORDS):
+            calls.append(("control_learning_task", {"action": "end"}))
+            calls.append(("delete_learning_task", {}))
             task_action = True
         if any(word in text for word in TASK_TUTOR_WORDS) and not wants_task:
             calls.append(("tutor_learning_task", {"question": text[:1000], "request_kind": "explanation"}))
@@ -982,7 +1060,8 @@ class TeachingAgent:
             "start_learning_task", "read_learning_task", "list_learning_tasks",
             "control_learning_task", "enter_learning_activity", "acknowledge_learning_activity",
             "answer_learning_activity", "hint_learning_activity", "tutor_learning_task",
-            "diagnose_learning_task", "retry_learning_activity",
+            "diagnose_learning_task", "retry_learning_activity", "warmup_learning_activity",
+            "replace_learning_activity", "recover_learning_task",
         }
         actions: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
@@ -1016,8 +1095,14 @@ class TeachingAgent:
                     "activity_id": str(run.get("current_activity_id") or "")[:80],
                 })
                 if len(actions) >= 3:
-                    return actions
-        return actions[:3]
+                    break
+        deleted = {
+            str(item.result.get("run_id") or "")
+            for item in trace
+            if item.name == "delete_learning_task" and isinstance(item.result, dict)
+            and item.result.get("deleted")
+        }
+        return [row for row in actions if row.get("run_id") not in deleted][:3]
 
     def _format_trace(self, trace: list[ToolTrace]) -> str:
         parts: list[str] = []
@@ -1170,6 +1255,18 @@ class TeachingAgent:
             elif item.name == "retry_learning_activity":
                 run = _run_of(data)
                 parts.append(f"已安排同目标补练：{_task_brief(run)}。")
+            elif item.name == "warmup_learning_activity":
+                warmup = data.get("warmup") or {}
+                parts.append(f"热身核对：{warmup.get('message') or data.get('notice') or '已提交'}")
+            elif item.name == "replace_learning_activity":
+                run = _run_of(data)
+                parts.append(f"已为当前独立验证换题：{_task_brief(run)}。")
+            elif item.name == "recover_learning_task":
+                receipt = data.get("receipt") or {}
+                verdict = "正确" if receipt.get("correct") is True else ("未通过" if receipt.get("correct") is False else "已同步")
+                parts.append(f"判分与学习效果已同步：{verdict}。")
+            elif item.name == "delete_learning_task":
+                parts.append("任务已删除。" if data.get("deleted") else "任务删除未完成。")
             else:
                 parts.append(json.dumps(data, ensure_ascii=False)[:800])
         return "\n\n".join(parts) or "工具没有返回可用结果。"

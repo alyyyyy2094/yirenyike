@@ -19,7 +19,7 @@
 ```text
 浏览器 /student/chat/agentarts
   → backend /api/agentarts/chat（学生 JWT）
-  → AgentArts highcode v12
+  → AgentArts highcode v13
   → backend /api/internal/agentarts/workbench/*（服务令牌 + 演示学生）
   → LearningWriteEntry / LearningRunService / 辅导与诊断服务
 ```
@@ -86,6 +86,10 @@ hint_learning_activity
 tutor_learning_task
 diagnose_learning_task
 retry_learning_activity
+warmup_learning_activity
+replace_learning_activity
+recover_learning_task
+delete_learning_task
 ```
 
 `read_learning_task` 不传 `run_id` 时读取当前任务。系统提示词明确：创建任务后必须让学生确认；只有学生明确给出答案时才提交；不替学生作答。
@@ -98,7 +102,7 @@ retry_learning_activity
 
 - `AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时内部桥 404。
 - 高代码未配置 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID` 时，正式任务工具报“正式任务桥未配置”，其余证据/演算/教材工具不受影响。
-- 保留 `teaching-agent:v10` 作为回滚镜像；最终部署 `teaching-agent:v12` 并更新运行时。
+- 保留 `teaching-agent:v10` 作为回滚镜像；最终部署 `teaching-agent:v13` 并更新运行时。
 
 ## 验收
 
@@ -106,7 +110,7 @@ retry_learning_activity
 - highcode：工具声明、确定性路由、动作投影、服务令牌/学生头；
 - 本机真实桥：创建 6.3 任务 → 确认 → 进入阅读 → 完成阅读 → 进入练习 → 提示 → 提交 → 诊断 → 结束 → 删除；
 - 前端：类型检查、全量测试、生产构建；
-- ECS：v12 运行时 READY，页面四问保持通过，正式任务可在对话内推进到提交；
+- ECS：v13 运行时 READY，页面四问保持通过，正式任务可在对话内推进到提交；
 - 边界：提交会真实写入演示学生的作答、掌握度和 SM-2；验收记录需标注测试任务与清理情况。
 
 ## 未完成

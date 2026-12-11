@@ -26,7 +26,7 @@
 | [AgentArts 60 题准确率](verification/AgentArts-60题准确率-2026-12-11.md) | v7 基线 0/60；v8 评测模式 60/60（100%）、0 API 错误；含无小节路由修复 |
 | [AgentArts 60 题明细表](verification/AgentArts-60题评测明细表-2026-12-11.md) | 60 行逐题表格：题目、标准答案、实际答案、结果、耗时；附 CSV |
 | [AgentArts 竞赛学生网页接口](interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md) | `/api/agentarts/chat`、完整正式任务内部桥、highcode 工具、前后端开关与下线步骤 |
-| [AgentArts 竞赛学生网页验收](verification/AgentArts竞赛学生网页验收-2026-12-11.md) | 完整工作台、真实四问、本机与 ECS v12 正式任务全链路；多账号/回滚边界 |
+| [AgentArts 竞赛学生网页验收](verification/AgentArts竞赛学生网页验收-2026-12-11.md) | 完整工作台、真实四问、本机与 ECS v13 正式任务全链路；多账号/回滚边界 |
 | [AgentArts 工作台能力迁移计划](plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md) | 工作台进入竞赛页；正式任务桥已实现，highcode 镜像待部署 |
 | [AgentArts 正式任务全编排计划](plans/一人一课-AgentArts正式任务全编排-计划-2026-12-12.md) | 内部桥完整生命周期、highcode 任务工具、动作标签、验收与未完成边界 |
 | [代码清理 P0～P3 验收](verification/代码清理P0-P3-验收-2026-12-08.md) | 提示词口径、零引用 shim、backend 死配置与静默降级修复的验收证据 |

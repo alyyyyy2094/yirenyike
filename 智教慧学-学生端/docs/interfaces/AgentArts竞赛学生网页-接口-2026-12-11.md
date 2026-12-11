@@ -28,7 +28,7 @@ AGENTARTS_DEMO_ENABLED=false
 AGENTARTS_INVOKE_URL=
 AGENTARTS_API_KEY=
 AGENTARTS_RUNTIME_NAME=yirenyike-highcode
-AGENTARTS_RUNTIME_IMAGE=teaching-agent:v12
+AGENTARTS_RUNTIME_IMAGE=teaching-agent:v13
 AGENTARTS_TIMEOUT_SECONDS=120
 
 # 正式任务桥（默认关闭）
@@ -69,7 +69,7 @@ VITE_AGENTARTS_DEMO_ENABLED=false
   "session_id": "demo-1",
   "runtime": {
     "name": "yirenyike-highcode",
-    "image": "teaching-agent:v12"
+    "image": "teaching-agent:v13"
   },
   "sources": ["6.3 图的遍历"],
   "actions": [
@@ -142,7 +142,7 @@ POST   /api/internal/agentarts/workbench/diagnoses/{diagnosis_id}/checks
 - `POST /current/answer` 只接受学生明确给出的答案；判分、掌握度、SM-2 和学习账本由 backend 在同一事务写入口完成。
 - 返回投影任务、活动、回执、判分说明、诊断摘要和辅导短来源；不返回题目答案键、数据库连接、JWT 或模型密钥。
 - 开关：`AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时 404，未配置演示学生时 503。
-- 线上部署：`teaching-agent:v12` 已部署并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
+- 线上部署：`teaching-agent:v13` 已部署并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
 
 ## 上游错误映射
 
@@ -185,6 +185,10 @@ hint_learning_activity
 tutor_learning_task
 diagnose_learning_task
 retry_learning_activity
+warmup_learning_activity
+replace_learning_activity
+recover_learning_task
+delete_learning_task
 ```
 
 系统提示词要求：创建任务后必须让学生看到安排并明确说“确认并开始”；只有学生明确说出答案时才提交；不替学生作答或猜测答案。
