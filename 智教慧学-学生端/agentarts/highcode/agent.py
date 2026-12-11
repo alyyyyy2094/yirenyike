@@ -5,14 +5,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import httpx
 
+from knowledge import KnowledgeBase, KnowledgeHit
 from mcp_client import MCPClient, MCPError
-from prompts import SECTION_NAMES, SECTION_UIDS, SYSTEM_PROMPT
+from prompts import SYSTEM_PROMPT
+from section_directory import DEFAULT_SECTIONS, SectionDirectory, SectionInfo
+from session_store import SessionState, build_session_store
 
 
 @dataclass
@@ -36,6 +41,7 @@ class AgentResult:
     text: str
     status: str = "success"
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    session_id: str = ""
 
 
 class ModelClient:
@@ -81,7 +87,7 @@ TOOL_DEFS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "course_id": {"type": "integer", "description": "课程 ID，演示课程为 1"},
-                    "section_uid": {"type": "string", "description": "小节 UID，必须使用系统提示中的对照表"},
+                    "section_uid": {"type": "string", "description": "小节 UID，必须使用目录中的值"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 10},
                 },
                 "required": ["course_id", "section_uid"],
@@ -155,6 +161,72 @@ TOOL_DEFS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_learning_memory",
+            "description": "读取本人在某小节/方法/检查点上的细节记忆；没有记录时不要推断学生不会。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "course_id": {"type": "integer"},
+                    "section_uid": {"type": "string"},
+                    "method": {"type": "string"},
+                    "detail_key": {"type": "string"},
+                    "node_uid": {"type": "string"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+                },
+                "required": ["course_id", "section_uid"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "resolve_learning_target",
+            "description": "把学生的自由目标解析为候选小节/节点；只返回候选，不直接判分。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "course_id": {"type": "integer"},
+                    "goal": {"type": "string"},
+                    "object": {"type": "string"},
+                    "action": {"type": "string"},
+                    "constraints": {"type": "array", "items": {"type": "string"}},
+                    "node_uid": {"type": "string", "description": "全课程委托时必须是授权节点 UID"},
+                },
+                "required": ["course_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_textbook",
+            "description": "检索 47 节数据结构教材，返回小节、原文片段和来源路径。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "section_code": {"type": "string", "description": "可选，如 6.3"},
+                    "top_k": {"type": "integer", "minimum": 1, "maximum": 5},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_sections",
+            "description": "列出当前课程可讲解的小节目录（编号、名称、UID）。",
+            "parameters": {
+                "type": "object",
+                "properties": {"course_id": {"type": "integer"}},
+                "required": ["course_id"],
+            },
+        },
+    },
 ]
 
 TOOL_NAMES = {item["function"]["name"] for item in TOOL_DEFS}
@@ -164,16 +236,20 @@ SIMULATE_WORDS = ("bfs", "广度优先", "dfs", "深度优先", "演算", "演�
 EXERCISE_WORDS = ("练习", "题目", "做题", "习题")
 REFERENCE_WORDS = ("来源", "教材", "引用", "出处", "拓展")
 RESUME_WORDS = ("续接", "继续任务", "未完成任务", "可续")
+MEMORY_WORDS = ("记忆", "记得", "之前学过", "细节记忆", "检查点")
+KB_WORDS = ("教材", "原文", "定义", "概念", "原理", "区别", "为什么")
+TEACH_WORDS = ("讲", "解释", "为什么", "怎么", "原理", "区别", "理解", "举例", "总结", "梳理", "说说", "带我",
+               "什么是", "是什么", "介绍")
 
 
 def detect_section(text: str) -> tuple[str, str, str] | None:
-    for code, (name, uid) in SECTION_UIDS.items():
-        if code in text:
-            return code, name, uid
-    for name, code in SECTION_NAMES.items():
-        if name in text:
-            uid = SECTION_UIDS[code][1]
-            return code, name, uid
+    """兼容旧调用的静态 5 节检测；Agent 内部使用动态目录。"""
+    for section in DEFAULT_SECTIONS:
+        if section.code in text:
+            return section.code, section.title, section.uid
+    for section in sorted(DEFAULT_SECTIONS, key=lambda item: len(item.title), reverse=True):
+        if section.title in text:
+            return section.code, section.title, section.uid
     return None
 
 
@@ -228,61 +304,84 @@ class TeachingAgent:
         tutor_url: str = "",
         backend_url: str = "",
         backend_token: str = "",
+        section_url: str = "",
+        session_url: str = "",
+        service_token: str = "",
+        course_id: int = 1,
+        kb_dir: str = "",
+        sections: SectionDirectory | None = None,
+        knowledge: KnowledgeBase | None = None,
+        store: Any | None = None,
     ) -> None:
         self.mcp = MCPClient(mcp_url, mcp_token)
         self.model = ModelClient(model_base_url, model_api_key, model_name)
         self.tutor_url = tutor_url.rstrip("/")
         self.backend_url = backend_url.rstrip("/")
         self.backend_token = backend_token
+        self.course_id = course_id
+        self.sections = sections or SectionDirectory(
+            section_url=section_url,
+            backend_url=self.backend_url,
+            backend_token=backend_token,
+            course_id=course_id,
+        )
+        self.kb = knowledge or KnowledgeBase(Path(kb_dir) if kb_dir else None)
+        self.store = store or build_session_store(session_url, self.backend_url, service_token)
         self._backend = httpx.AsyncClient(timeout=120.0, trust_env=False)
-        self.sessions: dict[str, list[dict[str, Any]]] = {}
 
     async def run(self, message: str, session_id: str = "") -> AgentResult:
         text = (message or "").strip()
+        session_id = (session_id or "").strip() or uuid.uuid4().hex
         if not text:
-            return AgentResult("请告诉我想了解哪个小节、哪道题，或要演算的图。", "error")
+            return AgentResult("请告诉我想了解哪个小节、哪道题，或要演算的图。", "error", session_id=session_id)
 
-        pre_calls = self._pre_route(text)
+        await self.sections.ensure()
+        state = await self.store.load(session_id)
+        calls, wants_tutor, section = self._plan(text)
         trace: list[ToolTrace] = []
-        if pre_calls:
-            for name, arguments in pre_calls:
-                item = ToolTrace(name=name, arguments=arguments)
-                try:
-                    item.result = await self.mcp.call(name, arguments)
-                except Exception as exc:  # noqa: BLE001
-                    item.error = str(exc)
-                trace.append(item)
-            answer = self._format_trace(trace)
-            self._remember(session_id, text, answer)
-            return AgentResult(answer, "success", [item.as_dict() for item in trace])
 
-        tutor = await self._tutor(text)
+        for name, arguments in calls:
+            item = ToolTrace(name=name, arguments=arguments)
+            try:
+                item.result = await self._execute(name, arguments)
+            except Exception as exc:  # noqa: BLE001
+                item.error = str(exc)
+            trace.append(item)
+
+        tutor = ""
+        if wants_tutor:
+            tutor = await self._tutor(text, state, section, context=self._trace_context(trace))
+
         if tutor:
-            self._remember(session_id, text, tutor)
-            return AgentResult(
-                tutor,
-                "success",
-                [{"name": "backend.section_tutor", "arguments": {"course_id": 1, "question": text}}],
-            )
+            answer = self._compose(trace, tutor)
+            await self._remember(session_id, state, text, answer)
+            return AgentResult(answer, "success", [item.as_dict() for item in trace], session_id=session_id)
+
+        if trace:
+            answer = self._format_trace(trace)
+            await self._remember(session_id, state, text, answer)
+            return AgentResult(answer, "success", [item.as_dict() for item in trace], session_id=session_id)
 
         if not self.model.api_key:
-            answer = "这个问题需要先确认小节。可问 2.3 单链表、3.2 栈的应用、6.3 图的遍历、6.4 最小生成树、7.2 线性表上的查找，或直接给出要演算的图。"
-            self._remember(session_id, text, answer)
-            return AgentResult(answer, "success", [])
+            answer = (
+                "这个问题需要先确认小节。可以直接说小节编号或主题，我会查 47 节目录；"
+                "也可以给出要演算的图。"
+            )
+            await self._remember(session_id, state, text, answer)
+            return AgentResult(answer, "success", [], session_id=session_id)
 
-        history = self.sessions.get(session_id, []) if session_id else []
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPT},
-            *history,
+            *state.history,
             {"role": "user", "content": text},
         ]
         reply = await self.model.chat(messages, tools=TOOL_DEFS)
         for _ in range(3):
-            calls = reply.get("tool_calls") or []
-            if not calls:
+            tool_calls = reply.get("tool_calls") or []
+            if not tool_calls:
                 break
             messages.append(reply)
-            for call in calls:
+            for call in tool_calls:
                 function = call.get("function") or {}
                 name = str(function.get("name") or "")
                 raw_arguments = function.get("arguments") or "{}"
@@ -295,7 +394,7 @@ class TeachingAgent:
                     item.error = f"未授权的工具：{name}"
                 else:
                     try:
-                        item.result = await self.mcp.call(name, arguments)
+                        item.result = await self._execute(name, arguments)
                     except (MCPError, httpx.HTTPError, RuntimeError) as exc:
                         item.error = str(exc)
                     except Exception as exc:  # noqa: BLE001
@@ -310,37 +409,130 @@ class TeachingAgent:
                 )
             reply = await self.model.chat(messages, tools=TOOL_DEFS)
         answer = (reply.get("content") or "").strip() or self._format_trace(trace)
-        self._remember(session_id, text, answer)
-        return AgentResult(answer or "暂时无法生成回答，请稍后再试。", "success", [item.as_dict() for item in trace])
+        await self._remember(session_id, state, text, answer)
+        return AgentResult(answer or "暂时无法生成回答，请稍后再试。", "success",
+                           [item.as_dict() for item in trace], session_id=session_id)
 
-    async def _tutor(self, text: str) -> str:
+    async def _execute(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        if name == "search_textbook":
+            query = str(arguments.get("query") or "").strip()
+            section_code = str(arguments.get("section_code") or "").strip()
+            top_k = int(arguments.get("top_k") or 3)
+            hits = self.kb.search(query, section_code=section_code, top_k=top_k)
+            return {"query": query, "sections": [hit.as_dict() for hit in hits]}
+        if name == "list_sections":
+            return {"course_id": self.course_id, "sections": [
+                {"code": section.code, "title": section.title, "uid": section.uid}
+                for section in self.sections.all()
+            ]}
+        return await self.mcp.call(name, arguments)
+
+    def _plan(self, text: str) -> tuple[list[tuple[str, dict[str, Any]]], bool, SectionInfo | None]:
+        lowered = text.lower()
+        section = self._resolve_section(text)
+        calls: list[tuple[str, dict[str, Any]]] = []
+
+        if any(word in lowered for word in EVIDENCE_WORDS):
+            if section:
+                calls.append(("read_learning_evidence", {
+                    "course_id": self.course_id, "section_uid": section.uid, "limit": 5,
+                }))
+
+        if any(word in lowered for word in SIMULATE_WORDS):
+            edges, start = parse_graph(text)
+            if edges and start:
+                algorithm = "dfs" if ("dfs" in lowered or "深度优先" in text) else "bfs"
+                calls.append((
+                    "simulate_example",
+                    {"algorithm": algorithm, "edges": edges, "start": start, "directed": False},
+                ))
+
+        if any(word in lowered for word in EXERCISE_WORDS) and not any(word in lowered for word in EVIDENCE_WORDS):
+            if section:
+                calls.append(("find_exercise", {"section_code": section.code}))
+
+        if any(word in lowered for word in REFERENCE_WORDS) and not any(word in lowered for word in EVIDENCE_WORDS):
+            arguments: dict[str, Any] = {"query": text[:120]}
+            if section:
+                arguments["section_code"] = section.code
+            calls.append(("find_reference", arguments))
+
+        if any(word in lowered for word in RESUME_WORDS):
+            calls.append(("list_resumable_runs", {"course_id": self.course_id}))
+
+        if section and any(word in lowered for word in MEMORY_WORDS):
+            calls.append(("read_learning_memory", {
+                "course_id": self.course_id, "section_uid": section.uid, "limit": 8,
+            }))
+
+        wants_tutor = any(word in lowered for word in TEACH_WORDS)
+        if any(word in lowered for word in KB_WORDS) or (wants_tutor and section is None):
+            hits = self.kb.search(text, section_code=section.code if section else "", top_k=3)
+            if hits:
+                calls.append(("search_textbook", {"query": text[:120], "top_k": 3}))
+                if section is None:
+                    section = self.sections.by_code(hits[0].section_code)
+
+        if wants_tutor and section is None:
+            hits = self.kb.search(text, top_k=1)
+            if hits:
+                section = self.sections.by_code(hits[0].section_code)
+
+        return calls, bool(wants_tutor and section and section.uid), section
+
+    def _resolve_section(self, text: str) -> SectionInfo | None:
+        section = self.sections.resolve(text)
+        if section:
+            return section
+        hit = self.kb.resolve(text)
+        if hit:
+            return self.sections.by_code(hit.code)
+        return None
+
+    async def _tutor(
+        self,
+        text: str,
+        state: SessionState,
+        section: SectionInfo | None,
+        context: str = "",
+    ) -> str:
         if not self.tutor_url and not (self.backend_url and self.backend_token):
             return ""
-        section = detect_section(text)
         if section is None and any(word in text.lower() for word in ("bfs", "dfs", "图", "遍历")):
-            section = ("6.3", "图的遍历", SECTION_UIDS["6.3"][1])
-        if section is None:
+            section = self.sections.by_code("6.3")
+        if section is None or not section.uid:
             return ""
-        body = {
+        question = text
+        if context:
+            question = f"{text}\n\n已执行工具结果（请结合，不必逐字复述）：\n{context[:600]}"
+        body: dict[str, Any] = {
             "request_id": str(uuid.uuid4()),
-            "course_id": 1,
-            "section_uid": section[2],
-            "question": text,
+            "course_id": self.course_id,
+            "section_uid": section.uid,
+            "question": question[:1000],
             "intent": "question",
         }
+        if state.last_tutor_id and state.last_section_uid == section.uid:
+            body["reply_to_id"] = state.last_tutor_id
         url = self.tutor_url or f"{self.backend_url}/api/learning/sections/tutor"
         headers = {"Content-Type": "application/json"}
         if not self.tutor_url and self.backend_token:
             headers["Authorization"] = f"Bearer {self.backend_token}"
-        try:
-            response = await self._backend.post(url, json=body, headers=headers)
-            response.raise_for_status()
-            data = response.json()
-        except Exception:  # noqa: BLE001
+
+        data, status = await self._post_tutor(url, body, headers)
+        if data is None and status == 409 and body.get("reply_to_id"):
+            # 学情上下文变化时后端会返回 409；自动开新线程，避免整轮失败。
+            body.pop("reply_to_id", None)
+            data, _status = await self._post_tutor(url, body, headers)
+        if data is None:
             return ""
         answer = str(data.get("answer") or data.get("message") or "").strip()
         if not answer:
             return ""
+        turn_id = str(data.get("id") or "").strip()
+        if turn_id:
+            state.last_tutor_id = turn_id
+            state.last_section_uid = section.uid
         parts = [answer]
         focus = str(data.get("focus") or "").strip()
         if focus:
@@ -355,40 +547,37 @@ class TeachingAgent:
                 parts.append(f"来源：{title}")
         return "\n\n".join(parts)[:2000]
 
-    def _pre_route(self, text: str) -> list[tuple[str, dict[str, Any]]]:
-        lowered = text.lower()
-        section = detect_section(text)
-        calls: list[tuple[str, dict[str, Any]]] = []
+    async def _post_tutor(
+        self, url: str, body: dict[str, Any], headers: dict[str, str]
+    ) -> tuple[dict[str, Any] | None, int]:
+        try:
+            response = await self._backend.post(url, json=body, headers=headers)
+            response.raise_for_status()
+            data = response.json()
+            return (data if isinstance(data, dict) else None), response.status_code
+        except httpx.HTTPStatusError as exc:
+            return None, exc.response.status_code
+        except Exception:  # noqa: BLE001
+            return None, 0
 
-        if any(word in lowered for word in EVIDENCE_WORDS):
-            code, name, uid = section or ("6.3", "图的遍历", SECTION_UIDS["6.3"][1])
-            calls.append(("read_learning_evidence", {"course_id": 1, "section_uid": uid, "limit": 5}))
+    def _compose(self, trace: list[ToolTrace], tutor: str) -> str:
+        parts = []
+        if trace:
+            parts.append(self._format_trace(trace))
+        if tutor:
+            parts.append(tutor)
+        return "\n\n".join(part for part in parts if part).strip()
 
-        if any(word in lowered for word in SIMULATE_WORDS):
-            edges, start = parse_graph(text)
-            if edges and start:
-                algorithm = "dfs" if ("dfs" in lowered or "深度优先" in text) else "bfs"
-                calls.append(
-                    (
-                        "simulate_example",
-                        {"algorithm": algorithm, "edges": edges, "start": start, "directed": False},
-                    )
-                )
-
-        if any(word in lowered for word in EXERCISE_WORDS) and not any(word in lowered for word in EVIDENCE_WORDS):
-            code = section[0] if section else "6.3"
-            calls.append(("find_exercise", {"section_code": code}))
-
-        if any(word in lowered for word in REFERENCE_WORDS) and not any(word in lowered for word in EVIDENCE_WORDS):
-            arguments: dict[str, Any] = {"query": text[:120]}
-            if section:
-                arguments["section_code"] = section[0]
-            calls.append(("find_reference", arguments))
-
-        if any(word in lowered for word in RESUME_WORDS):
-            calls.append(("list_resumable_runs", {"course_id": 1}))
-
-        return calls
+    def _trace_context(self, trace: list[ToolTrace]) -> str:
+        parts = []
+        for item in trace:
+            if item.error or item.result is None:
+                continue
+            try:
+                parts.append(f"{item.name}: {json.dumps(item.result, ensure_ascii=False)[:320]}")
+            except (TypeError, ValueError):
+                continue
+        return "\n".join(parts)
 
     def _format_trace(self, trace: list[ToolTrace]) -> str:
         parts: list[str] = []
@@ -402,12 +591,17 @@ class TeachingAgent:
                 readiness = data.get("readiness") or {}
                 lines = [
                     f"{data.get('section_name') or '本节'} 学习证据：",
-                    f"- 掌握度：{evidence.get('mastery_degree')}；作答 {evidence.get('answered')} 次，正确 {evidence.get('correct')} 次，错题 {evidence.get('wrong_count')} 道；待复习 {evidence.get('review_due')} 项。",
+                    f"- 掌握度：{evidence.get('mastery_degree')}；作答 {evidence.get('answered')} 次，"
+                    f"正确 {evidence.get('correct')} 次，错题 {evidence.get('wrong_count')} 道；"
+                    f"待复习 {evidence.get('review_due')} 项。",
                 ]
                 if evidence.get("open_stuck"):
                     lines.append(f"- 开放卡点：{evidence.get('open_stuck')} 个。")
                 if readiness.get("can_practice"):
-                    lines.append(f"- 可练习：{readiness.get('practice_questions')} 道；可验证：{'是' if readiness.get('can_verify') else '否'}。")
+                    lines.append(
+                        f"- 可练习：{readiness.get('practice_questions')} 道；"
+                        f"可验证：{'是' if readiness.get('can_verify') else '否'}。"
+                    )
                 parts.append("\n".join(lines))
             elif item.name == "simulate_example" and data.get("steps"):
                 lines = [f"{str(data.get('algorithm', '')).upper()} 演算（{data.get('description', '')}）："]
@@ -428,22 +622,47 @@ class TeachingAgent:
             elif item.name == "list_resumable_runs":
                 runs = data.get("runs") or []
                 parts.append(f"可续接任务：{len(runs)} 个" if runs else "当前没有可续接任务。")
+            elif item.name == "search_textbook":
+                hits = data.get("sections") or []
+                if hits:
+                    first = hits[0]
+                    parts.append(
+                        f"教材：{first.get('section_code')} {first.get('section_title')}\n"
+                        f"{first.get('excerpt')}"
+                    )
+                else:
+                    parts.append("教材：没有命中相关小节。")
+            elif item.name == "list_sections":
+                sections = data.get("sections") or []
+                names = [f"{item.get('code')} {item.get('title')}".strip() for item in sections[:12]]
+                parts.append(f"小节目录（{len(sections)} 节）：" + "；".join(filter(None, names)))
+            elif item.name == "read_learning_memory":
+                parts.append("学习记忆：" + (json.dumps(data, ensure_ascii=False)[:500] if data else "暂无记录"))
+            elif item.name == "resolve_learning_target":
+                status = data.get("status") or "unknown"
+                message = data.get("message") or ""
+                parts.append(f"目标解析：{status}。{message}".strip())
             else:
                 parts.append(json.dumps(data, ensure_ascii=False)[:800])
         return "\n\n".join(parts) or "工具没有返回可用结果。"
 
-    def _remember(self, session_id: str, question: str, answer: str) -> None:
-        if not session_id:
-            return
-        history = [*self.sessions.get(session_id, []), {"role": "user", "content": question}, {"role": "assistant", "content": answer}]
-        self.sessions[session_id] = history[-12:]
-        if len(self.sessions) > 100:
-            self.sessions.pop(next(iter(self.sessions)))
+    async def _remember(self, session_id: str, state: SessionState, question: str, answer: str) -> None:
+        state.history = [
+            *state.history,
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": answer},
+        ][-20:]
+        state.updated_at = time.time()
+        await self.store.save(session_id, state)
 
     async def close(self) -> None:
         await self.mcp.close()
         await self.model.close()
         await self._backend.aclose()
+        await self.sections.close()
+        close = getattr(self.store, "close", None)
+        if close:
+            await close()
 
 
 def _brief(item: ToolTrace) -> str:
@@ -467,4 +686,9 @@ def build_agent() -> TeachingAgent:
         tutor_url=os.environ.get("TUTOR_URL", "").strip(),
         backend_url=os.environ.get("BACKEND_URL", "").strip(),
         backend_token=os.environ.get("BACKEND_TOKEN", "").strip(),
+        section_url=os.environ.get("SECTION_URL", "").strip(),
+        session_url=os.environ.get("SESSION_URL", "").strip(),
+        service_token=os.environ.get("SERVICE_TOKEN", "").strip(),
+        course_id=int(os.environ.get("COURSE_ID", "1") or "1"),
+        kb_dir=os.environ.get("KB_DIR", "").strip(),
     )

@@ -56,6 +56,8 @@ class Settings(BaseSettings):
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
+    # AgentArts 高代码会话保留时长；只影响会话历史，不影响学习账本。
+    AGENTARTS_SESSION_TTL_SECONDS: int = Field(default=604800, ge=60, le=2592000)
 
     # 图快照：按 KgGraph 版本缓存 AI 全量图，普通学情读取不再每次拉全图。
     GRAPH_SNAPSHOT_CACHE_ENABLED: bool = True

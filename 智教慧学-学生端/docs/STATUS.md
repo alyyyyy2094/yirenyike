@@ -7,6 +7,9 @@
 - [x] 低代码应用 `yirenyike-teaching-agent` 接入 7 工具 MCP，版本 `v20261210142355` 部署成功；网页分享范围已改回“所有租户可用”，但网页渠道仍报 `AgentArts.11010304`。**高代码运行时 `yirenyike-highcode`（ARM64 镜像 `teaching-agent:v3`、API Key 入站）已部署**，底层为 ECS 完整 `agents/learning_agent` 服务 + backend `/sections/tutor`；API Key 调用 6.3 证据、BFS 演算、6.3/7.2 全量辅导均 200。
 - [x] 真实链路验收：MCP `initialize`/`tools/list` 200；`read_learning_evidence` 6.3 掌握度 1.17 / 作答 9 / 错题 7 / 待复习 6，2.3/3.2/6.4/7.2 跨章节证据可读；`simulate_example` BFS 步骤被原样采用；预览调试复验通过。详见[部署记录](engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md)。
 - [ ] 演示前需确认高代码 API Key/ECS 开机与网页渠道 24 小时链接；IP 证书约 6 天自动续期；推理模型“深度思考”展示、完整 AI 能力、备份监控与计费关机未验。
+## AgentArts 高代码 P1～P3（2026-12-11，负责人：项目维护者）
+- [x] 47 节目录/知识库、Redis 会话、`reply_to_id`、工具补齐与复合意图已改代码；7 项离线单测通过。
+- [ ] 未部署：需重建 `teaching-agent:v4`、Caddy 增加 `/catalog-<随机>` 与 `/session-<随机>`，再复验真实 47 节、Redis 跨进程和 API Key 调用。见[改造记录](engineering/AgentArts-P1-P3改造-2026-12-11.md)。
 ## 代码清理 P0～P3（2026-12-08，分支 `chore/code-cleanup-p0-p3-20261208`）
 - [x] P0 提示词：`prompts/tutor.yaml` 与协调者 `PROMPT` 的免责声明口径冲突（一处要求说明 `unreviewed`、一处禁止），改为只保留「禁止输出免责声明、状态只进元数据」。
 - [x] P1 死代码：删除 11 个零引用 `app.audits` 兼容 shim（`chunk_sharing`/`external_resource_matrix`/`learning_agent_usage`/`learning_algorithm_conventions`/`learning_first_person_eval`/`learning_routing_eval`/`learning_workbench_eval`/`question_sharing`/`stack_resources`/`teaching_experiment`/`workbench_capability_matrix`）；`operation_seeds` 因被 alembic 019/020/021 直接 import 保留。`test_service_layering.py` 改为断言 shim 已删、保留项仍为 shim。
@@ -82,9 +85,6 @@
 - [x] 事实卡 20→27（哈夫曼树/线索二叉树/邻接表/希尔排序/基数排序/关键路径/并查集），全部 `unreviewed`；RAG 27 概念弱标签评估后默认 `RAG_FUSION_ALPHA=0.0` + `RAG_HUB_PENALTY_ALPHA=0.1`，10/20/40% 删边曲线 hit/MRR 基本不变；新增受限 1-hop 模块，`get_node_neighbors` 默认排除 pedagogy；539 条 `包含` 边补 `anchor_role`，多锚点 39→0、mention 124 条保留；26 个 section 转 Concept、4 个笔记/结语移出 base，非规范章节 34→0；70 个 section/alias/category/external 节点排除出独立知识点先修覆盖，独立知识点 232 个、零前置 8 个。AI 全量 474 passed。见[P1 执行记录](audits/知识图谱P1分层与证据收口-2026-12-01.md)与[P1 验收](verification/知识图谱可信地基P1验收-2026-12-01.md)。
 - [ ] 外部验收：207 条新增先修与 27 张事实卡的教师/课程负责人抽检、70 个排除节点的角色复核、真实学生 RAG/Agent 引用与生产环境未验；reviewed 是 AI 复核，不是教师签核。
 - [x] 学习记忆节点 P0～P3（2026-11-30～12-01）：迁移 057 检查点坐标与 active 唯一约束、`read_learning_memory`、细节记忆视图、质量审计与清理审批链；真实学生质量签字与生产放量待外部验收。
-## 对话工作台完整体与教学工具体系（2026-11-24，已完成主体，详见历史记录）
-- [ ] 阶段 2～6 主体已落地（独立会话/有序动作/公开索引/站内题与方法演示/本机探针），真实全量评测、生产目标与多端验证待完成。明细见[完整体实施计划](plans/一人一课-对话工作台完整体与教学工具体系实施计划-2026-11-24.md)与[优化清单](engineering/对话工作台后续优化清单-2026-11-24.md)。
-- [x] P0～P3 + H1～H4 工程链路：7 个核心 Capability 注册表与公开 API、统一 envelope/Activity Trace、Mastery 阶段评分、L1 会话摘要与只读工具、上下文预算；真实模型 HTTP 已验证 auto→practice 选项、随机示例、换题与 demo 画布判分。见[接口](interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)与[验收](verification/教学Agent-Capability层与意图路由验收-2026-11-23.md)。
 ## Agent 当前阶段与下一步
 - 2026-12-03 新增[Agent 优化与学生核验试点](plans/一人一课-Agent优化与学生核验试点-计划-2026-12-03.md)，待实施。11 月上中旬已完成事项见[历史快照](engineering/STATUS历史快照-截至-2026-11-23.md#11-月上中旬工作台与课程闭环记录)。
 - [x] 2026-11-27 工作台可验证带练（Codex，`docs/active-diagnosis-agent-20261127`）：覆盖 47 小节、45 方法、2 细目标，默认固定题。已修复独立验证点选跳动，普通对话可暂停正式任务，规则备用题用尽可补题继续。真人学习结果待验。[接口](interfaces/工作台全课程可验证带练-接口-2026-11-27.md) · [推广回归](verification/工作台BFS与快排可验证教学试点-验收-2026-11-27.md#全课程推广回归) · [暂停及补题验收](verification/工作台定向纠错与学习结果验收-2026-11-17.md#普通对话暂停任务与快排补题)。

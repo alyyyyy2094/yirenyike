@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -56,7 +57,11 @@ async def invocations(request: Request) -> JSONResponse:
     )
     if not isinstance(message, str):
         message = json.dumps(message, ensure_ascii=False)
-    session_id = request.headers.get("x-hw-agentarts-session-id") or str(payload.get("session_id") or "")
+    session_id = (
+        request.headers.get("x-hw-agentarts-session-id")
+        or str(payload.get("session_id") or "")
+        or uuid.uuid4().hex
+    )[:128]
 
     if _agent is None:
         return JSONResponse(
@@ -70,6 +75,7 @@ async def invocations(request: Request) -> JSONResponse:
                 "response": result.text,
                 "status": result.status,
                 "tool_calls": result.tool_calls,
+                "session_id": result.session_id or session_id,
             },
             status_code=200,
         )

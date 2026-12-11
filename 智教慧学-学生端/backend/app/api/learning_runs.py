@@ -1,4 +1,6 @@
 """登录学生的真实持续学习任务接口；资源和结论均由服务端核验。"""
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -285,6 +287,25 @@ async def course_route(data: CourseRouteRequest, user=Depends(get_current_user),
     """整门课只读路线：8 章聚合、本人证据摘要与全局下一步；每步仍是单节任务。"""
     from app.services.learning_chapter_service import LearningChapterService
     return await LearningChapterService().course_route(db, user["id"], data)
+
+
+@router.get("/sections/directory")
+async def read_section_directory(course_id: int = Query(gt=0, lt=2**63),
+                                 user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """当前课程可讲解小节目录；只读，供 AgentArts 高代码动态解析 47 节。"""
+    from app.services.learning_workspace_sections import course_index, section_directory
+    index = await course_index(db, course_id)
+    rows = []
+    for item in section_directory(index):
+        name = str(item.get("name") or "")
+        match = re.match(r"^(\d+(?:\.\d+)+)\s*(.*)$", name)
+        rows.append({
+            "code": match.group(1) if match else "",
+            "title": match.group(2).strip() if match else name,
+            "name": name,
+            "uid": str(item.get("uid") or ""),
+        })
+    return {"course_id": course_id, "sections": rows}
 
 
 @router.post("/sections/diagnose")
