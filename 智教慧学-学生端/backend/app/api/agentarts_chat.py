@@ -51,6 +51,13 @@ class AgentArtsRuntimeOut(BaseModel):
     image: str
 
 
+class AgentArtsActionOut(BaseModel):
+    kind: Literal["learning_task"]
+    run_id: str
+    goal: str
+    status: str
+
+
 class AgentArtsChatResponse(BaseModel):
     response: str
     status: Literal["success"]
@@ -58,6 +65,7 @@ class AgentArtsChatResponse(BaseModel):
     session_id: str
     runtime: AgentArtsRuntimeOut
     sources: list[str]
+    actions: list[AgentArtsActionOut]
 
 
 def _upstream_session_id(user_id: int, session_id: str) -> str:
@@ -128,6 +136,32 @@ def _collect_sources(raw: object) -> list[str]:
                     add(entry.get("title") or entry.get("name"))
 
     return list(dict.fromkeys(sources))[:_MAX_SOURCES]
+
+
+def _project_actions(raw: object) -> list[dict[str, str]]:
+    """把正式任务工具结果投影成可打开的任务动作，不带题面、答案或账本。"""
+    items = raw if isinstance(raw, list) else []
+    actions: list[dict[str, str]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if item.get("name") not in ("start_learning_task", "read_learning_task"):
+            continue
+        result = item.get("result")
+        if not isinstance(result, dict):
+            continue
+        run_id = str(result.get("id") or result.get("run_id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", run_id):
+            continue
+        actions.append({
+            "kind": "learning_task",
+            "run_id": run_id,
+            "goal": _clean_label(result.get("goal"), 200),
+            "status": _clean_label(result.get("status"), 40),
+        })
+        if len(actions) >= 3:
+            break
+    return actions
 
 
 def _upstream_error(status_code: int) -> HTTPException:
@@ -206,6 +240,7 @@ async def _invoke_runtime(message: str, upstream_session_id: str) -> dict[str, o
         "status": "success",
         "tool_calls": _project_tool_calls(raw_tools),
         "sources": _collect_sources(raw_tools),
+        "actions": _project_actions(raw_tools),
     }
 
 
@@ -220,9 +255,10 @@ async def chat(data: AgentArtsChatRequest, user: dict = Depends(get_current_user
     client_session_id = data.session_id or uuid.uuid4().hex
     result = await _invoke_runtime(message, _upstream_session_id(int(user["id"]), client_session_id))
     logger.info(
-        "AgentArts 演示调用完成 status=%s tools=%d",
+        "AgentArts 演示调用完成 status=%s tools=%d actions=%d",
         result["status"],
         len(result["tool_calls"]),
+        len(result["actions"]),
     )
     return {
         **result,

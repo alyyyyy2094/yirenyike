@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     AGENTARTS_RUNTIME_NAME: str = "yirenyike-highcode"
     AGENTARTS_RUNTIME_IMAGE: str = "teaching-agent:v8"
     AGENTARTS_TIMEOUT_SECONDS: float = Field(default=120.0, ge=5, le=300)
+    # 正式任务桥：默认关闭；只允许指定演示学生通过服务令牌调用。
+    AGENTARTS_WORKBENCH_ENABLED: bool = False
+    AGENTARTS_DEMO_STUDENT_ID: int = Field(default=0, ge=0, lt=2**63)
 
     # 图快照：按 KgGraph 版本缓存 AI 全量图，普通学情读取不再每次拉全图。
     GRAPH_SNAPSHOT_CACHE_ENABLED: bool = True

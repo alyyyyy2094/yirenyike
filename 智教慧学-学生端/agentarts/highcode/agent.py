@@ -19,6 +19,7 @@ from prompts import SYSTEM_PROMPT
 from section_directory import DEFAULT_SECTIONS, SectionDirectory, SectionInfo
 from session_store import SessionState, build_session_store
 from solver import solve
+from workbench_client import WorkbenchClient, WorkbenchError
 
 
 @dataclass
@@ -43,6 +44,7 @@ class AgentResult:
     status: str = "success"
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     session_id: str = ""
+    actions: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ModelClient:
@@ -228,6 +230,35 @@ TOOL_DEFS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "start_learning_task",
+            "description": "为指定小节创建正式学习任务；只创建任务，不提交答案、不写掌握度。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "course_id": {"type": "integer", "description": "课程 ID，演示课程为 1"},
+                    "section_uid": {"type": "string", "description": "目录中的小节 UID"},
+                    "goal": {"type": "string", "description": "学生原话中的学习目标"},
+                    "minutes": {"type": "integer", "minimum": 10, "maximum": 120},
+                },
+                "required": ["course_id", "section_uid", "goal"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_learning_task",
+            "description": "读取正式学习任务的进度、状态和步骤标题；不返回题目或答案。",
+            "parameters": {
+                "type": "object",
+                "properties": {"run_id": {"type": "string"}},
+                "required": ["run_id"],
+            },
+        },
+    },
 ]
 
 TOOL_NAMES = {item["function"]["name"] for item in TOOL_DEFS}
@@ -239,6 +270,8 @@ REFERENCE_WORDS = ("来源", "教材", "引用", "出处", "拓展")
 RESUME_WORDS = ("续接", "继续任务", "未完成任务", "可续")
 MEMORY_WORDS = ("记忆", "记得", "之前学过", "细节记忆", "检查点")
 KB_WORDS = ("教材", "原文", "定义", "概念", "原理", "区别", "为什么")
+TASK_WORDS = ("开始学习", "开始任务", "创建任务", "安排学习", "帮我学", "带我学", "进入学习",
+              "正式任务", "建个任务", "新建任务")
 TEACH_WORDS = ("讲", "解释", "为什么", "怎么", "原理", "区别", "理解", "举例", "总结", "梳理", "说说", "带我",
                "什么是", "是什么", "介绍")
 
@@ -310,6 +343,9 @@ class TeachingAgent:
         service_token: str = "",
         course_id: int = 1,
         kb_dir: str = "",
+        workbench_url: str = "",
+        workbench_token: str = "",
+        student_id: int = 0,
         sections: SectionDirectory | None = None,
         knowledge: KnowledgeBase | None = None,
         store: Any | None = None,
@@ -320,6 +356,10 @@ class TeachingAgent:
         self.backend_url = backend_url.rstrip("/")
         self.backend_token = backend_token
         self.course_id = course_id
+        self.workbench = (
+            WorkbenchClient(workbench_url, workbench_token, student_id)
+            if workbench_url and workbench_token and student_id else None
+        )
         self.sections = sections or SectionDirectory(
             section_url=section_url,
             backend_url=self.backend_url,
@@ -366,12 +406,14 @@ class TeachingAgent:
         if tutor:
             answer = self._compose(trace, tutor)
             await self._remember(session_id, state, text, answer)
-            return AgentResult(answer, "success", [item.as_dict() for item in trace], session_id=session_id)
+            return AgentResult(answer, "success", [item.as_dict() for item in trace],
+                               session_id=session_id, actions=self._actions(trace))
 
         if trace:
             answer = self._format_trace(trace)
             await self._remember(session_id, state, text, answer)
-            return AgentResult(answer, "success", [item.as_dict() for item in trace], session_id=session_id)
+            return AgentResult(answer, "success", [item.as_dict() for item in trace],
+                               session_id=session_id, actions=self._actions(trace))
 
         if not self.model.api_key:
             answer = (
@@ -422,7 +464,8 @@ class TeachingAgent:
         answer = (reply.get("content") or "").strip() or self._format_trace(trace)
         await self._remember(session_id, state, text, answer)
         return AgentResult(answer or "暂时无法生成回答，请稍后再试。", "success",
-                           [item.as_dict() for item in trace], session_id=session_id)
+                           [item.as_dict() for item in trace], session_id=session_id,
+                           actions=self._actions(trace))
 
     @staticmethod
     def _is_evaluation(text: str) -> bool:
@@ -441,12 +484,34 @@ class TeachingAgent:
                 {"code": section.code, "title": section.title, "uid": section.uid}
                 for section in self.sections.all()
             ]}
+        if name == "start_learning_task":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.start_task(
+                course_id=int(arguments.get("course_id") or self.course_id),
+                section_uid=str(arguments.get("section_uid") or ""),
+                goal=str(arguments.get("goal") or ""),
+                minutes=int(arguments.get("minutes") or 20),
+            )
+        if name == "read_learning_task":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.read_task(str(arguments.get("run_id") or ""))
         return await self.mcp.call(name, arguments)
 
     def _plan(self, text: str) -> tuple[list[tuple[str, dict[str, Any]]], bool, SectionInfo | None]:
         lowered = text.lower()
         section = self._resolve_section(text)
         calls: list[tuple[str, dict[str, Any]]] = []
+        wants_task = bool(section and any(word in text for word in TASK_WORDS))
+
+        if wants_task and section:
+            calls.append(("start_learning_task", {
+                "course_id": self.course_id,
+                "section_uid": section.uid,
+                "goal": text[:400],
+                "minutes": 20,
+            }))
 
         if any(word in lowered for word in EVIDENCE_WORDS):
             if section:
@@ -481,7 +546,7 @@ class TeachingAgent:
                 "course_id": self.course_id, "section_uid": section.uid, "limit": 8,
             }))
 
-        wants_tutor = any(word in lowered for word in TEACH_WORDS)
+        wants_tutor = any(word in lowered for word in TEACH_WORDS) and not wants_task
         if any(word in lowered for word in KB_WORDS) or (wants_tutor and section is None):
             section_code = section.code if section else ""
             hits = self.kb.search(text, section_code=section_code, top_k=3)
@@ -632,6 +697,24 @@ class TeachingAgent:
                 parts.append(f"可续接任务 {len(data.get('runs') or [])} 个。")
         return "\n".join(parts)[:900]
 
+    def _actions(self, trace: list[ToolTrace]) -> list[dict[str, Any]]:
+        """把正式任务工具结果投影成前端可打开的任务动作。"""
+        actions: list[dict[str, Any]] = []
+        for item in trace:
+            if item.name not in ("start_learning_task", "read_learning_task"):
+                continue
+            data = item.result or {}
+            run_id = str(data.get("id") or "").strip()
+            if not run_id:
+                continue
+            actions.append({
+                "kind": "learning_task",
+                "run_id": run_id[:80],
+                "goal": str(data.get("goal") or "")[:200],
+                "status": str(data.get("status") or "")[:40],
+            })
+        return actions[:3]
+
     def _format_trace(self, trace: list[ToolTrace]) -> str:
         parts: list[str] = []
         for item in trace:
@@ -695,6 +778,18 @@ class TeachingAgent:
                 status = data.get("status") or "unknown"
                 message = data.get("message") or ""
                 parts.append(f"目标解析：{status}。{message}".strip())
+            elif item.name == "start_learning_task":
+                status_text = data.get("status") or "active"
+                parts.append(
+                    f"已创建正式学习任务：{data.get('goal') or '当前小节'}"
+                    f"（状态 {status_text}）。\n"
+                    f"任务 ID：{data.get('id')}。请切到“教学任务”页签确认后继续。"
+                )
+            elif item.name == "read_learning_task":
+                parts.append(
+                    f"学习任务：{data.get('goal') or '当前任务'}"
+                    f"（状态 {data.get('status') or 'unknown'}，版本 {data.get('version') or '-'}）。"
+                )
             else:
                 parts.append(json.dumps(data, ensure_ascii=False)[:800])
         return "\n\n".join(parts) or "工具没有返回可用结果。"
@@ -713,6 +808,8 @@ class TeachingAgent:
         await self.model.close()
         await self._backend.aclose()
         await self.sections.close()
+        if self.workbench is not None:
+            await self.workbench.close()
         close = getattr(self.store, "close", None)
         if close:
             await close()
@@ -744,4 +841,7 @@ def build_agent() -> TeachingAgent:
         service_token=os.environ.get("SERVICE_TOKEN", "").strip(),
         course_id=int(os.environ.get("COURSE_ID", "1") or "1"),
         kb_dir=os.environ.get("KB_DIR", "").strip(),
+        workbench_url=os.environ.get("WORKBENCH_URL", "").strip(),
+        workbench_token=os.environ.get("WORKBENCH_TOKEN", "").strip(),
+        student_id=int(os.environ.get("STUDENT_ID", "0") or "0"),
     )

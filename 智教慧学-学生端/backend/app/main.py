@@ -12,7 +12,7 @@ from app.core.observability import (
 from app.api import mistakes
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
-from app.api import agentarts_chat, agentarts_sessions
+from app.api import agentarts_chat, agentarts_sessions, agentarts_workbench
 from app.api import learning_methods
 from app.api import learning_evidence
 from app.api import learning_memory_maintenance
@@ -57,6 +57,8 @@ def _startup_security_self_check() -> None:
         or not settings.AGENTARTS_API_KEY.get_secret_value().strip()
     ):
         logger.warning("AgentArts 竞赛演示已开启，但调用地址或 API Key 未配置；请求会返回 503")
+    if settings.AGENTARTS_WORKBENCH_ENABLED and settings.AGENTARTS_DEMO_STUDENT_ID <= 0:
+        logger.warning("AgentArts 正式任务桥已开启，但 AGENTARTS_DEMO_STUDENT_ID 未配置；桥会返回 503")
 
 
 @asynccontextmanager
@@ -127,6 +129,7 @@ app.include_router(learning_assistant.router, prefix="/api/learning", tags=["学
 app.include_router(learning_assistant.cloud_router, prefix="/api/learning", tags=["限时工具委托"])
 app.include_router(agentarts_sessions.router, prefix="/api/agentarts", tags=["AgentArts 会话"])
 app.include_router(agentarts_chat.router, prefix="/api/agentarts", tags=["AgentArts 竞赛演示"])
+app.include_router(agentarts_workbench.router, prefix="/api/internal/agentarts/workbench", tags=["AgentArts 正式任务桥"])
 app.include_router(learning_mcp.router, prefix="/api/learning", tags=["学习工具"])
 app.include_router(learning_methods.router, prefix="/api", tags=["方法演示"])
 app.include_router(learning_evidence.router, prefix="/api", tags=["学情证据 P7"])

@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-11）：AgentArts 正式任务桥首版。新增 backend `/api/internal/agentarts/workbench/runs*`（服务令牌 + `AGENTARTS_DEMO_STUDENT_ID` 白名单，复用 `LearningWriteEntry`，只投影任务身份/状态/步骤标题）；高代码运行时新增 `workbench_client.py` 与 `start_learning_task`/`read_learning_task` 工具，返回 `actions` 供页面一键打开“教学任务”。backend 桥 5 项、highcode 11 项离线测试通过；本机真实创建 6.3 任务（待确认）→ 结束 → 删除通过并清理。`teaching-agent:v8` 尚未重建，正式任务工具在比赛环境暂不可用。见[迁移计划](docs/plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)。
+
 - feat（2026-12-11）：AgentArts 竞赛页接入完整学习工作台。`/student/chat/agentarts` 改为“教学任务 / AgentArts 对话”两个页签：教学任务复用 `LearningWorkspace`，保留目标确认、任务、活动、练习提交、诊断、回执和历史；任务打开等内部导航通过 `workspaceRoute.ts` 留在竞赛页，不再跳回 `/student/plan`。AgentArts 对话保留四问、工具/来源和运行详情。正式写入仍走 backend P3/P4，未把判分/掌握度/SM-2/任务账本下放云端。本机 Docker + backend + frontend + AI + Agent 全部启动，真实 AgentArts 运行时四问 **4/4** 通过（证据、BFS、复合意图、教材原文），工作台历史读取并打开 8.5 归并排序任务（URL 保持竞赛页）；前端全量 398 项、`vue-tsc`、显式开启构建通过。正式任务由 highcode 编排、真实 Network、多账号和 Caddy/ECS 发布仍待[迁移计划](docs/plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)推进。
 
 - feat（2026-12-11）：AgentArts 竞赛学生网页与可下线入口。新增 backend `POST /api/agentarts/chat` 学生 JWT 代理，服务端读取运行时地址/API Key，严格拒绝客户端学生 ID，按学生命名空间复用会话，只投影回答、工具名、短来源、会话和运行详情；新增 `/student/chat/agentarts` 独立页面、四问快捷入口和运行详情抽屉，前后端开关默认关闭，关闭时 backend 404、前端不注册路由/菜单。顺带补齐 `GET /api/learning/sections/directory` 响应模型并恢复契约闸门。backend 代理 **16 passed**（含契约 **23 passed**）、前端全量 **56 文件/398 passed**、`vue-tsc`、默认关闭与显式开启构建、模拟 8006 页面视觉冒烟通过；未调用真实 AgentArts 运行时，真实浏览器四问、多账号、Caddy/ECS 发布和下线演练待验。见[接口](docs/interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md)与[验收](docs/verification/AgentArts竞赛学生网页验收-2026-12-11.md)。

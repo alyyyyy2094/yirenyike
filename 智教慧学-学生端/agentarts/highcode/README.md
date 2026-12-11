@@ -1,16 +1,19 @@
 # 一人一课高代码 AgentArts 运行时
 
 > 类型：交接 | 状态：部分实现 | 创建：2026-12-10 | 更新：2026-12-11 | 负责人：项目维护者
-> 边界：只读教学 Agent；判分、掌握度、SM-2、任务和学习账本仍由 backend 负责。
+> 边界：只读教学 + 创建/读取正式任务；判分、掌握度、SM-2、任务账本和作答提交仍由 backend 负责。
 
 ## 作用
 
 把“一人一课”的教学编排部署到 AgentArts 高代码运行时：
 
 - `POST /invocations`：接收 `{"message": "..."}` 或 `{"query": "..."}`，返回
-  `{"response": "...", "status": "...", "tool_calls": [...], "session_id": "..."}`。
+  `{"response": "...", "status": "...", "tool_calls": [...], "session_id": "...", "actions": [...]}`。
 - `GET /ping`、`GET /health`：返回 `{"status": "Healthy"}`。
 - **确定性工具优先**：证据、BFS/DFS 演算、练习、来源、续接任务直接调真实 MCP。
+- **正式任务桥**：`start_learning_task` / `read_learning_task` 调 backend 内部
+  `/api/internal/agentarts/workbench`，只创建/读取任务，不直接写数据库；返回的 `actions`
+  可让页面切到“教学任务”页签打开对应任务。
 - **完整 Agent 辅导**：其余教学问题走 backend `POST /api/learning/sections/tutor`，由 backend
   构造来源/错题/先修/证据上下文，再委托 ECS 上的完整 `agents/learning_agent`。
 - **47 节目录**：启动时从 backend `/api/learning/sections/directory` 拉取小节 UID；失败时退回演示 5 节。
@@ -30,6 +33,7 @@ agentarts/highcode/
 ├─ knowledge.py         # 47 节 Markdown 的 BM25 检索
 ├─ section_directory.py # 动态小节目录（47 节），失败退回 5 节
 ├─ session_store.py     # backend 会话接口 + 内存兜底
+├─ workbench_client.py  # backend 正式任务桥客户端
 ├─ solver.py            # 评测模式确定性算法求解器
 ├─ mcp_client.py        # 最小 MCP 客户端
 ├─ prompts.py           # 系统提示词
@@ -49,6 +53,9 @@ agentarts/highcode/
 | `SECTION_URL` | 可选；Caddy `/catalog-<随机>`，返回 47 节目录（注入学生 JWT） |
 | `SESSION_URL` | 可选；Caddy `/session-<随机>`，读写会话（注入服务令牌） |
 | `SERVICE_TOKEN` | 可选；直连 backend 会话接口时的 `X-Service-Token` |
+| `WORKBENCH_URL` | 可选；backend 正式任务桥 `/api/internal/agentarts/workbench` |
+| `WORKBENCH_TOKEN` | 可选；正式任务桥服务令牌，与 backend `SERVICE_TOKEN` 一致 |
+| `STUDENT_ID` | 可选；演示学生 ID，必须与 backend `AGENTARTS_DEMO_STUDENT_ID` 一致 |
 | `COURSE_ID` | 课程 ID，默认 `1` |
 | `KB_DIR` | 可选；知识库目录，默认镜像内 `/app/kb`，本地自动找 `../kb` |
 | `MODEL_API_KEY` / `MODEL_BASE_URL` / `MODEL_NAME` | 可选；仅当既没有工具命中也没有 `TUTOR_URL` 时的本地兜底模型 |
@@ -70,6 +77,9 @@ set MCP_TOKEN=...
 set TUTOR_URL=https://<ECS 公网 IP>/tutor-<随机>
 set SECTION_URL=https://<ECS 公网 IP>/catalog-<随机>
 set SESSION_URL=https://<ECS 公网 IP>/session-<随机>
+set WORKBENCH_URL=http://127.0.0.1:8006/api/internal/agentarts/workbench
+set WORKBENCH_TOKEN=...
+set STUDENT_ID=66
 uvicorn app:app --host 127.0.0.1 --port 8091
 ```
 
@@ -105,7 +115,8 @@ docker buildx build --platform linux/arm64 \
 
 1. AgentArts 控制台 → 托管与运行 → 智能体运行时 → 创建运行时。
 2. 选择 ARM64 镜像，监听端口 8080。
-3. 环境变量填 `MCP_URL`、`TUTOR_URL`、`SECTION_URL`、`SESSION_URL`。
+3. 环境变量填 `MCP_URL`、`TUTOR_URL`、`SECTION_URL`、`SESSION_URL`；正式任务桥另填
+   `WORKBENCH_URL`、`WORKBENCH_TOKEN`、`STUDENT_ID`（必须与 backend 配置一致）。
 4. 入站身份认证选 **API Key**；创建时生成的 Key 保存在 DEW。
 5. 部署完成后复制调用地址，用 `call_agent.py` 或 curl 调用。
 

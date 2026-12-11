@@ -74,6 +74,18 @@
                 <button class="link-button" type="button" @click="openDetail(turn)">运行详情</button>
               </div>
 
+              <div v-if="turn.actions.length" class="task-actions">
+                <button
+                  v-for="action in turn.actions"
+                  :key="action.run_id"
+                  class="task-action"
+                  type="button"
+                  @click="emit('open-task', action.run_id)"
+                >
+                  打开教学任务{{ action.goal ? `：${action.goal}` : '' }}
+                </button>
+              </div>
+
               <div v-if="turn.toolCalls.length" class="evidence-row">
                 <span class="evidence-label">工具</span>
                 <span
@@ -140,6 +152,7 @@ import {
 } from './agentartsDemo'
 
 const SESSION_KEY = 'agentarts-demo-session-id'
+const emit = defineEmits<{ 'open-task': [runId: string] }>()
 const auth = useAuthStore()
 const messages = ref<AgentArtsTurn[]>([])
 const loading = ref(false)
@@ -465,6 +478,25 @@ watch(
   font-weight: 650;
 }
 .link-button:hover { text-decoration: underline; }
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+.task-action {
+  min-height: 31px;
+  padding: 0 11px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--color-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+}
+.task-action:hover { text-decoration: underline; }
 .evidence-row {
   display: flex;
   align-items: flex-start;

@@ -1,12 +1,13 @@
 import axios from 'axios'
 import request from '@/utils/request'
 import type {
+  AgentArtsActionOut as AgentArtsAction,
   AgentArtsChatResponse,
   AgentArtsRuntimeOut as AgentArtsRuntime,
   AgentArtsToolCallOut as AgentArtsToolCall,
 } from '@/types/api-generated'
 
-export type { AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall }
+export type { AgentArtsAction, AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall }
 
 /** AgentArts 竞赛学生网页的浏览器侧契约；云凭据只存在 backend。 */
 

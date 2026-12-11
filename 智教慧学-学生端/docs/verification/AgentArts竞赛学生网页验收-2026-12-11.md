@@ -20,6 +20,10 @@
 | `backend/app/api/agentarts_chat.py` | 学生 JWT 校验、运行时转发、会话命名空间、字段白名单、来源投影与错误映射 |
 | `backend/tests/test_agentarts_chat.py` | 鉴权、会话隔离、白名单、开关、配置缺失、上游 401/403/404/429/5xx、超时、断连、非法载荷与来源去重 |
 | `frontend/src/api/agentarts.ts` | 开关解析、会话名、请求与可读错误 |
+| `backend/app/api/agentarts_workbench.py` | 服务令牌 + 演示学生白名单；创建/读取/控制正式任务，复用 `LearningWriteEntry` |
+| `backend/tests/test_agentarts_workbench.py` | 服务令牌、学生白名单、开关、字段投影、写入口复用与额外字段拒绝 |
+| `agentarts/highcode/workbench_client.py` | 高代码运行时调 backend 正式任务桥 |
+| `agentarts/highcode/tests/test_agent.py` | 正式任务工具、动作投影、服务令牌/学生头与既有工具回归 |
 | `frontend/src/pages/student/AgentArtsWorkbench.vue` | 竞赛页外壳：“教学任务 / AgentArts 对话”两个页签 |
 | `frontend/src/features/learning-runs/workspaceRoute.ts` | 工作台内部导航落点；任务打开/目标确认等留在当前入口，不跳回 `/student/plan` |
 | `frontend/src/pages/student/AgentArtsChat.vue` | AgentArts 对话页、四问、工具/来源、运行详情抽屉 |
@@ -34,16 +38,19 @@
 
 | 项目 | 命令/范围 | 结果 |
 | --- | --- | --- |
-| 后端代理与错误语义 | `pytest tests/test_agentarts_chat.py` | **16 passed** |
-| 后端契约与目录模型 | `pytest tests/test_learning_run_api_contract.py tests/test_export_openapi.py` | 合计 **23 passed**（含代理 16） |
+| 后端代理与错误语义 | `pytest tests/test_agentarts_chat.py` | **18 passed** |
+| 正式任务桥 | `pytest tests/test_agentarts_workbench.py` | **5 passed** |
+| 高代码工具与客户端 | `python -m unittest discover -s tests` | **11 passed** |
+| 后端契约与目录模型 | 代理 + 桥 + 学习任务契约 + OpenAPI 导出器 | 合计 **30 passed** |
 | backend 导入冒烟 | `python -c "import app.main"` | `import ok` |
 | OpenAPI/TS 漂移 | `tools/export_openapi.py --check` | `contract types up to date` |
-| 响应模型闸门 | `tools/audit_response_models.py --check` | `156/252 modeled`，无新增缺失 |
+| 响应模型闸门 | `tools/audit_response_models.py --check` | `159/255 modeled`，无新增缺失 |
 | 前端全量单测 | `npm run test` | **56 文件 / 398 passed** |
 | 前端类型检查 | `npx vue-tsc --noEmit` | 通过 |
 | 前端生产构建（显式开启） | `VITE_AGENTARTS_DEMO_ENABLED=true npm run build` | 通过 |
 | backend `/ready` | 本机 Docker + backend + AI | `ready`，迁移 060，AI ok |
 | 工作台页签 | 打开任务历史并进入一个已完成任务 | 读取到 2 个已完成任务；进入 8.5 归并排序后 URL 保持 `/student/chat/agentarts?task=...`，完整任务/步骤/8/8 进度正常；未新建/提交正式任务，避免改动演示数据 |
+| 正式任务桥真实本机 | bridge `POST /runs` → `POST commands end` → `DELETE` | 6.3 任务创建为 `awaiting_confirmation`，结束后 `ended`，删除 200；测试任务已清理 |
 | AgentArts 四问 | 本机页面 + 真实运行时 | 4/4 有回答、工具和来源 |
 
 ### 真实四问明细
@@ -63,16 +70,17 @@
 | 关闭开关：菜单和路由不可见，原工作台聊天/练习/任务页面回归通过 | 工程通过 | 前端开关测试 + 全量 398 项 + 类型/构建通过；未做浏览器逐页回归 |
 | 直接访问 `/student/chat/agentarts`，关闭状态返回 404/重定向，不出现空白页 | 工程通过 | 关闭时路由不注册，落到既有 404 |
 | 浏览器 Network 不存在 AgentArts API Key、学生 JWT 以外的云凭据 | 工程通过 | 页面只请求 `/api/agentarts/chat`；后端测试断言响应不含 API Key；未抓真实浏览器 Network |
-| backend 代理 401/403/超时/空响应有明确错误，不把错误当成功 | 工程通过 | 16 项代理测试覆盖；上游 401/403 映射为 502，避免前端登出 |
+| backend 代理 401/403/超时/空响应有明确错误，不把错误当成功 | 工程通过 | 18 项代理测试覆盖；上游 401/403 映射为 502，避免前端登出 |
 | 原 `Chat.vue` 与 `useChat` 无行为变化；原前端测试、类型检查、生产构建通过 | 工程通过 | 未改原聊天文件；前端全量 398 项、`vue-tsc`、构建通过 |
 | 正式任务在学习工作台内可用 | 本机通过 | “教学任务”页签复用 `LearningWorkspace`，任务历史读取正常；进入已完成任务后 URL 仍为 `/student/chat/agentarts?task=...`，未新建/提交正式任务 |
+| AgentArts 对话创建正式任务 | 代码/单测通过，线上未部署 | 内部桥和 highcode 工具有 5 + 11 项测试；`teaching-agent:v8` 未重建，比赛环境暂不会出现任务动作 |
 | 下线演练：关开关 + 停路由/代理后，原程序仍可登录、聊天、练习 | 未执行 | 已验证默认关闭构建；停运行时、Caddy/Redis/演示数据清理需在演示环境按接口文档执行 |
 
 ## 未验证与风险
 
-- **正式任务尚未由 AgentArts 编排**：工作台页签调用本地 P3/P4；让 highcode 通过内部桥编排 P3/P4 与正式命令仍按[迁移计划](../plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)推进。
-- **单学生限制**：运行时的 MCP/辅导身份由部署侧注入的演示学生令牌决定；本入口只做登录学生校验和会话命名空间，不实现运行时侧多账号隔离。
-- **未做正式任务写操作验收**：只读取任务历史，未新建任务、未提交作答，避免污染演示学生数据；需要时用专用测试账号补验。
+- **正式任务桥代码已实现，线上运行时未重建**：仓库已有 `start_learning_task`/`read_learning_task`、backend 内部桥和 `actions` 投影；线上 `teaching-agent:v8` 尚未重建，比赛环境还不会出现“打开教学任务”动作。工作台页签本身仍走本地 P3/P4。
+- **正式任务 UI 提交未验收**：bridge 真实创建/结束/删除 6.3 任务通过；未在工作台点击提交作答，避免污染演示学生数据；highcode 云上工具仍需镜像重建后再验。
+- **单学生限制**：正式任务桥只允许 `AGENTARTS_DEMO_STUDENT_ID` 指定的演示学生；运行时的 MCP/辅导身份仍由部署侧令牌决定，不实现运行时侧多账号隔离。
 - **生产部署未验**：前端构建到 ECS/Caddy、IP 证书续期、ECS 开关机、运行时费用和下线演练仍待演示环境执行。
 - **真实浏览器 Network 未抓取**：四问已通过页面调用成功，但未逐项记录 Network 头。
 
