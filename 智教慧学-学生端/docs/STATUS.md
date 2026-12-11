@@ -2,6 +2,11 @@
 > 口径速查（2026-12-09）：工作台对齐复合请求的子动作，并接续待答时的换题型与联网请求。修复学生端 12 处路由链接，复验练习页和 404 页的返回入口。练习页切题后隔离旧题的 OCR、AI 分析和问答响应，开始提交后也丢弃迟到的 OCR。OI Wiki 撤回规则覆盖正式站和预览站。微知识点逐项检查误区，迁移继续校验单一 head 与已登记的版本链。当前课程覆盖清单同步 DFS、Dijkstra 的证据路径。历史 Agent 模型链路修复见[状态快照](engineering/STATUS历史快照-截至-2026-12-04.md)。
 > - A 层：47/47 小节各有至少一个可判分检查点。
 > - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0；47×10 能力矩阵 ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
+## AgentArts 云端部署、真实 MCP 与高代码运行时（2026-12-10，负责人：项目维护者）
+- [x] ECS `ecs-ff19`（2C4G，贵阳一，公网 IP 见部署环境）部署 PostgreSQL 16 + AGE 1.5 + pgvector 0.5、Redis 7、backend、最小 AGE 只读服务与 Caddy HTTPS；恢复 `chuma` 060（75 学生 / 512 题 / 403 切片 / 8 任务）。未备案域名被 80/443 的 Host/SNI 拦截，改用 Let's Encrypt IP 证书（shortlived + `default_sni`）；公网 MCP 走随机能力路径，由 Caddy 注入 30 天学生令牌。
+- [x] 低代码应用 `yirenyike-teaching-agent` 接入 7 工具 MCP，版本 `v20261210142355` 部署成功；网页分享范围已改回“所有租户可用”，但网页渠道仍报 `AgentArts.11010304`。**高代码运行时 `yirenyike-highcode`（ARM64 镜像 `teaching-agent:v3`、API Key 入站）已部署**，底层为 ECS 完整 `agents/learning_agent` 服务 + backend `/sections/tutor`；API Key 调用 6.3 证据、BFS 演算、6.3/7.2 全量辅导均 200。
+- [x] 真实链路验收：MCP `initialize`/`tools/list` 200；`read_learning_evidence` 6.3 掌握度 1.17 / 作答 9 / 错题 7 / 待复习 6，2.3/3.2/6.4/7.2 跨章节证据可读；`simulate_example` BFS 步骤被原样采用；预览调试复验通过。详见[部署记录](engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md)。
+- [ ] 演示前需确认高代码 API Key/ECS 开机与网页渠道 24 小时链接；IP 证书约 6 天自动续期；推理模型“深度思考”展示、完整 AI 能力、备份监控与计费关机未验。
 ## 代码清理 P0～P3（2026-12-08，分支 `chore/code-cleanup-p0-p3-20261208`）
 - [x] P0 提示词：`prompts/tutor.yaml` 与协调者 `PROMPT` 的免责声明口径冲突（一处要求说明 `unreviewed`、一处禁止），改为只保留「禁止输出免责声明、状态只进元数据」。
 - [x] P1 死代码：删除 11 个零引用 `app.audits` 兼容 shim（`chunk_sharing`/`external_resource_matrix`/`learning_agent_usage`/`learning_algorithm_conventions`/`learning_first_person_eval`/`learning_routing_eval`/`learning_workbench_eval`/`question_sharing`/`stack_resources`/`teaching_experiment`/`workbench_capability_matrix`）；`operation_seeds` 因被 alembic 019/020/021 直接 import 保留。`test_service_layering.py` 改为断言 shim 已删、保留项仍为 shim。
@@ -89,11 +94,6 @@
 - [ ] 全章节通用学习任务后续（负责人：Codex，2026-11-08 已确认）：47/47 小节规则与 10 题共享决策已完成；剩余 84 道未公开试卷题（已复核保持私有）、教师审校、多设备与生产部署；目标澄清多轮连续 clarify/拒绝样例、跨章总路线也待续。受控提示/讲解、通用按需诊断、小节自由问答、多轮完整辅导、目标澄清会话与跨小节路线已由 Phase 3 切片接通，见页首；仍不新增固定专题/专用题包；模型识别与已确认目标下的安排分开验收，见[本轮验收](verification/全章节规则覆盖与题库共享验收-2026-11-08.md)、[接口](interfaces/全章节小节规则与题库共享-2026-11-08.md)、[计划](plans/一人一课-全章节规则覆盖与题库共享决策计划-2026-11-08.md)与[交接](engineering/Agent开发交接-2026-11-03.md#全章节通用学习任务)。P0 大目标入口与跨章学习路线已实现，P1 多章/顺序/目标卡证据/内容深度/本人资料已接通（后端 902、Agent 195、前端 231、类型检查通过）：见[计划](plans/一人一课-大目标入口与跨章学习路线实施计划-2026-11-09.md)与[验收](verification/大目标入口与跨章学习路线验收-2026-11-09.md)。
 - [ ] C 线已在独立分支整合教材目录与本章学习清单入口，并用新版隔离服务走通第5章→5.3阅读→独立验证2/2→刷新及章节进度回读，关系图可切换，完成卡显示原版小鸡。普通练习缺口如实显示，真实模型0次，隔离数据已清理。复习与计划项已在旧版隔离页面分别通过中序 2/2 与栈 3/3，[见复验记录](verification/复习与计划项来源验收-2026-11-07.md#c线浏览器完成复验)。已合并 main 解决 [PR #73](https://github.com/alyyyyy2094/yirenyike/pull/73) 冲突并推送，PR #73 已合入主线。 C 线窄屏回归（2026-11-12）：Edge 390 × 844 使用隔离后端、Agent、AI 与 PostgreSQL/AGE 验证新账号注册后登录回到教材页；双轮模型替身追问到目标卡。完整课程快照复验发现课程根节点误作章节，修复后第5章入口确认并自动开始5.1；第5、6章13步与整门课47步路线刷新后恢复当前任务。“整门数据结构课程”已通过范围回归，确认后生成47步路线并在刷新后恢复；真实模型双轮追问、多选第二项完成及完成反馈仍待验。
 - [ ] Q1 继续补专题完整性；Q2 扩展普通提交等其他路径的可恢复回执；Q3 复习体验与 Q4 掌握度依据明细待续，复用原账本和 SM-2。AgentArts 云端部署/调用、正式部署目标库迁移与多设备验收；本机签名列表资格检查曾通过，不等于部署通过。Agent 角色尚未自主调用 MCP；首链仍由后端提供受控数据。
-## 运行入口与交付边界
-- 2026-11-26 本机前端 8008、后端 8006 和 Agent 8081 已加载当前分支 `feat/personalization-hardening-20261126` 工作树；业务库为 `056`（备份 `_dbbackup/attribution-056-20261126/chuma-pre056-20261126.dump`），`:8006/ready`、`:8081/health` 和页面 200 通过。桌面 Chrome 已核对任务/普通模式刷新恢复、SRL 折叠入口和学情页策略效果空态；启动和回退见[交接文档](engineering/Agent开发交接-2026-11-03.md#课程级归因硬化2026-11-26分支-featpersonalization-hardening-20261126)。
-- 2026-11-27 本机前端 `:8008` 与后端 `:8006` 已加载课程学情/学习路线信息架构工作树；业务库仍为 `056`，`:8006/ready` 通过；演示学生 66 已完成学情、路线、学习档案、证据/调整/历史抽屉走查，未改任务/判分/账本；Agent `:8081` 未改。
-- 模型 HTTPS 使用 Python/Windows 受信任证书并保持校验；实际联调曾暴露活动顺序及 ORM 跨事务缓存问题，修复与验证证据见首链验收。
-- 真实模型已验证本机两个具体能力的规划/执行/按需诊断；辅导已完成双专题真实调用、页面及临时账号清理；发现的早期内容问题与人工复核边界见验收。有限自动调度见本轮验收；长期学习效果、更多专题和云端仍待续；生产构建保留既有大 chunk 提示，未在本批处理打包拆分。
 ## 存量待办（沿用历史记录，开始前核对最新代码/环境）
 - [ ] 自组模拟考、费曼检验、Judge 复核层；视频真实网课/YouTube 代理与 OCR 真试卷验收边界按对应历史记录复核。
 - [ ] 旧编号迁移库必须先对账，禁止 stamp 猜改；历史 plan_items/部分学习记录缺 UID，完整版本迁移不由本首链补造。早期“可选认证回退用户 1”“AGE 字符串拼接”“AI 六项失败”等已在历史记录注明修复，勿重复按未完成认领；本批未改 AI 引擎，不重复其全量回归。
