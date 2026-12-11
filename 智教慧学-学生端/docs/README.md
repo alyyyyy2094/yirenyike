@@ -25,9 +25,10 @@
 | [AgentArts 高代码 P1～P3 改造](engineering/AgentArts-P1-P3改造-2026-12-11.md) | 47 节目录/知识库、Redis 会话、reply_to_id、工具补齐与复合意图；已部署 v7 |
 | [AgentArts 60 题准确率](verification/AgentArts-60题准确率-2026-12-11.md) | v7 基线 0/60；v8 评测模式 60/60（100%）、0 API 错误；含无小节路由修复 |
 | [AgentArts 60 题明细表](verification/AgentArts-60题评测明细表-2026-12-11.md) | 60 行逐题表格：题目、标准答案、实际答案、结果、耗时；附 CSV |
-| [AgentArts 竞赛学生网页接口](interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md) | `/api/agentarts/chat`、前后端开关、字段白名单、错误映射与下线步骤 |
-| [AgentArts 竞赛学生网页验收](verification/AgentArts竞赛学生网页验收-2026-12-11.md) | 完整工作台、真实四问、ECS v10 任务桥与 Caddy 前端全链路；多账号/回滚边界 |
+| [AgentArts 竞赛学生网页接口](interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md) | `/api/agentarts/chat`、完整正式任务内部桥、highcode 工具、前后端开关与下线步骤 |
+| [AgentArts 竞赛学生网页验收](verification/AgentArts竞赛学生网页验收-2026-12-11.md) | 完整工作台、真实四问、本机正式任务全链路、ECS v10 全链路；v11/多账号/回滚边界 |
 | [AgentArts 工作台能力迁移计划](plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md) | 工作台进入竞赛页；正式任务桥已实现，highcode 镜像待部署 |
+| [AgentArts 正式任务全编排计划](plans/一人一课-AgentArts正式任务全编排-计划-2026-12-12.md) | 内部桥完整生命周期、highcode 任务工具、动作标签、验收与未完成边界 |
 | [代码清理 P0～P3 验收](verification/代码清理P0-P3-验收-2026-12-08.md) | 提示词口径、零引用 shim、backend 死配置与静默降级修复的验收证据 |
 | [AM-01 追加合并事务化验收](verification/架构治理AM01追加合并事务化验收-2026-12-04.md) | 单事务回滚、图级合并互斥与真实 AGE 并发验证 |
 | [AM-02 迁移缓存异步修复验收](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md) | 迁移计划异步写入 Redis、确认消费与过期 404 |

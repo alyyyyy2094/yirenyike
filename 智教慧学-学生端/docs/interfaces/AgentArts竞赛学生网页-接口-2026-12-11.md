@@ -1,8 +1,8 @@
 # AgentArts 竞赛学生网页接口
 
-> 类型：接口 | 状态：已实现（默认关闭） | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
-> 关联：[计划](../plans/一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[高代码改造](../engineering/AgentArts-P1-P3改造-2026-12-11.md)、[验收](../verification/AgentArts竞赛学生网页验收-2026-12-11.md)
-> 边界：比赛演示专用入口；只读教学展示，不写判分、掌握度、SM-2、任务账本或正式学习结论。
+> 类型：接口 | 状态：已实现（默认关闭）；正式任务全编排首版 | 创建：2026-12-11 | 更新：2026-12-12 | 负责人：项目维护者
+> 关联：[计划](../plans/一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[正式任务全编排计划](../plans/一人一课-AgentArts正式任务全编排-计划-2026-12-12.md)、[高代码改造](../engineering/AgentArts-P1-P3改造-2026-12-11.md)、[验收](../verification/AgentArts竞赛学生网页验收-2026-12-11.md)
+> 边界：比赛演示专用入口；正式任务可由 highcode 编排，但判分、掌握度、SM-2、任务账本和正式学习结论仍只由 backend `LearningWriteEntry` 写入。
 
 ## 架构
 
@@ -11,10 +11,12 @@
   → frontend api /api/agentarts/chat（学生 JWT）
   → backend agentarts_chat
   → AgentArts 高代码运行时（服务端 API Key）
-  → MCP / ECS 教学程序
+  → backend /api/internal/agentarts/workbench/*（服务令牌 + 演示学生）
+  → LearningWriteEntry / LearningRunService / 辅导与诊断服务
+  → MCP / ECS 教学程序（只读证据与教材）
 ```
 
-AgentArts 调用地址与 API Key 只存在 backend `.env`；浏览器不接触云凭据。
+AgentArts 调用地址、API Key 与工作台桥令牌只存在 backend `.env` 和运行时环境变量；浏览器不接触云凭据或服务令牌。
 
 ## 开关
 
@@ -26,8 +28,12 @@ AGENTARTS_DEMO_ENABLED=false
 AGENTARTS_INVOKE_URL=
 AGENTARTS_API_KEY=
 AGENTARTS_RUNTIME_NAME=yirenyike-highcode
-AGENTARTS_RUNTIME_IMAGE=teaching-agent:v8
+AGENTARTS_RUNTIME_IMAGE=teaching-agent:v11
 AGENTARTS_TIMEOUT_SECONDS=120
+
+# 正式任务桥（默认关闭）
+AGENTARTS_WORKBENCH_ENABLED=false
+AGENTARTS_DEMO_STUDENT_ID=0
 
 # frontend .env.local
 VITE_AGENTARTS_DEMO_ENABLED=false
@@ -63,19 +69,26 @@ VITE_AGENTARTS_DEMO_ENABLED=false
   "session_id": "demo-1",
   "runtime": {
     "name": "yirenyike-highcode",
-    "image": "teaching-agent:v8"
+    "image": "teaching-agent:v11"
   },
   "sources": ["6.3 图的遍历"],
   "actions": [
-    {"kind": "learning_task", "run_id": "run-1", "goal": "练习 6.3 BFS", "status": "active"}
+    {
+      "kind": "learning_task",
+      "run_id": "run-1",
+      "goal": "练习 6.3 BFS",
+      "status": "active",
+      "label": "查看当前题目",
+      "activity_id": "activity-1"
+    }
   ]
 }
 ```
 
 - `response`：运行时回答原文，前端用安全 Markdown 渲染（原始 HTML 转义、外链限制为 http/https/mailto）。
 - `tool_calls`：只保留工具名与是否报错；不返回工具参数或工具原始结果。
-- `sources`：从证据、教材检索、外部资料和练习结果中提取的短标题，最多 8 条。
-- `actions`：正式任务动作，最多 3 条；只包含任务 ID、目标和状态，页面可切到“教学任务”页签打开。
+- `sources`：从证据、教材检索、外部资料、练习结果和辅导引用中提取的短标题，最多 8 条。
+- `actions`：正式任务动作，最多 3 条；包含任务 ID、目标、状态、动作标签和当前活动 ID，页面可切到“教学任务”页签打开。
 - `runtime`：运行详情展示用，不包含模型、令牌或平台私有信息。
 - 运行时返回非 `success`、空回答或无法解析的载荷时，代理返回 502，不当作成功。
 
@@ -84,9 +97,38 @@ VITE_AGENTARTS_DEMO_ENABLED=false
 仅 highcode 运行时使用，浏览器不可达：
 
 ```text
-POST /api/internal/agentarts/workbench/runs
-GET  /api/internal/agentarts/workbench/runs/{run_id}
-POST /api/internal/agentarts/workbench/runs/{run_id}/commands
+GET    /api/internal/agentarts/workbench/catalogs
+GET    /api/internal/agentarts/workbench/runs
+GET    /api/internal/agentarts/workbench/current
+GET    /api/internal/agentarts/workbench/runs/{run_id}
+POST   /api/internal/agentarts/workbench/runs
+DELETE /api/internal/agentarts/workbench/runs/{run_id}
+POST   /api/internal/agentarts/workbench/runs/{run_id}/commands
+POST   /api/internal/agentarts/workbench/current/commands
+
+POST   /api/internal/agentarts/workbench/runs/{run_id}/enter
+POST   /api/internal/agentarts/workbench/current/enter
+POST   /api/internal/agentarts/workbench/runs/{run_id}/acknowledge
+POST   /api/internal/agentarts/workbench/current/acknowledge
+POST   /api/internal/agentarts/workbench/runs/{run_id}/answer
+POST   /api/internal/agentarts/workbench/current/answer
+POST   /api/internal/agentarts/workbench/runs/{run_id}/hint
+POST   /api/internal/agentarts/workbench/current/hint
+POST   /api/internal/agentarts/workbench/runs/{run_id}/warmup
+POST   /api/internal/agentarts/workbench/runs/{run_id}/tutor
+POST   /api/internal/agentarts/workbench/current/tutor
+POST   /api/internal/agentarts/workbench/runs/{run_id}/diagnose
+POST   /api/internal/agentarts/workbench/current/diagnose
+POST   /api/internal/agentarts/workbench/runs/{run_id}/retry-practice
+POST   /api/internal/agentarts/workbench/current/retry-practice
+POST   /api/internal/agentarts/workbench/runs/{run_id}/replace
+POST   /api/internal/agentarts/workbench/current/replace
+POST   /api/internal/agentarts/workbench/runs/{run_id}/recover
+POST   /api/internal/agentarts/workbench/current/recover
+
+GET    /api/internal/agentarts/workbench/attempts/{attempt_id}/result
+GET    /api/internal/agentarts/workbench/attempts/{attempt_id}/diagnosis
+POST   /api/internal/agentarts/workbench/diagnoses/{diagnosis_id}/checks
 ```
 
 公网复用现有 Caddy `/session-<随机>` 能力路径：`/session-<随机>/workbench/*` 重写到
@@ -94,9 +136,13 @@ POST /api/internal/agentarts/workbench/runs/{run_id}/commands
 
 - 鉴权：`X-Service-Token` + `X-Student-ID`；学生必须等于 `AGENTARTS_DEMO_STUDENT_ID`。
 - `POST /runs` 复用 `LearningWriteEntry.create_run`，要求 `scope=node:<section_uid>`、`scope_confirmed=true`、`minutes>=10`。
-- 返回只投影任务 `id/goal/status/version/section_uid/current_activity_id` 和步骤标题，不返回题目、答案、辅导或诊断正文。
+- `POST /runs/{id}/commands` 复用 `LearningWriteEntry.control_run`；`confirm` 未传 `decision_id` 时由桥从当前提案补齐。
+- 进入活动、完成阅读、热身、提交、提示、补练、换题和恢复分别复用 `LearningWriteEntry` 的对应方法；辅导复用 `LearningTutoringService`，诊断复用 `LearningDiagnosisService`。
+- `/current/*` 在最近一条 `active/paused/awaiting_confirmation` 任务上操作；没有当前任务时 404。`/runs/{id}/*` 保留显式任务 ID。
+- `POST /current/answer` 只接受学生明确给出的答案；判分、掌握度、SM-2 和学习账本由 backend 在同一事务写入口完成。
+- 返回投影任务、活动、回执、判分说明、诊断摘要和辅导短来源；不返回题目答案键、数据库连接、JWT 或模型密钥。
 - 开关：`AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时 404，未配置演示学生时 503。
-- 线上 `teaching-agent:v8` 尚未重建；部署后 highcode 才能调用本桥。
+- 线上部署：`teaching-agent:v11` 需重建并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
 
 ## 上游错误映射
 
@@ -118,10 +164,30 @@ POST /api/internal/agentarts/workbench/runs/{run_id}/commands
 - 菜单：学生端“更多工具 → 学习工具 → AgentArts 竞赛版”，同一开关控制。
 - 页面有两个页签：
   - **教学任务**：复用 `LearningWorkspace`，提供与 `/student/plan` 一致的目标确认、任务、活动、练习提交、诊断、回执和历史；正式写入仍走原 backend P3/P4；
-  - **AgentArts 对话**：页面顶部显示课程、演示学生和 AgentArts 标识；每条回答展示工具、来源和“本次回答由 AgentArts 提供”。
+  - **AgentArts 对话**：页面顶部显示课程、演示学生和 AgentArts 标识；每条回答展示工具、来源和“本次回答由 AgentArts 提供”；对话可直接创建、确认、进入、提示、诊断、补练和提交学生明确给出的答案。
 - 运行详情抽屉展示运行时、镜像、状态、工具名、会话、来源和耗时；不展示思维链、系统提示词、令牌或完整后端载荷。
-- 固定四问：6.3 证据、BFS 演算、证据 + 辅导复合意图、6.3 教材原文。
-- “教学任务”页签不代表正式任务已由 AgentArts 编排；让 highcode 编排 P3/P4 与正式命令见[工作台能力迁移计划](../plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)。
+- 固定四问：6.3 证据、BFS 演算、证据 + 辅导复合意图、6.3 教材原文；另提供四个正式任务快捷问题：创建、确认、进入、提示。
+- 页面动作按钮按 `label` 显示“查看待确认安排 / 查看当前题目 / 查看当前活动 / 查看任务回执 / 打开教学任务”，点击只切到“教学任务”页签，不直接写库。
+
+## 高代码工具
+
+正式任务相关工具：
+
+```text
+start_learning_task
+read_learning_task（run_id 可空，空时读当前任务）
+list_learning_tasks
+control_learning_task（confirm/pause/resume/end）
+enter_learning_activity
+acknowledge_learning_activity
+answer_learning_activity
+hint_learning_activity
+tutor_learning_task
+diagnose_learning_task
+retry_learning_activity
+```
+
+系统提示词要求：创建任务后必须让学生看到安排并明确说“确认并开始”；只有学生明确说出答案时才提交；不替学生作答或猜测答案。
 
 ## 下线步骤
 
@@ -137,6 +203,7 @@ POST /api/internal/agentarts/workbench/runs/{run_id}/commands
 
 ## 边界
 
-- 高代码运行时的工具身份由部署侧注入的演示学生 JWT/服务令牌决定；本入口只做登录学生校验和会话命名空间隔离，不实现运行时侧多账号隔离。
-- 页面不写掌握度、判分、任务状态或复习排期；`/sections/tutor` 产生的辅导记录仍按演示学生清理。
+- 高代码运行时的工具身份由部署侧注入的演示学生令牌决定；本入口只做登录学生校验和会话命名空间隔离，不实现运行时侧多账号隔离。
+- 正式任务由 highcode 编排，但判分、掌握度、SM-2、任务状态和复习排期仍由 backend `LearningWriteEntry` 写入；highcode 不直连数据库。
+- 对话内提交会真实写入演示学生的作答、掌握度和 SM-2；验收时应使用测试任务并及时结束/删除，记录清理情况。
 - 运行时休眠、冷启动、ECS 开关机和 IP 证书时效仍按 AgentArts 部署记录管理。

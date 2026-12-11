@@ -28,6 +28,14 @@ export const AGENTARTS_QUICK_QUESTIONS = [
   '6.3 教材原文里 BFS 用什么数据结构',
 ] as const
 
+/** 正式任务编排演示：创建、确认、进入、提示、提交都在同一个对话里完成。 */
+export const AGENTARTS_TASK_QUESTIONS = [
+  '开始学习 6.3 图的遍历',
+  '确认并开始当前任务',
+  '进入当前活动',
+  '给我一点提示',
+] as const
+
 let turnSequence = 0
 
 export function newAgentArtsTurnId(): string {
@@ -71,6 +79,8 @@ export function assistantTurnFromResponse(
         run_id: item.run_id,
         goal: item.goal,
         status: item.status,
+        label: item.label ?? '',
+        activity_id: item.activity_id ?? '',
       })),
     sessionId: response.session_id,
     runtime: response.runtime,

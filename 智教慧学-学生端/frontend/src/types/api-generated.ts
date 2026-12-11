@@ -44,6 +44,37 @@ export interface AgentArtsActionOut {
   run_id: string;
   goal: string;
   status: string;
+  label?: string;
+  activity_id?: string;
+}
+
+export interface AgentArtsActivityOut {
+  id: string;
+  position?: number;
+  mode: string;
+  status: string;
+  title: string;
+  attempt?: AgentArtsAttemptOut | null;
+}
+
+export interface AgentArtsAnswerIn {
+  answer: string;
+}
+
+export interface AgentArtsAttemptOut {
+  id: string;
+  status: string;
+  correct?: boolean | null;
+  assisted?: boolean;
+  answer_saved?: boolean;
+}
+
+export interface AgentArtsCatalogOut {
+  course_id: number;
+  course_name: string;
+  catalog_version: number;
+  scope: string;
+  scope_label: string;
 }
 
 export interface AgentArtsChatRequest {
@@ -61,9 +92,96 @@ export interface AgentArtsChatResponse {
   actions: AgentArtsActionOut[];
 }
 
+export interface AgentArtsChecksIn {
+  run_id: string;
+  answers: Record<string, "A" | "B" | "C" | "D">;
+}
+
+export interface AgentArtsContentOut {
+  title?: string;
+  mode?: string;
+  question_description?: string;
+  question_options?: unknown;
+  answer_fields?: string[] | null;
+  field_input?: string | null;
+  body?: string;
+  reading_title?: string;
+  reading_intro?: string;
+  reading_steps?: string[];
+  prediction_question?: string;
+  external_exercise_form?: string;
+  notice?: string;
+}
+
+export interface AgentArtsDeleteOut {
+  deleted: boolean;
+  run_id: string;
+}
+
+export interface AgentArtsDiagnosisOut {
+  status?: string;
+  focus?: string;
+  summary?: string;
+  explanation?: string;
+  next_action?: string;
+  suggestion?: string;
+  study_point_title?: string;
+}
+
 export interface AgentArtsMessage {
   role: "user" | "assistant" | "system";
   content: string;
+}
+
+export interface AgentArtsMutationOut {
+  run: AgentArtsRunOut;
+  content?: AgentArtsContentOut | null;
+  receipt?: AgentArtsReceiptOut | null;
+  explanation?: string;
+  diagnosis?: AgentArtsDiagnosisOut | null;
+  tutoring?: AgentArtsTutoringOut | null;
+  notice?: string;
+  hint?: string;
+  warmup?: Record<string, unknown> | null;
+  can_retry_practice?: boolean;
+}
+
+export interface AgentArtsProposalActivityOut {
+  mode: string;
+  title: string;
+}
+
+export interface AgentArtsProposalOut {
+  decision_id: string;
+  goal_summary: string;
+  activities?: AgentArtsProposalActivityOut[];
+}
+
+export interface AgentArtsReceiptOut {
+  id: string;
+  status: string;
+  correct?: boolean | null;
+  assisted?: boolean;
+  answer_saved?: boolean;
+}
+
+export interface AgentArtsRunOut {
+  id: string;
+  course_id: number;
+  goal: string;
+  scope: string;
+  minutes: number;
+  version: number;
+  status: string;
+  phase: string;
+  current_activity_id?: string | null;
+  section_uid?: string | null;
+  proposal?: AgentArtsProposalOut | null;
+  activities?: AgentArtsActivityOut[];
+  completion_required?: number;
+  completion_passed?: number;
+  completion_mode?: string;
+  can_resume_verification?: boolean;
 }
 
 export interface AgentArtsRuntimeOut {
@@ -90,25 +208,24 @@ export interface AgentArtsToolCallOut {
   error?: boolean;
 }
 
-export interface AgentArtsWorkbenchActivity {
-  id: string;
-  title: string;
-  mode: string;
-  status: string;
+export interface AgentArtsTutorIn {
+  question: string;
+  request_kind?: "hint" | "explanation";
+  related_sources?: boolean;
 }
 
-export interface AgentArtsWorkbenchRun {
-  id: string;
-  course_id: number;
-  goal: string;
-  scope: string;
-  minutes: number;
-  version: number;
-  status: string;
-  phase: string;
-  current_activity_id?: string | null;
-  section_uid?: string | null;
-  activities?: AgentArtsWorkbenchActivity[];
+export interface AgentArtsTutoringOut {
+  id?: string;
+  status?: string;
+  answer?: string;
+  focus?: string;
+  check_question?: string;
+  citations?: string[];
+  remaining?: number | null;
+}
+
+export interface AgentArtsWarmupIn {
+  answer: string;
 }
 
 export interface AnswerAssistantProbe {

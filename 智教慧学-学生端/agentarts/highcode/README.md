@@ -1,7 +1,7 @@
 # 一人一课高代码 AgentArts 运行时
 
-> 类型：交接 | 状态：已部署 v10（正式任务桥） | 创建：2026-12-10 | 更新：2026-12-11 | 负责人：项目维护者
-> 边界：只读教学 + 创建/读取正式任务；判分、掌握度、SM-2、任务账本和作答提交仍由 backend 负责。
+> 类型：交接 | 状态：v11 源码完成（正式任务全编排），v10 云上回滚 | 创建：2026-12-10 | 更新：2026-12-12 | 负责人：项目维护者
+> 边界：只读教学 + 正式任务受控编排；判分、掌握度、SM-2、任务账本和作答提交仍由 backend `LearningWriteEntry` 负责。
 
 ## 作用
 
@@ -11,9 +11,11 @@
   `{"response": "...", "status": "...", "tool_calls": [...], "session_id": "...", "actions": [...]}`。
 - `GET /ping`、`GET /health`：返回 `{"status": "Healthy"}`。
 - **确定性工具优先**：证据、BFS/DFS 演算、练习、来源、续接任务直接调真实 MCP。
-- **正式任务桥**：`start_learning_task` / `read_learning_task` 调 backend 内部
-  `/api/internal/agentarts/workbench`，只创建/读取任务，不直接写数据库；返回的 `actions`
-  可让页面切到“教学任务”页签打开对应任务。
+- **正式任务桥**：`start_learning_task` / `read_learning_task` / `list_learning_tasks` 调 backend 内部
+  `/api/internal/agentarts/workbench`，创建/读取任务；`control_learning_task`、`enter_learning_activity`、
+  `acknowledge_learning_activity`、`answer_learning_activity`、`hint_learning_activity`、
+  `tutor_learning_task`、`diagnose_learning_task`、`retry_learning_activity` 覆盖确认、进入、完成阅读、
+  提示、辅导、诊断、补练和提交学生明确给出的答案。返回的 `actions` 可让页面切到“教学任务”页签打开对应任务。
 - **完整 Agent 辅导**：其余教学问题走 backend `POST /api/learning/sections/tutor`，由 backend
   构造来源/错题/先修/证据上下文，再委托 ECS 上的完整 `agents/learning_agent`。
 - **47 节目录**：启动时从 backend `/api/learning/sections/directory` 拉取小节 UID；失败时退回演示 5 节。
@@ -105,7 +107,7 @@ python -m unittest discover -s tests -v
 cd 智教慧学-学生端/agentarts
 docker buildx build --platform linux/arm64 \
   -f highcode/Dockerfile \
-  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v10 \
+  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v11 \
   --push .
 ```
 
@@ -130,7 +132,9 @@ curl -X POST "https://<运行时域名>/runtimes/<运行时名称>/invocations" 
 
 ## 边界
 
-- 只实现只读教学编排；不写业务库、不判分、不改掌握度。
+- 正式任务由 highcode 编排，但判分、掌握度、SM-2、任务状态和复习排期只由 backend `LearningWriteEntry` 写入；不直连业务库。
+- 对话内提交会真实写入演示学生的作答、掌握度和 SM-2；验收使用测试任务并记录结束/删除。
+- 创建任务后必须让学生看到安排并明确说“确认并开始”；只有学生明确给出答案时才提交，不替学生作答。
 - 47 节辅导依赖 backend 的教材切片和 `section_uid`；目录接口不可用时退回 5 节。
 - 完整教学辅导依赖 ECS 上的 `agents/learning_agent`；ECS 关机时只能返回工具不可用。
 - 运行时实例空闲 15 分钟会休眠，首次调用可能冷启动。

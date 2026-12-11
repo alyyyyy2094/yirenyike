@@ -56,6 +56,8 @@ class AgentArtsActionOut(BaseModel):
     run_id: str
     goal: str
     status: str
+    label: str = ""
+    activity_id: str = ""
 
 
 class AgentArtsChatResponse(BaseModel):
@@ -134,33 +136,67 @@ def _collect_sources(raw: object) -> list[str]:
             for entry in entries if isinstance(entries, list) else []:
                 if isinstance(entry, dict):
                     add(entry.get("title") or entry.get("name"))
+        elif name == "tutor_learning_task":
+            tutoring = result.get("tutoring")
+            if isinstance(tutoring, dict):
+                for title in tutoring.get("citations") or []:
+                    add(title)
 
     return list(dict.fromkeys(sources))[:_MAX_SOURCES]
+
+
+_TASK_TOOLS = {
+    "start_learning_task", "read_learning_task", "list_learning_tasks",
+    "control_learning_task", "enter_learning_activity", "acknowledge_learning_activity",
+    "answer_learning_activity", "hint_learning_activity", "tutor_learning_task",
+    "diagnose_learning_task", "retry_learning_activity",
+}
 
 
 def _project_actions(raw: object) -> list[dict[str, str]]:
     """把正式任务工具结果投影成可打开的任务动作，不带题面、答案或账本。"""
     items = raw if isinstance(raw, list) else []
     actions: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
     for item in items:
-        if not isinstance(item, dict):
-            continue
-        if item.get("name") not in ("start_learning_task", "read_learning_task"):
+        if not isinstance(item, dict) or item.get("name") not in _TASK_TOOLS:
             continue
         result = item.get("result")
         if not isinstance(result, dict):
             continue
-        run_id = str(result.get("id") or result.get("run_id") or "").strip()
-        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", run_id):
-            continue
-        actions.append({
-            "kind": "learning_task",
-            "run_id": run_id,
-            "goal": _clean_label(result.get("goal"), 200),
-            "status": _clean_label(result.get("status"), 40),
-        })
-        if len(actions) >= 3:
-            break
+        runs = result.get("runs") if item.get("name") == "list_learning_tasks" else None
+        candidates = runs if isinstance(runs, list) else [result]
+        for candidate in candidates:
+            if not isinstance(candidate, dict):
+                continue
+            run = candidate.get("run") if isinstance(candidate.get("run"), dict) else candidate
+            run_id = str(run.get("id") or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", run_id):
+                continue
+            content = candidate.get("content") if isinstance(candidate.get("content"), dict) else None
+            label = "打开教学任务"
+            if run.get("status") == "awaiting_confirmation":
+                label = "查看待确认安排"
+            elif content and content.get("question_description"):
+                label = "查看当前题目"
+            elif content:
+                label = "查看当前活动"
+            elif run.get("status") in ("completed", "ended"):
+                label = "查看任务回执"
+            key = (run_id, label)
+            if key in seen:
+                continue
+            seen.add(key)
+            actions.append({
+                "kind": "learning_task",
+                "run_id": run_id,
+                "goal": _clean_label(run.get("goal"), 200),
+                "status": _clean_label(run.get("status"), 40),
+                "label": label,
+                "activity_id": _clean_label(run.get("current_activity_id"), 80),
+            })
+            if len(actions) >= 3:
+                return actions
     return actions
 
 

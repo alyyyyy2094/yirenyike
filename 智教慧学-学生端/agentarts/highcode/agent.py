@@ -251,12 +251,108 @@ TOOL_DEFS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "read_learning_task",
-            "description": "读取正式学习任务的进度、状态和步骤标题；不返回题目或答案。",
+            "description": "读取正式学习任务的进度、状态和步骤标题；不传 run_id 时读取当前任务。",
             "parameters": {
                 "type": "object",
-                "properties": {"run_id": {"type": "string"}},
-                "required": ["run_id"],
+                "properties": {"run_id": {"type": "string", "description": "可留空，默认当前任务"}},
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_learning_tasks",
+            "description": "读取最近或可续接的正式学习任务列表；学生问“我有哪些任务/继续上次学习”时使用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "resumable": {"type": "boolean", "description": "只看进行中/待确认/已暂停的任务"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "control_learning_task",
+            "description": "控制当前正式任务：确认并开始、暂停、继续或结束。确认前先读取任务安排并让学生明确同意。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["confirm", "pause", "resume", "end"]},
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "enter_learning_activity",
+            "description": "进入当前任务的学习活动并读取题面或阅读材料；学生说“进入/开始/下一步”时使用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "acknowledge_learning_activity",
+            "description": "完成当前阅读活动并推进到下一活动；只在学生明确说“读完了/已完成阅读”时使用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "answer_learning_activity",
+            "description": "提交学生明确给出的当前活动答案；禁止替学生作答或猜测答案。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "answer": {"type": "string", "description": "学生给出的选项或填空答案，如 B 或 1,2,3"},
+                },
+                "required": ["answer"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "hint_learning_activity",
+            "description": "为当前活动请求一条不泄露答案的提示；会记录学生使用过帮助。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "tutor_learning_task",
+            "description": "针对当前活动或已提交作答向后端完整辅导提问，返回讲解、检查题和来源。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "description": "学生的具体疑问"},
+                    "request_kind": {"type": "string", "enum": ["hint", "explanation"]},
+                },
+                "required": ["question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "diagnose_learning_task",
+            "description": "分析当前作答并返回受控诊断摘要、下一步建议；学生说“诊断/为什么错”时使用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "retry_learning_activity",
+            "description": "为答错的练习追加一道同目标补练并进入；只在学生明确要求“再练一道/补练”时使用。",
+            "parameters": {"type": "object", "properties": {}},
         },
     },
 ]
@@ -274,6 +370,19 @@ TASK_WORDS = ("开始学习", "开始任务", "创建任务", "安排学习", "�
               "正式任务", "建个任务", "新建任务")
 TEACH_WORDS = ("讲", "解释", "为什么", "怎么", "原理", "区别", "理解", "举例", "总结", "梳理", "说说", "带我",
                "什么是", "是什么", "介绍")
+TASK_CONFIRM_WORDS = ("确认并开始", "确认开始", "确认安排", "就按这个", "开始这个任务")
+TASK_PAUSE_WORDS = ("暂停任务", "暂停学习", "先暂停")
+TASK_RESUME_WORDS = ("恢复任务", "继续刚才的任务", "接着学任务")
+TASK_END_WORDS = ("结束任务", "结束学习", "不学了")
+TASK_ENTER_WORDS = ("进入活动", "进入当前", "下一步", "继续做题", "开始做题")
+TASK_READ_WORDS = ("任务进度", "当前任务", "看看任务", "任务状态")
+TASK_LIST_WORDS = ("我的任务", "任务列表", "有哪些任务", "继续上次")
+TASK_ACK_WORDS = ("读完了", "阅读完成", "已完成阅读", "看完了")
+TASK_HINT_WORDS = ("提示", "给我点思路", "帮我想想")
+TASK_TUTOR_WORDS = ("辅导", "讲解", "讲讲这道", "为什么错", "分析这道")
+TASK_DIAGNOSE_WORDS = ("诊断", "分析一下我的答案", "错在哪里")
+TASK_RETRY_WORDS = ("补练", "再练一道", "再来一道")
+TASK_ANSWER_WORDS = ("提交答案", "答案是", "我选", "提交作答")
 
 
 def detect_section(text: str) -> tuple[str, str, str] | None:
@@ -294,6 +403,51 @@ def _to_letter(value: str) -> str:
         if 1 <= index <= 26:
             return chr(ord("A") + index - 1)
     return value.upper() if value.isalpha() and len(value) == 1 else value
+
+
+def extract_answer(text: str) -> str:
+    """只提取学生明确说出的答案；不猜测、不补全。"""
+    patterns = (
+        r"(?:提交答案|答案是|答案选|我选|选)\s*[:：]?\s*([A-Da-d])(?![A-Za-z])",
+        r"([A-Da-d])\s*选项",
+        r"(?:提交答案|答案是|答案)\s*[:：]?\s*([A-Da-d0-9,，、\s]+)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text)
+        if match:
+            value = re.sub(r"[，、\s]+", ",", match.group(1).strip().upper())
+            value = value.strip(",")
+            if value:
+                return value[:200]
+    return ""
+
+
+_TASK_STATUS = {
+    "planning": "正在生成安排",
+    "awaiting_confirmation": "待确认安排",
+    "active": "进行中",
+    "paused": "已暂停",
+    "completed": "本次验证通过",
+    "ended": "已主动结束",
+    "blocked": "需要处理",
+}
+_ACTIVITY_MODE = {"learn": "学习", "practice": "练习", "independent_check": "独立验证"}
+
+
+def _run_of(data: dict[str, Any]) -> dict[str, Any]:
+    inner = data.get("run")
+    return inner if isinstance(inner, dict) else data
+
+
+def _task_brief(run: dict[str, Any]) -> str:
+    status = _TASK_STATUS.get(str(run.get("status") or ""), str(run.get("status") or "unknown"))
+    line = f"「{run.get('goal') or '当前任务'}」{status}"
+    current = run.get("current_activity_id")
+    for item in run.get("activities") or []:
+        if isinstance(item, dict) and item.get("id") == current:
+            line += f"，当前活动：{_ACTIVITY_MODE.get(str(item.get('mode')), item.get('mode'))}·{item.get('title')}"
+            break
+    return line
 
 
 def parse_graph(text: str) -> tuple[list[list[str]], str | None]:
@@ -500,7 +654,56 @@ class TeachingAgent:
         if name == "read_learning_task":
             if self.workbench is None:
                 raise WorkbenchError("正式任务桥未配置")
-            return await self.workbench.read_task(str(arguments.get("run_id") or ""))
+            run_id = str(arguments.get("run_id") or "").strip()
+            return await (self.workbench.read_task(run_id) if run_id else self.workbench.current_task())
+        if name == "list_learning_tasks":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.list_tasks(
+                limit=int(arguments.get("limit") or 10),
+                resumable=bool(arguments.get("resumable")),
+            )
+        if name == "control_learning_task":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            action = str(arguments.get("action") or "").strip()
+            if action not in ("confirm", "pause", "resume", "end"):
+                raise WorkbenchError("不支持的任务操作")
+            return await self.workbench.command(action)
+        if name == "enter_learning_activity":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.enter()
+        if name == "acknowledge_learning_activity":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.acknowledge()
+        if name == "answer_learning_activity":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            answer = str(arguments.get("answer") or "").strip()
+            if not answer:
+                raise WorkbenchError("缺少学生答案")
+            return await self.workbench.answer(answer)
+        if name == "hint_learning_activity":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.hint()
+        if name == "tutor_learning_task":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.tutor(
+                str(arguments.get("question") or "").strip(),
+                request_kind=str(arguments.get("request_kind") or "explanation"),
+            )
+        if name == "diagnose_learning_task":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.diagnose()
+        if name == "retry_learning_activity":
+            if self.workbench is None:
+                raise WorkbenchError("正式任务桥未配置")
+            return await self.workbench.retry_practice()
         return await self.mcp.call(name, arguments)
 
     def _plan(self, text: str) -> tuple[list[tuple[str, dict[str, Any]]], bool, SectionInfo | None]:
@@ -508,6 +711,7 @@ class TeachingAgent:
         section = self._resolve_section(text)
         calls: list[tuple[str, dict[str, Any]]] = []
         wants_task = bool(section and any(word in text for word in TASK_WORDS))
+        task_action = False
 
         if wants_task and section:
             calls.append(("start_learning_task", {
@@ -516,6 +720,48 @@ class TeachingAgent:
                 "goal": text[:400],
                 "minutes": 20,
             }))
+            task_action = True
+
+        if any(word in text for word in TASK_LIST_WORDS) or any(word in text for word in RESUME_WORDS):
+            calls.append(("list_learning_tasks", {"resumable": True, "limit": 5}))
+            task_action = True
+        if any(word in text for word in TASK_READ_WORDS):
+            calls.append(("read_learning_task", {}))
+            task_action = True
+        if any(word in text for word in TASK_CONFIRM_WORDS):
+            calls.append(("control_learning_task", {"action": "confirm"}))
+            task_action = True
+        if any(word in text for word in TASK_PAUSE_WORDS):
+            calls.append(("control_learning_task", {"action": "pause"}))
+            task_action = True
+        if any(word in text for word in TASK_RESUME_WORDS):
+            calls.append(("control_learning_task", {"action": "resume"}))
+            task_action = True
+        if any(word in text for word in TASK_END_WORDS):
+            calls.append(("control_learning_task", {"action": "end"}))
+            task_action = True
+        if any(word in text for word in TASK_ENTER_WORDS):
+            calls.append(("enter_learning_activity", {}))
+            task_action = True
+        if any(word in text for word in TASK_ACK_WORDS):
+            calls.append(("acknowledge_learning_activity", {}))
+            task_action = True
+        answer = extract_answer(text)
+        if answer and any(word in text for word in TASK_ANSWER_WORDS):
+            calls.append(("answer_learning_activity", {"answer": answer}))
+            task_action = True
+        if any(word in text for word in TASK_HINT_WORDS):
+            calls.append(("hint_learning_activity", {}))
+            task_action = True
+        if any(word in text for word in TASK_DIAGNOSE_WORDS):
+            calls.append(("diagnose_learning_task", {}))
+            task_action = True
+        if any(word in text for word in TASK_RETRY_WORDS):
+            calls.append(("retry_learning_activity", {}))
+            task_action = True
+        if any(word in text for word in TASK_TUTOR_WORDS) and not wants_task:
+            calls.append(("tutor_learning_task", {"question": text[:1000], "request_kind": "explanation"}))
+            task_action = True
 
         if any(word in lowered for word in EVIDENCE_WORDS):
             if section:
@@ -550,7 +796,7 @@ class TeachingAgent:
                 "course_id": self.course_id, "section_uid": section.uid, "limit": 8,
             }))
 
-        wants_tutor = any(word in lowered for word in TEACH_WORDS) and not wants_task
+        wants_tutor = any(word in lowered for word in TEACH_WORDS) and not wants_task and not task_action
         if any(word in lowered for word in KB_WORDS) or (wants_tutor and section is None):
             section_code = section.code if section else ""
             hits = self.kb.search(text, section_code=section_code, top_k=3)
@@ -703,20 +949,51 @@ class TeachingAgent:
 
     def _actions(self, trace: list[ToolTrace]) -> list[dict[str, Any]]:
         """把正式任务工具结果投影成前端可打开的任务动作。"""
+        task_tools = {
+            "start_learning_task", "read_learning_task", "list_learning_tasks",
+            "control_learning_task", "enter_learning_activity", "acknowledge_learning_activity",
+            "answer_learning_activity", "hint_learning_activity", "tutor_learning_task",
+            "diagnose_learning_task", "retry_learning_activity",
+        }
         actions: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
         for item in trace:
-            if item.name not in ("start_learning_task", "read_learning_task"):
+            if item.name not in task_tools:
                 continue
             data = item.result or {}
-            run_id = str(data.get("id") or "").strip()
-            if not run_id:
-                continue
-            actions.append({
-                "kind": "learning_task",
-                "run_id": run_id[:80],
-                "goal": str(data.get("goal") or "")[:200],
-                "status": str(data.get("status") or "")[:40],
-            })
+            runs = data.get("runs") if item.name == "list_learning_tasks" else None
+            candidates = runs if isinstance(runs, list) else [data]
+            for candidate in candidates:
+                if not isinstance(candidate, dict):
+                    continue
+                run = _run_of(candidate)
+                run_id = str(run.get("id") or "").strip()
+                if not run_id:
+                    continue
+                content = candidate.get("content") if isinstance(candidate.get("content"), dict) else None
+                label = "打开教学任务"
+                if run.get("status") == "awaiting_confirmation":
+                    label = "查看待确认安排"
+                elif content and content.get("question_description"):
+                    label = "查看当前题目"
+                elif content:
+                    label = "查看当前活动"
+                elif run.get("status") in ("completed", "ended"):
+                    label = "查看任务回执"
+                key = (run_id[:80], label)
+                if key in seen:
+                    continue
+                seen.add(key)
+                actions.append({
+                    "kind": "learning_task",
+                    "run_id": run_id[:80],
+                    "goal": str(run.get("goal") or "")[:200],
+                    "status": str(run.get("status") or "")[:40],
+                    "label": label,
+                    "activity_id": str(run.get("current_activity_id") or "")[:80],
+                })
+                if len(actions) >= 3:
+                    return actions
         return actions[:3]
 
     def _format_trace(self, trace: list[ToolTrace]) -> str:
@@ -790,10 +1067,86 @@ class TeachingAgent:
                     f"任务 ID：{data.get('id')}。请切到“教学任务”页签确认后继续。"
                 )
             elif item.name == "read_learning_task":
-                parts.append(
-                    f"学习任务：{data.get('goal') or '当前任务'}"
-                    f"（状态 {data.get('status') or 'unknown'}，版本 {data.get('version') or '-'}）。"
-                )
+                run = _run_of(data)
+                parts.append(f"学习任务：{_task_brief(run)}（版本 {run.get('version') or '-'}）。")
+            elif item.name == "list_learning_tasks":
+                runs = data.get("runs") or []
+                if not runs:
+                    parts.append("当前没有可续接的正式学习任务。")
+                else:
+                    lines = ["最近的学习任务："]
+                    for run in runs[:5]:
+                        if isinstance(run, dict):
+                            lines.append(f"- {_task_brief(run)}")
+                    parts.append("\n".join(lines))
+            elif item.name == "control_learning_task":
+                run = _run_of(data)
+                parts.append(f"任务操作完成：{_task_brief(run)}。")
+            elif item.name == "enter_learning_activity":
+                run = _run_of(data)
+                content = data.get("content") or {}
+                lines = [f"已进入当前活动：{_task_brief(run)}。"]
+                if isinstance(content, dict):
+                    if content.get("question_description"):
+                        lines.append(f"题面：{content.get('question_description')}")
+                    options = content.get("question_options")
+                    if isinstance(options, list):
+                        lines.append("选项：" + "；".join(
+                            f"{chr(ord('A') + i)}. {text}" for i, text in enumerate(options[:6])
+                        ))
+                    elif isinstance(options, dict):
+                        lines.append("选项：" + "；".join(
+                            f"{key}. {value}" for key, value in list(options.items())[:6]
+                        ))
+                    if content.get("body"):
+                        lines.append(f"材料：{str(content.get('body'))[:500]}")
+                    if content.get("reading_title"):
+                        lines.append(f"阅读：{content.get('reading_title')}")
+                    if content.get("notice"):
+                        lines.append(str(content.get("notice")))
+                parts.append("\n".join(lines))
+            elif item.name == "acknowledge_learning_activity":
+                run = _run_of(data)
+                parts.append(f"已完成当前阅读并推进：{_task_brief(run)}。")
+            elif item.name == "answer_learning_activity":
+                run = _run_of(data)
+                receipt = data.get("receipt") or {}
+                diagnosis = data.get("diagnosis") or {}
+                correct = receipt.get("correct")
+                verdict = "正确" if correct is True else ("未通过" if correct is False else "已保存")
+                lines = [f"已提交答案，判分：{verdict}。{_task_brief(run)}。"]
+                if diagnosis.get("explanation"):
+                    lines.append(f"说明：{diagnosis.get('explanation')}")
+                if diagnosis.get("next_action"):
+                    lines.append(f"下一步：{diagnosis.get('next_action')}")
+                parts.append("\n".join(lines))
+            elif item.name == "hint_learning_activity":
+                parts.append(f"提示：{data.get('hint') or '暂时没有可用提示'}")
+            elif item.name == "tutor_learning_task":
+                tutoring = data.get("tutoring") or {}
+                lines = [f"辅导：{tutoring.get('answer') or '辅导请求已受理，请稍后刷新' }"]
+                if tutoring.get("check_question"):
+                    lines.append(f"检查题：{tutoring.get('check_question')}")
+                if tutoring.get("citations"):
+                    lines.append("来源：" + "；".join(tutoring.get("citations")[:3]))
+                parts.append("\n".join(lines))
+            elif item.name == "diagnose_learning_task":
+                diagnosis = data.get("diagnosis") or {}
+                summary = diagnosis.get("summary") or diagnosis.get("explanation")
+                if summary:
+                    lines = [f"诊断：{summary}"]
+                    if diagnosis.get("suggestion"):
+                        lines.append(f"建议：{diagnosis.get('suggestion')}")
+                    if diagnosis.get("next_action"):
+                        lines.append(f"下一步：{diagnosis.get('next_action')}")
+                    parts.append("\n".join(lines))
+                elif str(diagnosis.get("status") or "") in ("failed", "deferred"):
+                    parts.append("诊断暂未完成；判分和回执已保存，可稍后再试。")
+                else:
+                    parts.append("诊断请求已受理，请稍后读取结果。")
+            elif item.name == "retry_learning_activity":
+                run = _run_of(data)
+                parts.append(f"已安排同目标补练：{_task_brief(run)}。")
             else:
                 parts.append(json.dumps(data, ensure_ascii=False)[:800])
         return "\n\n".join(parts) or "工具没有返回可用结果。"

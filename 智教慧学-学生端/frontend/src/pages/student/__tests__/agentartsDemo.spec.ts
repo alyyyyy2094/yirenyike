@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentArtsChatResponse } from '@/api/agentarts'
 import {
   AGENTARTS_QUICK_QUESTIONS,
+  AGENTARTS_TASK_QUESTIONS,
   agentArtsRuntimeRows,
   agentArtsStatusLabel,
   assistantTurnFromResponse,
@@ -15,6 +16,14 @@ describe('AgentArts 竞赛页面模型', () => {
     expect(AGENTARTS_QUICK_QUESTIONS[1]).toContain('BFS')
     expect(AGENTARTS_QUICK_QUESTIONS[2]).toContain('先看')
     expect(AGENTARTS_QUICK_QUESTIONS[3]).toContain('教材原文')
+  })
+
+  it('正式任务快捷问题覆盖创建、确认、进入和提示', () => {
+    expect(AGENTARTS_TASK_QUESTIONS).toHaveLength(4)
+    expect(AGENTARTS_TASK_QUESTIONS[0]).toContain('开始学习')
+    expect(AGENTARTS_TASK_QUESTIONS[1]).toContain('确认并开始')
+    expect(AGENTARTS_TASK_QUESTIONS[2]).toContain('进入')
+    expect(AGENTARTS_TASK_QUESTIONS[3]).toContain('提示')
   })
 
   it('回答只保留工具名、来源和运行详情白名单', () => {
@@ -31,6 +40,7 @@ describe('AgentArts 竞赛页面模型', () => {
       sources: ['6.3 图的遍历', ''],
       actions: [{
         kind: 'learning_task', run_id: 'run-1', goal: '练习 6.3 BFS', status: 'active',
+        label: '查看当前题目', activity_id: 'activity-1',
       }],
     } as AgentArtsChatResponse
 
@@ -44,6 +54,7 @@ describe('AgentArts 竞赛页面模型', () => {
     expect(turn.sources).toEqual(['6.3 图的遍历'])
     expect(turn.actions).toEqual([{
       kind: 'learning_task', run_id: 'run-1', goal: '练习 6.3 BFS', status: 'active',
+      label: '查看当前题目', activity_id: 'activity-1',
     }])
     expect(turn.sessionId).toBe('demo-1')
     expect(turn.elapsedMs).toBe(1234)

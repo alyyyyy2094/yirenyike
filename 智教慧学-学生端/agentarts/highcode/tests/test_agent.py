@@ -34,16 +34,104 @@ class FakeMCP:
 
 class FakeWorkbench:
     def __init__(self) -> None:
-        self.calls: list[dict] = []
+        self.calls: list[tuple[str, dict]] = []
+
+    def _task(self) -> dict:
+        return {
+            "id": "run-1", "course_id": 1, "goal": "6.3 图的遍历 学习任务",
+            "scope": "node:uid-6-3", "minutes": 20, "version": 2,
+            "status": "active", "phase": "activities",
+            "current_activity_id": "activity-1", "section_uid": "uid-6-3",
+            "proposal": None,
+            "activities": [{
+                "id": "activity-1", "position": 0, "mode": "practice",
+                "status": "in_progress", "title": "6.3 BFS 练习",
+                "attempt": {"id": "attempt-1", "status": "open", "correct": None,
+                            "assisted": False, "answer_saved": False},
+            }],
+        }
 
     async def start_task(self, **kwargs) -> dict:
-        self.calls.append(kwargs)
+        self.calls.append(("start_task", kwargs))
         return {
             "id": "run-1", "course_id": kwargs["course_id"], "goal": kwargs["goal"],
             "scope": f"node:{kwargs['section_uid']}", "minutes": 20, "version": 1,
-            "status": "active", "phase": "learning", "current_activity_id": "activity-1",
-            "section_uid": kwargs["section_uid"], "activities": [],
+            "status": "awaiting_confirmation", "phase": "awaiting_confirmation",
+            "current_activity_id": None, "section_uid": kwargs["section_uid"],
+            "proposal": {"decision_id": "decision-1", "goal_summary": kwargs["goal"], "activities": []},
+            "activities": [],
         }
+
+    async def current_task(self) -> dict:
+        self.calls.append(("current_task", {}))
+        return self._task()
+
+    async def read_task(self, run_id: str) -> dict:
+        self.calls.append(("read_task", {"run_id": run_id}))
+        return self._task()
+
+    async def list_tasks(self, *, limit: int = 10, resumable: bool = False) -> dict:
+        self.calls.append(("list_tasks", {"limit": limit, "resumable": resumable}))
+        return {"runs": [self._task()]}
+
+    async def command(self, action: str) -> dict:
+        self.calls.append(("command", {"action": action}))
+        return {"run": self._task()}
+
+    async def enter(self) -> dict:
+        self.calls.append(("enter", {}))
+        return {
+            "run": self._task(),
+            "content": {
+                "title": "6.3 BFS 练习", "mode": "practice",
+                "question_description": "BFS 的下一顶点是谁？",
+                "question_options": ["B", "C", "D", "E"],
+            },
+            "receipt": None, "explanation": "", "diagnosis": None,
+            "tutoring": None, "notice": "", "hint": "", "warmup": None,
+            "can_retry_practice": False,
+        }
+
+    async def acknowledge(self) -> dict:
+        self.calls.append(("acknowledge", {}))
+        return {"run": self._task()}
+
+    async def answer(self, answer: str) -> dict:
+        self.calls.append(("answer", {"answer": answer}))
+        return {
+            "run": self._task(),
+            "content": None,
+            "receipt": {"id": "attempt-1", "status": "graded", "correct": False,
+                        "assisted": False, "answer_saved": True},
+            "explanation": "队列顺序不对",
+            "diagnosis": {"focus": "wrong", "explanation": "应先进先出",
+                          "next_action": "review_rule"},
+            "tutoring": None, "notice": "", "hint": "", "warmup": None,
+            "can_retry_practice": True,
+        }
+
+    async def hint(self) -> dict:
+        self.calls.append(("hint", {}))
+        return {"run": self._task(), "hint": "先检查队列头部"}
+
+    async def tutor(self, question: str, *, request_kind: str = "explanation",
+                    related_sources: bool = True) -> dict:
+        self.calls.append(("tutor", {"question": question, "request_kind": request_kind}))
+        return {
+            "run": self._task(),
+            "tutoring": {"answer": "BFS 使用队列", "citations": ["教材 6.3"]},
+        }
+
+    async def diagnose(self) -> dict:
+        self.calls.append(("diagnose", {}))
+        return {
+            "run": self._task(),
+            "diagnosis": {"summary": "队列顺序错误", "next_action": "review_rule"},
+        }
+
+    async def retry_practice(self) -> dict:
+        self.calls.append(("retry_practice", {}))
+        return {"run": self._task(), "notice": "已追加补练"}
 
     async def close(self) -> None:
         return None
@@ -92,7 +180,10 @@ class ToolDefinitionTests(unittest.TestCase):
         for name in (
             "read_learning_evidence", "simulate_example", "find_exercise", "find_reference",
             "list_resumable_runs", "read_learning_memory", "resolve_learning_target", "search_textbook",
-            "list_sections", "start_learning_task", "read_learning_task",
+            "list_sections", "start_learning_task", "read_learning_task", "list_learning_tasks",
+            "control_learning_task", "enter_learning_activity", "acknowledge_learning_activity",
+            "answer_learning_activity", "hint_learning_activity", "tutor_learning_task",
+            "diagnose_learning_task", "retry_learning_activity",
         ):
             self.assertIn(name, TOOL_NAMES)
 
@@ -174,12 +265,49 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         agent.workbench = fake
         result = await agent.run("开始学习 6.3 图的遍历 BFS", "task-1")
         self.assertEqual(len(fake.calls), 1)
-        self.assertEqual(fake.calls[0]["section_uid"], "9e5f790b-c596-4bab-83ea-9b390b12ebba")
+        self.assertEqual(fake.calls[0][0], "start_task")
+        self.assertEqual(fake.calls[0][1]["section_uid"], "9e5f790b-c596-4bab-83ea-9b390b12ebba")
         self.assertIn("已创建正式学习任务", result.text)
-        self.assertEqual(result.actions, [{
-            "kind": "learning_task", "run_id": "run-1",
-            "goal": "6.3 图的遍历 学习任务", "status": "active",
-        }])
+        self.assertEqual(result.actions[0]["kind"], "learning_task")
+        self.assertEqual(result.actions[0]["run_id"], "run-1")
+        self.assertEqual(result.actions[0]["status"], "awaiting_confirmation")
+        self.assertEqual(result.actions[0]["label"], "查看待确认安排")
+        await agent.close()
+
+    async def test_confirm_enter_answer_hint_and_diagnose_flow(self) -> None:
+        agent = make_agent()
+        fake = FakeWorkbench()
+        agent.workbench = fake
+
+        confirmed = await agent.run("确认并开始当前任务", "task-flow")
+        self.assertEqual(fake.calls[-1], ("command", {"action": "confirm"}))
+        self.assertIn("任务操作完成", confirmed.text)
+
+        entered = await agent.run("进入当前活动", "task-flow")
+        self.assertEqual(fake.calls[-1], ("enter", {}))
+        self.assertIn("BFS 的下一顶点是谁", entered.text)
+
+        answered = await agent.run("提交答案 B", "task-flow")
+        self.assertEqual(fake.calls[-1], ("answer", {"answer": "B"}))
+        self.assertIn("判分：未通过", answered.text)
+        self.assertIn("应先进先出", answered.text)
+
+        hinted = await agent.run("给我一点提示", "task-flow")
+        self.assertEqual(fake.calls[-1], ("hint", {}))
+        self.assertIn("先检查队列头部", hinted.text)
+
+        diagnosed = await agent.run("诊断一下我的答案", "task-flow")
+        self.assertEqual(fake.calls[-1], ("diagnose", {}))
+        self.assertIn("队列顺序错误", diagnosed.text)
+        await agent.close()
+
+    async def test_read_current_task_without_run_id(self) -> None:
+        agent = make_agent()
+        fake = FakeWorkbench()
+        agent.workbench = fake
+        result = await agent.run("查看当前任务进度", "task-current")
+        self.assertEqual(fake.calls[-1], ("current_task", {}))
+        self.assertIn("6.3 图的遍历 学习任务", result.text)
         await agent.close()
 
     async def test_session_survives_new_agent_instance(self) -> None:
