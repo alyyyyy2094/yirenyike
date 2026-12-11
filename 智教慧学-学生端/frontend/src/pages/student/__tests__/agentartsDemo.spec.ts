@@ -29,6 +29,9 @@ describe('AgentArts 竞赛页面模型', () => {
       session_id: 'demo-1',
       runtime: { name: 'yirenyike-highcode', image: 'teaching-agent:v8' },
       sources: ['6.3 图的遍历', ''],
+      actions: [{
+        kind: 'learning_task', run_id: 'run-1', goal: '练习 6.3 BFS', status: 'active',
+      }],
     } as AgentArtsChatResponse
 
     const turn = assistantTurnFromResponse(response, 1234)
@@ -39,6 +42,9 @@ describe('AgentArts 竞赛页面模型', () => {
       { name: 'simulate_example', error: true },
     ])
     expect(turn.sources).toEqual(['6.3 图的遍历'])
+    expect(turn.actions).toEqual([{
+      kind: 'learning_task', run_id: 'run-1', goal: '练习 6.3 BFS', status: 'active',
+    }])
     expect(turn.sessionId).toBe('demo-1')
     expect(turn.elapsedMs).toBe(1234)
     expect(JSON.stringify(turn)).not.toContain('hidden')

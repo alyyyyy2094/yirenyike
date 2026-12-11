@@ -39,6 +39,13 @@ export interface AdoptAssistantAction {
   action_id: string;
 }
 
+export interface AgentArtsActionOut {
+  kind: "learning_task";
+  run_id: string;
+  goal: string;
+  status: string;
+}
+
 export interface AgentArtsChatRequest {
   message: string;
   session_id?: string | null;
@@ -51,6 +58,7 @@ export interface AgentArtsChatResponse {
   session_id: string;
   runtime: AgentArtsRuntimeOut;
   sources: string[];
+  actions: AgentArtsActionOut[];
 }
 
 export interface AgentArtsMessage {
@@ -80,6 +88,27 @@ export interface AgentArtsSessionRead {
 export interface AgentArtsToolCallOut {
   name: string;
   error?: boolean;
+}
+
+export interface AgentArtsWorkbenchActivity {
+  id: string;
+  title: string;
+  mode: string;
+  status: string;
+}
+
+export interface AgentArtsWorkbenchRun {
+  id: string;
+  course_id: number;
+  goal: string;
+  scope: string;
+  minutes: number;
+  version: number;
+  status: string;
+  phase: string;
+  current_activity_id?: string | null;
+  section_uid?: string | null;
+  activities?: AgentArtsWorkbenchActivity[];
 }
 
 export interface AnswerAssistantProbe {

@@ -65,15 +65,35 @@ VITE_AGENTARTS_DEMO_ENABLED=false
     "name": "yirenyike-highcode",
     "image": "teaching-agent:v8"
   },
-  "sources": ["6.3 图的遍历"]
+  "sources": ["6.3 图的遍历"],
+  "actions": [
+    {"kind": "learning_task", "run_id": "run-1", "goal": "练习 6.3 BFS", "status": "active"}
+  ]
 }
 ```
 
 - `response`：运行时回答原文，前端用安全 Markdown 渲染（原始 HTML 转义、外链限制为 http/https/mailto）。
 - `tool_calls`：只保留工具名与是否报错；不返回工具参数或工具原始结果。
 - `sources`：从证据、教材检索、外部资料和练习结果中提取的短标题，最多 8 条。
+- `actions`：正式任务动作，最多 3 条；只包含任务 ID、目标和状态，页面可切到“教学任务”页签打开。
 - `runtime`：运行详情展示用，不包含模型、令牌或平台私有信息。
 - 运行时返回非 `success`、空回答或无法解析的载荷时，代理返回 502，不当作成功。
+
+## 正式任务内部桥
+
+仅 highcode 运行时使用，浏览器不可达：
+
+```text
+POST /api/internal/agentarts/workbench/runs
+GET  /api/internal/agentarts/workbench/runs/{run_id}
+POST /api/internal/agentarts/workbench/runs/{run_id}/commands
+```
+
+- 鉴权：`X-Service-Token` + `X-Student-ID`；学生必须等于 `AGENTARTS_DEMO_STUDENT_ID`。
+- `POST /runs` 复用 `LearningWriteEntry.create_run`，要求 `scope=node:<section_uid>`、`scope_confirmed=true`、`minutes>=10`。
+- 返回只投影任务 `id/goal/status/version/section_uid/current_activity_id` 和步骤标题，不返回题目、答案、辅导或诊断正文。
+- 开关：`AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时 404，未配置演示学生时 503。
+- 线上 `teaching-agent:v8` 尚未重建；部署后 highcode 才能调用本桥。
 
 ## 上游错误映射
 

@@ -1,6 +1,6 @@
 # AgentArts 工作台能力迁移计划
 
-> 类型：计划 | 状态：第一阶段已实施，第二/三阶段待实施 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
+> 类型：计划 | 状态：第一、二阶段首版已实施，第三阶段待部署 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
 > 关联：[竞赛学生网页计划](一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[竞赛网页接口](../interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md)、[验收](../verification/AgentArts竞赛学生网页验收-2026-12-11.md)
 > 定位：把完整学习工作台能力收进 AgentArts 竞赛入口；正式任务可以在这个入口创建、继续、提交和恢复，但不能把业务写权限下放到云端运行时。
 
@@ -25,30 +25,34 @@
 - 正式任务仍调用原 backend P3/P4 接口，能力、判分、掌握度和回执与 `/student/plan` 一致。
 - 边界：工作台页签不是由 AgentArts 运行时编排；AgentArts 只负责“AgentArts 对话”页签。
 
-### 第二阶段：backend 内部工作台桥
+### 第二阶段：backend 内部工作台桥（首版已实施）
 
-新增仅服务令牌可调用的内部接口，例如：
+新增仅服务令牌可调用的内部接口：
 
 ```text
-POST /api/internal/agentarts/workbench/turns
-GET  /api/internal/agentarts/workbench/turns/{turn_id}
-GET  /api/internal/agentarts/workbench/turns/{turn_id}/events
-POST /api/internal/agentarts/workbench/waits/{wait_id}/resume
-POST /api/internal/agentarts/workbench/executions/{execution_id}/cancel
 POST /api/internal/agentarts/workbench/runs
+GET  /api/internal/agentarts/workbench/runs/{run_id}
 POST /api/internal/agentarts/workbench/runs/{run_id}/commands
-POST /api/internal/agentarts/workbench/attempts/{attempt_id}/submit
 ```
+
+首版只开放“创建任务 / 读取任务 / 暂停恢复结束”；turn/事件流/等待恢复/作答提交仍走现有工作台 UI 与 P3/P4 接口，后续按需扩展。
 
 要求：
 
-- `X-Service-Token` + `X-Student-ID` 双校验；只允许演示学生或显式白名单；
-- 复用 P3/P4 `TeachingRuntime` 与 `LearningWriteEntry`，不复制状态机；
-- 所有写操作带幂等键、版本和回执；失败不得静默成功；
+- `X-Service-Token` + `X-Student-ID` 双校验；只允许 `AGENTARTS_DEMO_STUDENT_ID` 指定的演示学生；
+- 复用 `LearningWriteEntry`，不复制状态机、判分或账本；
+- 返回值只投影任务身份、状态、版本和步骤标题，不返回题目、答案、辅导或诊断正文；
 - 不把数据库连接、JWT 密钥或模型密钥交给运行时。
+
+高代码运行时新增：
+
+- `workbench_client.py`：`start_task` / `read_task`；
+- 工具 `start_learning_task` / `read_learning_task`；
+- `actions` 返回 `{kind: learning_task, run_id, goal, status}`，页面可一键切到“教学任务”页签打开。
 
 ### 第三阶段：AgentArts 编排 P3/P4 与镜像重部署
 
+- 当前仓库已包含 `start_learning_task` / `read_learning_task` 代码和离线测试，但线上 `teaching-agent:v8` 尚未重建，正式任务工具在比赛环境暂不可用；
 - 高代码运行时新增 `WORKBENCH_URL`/`WORKBENCH_TOKEN`，通过第二阶段内部接口受理 turn、读取快照、恢复等待和提交正式命令；
 - 返回结构复用 `RuntimeTurnSnapshot`/`RuntimeWait`/`RuntimeEffect`，前端工作台不需要第二套渲染；
 - 前端增加“AgentArts 编排”开关；关闭时退回现有 P3/P4，保证比赛现场可回滚；

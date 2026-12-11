@@ -25,22 +25,31 @@
           AgentArts 对话
         </button>
       </div>
-      <span class="competition-note">教学任务沿用原 P3/P4 运行时；AgentArts 负责云端对话、证据与来源</span>
+      <span class="competition-note">教学任务沿用原 P3/P4 运行时；AgentArts 对话可取证/讲解，正式写入仍由 backend 执行</span>
     </header>
 
     <div class="competition-body">
       <LearningWorkspace v-show="tab === 'workbench'" />
-      <AgentArtsChat v-show="tab === 'agentarts'" />
+      <AgentArtsChat v-show="tab === 'agentarts'" @open-task="openTask" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import LearningWorkspace from '@/features/learning-runs/LearningWorkspace.vue'
+import { STUDENT_AGENTARTS_CHAT } from '@/router/paths'
 import AgentArtsChat from './AgentArtsChat.vue'
 
+const router = useRouter()
 const tab = ref<'workbench' | 'agentarts'>('workbench')
+
+function openTask(runId: string) {
+  if (!runId) return
+  tab.value = 'workbench'
+  void router.push({ path: STUDENT_AGENTARTS_CHAT, query: { task: runId } })
+}
 </script>
 
 <style scoped lang="scss">

@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 import httpx
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -15,6 +16,7 @@ from agent import TOOL_NAMES, TeachingAgent  # noqa: E402
 from knowledge import KnowledgeBase  # noqa: E402
 from section_directory import SectionDirectory  # noqa: E402
 from session_store import MemorySessionStore  # noqa: E402
+from workbench_client import WorkbenchClient  # noqa: E402
 
 
 class FakeMCP:
@@ -25,6 +27,23 @@ class FakeMCP:
     async def call(self, name: str, arguments: dict) -> dict:
         self.calls.append((name, arguments))
         return self.results.get(name, {"ok": True})
+
+    async def close(self) -> None:
+        return None
+
+
+class FakeWorkbench:
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    async def start_task(self, **kwargs) -> dict:
+        self.calls.append(kwargs)
+        return {
+            "id": "run-1", "course_id": kwargs["course_id"], "goal": kwargs["goal"],
+            "scope": f"node:{kwargs['section_uid']}", "minutes": 20, "version": 1,
+            "status": "active", "phase": "learning", "current_activity_id": "activity-1",
+            "section_uid": kwargs["section_uid"], "activities": [],
+        }
 
     async def close(self) -> None:
         return None
@@ -73,9 +92,35 @@ class ToolDefinitionTests(unittest.TestCase):
         for name in (
             "read_learning_evidence", "simulate_example", "find_exercise", "find_reference",
             "list_resumable_runs", "read_learning_memory", "resolve_learning_target", "search_textbook",
-            "list_sections",
+            "list_sections", "start_learning_task", "read_learning_task",
         ):
             self.assertIn(name, TOOL_NAMES)
+
+
+class WorkbenchClientTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_task_sends_service_and_student_headers(self) -> None:
+        captured: dict = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured["url"] = str(request.url)
+            captured["headers"] = dict(request.headers)
+            captured["body"] = json.loads(request.content)
+            return httpx.Response(200, json={
+                "id": "run-1", "course_id": 1, "goal": "练习 BFS", "scope": "node:uid-1",
+                "minutes": 20, "version": 1, "status": "active", "phase": "learning",
+                "current_activity_id": "activity-1", "section_uid": "uid-1", "activities": [],
+            })
+
+        client = WorkbenchClient("http://backend.invalid/api/internal/agentarts/workbench", "token", 66)
+        await client._client.aclose()
+        client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        result = await client.start_task(course_id=1, section_uid="uid-1", goal="练习 BFS")
+        self.assertEqual(result["id"], "run-1")
+        self.assertEqual(captured["headers"]["x-service-token"], "token")
+        self.assertEqual(captured["headers"]["x-student-id"], "66")
+        self.assertEqual(captured["body"]["scope"], "node:uid-1")
+        self.assertEqual(captured["body"]["scope_confirmed"], True)
+        await client.close()
 
 
 class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
@@ -121,6 +166,20 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         await agent.run("6.3 再讲讲 BFS", "session-reply")
         self.assertNotIn("reply_to_id", bodies[0])
         self.assertEqual(bodies[1].get("reply_to_id"), "turn-1")
+        await agent.close()
+
+    async def test_start_task_creates_formal_run_action(self) -> None:
+        agent = make_agent()
+        fake = FakeWorkbench()
+        agent.workbench = fake
+        result = await agent.run("开始学习 6.3 图的遍历 BFS", "task-1")
+        self.assertEqual(len(fake.calls), 1)
+        self.assertEqual(fake.calls[0]["section_uid"], "9e5f790b-c596-4bab-83ea-9b390b12ebba")
+        self.assertIn("已创建正式学习任务", result.text)
+        self.assertEqual(result.actions, [{
+            "kind": "learning_task", "run_id": "run-1",
+            "goal": "开始学习 6.3 图的遍历 BFS", "status": "active",
+        }])
         await agent.close()
 
     async def test_session_survives_new_agent_instance(self) -> None:

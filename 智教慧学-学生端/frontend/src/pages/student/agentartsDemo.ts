@@ -1,4 +1,4 @@
-import type { AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall } from '@/api/agentarts'
+import type { AgentArtsAction, AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall } from '@/api/agentarts'
 
 export type AgentArtsTurnStatus = 'pending' | 'success' | 'error' | 'cancelled'
 
@@ -9,6 +9,7 @@ export interface AgentArtsTurn {
   status: AgentArtsTurnStatus
   toolCalls: AgentArtsToolCall[]
   sources: string[]
+  actions: AgentArtsAction[]
   sessionId?: string
   runtime?: AgentArtsRuntime
   elapsedMs?: number
@@ -42,6 +43,7 @@ export function createAgentArtsTurn(role: AgentArtsTurn['role'], content = ''): 
     status: role === 'assistant' ? 'pending' : 'success',
     toolCalls: [],
     sources: [],
+    actions: [],
   }
 }
 
@@ -61,6 +63,15 @@ export function assistantTurnFromResponse(
     sources: response.sources
       .filter(item => typeof item === 'string' && item.trim())
       .map(item => item.trim()),
+    actions: (response.actions ?? [])
+      .filter(item => item.kind === 'learning_task' && item.run_id)
+      .slice(0, 3)
+      .map(item => ({
+        kind: 'learning_task' as const,
+        run_id: item.run_id,
+        goal: item.goal,
+        status: item.status,
+      })),
     sessionId: response.session_id,
     runtime: response.runtime,
     elapsedMs,
