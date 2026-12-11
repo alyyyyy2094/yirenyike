@@ -1,8 +1,8 @@
 # AgentArts 竞赛学生网页验收
 
-> 类型：验收 | 状态：工程实现 + 本机真实运行时四问通过；生产发布待验 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
+> 类型：验收 | 状态：工程实现 + 本机/ECS 演示环境通过；生产回滚与多账号待验 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
 > 关联：[竞赛网页计划](../plans/一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[工作台能力迁移计划](../plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)、[接口](../interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md)
-> 边界：本记录证明本机页面、代理、开关、完整工作台页签和真实 AgentArts 四问；未做多账号运行时隔离、Caddy/ECS 发布和下线演练，不代表目标生产环境已发布。
+> 边界：本记录证明本机页面、代理、开关、完整工作台页签、真实 AgentArts 四问，以及 ECS v10 运行时/正式任务桥/Caddy 静态前端全链路；未做多账号运行时隔离、生产回滚和下线演练，不代表可长期无人运维。
 
 ## 结论
 
@@ -11,6 +11,7 @@
 - 后端 `/api/agentarts/chat`：学生 JWT、服务端运行时地址/API Key、会话命名空间、字段白名单和错误映射；
 - 前端 `/student/chat/agentarts`：两个页签，**教学任务**复用完整 `LearningWorkspace`，**AgentArts 对话**保留四问、工具/来源和运行详情；
 - 正式任务仍由原 backend P3/P4 与 `LearningWriteEntry` 执行，未把判分、掌握度、SM-2 或任务账本搬到云端；
+- ECS 已部署 `teaching-agent:v10`、正式任务桥和 Caddy 静态前端；AgentArts 创建 6.3 任务后可在 ECS 工作台打开待确认安排；
 - 前后端开关默认关闭；原 `Chat.vue`、`useChat` 和 `/student/plan` 未改。
 
 ## 交付文件
@@ -44,13 +45,17 @@
 | 后端契约与目录模型 | 代理 + 桥 + 学习任务契约 + OpenAPI 导出器 | 合计 **30 passed** |
 | backend 导入冒烟 | `python -c "import app.main"` | `import ok` |
 | OpenAPI/TS 漂移 | `tools/export_openapi.py --check` | `contract types up to date` |
-| 响应模型闸门 | `tools/audit_response_models.py --check` | `159/255 modeled`，无新增缺失 |
+| 响应模型闸门 | `tools/audit_response_models.py --check` | `162/258 modeled`，无新增缺失 |
 | 前端全量单测 | `npm run test` | **56 文件 / 398 passed** |
 | 前端类型检查 | `npx vue-tsc --noEmit` | 通过 |
 | 前端生产构建（显式开启） | `VITE_AGENTARTS_DEMO_ENABLED=true npm run build` | 通过 |
 | backend `/ready` | 本机 Docker + backend + AI | `ready`，迁移 060，AI ok |
 | 工作台页签 | 打开任务历史并进入一个已完成任务 | 读取到 2 个已完成任务；进入 8.5 归并排序后 URL 保持 `/student/chat/agentarts?task=...`，完整任务/步骤/8/8 进度正常；未新建/提交正式任务，避免改动演示数据 |
 | 正式任务桥真实本机 | bridge `POST /runs` → `POST commands end` → `DELETE` | 6.3 任务创建为 `awaiting_confirmation`，结束后 `ended`，删除 200；测试任务已清理 |
+| ECS 运行时 | AgentArts `yirenyike-highcode` | 镜像 `teaching-agent:v10`，版本 `v10`，状态 READY；环境含 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID` |
+| ECS 后端桥 | `/session-<随机>/workbench/runs` | 401 缺学生头、405 无 GET 路由符合预期；带 `X-Student-ID:66` 可读任务 |
+| ECS 前端 | Caddy 静态页 + `/api/*` 代理 | `/` 与 `/student/chat/agentarts` 返回 SPA，`/health` 200，`/api/learning/catalogs` 403 |
+| ECS 全链路 | 页面 AgentArts 输入“开始学习 6.3 图的遍历 BFS” | 创建任务并出现“打开教学任务”；点击后切到“教学任务”，打开待确认安排并显示“确认并开始” |
 | AgentArts 四问 | 本机页面 + 真实运行时 | 4/4 有回答、工具和来源 |
 
 ### 真实四问明细
@@ -73,16 +78,17 @@
 | backend 代理 401/403/超时/空响应有明确错误，不把错误当成功 | 工程通过 | 18 项代理测试覆盖；上游 401/403 映射为 502，避免前端登出 |
 | 原 `Chat.vue` 与 `useChat` 无行为变化；原前端测试、类型检查、生产构建通过 | 工程通过 | 未改原聊天文件；前端全量 398 项、`vue-tsc`、构建通过 |
 | 正式任务在学习工作台内可用 | 本机通过 | “教学任务”页签复用 `LearningWorkspace`，任务历史读取正常；进入已完成任务后 URL 仍为 `/student/chat/agentarts?task=...`，未新建/提交正式任务 |
-| AgentArts 对话创建正式任务 | 代码/单测通过，线上未部署 | 内部桥和 highcode 工具有 5 + 11 项测试；`teaching-agent:v8` 未重建，比赛环境暂不会出现任务动作 |
+| AgentArts 对话创建正式任务 | ECS 演示环境通过 | 高代码 v10 创建 6.3 任务并返回动作；点击“打开教学任务”后 ECS 工作台打开同一任务并显示“确认并开始” |
 | 下线演练：关开关 + 停路由/代理后，原程序仍可登录、聊天、练习 | 未执行 | 已验证默认关闭构建；停运行时、Caddy/Redis/演示数据清理需在演示环境按接口文档执行 |
 
 ## 未验证与风险
 
-- **正式任务桥代码已实现，线上运行时未重建**：仓库已有 `start_learning_task`/`read_learning_task`、backend 内部桥和 `actions` 投影；线上 `teaching-agent:v8` 尚未重建，比赛环境还不会出现“打开教学任务”动作。工作台页签本身仍走本地 P3/P4。
-- **正式任务 UI 提交未验收**：bridge 真实创建/结束/删除 6.3 任务通过；未在工作台点击提交作答，避免污染演示学生数据；highcode 云上工具仍需镜像重建后再验。
+- **正式任务 UI 提交未验收**：bridge 真实创建/结束/删除 6.3 任务通过；ECS 页面已打开待确认任务，但未点击“确认并开始”后提交作答，避免污染演示学生数据。
 - **单学生限制**：正式任务桥只允许 `AGENTARTS_DEMO_STUDENT_ID` 指定的演示学生；运行时的 MCP/辅导身份仍由部署侧令牌决定，不实现运行时侧多账号隔离。
-- **生产部署未验**：前端构建到 ECS/Caddy、IP 证书续期、ECS 开关机、运行时费用和下线演练仍待演示环境执行。
-- **真实浏览器 Network 未抓取**：四问已通过页面调用成功，但未逐项记录 Network 头。
+- **生产回滚/长期稳定性未验**：未做 Caddy 回滚、运行时 v9 回退、ECS 重启、IP 证书续期、计费关机和长时间运行试验。
+- **真实浏览器 Network 未抓取**：四问和正式任务动作已通过页面调用成功，但未逐项记录 Network 头。
+- **ECS 前端为演示部署**：当前通过 Caddy 静态目录 + `docker cp` 提供 SPA，未改成可重建的镜像/volume；容器重建后需重新拷贝或补 compose volume。
+- **测试任务残留**：ECS 有一条验证创建的 6.3 待确认任务；如不需要可在工作台结束并删除。
 
 ## 复跑命令
 

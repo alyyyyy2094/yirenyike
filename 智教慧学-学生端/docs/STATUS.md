@@ -12,11 +12,11 @@
 - [x] 已部署 `teaching-agent:v8`：新增评测模式确定性求解器，60 题 **60/60（100%）**、0 API 错误、平均 1177.5 ms；无小节题面不再自动误走 `/sections/tutor`。见[改造记录](engineering/AgentArts-P1-P3改造-2026-12-11.md)与[评测](verification/AgentArts-60题准确率-2026-12-11.md)；待验多账号、学生网页（P4）、稳定性。
 ## AgentArts 竞赛学生网页（2026-12-11，负责人：项目维护者）
 - [x] P1～P4：新增 backend `/api/agentarts/chat` 学生 JWT 代理、`/student/chat/agentarts` 页面与菜单；页面两个页签，**教学任务**复用完整 `LearningWorkspace`（目标确认/任务/活动/提交/诊断/回执/历史，内部导航留在竞赛页），**AgentArts 对话**保留四问、工具/来源和运行详情。前后端默认关闭，关闭时 backend 404、前端不注册路由。
-- [x] API Key 只从 backend 环境变量读取；请求严格拒绝 `student_id` 等额外字段，会话按学生 JWT 命名空间隔离，工具参数/结果只投影为工具名与短来源。
-- [x] 顺带补齐 P1～P3 遗留的 `GET /api/learning/sections/directory` 响应模型；OpenAPI/TS 重新生成，响应模型闸门恢复。
-- [x] 验证：backend 代理 16 项（含契约合计 23）、前端全量 **56 文件/398 项**、`vue-tsc`、显式开启生产构建、导入冒烟、OpenAPI/响应模型检查通过。见[接口](interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md)与[验收](verification/AgentArts竞赛学生网页验收-2026-12-11.md)。
+- [x] API Key 只从 backend 环境变量读取；请求严格拒绝 `student_id` 等额外字段，会话按学生 JWT 命名空间隔离，工具参数/结果只投影为工具名与短来源；顺带补齐 `GET /api/learning/sections/directory` 响应模型并恢复契约闸门。
+- [x] 验证：backend 代理 18 项、正式任务桥 5 项（含契约合计 30）、highcode 11 项、前端全量 **56 文件/398 项**、`vue-tsc`、显式开启生产构建、导入冒烟、OpenAPI/响应模型检查通过。见[接口](interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md)与[验收](verification/AgentArts竞赛学生网页验收-2026-12-11.md)。
 - [x] 本机 Docker + backend + frontend + AI + Agent 已启动；真实 AgentArts 四问 **4/4** 通过（证据 1.16/9/7/6、BFS 队列、复合证据+辅导、教材原文），工作台历史可读取并打开 8.5 任务；正式任务桥本机创建 6.3（待确认）→ 结束 → 删除通过。
-- [ ] 正式任务桥代码已完成（backend 内部桥 + highcode `start/read_learning_task` + `actions`，5+11 项测试），但 `teaching-agent:v8` 未重建；真实浏览器 Network、多账号运行时隔离、Caddy/ECS 发布和下线演练未验；见[迁移计划](plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)。
+- [x] ECS 演示环境：`teaching-agent:v10` 已部署 READY；backend 桥与 Caddy `/session-<随机>/workbench` 已通；Caddy 静态前端 + `/api` 代理可用；页面创建 6.3 任务 → “打开教学任务” → 工作台显示“确认并开始”全链路通过。
+- [ ] 正式任务 UI 提交、真实浏览器 Network、多账号运行时隔离、Caddy/ECS 回滚与下线演练未验；见[迁移计划](plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)。
 ## 工作台意图执行与 ReAct 上下文（负责人：Codex）
 - [x] 2026-12-09：复合动作按原话逐步执行，普通待答可换题型和题源。隔离真实模型 17/17 组、40 回合通过，另确认待答补充联网会实际请求 OpenDSA。[验收](verification/工作台意图执行与结果校验-验收-2026-12-08.md#复合意图和出题约束复验)。同日固定演示保存可复用输入，二路归并在原数组上切换流程和表格。旧记录从已校验的固定产物恢复，误进入的澄清可重新路由。隔离真实模型 7/7 组、20 回合通过。[验收](verification/工作台意图执行与结果校验-验收-2026-12-08.md#固定演示续接复验)。2026-12-08：兼容方法别名和同会话算例的条件修改，普通带练切换请求在判题前分流。演示结果校验及一次协调者补救接入 P5，补齐二路归并图示，隔离真实模型 5/5 组、13 回合通过。[意图验收](verification/工作台意图执行与结果校验-验收-2026-12-08.md)；路由和协调者新增有界 ReAct 上下文，同模型有效成对通过数 **5/9 → 9/9**，总 token 增约 **11.4%**，调用数相同。无迁移，本机业务服务待部署验证。[上下文计划](plans/一人一课-工作台ReAct上下文与对照-计划-2026-12-08.md) · [上下文接口](interfaces/工作台ReAct上下文投影-接口-2026-12-08.md) · [对照验收](verification/工作台ReAct上下文对照-验收-2026-12-08.md)
 ## 代码架构长期维护与并行治理（2026-12-04，负责人：项目维护者，[计划](plans/一人一课-代码架构长期维护与并行治理-计划-2026-12-04.md)：AM-01～AM-14 / 四条 lane / 文件所有权与验收边界）

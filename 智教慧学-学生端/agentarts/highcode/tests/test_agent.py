@@ -178,7 +178,7 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("已创建正式学习任务", result.text)
         self.assertEqual(result.actions, [{
             "kind": "learning_task", "run_id": "run-1",
-            "goal": "开始学习 6.3 图的遍历 BFS", "status": "active",
+            "goal": "6.3 图的遍历 学习任务", "status": "active",
         }])
         await agent.close()
 

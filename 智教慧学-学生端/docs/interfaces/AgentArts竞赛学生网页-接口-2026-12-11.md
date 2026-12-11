@@ -89,6 +89,9 @@ GET  /api/internal/agentarts/workbench/runs/{run_id}
 POST /api/internal/agentarts/workbench/runs/{run_id}/commands
 ```
 
+公网复用现有 Caddy `/session-<随机>` 能力路径：`/session-<随机>/workbench/*` 重写到
+`/api/agentarts/sessions/workbench/*`，不需要新增 Caddy 入口。
+
 - 鉴权：`X-Service-Token` + `X-Student-ID`；学生必须等于 `AGENTARTS_DEMO_STUDENT_ID`。
 - `POST /runs` 复用 `LearningWriteEntry.create_run`，要求 `scope=node:<section_uid>`、`scope_confirmed=true`、`minutes>=10`。
 - 返回只投影任务 `id/goal/status/version/section_uid/current_activity_id` 和步骤标题，不返回题目、答案、辅导或诊断正文。

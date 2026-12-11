@@ -240,10 +240,10 @@ TOOL_DEFS: list[dict[str, Any]] = [
                 "properties": {
                     "course_id": {"type": "integer", "description": "课程 ID，演示课程为 1"},
                     "section_uid": {"type": "string", "description": "目录中的小节 UID"},
-                    "goal": {"type": "string", "description": "学生原话中的学习目标"},
+                    "goal": {"type": "string", "description": "可留空；运行时按小节生成通用学习目标，避免细目标绕过确认"},
                     "minutes": {"type": "integer", "minimum": 10, "maximum": 120},
                 },
-                "required": ["course_id", "section_uid", "goal"],
+                "required": ["course_id", "section_uid"],
             },
         },
     },
@@ -487,10 +487,14 @@ class TeachingAgent:
         if name == "start_learning_task":
             if self.workbench is None:
                 raise WorkbenchError("正式任务桥未配置")
+            section_uid = str(arguments.get("section_uid") or "")
+            section = next((item for item in self.sections.all() if item.uid == section_uid), None)
+            # 通用任务入口不接受“BFS/快排”等细目标，否则会要求学生先走目标确认。
+            goal = f"{section.code} {section.title} 学习任务".strip() if section else "当前小节学习任务"
             return await self.workbench.start_task(
                 course_id=int(arguments.get("course_id") or self.course_id),
-                section_uid=str(arguments.get("section_uid") or ""),
-                goal=str(arguments.get("goal") or ""),
+                section_uid=section_uid,
+                goal=goal,
                 minutes=int(arguments.get("minutes") or 20),
             )
         if name == "read_learning_task":
