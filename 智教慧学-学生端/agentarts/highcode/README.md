@@ -1,6 +1,6 @@
 # 一人一课高代码 AgentArts 运行时
 
-> 类型：交接 | 状态：v11 源码完成（正式任务全编排），v10 云上回滚 | 创建：2026-12-10 | 更新：2026-12-12 | 负责人：项目维护者
+> 类型：交接 | 状态：已部署 v12（正式任务全编排），v10 云上回滚 | 创建：2026-12-10 | 更新：2026-12-12 | 负责人：项目维护者
 > 边界：只读教学 + 正式任务受控编排；判分、掌握度、SM-2、任务账本和作答提交仍由 backend `LearningWriteEntry` 负责。
 
 ## 作用
@@ -107,7 +107,7 @@ python -m unittest discover -s tests -v
 cd 智教慧学-学生端/agentarts
 docker buildx build --platform linux/arm64 \
   -f highcode/Dockerfile \
-  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v11 \
+  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v12 \
   --push .
 ```
 

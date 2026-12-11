@@ -1,4 +1,4 @@
-# AgentArts 竞赛学生网页接口
+﻿# AgentArts 竞赛学生网页接口
 
 > 类型：接口 | 状态：已实现（默认关闭）；正式任务全编排首版 | 创建：2026-12-11 | 更新：2026-12-12 | 负责人：项目维护者
 > 关联：[计划](../plans/一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[正式任务全编排计划](../plans/一人一课-AgentArts正式任务全编排-计划-2026-12-12.md)、[高代码改造](../engineering/AgentArts-P1-P3改造-2026-12-11.md)、[验收](../verification/AgentArts竞赛学生网页验收-2026-12-11.md)
@@ -28,7 +28,7 @@ AGENTARTS_DEMO_ENABLED=false
 AGENTARTS_INVOKE_URL=
 AGENTARTS_API_KEY=
 AGENTARTS_RUNTIME_NAME=yirenyike-highcode
-AGENTARTS_RUNTIME_IMAGE=teaching-agent:v11
+AGENTARTS_RUNTIME_IMAGE=teaching-agent:v12
 AGENTARTS_TIMEOUT_SECONDS=120
 
 # 正式任务桥（默认关闭）
@@ -69,7 +69,7 @@ VITE_AGENTARTS_DEMO_ENABLED=false
   "session_id": "demo-1",
   "runtime": {
     "name": "yirenyike-highcode",
-    "image": "teaching-agent:v11"
+    "image": "teaching-agent:v12"
   },
   "sources": ["6.3 图的遍历"],
   "actions": [
@@ -142,7 +142,7 @@ POST   /api/internal/agentarts/workbench/diagnoses/{diagnosis_id}/checks
 - `POST /current/answer` 只接受学生明确给出的答案；判分、掌握度、SM-2 和学习账本由 backend 在同一事务写入口完成。
 - 返回投影任务、活动、回执、判分说明、诊断摘要和辅导短来源；不返回题目答案键、数据库连接、JWT 或模型密钥。
 - 开关：`AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时 404，未配置演示学生时 503。
-- 线上部署：`teaching-agent:v11` 需重建并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
+- 线上部署：`teaching-agent:v12` 已部署并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
 
 ## 上游错误映射
 

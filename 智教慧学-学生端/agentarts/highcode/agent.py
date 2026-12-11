@@ -445,9 +445,38 @@ def _task_brief(run: dict[str, Any]) -> str:
     current = run.get("current_activity_id")
     for item in run.get("activities") or []:
         if isinstance(item, dict) and item.get("id") == current:
-            line += f"，当前活动：{_ACTIVITY_MODE.get(str(item.get('mode')), item.get('mode'))}·{item.get('title')}"
+            title = str(item.get("title") or "").rstrip("。．.")
+            line += f"，当前活动：{_ACTIVITY_MODE.get(str(item.get('mode')), item.get('mode'))}·{title}"
             break
     return line
+
+
+def _action_label(run: dict[str, Any], content: dict[str, Any] | None, tool_name: str = "") -> str:
+    status = str(run.get("status") or "")
+    if status == "awaiting_confirmation":
+        return "查看待确认安排"
+    if content and content.get("question_description"):
+        return "查看当前题目"
+    if status in ("completed", "ended"):
+        return "查看任务回执"
+    if tool_name == "acknowledge_learning_activity":
+        return "查看下一步"
+    current = run.get("current_activity_id")
+    for item in run.get("activities") or []:
+        if isinstance(item, dict) and item.get("id") == current:
+            if item.get("mode") in ("practice", "independent_check"):
+                return "查看当前题目"
+            if item.get("mode") == "learn":
+                return "查看当前活动"
+    return "打开教学任务"
+
+
+def _option_line(index: int, text: object) -> str:
+    label = chr(ord("A") + index)
+    value = str(text or "")
+    if re.match(rf"^\s*{label}\s*[.、:：)）]", value):
+        return value
+    return f"{label}. {value}"
 
 
 def parse_graph(text: str) -> tuple[list[list[str]], str | None]:
@@ -971,19 +1000,13 @@ class TeachingAgent:
                 if not run_id:
                     continue
                 content = candidate.get("content") if isinstance(candidate.get("content"), dict) else None
-                label = "打开教学任务"
-                if run.get("status") == "awaiting_confirmation":
-                    label = "查看待确认安排"
-                elif content and content.get("question_description"):
-                    label = "查看当前题目"
-                elif content:
-                    label = "查看当前活动"
-                elif run.get("status") in ("completed", "ended"):
-                    label = "查看任务回执"
+                label = _action_label(run, content, item.name)
                 key = (run_id[:80], label)
                 if key in seen:
                     continue
                 seen.add(key)
+                # 同一轮先读后写时，后面的最新状态覆盖前面的快照。
+                actions = [row for row in actions if row.get("run_id") != run_id[:80]]
                 actions.append({
                     "kind": "learning_task",
                     "run_id": run_id[:80],
@@ -1092,7 +1115,7 @@ class TeachingAgent:
                     options = content.get("question_options")
                     if isinstance(options, list):
                         lines.append("选项：" + "；".join(
-                            f"{chr(ord('A') + i)}. {text}" for i, text in enumerate(options[:6])
+                            _option_line(i, text) for i, text in enumerate(options[:6])
                         ))
                     elif isinstance(options, dict):
                         lines.append("选项：" + "；".join(
