@@ -133,6 +133,22 @@ class FakeWorkbench:
         self.calls.append(("retry_practice", {}))
         return {"run": self._task(), "notice": "已追加补练"}
 
+    async def warmup(self, answer: str) -> dict:
+        self.calls.append(("warmup", {"answer": answer}))
+        return {"run": self._task(), "warmup": {"correct": True, "message": "热身判断正确"}}
+
+    async def replace(self) -> dict:
+        self.calls.append(("replace", {}))
+        return {"run": self._task(), "notice": "已换题"}
+
+    async def recover(self) -> dict:
+        self.calls.append(("recover", {}))
+        return {"run": self._task(), "receipt": {"id": "attempt-1", "correct": True}}
+
+    async def delete_task(self, run_id: str) -> dict:
+        self.calls.append(("delete_task", {"run_id": run_id}))
+        return {"deleted": True, "run_id": run_id}
+
     async def close(self) -> None:
         return None
 
@@ -183,7 +199,8 @@ class ToolDefinitionTests(unittest.TestCase):
             "list_sections", "start_learning_task", "read_learning_task", "list_learning_tasks",
             "control_learning_task", "enter_learning_activity", "acknowledge_learning_activity",
             "answer_learning_activity", "hint_learning_activity", "tutor_learning_task",
-            "diagnose_learning_task", "retry_learning_activity",
+            "diagnose_learning_task", "retry_learning_activity", "warmup_learning_activity",
+            "replace_learning_activity", "recover_learning_task", "delete_learning_task",
         ):
             self.assertIn(name, TOOL_NAMES)
 
@@ -299,6 +316,22 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         diagnosed = await agent.run("诊断一下我的答案", "task-flow")
         self.assertEqual(fake.calls[-1], ("diagnose", {}))
         self.assertIn("队列顺序错误", diagnosed.text)
+        await agent.close()
+
+    async def test_warmup_replace_recover_and_delete(self) -> None:
+        agent = make_agent()
+        fake = FakeWorkbench()
+        agent.workbench = fake
+        await agent.run("热身选 A", "task-extra")
+        self.assertEqual(fake.calls[-1], ("warmup", {"answer": "A"}))
+        await agent.run("换一道", "task-extra")
+        self.assertEqual(fake.calls[-1], ("replace", {}))
+        await agent.run("同步结果", "task-extra")
+        self.assertEqual(fake.calls[-1], ("recover", {}))
+        deleted = await agent.run("删除任务", "task-extra")
+        self.assertEqual(fake.calls[-2][0], "list_tasks")
+        self.assertEqual(fake.calls[-1][0], "delete_task")
+        self.assertEqual(deleted.actions, [])
         await agent.close()
 
     async def test_read_current_task_without_run_id(self) -> None:

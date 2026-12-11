@@ -149,7 +149,8 @@ _TASK_TOOLS = {
     "start_learning_task", "read_learning_task", "list_learning_tasks",
     "control_learning_task", "enter_learning_activity", "acknowledge_learning_activity",
     "answer_learning_activity", "hint_learning_activity", "tutor_learning_task",
-    "diagnose_learning_task", "retry_learning_activity",
+    "diagnose_learning_task", "retry_learning_activity", "warmup_learning_activity",
+    "replace_learning_activity", "recover_learning_task",
 }
 
 
@@ -210,8 +211,23 @@ def _project_actions(raw: object) -> list[dict[str, str]]:
                 "activity_id": _clean_label(run.get("current_activity_id"), 80),
             })
             if len(actions) >= 3:
-                return actions
-    return actions
+                break
+    deleted = _deleted_run_ids(raw)
+    return [row for row in actions if row.get("run_id") not in deleted]
+
+
+def _deleted_run_ids(raw: object) -> set[str]:
+    items = raw if isinstance(raw, list) else []
+    deleted: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict) or item.get("name") != "delete_learning_task":
+            continue
+        result = item.get("result")
+        if isinstance(result, dict) and result.get("deleted"):
+            run_id = str(result.get("run_id") or "").strip()
+            if run_id:
+                deleted.add(run_id)
+    return deleted
 
 
 def _upstream_error(status_code: int) -> HTTPException:
