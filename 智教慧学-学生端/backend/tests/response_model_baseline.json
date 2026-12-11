@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
-  "total_operations": 258,
-  "modeled_operations": 162,
+  "total_operations": 312,
+  "modeled_operations": 216,
   "missing": [
     {
       "method": "POST",

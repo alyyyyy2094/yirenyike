@@ -140,6 +140,7 @@ def test_chat_projects_learning_task_action(authenticated, demo, monkeypatch):
     assert response.status_code == 200
     assert response.json()["actions"] == [{
         "kind": "learning_task", "run_id": "run-1", "goal": "练习 6.3 BFS", "status": "active",
+        "label": "打开教学任务", "activity_id": "",
     }]
     assert "hidden" not in response.text and "secret-uid" not in response.text
 
@@ -281,4 +282,5 @@ def test_action_projection_only_exposes_task_identity():
     ])
     assert actions == [{
         "kind": "learning_task", "run_id": "run-1", "goal": "练习 6.3 BFS", "status": "active",
+        "label": "打开教学任务", "activity_id": "",
     }]

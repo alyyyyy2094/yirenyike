@@ -29,6 +29,17 @@
       >
         {{ question }}
       </button>
+      <span class="quick-divider" aria-hidden="true" />
+      <button
+        v-for="question in AGENTARTS_TASK_QUESTIONS"
+        :key="question"
+        class="quick-chip quick-chip-task"
+        type="button"
+        :disabled="loading"
+        @click="askQuick(question)"
+      >
+        {{ question }}
+      </button>
       <span class="quick-hint">点击直接提问</span>
     </section>
 
@@ -77,12 +88,12 @@
               <div v-if="turn.actions.length" class="task-actions">
                 <button
                   v-for="action in turn.actions"
-                  :key="action.run_id"
+                  :key="action.run_id + action.label"
                   class="task-action"
                   type="button"
                   @click="emit('open-task', action.run_id)"
                 >
-                  打开教学任务{{ action.goal ? `：${action.goal}` : '' }}
+                  {{ action.label || `打开教学任务${action.goal ? `：${action.goal}` : ''}` }}
                 </button>
               </div>
 
@@ -145,6 +156,7 @@ import {
 } from '@/api/agentarts'
 import {
   AGENTARTS_QUICK_QUESTIONS,
+  AGENTARTS_TASK_QUESTIONS,
   agentArtsRuntimeRows,
   assistantTurnFromResponse,
   createAgentArtsTurn,
@@ -386,6 +398,17 @@ watch(
 }
 .quick-chip:hover:not(:disabled) { border-color: var(--accent-border); color: var(--color-primary); }
 .quick-chip:disabled { opacity: .5; cursor: not-allowed; }
+.quick-divider {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  background: var(--bg-divider);
+}
+.quick-chip-task {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--color-primary);
+}
 .quick-hint {
   flex: 0 0 auto;
   color: var(--text-tertiary);
