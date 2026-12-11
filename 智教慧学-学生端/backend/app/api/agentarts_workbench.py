@@ -729,6 +729,18 @@ async def diagnose_current_activity(
     )
     latest = (result.get("run") or {}).get("diagnoses") or []
     diagnosis = latest[-1] if isinstance(latest, list) and latest else None
+    projected = _project_diagnosis(diagnosis)
+    if not projected or not (projected.get("summary") or projected.get("explanation")):
+        # 模型诊断不可用时，回退到作答结果里的确定性规则诊断，避免只返回“暂未完成”。
+        fallback = await LearningRunService().attempt_result(db, student, str(attempt["id"]))
+        deterministic = _project_diagnosis(fallback.get("diagnosis"))
+        if deterministic and (deterministic.get("summary") or deterministic.get("explanation")):
+            return _mutation(
+                result["run"], diagnosis=deterministic,
+                explanation=fallback.get("explanation") or "",
+                notice="模型诊断暂未完成，已返回规则诊断。",
+                activity=activity,
+            )
     return _mutation(
         result["run"], diagnosis=diagnosis,
         notice="诊断已保存。" if diagnosis else "诊断请求已受理。",
