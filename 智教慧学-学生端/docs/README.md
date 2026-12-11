@@ -24,6 +24,7 @@
 | [AgentArts ECS 部署与 MCP 接入](engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md) | 贵阳一演示栈、Let's Encrypt IP 证书、公网 MCP 与 7 工具接入、已知边界 |
 | [AgentArts 高代码 P1～P3 改造](engineering/AgentArts-P1-P3改造-2026-12-11.md) | 47 节目录/知识库、Redis 会话、reply_to_id、工具补齐与复合意图；已部署 v7 |
 | [AgentArts 60 题准确率](verification/AgentArts-60题准确率-2026-12-11.md) | v7 基线 0/60；v8 评测模式 60/60（100%）、0 API 错误；含无小节路由修复 |
+| [AgentArts 60 题明细表](verification/AgentArts-60题评测明细表-2026-12-11.md) | 60 行逐题表格：题目、标准答案、实际答案、结果、耗时；附 CSV |
 | [代码清理 P0～P3 验收](verification/代码清理P0-P3-验收-2026-12-08.md) | 提示词口径、零引用 shim、backend 死配置与静默降级修复的验收证据 |
 | [AM-01 追加合并事务化验收](verification/架构治理AM01追加合并事务化验收-2026-12-04.md) | 单事务回滚、图级合并互斥与真实 AGE 并发验证 |
 | [AM-02 迁移缓存异步修复验收](verification/架构治理AM02迁移缓存异步修复验收-2026-12-04.md) | 迁移计划异步写入 Redis、确认消费与过期 404 |
