@@ -12,6 +12,7 @@ from app.core.observability import (
 from app.api import mistakes
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
+from app.api import agentarts_sessions
 from app.api import learning_methods
 from app.api import learning_evidence
 from app.api import learning_memory_maintenance
@@ -33,6 +34,7 @@ import logging
 import httpx
 
 from app.services.planning_client import close_shared_http_client, set_shared_http_client
+from app.services.agentarts_session_store import close_store as close_agentarts_session_store
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +75,7 @@ async def lifespan(app):
             await task
         await stop_recovery_task(runtime_task)
         await close_shared_http_client()
+        await close_agentarts_session_store()
 
 
 app = FastAPI(
@@ -117,6 +120,7 @@ app.include_router(teaching_runtime.router, prefix="/api/learning", tags=["教�
 app.include_router(study_plan.router, prefix="/api/learning", tags=["课程学情与学习路线"], dependencies=protected)
 app.include_router(learning_assistant.router, prefix="/api/learning", tags=["学习工具助手"], dependencies=protected)
 app.include_router(learning_assistant.cloud_router, prefix="/api/learning", tags=["限时工具委托"])
+app.include_router(agentarts_sessions.router, prefix="/api/agentarts", tags=["AgentArts 会话"])
 app.include_router(learning_mcp.router, prefix="/api/learning", tags=["学习工具"])
 app.include_router(learning_methods.router, prefix="/api", tags=["方法演示"])
 app.include_router(learning_evidence.router, prefix="/api", tags=["学情证据 P7"])
