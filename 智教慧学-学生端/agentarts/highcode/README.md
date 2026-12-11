@@ -17,6 +17,8 @@
 - **47 节知识库**：镜像内带 `kb/`，用 BM25 检索原文片段；不依赖外部向量库。
 - **会话持久化**：通过 backend `/api/agentarts/sessions/{id}` + Redis 保存；失败时进程内兜底。
 - **多轮辅导**：同一小节把上一轮 `id` 作为 `reply_to_id` 传给 backend，最多连续 3 轮。
+- **评测模式**：请求同时包含“只输出一个 JSON”和 `"answer"` 时，走 `solver.py` 的确定性算法求解，只返回 JSON；普通教学问答不受影响。
+- **无小节不硬辅导**：没有明确小节编号/名称时只返回教材检索片段，不自动把相近小节当成当前小节。
 - 运行时本身不保存模型 Key；DeepSeek 只配置在 ECS 的完整 Agent 服务中。
 
 ## 代码位置
@@ -28,6 +30,7 @@ agentarts/highcode/
 ├─ knowledge.py         # 47 节 Markdown 的 BM25 检索
 ├─ section_directory.py # 动态小节目录（47 节），失败退回 5 节
 ├─ session_store.py     # backend 会话接口 + 内存兜底
+├─ solver.py            # 评测模式确定性算法求解器
 ├─ mcp_client.py        # 最小 MCP 客户端
 ├─ prompts.py           # 系统提示词
 ├─ call_agent.py        # 调已部署运行的脚本

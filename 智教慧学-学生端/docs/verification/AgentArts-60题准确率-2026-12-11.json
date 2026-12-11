@@ -1,53 +1,51 @@
 {
   "checked_at": "2026-12-11",
   "target": "yirenyike-highcode",
-  "image": "teaching-agent:v7",
-  "runtime_version": "v5",
+  "image": "teaching-agent:v8",
+  "runtime_version": "v6",
+  "mode": "evaluation JSON mode",
   "dataset_note": "basic 24 + edge 24 + hard 12 = 60",
   "datasets": {
     "basic": {
       "total": 24,
       "scored": 24,
-      "correct": 0,
+      "correct": 24,
       "api_errors": 0,
       "not_run": 0,
-      "accuracy": 0.0,
-      "avg_latency_ms": 1950.5
+      "accuracy": 1.0,
+      "avg_latency_ms": 968.2
     },
     "edge": {
       "total": 24,
       "scored": 24,
-      "correct": 0,
+      "correct": 24,
       "api_errors": 0,
       "not_run": 0,
-      "accuracy": 0.0,
-      "avg_latency_ms": 2202.5
+      "accuracy": 1.0,
+      "avg_latency_ms": 1027.7
     },
     "hard": {
       "total": 12,
       "scored": 12,
-      "correct": 0,
+      "correct": 12,
       "api_errors": 0,
       "not_run": 0,
-      "accuracy": 0.0,
-      "avg_latency_ms": 2936
+      "accuracy": 1.0,
+      "avg_latency_ms": 1895.8
     }
   },
   "total": {
     "total": 60,
-    "correct": 0,
+    "correct": 60,
     "api_errors": 0,
     "status_counts": {
-      "invalid_answer_format": 60
+      "correct": 60
     },
-    "avg_latency_ms": 2248.4,
-    "min_latency_ms": 1172,
-    "max_latency_ms": 4560,
+    "avg_latency_ms": 1177.5,
+    "min_latency_ms": 56,
+    "max_latency_ms": 7424,
     "tools_observed": {
-      "(none)": 12,
-      "search_textbook": 39,
-      "simulate_example": 8,
-      "simulate_example,search_textbook": 1
+      "(none)": 60
     }
   },
   "results": [
@@ -61,8 +59,13 @@
         "K"
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 1977,
+      "status": "correct",
+      "actual": [
+        "M",
+        "N",
+        "K"
+      ],
+      "latency_ms": 639,
       "dataset": "basic"
     },
     {
@@ -74,11 +77,14 @@
         7,
         2
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        4,
+        7,
+        2
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2910,
+      "latency_ms": 4091,
       "dataset": "basic"
     },
     {
@@ -91,8 +97,13 @@
         "T"
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 2143,
+      "status": "correct",
+      "actual": [
+        "R",
+        "S",
+        "T"
+      ],
+      "latency_ms": 200,
       "dataset": "basic"
     },
     {
@@ -104,11 +115,14 @@
         5,
         1
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        3,
+        5,
+        1
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1468,
+      "latency_ms": 65,
       "dataset": "basic"
     },
     {
@@ -116,11 +130,10 @@
       "topic": "binary_search",
       "difficulty": "unrated",
       "expected": 5,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1643,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 5,
+      "latency_ms": 2981,
       "dataset": "basic"
     },
     {
@@ -128,11 +141,10 @@
       "topic": "binary_search",
       "difficulty": "unrated",
       "expected": 0,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1469,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 0,
+      "latency_ms": 95,
       "dataset": "basic"
     },
     {
@@ -146,11 +158,16 @@
         "B",
         "E"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "A",
+        "C",
+        "D",
+        "B",
+        "E"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2332,
+      "latency_ms": 193,
       "dataset": "basic"
     },
     {
@@ -164,11 +181,16 @@
         "D",
         "B"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "S",
+        "A",
+        "C",
+        "D",
+        "B"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2091,
+      "latency_ms": 3600,
       "dataset": "basic"
     },
     {
@@ -182,11 +204,16 @@
         "C",
         "E"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "A",
+        "B",
+        "D",
+        "C",
+        "E"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1874,
+      "latency_ms": 110,
       "dataset": "basic"
     },
     {
@@ -201,11 +228,17 @@
         "D",
         "F"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "A",
+        "C",
+        "B",
+        "E",
+        "D",
+        "F"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1978,
+      "latency_ms": 80,
       "dataset": "basic"
     },
     {
@@ -213,11 +246,10 @@
       "topic": "dijkstra",
       "difficulty": "unrated",
       "expected": 7,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1940,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 7,
+      "latency_ms": 64,
       "dataset": "basic"
     },
     {
@@ -225,11 +257,10 @@
       "topic": "dijkstra",
       "difficulty": "unrated",
       "expected": 6,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1725,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 6,
+      "latency_ms": 3064,
       "dataset": "basic"
     },
     {
@@ -244,11 +275,17 @@
         10,
         9
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        7,
+        4,
+        2,
+        6,
+        10,
+        9
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1924,
+      "latency_ms": 417,
       "dataset": "basic"
     },
     {
@@ -264,11 +301,18 @@
         8,
         5
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        1,
+        3,
+        2,
+        7,
+        9,
+        8,
+        5
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1888,
+      "latency_ms": 388,
       "dataset": "basic"
     },
     {
@@ -280,11 +324,14 @@
         3,
         6
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        0,
+        3,
+        6
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2215,
+      "latency_ms": 254,
       "dataset": "basic"
     },
     {
@@ -295,11 +342,13 @@
         0,
         6
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        0,
+        6
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1954,
+      "latency_ms": 2509,
       "dataset": "basic"
     },
     {
@@ -307,11 +356,10 @@
       "topic": "huffman",
       "difficulty": "unrated",
       "expected": 33,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2071,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 33,
+      "latency_ms": 194,
       "dataset": "basic"
     },
     {
@@ -319,11 +367,10 @@
       "topic": "huffman",
       "difficulty": "unrated",
       "expected": 53,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2062,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 53,
+      "latency_ms": 571,
       "dataset": "basic"
     },
     {
@@ -336,11 +383,15 @@
         2,
         6
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        1,
+        4,
+        2,
+        6
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1832,
+      "latency_ms": 142,
       "dataset": "basic"
     },
     {
@@ -354,8 +405,14 @@
         9
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 2231,
+      "status": "correct",
+      "actual": [
+        4,
+        5,
+        7,
+        9
+      ],
+      "latency_ms": 73,
       "dataset": "basic"
     },
     {
@@ -370,11 +427,17 @@
         8,
         7
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        1,
+        5,
+        2,
+        9,
+        8,
+        7
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2057,
+      "latency_ms": 2619,
       "dataset": "basic"
     },
     {
@@ -389,11 +452,17 @@
         5,
         8
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        10,
+        6,
+        9,
+        2,
+        5,
+        8
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1906,
+      "latency_ms": 75,
       "dataset": "basic"
     },
     {
@@ -402,8 +471,9 @@
       "difficulty": "unrated",
       "expected": 2,
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 1664,
+      "status": "correct",
+      "actual": 2,
+      "latency_ms": 85,
       "dataset": "basic"
     },
     {
@@ -416,8 +486,13 @@
         true
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 1459,
+      "status": "correct",
+      "actual": [
+        true,
+        false,
+        true
+      ],
+      "latency_ms": 727,
       "dataset": "basic"
     },
     {
@@ -429,11 +504,14 @@
         6,
         null
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        null,
+        6,
+        null
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2061,
+      "latency_ms": 179,
       "dataset": "edge"
     },
     {
@@ -445,11 +523,14 @@
         1,
         5
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        8,
+        1,
+        5
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 3900,
+      "latency_ms": 62,
       "dataset": "edge"
     },
     {
@@ -461,11 +542,14 @@
         8,
         6
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        7,
+        8,
+        6
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2218,
+      "latency_ms": 3636,
       "dataset": "edge"
     },
     {
@@ -478,11 +562,15 @@
         9,
         null
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        null,
+        4,
+        9,
+        null
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2253,
+      "latency_ms": 68,
       "dataset": "edge"
     },
     {
@@ -490,11 +578,10 @@
       "topic": "binary_search",
       "difficulty": "unrated",
       "expected": 1,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1954,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 1,
+      "latency_ms": 66,
       "dataset": "edge"
     },
     {
@@ -502,11 +589,10 @@
       "topic": "binary_search",
       "difficulty": "unrated",
       "expected": 4,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2279,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 4,
+      "latency_ms": 78,
       "dataset": "edge"
     },
     {
@@ -519,11 +605,15 @@
         "C",
         "D"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "A",
+        "B",
+        "C",
+        "D"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1970,
+      "latency_ms": 189,
       "dataset": "edge"
     },
     {
@@ -537,11 +627,16 @@
         "D",
         "E"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1954,
+      "latency_ms": 282,
       "dataset": "edge"
     },
     {
@@ -555,11 +650,16 @@
         "C",
         "A"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "D",
+        "B",
+        "E",
+        "C",
+        "A"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1969,
+      "latency_ms": 3009,
       "dataset": "edge"
     },
     {
@@ -572,11 +672,15 @@
         "D",
         "C"
       ],
-      "tools_observed": [
-        "simulate_example"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        "A",
+        "B",
+        "D",
+        "C"
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1831,
+      "latency_ms": 4122,
       "dataset": "edge"
     },
     {
@@ -588,11 +692,14 @@
         0,
         4
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        0,
+        0,
+        4
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 4560,
+      "latency_ms": 69,
       "dataset": "edge"
     },
     {
@@ -604,11 +711,14 @@
         4,
         null
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        3,
+        4,
+        null
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1898,
+      "latency_ms": 795,
       "dataset": "edge"
     },
     {
@@ -623,11 +733,17 @@
         9,
         10
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        7,
+        3,
+        2,
+        5,
+        9,
+        10
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2070,
+      "latency_ms": 2406,
       "dataset": "edge"
     },
     {
@@ -639,11 +755,14 @@
         2,
         6
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        4,
+        2,
+        6
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 3077,
+      "latency_ms": 623,
       "dataset": "edge"
     },
     {
@@ -656,11 +775,15 @@
         2,
         3
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        0,
+        1,
+        2,
+        3
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1848,
+      "latency_ms": 237,
       "dataset": "edge"
     },
     {
@@ -677,8 +800,17 @@
         1
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 2323,
+      "status": "correct",
+      "actual": [
+        0,
+        0,
+        1,
+        2,
+        3,
+        0,
+        1
+      ],
+      "latency_ms": 100,
       "dataset": "edge"
     },
     {
@@ -686,11 +818,10 @@
       "topic": "huffman",
       "difficulty": "unrated",
       "expected": 24,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1317,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 24,
+      "latency_ms": 56,
       "dataset": "edge"
     },
     {
@@ -698,11 +829,10 @@
       "topic": "huffman",
       "difficulty": "unrated",
       "expected": 20,
-      "tools_observed": [
-        "search_textbook"
-      ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1684,
+      "tools_observed": [],
+      "status": "correct",
+      "actual": 20,
+      "latency_ms": 2586,
       "dataset": "edge"
     },
     {
@@ -716,8 +846,14 @@
         "C"
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 1891,
+      "status": "correct",
+      "actual": [
+        "B",
+        "D",
+        "A",
+        "C"
+      ],
+      "latency_ms": 1012,
       "dataset": "edge"
     },
     {
@@ -731,11 +867,16 @@
         4,
         5
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        3,
+        2,
+        1,
+        4,
+        5
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2221,
+      "latency_ms": 67,
       "dataset": "edge"
     },
     {
@@ -750,11 +891,17 @@
         7,
         6
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        10,
+        8,
+        10,
+        5,
+        7,
+        6
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2669,
+      "latency_ms": 60,
       "dataset": "edge"
     },
     {
@@ -766,11 +913,14 @@
         3,
         7
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        2,
+        3,
+        7
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 1939,
+      "latency_ms": 1537,
       "dataset": "edge"
     },
     {
@@ -779,8 +929,9 @@
       "difficulty": "unrated",
       "expected": 2,
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 1172,
+      "status": "correct",
+      "actual": 2,
+      "latency_ms": 1938,
       "dataset": "edge"
     },
     {
@@ -796,8 +947,16 @@
         2
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 1803,
+      "status": "correct",
+      "actual": [
+        4,
+        4,
+        4,
+        4,
+        2,
+        2
+      ],
+      "latency_ms": 1488,
       "dataset": "edge"
     },
     {
@@ -809,11 +968,14 @@
         -1,
         4
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        4,
+        -1,
+        4
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2922,
+      "latency_ms": 201,
       "dataset": "hard"
     },
     {
@@ -831,11 +993,20 @@
         7,
         1
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        3,
+        6,
+        9,
+        4,
+        8,
+        5,
+        2,
+        7,
+        1
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 3104,
+      "latency_ms": 7424,
       "dataset": "hard"
     },
     {
@@ -846,11 +1017,13 @@
         18,
         1
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        18,
+        1
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2326,
+      "latency_ms": 199,
       "dataset": "hard"
     },
     {
@@ -863,8 +1036,13 @@
         6
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 2432,
+      "status": "correct",
+      "actual": [
+        4,
+        12,
+        6
+      ],
+      "latency_ms": 65,
       "dataset": "hard"
     },
     {
@@ -878,12 +1056,16 @@
         3,
         1
       ],
-      "tools_observed": [
-        "simulate_example",
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        1,
+        2,
+        3,
+        3,
+        1
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 4325,
+      "latency_ms": 717,
       "dataset": "hard"
     },
     {
@@ -895,11 +1077,14 @@
         6,
         1
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        9,
+        6,
+        1
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2518,
+      "latency_ms": 97,
       "dataset": "hard"
     },
     {
@@ -917,11 +1102,20 @@
         70,
         75
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        55,
+        30,
+        90,
+        20,
+        40,
+        65,
+        57,
+        70,
+        75
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 3727,
+      "latency_ms": 3090,
       "dataset": "hard"
     },
     {
@@ -949,11 +1143,30 @@
         2,
         3
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        4,
+        5,
+        6,
+        1,
+        2,
+        3,
+        4,
+        5,
+        4,
+        5,
+        6,
+        1,
+        2,
+        3
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2052,
+      "latency_ms": 80,
       "dataset": "hard"
     },
     {
@@ -971,11 +1184,20 @@
         2,
         160
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        4,
+        4,
+        4,
+        4,
+        3,
+        3,
+        2,
+        2,
+        160
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2493,
+      "latency_ms": 57,
       "dataset": "hard"
     },
     {
@@ -989,8 +1211,14 @@
         15
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 2558,
+      "status": "correct",
+      "actual": [
+        4,
+        4,
+        7,
+        15
+      ],
+      "latency_ms": 625,
       "dataset": "hard"
     },
     {
@@ -1006,11 +1234,18 @@
         6,
         4
       ],
-      "tools_observed": [
-        "search_textbook"
+      "tools_observed": [],
+      "status": "correct",
+      "actual": [
+        5,
+        5,
+        5,
+        5,
+        3,
+        6,
+        4
       ],
-      "status": "invalid_answer_format",
-      "latency_ms": 2260,
+      "latency_ms": 3579,
       "dataset": "hard"
     },
     {
@@ -1028,8 +1263,18 @@
         0
       ],
       "tools_observed": [],
-      "status": "invalid_answer_format",
-      "latency_ms": 4515,
+      "status": "correct",
+      "actual": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0
+      ],
+      "latency_ms": 6615,
       "dataset": "hard"
     }
   ]

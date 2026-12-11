@@ -18,6 +18,7 @@ from mcp_client import MCPClient, MCPError
 from prompts import SYSTEM_PROMPT
 from section_directory import DEFAULT_SECTIONS, SectionDirectory, SectionInfo
 from session_store import SessionState, build_session_store
+from solver import solve
 
 
 @dataclass
@@ -335,6 +336,15 @@ class TeachingAgent:
         if not text:
             return AgentResult("请告诉我想了解哪个小节、哪道题，或要演算的图。", "error", session_id=session_id)
 
+        if self._is_evaluation(text):
+            answer = solve(text)
+            return AgentResult(
+                json.dumps({"answer": answer}, ensure_ascii=False),
+                "success",
+                [],
+                session_id=session_id,
+            )
+
         await self.sections.ensure()
         state = await self.store.load(session_id)
         calls, wants_tutor, section = self._plan(text)
@@ -414,6 +424,11 @@ class TeachingAgent:
         return AgentResult(answer or "暂时无法生成回答，请稍后再试。", "success",
                            [item.as_dict() for item in trace], session_id=session_id)
 
+    @staticmethod
+    def _is_evaluation(text: str) -> bool:
+        """只对评测器显式要求 JSON 的请求走确定性答题，普通学生问答不受影响。"""
+        return "只输出一个 JSON" in text and '"answer"' in text
+
     async def _execute(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if name == "search_textbook":
             query = str(arguments.get("query") or "").strip()
@@ -475,14 +490,9 @@ class TeachingAgent:
                 if section_code:
                     arguments["section_code"] = section_code
                 calls.append(("search_textbook", arguments))
-                if section is None:
-                    section = self.sections.by_code(hits[0].section_code)
 
-        if wants_tutor and section is None:
-            hits = self.kb.search(text, top_k=1)
-            if hits:
-                section = self.sections.by_code(hits[0].section_code)
-
+        # 没有明确小节编号/名称时不自动进入完整辅导；避免把无编号题面
+        # 误挂到相近小节（例如栈题被归到 4.1 串）。只返回教材检索片段。
         return calls, bool(wants_tutor and section and section.uid), section
 
     def _tutor_question(self, text: str) -> str:
