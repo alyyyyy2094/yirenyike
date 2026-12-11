@@ -1,10 +1,10 @@
-import { STUDENT_PLAN } from '@/router/paths'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
 import { learningRunsApi, type ActivityContent, type ConfirmedGoalRef, type GeneralDiagnosis, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef, type WarmupResult } from '@/api/learningRuns'
 import { fetchCourseCatalog, type CourseCatalogItem } from '@/api/catalog'
 import { accountStorageKey } from '@/utils/accountSession'
+import { workspaceBasePath } from './workspaceRoute'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
 const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor|warmup-check)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice|replace)|diagnoses\/[a-f0-9-]{36}\/checks)$/
@@ -15,7 +15,7 @@ export function useLearningRuns() {
   const route = useRoute()
   const router = useRouter()
   function taskLocation(task?: string) {
-    return { path: STUDENT_PLAN, query: task ? { task } : {} }
+    return { path: workspaceBasePath(route.path), query: task ? { task } : {} }
   }
   const runs = ref<LearningRun[]>([])
   const runsHasMore = ref(false)
@@ -309,7 +309,7 @@ export function useLearningRuns() {
         currentRun.value = null
         view.value = null
         lastResult.value = null
-        if (route.query.task === run.id) await router.push({ path: STUDENT_PLAN })
+        if (route.query.task === run.id) await router.push({ path: workspaceBasePath(route.path) })
       }
       return true
     } catch (failure: any) {
