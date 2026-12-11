@@ -1,6 +1,6 @@
 # AgentArts 高代码 P1～P3 改造记录（2026-12-11）
 
-> 类型：交接 | 状态：代码完成、未部署 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
+> 类型：交接 | 状态：已部署 v7、待准确率复验 | 创建：2026-12-11 | 更新：2026-12-11 | 负责人：项目维护者
 > 关联：`agentarts/highcode/`、`backend/app/api/agentarts_sessions.py`、`docs/engineering/AgentArts-ECS部署与MCP接入-2026-12-10.md`
 > 边界：本记录只覆盖高代码运行时的目录、知识库、会话、多轮与复合意图；未改判分、掌握度、任务账本或正式写权限。
 
@@ -8,7 +8,7 @@
 
 高代码运行时已从“演示 5 节 + 进程内 6 轮”升级为可接 47 节、可持久化会话、可续接 backend 辅导线程的版本，并补齐 7 个业务工具与复合意图。
 
-代码已通过离线单元测试；**尚未重建 `v4` 镜像、尚未部署到 ECS/AgentArts，也尚未在真实 MCP/ECS 上复验**。
+代码已通过离线单元测试，并已部署到实测环境：ECS backend 已加载新接口，Caddy 已增加 `/catalog-<随机>`、`/session-<随机>`，SWR 镜像 `teaching-agent:v7` 已推送，AgentArts 运行时已更新到该镜像并处于 READY。真实 47 节目录、Redis 会话、`reply_to_id`、复合意图和知识库检索均已调用验证；60 题准确率评测尚未跑。
 
 ## P1：47 节目录与知识库
 
@@ -50,7 +50,7 @@
 | `backend/app/core/config.py`、`.env.example` | 会话 TTL |
 | `backend/app/core/account_scope.py` | 会话接口服务令牌公开前缀 |
 
-## 部署前必须补的配置
+## 部署配置（2026-12-11 已完成）
 
 高代码运行时的环境变量新增：
 
@@ -80,16 +80,26 @@ python -m unittest discover -s tests -v
 
 结果：7 项通过，覆盖 47 节加载/检索、动态目录、复合意图、`reply_to_id`、跨实例会话、工具声明。
 
+部署后实测（2026-12-11）：
+
+- backend `/api/learning/sections/directory?course_id=1` 返回 **47 节**，首项 1.1；
+- Caddy `/catalog-<随机>` 返回 200、47 节；`/session-<随机>` PUT/GET 200；
+- Redis 中 `agentarts:session:*` 已落盘，抽检 TTL 约 **604443 秒**；
+- AgentArts 运行时镜像 `teaching-agent:v7`，状态 READY；
+- API Key 调用“先看 6.3 证据 + 讲讲 BFS”返回证据摘要和 BFS 讲解；
+- 同一会话第二轮、第三轮的 `learning_section_asks.reply_to_id` 已形成父子链；
+- “6.3 教材原文”命中 `search_textbook` 的 6.3 片段；
+- “4.2 二叉树”能被目录定位到 4.2，并由 backend 指出 4.2 实际是数组与特殊矩阵压缩存储，不再固定回 5 节。
+
 尚未验证：
 
-- 真实 backend 目录接口返回的 47 节数量；
-- Redis 会话接口的跨进程读写；
-- Caddy `/catalog`、`/session` 两条路径；
-- 重建 `teaching-agent:v4` 后的 AgentArts API Key 调用；
-- 60 题准确率评测。
+- 60 题准确率评测；
+- 多账号身份透传与跨学生隔离；
+- 学生网页入口（P4）；
+- 运行时长时间稳定性与冷启动时延。
 
 ## 回滚
 
 - 代码回滚到 `main` 的 `ce7acdbb` 对应高代码版本即可；backend 新增接口不改变既有路由。
 - 未新增数据库迁移；Redis 会话键可独立过期。
-- 部署回滚时把运行时镜像改回 `teaching-agent:v3`，环境变量删除 `SECTION_URL`/`SESSION_URL` 即回到 5 节 + 内存会话。
+- 部署回滚时把运行时镜像改回 `teaching-agent:v3`，环境变量删除 `SECTION_URL`/`SESSION_URL` 即回到 5 节 + 内存会话；Caddy 新增块保留也不影响旧版本。

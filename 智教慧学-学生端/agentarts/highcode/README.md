@@ -92,7 +92,7 @@ python -m unittest discover -s tests -v
 cd 智教慧学-学生端/agentarts
 docker buildx build --platform linux/arm64 \
   -f highcode/Dockerfile \
-  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v4 \
+  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v7 \
   --push .
 ```
 

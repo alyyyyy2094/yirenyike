@@ -9,7 +9,7 @@
 - [ ] 演示前需确认高代码 API Key/ECS 开机与网页渠道 24 小时链接；IP 证书约 6 天自动续期；推理模型“深度思考”展示、完整 AI 能力、备份监控与计费关机未验。
 ## AgentArts 高代码 P1～P3（2026-12-11，负责人：项目维护者）
 - [x] 47 节目录/知识库、Redis 会话、`reply_to_id`、工具补齐与复合意图已改代码；7 项离线单测通过。
-- [ ] 未部署：需重建 `teaching-agent:v4`、Caddy 增加 `/catalog-<随机>` 与 `/session-<随机>`，再复验真实 47 节、Redis 跨进程和 API Key 调用。见[改造记录](engineering/AgentArts-P1-P3改造-2026-12-11.md)。
+- [x] 已部署 `teaching-agent:v7`：Caddy `/catalog-<随机>`/`/session-<随机>` 已加，backend 返回 47 节，Redis TTL 7 天，API Key 复验证据+辅导、多轮父子链和知识库命中。见[改造记录](engineering/AgentArts-P1-P3改造-2026-12-11.md)；待验 60 题准确率、多账号、学生网页（P4）、长时间稳定性。
 ## 代码清理 P0～P3（2026-12-08，分支 `chore/code-cleanup-p0-p3-20261208`）
 - [x] P0 提示词：`prompts/tutor.yaml` 与协调者 `PROMPT` 的免责声明口径冲突（一处要求说明 `unreviewed`、一处禁止），改为只保留「禁止输出免责声明、状态只进元数据」。
 - [x] P1 死代码：删除 11 个零引用 `app.audits` 兼容 shim（`chunk_sharing`/`external_resource_matrix`/`learning_agent_usage`/`learning_algorithm_conventions`/`learning_first_person_eval`/`learning_routing_eval`/`learning_workbench_eval`/`question_sharing`/`stack_resources`/`teaching_experiment`/`workbench_capability_matrix`）；`operation_seeds` 因被 alembic 019/020/021 直接 import 保留。`test_service_layering.py` 改为断言 shim 已删、保留项仍为 shim。

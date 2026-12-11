@@ -350,7 +350,8 @@ class TeachingAgent:
 
         tutor = ""
         if wants_tutor:
-            tutor = await self._tutor(text, state, section, context=self._trace_context(trace))
+            # 证据/工具结果已单独展示；辅导问题只保留教学部分，避免“先看证据”触发模型结构失配。
+            tutor = await self._tutor(self._tutor_question(text), state, section)
 
         if tutor:
             answer = self._compose(trace, tutor)
@@ -467,9 +468,13 @@ class TeachingAgent:
 
         wants_tutor = any(word in lowered for word in TEACH_WORDS)
         if any(word in lowered for word in KB_WORDS) or (wants_tutor and section is None):
-            hits = self.kb.search(text, section_code=section.code if section else "", top_k=3)
+            section_code = section.code if section else ""
+            hits = self.kb.search(text, section_code=section_code, top_k=3)
             if hits:
-                calls.append(("search_textbook", {"query": text[:120], "top_k": 3}))
+                arguments = {"query": text[:120], "top_k": 3}
+                if section_code:
+                    arguments["section_code"] = section_code
+                calls.append(("search_textbook", arguments))
                 if section is None:
                     section = self.sections.by_code(hits[0].section_code)
 
@@ -479,6 +484,18 @@ class TeachingAgent:
                 section = self.sections.by_code(hits[0].section_code)
 
         return calls, bool(wants_tutor and section and section.uid), section
+
+    def _tutor_question(self, text: str) -> str:
+        """把“先看证据再讲”拆成纯教学问题；证据已由工具单独返回。"""
+        if not any(word in text.lower() for word in EVIDENCE_WORDS):
+            return text
+        cleaned = re.sub(
+            r"(先|请|帮我)?(看|查|读取|查询|查看)(一下|下)?[^，,。；;]*?"
+            r"(证据|掌握度|错题|待复习|作答|卡点)[^，,。；;]*[，,。；;]?",
+            "", text,
+        )
+        cleaned = re.sub(r"^(再|然后|接着)[，,\s]*", "", cleaned).strip()
+        return cleaned or "讲讲本节重点"
 
     def _resolve_section(self, text: str) -> SectionInfo | None:
         section = self.sections.resolve(text)
@@ -526,6 +543,12 @@ class TeachingAgent:
             data, _status = await self._post_tutor(url, body, headers)
         if data is None:
             return ""
+        if str(data.get("status") or "") not in ("", "completed"):
+            if body.get("reply_to_id"):
+                body.pop("reply_to_id", None)
+                data, _status = await self._post_tutor(url, body, headers)
+            if not data or str(data.get("status") or "") not in ("", "completed"):
+                return ""
         answer = str(data.get("answer") or data.get("message") or "").strip()
         if not answer:
             return ""
@@ -569,15 +592,35 @@ class TeachingAgent:
         return "\n\n".join(part for part in parts if part).strip()
 
     def _trace_context(self, trace: list[ToolTrace]) -> str:
+        """给辅导模型一段短的中文摘要，避免把整段 JSON 塞进问题导致输出失配。"""
         parts = []
         for item in trace:
             if item.error or item.result is None:
                 continue
-            try:
-                parts.append(f"{item.name}: {json.dumps(item.result, ensure_ascii=False)[:320]}")
-            except (TypeError, ValueError):
-                continue
-        return "\n".join(parts)
+            data = item.result or {}
+            if item.name == "read_learning_evidence":
+                evidence = data.get("evidence") or {}
+                parts.append(
+                    f"学情：掌握度 {evidence.get('mastery_degree')}，作答 {evidence.get('answered')} 次，"
+                    f"错题 {evidence.get('wrong_count')} 道，待复习 {evidence.get('review_due')} 项。"
+                )
+            elif item.name == "simulate_example":
+                parts.append(f"演算：{data.get('description') or ''} 访问顺序 {data.get('visit_order') or ''}。")
+            elif item.name == "search_textbook":
+                hits = data.get("sections") or []
+                if hits:
+                    first = hits[0]
+                    parts.append(
+                        f"教材 {first.get('section_code')} {first.get('section_title')}："
+                        f"{str(first.get('excerpt') or '')[:220]}"
+                    )
+            elif item.name == "find_exercise":
+                parts.append(f"已找到 {len(data.get('exercises') or [])} 道练习题。")
+            elif item.name == "find_reference":
+                parts.append(f"已找到 {len(data.get('sources') or [])} 条来源。")
+            elif item.name == "list_resumable_runs":
+                parts.append(f"可续接任务 {len(data.get('runs') or [])} 个。")
+        return "\n".join(parts)[:900]
 
     def _format_trace(self, trace: list[ToolTrace]) -> str:
         parts: list[str] = []

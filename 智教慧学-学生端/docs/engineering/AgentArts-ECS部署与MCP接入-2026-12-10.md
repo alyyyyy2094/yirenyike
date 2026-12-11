@@ -3,7 +3,7 @@
 > 类型：交接 | 状态：部分实现 | 创建：2026-12-10 | 更新：2026-12-10 | 负责人：项目维护者
 > 关联：AgentArts 应用 `yirenyike-teaching-agent`；高代码运行时 `yirenyike-highcode`；ECS `ecs-ff19`；MCP `yirenyike-learning-workbench`
 > 边界：只代表 2026-12-10 的贵阳一演示环境，不代表生产部署；令牌、密码、MCP 随机路径不入库。
-> 2026-12-11 的 47 节目录、Redis 会话与复合意图改造见[P1～P3 改造记录](AgentArts-P1-P3改造-2026-12-11.md)，尚未重建 `v4` 镜像。
+> 2026-12-11 的 47 节目录、Redis 会话与复合意图改造见[P1～P3 改造记录](AgentArts-P1-P3改造-2026-12-11.md)；已部署 `teaching-agent:v7`，Caddy 新增 `/catalog-<随机>` 与 `/session-<随机>`。
 
 ## 结论
 
