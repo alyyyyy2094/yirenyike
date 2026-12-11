@@ -1,4 +1,4 @@
-import { knowledgeRoute, STUDENT_OPERATION, STUDENT_PLAN, STUDENT_REVIEW, STUDENT_STUCK } from '@/router/paths'
+import { knowledgeRoute, STUDENT_OPERATION, STUDENT_REVIEW, STUDENT_STUCK } from '@/router/paths'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -12,6 +12,7 @@ import { useLearningRuns } from './useLearningRuns'
 import { tutoringUnavailable } from './tutoringFeedback'
 import { useAuthStore } from '@/stores/auth'
 import { studyPlanApi, type NavigationResponse, type NavigationSection } from '@/api/studyPlan'
+import { workspaceBasePath } from './workspaceRoute'
 
 export type WorkspaceMobileTab = 'chat' | 'route' | 'study'
 
@@ -300,7 +301,7 @@ export function useLearningWorkspace() {
       }
       if (result.existing_run) {
         const returnSkill = typeof q.return_skill_id === 'string' ? q.return_skill_id : undefined
-        await router.replace({ path: STUDENT_PLAN, query: { task: result.existing_run.id, return_skill_id: returnSkill, course_id: returnSkill ? course : undefined } })
+        await router.replace({ path: workspaceBasePath(route.path), query: { task: result.existing_run.id, return_skill_id: returnSkill, course_id: returnSkill ? course : undefined } })
         return
       }
       if (result.target) {
@@ -330,7 +331,7 @@ export function useLearningWorkspace() {
     }
     if (studyNavigation.value.chapter_uid) query.chapter_uid = studyNavigation.value.chapter_uid
     if (section.capability_id) query.capability_id = section.capability_id
-    await router.replace({ path: STUDENT_PLAN, query })
+    await router.replace({ path: workspaceBasePath(route.path), query })
   }
   watch(view, () => { choice.value = '' })
   watch(() => currentRun.value?.id, value => {
@@ -363,7 +364,7 @@ export function useLearningWorkspace() {
       || route.query.task || sourceRequested.value || !list.some(item => item.course_id === Number(course))) return
     courseId.value = Number(course)
     goal.value = `带我复习${chapter}`
-    void router.replace({ path: STUDENT_PLAN, query: { course } })
+    void router.replace({ path: workspaceBasePath(route.path), query: { course } })
   }, { immediate: true })
 
   watch(

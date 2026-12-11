@@ -85,7 +85,7 @@ const router = createRouter({
           ? [{
               path: 'chat/agentarts',
               name: ROUTE_NAMES.agentartsChat,
-              component: () => import('@/pages/student/AgentArtsChat.vue'),
+              component: () => import('@/pages/student/AgentArtsWorkbench.vue'),
             }]
           : []),
         // 巩固

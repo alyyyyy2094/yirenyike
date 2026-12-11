@@ -93,9 +93,12 @@ VITE_AGENTARTS_DEMO_ENABLED=false
 
 - 路由：`/student/chat/agentarts`，仅在 `VITE_AGENTARTS_DEMO_ENABLED=true` 时注册。
 - 菜单：学生端“更多工具 → 学习工具 → AgentArts 竞赛版”，同一开关控制。
-- 页面顶部显示课程、演示学生和 AgentArts 标识；每条回答展示工具、来源和“本次回答由 AgentArts 提供”。
+- 页面有两个页签：
+  - **教学任务**：复用 `LearningWorkspace`，提供与 `/student/plan` 一致的目标确认、任务、活动、练习提交、诊断、回执和历史；正式写入仍走原 backend P3/P4；
+  - **AgentArts 对话**：页面顶部显示课程、演示学生和 AgentArts 标识；每条回答展示工具、来源和“本次回答由 AgentArts 提供”。
 - 运行详情抽屉展示运行时、镜像、状态、工具名、会话、来源和耗时；不展示思维链、系统提示词、令牌或完整后端载荷。
 - 固定四问：6.3 证据、BFS 演算、证据 + 辅导复合意图、6.3 教材原文。
+- “教学任务”页签不代表正式任务已由 AgentArts 编排；让 highcode 编排 P3/P4 与正式命令见[工作台能力迁移计划](../plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)。
 
 ## 下线步骤
 
