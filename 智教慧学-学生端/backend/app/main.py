@@ -12,7 +12,7 @@ from app.core.observability import (
 from app.api import mistakes
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
-from app.api import agentarts_chat, agentarts_sessions, agentarts_workbench, agentarts_workspace
+from app.api import agentarts_workspace
 from app.api import learning_methods
 from app.api import learning_evidence
 from app.api import learning_memory_maintenance
@@ -34,7 +34,6 @@ import logging
 import httpx
 
 from app.services.planning_client import close_shared_http_client, set_shared_http_client
-from app.services.agentarts_session_store import close_store as close_agentarts_session_store
 
 logger = logging.getLogger(__name__)
 
@@ -53,17 +52,10 @@ def _startup_security_self_check() -> None:
             "前者用于 backend→ai，后者用于 ai→backend，两者都应与 AI 服务令牌一致"
         )
     if settings.AGENTARTS_DEMO_ENABLED and (
-        not settings.AGENTARTS_INVOKE_URL.strip()
-        or not settings.AGENTARTS_API_KEY.get_secret_value().strip()
-    ):
-        logger.warning("AgentArts 竞赛演示已开启，但调用地址或 API Key 未配置；请求会返回 503")
-    if settings.AGENTARTS_DEMO_ENABLED and (
         not settings.AGENTARTS_WORKSPACE_INVOKE_URL.strip()
         or not settings.AGENTARTS_WORKSPACE_API_KEY.get_secret_value().strip()
     ):
         logger.warning("AgentArts 工作台入口已开启，但新运行时地址或 API Key 未配置；回合请求会返回 503")
-    if settings.AGENTARTS_WORKBENCH_ENABLED and settings.AGENTARTS_DEMO_STUDENT_ID <= 0:
-        logger.warning("AgentArts 正式任务桥已开启，但 AGENTARTS_DEMO_STUDENT_ID 未配置；桥会返回 503")
 
 
 @asynccontextmanager
@@ -92,7 +84,6 @@ async def lifespan(app):
                 await task
         await stop_recovery_task(runtime_task)
         await close_shared_http_client()
-        await close_agentarts_session_store()
 
 
 app = FastAPI(
@@ -137,13 +128,7 @@ app.include_router(teaching_runtime.router, prefix="/api/learning", tags=["教�
 app.include_router(study_plan.router, prefix="/api/learning", tags=["课程学情与学习路线"], dependencies=protected)
 app.include_router(learning_assistant.router, prefix="/api/learning", tags=["学习工具助手"], dependencies=protected)
 app.include_router(learning_assistant.cloud_router, prefix="/api/learning", tags=["限时工具委托"])
-app.include_router(agentarts_sessions.router, prefix="/api/agentarts", tags=["AgentArts 会话"])
-app.include_router(agentarts_chat.router, prefix="/api/agentarts", tags=["AgentArts 竞赛演示"])
 app.include_router(agentarts_workspace.router, prefix="/api/agentarts", tags=["AgentArts 工作台"])
-app.include_router(agentarts_workbench.router, prefix="/api/internal/agentarts/workbench", tags=["AgentArts 正式任务桥"])
-# 复用现有 Caddy /session-<随机> 能力路径，避免为演示新增一条公网入口；
-# 路径为 /session-<随机>/workbench/runs，仍由 verify_service_token 保护。
-app.include_router(agentarts_workbench.router, prefix="/api/agentarts/sessions/workbench", tags=["AgentArts 正式任务桥"])
 app.include_router(learning_mcp.router, prefix="/api/learning", tags=["学习工具"])
 app.include_router(learning_methods.router, prefix="/api", tags=["方法演示"])
 app.include_router(learning_evidence.router, prefix="/api", tags=["学情证据 P7"])

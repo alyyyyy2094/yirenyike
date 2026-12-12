@@ -31,7 +31,6 @@ class PublicPathTests(unittest.TestCase):
             "/api/auth/register/student",
             "/api/learning/assistant/mcp",
             "/api/internal/learning-memory/maintenance/plan",
-            "/api/internal/agentarts/workbench/runs",
         ):
             self.assertTrue(is_public_path(path), path)
 
@@ -42,6 +41,9 @@ class PublicPathTests(unittest.TestCase):
             "/api/practice/questions",
             "/api/learning/runs",
             "/api/learning/workspace/runtime/turns",
+            "/api/agentarts/workspace/runtime/turns",
+            "/api/agentarts/sessions/example",
+            "/api/internal/agentarts/workbench/runs",
             "/api/kg/graphs",
             "/api/operation/records",
         ):

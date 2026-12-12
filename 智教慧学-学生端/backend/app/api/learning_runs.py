@@ -292,7 +292,7 @@ async def course_route(data: CourseRouteRequest, user=Depends(get_current_user),
 @router.get("/sections/directory", response_model=SectionDirectoryRead)
 async def read_section_directory(course_id: int = Query(gt=0, lt=2**63),
                                  user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """当前课程可讲解小节目录；只读，供 AgentArts 高代码动态解析 47 节。"""
+    """只读查询当前课程可讲解的小节目录。"""
     from app.services.learning_workspace_sections import course_index, section_directory
     index = await course_index(db, course_id)
     rows = []

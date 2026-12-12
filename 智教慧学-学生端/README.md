@@ -12,7 +12,7 @@
 
 辅导和规划失败增加私有分层审计；无来源讲解及冻结活动顺序均有对应生成约束。栈三条连续回答见[辅导验收](docs/verification/Agent辅导失败诊断与栈追问验收-2026-11-06.md)，中序/栈规划与完整受控执行见[规划验收](docs/verification/Agent规划失败诊断与活动约束验收-2026-11-06.md)，隔离双完整后端/Agent的并发与恢复见[恢复验收](docs/verification/Agent真实服务并发与中断恢复验收-2026-11-06.md)。旧失败保留，受控模拟不代表真实学生掌握或提供商故障；浏览器接口与学习账本不变。
 
-中序遍历与栈顺序共用真实规划、执行和按需诊断。登录后进入 `/student/plan`，确认目标范围和安排，提交作答后可主动分析，查看证据、暂定解释、不确定性及下一步建议，刷新恢复。两专题共用原判分/账本，诊断不写学习结论；未部署AgentArts云端。见[诊断接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[新对话交接](docs/engineering/Agent开发交接-2026-11-03.md)。
+中序遍历与栈顺序共用真实规划、执行和按需诊断。登录后进入 `/student/plan`，确认目标范围和安排，提交作答后可主动分析，查看证据、暂定解释、不确定性及下一步建议，刷新恢复。两专题共用原判分/账本，诊断不写学习结论。见[诊断接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[新对话交接](docs/engineering/Agent开发交接-2026-11-03.md)。
 
 同日完成[后端字段盘点与输入适配](docs/interfaces/B线数据映射与输入适配-2026-11-03.md)：最小行投影可转换为规划输入并返回缺口，未知曝光历史不能冒充独立新题。只读 SQL/HTTP 已实现；来源版本、资源审核及完整曝光/帮助仍需 A 提供，真实事实口因此始终返回 `adoption_ready=false`。
 
@@ -268,7 +268,7 @@ npm run dev
 | 技能树任务来源 | `GET /api/learning/sources/skill-tree`（JWT本人，course_id/graph_id/target_uid/node_uid，只读零模型）；创建source支持skill_tree或原stuck_point，采纳/重规划复核版本，任务读口保留原目标/当前站；AI受保护`GET /kg/graph/skill-context`提供原始结构事实，见[接口](docs/interfaces/技能树任务来源与返回-2026-11-06.md) |
 | 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question，可选knowledge_scope及reply_to_id；同目标/权限连续追问、提示零补充检索、分开展示来源；通用 `node:<小节UID>` 任务已接通受控提示/讲解与按需诊断，相关来源取当前小节本人可见教材，6.3 BFS 另可引用公开导读并返回演算入口；先记帮助及持久复核，GET含前文父节点和任务冻结额度/成功回答/未知成本，见[追问接口](docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)、[通用辅导验收](docs/verification/通用任务Agent辅导验收-2026-11-09.md)与[通用诊断验收](docs/verification/通用诊断模型与自由问答入口验收-2026-11-09.md)） |
 | 工作台 MCP | `POST /api/learning/mcp`（JWT；`find_reference` 查教材，`find_exercise` 查外部题型，`simulate_example` 分步演算） |
-| AgentArts 竞赛学生网页 | 页面 `/student/chat/agentarts`。代理 `/api/agentarts/workspace/runtime/*` 复用工作台请求、快照与 SSE，学生 JWT 由常驻后端验证。旧 `POST /api/agentarts/chat` 供 v21 回退。见[接口](docs/interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md#工作台直迁接口2026-12-12)与[验收](docs/verification/AgentArts竞赛学生网页验收-2026-12-11.md#工作台直迁验收2026-12-12) |
+| AgentArts 竞赛学生网页 | 页面 `/student/chat/agentarts`。代理 `/api/agentarts/workspace/runtime/*` 复用工作台请求、快照与 SSE，学生 JWT 由常驻后端验证。旧聊天、会话和演示任务桥接口已移除。见[接口](docs/interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md#工作台直迁接口2026-12-12)与[验收](docs/verification/AgentArts竞赛学生网页验收-2026-12-11.md#工作台直迁验收2026-12-12) |
 | 对话绘图 | `POST /api/learning/examples/resolve`（JWT；Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 `simulate_example`；独立验证须先记受助；不写学习账本、无迁移） |
 | 随机示例与可视化输入 | `GET /api/learning/examples/random`、`GET /api/learning/examples`、`POST /api/learning/examples/validate`：按小节、方法或算法选取示例，统一校验图、树、线性结构、数组、哈夫曼和 KMP 画布输入。练习先返回题面。 |
 | 到期独立复习 | `GET /api/review/due` 返回到期卡片，`POST /api/review/{item_id}/recall/enter` 打开未见题，`POST /api/review/{item_id}/recall/submit` 核对结果并更新原 SM-2 排期。支持循环队列和方法复验，打开题目和作答回执可包含实际复查项。方法复验支持单选和填空。 |
