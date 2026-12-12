@@ -6,7 +6,7 @@
 
 ## 工作台直迁接口（2026-12-12）
 
-- 竞赛页 `/student/chat/agentarts` 使用原 `LearningWorkspace`。对话请求改用 `/api/agentarts/workspace/runtime/<原接口后缀>`，任务区的写请求走同前缀的 `POST actions/<原 learning 后缀>`，按学生接口白名单转发。任务详情、题目和回执读取继续使用业务接口。
+- 竞赛页 `/student/chat/agentarts` 使用原 `LearningWorkspace`。对话请求改用 `/api/agentarts/workspace/runtime/<原接口后缀>`，学习任务、检查点变式和绘图意图的写请求走同前缀的 `POST actions/<原 learning 后缀>`，按学生接口白名单转发。任务详情、题目和回执读取继续使用业务接口。
 - 代理支持 `GET`、`POST`、`PATCH`、`DELETE`，保留教学运行时的参数、JSON、状态、SSE 和事件游标。业务合同沿用 `/api/learning/workspace/runtime/*`。代理的 4 个方法在动态响应基线中登记，用于透传多种 JSON 与 SSE。
 - 常驻后端验证学生登录，生成 90 秒、限定工作台用途的委托，再持运行时 Key 调用 `POST /invocations`。云端先验证委托，再交给原 FastAPI 路由鉴权、读取和写入。浏览器使用本人登录，正式任务也沿用原学生身份。
 - v21 聊天、会话和任务桥均已删除。旧网页收到网关 410 后应刷新。见[直迁部署](../../部署指南.md#agentarts-工作台直迁2026-12-12)。

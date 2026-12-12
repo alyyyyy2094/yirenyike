@@ -1,4 +1,4 @@
-import request from '@/utils/request'
+import request from './learningWorkspaceRequest'
 
 export interface TraversalPreview {
   question: string

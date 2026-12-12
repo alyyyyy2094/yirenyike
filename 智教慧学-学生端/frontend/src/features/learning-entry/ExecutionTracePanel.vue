@@ -36,6 +36,8 @@ const names: Record<string, string> = {
   '/understand-goal': '理解目标', '/ask-section': '章节答疑', '/tutor-section': '章节辅导',
   '/extract-drawing-intent': '理解绘图要求', deterministic: '规则判断', cache: '缓存命中',
   llm: '模型判断', model: '模型判断', returned: '已返回', failed: '失败', rejected: '未采纳',
+  validated: '已通过', demo: '算例演示', tutor: '答疑辅导', task: '学习任务', practice: '练习',
+  simulate_example: '算例模拟（simulate_example）',
   waiting: '等待回复', accepted: '已受理', running: '执行中', finished: '已完成', cancelled: '已停止',
 }
 function label(value?: string | null) {
