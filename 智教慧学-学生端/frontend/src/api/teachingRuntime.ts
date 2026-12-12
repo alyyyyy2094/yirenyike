@@ -270,7 +270,8 @@ export class RuntimeApiError extends Error {
   }
 }
 
-const endpoint = '/learning/workspace/runtime'
+const localEndpoint = '/learning/workspace/runtime'
+export const agentArtsWorkspaceEndpoint = '/agentarts/workspace/runtime'
 
 function responseError(status: number, payload: unknown): RuntimeApiError {
   const detail = payload && typeof payload === 'object' && 'detail' in payload ? payload.detail : payload
@@ -305,88 +306,92 @@ export interface RuntimeConversation {
   updated_at: string
 }
 
-export const teachingRuntimeApi = {
-  conversations: (courseId: number, query = '', includeArchived = false, offset = 0) =>
-    request.get<RuntimeConversation[]>(`${endpoint}/conversations`, {
-      params: { course_id: courseId, query, include_archived: includeArchived, limit: 30, offset },
-    }),
+export function createTeachingRuntimeApi(endpoint = localEndpoint) {
+  return {
+    conversations: (courseId: number, query = '', includeArchived = false, offset = 0) =>
+      request.get<RuntimeConversation[]>(`${endpoint}/conversations`, {
+        params: { course_id: courseId, query, include_archived: includeArchived, limit: 30, offset },
+      }),
 
-  createConversation: (courseId: number) =>
-    request.post<RuntimeConversation>(`${endpoint}/conversations`, { course_id: courseId }),
+    createConversation: (courseId: number) =>
+      request.post<RuntimeConversation>(`${endpoint}/conversations`, { course_id: courseId }),
 
-  conversation: (id: string) =>
-    request.get<RuntimeConversation>(`${endpoint}/conversations/${encodeURIComponent(id)}`),
+    conversation: (id: string) =>
+      request.get<RuntimeConversation>(`${endpoint}/conversations/${encodeURIComponent(id)}`),
 
-  updateConversation: (id: string, body: { title?: string; archived?: boolean }) =>
-    request.patch<RuntimeConversation>(`${endpoint}/conversations/${encodeURIComponent(id)}`, body),
+    updateConversation: (id: string, body: { title?: string; archived?: boolean }) =>
+      request.patch<RuntimeConversation>(`${endpoint}/conversations/${encodeURIComponent(id)}`, body),
 
-  accept: (body: {
-    course_id: number
-    conversation_id?: string
-    request_id: string
-    message?: string
-    material?: RuntimeMaterial
-    capability?: string
-    visual_spec?: Record<string, unknown> | null
-    example_id?: string | null
-    command?: RuntimeCommand
-    run_id?: string | null
-    section_uid?: string | null
-    reading_focus?: RuntimeReadingFocus
-    expected_revision?: number
-    expected_teaching_version?: number
-  }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),
+    accept: (body: {
+      course_id: number
+      conversation_id?: string
+      request_id: string
+      message?: string
+      material?: RuntimeMaterial
+      capability?: string
+      visual_spec?: Record<string, unknown> | null
+      example_id?: string | null
+      command?: RuntimeCommand
+      run_id?: string | null
+      section_uid?: string | null
+      reading_focus?: RuntimeReadingFocus
+      expected_revision?: number
+      expected_teaching_version?: number
+    }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),
 
-  list: (courseId: number, limit = 20, conversationId?: string, beforeRevision?: number) =>
-    request.get<RuntimeTurnSummary[]>(`${endpoint}/turns`, {
-      params: { course_id: courseId, limit, conversation_id: conversationId, before_revision: beforeRevision },
-    }),
+    list: (courseId: number, limit = 20, conversationId?: string, beforeRevision?: number) =>
+      request.get<RuntimeTurnSummary[]>(`${endpoint}/turns`, {
+        params: { course_id: courseId, limit, conversation_id: conversationId, before_revision: beforeRevision },
+      }),
 
-  state: (courseId: number) =>
-    request.get<RuntimeTeachingState>(`${endpoint}/teaching-state`, { params: { course_id: courseId } }),
+    state: (courseId: number) =>
+      request.get<RuntimeTeachingState>(`${endpoint}/teaching-state`, { params: { course_id: courseId } }),
 
-  rollout: (courseId: number) =>
-    request.get<RuntimeRollout>(`${endpoint}/rollout`, { params: { course_id: courseId } }),
+    rollout: (courseId: number) =>
+      request.get<RuntimeRollout>(`${endpoint}/rollout`, { params: { course_id: courseId } }),
 
-  capabilities: () =>
-    request.get<RuntimeCapabilityList>(`${endpoint}/capabilities`),
+    capabilities: () =>
+      request.get<RuntimeCapabilityList>(`${endpoint}/capabilities`),
 
-  snapshot: (turnId: string) =>
-    request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
+    snapshot: (turnId: string) =>
+      request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
 
-  events: (turnId: string, afterSeq = 0) =>
-    request.get<RuntimeEventPage>(`${endpoint}/turns/${encodeURIComponent(turnId)}/events`, {
-      params: { after_seq: afterSeq, follow: false },
-    }),
+    events: (turnId: string, afterSeq = 0) =>
+      request.get<RuntimeEventPage>(`${endpoint}/turns/${encodeURIComponent(turnId)}/events`, {
+        params: { after_seq: afterSeq, follow: false },
+      }),
 
-  resume: (waitId: string, body: {
-    request_id: string
-    answer?: string
-    selected_option?: string
-    answer_kind?: 'text' | 'prediction' | 'condition_correction' | 'choice'
-    structured_answer?: Record<string, unknown>
-    expected_revision?: number
-    approval?: boolean
-  }) => request.post<RuntimeWaitResumed>(
-    `${endpoint}/waits/${encodeURIComponent(waitId)}/resume`, body, { timeout: 20000 }),
+    resume: (waitId: string, body: {
+      request_id: string
+      answer?: string
+      selected_option?: string
+      answer_kind?: 'text' | 'prediction' | 'condition_correction' | 'choice'
+      structured_answer?: Record<string, unknown>
+      expected_revision?: number
+      approval?: boolean
+    }) => request.post<RuntimeWaitResumed>(
+      `${endpoint}/waits/${encodeURIComponent(waitId)}/resume`, body, { timeout: 20000 }),
 
-  effect: (effectId: string) =>
-    request.get<RuntimeEffect>(`${endpoint}/effects/${encodeURIComponent(effectId)}`),
+    effect: (effectId: string) =>
+      request.get<RuntimeEffect>(`${endpoint}/effects/${encodeURIComponent(effectId)}`),
 
-  exposures: (courseId: number, limit = 50) =>
-    request.get<RuntimeExposure[]>(`${endpoint}/exposures`, { params: { course_id: courseId, limit } }),
+    exposures: (courseId: number, limit = 50) =>
+      request.get<RuntimeExposure[]>(`${endpoint}/exposures`, { params: { course_id: courseId, limit } }),
 
-  activityConstraints: (runId: string) =>
-    request.get<RuntimeActivityConstraints>(`${endpoint}/activity-constraints`, { params: { run_id: runId } }),
+    activityConstraints: (runId: string) =>
+      request.get<RuntimeActivityConstraints>(`${endpoint}/activity-constraints`, { params: { run_id: runId } }),
 
-  cancel: (executionId: string, body: { request_id: string; expected_generation?: number }) =>
-    request.post<RuntimeCancelResult>(
-      `${endpoint}/executions/${encodeURIComponent(executionId)}/cancel`, body, { timeout: 20000 }),
+    cancel: (executionId: string, body: { request_id: string; expected_generation?: number }) =>
+      request.post<RuntimeCancelResult>(
+        `${endpoint}/executions/${encodeURIComponent(executionId)}/cancel`, body, { timeout: 20000 }),
 
-  remove: (turnId: string) =>
-    request.delete<{ deleted: boolean; turn_id: string }>(
-      `${endpoint}/turns/${encodeURIComponent(turnId)}`),
+    remove: (turnId: string) =>
+      request.delete<{ deleted: boolean; turn_id: string }>(
+        `${endpoint}/turns/${encodeURIComponent(turnId)}`),
+  }
 }
+
+export const teachingRuntimeApi = createTeachingRuntimeApi()
 
 /**
  * 用 fetch 读取 SSE；不能把令牌放 URL。返回的 Promise 在流结束、主动 abort
@@ -397,6 +402,7 @@ export async function streamRuntimeEvents(
   afterSeq: number,
   onEvent: (event: RuntimeEvent) => void,
   signal?: AbortSignal,
+  endpoint = localEndpoint,
 ): Promise<void> {
   const snapshot = accountSnapshot()
   const headers: Record<string, string> = { Accept: 'text/event-stream' }
