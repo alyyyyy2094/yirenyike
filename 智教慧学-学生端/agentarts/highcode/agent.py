@@ -695,6 +695,98 @@ def parse_binary_search(text: str) -> tuple[list[int], int] | None:
     return array[:12], target
 
 
+def parse_avl_values(text: str) -> list[int] | None:
+    if "avl" not in text.lower():
+        return None
+    body = text.split("插入", 1)[1] if "插入" in text else text
+    values = [int(value) for value in re.findall(r"-?\d+", body)]
+    return values[:12] if values else None
+
+
+def parse_btree(text: str) -> tuple[str, int, list[int]] | None:
+    lower = text.lower()
+    if not any(word in lower for word in ("b树", "b 树", "b+树", "b+ 树")):
+        return None
+    algorithm = "bplus_insert" if "b+" in lower else "btree_insert"
+    capacity = re.search(r"阶\s*(\d+)", text) or re.search(r"(\d+)\s*阶", text)
+    body = text.split("插入", 1)[1] if "插入" in text else text
+    values = [int(value) for value in re.findall(r"-?\d+", body)]
+    if not capacity or not values:
+        return None
+    return algorithm, int(capacity.group(1)), values[:12]
+
+
+def parse_hash(text: str) -> tuple[str, int, list[int]] | None:
+    if not any(word in text for word in ("哈希", "散列")):
+        return None
+    capacity = re.search(r"表长\s*(\d+)", text) or re.search(r"容量\s*(\d+)", text)
+    if "链" in text:
+        method = "chain"
+    elif "二次" in text:
+        method = "quadratic"
+    elif "双重" in text:
+        method = "double"
+    elif "再散列" in text:
+        method = "rehash"
+    else:
+        return None
+    body = text.split("插入", 1)[1] if "插入" in text else text
+    values = [int(value) for value in re.findall(r"-?\d+", body)]
+    if not capacity or not values:
+        return None
+    return method, int(capacity.group(1)), values[:12]
+
+
+def parse_sparse(text: str) -> tuple[str, list[tuple[int, int, int]]] | None:
+    if "稀疏矩阵" not in text:
+        return None
+    entries = [
+        (int(row), int(col), int(value))
+        for row, col, value in re.findall(r"\((\d+)\s*,\s*(\d+)\)\s*=\s*(-?\d+)", text)
+    ]
+    if not entries:
+        return None
+    algorithm = "sparse_cross" if "十字" in text else "sparse_triple"
+    return algorithm, entries[:12]
+
+
+def parse_generalized_list(text: str) -> str | None:
+    if "广义表" not in text:
+        return None
+    body = text.split("广义表", 1)[1].strip(" ：:，,。")
+    return body if body.startswith("(") else None
+
+
+def parse_multiway(text: str) -> list[list[int]] | None:
+    if "多路归并" not in text:
+        return None
+    body = text.split("多路归并", 1)[1]
+    lists = []
+    for part in re.split(r"[|｜;；]|(?:\s+和\s+)", body):
+        values = [int(value) for value in re.findall(r"-?\d+", part)]
+        if values:
+            lists.append(values[:12])
+    return lists if len(lists) >= 2 else None
+
+
+def parse_replacement(text: str) -> tuple[int, list[int]] | None:
+    if not any(word in text for word in ("置换选择", "置换—选择", "置换-选择")):
+        return None
+    capacity = re.search(r"内存\s*(\d+)", text) or re.search(r"容量\s*(\d+)", text)
+    body = text.split("输入", 1)[1] if "输入" in text else text
+    values = [int(value) for value in re.findall(r"-?\d+", body)]
+    if not capacity or not values:
+        return None
+    return int(capacity.group(1)), values[:12]
+
+
+def parse_loser_tree(text: str) -> int | None:
+    if "败者树" not in text:
+        return None
+    capacity = re.search(r"(\d+)\s*个叶子", text) or re.search(r"叶子数\s*(\d+)", text)
+    return int(capacity.group(1)) if capacity else None
+
+
 def _visual_text(value: object, limit: int = 120) -> str:
     return " ".join(str(value or "").split())[:limit]
 
@@ -1065,6 +1157,46 @@ class TeachingAgent:
                 "algorithm": "tree_traversal", "tree_variant": variant,
                 "root": root, "children": children,
             })]
+        avl = parse_avl_values(text)
+        if avl:
+            return [("simulate_example", {"algorithm": "avl_rotate", "values": avl})]
+        btree = parse_btree(text)
+        if btree:
+            algorithm, capacity, values = btree
+            return [("simulate_example", {
+                "algorithm": algorithm, "capacity": capacity, "values": values,
+            })]
+        hashed = parse_hash(text)
+        if hashed:
+            method, capacity, values = hashed
+            return [("simulate_example", {
+                "algorithm": "hash_trace", "hash_method": method,
+                "capacity": capacity, "values": values,
+            })]
+        sparse = parse_sparse(text)
+        if sparse:
+            algorithm, entries = sparse
+            return [("simulate_example", {
+                "algorithm": algorithm,
+                "payload": {"entries": [list(entry) for entry in entries]},
+            })]
+        generalized = parse_generalized_list(text)
+        if generalized:
+            return [("simulate_example", {
+                "algorithm": "generalized_list", "text": generalized, "mode": "demonstrate",
+            })]
+        multiway = parse_multiway(text)
+        if multiway:
+            return [("simulate_example", {"algorithm": "multiway_merge", "payload": {"lists": multiway}})]
+        replacement = parse_replacement(text)
+        if replacement:
+            capacity, values = replacement
+            return [("simulate_example", {
+                "algorithm": "replacement_selection", "capacity": capacity, "values": values,
+            })]
+        loser = parse_loser_tree(text)
+        if loser:
+            return [("simulate_example", {"algorithm": "loser_tree", "capacity": loser})]
         kmp = parse_kmp(text)
         if kmp:
             main, pattern = kmp
@@ -1385,11 +1517,13 @@ class TeachingAgent:
                         diagram = step["diagram"]
                         break
             if isinstance(diagram, dict):
-                visual = _tree_visual(
-                    diagram,
-                    "哈夫曼树" if algorithm == "huffman" else "二叉树",
-                    description,
+                tree_label = (
+                    "哈夫曼树" if algorithm == "huffman"
+                    else "AVL 树" if algorithm == "avl_rotate"
+                    else "二叉树"
                 )
+                tree_caption = last.get("text") or description
+                visual = _tree_visual(diagram, tree_label, tree_caption)
                 if visual:
                     return visual
 
@@ -1511,6 +1645,121 @@ class TeachingAgent:
                     )
                     if visual:
                         return visual
+            if algorithm in ("btree_insert", "bplus_insert") and isinstance(last.get("root_keys"), list):
+                root_keys = last.get("root_keys") or []
+                leaf_keys = last.get("leaf_keys") or []
+                visual = _table_visual(
+                    ["层级", "关键字"],
+                    [
+                        {"label": "根", "cells": [{"value": value} for value in root_keys]},
+                        {"label": "叶子层", "cells": [{"value": value} for value in leaf_keys]},
+                    ],
+                    "B+ 树" if algorithm == "bplus_insert" else "B 树",
+                    last.get("text") or description,
+                )
+                if visual:
+                    return visual
+            if algorithm == "hash_trace" and isinstance(last.get("slots"), list):
+                active = [last["index"]] if isinstance(last.get("index"), int) else []
+                visual = _sequence_visual(last["slots"], "散列表", description, active=active)
+                if visual:
+                    return visual
+            if algorithm == "sparse_triple":
+                rows = [
+                    {
+                        "label": f"第 {index} 项",
+                        "cells": [
+                            {"value": step.get("row")},
+                            {"value": step.get("col")},
+                            {"value": step.get("value")},
+                        ],
+                    }
+                    for index, step in enumerate(steps[:12], 1)
+                ]
+                visual = _table_visual(["行", "列", "值"], rows, "稀疏矩阵三元组", description)
+                if visual:
+                    return visual
+            if algorithm == "sparse_cross":
+                rows = [
+                    {
+                        "label": f"({step.get('row')},{step.get('col')})",
+                        "cells": [
+                            {"value": step.get("value")},
+                            {"value": ",".join(step.get("row_links") or [])},
+                            {"value": ",".join(step.get("col_links") or [])},
+                        ],
+                    }
+                    for step in steps[:12]
+                ]
+                visual = _table_visual(
+                    ["值", "行链表", "列链表"], rows, "稀疏矩阵十字链表", description,
+                )
+                if visual:
+                    return visual
+            if algorithm == "generalized_list":
+                rows = [
+                    {
+                        "label": f"第 {step.get('index')} 项",
+                        "cells": [
+                            {"value": step.get("item")},
+                            {"value": step.get("kind")},
+                            {"value": step.get("depth")},
+                        ],
+                    }
+                    for step in steps[:12]
+                ]
+                visual = _table_visual(["项", "类型", "深度"], rows, "广义表", description)
+                if visual:
+                    return visual
+            if algorithm in ("multiway_merge", "two_way_merge"):
+                rows = [
+                    {
+                        "label": f"第 {index} 步",
+                        "cells": [
+                            {"value": step.get("value")},
+                            {"value": step.get("source")},
+                            {"value": " | ".join(
+                                ",".join(str(value) for value in row)
+                                for row in step.get("remaining") or []
+                            )},
+                        ],
+                    }
+                    for index, step in enumerate(steps[:12], 1)
+                ]
+                visual = _table_visual(["取出", "来源", "剩余"], rows, "多路归并", description)
+                if visual:
+                    return visual
+            if algorithm == "replacement_selection":
+                rows = [
+                    {
+                        "label": f"第 {index} 步",
+                        "cells": [
+                            {"value": step.get("run")},
+                            {"value": step.get("output") if step.get("output") is not None else ""},
+                            {"value": "、".join(str(value) for value in step.get("current") or [])},
+                        ],
+                    }
+                    for index, step in enumerate(steps[:12], 1)
+                    if step.get("phase") != "summary"
+                ]
+                visual = _table_visual(["段", "输出", "当前段"], rows, "置换—选择", description)
+                if visual:
+                    return visual
+            if algorithm == "loser_tree":
+                rows = [
+                    {
+                        "label": f"第 {index} 步",
+                        "cells": [
+                            {"value": ",".join(str(value) for value in step.get("values") or [])},
+                            {"value": (step.get("winner") or {}).get("value")},
+                            {"value": step.get("comparisons")},
+                        ],
+                    }
+                    for index, step in enumerate(steps[:12], 1)
+                ]
+                visual = _table_visual(["叶子", "冠军", "比较次数"], rows, "败者树", description)
+                if visual:
+                    return visual
             if isinstance(last.get("array"), list):
                 visual = _sequence_visual(last["array"], "数组演算", description)
                 if visual:

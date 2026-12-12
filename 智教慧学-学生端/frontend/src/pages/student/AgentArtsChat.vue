@@ -51,6 +51,21 @@
       >
         {{ question }}
       </button>
+      <details class="more-visuals">
+        <summary>更多图示</summary>
+        <div class="more-visual-chips">
+          <button
+            v-for="question in AGENTARTS_MORE_VISUAL_QUESTIONS"
+            :key="question"
+            class="quick-chip quick-chip-visual"
+            type="button"
+            :disabled="loading"
+            @click="askQuick(question)"
+          >
+            {{ question }}
+          </button>
+        </div>
+      </details>
       <span class="quick-hint">点击直接提问</span>
     </section>
 
@@ -196,6 +211,7 @@ import {
   type AgentArtsTreeVisual,
 } from '@/api/agentarts'
 import {
+  AGENTARTS_MORE_VISUAL_QUESTIONS,
   AGENTARTS_QUICK_QUESTIONS,
   AGENTARTS_TASK_QUESTIONS,
   AGENTARTS_VISUAL_QUESTIONS,
@@ -477,6 +493,39 @@ watch(
   background: color-mix(in srgb, #6b7cff 10%, transparent);
   color: #5363d8;
 }
+.more-visuals {
+  flex: 0 0 auto;
+  position: relative;
+}
+.more-visuals summary {
+  min-height: 29px;
+  padding: 5px 10px;
+  border: 1px dashed var(--bg-divider);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  list-style: none;
+}
+.more-visuals summary::-webkit-details-marker { display: none; }
+.more-visuals[open] summary { border-color: var(--accent-border); color: var(--color-primary); }
+.more-visual-chips {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  max-width: min(620px, 80vw);
+  padding: 8px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, .2);
+}
+.more-visual-chips .quick-chip { justify-content: flex-start; text-align: left; white-space: normal; }
 .quick-hint {
   flex: 0 0 auto;
   color: var(--text-tertiary);
