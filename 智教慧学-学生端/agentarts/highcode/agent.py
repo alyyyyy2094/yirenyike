@@ -45,6 +45,7 @@ class AgentResult:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     session_id: str = ""
     actions: list[dict[str, Any]] = field(default_factory=list)
+    visual: dict[str, Any] | None = None
 
 
 class ModelClient:
@@ -630,13 +631,15 @@ class TeachingAgent:
             answer = self._compose(trace, tutor)
             await self._remember(session_id, state, text, answer)
             return AgentResult(answer, "success", [item.as_dict() for item in trace],
-                               session_id=session_id, actions=self._actions(trace))
+                               session_id=session_id, actions=self._actions(trace),
+                               visual=self._visual(trace))
 
         if trace:
             answer = self._format_trace(trace)
             await self._remember(session_id, state, text, answer)
             return AgentResult(answer, "success", [item.as_dict() for item in trace],
-                               session_id=session_id, actions=self._actions(trace))
+                               session_id=session_id, actions=self._actions(trace),
+                               visual=self._visual(trace))
 
         if not self.model.api_key:
             answer = (
@@ -688,7 +691,7 @@ class TeachingAgent:
         await self._remember(session_id, state, text, answer)
         return AgentResult(answer or "暂时无法生成回答，请稍后再试。", "success",
                            [item.as_dict() for item in trace], session_id=session_id,
-                           actions=self._actions(trace))
+                           actions=self._actions(trace), visual=self._visual(trace))
 
     @staticmethod
     def _is_evaluation(text: str) -> bool:
@@ -1053,6 +1056,52 @@ class TeachingAgent:
             elif item.name == "list_resumable_runs":
                 parts.append(f"可续接任务 {len(data.get('runs') or [])} 个。")
         return "\n".join(parts)[:900]
+
+    def _visual(self, trace: list[ToolTrace]) -> dict[str, Any] | None:
+        """把 BFS/DFS 演算结果投影成前端可渲染的图；只放节点、边和访问顺序。"""
+        for item in trace:
+            if item.name != "simulate_example" or not isinstance(item.result, dict):
+                continue
+            graph = item.result.get("graph") if isinstance(item.result.get("graph"), dict) else {}
+            nodes = [str(node) for node in graph.get("vertices") or [] if str(node)][:20]
+            raw_edges = graph.get("edges") or item.result.get("edges") or []
+            edges: list[dict[str, Any]] = []
+            for edge in raw_edges[:40]:
+                if isinstance(edge, (list, tuple)) and len(edge) >= 2:
+                    source, target = str(edge[0]), str(edge[1])
+                    weight = edge[2] if len(edge) > 2 and isinstance(edge[2], (int, float)) else None
+                elif isinstance(edge, dict):
+                    source = str(edge.get("source") or edge.get("from") or "")
+                    target = str(edge.get("target") or edge.get("to") or "")
+                    weight = edge.get("weight") if isinstance(edge.get("weight"), (int, float)) else None
+                else:
+                    continue
+                if not source or not target or source not in nodes or target not in nodes:
+                    continue
+                entry: dict[str, Any] = {"source": source, "target": target}
+                if weight is not None:
+                    entry["weight"] = float(weight)
+                edges.append(entry)
+            if not nodes or not edges:
+                continue
+            active: list[str] = []
+            for step in reversed(item.result.get("steps") or []):
+                if isinstance(step, dict) and isinstance(step.get("order"), list):
+                    active = [str(node) for node in step["order"] if str(node) in nodes]
+                    if active:
+                        break
+            algorithm = str(item.result.get("algorithm") or "bfs").upper()
+            caption = f"{algorithm} 访问顺序：" + " → ".join(active) if active else f"{algorithm} 演算图"
+            return {
+                "kind": "graph",
+                "nodes": nodes,
+                "edges": edges,
+                "active": active,
+                "directed": bool(item.arguments.get("directed")),
+                "label": f"{algorithm} 演算",
+                "caption": caption,
+            }
+        return None
 
     def _actions(self, trace: list[ToolTrace]) -> list[dict[str, Any]]:
         """把正式任务工具结果投影成前端可打开的任务动作。"""

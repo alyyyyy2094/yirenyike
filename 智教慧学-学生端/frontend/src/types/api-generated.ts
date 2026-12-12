@@ -90,6 +90,7 @@ export interface AgentArtsChatResponse {
   runtime: AgentArtsRuntimeOut;
   sources: string[];
   actions: AgentArtsActionOut[];
+  visual?: AgentArtsVisualOut | null;
 }
 
 export interface AgentArtsChecksIn {
@@ -222,6 +223,22 @@ export interface AgentArtsTutoringOut {
   check_question?: string;
   citations?: string[];
   remaining?: number | null;
+}
+
+export interface AgentArtsVisualEdgeOut {
+  source: string;
+  target: string;
+  weight?: number | null;
+}
+
+export interface AgentArtsVisualOut {
+  kind: "graph";
+  nodes: string[];
+  edges: AgentArtsVisualEdgeOut[];
+  active?: string[];
+  directed?: boolean;
+  label?: string;
+  caption?: string;
 }
 
 export interface AgentArtsWarmupIn {

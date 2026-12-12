@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import uuid
 from typing import Literal
@@ -60,6 +61,22 @@ class AgentArtsActionOut(BaseModel):
     activity_id: str = ""
 
 
+class AgentArtsVisualEdgeOut(BaseModel):
+    source: str
+    target: str
+    weight: float | None = None
+
+
+class AgentArtsVisualOut(BaseModel):
+    kind: Literal["graph"]
+    nodes: list[str]
+    edges: list[AgentArtsVisualEdgeOut]
+    active: list[str] = Field(default_factory=list)
+    directed: bool = False
+    label: str = ""
+    caption: str = ""
+
+
 class AgentArtsChatResponse(BaseModel):
     response: str
     status: Literal["success"]
@@ -68,6 +85,7 @@ class AgentArtsChatResponse(BaseModel):
     runtime: AgentArtsRuntimeOut
     sources: list[str]
     actions: list[AgentArtsActionOut]
+    visual: AgentArtsVisualOut | None = None
 
 
 def _upstream_session_id(user_id: int, session_id: str) -> str:
@@ -230,6 +248,52 @@ def _deleted_run_ids(raw: object) -> set[str]:
     return deleted
 
 
+def _project_visual(raw: object) -> dict[str, object] | None:
+    """只接受图节点、边、访问顺序和短标签；不透传任意 visual 载荷。"""
+    if not isinstance(raw, dict) or raw.get("kind") != "graph":
+        return None
+    nodes: list[str] = []
+    for item in raw.get("nodes") if isinstance(raw.get("nodes"), list) else []:
+        node = _clean_label(item, 40)
+        if node and node not in nodes:
+            nodes.append(node)
+        if len(nodes) >= 20:
+            break
+    if not nodes:
+        return None
+    edges: list[dict[str, object]] = []
+    for item in raw.get("edges") if isinstance(raw.get("edges"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        source = _clean_label(item.get("source"), 40)
+        target = _clean_label(item.get("target"), 40)
+        if source not in nodes or target not in nodes:
+            continue
+        edge: dict[str, object] = {"source": source, "target": target}
+        weight = item.get("weight")
+        if isinstance(weight, (int, float)) and math.isfinite(float(weight)):
+            edge["weight"] = float(weight)
+        edges.append(edge)
+        if len(edges) >= 40:
+            break
+    if not edges:
+        return None
+    active = []
+    for item in raw.get("active") if isinstance(raw.get("active"), list) else []:
+        node = str(item or "")
+        if node in nodes and node not in active:
+            active.append(node)
+    return {
+        "kind": "graph",
+        "nodes": nodes,
+        "edges": edges,
+        "active": active,
+        "directed": bool(raw.get("directed")),
+        "label": _clean_label(raw.get("label"), 80),
+        "caption": _clean_label(raw.get("caption"), 240),
+    }
+
+
 def _upstream_error(status_code: int) -> HTTPException:
     """把运行时 HTTP 错误映射为页面可读、且不会触发前端登出的错误。"""
     if status_code in (401, 403):
@@ -307,6 +371,7 @@ async def _invoke_runtime(message: str, upstream_session_id: str) -> dict[str, o
         "tool_calls": _project_tool_calls(raw_tools),
         "sources": _collect_sources(raw_tools),
         "actions": _project_actions(raw_tools),
+        "visual": _project_visual(payload.get("visual")),
     }
 
 

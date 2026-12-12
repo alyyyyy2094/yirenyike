@@ -5,9 +5,10 @@ import type {
   AgentArtsChatResponse,
   AgentArtsRuntimeOut as AgentArtsRuntime,
   AgentArtsToolCallOut as AgentArtsToolCall,
+  AgentArtsVisualOut as AgentArtsVisual,
 } from '@/types/api-generated'
 
-export type { AgentArtsAction, AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall }
+export type { AgentArtsAction, AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall, AgentArtsVisual }
 
 /** AgentArts 竞赛学生网页的浏览器侧契约；云凭据只存在 backend。 */
 

@@ -334,6 +334,29 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(deleted.actions, [])
         await agent.close()
 
+    async def test_bfs_returns_graph_visual(self) -> None:
+        agent = make_agent()
+        agent.mcp = FakeMCP({
+            "simulate_example": {
+                "algorithm": "bfs",
+                "description": "起点：A；无向边：A–B",
+                "graph": {"vertices": ["A", "B"], "edges": [["A", "B"]]},
+                "steps": [
+                    {"text": "把起点 A 入队", "queue": ["A"], "order": []},
+                    {"text": "A 出队，B 入队", "queue": ["B"], "order": ["A"]},
+                    {"text": "B 出队", "queue": [], "order": ["A", "B"]},
+                ],
+            },
+        })
+        result = await agent.run("用 BFS 演算 A—B", "visual-1")
+        self.assertIsNotNone(result.visual)
+        self.assertEqual(result.visual["kind"], "graph")
+        self.assertEqual(result.visual["nodes"], ["A", "B"])
+        self.assertEqual(result.visual["edges"], [{"source": "A", "target": "B"}])
+        self.assertEqual(result.visual["active"], ["A", "B"])
+        self.assertEqual(result.visual["label"], "BFS 演算")
+        await agent.close()
+
     async def test_read_current_task_without_run_id(self) -> None:
         agent = make_agent()
         fake = FakeWorkbench()

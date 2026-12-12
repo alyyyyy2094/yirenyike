@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.api.agentarts_chat import _collect_sources, _project_actions
+from app.api.agentarts_chat import _collect_sources, _project_actions, _project_visual
 from app.core.config import settings
 from app.core.deps import get_current_user
 from app.main import app
@@ -94,9 +94,10 @@ def test_chat_forwards_only_whitelisted_fields(authenticated, demo, monkeypatch)
     assert response.status_code == 200
     payload = response.json()
     assert set(payload) == {
-        "response", "status", "tool_calls", "session_id", "runtime", "sources", "actions",
+        "response", "status", "tool_calls", "session_id", "runtime", "sources", "actions", "visual",
     }
     assert payload["actions"] == []
+    assert payload["visual"] is None
     assert payload["response"] == "**BFS 使用队列。**"
     assert payload["status"] == "success"
     assert payload["session_id"] == "demo-1"
@@ -143,6 +144,40 @@ def test_chat_projects_learning_task_action(authenticated, demo, monkeypatch):
         "label": "打开教学任务", "activity_id": "",
     }]
     assert "hidden" not in response.text and "secret-uid" not in response.text
+
+
+def test_chat_projects_graph_visual(authenticated, demo, monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "response": "BFS 访问顺序：A → B。",
+            "status": "success",
+            "tool_calls": [{"name": "simulate_example", "result": {"secret": "hidden"}}],
+            "visual": {
+                "kind": "graph",
+                "nodes": ["A", "B"],
+                "edges": [{"source": "A", "target": "B", "payload": "hidden"}],
+                "active": ["A", "B"],
+                "label": "BFS 演算",
+                "caption": "BFS 访问顺序：A → B",
+            },
+            "session_id": "upstream",
+        })
+
+    _patch_transport(monkeypatch, handler)
+    response = TestClient(app).post(
+        "/api/agentarts/chat", json={"message": "用 BFS 演算 A—B", "session_id": "demo-1"},
+    )
+    assert response.status_code == 200
+    assert response.json()["visual"] == {
+        "kind": "graph",
+        "nodes": ["A", "B"],
+        "edges": [{"source": "A", "target": "B", "weight": None}],
+        "active": ["A", "B"],
+        "directed": False,
+        "label": "BFS 演算",
+        "caption": "BFS 访问顺序：A → B",
+    }
+    assert "hidden" not in response.text
 
 
 def test_same_client_session_is_namespaced_per_student(authenticated, demo, monkeypatch):
@@ -284,3 +319,34 @@ def test_action_projection_only_exposes_task_identity():
         "kind": "learning_task", "run_id": "run-1", "goal": "练习 6.3 BFS", "status": "active",
         "label": "打开教学任务", "activity_id": "",
     }]
+
+
+def test_visual_projection_only_exposes_graph_whitelist():
+    visual = _project_visual({
+        "kind": "graph",
+        "nodes": ["A", "B", "C"],
+        "edges": [
+            {"source": "A", "target": "B", "weight": 2, "payload": "hidden"},
+            {"source": "A", "target": "X"},
+            {"source": "B", "target": "A"},
+        ],
+        "active": ["A", "X"],
+        "directed": True,
+        "label": "BFS 演算",
+        "caption": "BFS 访问顺序：A → B",
+        "secret": "hidden",
+    })
+    assert visual == {
+        "kind": "graph",
+        "nodes": ["A", "B", "C"],
+        "edges": [
+            {"source": "A", "target": "B", "weight": 2.0},
+            {"source": "B", "target": "A"},
+        ],
+        "active": ["A"],
+        "directed": True,
+        "label": "BFS 演算",
+        "caption": "BFS 访问顺序：A → B",
+    }
+    assert "hidden" not in str(visual)
+    assert _project_visual({"kind": "unknown", "nodes": ["A"]}) is None

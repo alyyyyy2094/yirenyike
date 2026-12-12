@@ -1,8 +1,8 @@
 # AgentArts 竞赛学生网页验收
 
-> 类型：验收 | 状态：工程实现 + 本机与 ECS v13 正式任务全链路通过；生产回滚与多账号待验 | 创建：2026-12-11 | 更新：2026-12-12 | 负责人：项目维护者
+> 类型：验收 | 状态：工程实现 + 本机与 ECS v14 正式任务全链路通过；生产回滚与多账号待验 | 创建：2026-12-11 | 更新：2026-12-12 | 负责人：项目维护者
 > 关联：[竞赛网页计划](../plans/一人一课-AgentArts竞赛学生网页与可下线入口-计划-2026-12-11.md)、[工作台能力迁移计划](../plans/一人一课-AgentArts工作台能力迁移-计划-2026-12-11.md)、[正式任务全编排计划](../plans/一人一课-AgentArts正式任务全编排-计划-2026-12-12.md)、[接口](../interfaces/AgentArts竞赛学生网页-接口-2026-12-11.md)
-> 边界：本记录证明本机页面、代理、开关、完整工作台页签、真实 AgentArts 四问、本机正式任务全生命周期，以及 ECS v13 运行时/正式任务桥/Caddy 静态前端全链路；未做多账号运行时隔离、生产回滚和下线演练，不代表可长期无人运维。
+> 边界：本记录证明本机页面、代理、开关、完整工作台页签、真实 AgentArts 四问、本机正式任务全生命周期，以及 ECS v14 运行时/正式任务桥/Caddy 静态前端全链路；未做多账号运行时隔离、生产回滚和下线演练，不代表可长期无人运维。
 
 ## 结论
 
@@ -12,7 +12,8 @@
 - 前端 `/student/chat/agentarts`：两个页签，**教学任务**复用完整 `LearningWorkspace`，**AgentArts 对话**保留四问、工具/来源和运行详情；
 - 正式任务可由 highcode 在对话内创建、确认、进入、提示、诊断、补练和提交学生明确给出的答案；判分、掌握度、SM-2 或任务账本仍由原 backend `LearningWriteEntry` 执行；
 - 内部桥已扩展为完整生命周期；本机真实执行“创建 6.3 任务 → 确认 → 进入阅读 → 完成阅读 → 进入练习 → 提示 → 提交 → 诊断 → 结束 → 删除”通过；
-- ECS 已部署 `teaching-agent:v13`、完整正式任务桥和 Caddy 静态前端；页面 AgentArts 对话已完成“创建 6.3 → 确认 → 进入阅读 → 读完 → 进入练习 → 提示 → 提交 → 诊断 → 结束”，测试任务已删除；
+- ECS 已部署 `teaching-agent:v14`、完整正式任务桥和 Caddy 静态前端；页面 AgentArts 对话已完成“创建 6.3 → 确认 → 进入阅读 → 读完 → 进入练习 → 提示 → 提交 → 诊断 → 结束”，测试任务已删除；
+- BFS/DFS 演算会返回 `visual.kind=graph`，页面用 `GraphDiagram` 画出节点、边和访问顺序；ECS 页面实测 5 节点/4 边图正常渲染；
 - 前后端开关默认关闭；原 `Chat.vue`、`useChat` 和 `/student/plan` 未改。
 
 ## 交付文件
@@ -40,10 +41,10 @@
 
 | 项目 | 命令/范围 | 结果 |
 | --- | --- | --- |
-| 后端代理与错误语义 | `pytest tests/test_agentarts_chat.py` | **18 passed** |
+| 后端代理与错误语义 | `pytest tests/test_agentarts_chat.py` | **20 passed** |
 | 正式任务桥 | `pytest tests/test_agentarts_workbench.py` | **10 passed** |
-| 高代码工具与客户端 | `python -m unittest discover -s tests` | **14 passed** |
-| 后端契约与目录模型 | 代理 + 桥 + 学习任务契约 + OpenAPI 导出器 | 合计 **35 passed** |
+| 高代码工具与客户端 | `python -m unittest discover -s tests` | **15 passed** |
+| 后端契约与目录模型 | 代理 + 桥 + 学习任务契约 + OpenAPI 导出器 | 合计 **37 passed** |
 | backend 导入冒烟 | `python -c "import app.main"` | `import ok` |
 | OpenAPI/TS 漂移 | `tools/export_openapi.py --check` | `contract types up to date` |
 | 响应模型闸门 | `tools/audit_response_models.py --check` | `216/312 modeled`，无新增缺失 |
@@ -55,11 +56,12 @@
 | 正式任务桥真实本机（旧） | bridge `POST /runs` → `POST commands end` → `DELETE` | 6.3 任务创建为 `awaiting_confirmation`，结束后 `ended`，删除 200；测试任务已清理 |
 | 正式任务桥真实本机（全生命周期） | `test_agentarts_bridge_full.py` | 创建 `awaiting_confirmation` → 确认 `active` → 进入阅读 → 完成阅读 → 进入练习 → 提示 → 提交 `correct=true` → 诊断请求 → 结束 `ended` → 删除 200；测试学生 214，任务已清理 |
 | highcode 工具真实本机 | `test_agentarts_tools_full.py`（不调用云端模型） | 9 个连续对话步骤全部成功：创建、确认、进入、读完、进入练习、提示、提交、诊断、结束；动作标签随状态变化 |
-| ECS 运行时 | AgentArts `yirenyike-highcode` | 镜像 `teaching-agent:v13`，版本 `v13`，状态 READY；`WORKBENCH_URL` 指向 `/session-<随机>/workbench` |
+| ECS 运行时 | AgentArts `yirenyike-highcode` | 镜像 `teaching-agent:v14`，版本 `v14`，状态 READY；`WORKBENCH_URL` 指向 `/session-<随机>/workbench` |
 | ECS 后端桥 | `/session-<随机>/workbench/*` | 30 条内部路由已加载；服务令牌 + `X-Student-ID:66` 可读当前任务、确认、进入、答复和删除 |
 | ECS 前端 | Caddy 静态页 + `/api/*` 代理 | `/` 与 `/student/chat/agentarts` 返回 SPA，`/health` 200，新正式任务快捷问题已显示 |
-| ECS 全链路（v13） | 页面 AgentArts 对话 9 步 | 创建 6.3 任务 → 确认 → 进入阅读 → 读完 → 进入练习 → 提示 → 提交（判分正确）→ 诊断（返回暂未完成提示）→ 结束；测试任务已删除 |
-| AgentArts 四问 | ECS v13 真实运行时 | 4/4 有回答、工具和来源；证据数值随演示学生作答更新 |
+| ECS 全链路（v14） | 页面 AgentArts 对话 9 步 | 创建 6.3 任务 → 确认 → 进入阅读 → 读完 → 进入练习 → 提示 → 提交（判分正确）→ 诊断（返回暂未完成提示）→ 结束；测试任务已删除 |
+| BFS 图渲染 | ECS 页面“用 BFS 演算 A—B、A—C、B—D、C—E” | 返回 `visual.kind=graph`；页面渲染 5 个节点、4 条边，图下显示“BFS 访问顺序：A → B → C → D → E” |
+| AgentArts 四问 | ECS v14 真实运行时 | 4/4 有回答、工具和来源；证据数值随演示学生作答更新 |
 
 ### 真实四问明细
 
@@ -82,7 +84,7 @@
 | 原 `Chat.vue` 与 `useChat` 无行为变化；原前端测试、类型检查、生产构建通过 | 工程通过 | 未改原聊天文件；前端全量 398 项、`vue-tsc`、构建通过 |
 | 正式任务在学习工作台内可用 | 本机通过 | “教学任务”页签复用 `LearningWorkspace`，任务历史读取正常；进入已完成任务后 URL 仍为 `/student/chat/agentarts?task=...`，未新建/提交正式任务 |
 | AgentArts 对话创建正式任务 | ECS 演示环境通过 | 高代码 v10 创建 6.3 任务并返回动作；点击“打开教学任务”后 ECS 工作台打开同一任务并显示“确认并开始” |
-| AgentArts 对话执行正式任务 | ECS v13 通过 | 页面 9 步：确认、进入阅读、完成阅读、进入练习、提示、提交、诊断、结束；动作标签随状态变化；测试任务已删除 |
+| AgentArts 对话执行正式任务 | ECS v14 通过 | 页面 9 步：确认、进入阅读、完成阅读、进入练习、提示、提交、诊断、结束；动作标签随状态变化；测试任务已删除 |
 | 下线演练：关开关 + 停路由/代理后，原程序仍可登录、聊天、练习 | 未执行 | 已验证默认关闭构建；停运行时、Caddy/Redis/演示数据清理需在演示环境按接口文档执行 |
 
 ## 未验证与风险
