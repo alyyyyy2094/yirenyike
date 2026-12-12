@@ -93,6 +93,7 @@ class AgentArtsTreeVisualOut(BaseModel):
     tree_root: str
     tree_nodes: list[AgentArtsTreeVisualNodeOut]
     tree_edges: list[AgentArtsTreeVisualEdgeOut]
+    multiway: bool = False
     label: str = ""
     caption: str = ""
 
@@ -130,9 +131,33 @@ class AgentArtsTableVisualOut(BaseModel):
     caption: str = ""
 
 
+class AgentArtsHashVisualOut(BaseModel):
+    kind: Literal["hash"]
+    buckets: list[list[str]]
+    active_index: int | None = None
+    label: str = ""
+    caption: str = ""
+
+
+class AgentArtsMatrixCellOut(BaseModel):
+    row: int
+    col: int
+    value: str
+
+
+class AgentArtsMatrixVisualOut(BaseModel):
+    kind: Literal["matrix"]
+    row_count: int
+    col_count: int
+    cells: list[AgentArtsMatrixCellOut]
+    label: str = ""
+    caption: str = ""
+
+
 AgentArtsVisualOut = (
     AgentArtsGraphVisualOut | AgentArtsTreeVisualOut
     | AgentArtsSequenceVisualOut | AgentArtsTableVisualOut
+    | AgentArtsHashVisualOut | AgentArtsMatrixVisualOut
 )
 
 
@@ -388,6 +413,7 @@ def _project_tree_visual(raw: dict[str, object]) -> dict[str, object] | None:
         "tree_root": root,
         "tree_nodes": nodes,
         "tree_edges": edges,
+        "multiway": bool(raw.get("multiway")),
         "label": _clean_label(raw.get("label"), 80),
         "caption": _clean_label(raw.get("caption"), 240),
     }
@@ -455,8 +481,59 @@ def _project_table_visual(raw: dict[str, object]) -> dict[str, object] | None:
     }
 
 
+def _project_hash_visual(raw: dict[str, object]) -> dict[str, object] | None:
+    buckets = []
+    for bucket in (raw.get("buckets") if isinstance(raw.get("buckets"), list) else [])[:16]:
+        if not isinstance(bucket, list):
+            continue
+        keys = [_visual_value(key, 20) for key in bucket[:8]]
+        buckets.append(keys)
+    if not buckets:
+        return None
+    active = raw.get("active_index")
+    active_index = int(active) if isinstance(active, int) and 0 <= active < len(buckets) else None
+    return {
+        "kind": "hash",
+        "buckets": buckets,
+        "active_index": active_index,
+        "label": _clean_label(raw.get("label"), 80),
+        "caption": _clean_label(raw.get("caption"), 240),
+    }
+
+
+def _project_matrix_visual(raw: dict[str, object]) -> dict[str, object] | None:
+    rows = raw.get("row_count")
+    cols = raw.get("col_count")
+    if not isinstance(rows, int) or not isinstance(cols, int) or not (1 <= rows <= 12) or not (1 <= cols <= 12):
+        return None
+    cells = []
+    seen = set()
+    for item in raw.get("cells") if isinstance(raw.get("cells"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        row, col = item.get("row"), item.get("col")
+        if not isinstance(row, int) or not isinstance(col, int) or not (0 <= row < rows) or not (0 <= col < cols):
+            continue
+        if (row, col) in seen:
+            continue
+        seen.add((row, col))
+        cells.append({"row": row, "col": col, "value": _visual_value(item.get("value"), 20)})
+        if len(cells) >= 144:
+            break
+    if not cells:
+        return None
+    return {
+        "kind": "matrix",
+        "row_count": rows,
+        "col_count": cols,
+        "cells": cells,
+        "label": _clean_label(raw.get("label"), 80),
+        "caption": _clean_label(raw.get("caption"), 240),
+    }
+
+
 def _project_visual(raw: object) -> dict[str, object] | None:
-    """只接受图/树/序列/表格白名单；不透传任意 visual 载荷。"""
+    """只接受图/树/序列/表格/散列/矩阵白名单；不透传任意 visual 载荷。"""
     if not isinstance(raw, dict):
         return None
     kind = str(raw.get("kind") or "")
@@ -468,6 +545,10 @@ def _project_visual(raw: object) -> dict[str, object] | None:
         return _project_sequence_visual(raw)
     if kind == "table":
         return _project_table_visual(raw)
+    if kind == "hash":
+        return _project_hash_visual(raw)
+    if kind == "matrix":
+        return _project_matrix_visual(raw)
     return None
 
 

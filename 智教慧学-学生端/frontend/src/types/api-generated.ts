@@ -90,7 +90,7 @@ export interface AgentArtsChatResponse {
   runtime: AgentArtsRuntimeOut;
   sources: string[];
   actions: AgentArtsActionOut[];
-  visual?: AgentArtsGraphVisualOut | AgentArtsTreeVisualOut | AgentArtsSequenceVisualOut | AgentArtsTableVisualOut | null;
+  visual?: AgentArtsGraphVisualOut | AgentArtsTreeVisualOut | AgentArtsSequenceVisualOut | AgentArtsTableVisualOut | AgentArtsHashVisualOut | AgentArtsMatrixVisualOut | null;
 }
 
 export interface AgentArtsChecksIn {
@@ -135,6 +135,29 @@ export interface AgentArtsGraphVisualOut {
   edges: AgentArtsVisualEdgeOut[];
   active?: string[];
   directed?: boolean;
+  label?: string;
+  caption?: string;
+}
+
+export interface AgentArtsHashVisualOut {
+  kind: "hash";
+  buckets: string[][];
+  active_index?: number | null;
+  label?: string;
+  caption?: string;
+}
+
+export interface AgentArtsMatrixCellOut {
+  row: number;
+  col: number;
+  value: string;
+}
+
+export interface AgentArtsMatrixVisualOut {
+  kind: "matrix";
+  row_count: number;
+  col_count: number;
+  cells: AgentArtsMatrixCellOut[];
   label?: string;
   caption?: string;
 }
@@ -253,6 +276,7 @@ export interface AgentArtsTreeVisualOut {
   tree_root: string;
   tree_nodes: AgentArtsTreeVisualNodeOut[];
   tree_edges: AgentArtsTreeVisualEdgeOut[];
+  multiway?: boolean;
   label?: string;
   caption?: string;
 }

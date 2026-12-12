@@ -4,6 +4,8 @@ import type {
   AgentArtsActionOut as AgentArtsAction,
   AgentArtsChatResponse,
   AgentArtsGraphVisualOut as AgentArtsGraphVisual,
+  AgentArtsHashVisualOut as AgentArtsHashVisual,
+  AgentArtsMatrixVisualOut as AgentArtsMatrixVisual,
   AgentArtsRuntimeOut as AgentArtsRuntime,
   AgentArtsSequenceVisualOut as AgentArtsSequenceVisual,
   AgentArtsTableVisualOut as AgentArtsTableVisual,
@@ -15,6 +17,8 @@ export type {
   AgentArtsAction,
   AgentArtsChatResponse,
   AgentArtsGraphVisual,
+  AgentArtsHashVisual,
+  AgentArtsMatrixVisual,
   AgentArtsRuntime,
   AgentArtsSequenceVisual,
   AgentArtsTableVisual,
@@ -27,6 +31,8 @@ export type AgentArtsVisual =
   | AgentArtsTreeVisual
   | AgentArtsSequenceVisual
   | AgentArtsTableVisual
+  | AgentArtsHashVisual
+  | AgentArtsMatrixVisual
 
 /** AgentArts 竞赛学生网页的浏览器侧契约；云凭据只存在 backend。 */
 

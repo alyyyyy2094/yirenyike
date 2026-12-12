@@ -112,9 +112,13 @@
                   :label="turn.visual.label || '演算图'"
                 />
                 <LearningTree
-                  v-else-if="turn.visual.kind === 'tree'"
+                  v-else-if="turn.visual.kind === 'tree' && !turn.visual.multiway"
                   :diagram="treeOf(turn.visual)"
                   :label="turn.visual.label || '树图'"
+                />
+                <AgentArtsTree
+                  v-else-if="turn.visual.kind === 'tree'"
+                  :visual="turn.visual"
                 />
                 <AgentArtsSequence
                   v-else-if="turn.visual.kind === 'sequence'"
@@ -122,6 +126,14 @@
                 />
                 <AgentArtsTable
                   v-else-if="turn.visual.kind === 'table'"
+                  :visual="turn.visual"
+                />
+                <AgentArtsHash
+                  v-else-if="turn.visual.kind === 'hash'"
+                  :visual="turn.visual"
+                />
+                <AgentArtsMatrix
+                  v-else-if="turn.visual.kind === 'matrix'"
                   :visual="turn.visual"
                 />
                 <p v-if="turn.visual.caption" class="visual-caption">{{ turn.visual.caption }}</p>
@@ -201,6 +213,9 @@ import GraphDiagram from '@/features/learning-runs/GraphDiagram.vue'
 import LearningTree from '@/features/learning-runs/LearningTree.vue'
 import AgentArtsSequence from './AgentArtsSequence.vue'
 import AgentArtsTable from './AgentArtsTable.vue'
+import AgentArtsTree from './AgentArtsTree.vue'
+import AgentArtsHash from './AgentArtsHash.vue'
+import AgentArtsMatrix from './AgentArtsMatrix.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { LearningTreeDiagram } from '@/api/learningRuns'
 import {

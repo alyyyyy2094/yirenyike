@@ -58,6 +58,20 @@ def _height(node: Node) -> int:
     return 1 if node.leaf else 1 + _height(node.children[0])
 
 
+def _diagram(node: Node, counter: list[int]) -> tuple[str, list[dict], list[dict]]:
+    node_id = f"n{counter[0]}"
+    counter[0] += 1
+    label = " | ".join(str(key) for key in node.keys) or ("∅" if node.leaf else "")
+    nodes = [{"id": node_id, "label": label}]
+    edges = []
+    for child in node.children:
+        child_id, child_nodes, child_edges = _diagram(child, counter)
+        nodes.extend(child_nodes)
+        edges.append({"from": node_id, "to": child_id})
+        edges.extend(child_edges)
+    return node_id, nodes, edges
+
+
 def tree_insert_trace(order: int, keys: list[int], *, bplus: bool = False) -> list[dict]:
     if order < 3:
         raise ValueError("B 树阶数至少为 3。")
@@ -72,6 +86,7 @@ def tree_insert_trace(order: int, keys: list[int], *, bplus: bool = False) -> li
             root = Node([promoted], [left, right], False)
         root_keys = list(root.keys)
         leaves = _leaves(root)
+        root_id, nodes, edges = _diagram(root, [0])
         text = (f"插入 {key}：触发分裂，提升 {'、'.join(map(str, splits))}；"
                 f"根 {root_keys or ['空']}，叶子层 {'、'.join(map(str, leaves))}。"
                 if splits else
@@ -79,6 +94,7 @@ def tree_insert_trace(order: int, keys: list[int], *, bplus: bool = False) -> li
         steps.append({
             "inserted": key, "split": bool(splits), "splits": splits,
             "root_keys": root_keys, "leaf_keys": leaves, "height": _height(root),
+            "diagram": {"kind": "multiway", "root": root_id, "nodes": nodes, "edges": edges},
             "text": text,
         })
     return steps
