@@ -1,5 +1,9 @@
 # 学习 Agent 本地运行包
 
+## AgentArts 工作台内运行
+
+工作台镜像通过 Docker 命名构建上下文直接复制本包与提示词。云端启动原 `service.create_app`，与工作台共享进程，独立监听 `127.0.0.1:8081`，由 `AI_SERVICE_TOKEN` 校验委托。原工作台继续使用原独立服务。云端调用规划、诊断、辅导和协调时只走回环，按原模型合同读取 `DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`PLANNING_AGENT_ENABLED` 和 `PLANNING_RATE_LIMIT_PER_MINUTE`。密钥仅由部署环境注入。无公网出口时，可为云端单独设置 `PLANNING_MODEL_PROXY`，值为 `http://<私网 IPv4>:18504`。只允许以 CONNECT 连接 `api.deepseek.com:443`，TLS 证书在 Agent 端校验。未配置时沿用直连。构建与切换见[部署指南](../../部署指南.md#agentarts-工作台直迁2026-12-12)。
+
 **2026-11-30 架构硬化**：模型连接改为进程内共享连接池，避免每次调用重新 TLS 握手；新增并发闸门、请求体上限、结构化访问日志、`GET /ready`、`GET /version` 与受保护的 `GET /metrics`。后端委托超时统一大于 Agent 模型超时（默认 30 秒），修复“后端先放弃、模型仍在跑”的重复计费风险。模型请求显式携带 `temperature`/`max_tokens`，调用记录新增 `prompt_sha256` 用于质量回归归因；backend 规划、诊断、辅导和局部重规划审计已保存该指纹。JSON 解析统一到 `json_parse.py`，历史对话不再用当前守卫复检。P4 检查点/BFS、练习、演示、诊断/计划/复习、学生卡、能力路由、确定性收尾分别拆到 `p4/coaching.py`、`practice.py`、`demo.py`、`roles.py`、`personalization.py`、`routing.py`、`finish.py`，`runtime.py` 从 3,928 行降到约 1,669 行。backend 新增 `tool_specs.py` 作为只读工具唯一元数据表，策略、P4 动作清单、助手 manifest 和 P4 `ToolDefinition` 从它派生；执行适配器仍按助手/P4 两条入口保留。
 
 **传输与限流（2026-11-30）**：对 429/500/502/503/504 做有界指数退避（默认最多 2 次，支持 `Retry-After`；流式正文一旦发布不重试）；新增按学生分钟级滑动窗口限流和 `PLANNING_AGENT_ENABLED` kill switch。限流是进程内计数，多实例部署时按实例生效，不冒充全局配额。新增配置见下方“显式调用 DeepSeek”表。

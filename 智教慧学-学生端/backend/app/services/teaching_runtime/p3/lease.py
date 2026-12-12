@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from sqlalchemy import and_, func, or_, select, update
 
+from app.core.execution_site import owned
 from app.core.config import settings
 from app.core.unit_of_work import checkpoint_or_commit, reset_session_after_error
 from app.models.learning_run import LearningWorkspaceContext
@@ -37,7 +38,7 @@ class LeaseMixin:
         now = utcnow()
         expires = now + timedelta(seconds=ttl)
         query = select(LearningTurn).where(
-            LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None)
+            LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None), owned(LearningTurn.execution_site)
         )
         if self.db.get_bind().dialect.name != "sqlite":
             query = query.with_for_update()
@@ -80,6 +81,7 @@ class LeaseMixin:
         conditions = [
             LearningTurn.id == turn_id,
             LearningTurn.deleted_at.is_(None),
+            owned(LearningTurn.execution_site),
             LearningTurn.generation == observed_generation,
         ]
         if not same_owner:
@@ -168,6 +170,7 @@ class LeaseMixin:
         now = utcnow()
         rows = (await self.db.execute(
             select(LearningTurn.id).where(
+                owned(LearningTurn.execution_site),
                 LearningTurn.deleted_at.is_(None),
                 or_(
                     LearningTurn.status == TurnStatus.ACCEPTED.value,

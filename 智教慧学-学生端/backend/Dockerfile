@@ -32,8 +32,12 @@ COPY --chown=app:app alembic.ini .
 
 USER app
 
-# AgentArts 只更换入站协议；教学运行时、契约和数据库模型与原镜像共用。
+# AgentArts 复用原教学运行时和学习 Agent，按云端协议接收请求。
 FROM app_base AS agentarts-workspace
+# 使用同仓库的学习 Agent 构建上下文，仅复制包源码与提示词。
+COPY --from=agent-source --chown=app:app /*.py ./learning_agent/
+COPY --from=agent-source --chown=app:app /prompts/*.py /prompts/*.yaml ./learning_agent/prompts/
+COPY --from=agent-source --chown=app:app /roles/*.py ./learning_agent/roles/
 
 ENV AGENTARTS_WORKSPACE_RUNTIME=true
 EXPOSE 8080

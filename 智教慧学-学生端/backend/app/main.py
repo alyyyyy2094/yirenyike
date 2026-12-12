@@ -60,6 +60,13 @@ def _startup_security_self_check() -> None:
 
 @asynccontextmanager
 async def lifespan(app):
+    from app.agentarts_local import local_agent
+    async with local_agent(), runtime_lifespan(app):
+        yield
+
+
+@asynccontextmanager
+async def runtime_lifespan(app):
     configure_access_logging()
     _startup_security_self_check()
     from app.services.learning_agent_worker import consume_forever
@@ -69,12 +76,16 @@ async def lifespan(app):
         trust_env=False, follow_redirects=False,
         limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
     ))
-    # AgentArts 以会话隔离沙箱运行，持久待办仍由常驻业务后端消费。
+    # AgentArts 以会话隔离沙箱运行，常驻端只扫描并签发云端待办，不在本机接管云端回合。
     task = None
     runtime_task = None
+    cloud_task = None
     if not settings.AGENTARTS_WORKSPACE_RUNTIME:
         task = asyncio.create_task(consume_forever())
         runtime_task = await start_recovery_task()
+        if settings.AGENTARTS_DEMO_ENABLED and settings.AGENTARTS_WORKSPACE_INVOKE_URL:
+            from app.services.agentarts_recovery import delegate_forever
+            cloud_task = asyncio.create_task(delegate_forever(), name="agentarts-recovery")
     try:
         yield
     finally:
@@ -82,6 +93,7 @@ async def lifespan(app):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        await stop_recovery_task(cloud_task)
         await stop_recovery_task(runtime_task)
         await close_shared_http_client()
 

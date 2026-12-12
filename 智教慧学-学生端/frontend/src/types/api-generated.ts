@@ -666,6 +666,23 @@ export interface ExampleSummary {
   supports_demo: boolean;
 }
 
+export interface ExecutionTrace {
+  turn_id: string;
+  accepted_site: string | null;
+  status: string;
+  steps: ExecutionTraceStep[];
+}
+
+export interface ExecutionTraceStep {
+  at: string;
+  operation: string;
+  site: string;
+  status: string;
+  execution_id?: string | null;
+  duration_ms?: number | null;
+  detail?: string | null;
+}
+
 export interface ExerciseRecordCreate {
   question_id: number;
   course_id: number;

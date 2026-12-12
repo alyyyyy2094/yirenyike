@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from app.core.execution_site import site
 from app.core.unit_of_work import checkpoint_or_commit
 from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
@@ -191,6 +192,8 @@ class TeachingReadMixin:
             )
         )).scalars().first()
         if existing is not None:
+            if existing.execution_site and existing.execution_site != site():
+                raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "请求已由另一个入口受理")
             valid_revisions = (None, int(turn.revision or 0))
             same_payload = body.expected_revision in valid_revisions and existing.payload_hash in {
                 canonical_hash({**resume_input, "expected_revision": revision})
@@ -243,6 +246,7 @@ class TeachingReadMixin:
         runtime_version = (turn.input or {}).get("_runtime_version")
         capability = str((turn.input or {}).get("capability") or "tutor")
         new_turn = LearningTurn(
+            execution_site=site(),
             id=f"turn-{uuid4().hex[:24]}",
             stu_id=student,
             conversation_id=conversation_id,

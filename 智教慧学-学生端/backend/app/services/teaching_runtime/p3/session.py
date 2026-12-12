@@ -8,6 +8,7 @@ from uuid import uuid4
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.core.execution_site import dispatch, site
 from app.core.config import settings
 from app.core.unit_of_work import checkpoint_or_commit, reset_session_after_error
 from app.models.learning_run import LearningRun, LearningWorkspaceContext
@@ -238,6 +239,14 @@ class SessionMixin:
             )
         context = context or await self._turn_context(turn)
         seq = await self._next_seq(context)
+        if event_type == "turn_accepted":
+            data = {**(data or {}), "accepted_at_site": turn.execution_site}
+        audit = dispatch.get()
+        if audit and audit.turn_id == turn.id and audit.calls:
+            completed = [c for c in audit.calls if "duration_ms" in c]
+            if completed:
+                data = {**(data or {}), "agent_calls": completed}
+                audit.calls = [c for c in audit.calls if "duration_ms" not in c]
         event = LearningEvent(
             id=f"evt-{uuid4().hex[:20]}",
             stu_id=turn.stu_id,
@@ -357,6 +366,8 @@ class SessionMixin:
             )
         )).scalars().first()
         if existing is not None:
+            if existing.execution_site and existing.execution_site != site():
+                raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "请求已由另一个入口受理")
             if existing.deleted_at is not None:
                 raise problem(404, ErrorCode.NOT_FOUND, "请求对应的回合已删除")
             if existing.payload_hash != digest:
@@ -387,6 +398,7 @@ class SessionMixin:
             context.title = " ".join(body.message.split())[:60] or context.title
 
         turn = LearningTurn(
+            execution_site=site(),
             id=f"turn-{uuid4().hex[:24]}",
             stu_id=student,
             conversation_id=conversation_id,
@@ -415,6 +427,8 @@ class SessionMixin:
             )).scalars().first()
             if existing is None:
                 raise
+            if existing.execution_site and existing.execution_site != site():
+                raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "请求已由另一个入口受理") from None
             if existing.payload_hash != digest:
                 raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "同一请求标识对应了不同输入") from None
             return RuntimeTurnAccepted(

@@ -13,6 +13,7 @@ from .shared import Contract, Identifier
 
 class ModelSettings(Contract):
     base_url: str = "https://api.deepseek.com"
+    model_proxy: str | None = Field(default=None, repr=False)
     model: Identifier = "deepseek-flash"
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(""), repr=False)
     timeout_seconds: float = Field(default=30.0, ge=1, le=60)
@@ -50,6 +51,14 @@ class ModelSettings(Contract):
 
     @model_validator(mode="after")
     def validate_url(self):
+        if self.model_proxy:
+            from ipaddress import IPv4Address
+            proxy = urlsplit(self.model_proxy)
+            if (proxy.scheme != "http" or not proxy.hostname or proxy.port != 18504
+                    or not IPv4Address(proxy.hostname).is_private or proxy.username is not None
+                    or proxy.path or proxy.query or proxy.fragment
+                    or urlsplit(self.base_url).hostname != "api.deepseek.com"):
+                raise ValueError("模型隧道仅允许指定私网转发地址和 DeepSeek 服务")
         parts = urlsplit(self.base_url)
         if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
             raise ValueError("模型地址必须是没有凭据和查询参数的服务根地址")
@@ -64,6 +73,7 @@ class ModelSettings(Contract):
         top_p = values.get("PLANNING_TOP_P")
         return cls(
             base_url=values.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com",
+            model_proxy=values.get("PLANNING_MODEL_PROXY") or None,
             model=values.get("DEEPSEEK_MODEL") or "deepseek-flash",
             api_key=SecretStr(values.get("DEEPSEEK_API_KEY") or ""),
             timeout_seconds=float(values.get("PLANNING_TIMEOUT_SECONDS") or "30"),

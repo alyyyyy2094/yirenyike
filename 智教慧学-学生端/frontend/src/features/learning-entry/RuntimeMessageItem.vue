@@ -5,6 +5,7 @@ import type { MethodDetail } from '@/api/learningMethods'
 import type { RuntimeChatMessage } from './runtimeChat'
 import { formatUtcDateTime } from '@/utils/datetime'
 import RuntimeMarkdown from './RuntimeMarkdown.vue'
+import ExecutionTracePanel from './ExecutionTracePanel.vue'
 import RuntimeTracePanel from './RuntimeTracePanel.vue'
 import ScenarioPractice from './ScenarioPractice.vue'
 import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
@@ -104,6 +105,8 @@ const emit = defineEmits<{
       </div>
       <RuntimeTracePanel v-if="props.item.activity?.length || (props.item.tokens ?? 0) > 0"
         :steps="props.item.activity ?? []" :tokens="props.item.tokens" />
+      <ExecutionTracePanel v-if="props.item.role === 'assistant' && props.item.scenarioTurn"
+        :key="props.item.scenarioTurn" :turn-id="props.item.scenarioTurn" />
     </div>
   </article>
 </template>

@@ -1,4 +1,5 @@
 """AgentArts 与原工作台之间的传输合同。"""
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -7,6 +8,22 @@ from starlette.requests import Request
 WORKSPACE_API = "/api/learning/workspace/runtime"
 WORKSPACE_AUDIENCE = "agentarts-workspace"
 REQUEST_LIMIT = 1024 * 1024
+
+
+def workspace_session(student):
+    # 同一学生的前台与恢复委托共用沙箱。新协议避开仍固定在旧镜像的会话。
+    return f"workspace-exec1-u{student}"
+
+
+# 只代理工作台任务区已经开放的学生写操作，仍走原学生鉴权与命令校验。
+ACTION_PATH = re.compile(
+    r"(?:goals/(?:resolve|understand|sessions(?:/[\w-]+/(?:messages|confirmation))?)"
+    r"|targets/resolve|chapters/summary|courses/route|sections/(?:diagnose|ask|tutor)|examples/resolve"
+    r"|runs(?:/[\w-]+/(?:commands|source/resolve|adjustments/[\w-]+/[\w-]+))?"
+    r"|activities/[\w-]+/(?:enter|acknowledge|warmup-check|tutor)"
+    r"|attempts/[\w-]+/(?:help|submit|replace|retry-practice|explain|recover|tutor|diagnose|workspace-coaching)"
+    r"|diagnoses/[\w-]+/checks)"
+)
 
 
 class WorkspaceInvocation(BaseModel):

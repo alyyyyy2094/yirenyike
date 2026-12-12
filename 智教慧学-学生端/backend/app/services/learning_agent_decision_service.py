@@ -1,4 +1,5 @@
 """有限受阻外环：确定性触发、持久待办、一次诊断及可确认的短程补丁。"""
+from app.core.execution_site import dispatch, site
 from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from datetime import timedelta
 from fastapi import HTTPException
@@ -35,7 +36,9 @@ async def enqueue(db, run):
         evidence=[dict(id=a.id, version=a.resource_version, answer=a.answer, assisted=a.assisted) for a in rows]))
     if len(existing) >= 2 or any(d.trigger_key == signature for d in existing):
         return
-    db.add(LearningAgentDecision(id=uid(), stu_id=run.stu_id, run_id=run.id, trigger_key=signature,
+    audit = dispatch.get()
+    db.add(LearningAgentDecision(execution_site=site(), source_turn_id=audit.turn_id if audit else None,
+        id=uid(), stu_id=run.stu_id, run_id=run.id, trigger_key=signature,
         evidence_ids=[a.id for a in rows], task_version=run.version, status='queued', started_at=now()))
 
 
@@ -91,6 +94,8 @@ class LearningAgentDecisionService:
     async def process(self, db, student, decision_id):
         await self.control._lock_student(db, student)
         row = await self._row(db, student, decision_id)
+        if (row.execution_site or 'ecs') != site():
+            return
         run = await self.control._run(db, student, row.run_id)
         if row.status not in ('queued', 'waiting_diagnosis'):
             if row.status in ('diagnosing', 'awaiting_patch') and row.started_at < now()-timedelta(seconds=90):

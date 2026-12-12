@@ -8,15 +8,18 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse
 
 from app.core.agentarts_workspace import (
-    REQUEST_LIMIT, WORKSPACE_API, WORKSPACE_AUDIENCE, WorkspaceInvocation, bounded_body,
+    ACTION_PATH, REQUEST_LIMIT, WORKSPACE_API, WORKSPACE_AUDIENCE, WorkspaceInvocation, bounded_body,
 )
 from app.core.config import settings
 from app.core.security import create_access_token
+from app.services.agentarts_recovery import AUDIENCE, PATH, recover_cloud_job
 from app.main import app as backend
 
 
 async def app(scope, receive, send):
     if scope["type"] == "lifespan":
+        if not settings.AGENTARTS_WORKSPACE_RUNTIME:
+            raise RuntimeError("AgentArts 入站服务缺少云端执行配置")
         await backend(scope, receive, send)
         return
     if scope["type"] == "websocket":
@@ -43,6 +46,25 @@ async def app(scope, receive, send):
         return
     except ValidationError:
         await JSONResponse({"detail": "工作台请求格式无效"}, status_code=400)(scope, receive, send)
+        return
+
+    if invocation.path == PATH:
+        try:
+            job = jwt.decode(
+                invocation.credential, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM],
+                audience=AUDIENCE, options={"require_exp": True, "require_sub": True, "require_aud": True},
+            )
+            student = int(job["sub"])
+            if invocation.method != "POST" or not 0 < student < 2**63 or job["kind"] not in ("turn", "decision"):
+                raise ValueError
+            job_id = job["job_id"]
+            if not isinstance(job_id, str) or not 0 < len(job_id) <= 64:
+                raise ValueError
+        except (JWTError, KeyError, ValueError, TypeError):
+            await JSONResponse({"detail": "无效的恢复委托"}, status_code=401)(scope, receive, send)
+            return
+        handled = await recover_cloud_job(student, job["kind"], job_id)
+        await JSONResponse({"handled": handled})(scope, receive, send)
         return
 
     try:
@@ -72,6 +94,12 @@ async def app(scope, receive, send):
     if invocation.last_event_id is not None:
         headers.append((b"last-event-id", invocation.last_event_id.encode("ascii")))
     path = f"{WORKSPACE_API}/{invocation.path}"
+    if invocation.path.startswith("actions/"):
+        action = invocation.path.removeprefix("actions/")
+        if invocation.method != "POST" or not ACTION_PATH.fullmatch(action):
+            await JSONResponse({"detail": "任务接口不在允许范围"}, status_code=404)(scope, receive, send)
+            return
+        path = f"/api/learning/{action}"
     native_scope = {
         **scope, "method": invocation.method, "path": path, "raw_path": path.encode("ascii"),
         "query_string": invocation.query.encode("ascii"), "headers": headers,

@@ -25,6 +25,7 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
         self.addAsyncCleanup(engine.dispose)
         sessions = async_sessionmaker(engine, expire_on_commit=False)
+        self.sessions = sessions
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         async with sessions() as db:
@@ -63,7 +64,8 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
             assert request.url.host == "runtime.example" and request.url.path == "/invocations"
             assert request.headers["Authorization"] == "Bearer cloud-key"
             self.agentarts_requests.append(request.headers["X-Hw-Agentarts-Session-Id"])
-            return await httpx.ASGITransport(app=cloud_app).handle_async_request(request)
+            with patch.object(settings, "AGENTARTS_WORKSPACE_RUNTIME", True):
+                return await httpx.ASGITransport(app=cloud_app).handle_async_request(request)
 
         def upstream_client(**kwargs):
             return async_client(transport=httpx.MockTransport(cloud_call), **kwargs)
@@ -94,6 +96,13 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
         snapshot = (await self.client.get(snapshot_path, headers=self.auth)).json()
         self.assertEqual(snapshot["status"], "waiting")
 
+        trace = await self.client.get(snapshot_path + "/trace", headers=self.auth)
+        self.assertEqual(trace.status_code, 200, trace.text)
+        self.assertEqual(trace.json()["accepted_site"], "agentarts")
+        self.assertEqual(trace.json()["steps"][0]["site"], "agentarts")
+        self.assertNotIn("图遍历的资料", trace.text)
+        self.assertEqual((await self.client.get(
+            snapshot_path + "/trace", headers=self.authorization(102))).status_code, 404)
         events = await self.client.get(
             f"{snapshot_path}/events?after_seq=0&follow=true",
             headers={**self.auth, "Accept": "text/event-stream"},
@@ -112,11 +121,14 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
         resumed_path = f"{self.prefix}/turns/{resume.json()['turn_id']}"
         finished = await self.client.get(resumed_path, headers=self.auth)
         self.assertEqual(finished.json()["status"], "finished")
+        audit = (await self.client.get(resumed_path + "/trace", headers=self.auth)).json()
+        self.assertEqual(audit["accepted_site"], "agentarts")
+        self.assertEqual(audit["steps"][0]["site"], "agentarts")
         local = await self.client.get(resumed_path.replace("/agentarts/", "/learning/"), headers=self.auth)
         self.assertEqual(finished.json(), local.json())
         foreign = await self.client.get(resumed_path, headers=self.authorization(102))
         self.assertEqual(foreign.status_code, 404, foreign.text)
-        self.assertEqual(self.agentarts_requests[-1], "workspace-u102")
+        self.assertEqual(self.agentarts_requests[-1], "workspace-exec1-u102")
 
     async def test_cloud_scope_and_short_lived_credential(self):
         health = await self.cloud.get("/ping")
@@ -144,3 +156,91 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(settings, "AGENTARTS_WORKSPACE_INVOKE_URL", ""):
             self.assertEqual((await self.client.get(path, headers=self.auth)).status_code, 503)
         self.assertEqual(self.agentarts_requests, [])
+
+    async def test_recovery_checks_owner_signature_account_and_lease(self):
+        from app.models.teaching_runtime import LearningTurn
+        from app.services import agentarts_recovery as recovery
+        from app.services.teaching_runtime.p3 import TeachingRuntime
+
+        with patch.object(settings, "TEACHING_RUNTIME_INLINE_RUN", False), patch("app.api.teaching_runtime._spawn"):
+            async def submit(prefix, key):
+                result = await self.client.post(prefix + "/turns", headers=self.auth, json={
+                    "course_id": 10, "request_id": key, "message": "图遍历的资料",
+                    "command": {"kind": "find_reference", "arguments": {}},
+                })
+                self.assertEqual(result.status_code, 200, result.text)
+                return result.json()["turn_id"]
+            cloud_id = await submit(self.prefix, "cloud-recovery")
+        async with self.sessions() as db:
+            turn = await db.get(LearningTurn, cloud_id)
+            turn.created_at -= timedelta(seconds=20)
+            await db.commit()
+            ecs = TeachingRuntime(db)
+            self.assertNotIn(cloud_id, await ecs.recoverable_turns())
+            self.assertFalse(await ecs.claim_turn(cloud_id, owner="ecs"))
+
+        self.assertEqual((await self.client.post(self.prefix + "/_recover", headers=self.auth)).status_code, 404)
+        async def recover(student, audience):
+            token = create_access_token({"sub": str(student), "aud": audience, "kind": "turn", "job_id": cloud_id})
+            return await self.cloud.post("/invocations", json={
+                "method": "POST", "path": "_recover", "credential": token,
+            })
+        with patch.object(settings, "AGENTARTS_WORKSPACE_RUNTIME", True), patch.object(
+                recovery, "async_session", self.sessions):
+            self.assertEqual((await recover(101, WORKSPACE_AUDIENCE)).status_code, 401)
+            self.assertFalse((await recover(102, recovery.AUDIENCE)).json()["handled"])
+            self.assertTrue((await recover(101, recovery.AUDIENCE)).json()["handled"])
+            self.assertFalse((await recover(101, recovery.AUDIENCE)).json()["handled"])
+        trace = (await self.client.get(self.prefix + "/turns/" + cloud_id + "/trace", headers=self.auth)).json()
+        self.assertEqual(trace["status"], "waiting")
+        self.assertEqual(trace["steps"][0]["detail"], "恢复执行")
+        self.assertEqual({item["site"] for item in trace["steps"]}, {"agentarts"})
+
+    async def test_legacy_and_resident_turns_are_never_claimed_by_cloud(self):
+        from app.models.teaching_runtime import LearningTurn
+        from app.services.teaching_runtime.p3 import TeachingRuntime
+
+        with patch.object(settings, "TEACHING_RUNTIME_INLINE_RUN", False), patch("app.api.teaching_runtime._spawn"):
+            response = await self.client.post("/api/learning/workspace/runtime/turns", headers=self.auth, json={
+                "course_id": 10, "request_id": "ecs-original", "message": "图遍历的资料",
+                "command": {"kind": "find_reference", "arguments": {}},
+            })
+        key = response.json()["turn_id"]
+        async with self.sessions() as db:
+            turn = await db.get(LearningTurn, key)
+            self.assertEqual(turn.execution_site, "ecs")
+            for origin in ("ecs", None):
+                turn.execution_site = origin
+                await db.commit()
+                runtime = TeachingRuntime(db)
+                with patch.object(settings, "AGENTARTS_WORKSPACE_RUNTIME", True):
+                    self.assertNotIn(key, await runtime.recoverable_turns())
+                    self.assertFalse(await runtime.claim_turn(key, owner="cloud"))
+                self.assertIn(key, await runtime.recoverable_turns())
+        trace = (await self.client.get(self.prefix + "/turns/" + key + "/trace", headers=self.auth)).json()
+        self.assertIsNone(trace["accepted_site"])
+        self.assertEqual(trace["steps"], [])
+
+    async def test_cloud_agent_call_cannot_use_resident_url_or_leak_body(self):
+        from app.core.execution_site import trace_dispatch
+        from app.services import planning_client
+
+        async def respond(request):
+            self.assertEqual(str(request.url), "http://127.0.0.1:8081/route-capability")
+            return httpx.Response(200, json={"capability": "task", "route_path": "model", "message": "敏感回答"})
+
+        async with type(self.client)(transport=httpx.MockTransport(respond)) as client:
+            with patch.object(planning_client, "_shared_client", client), patch.multiple(
+                settings, AGENTARTS_WORKSPACE_RUNTIME=True, PLANNING_AGENT_URL="http://ecs:8081",
+            ), trace_dispatch("turn") as audit:
+                await planning_client.PlanningClient().route_capability(101, {"message": "敏感输入"})
+                self.assertEqual(audit.calls[0]["route_path"], "model")
+                self.assertEqual(audit.calls[0]["status"], "returned")
+                self.assertNotIn("敏感", str(audit.calls))
+
+    async def test_task_proxy_only_exposes_student_commands(self):
+        base = self.prefix + "/actions/"
+        for action in ("auth/login", "admin/export", "runs/abc/unknown"):
+            self.assertEqual((await self.client.post(base + action, headers=self.auth, json={})).status_code, 404)
+        result = await self.client.post(base + "goals/resolve", headers=self.auth, json={})
+        self.assertEqual(result.status_code, 422)

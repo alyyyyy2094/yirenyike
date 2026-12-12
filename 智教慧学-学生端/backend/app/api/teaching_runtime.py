@@ -21,6 +21,7 @@ from app.services.learning_activity_constraints import (expected_modes_for_run, 
                                                         policy_source, started_prefix)
 from app.services.learning_topics import policy_for, required_checks
 from app.schemas.teaching_runtime import (
+    ExecutionTrace,
     AcceptRuntimeTurn,
     CancelRuntimeExecution,
     CreateRuntimeConversation,
@@ -183,6 +184,12 @@ async def list_runtime_turns(
     return await build_teaching_runtime(db).list_turns(
         user["id"], course_id, conversation_id=conversation_id, before_revision=before_revision, limit=limit,
     )
+
+
+@router.get("/workspace/runtime/turns/{turn_id}/trace", response_model=ExecutionTrace)
+async def read_execution_trace(turn_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.teaching_runtime.execution_trace import execution_trace
+    return await execution_trace(db, user["id"], turn_id)
 
 
 @router.get("/workspace/runtime/turns/{turn_id}", response_model=RuntimeTurnSnapshot)

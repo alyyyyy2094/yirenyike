@@ -57,6 +57,41 @@ class DecisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(row)
         return run, row
 
+    async def test_deferred_diagnosis_is_owned_by_original_cloud_turn(self):
+        from contextlib import nullcontext
+        from unittest.mock import patch
+        from app.core.config import settings
+        from app.core.execution_site import trace_dispatch, track_agent
+        from app.services import learning_agent_worker as worker
+
+        class TracedStub(ModelStub):
+            async def diagnose(self, payload):
+                with track_agent("/diagnose"):
+                    return await super().diagnose(payload)
+
+            async def replan_local(self, payload):
+                with track_agent("/replan-local"):
+                    return await super().replan_local(payload)
+
+        with patch.object(settings, "AGENTARTS_WORKSPACE_RUNTIME", True), trace_dispatch("turn-fixture"):
+            _, row = await self.trouble()
+        self.assertEqual(row.execution_site, "agentarts")
+        self.assertEqual(row.source_turn_id, "turn-fixture")
+        model = TracedStub()
+        service = LearningAgentDecisionService(model)
+        with patch.object(worker, "async_session", lambda: nullcontext(self.db)), patch.object(
+            worker, "LearningAgentDecisionService", return_value=service,
+        ):
+            await worker.consume_once()
+            await service.process(self.db, 101, row.id)
+            self.assertEqual(row.status, "queued")
+            self.assertEqual(model.payloads, [])
+            with patch.object(settings, "AGENTARTS_WORKSPACE_RUNTIME", True):
+                await worker.process_one(101, row.id)
+        self.assertEqual([c["operation"] for c in row.dispatch_trace], ["/diagnose", "/replan-local"])
+        self.assertEqual({c["site"] for c in row.dispatch_trace}, {"agentarts"})
+        self.assertEqual(len(model.local), 1)
+
     async def test_normal_flow_never_queues(self):
         run = await self.active()
         for _ in range(4):

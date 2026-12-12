@@ -1,7 +1,7 @@
 {
   "generated_by": "backend/tools/audit_response_models.py",
-  "total_operations": 253,
-  "modeled_operations": 153,
+  "total_operations": 254,
+  "modeled_operations": 154,
   "missing": [
     {
       "method": "DELETE",
