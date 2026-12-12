@@ -274,6 +274,9 @@ class LearningAgentDecision(Base):
     id = Column(String(64), primary_key=True)
     stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
     run_id = Column(String(64), ForeignKey('learning_runs.id'), nullable=False, index=True)
+    execution_site = Column(String(16), nullable=True)
+    source_turn_id = Column(String(64), nullable=True)
+    dispatch_trace = Column(JSON, nullable=True)
     trigger_key = Column(String(64), nullable=False)
     evidence_ids = Column(JSON, nullable=False)
     task_version = Column(Integer, nullable=False)
@@ -285,7 +288,8 @@ class LearningAgentDecision(Base):
     error_code = Column(String(80), nullable=True)
     started_at = Column(DateTime, nullable=False)
     finished_at = Column(DateTime, nullable=True)
-    __table_args__ = (UniqueConstraint('run_id', 'trigger_key', name='uq_agent_decision_trigger'),)
+    __table_args__ = (Index("ix_decision_source_turn", "source_turn_id"),
+                      UniqueConstraint('run_id', 'trigger_key', name='uq_agent_decision_trigger'),)
 
 
 class LearningSectionAsk(Base):

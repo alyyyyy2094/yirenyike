@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from sqlalchemy import func, inspect, select, update
 
+from app.core.execution_site import site, trace_dispatch
 from app.core.config import settings
 from app.core.unit_of_work import checkpoint_or_commit, reset_session_after_error
 from app.models.teaching_runtime import LearningExecution, LearningTurn
@@ -37,6 +38,10 @@ logger = logging.getLogger(__name__)
 
 class ExecutionMixin:
     async def run_turn(self, turn_id: str, *, owner: str | None = None) -> RuntimeTurnSnapshot | None:
+        with trace_dispatch(turn_id):
+            return await self._run_claimed_turn(turn_id, owner=owner)
+
+    async def _run_claimed_turn(self, turn_id: str, *, owner: str | None = None):
         owner = owner or self.owner
         if not await self.claim_turn(turn_id, owner=owner):
             return None
@@ -174,7 +179,8 @@ class ExecutionMixin:
         await self._event(
             turn, "turn_started",
             {"execution_id": execution.id, "attempt_no": execution.attempt_no,
-             "generation": turn.generation},
+             "generation": turn.generation, "executed_at_site": site(),
+             "recovered": bool(turn.lease_owner and turn.lease_owner.startswith("recovery:"))},
             execution_id=execution.id, commit=False,
         )
         await checkpoint_or_commit(self.db)

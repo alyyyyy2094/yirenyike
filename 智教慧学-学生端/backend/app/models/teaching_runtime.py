@@ -56,6 +56,7 @@ class LearningTurn(Base):
     stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
     conversation_id = Column(String(64), nullable=False)
     request_id = Column(String(100), nullable=False)
+    execution_site = Column(String(16), nullable=True)
     payload_hash = Column(String(64), nullable=False)
     kind = Column(String(24), nullable=False, default="message")
     status = Column(String(16), nullable=False, default="accepted")

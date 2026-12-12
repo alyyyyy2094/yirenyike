@@ -353,6 +353,9 @@ export function createTeachingRuntimeApi(endpoint = localEndpoint) {
     capabilities: () =>
       request.get<RuntimeCapabilityList>(`${endpoint}/capabilities`),
 
+    trace: (turnId: string) =>
+      request.get<import('@/types/api-generated').ExecutionTrace>(`${endpoint}/turns/${encodeURIComponent(turnId)}/trace`),
+
     snapshot: (turnId: string) =>
       request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
 

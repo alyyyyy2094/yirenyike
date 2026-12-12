@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from starlette.responses import Response, StreamingResponse
 
-from app.core.agentarts_workspace import WORKSPACE_AUDIENCE, WorkspaceInvocation, bounded_body
+from app.core.agentarts_workspace import ACTION_PATH, WORKSPACE_AUDIENCE, WorkspaceInvocation, bounded_body, workspace_session
 from app.core.config import settings
 from app.core.deps import get_current_user
 from app.core.observability import request_id_headers, trace_headers
@@ -22,6 +22,12 @@ router = APIRouter()
     include_in_schema=False,
 )
 async def workspace_runtime(request: Request, path: str, user=Depends(get_current_user)):
+    if path.startswith("actions/") and (
+        request.method != "POST" or not ACTION_PATH.fullmatch(path.removeprefix("actions/"))
+    ):
+        raise HTTPException(404, "任务接口不在允许范围")
+    if path.startswith("_"):
+        raise HTTPException(404, "接口不存在")
     if not settings.AGENTARTS_DEMO_ENABLED:
         raise HTTPException(404, "AgentArts 竞赛入口未开启")
     url = settings.AGENTARTS_WORKSPACE_INVOKE_URL.strip()
@@ -49,7 +55,7 @@ async def workspace_runtime(request: Request, path: str, user=Depends(get_curren
 
     headers = {
         "Authorization": f"Bearer {key}",
-        "X-Hw-Agentarts-Session-Id": f"workspace-u{user['id']}",
+        "X-Hw-Agentarts-Session-Id": workspace_session(user['id']),
         "Accept": request.headers.get("Accept", "application/json"),
         **request_id_headers(),
         **trace_headers(),

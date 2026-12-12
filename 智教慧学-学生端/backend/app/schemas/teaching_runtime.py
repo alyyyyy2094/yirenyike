@@ -348,3 +348,20 @@ class RuntimeTurnSummary(BaseModel):
     updated_at: str | None = None
     last_event_seq: int = Field(default=0, ge=0)
     wait_id: str | None = None
+
+
+class ExecutionTraceStep(BaseModel):
+    at: str
+    operation: str
+    site: str
+    status: str
+    execution_id: str | None = None
+    duration_ms: int | None = None
+    detail: str | None = None
+
+
+class ExecutionTrace(BaseModel):
+    turn_id: str
+    accepted_site: str | None
+    status: str
+    steps: list[ExecutionTraceStep]

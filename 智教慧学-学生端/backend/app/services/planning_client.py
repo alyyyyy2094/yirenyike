@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import HTTPException
+from app.core.execution_site import LOCAL_AGENT, track_agent
 from app.core.config import settings
 from app.core.observability import request_id_headers, trace_headers
 from app.services.agent_signing import signature_headers
@@ -43,10 +44,21 @@ def _timeout(read_seconds: float) -> httpx.Timeout:
                          read=read_seconds, write=10.0, pool=5.0)
 
 
+@asynccontextmanager
+async def _agent_call(path):
+    with track_agent(path) as call:
+        yield call
+
+
+def _agent_url():
+    # 云端与同容器学习 Agent 走回环，即使遗留环境变量仍指向 ECS 也不外发。
+    return LOCAL_AGENT if settings.AGENTARTS_WORKSPACE_RUNTIME else settings.PLANNING_AGENT_URL.rstrip("/")
+
+
 class PlanningClient:
     async def _post(self, path: str, payload: dict, *, student, timeout: float,
                     max_bytes: int, label: str) -> dict:
-        if not settings.PLANNING_AGENT_URL:
+        if not _agent_url():
             raise HTTPException(503, f"{label}尚未配置")
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         headers = {
@@ -61,15 +73,23 @@ class PlanningClient:
             ),
         }
         try:
-            async with _client_scope() as client:
+            async with _client_scope() as client, _agent_call(path) as call:
                 response = await client.post(
-                    settings.PLANNING_AGENT_URL.rstrip("/") + path, content=body,
+                    _agent_url() + path, content=body,
                     headers=headers, timeout=_timeout(timeout))
                 if response.status_code in (401, 403):
                     raise HTTPException(response.status_code, "Agent 委托鉴权失败，已停止本次建议")
                 if response.status_code != 200 or len(response.content) > max_bytes:
                     raise ValueError("响应不可用")
-                return response.json()
+                result = response.json()
+                if call is not None and isinstance(result, dict):
+                    if result.get("cache_hit") is True:
+                        call["route_path"] = "cache"
+                    elif result.get("route_path") in ("deterministic", "cache", "llm", "model"):
+                        call["route_path"] = result["route_path"]
+                    if result.get("success") is False:
+                        call["rejected"] = True
+                return result
         except HTTPException:
             raise
         except (httpx.HTTPError, ValueError, TypeError):
@@ -103,7 +123,7 @@ class PlanningClient:
     async def teaching_step(self, student: int, payload: dict, *,
                             on_chunk: Callable[[str], Awaitable[None]] | None = None) -> dict:
         """P4 协调者单步决策；只返回结构化建议，不提交业务命令。"""
-        if not settings.PLANNING_AGENT_URL:
+        if not _agent_url():
             raise HTTPException(503, "教学协调者尚未配置")
         path = "/teaching/step"
         body = json.dumps({**payload, "student_id": str(student)},
@@ -122,9 +142,9 @@ class PlanningClient:
         if on_chunk:
             headers["Accept"] = "application/x-ndjson"
         try:
-            async with _client_scope() as client:
+            async with _client_scope() as client, _agent_call(path):
                 async with client.stream(
-                    "POST", settings.PLANNING_AGENT_URL.rstrip("/") + path,
+                    "POST", _agent_url() + path,
                     content=body, headers=headers,
                     timeout=_timeout(settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS),
                 ) as response:

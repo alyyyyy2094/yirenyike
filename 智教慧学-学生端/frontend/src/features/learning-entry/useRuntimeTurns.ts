@@ -205,18 +205,15 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     }
     if (reply.waiting) {
       const text = snapshot.result?.response_text && reply.text !== reply.waitPrompt ? reply.text : ''
-      if (text || reply.tools.length || details.activity.length || (details.tokens ?? 0) > 0) {
-        addReply(text, details)
-      }
+      addReply(text, details)
       if (!activate || snapshot.wait?.status !== 'open') {
         addReply(reply.waitPrompt, {
           suspendedWait: snapshot.wait?.status === 'open' && snapshot.wait.kind !== 'approval' ? snapshot : undefined,
         })
       }
     } else if (reply.error) {
-      if (reply.text || reply.tools.length) addReply(reply.text, details)
+      addReply(reply.text || reply.error, details)
       if (activate) options.error.value = reply.error
-      else addReply(reply.error)
     } else if (snapshot.status === 'cancelled') {
       addReply('已停止这条回复。', details)
     } else if (reply.text || reply.tools.length) {

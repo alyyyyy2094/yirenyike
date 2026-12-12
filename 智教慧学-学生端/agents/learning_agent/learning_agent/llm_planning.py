@@ -148,7 +148,7 @@ class SharedModelClient:
         async with self._lock:
             if self._client is None:
                 self._client = httpx.AsyncClient(
-                    trust_env=False, follow_redirects=False,
+                    trust_env=False, follow_redirects=False, proxy=self.settings.model_proxy,
                     verify=ssl.create_default_context(),
                     limits=httpx.Limits(max_connections=self.settings.max_concurrency,
                                         max_keepalive_connections=self.settings.max_concurrency),
@@ -197,7 +197,7 @@ class DeepSeekTransport:
         if self.client_provider is not None:
             return await self.client_provider.get(), False
         return httpx.AsyncClient(
-            trust_env=False, follow_redirects=False,
+            trust_env=False, follow_redirects=False, proxy=self.settings.model_proxy,
             verify=ssl.create_default_context(),
             timeout=httpx.Timeout(connect=5.0, read=self.settings.timeout_seconds,
                                   write=10.0, pool=5.0),

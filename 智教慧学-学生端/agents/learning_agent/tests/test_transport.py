@@ -28,6 +28,16 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.client.aclose()
 
+    def test_model_tunnel_is_optional_and_restricted(self):
+        self.assertIsNone(self.settings.model_proxy)
+        endpoint = "http://192.168.0.5:18504"
+        self.assertEqual(ModelSettings(model_proxy=endpoint).model_proxy, endpoint)
+        with self.assertRaises(ValueError):
+            ModelSettings(model_proxy=endpoint, base_url="https://example.org")
+        for invalid in ("http://8.8.8.8:18504", "http://192.168.0.5:8080", "http://user@192.168.0.5:18504"):
+            with self.assertRaises(ValueError):
+                ModelSettings(model_proxy=invalid)
+
     async def test_request_carries_temperature_and_per_call_limit(self):
         transport = DeepSeekTransport(self.settings, self.client)
         messages = [{"role": "user", "content": "只输出 JSON"}]
