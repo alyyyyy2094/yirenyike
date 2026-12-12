@@ -52,6 +52,18 @@ export const AGENTARTS_VISUAL_QUESTIONS = [
   'Dijkstra 求 A 到 C 的最短路径，边 A-B 1、B-C 1、A-C 3',
 ] as const
 
+/** 更多专用结构：AVL、B 树、散列表、稀疏矩阵、广义表、多路归并、置换选择、败者树。 */
+export const AGENTARTS_MORE_VISUAL_QUESTIONS = [
+  'AVL 插入 1、2、3、4、5',
+  'B 树 阶 3 插入 1、2、3、4、5',
+  '链地址哈希 表长 5 插入 1、6、11',
+  '稀疏矩阵三元组 (0,0)=5、(0,2)=3、(2,1)=7',
+  '广义表 (a,(b,c),d)',
+  '多路归并 1,4,7 | 2,5,8 | 3,6,9',
+  '置换选择 内存 3 输入 5,3,8,1,4,7',
+  '败者树 4 个叶子',
+] as const
+
 let turnSequence = 0
 
 export function newAgentArtsTurnId(): string {
