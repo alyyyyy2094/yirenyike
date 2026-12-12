@@ -1,4 +1,10 @@
-import type { AgentArtsAction, AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall } from '@/api/agentarts'
+import type {
+  AgentArtsAction,
+  AgentArtsChatResponse,
+  AgentArtsRuntime,
+  AgentArtsToolCall,
+  AgentArtsVisual,
+} from '@/api/agentarts'
 
 export type AgentArtsTurnStatus = 'pending' | 'success' | 'error' | 'cancelled'
 
@@ -10,6 +16,7 @@ export interface AgentArtsTurn {
   toolCalls: AgentArtsToolCall[]
   sources: string[]
   actions: AgentArtsAction[]
+  visual?: AgentArtsVisual | null
   sessionId?: string
   runtime?: AgentArtsRuntime
   elapsedMs?: number
@@ -82,6 +89,7 @@ export function assistantTurnFromResponse(
         label: item.label ?? '',
         activity_id: item.activity_id ?? '',
       })),
+    visual: response.visual ?? null,
     sessionId: response.session_id,
     runtime: response.runtime,
     elapsedMs,

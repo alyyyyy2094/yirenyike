@@ -78,6 +78,16 @@
               </div>
               <LearningMarkdown v-else-if="turn.content" :content="turn.content" />
 
+              <div v-if="turn.visual" class="visual-card">
+                <GraphDiagram
+                  v-if="turn.visual.kind === 'graph'"
+                  :graph="graphOf(turn.visual)"
+                  :active="turn.visual.active"
+                  :label="turn.visual.label || '演算图'"
+                />
+                <p v-if="turn.visual.caption" class="visual-caption">{{ turn.visual.caption }}</p>
+              </div>
+
               <div v-if="turn.status !== 'pending'" class="answer-foot">
                 <span class="provider-note">
                   {{ turn.status === 'success' ? '本次回答由 AgentArts 提供' : '本次请求未完成' }}
@@ -148,11 +158,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ChatInput from '@/components/ChatInput.vue'
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
+import GraphDiagram from '@/features/learning-runs/GraphDiagram.vue'
 import { useAuthStore } from '@/stores/auth'
 import {
   agentArtsErrorMessage,
   newAgentArtsSessionId,
   sendAgentArtsMessage,
+  type AgentArtsVisual,
 } from '@/api/agentarts'
 import {
   AGENTARTS_QUICK_QUESTIONS,
@@ -179,6 +191,18 @@ const lastAssistant = computed(() => [...messages.value]
   .reverse()
   .find(turn => turn.role === 'assistant' && turn.status !== 'pending') ?? null)
 const detailRows = computed(() => detailTurn.value ? agentArtsRuntimeRows(detailTurn.value) : [])
+
+function graphOf(visual: AgentArtsVisual) {
+  return {
+    nodes: visual.nodes,
+    directed: visual.directed,
+    edges: visual.edges.map(edge => ({
+      source: edge.source,
+      target: edge.target,
+      ...(typeof edge.weight === 'number' ? { weight: edge.weight } : {}),
+    })),
+  }
+}
 
 function readSessionId(): string {
   try {
@@ -471,6 +495,20 @@ watch(
 .bubble-error { border-color: color-mix(in srgb, var(--danger, #c0392b) 40%, var(--bg-divider)); }
 .bubble-cancelled { opacity: .75; }
 .bubble :deep(.learning-markdown) { max-width: none; margin: 0; }
+.visual-card {
+  margin-top: 12px;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 10px;
+  background: var(--bg-container);
+  overflow-x: auto;
+}
+.visual-caption {
+  margin: 6px 0 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.6;
+}
 .typing { display: flex; gap: 5px; padding: 4px 0; }
 .typing .dot {
   width: 6px;

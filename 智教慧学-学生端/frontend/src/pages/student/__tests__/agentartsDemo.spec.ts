@@ -42,6 +42,15 @@ describe('AgentArts 竞赛页面模型', () => {
         kind: 'learning_task', run_id: 'run-1', goal: '练习 6.3 BFS', status: 'active',
         label: '查看当前题目', activity_id: 'activity-1',
       }],
+      visual: {
+        kind: 'graph',
+        nodes: ['A', 'B'],
+        edges: [{ source: 'A', target: 'B' }],
+        active: ['A', 'B'],
+        directed: false,
+        label: 'BFS 演算',
+        caption: 'BFS 访问顺序：A → B',
+      },
     } as AgentArtsChatResponse
 
     const turn = assistantTurnFromResponse(response, 1234)
@@ -56,6 +65,15 @@ describe('AgentArts 竞赛页面模型', () => {
       kind: 'learning_task', run_id: 'run-1', goal: '练习 6.3 BFS', status: 'active',
       label: '查看当前题目', activity_id: 'activity-1',
     }])
+    expect(turn.visual).toEqual({
+      kind: 'graph',
+      nodes: ['A', 'B'],
+      edges: [{ source: 'A', target: 'B' }],
+      active: ['A', 'B'],
+      directed: false,
+      label: 'BFS 演算',
+      caption: 'BFS 访问顺序：A → B',
+    })
     expect(turn.sessionId).toBe('demo-1')
     expect(turn.elapsedMs).toBe(1234)
     expect(JSON.stringify(turn)).not.toContain('hidden')
