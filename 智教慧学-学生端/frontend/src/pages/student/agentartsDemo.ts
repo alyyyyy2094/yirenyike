@@ -43,6 +43,15 @@ export const AGENTARTS_TASK_QUESTIONS = [
   '给我一点提示',
 ] as const
 
+/** 图示演示：图、树、队列、栈、KMP 和最短路径。 */
+export const AGENTARTS_VISUAL_QUESTIONS = [
+  '用栈演示 A、B 入栈后出栈',
+  '演示循环队列 容量 4 入队 1、2、3 出队 再入队 4',
+  '先序遍历二叉树：根 A，左 B，右 C',
+  'KMP 匹配主串 ABABABC，模式串 ABABC',
+  'Dijkstra 求 A 到 C 的最短路径，边 A-B 1、B-C 1、A-C 3',
+] as const
+
 let turnSequence = 0
 
 export function newAgentArtsTurnId(): string {

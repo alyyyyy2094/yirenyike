@@ -350,3 +350,56 @@ def test_visual_projection_only_exposes_graph_whitelist():
     }
     assert "hidden" not in str(visual)
     assert _project_visual({"kind": "unknown", "nodes": ["A"]}) is None
+
+
+def test_visual_projection_supports_tree_sequence_and_table():
+    tree = _project_visual({
+        "kind": "tree",
+        "tree_root": "root",
+        "tree_nodes": [{"id": "root", "label": "A"}, {"id": "root0", "label": "B", "secret": "hidden"}],
+        "tree_edges": [{"from": "root", "to": "root0", "label": "0"}],
+        "label": "二叉树",
+        "caption": "根 A",
+    })
+    assert tree == {
+        "kind": "tree",
+        "tree_root": "root",
+        "tree_nodes": [{"id": "root", "label": "A"}, {"id": "root0", "label": "B"}],
+        "tree_edges": [{"source": "root", "target": "root0", "label": "0"}],
+        "label": "二叉树",
+        "caption": "根 A",
+    }
+    assert "hidden" not in str(tree)
+
+    sequence = _project_visual({
+        "kind": "sequence",
+        "items": [1, 2, None],
+        "pointers": [{"label": "front", "index": 1}, {"label": "bad", "index": 9}],
+        "active_indexes": [1, 9],
+        "linked": False,
+        "label": "循环队列",
+    })
+    assert sequence == {
+        "kind": "sequence",
+        "items": ["1", "2", ""],
+        "pointers": [{"label": "front", "index": 1}],
+        "active_indexes": [1],
+        "linked": False,
+        "label": "循环队列",
+        "caption": "",
+    }
+
+    table = _project_visual({
+        "kind": "table",
+        "headers": ["下标", "0", "1"],
+        "rows": [{"label": "next", "cells": [{"value": -1}, {"value": 0, "active": True}]}],
+        "label": "KMP",
+    })
+    assert table == {
+        "kind": "table",
+        "headers": ["下标", "0", "1"],
+        "rows": [{"label": "next", "cells": [{"value": "-1", "active": False}, {"value": "0", "active": True}]}],
+        "label": "KMP",
+        "caption": "",
+    }
+    assert _project_visual({"kind": "sequence", "items": []}) is None

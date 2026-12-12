@@ -90,7 +90,7 @@ export interface AgentArtsChatResponse {
   runtime: AgentArtsRuntimeOut;
   sources: string[];
   actions: AgentArtsActionOut[];
-  visual?: AgentArtsVisualOut | null;
+  visual?: AgentArtsGraphVisualOut | AgentArtsTreeVisualOut | AgentArtsSequenceVisualOut | AgentArtsTableVisualOut | null;
 }
 
 export interface AgentArtsChecksIn {
@@ -127,6 +127,16 @@ export interface AgentArtsDiagnosisOut {
   next_action?: string;
   suggestion?: string;
   study_point_title?: string;
+}
+
+export interface AgentArtsGraphVisualOut {
+  kind: "graph";
+  nodes: string[];
+  edges: AgentArtsVisualEdgeOut[];
+  active?: string[];
+  directed?: boolean;
+  label?: string;
+  caption?: string;
 }
 
 export interface AgentArtsMessage {
@@ -190,6 +200,16 @@ export interface AgentArtsRuntimeOut {
   image: string;
 }
 
+export interface AgentArtsSequenceVisualOut {
+  kind: "sequence";
+  items: string[];
+  pointers?: AgentArtsVisualPointerOut[];
+  active_indexes?: number[];
+  linked?: boolean;
+  label?: string;
+  caption?: string;
+}
+
 export interface AgentArtsSessionPayload {
   history?: AgentArtsMessage[];
   last_tutor_id?: string | null;
@@ -204,9 +224,37 @@ export interface AgentArtsSessionRead {
   updated_at: string;
 }
 
+export interface AgentArtsTableVisualOut {
+  kind: "table";
+  headers: string[];
+  rows: AgentArtsVisualTableRowOut[];
+  label?: string;
+  caption?: string;
+}
+
 export interface AgentArtsToolCallOut {
   name: string;
   error?: boolean;
+}
+
+export interface AgentArtsTreeVisualEdgeOut {
+  source: string;
+  target: string;
+  label?: string;
+}
+
+export interface AgentArtsTreeVisualNodeOut {
+  id: string;
+  label?: string;
+}
+
+export interface AgentArtsTreeVisualOut {
+  kind: "tree";
+  tree_root: string;
+  tree_nodes: AgentArtsTreeVisualNodeOut[];
+  tree_edges: AgentArtsTreeVisualEdgeOut[];
+  label?: string;
+  caption?: string;
 }
 
 export interface AgentArtsTutorIn {
@@ -231,14 +279,19 @@ export interface AgentArtsVisualEdgeOut {
   weight?: number | null;
 }
 
-export interface AgentArtsVisualOut {
-  kind: "graph";
-  nodes: string[];
-  edges: AgentArtsVisualEdgeOut[];
-  active?: string[];
-  directed?: boolean;
-  label?: string;
-  caption?: string;
+export interface AgentArtsVisualPointerOut {
+  label: string;
+  index: number;
+}
+
+export interface AgentArtsVisualTableCellOut {
+  value: string;
+  active?: boolean;
+}
+
+export interface AgentArtsVisualTableRowOut {
+  label: string;
+  cells: AgentArtsVisualTableCellOut[];
 }
 
 export interface AgentArtsWarmupIn {

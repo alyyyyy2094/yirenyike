@@ -67,7 +67,7 @@ class AgentArtsVisualEdgeOut(BaseModel):
     weight: float | None = None
 
 
-class AgentArtsVisualOut(BaseModel):
+class AgentArtsGraphVisualOut(BaseModel):
     kind: Literal["graph"]
     nodes: list[str]
     edges: list[AgentArtsVisualEdgeOut]
@@ -75,6 +75,65 @@ class AgentArtsVisualOut(BaseModel):
     directed: bool = False
     label: str = ""
     caption: str = ""
+
+
+class AgentArtsTreeVisualNodeOut(BaseModel):
+    id: str
+    label: str = ""
+
+
+class AgentArtsTreeVisualEdgeOut(BaseModel):
+    source: str
+    target: str
+    label: str = ""
+
+
+class AgentArtsTreeVisualOut(BaseModel):
+    kind: Literal["tree"]
+    tree_root: str
+    tree_nodes: list[AgentArtsTreeVisualNodeOut]
+    tree_edges: list[AgentArtsTreeVisualEdgeOut]
+    label: str = ""
+    caption: str = ""
+
+
+class AgentArtsVisualPointerOut(BaseModel):
+    label: str
+    index: int
+
+
+class AgentArtsSequenceVisualOut(BaseModel):
+    kind: Literal["sequence"]
+    items: list[str]
+    pointers: list[AgentArtsVisualPointerOut] = Field(default_factory=list)
+    active_indexes: list[int] = Field(default_factory=list)
+    linked: bool = False
+    label: str = ""
+    caption: str = ""
+
+
+class AgentArtsVisualTableCellOut(BaseModel):
+    value: str
+    active: bool = False
+
+
+class AgentArtsVisualTableRowOut(BaseModel):
+    label: str
+    cells: list[AgentArtsVisualTableCellOut]
+
+
+class AgentArtsTableVisualOut(BaseModel):
+    kind: Literal["table"]
+    headers: list[str]
+    rows: list[AgentArtsVisualTableRowOut]
+    label: str = ""
+    caption: str = ""
+
+
+AgentArtsVisualOut = (
+    AgentArtsGraphVisualOut | AgentArtsTreeVisualOut
+    | AgentArtsSequenceVisualOut | AgentArtsTableVisualOut
+)
 
 
 class AgentArtsChatResponse(BaseModel):
@@ -96,6 +155,12 @@ def _upstream_session_id(user_id: int, session_id: str) -> str:
 def _clean_label(value: object, limit: int = 120) -> str:
     text = " ".join(str(value or "").split())
     return text[:limit]
+
+
+def _visual_value(value: object, limit: int = 40) -> str:
+    if value is None:
+        return ""
+    return " ".join(str(value).split())[:limit]
 
 
 def _project_tool_calls(raw: object) -> list[dict[str, object]]:
@@ -248,10 +313,7 @@ def _deleted_run_ids(raw: object) -> set[str]:
     return deleted
 
 
-def _project_visual(raw: object) -> dict[str, object] | None:
-    """只接受图节点、边、访问顺序和短标签；不透传任意 visual 载荷。"""
-    if not isinstance(raw, dict) or raw.get("kind") != "graph":
-        return None
+def _project_graph_visual(raw: dict[str, object]) -> dict[str, object] | None:
     nodes: list[str] = []
     for item in raw.get("nodes") if isinstance(raw.get("nodes"), list) else []:
         node = _clean_label(item, 40)
@@ -292,6 +354,121 @@ def _project_visual(raw: object) -> dict[str, object] | None:
         "label": _clean_label(raw.get("label"), 80),
         "caption": _clean_label(raw.get("caption"), 240),
     }
+
+
+def _project_tree_visual(raw: dict[str, object]) -> dict[str, object] | None:
+    raw_nodes = raw.get("tree_nodes") if isinstance(raw.get("tree_nodes"), list) else []
+    nodes = []
+    for item in raw_nodes[:15]:
+        if not isinstance(item, dict):
+            continue
+        node_id = _clean_label(item.get("id"), 40)
+        if node_id:
+            nodes.append({"id": node_id, "label": _clean_label(item.get("label"), 40)})
+    ids = {node["id"] for node in nodes}
+    if not nodes:
+        return None
+    edges = []
+    for item in raw.get("tree_edges") if isinstance(raw.get("tree_edges"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        source = _clean_label(item.get("source") or item.get("from"), 40)
+        target = _clean_label(item.get("target") or item.get("to"), 40)
+        if source in ids and target in ids:
+            edges.append({"source": source, "target": target, "label": _clean_label(item.get("label"), 20)})
+        if len(edges) >= 20:
+            break
+    if not edges:
+        return None
+    root = _clean_label(raw.get("tree_root"), 40)
+    if root not in ids:
+        root = nodes[0]["id"]
+    return {
+        "kind": "tree",
+        "tree_root": root,
+        "tree_nodes": nodes,
+        "tree_edges": edges,
+        "label": _clean_label(raw.get("label"), 80),
+        "caption": _clean_label(raw.get("caption"), 240),
+    }
+
+
+def _project_sequence_visual(raw: dict[str, object]) -> dict[str, object] | None:
+    items = []
+    for item in raw.get("items") if isinstance(raw.get("items"), list) else []:
+        items.append(_visual_value(item, 40))
+        if len(items) >= 16:
+            break
+    if not items:
+        return None
+    pointers = []
+    for item in raw.get("pointers") if isinstance(raw.get("pointers"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        index = item.get("index")
+        label = _clean_label(item.get("label"), 20)
+        if isinstance(index, int) and 0 <= index < len(items) and label:
+            pointers.append({"label": label, "index": index})
+        if len(pointers) >= 4:
+            break
+    active = []
+    for item in raw.get("active_indexes") if isinstance(raw.get("active_indexes"), list) else []:
+        if isinstance(item, int) and 0 <= item < len(items) and item not in active:
+            active.append(item)
+    return {
+        "kind": "sequence",
+        "items": items,
+        "pointers": pointers,
+        "active_indexes": active[:8],
+        "linked": bool(raw.get("linked")),
+        "label": _clean_label(raw.get("label"), 80),
+        "caption": _clean_label(raw.get("caption"), 240),
+    }
+
+
+def _project_table_visual(raw: dict[str, object]) -> dict[str, object] | None:
+    headers = [
+        _clean_label(item, 20)
+        for item in (raw.get("headers") if isinstance(raw.get("headers"), list) else [])[:12]
+    ]
+    rows = []
+    for row in (raw.get("rows") if isinstance(raw.get("rows"), list) else [])[:12]:
+        if not isinstance(row, dict):
+            continue
+        cells = []
+        for cell in (row.get("cells") if isinstance(row.get("cells"), list) else [])[:12]:
+            if isinstance(cell, dict):
+                cells.append({
+                    "value": _visual_value(cell.get("value"), 20),
+                    "active": bool(cell.get("active")),
+                })
+        if cells:
+            rows.append({"label": _clean_label(row.get("label"), 40), "cells": cells})
+    if not headers or not rows:
+        return None
+    return {
+        "kind": "table",
+        "headers": headers,
+        "rows": rows,
+        "label": _clean_label(raw.get("label"), 80),
+        "caption": _clean_label(raw.get("caption"), 240),
+    }
+
+
+def _project_visual(raw: object) -> dict[str, object] | None:
+    """只接受图/树/序列/表格白名单；不透传任意 visual 载荷。"""
+    if not isinstance(raw, dict):
+        return None
+    kind = str(raw.get("kind") or "")
+    if kind == "graph":
+        return _project_graph_visual(raw)
+    if kind == "tree":
+        return _project_tree_visual(raw)
+    if kind == "sequence":
+        return _project_sequence_visual(raw)
+    if kind == "table":
+        return _project_table_visual(raw)
+    return None
 
 
 def _upstream_error(status_code: int) -> HTTPException:

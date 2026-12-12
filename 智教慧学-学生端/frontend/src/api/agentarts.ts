@@ -3,12 +3,30 @@ import request from '@/utils/request'
 import type {
   AgentArtsActionOut as AgentArtsAction,
   AgentArtsChatResponse,
+  AgentArtsGraphVisualOut as AgentArtsGraphVisual,
   AgentArtsRuntimeOut as AgentArtsRuntime,
+  AgentArtsSequenceVisualOut as AgentArtsSequenceVisual,
+  AgentArtsTableVisualOut as AgentArtsTableVisual,
   AgentArtsToolCallOut as AgentArtsToolCall,
-  AgentArtsVisualOut as AgentArtsVisual,
+  AgentArtsTreeVisualOut as AgentArtsTreeVisual,
 } from '@/types/api-generated'
 
-export type { AgentArtsAction, AgentArtsChatResponse, AgentArtsRuntime, AgentArtsToolCall, AgentArtsVisual }
+export type {
+  AgentArtsAction,
+  AgentArtsChatResponse,
+  AgentArtsGraphVisual,
+  AgentArtsRuntime,
+  AgentArtsSequenceVisual,
+  AgentArtsTableVisual,
+  AgentArtsToolCall,
+  AgentArtsTreeVisual,
+}
+
+export type AgentArtsVisual =
+  | AgentArtsGraphVisual
+  | AgentArtsTreeVisual
+  | AgentArtsSequenceVisual
+  | AgentArtsTableVisual
 
 /** AgentArts 竞赛学生网页的浏览器侧契约；云凭据只存在 backend。 */
 
