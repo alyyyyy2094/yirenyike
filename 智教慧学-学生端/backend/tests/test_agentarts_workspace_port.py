@@ -17,6 +17,10 @@ from app.models import Course, KgGraph, Student
 
 
 class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
+    def test_only_workspace_proxy_is_registered(self):
+        paths = {route.path for route in app.routes if "/agentarts/" in getattr(route, "path", "")}
+        self.assertEqual(paths, {"/api/agentarts/workspace/runtime/{path:path}"})
+
     async def asyncSetUp(self):
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
         self.addAsyncCleanup(engine.dispose)

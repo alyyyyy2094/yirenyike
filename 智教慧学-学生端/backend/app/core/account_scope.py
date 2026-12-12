@@ -27,8 +27,6 @@ PUBLIC_PREFIXES = (
     "/api/auth/login",          # 学生登录
     "/api/learning/assistant/mcp",  # 云委托 JWT，由 delegated_scope 自行校验
     "/api/internal/learning-memory/maintenance",  # 服务令牌运维入口
-    "/api/internal/agentarts/workbench",  # AgentArts 正式任务桥；由 verify_service_token 校验
-    "/api/agentarts/sessions",  # AgentArts 高代码会话；由 verify_service_token 校验
 )
 
 
