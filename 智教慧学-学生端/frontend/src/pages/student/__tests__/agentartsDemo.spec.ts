@@ -38,13 +38,14 @@ describe('AgentArts 竞赛页面模型', () => {
   })
 
   it('更多图示覆盖 AVL、B 树、散列、稀疏矩阵、广义表和多路归并', () => {
-    expect(AGENTARTS_MORE_VISUAL_QUESTIONS).toHaveLength(8)
+    expect(AGENTARTS_MORE_VISUAL_QUESTIONS).toHaveLength(9)
     expect(AGENTARTS_MORE_VISUAL_QUESTIONS[0]).toContain('AVL')
     expect(AGENTARTS_MORE_VISUAL_QUESTIONS[1]).toContain('B 树')
     expect(AGENTARTS_MORE_VISUAL_QUESTIONS[2]).toContain('哈希')
     expect(AGENTARTS_MORE_VISUAL_QUESTIONS[3]).toContain('稀疏矩阵')
     expect(AGENTARTS_MORE_VISUAL_QUESTIONS[4]).toContain('广义表')
     expect(AGENTARTS_MORE_VISUAL_QUESTIONS[5]).toContain('多路归并')
+    expect(AGENTARTS_MORE_VISUAL_QUESTIONS[8]).toContain('并查集')
   })
 
   it('回答只保留工具名、来源和运行详情白名单', () => {

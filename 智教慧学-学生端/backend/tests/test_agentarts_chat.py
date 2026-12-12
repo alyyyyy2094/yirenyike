@@ -366,6 +366,7 @@ def test_visual_projection_supports_tree_sequence_and_table():
         "tree_root": "root",
         "tree_nodes": [{"id": "root", "label": "A"}, {"id": "root0", "label": "B"}],
         "tree_edges": [{"source": "root", "target": "root0", "label": "0"}],
+        "multiway": False,
         "label": "二叉树",
         "caption": "根 A",
     }
@@ -403,3 +404,55 @@ def test_visual_projection_supports_tree_sequence_and_table():
         "caption": "",
     }
     assert _project_visual({"kind": "sequence", "items": []}) is None
+
+
+def test_visual_projection_supports_hash_matrix_and_multiway_tree():
+    tree = _project_visual({
+        "kind": "tree",
+        "tree_root": "n0",
+        "tree_nodes": [{"id": "n0", "label": "2 | 4"}, {"id": "n1", "label": "1 | 3"}],
+        "tree_edges": [{"source": "n0", "target": "n1"}],
+        "multiway": True,
+        "label": "B 树",
+    })
+    assert tree is not None
+    assert tree["multiway"] is True
+
+    hashed = _project_visual({
+        "kind": "hash",
+        "buckets": [["11", "6", "1"], [], "not-a-bucket"],
+        "active_index": 0,
+        "label": "散列表",
+    })
+    assert hashed == {
+        "kind": "hash",
+        "buckets": [["11", "6", "1"], []],
+        "active_index": 0,
+        "label": "散列表",
+        "caption": "",
+    }
+    assert "not-a-bucket" not in str(hashed)
+
+    matrix = _project_visual({
+        "kind": "matrix",
+        "row_count": 3,
+        "col_count": 3,
+        "cells": [
+            {"row": 0, "col": 0, "value": 5},
+            {"row": 0, "col": 2, "value": 3, "payload": "隐藏"},
+            {"row": 9, "col": 9, "value": 1},
+        ],
+        "label": "稀疏矩阵",
+    })
+    assert matrix == {
+        "kind": "matrix",
+        "row_count": 3,
+        "col_count": 3,
+        "cells": [
+            {"row": 0, "col": 0, "value": "5"},
+            {"row": 0, "col": 2, "value": "3"},
+        ],
+        "label": "稀疏矩阵",
+        "caption": "",
+    }
+    assert "隐藏" not in str(matrix)

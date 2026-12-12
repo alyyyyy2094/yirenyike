@@ -395,6 +395,59 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(table["rows"][1]["label"], "模式串")
         await agent.close()
 
+    async def test_more_structured_visuals(self) -> None:
+        agent = make_agent()
+        btree = agent._visual([ToolTrace(name="simulate_example", arguments={}, result={
+            "algorithm": "btree_insert",
+            "description": "B 树",
+            "steps": [{
+                "text": "插入 3",
+                "diagram": {
+                    "kind": "multiway", "root": "n0",
+                    "nodes": [{"id": "n0", "label": "2"}, {"id": "n1", "label": "1 | 3"}],
+                    "edges": [{"from": "n0", "to": "n1"}],
+                },
+            }],
+        })])
+        self.assertEqual(btree["kind"], "tree")
+        self.assertTrue(btree["multiway"])
+
+        hashed = agent._visual([ToolTrace(name="simulate_example", arguments={}, result={
+            "algorithm": "hash_trace",
+            "description": "链地址法",
+            "steps": [{"slots": ["空", "11→6→1"], "index": 1}],
+        })])
+        self.assertEqual(hashed["kind"], "hash")
+        self.assertEqual(hashed["buckets"], [[], ["11", "6", "1"]])
+
+        matrix = agent._visual([ToolTrace(name="simulate_example", arguments={}, result={
+            "algorithm": "sparse_triple",
+            "description": "稀疏矩阵",
+            "steps": [{"row": 0, "col": 0, "value": 5}, {"row": 0, "col": 2, "value": 3}],
+        })])
+        self.assertEqual(matrix["kind"], "matrix")
+        self.assertEqual(matrix["row_count"], 1)
+        self.assertEqual(matrix["col_count"], 3)
+
+        generalized = agent._visual([ToolTrace(
+            name="simulate_example", arguments={"text": "(a,(b,c),d)"},
+            result={"algorithm": "generalized_list", "description": "广义表", "steps": []},
+        )])
+        self.assertEqual(generalized["kind"], "tree")
+        self.assertTrue(generalized["multiway"])
+
+        union = agent._visual([ToolTrace(name="simulate_example", arguments={}, result={
+            "algorithm": "union_find",
+            "description": "并查集",
+            "steps": [{"parents": [0, 0, 1], "path": [2, 1, 0], "text": "find(2)"}],
+        })])
+        self.assertEqual(union["kind"], "graph")
+        self.assertEqual(union["edges"], [
+            {"source": "0", "target": "1"},
+            {"source": "1", "target": "2"},
+        ])
+        await agent.close()
+
     async def test_read_current_task_without_run_id(self) -> None:
         agent = make_agent()
         fake = FakeWorkbench()

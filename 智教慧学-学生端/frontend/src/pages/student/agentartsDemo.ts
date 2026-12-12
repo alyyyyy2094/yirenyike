@@ -62,6 +62,7 @@ export const AGENTARTS_MORE_VISUAL_QUESTIONS = [
   '多路归并 1,4,7 | 2,5,8 | 3,6,9',
   '置换选择 内存 3 输入 5,3,8,1,4,7',
   '败者树 4 个叶子',
+  '并查集 父指针 0,0,1,2 操作 union 0 1 union 1 2',
 ] as const
 
 let turnSequence = 0
