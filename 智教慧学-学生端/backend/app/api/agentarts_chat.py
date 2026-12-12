@@ -170,6 +170,7 @@ class AgentArtsChatResponse(BaseModel):
     sources: list[str]
     actions: list[AgentArtsActionOut]
     visual: AgentArtsVisualOut | None = None
+    visual_frames: list[AgentArtsVisualOut] = Field(default_factory=list)
 
 
 def _upstream_session_id(user_id: int, session_id: str) -> str:
@@ -623,13 +624,21 @@ async def _invoke_runtime(message: str, upstream_session_id: str) -> dict[str, o
         raise HTTPException(502, "AgentArts 运行时未完成本次回答，请稍后重试。")
 
     raw_tools = payload.get("tool_calls")
+    raw_frames = payload.get("visual_frames")
+    frames = [
+        frame for frame in (
+            _project_visual(item) for item in (raw_frames if isinstance(raw_frames, list) else [])
+        ) if frame
+    ][:16]
+    visual = _project_visual(payload.get("visual")) or (frames[-1] if frames else None)
     return {
         "response": text.strip(),
         "status": "success",
         "tool_calls": _project_tool_calls(raw_tools),
         "sources": _collect_sources(raw_tools),
         "actions": _project_actions(raw_tools),
-        "visual": _project_visual(payload.get("visual")),
+        "visual": visual,
+        "visual_frames": frames or ([visual] if visual else []),
     }
 
 

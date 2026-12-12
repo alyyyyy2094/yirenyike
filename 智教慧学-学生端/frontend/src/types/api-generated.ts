@@ -91,6 +91,7 @@ export interface AgentArtsChatResponse {
   sources: string[];
   actions: AgentArtsActionOut[];
   visual?: AgentArtsGraphVisualOut | AgentArtsTreeVisualOut | AgentArtsSequenceVisualOut | AgentArtsTableVisualOut | AgentArtsHashVisualOut | AgentArtsMatrixVisualOut | null;
+  visual_frames?: (AgentArtsGraphVisualOut | AgentArtsTreeVisualOut | AgentArtsSequenceVisualOut | AgentArtsTableVisualOut | AgentArtsHashVisualOut | AgentArtsMatrixVisualOut)[];
 }
 
 export interface AgentArtsChecksIn {
@@ -3734,7 +3735,7 @@ export interface UpdateRuntimeConversation {
 }
 
 export interface ValidationError {
-  loc: string | number[];
+  loc: (string | number)[];
   msg: string;
   type: string;
 }

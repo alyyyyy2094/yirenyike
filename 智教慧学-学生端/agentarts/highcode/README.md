@@ -1,6 +1,6 @@
 # 一人一课高代码 AgentArts 运行时
 
-> 类型：交接 | 状态：已部署 v20（正式任务全编排），v10 云上回滚 | 创建：2026-12-10 | 更新：2026-12-12 | 负责人：项目维护者
+> 类型：交接 | 状态：已部署 v21（正式任务全编排），v10 云上回滚 | 创建：2026-12-10 | 更新：2026-12-12 | 负责人：项目维护者
 > 边界：只读教学 + 正式任务受控编排；判分、掌握度、SM-2、任务账本和作答提交仍由 backend `LearningWriteEntry` 负责。
 
 ## 作用
@@ -19,7 +19,7 @@
   热身、提示、辅导、诊断、补练、换题、效果同步、删除和提交学生明确给出的答案。返回的 `actions` 可让页面切到“教学任务”页签打开对应任务。
 - **完整 Agent 辅导**：其余教学问题走 backend `POST /api/learning/sections/tutor`，由 backend
   构造来源/错题/先修/证据上下文，再委托 ECS 上的完整 `agents/learning_agent`。
-- **图渲染**：`simulate_example` 返回的图/树/序列/表格/散列/矩阵会投影为 `visual`；页面分别用 `GraphDiagram`、`LearningTree`/`AgentArtsTree`、`AgentArtsSequence`、`AgentArtsTable`、`AgentArtsHash`、`AgentArtsMatrix` 渲染 BFS/DFS/最短路径/并查集、二叉树/AVL/哈夫曼/B 树/B+ 树/广义表、栈/队列/链表/排序/折半、KMP/多路归并/置换选择/败者树、散列桶链和稀疏矩阵，不执行任意 SVG/HTML。
+- **图渲染**：`simulate_example` 返回的图/树/序列/表格/散列/矩阵会投影为 `visual` 和逐帧 `visual_frames`；页面分别用 `GraphDiagram`、`LearningTree`/`AgentArtsTree`、`AgentArtsSequence`、`AgentArtsTable`、`AgentArtsHash`、`AgentArtsMatrix` 渲染，并用播放器逐步演示 BFS/DFS/最短路径/并查集、二叉树/AVL/哈夫曼/B 树/B+ 树/广义表、栈/队列/链表/排序/折半、KMP/多路归并/置换选择/败者树、散列桶链和稀疏矩阵，不执行任意 SVG/HTML。
 - **47 节目录**：启动时从 backend `/api/learning/sections/directory` 拉取小节 UID；失败时退回演示 5 节。
 - **47 节知识库**：镜像内带 `kb/`，用 BM25 检索原文片段；不依赖外部向量库。
 - **会话持久化**：通过 backend `/api/agentarts/sessions/{id}` + Redis 保存；失败时进程内兜底。
@@ -109,7 +109,7 @@ python -m unittest discover -s tests -v
 cd 智教慧学-学生端/agentarts
 docker buildx build --platform linux/arm64 \
   -f highcode/Dockerfile \
-  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v20 \
+  -t swr.cn-southwest-2.myhuaweicloud.com/yirenyike2026/teaching-agent:v21 \
   --push .
 ```
 

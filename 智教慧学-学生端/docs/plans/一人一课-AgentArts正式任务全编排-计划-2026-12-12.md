@@ -19,7 +19,7 @@
 ```text
 浏览器 /student/chat/agentarts
   → backend /api/agentarts/chat（学生 JWT）
-  → AgentArts highcode v20
+  → AgentArts highcode v21
   → backend /api/internal/agentarts/workbench/*（服务令牌 + 演示学生）
   → LearningWriteEntry / LearningRunService / 辅导与诊断服务
 ```
@@ -109,13 +109,13 @@ delete_learning_task
 - `hash`：散列桶链，`buckets/active_index`，页面用 `AgentArtsHash`；
 - `matrix`：稀疏矩阵网格，`row_count/col_count/cells`，页面用 `AgentArtsMatrix`。
 
-backend 对六类结构做白名单校验（节点/边/项数/指针/表格/桶/矩阵上限），只放行结构、索引、顺序和短标签，不执行任意 SVG/HTML。highcode 对栈、循环队列、二叉树、KMP、Dijkstra、排序、链表、折半查找、AVL、B/B+ 树、散列、稀疏矩阵、广义表、多路归并、置换选择、败者树和并查集有确定性解析，无模型 Key 时也能画图。
+backend 对六类结构做白名单校验（节点/边/项数/指针/表格/桶/矩阵上限），只放行结构、索引、顺序和短标签，不执行任意 SVG/HTML。highcode 对栈、循环队列、二叉树、KMP、Dijkstra、排序、链表、折半查找、AVL、B/B+ 树、散列、稀疏矩阵、广义表、多路归并、置换选择、败者树和并查集有确定性解析，无模型 Key 时也能画图。每个步级算例同时返回 `visual_frames`（最多 16 帧），前端播放器支持上一步/播放/下一步/拖动进度条；`visual` 保留为最后一帧兼容单图消费方。
 
 ### 6. 开关与回滚
 
 - `AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时内部桥 404。
 - 高代码未配置 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID` 时，正式任务工具报“正式任务桥未配置”，其余证据/演算/教材工具不受影响。
-- 保留 `teaching-agent:v10` 作为回滚镜像；最终部署 `teaching-agent:v20` 并更新运行时。
+- 保留 `teaching-agent:v10` 作为回滚镜像；最终部署 `teaching-agent:v21` 并更新运行时。
 
 ## 验收
 
@@ -123,7 +123,7 @@ backend 对六类结构做白名单校验（节点/边/项数/指针/表格/桶/
 - highcode：工具声明、确定性路由、动作投影、服务令牌/学生头；
 - 本机真实桥：创建 6.3 任务 → 确认 → 进入阅读 → 完成阅读 → 进入练习 → 提示 → 提交 → 诊断 → 结束 → 删除；
 - 前端：类型检查、全量测试、生产构建；
-- ECS：v20 运行时 READY，页面四问保持通过，正式任务可在对话内推进到提交；
+- ECS：v21 运行时 READY，页面四问保持通过，正式任务可在对话内推进到提交；
 - 边界：提交会真实写入演示学生的作答、掌握度和 SM-2；验收记录需标注测试任务与清理情况。
 
 ## 未完成

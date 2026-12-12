@@ -78,6 +78,7 @@ async def invocations(request: Request) -> JSONResponse:
                 "session_id": result.session_id or session_id,
                 "actions": result.actions,
                 "visual": result.visual,
+                "visual_frames": result.visual_frames,
             },
             status_code=200,
         )

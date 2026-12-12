@@ -46,6 +46,7 @@ class AgentResult:
     session_id: str = ""
     actions: list[dict[str, Any]] = field(default_factory=list)
     visual: dict[str, Any] | None = None
+    visual_frames: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ModelClient:
@@ -1029,16 +1030,18 @@ class TeachingAgent:
         if tutor:
             answer = self._compose(trace, tutor)
             await self._remember(session_id, state, text, answer)
+            frames = self._visual_frames(trace)
             return AgentResult(answer, "success", [item.as_dict() for item in trace],
                                session_id=session_id, actions=self._actions(trace),
-                               visual=self._visual(trace))
+                               visual=frames[-1] if frames else None, visual_frames=frames)
 
         if trace:
             answer = self._format_trace(trace)
             await self._remember(session_id, state, text, answer)
+            frames = self._visual_frames(trace)
             return AgentResult(answer, "success", [item.as_dict() for item in trace],
                                session_id=session_id, actions=self._actions(trace),
-                               visual=self._visual(trace))
+                               visual=frames[-1] if frames else None, visual_frames=frames)
 
         if not self.model.api_key:
             answer = (
@@ -1088,9 +1091,11 @@ class TeachingAgent:
             reply = await self.model.chat(messages, tools=TOOL_DEFS)
         answer = (reply.get("content") or "").strip() or self._format_trace(trace)
         await self._remember(session_id, state, text, answer)
+        frames = self._visual_frames(trace)
         return AgentResult(answer or "暂时无法生成回答，请稍后再试。", "success",
                            [item.as_dict() for item in trace], session_id=session_id,
-                           actions=self._actions(trace), visual=self._visual(trace))
+                           actions=self._actions(trace), visual=frames[-1] if frames else None,
+                           visual_frames=frames)
 
     @staticmethod
     def _is_evaluation(text: str) -> bool:
@@ -1560,6 +1565,35 @@ class TeachingAgent:
             elif item.name == "list_resumable_runs":
                 parts.append(f"可续接任务 {len(data.get('runs') or [])} 个。")
         return "\n".join(parts)[:900]
+
+    def _visual_frames(self, trace: list[ToolTrace]) -> list[dict[str, Any]]:
+        """把每一步截断后复用 `_visual`，生成可逐步播放的 frame 列表。"""
+        for item in trace:
+            if item.name != "simulate_example" or not isinstance(item.result, dict):
+                continue
+            steps = [step for step in item.result.get("steps") or [] if isinstance(step, dict)]
+            frames: list[dict[str, Any]] = []
+            if steps:
+                for index in range(len(steps)):
+                    truncated = {**item.result, "steps": steps[:index + 1]}
+                    frame = self._visual([
+                        ToolTrace(name="simulate_example", arguments=item.arguments, result=truncated),
+                    ])
+                    if not frame:
+                        continue
+                    step = steps[index]
+                    frame = {
+                        **frame,
+                        "label": f"{frame.get('label') or '演算'} · 第 {index + 1} 步",
+                        "caption": _visual_text(step.get("text") or step.get("label") or frame.get("caption"), 240),
+                    }
+                    frames.append(frame)
+            if not frames:
+                frame = self._visual([item])
+                if frame:
+                    frames.append(frame)
+            return frames[:16]
+        return []
 
     def _visual(self, trace: list[ToolTrace]) -> dict[str, Any] | None:
         """把演算结果投影成前端可渲染的图/树/序列/表格；只放结构数据和短标签。"""

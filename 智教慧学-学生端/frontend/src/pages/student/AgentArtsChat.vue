@@ -104,39 +104,8 @@
               </div>
               <LearningMarkdown v-else-if="turn.content" :content="turn.content" />
 
-              <div v-if="turn.visual" class="visual-card">
-                <GraphDiagram
-                  v-if="turn.visual.kind === 'graph'"
-                  :graph="graphOf(turn.visual)"
-                  :active="turn.visual.active"
-                  :label="turn.visual.label || '演算图'"
-                />
-                <LearningTree
-                  v-else-if="turn.visual.kind === 'tree' && !turn.visual.multiway"
-                  :diagram="treeOf(turn.visual)"
-                  :label="turn.visual.label || '树图'"
-                />
-                <AgentArtsTree
-                  v-else-if="turn.visual.kind === 'tree'"
-                  :visual="turn.visual"
-                />
-                <AgentArtsSequence
-                  v-else-if="turn.visual.kind === 'sequence'"
-                  :visual="turn.visual"
-                />
-                <AgentArtsTable
-                  v-else-if="turn.visual.kind === 'table'"
-                  :visual="turn.visual"
-                />
-                <AgentArtsHash
-                  v-else-if="turn.visual.kind === 'hash'"
-                  :visual="turn.visual"
-                />
-                <AgentArtsMatrix
-                  v-else-if="turn.visual.kind === 'matrix'"
-                  :visual="turn.visual"
-                />
-                <p v-if="turn.visual.caption" class="visual-caption">{{ turn.visual.caption }}</p>
+              <div v-if="turn.visualFrames.length" class="visual-card">
+                <AgentArtsVisualPlayer :frames="turn.visualFrames" />
               </div>
 
               <div v-if="turn.status !== 'pending'" class="answer-foot">
@@ -209,21 +178,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ChatInput from '@/components/ChatInput.vue'
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
-import GraphDiagram from '@/features/learning-runs/GraphDiagram.vue'
-import LearningTree from '@/features/learning-runs/LearningTree.vue'
-import AgentArtsSequence from './AgentArtsSequence.vue'
-import AgentArtsTable from './AgentArtsTable.vue'
-import AgentArtsTree from './AgentArtsTree.vue'
-import AgentArtsHash from './AgentArtsHash.vue'
-import AgentArtsMatrix from './AgentArtsMatrix.vue'
+import AgentArtsVisualPlayer from './AgentArtsVisualPlayer.vue'
 import { useAuthStore } from '@/stores/auth'
-import type { LearningTreeDiagram } from '@/api/learningRuns'
 import {
   agentArtsErrorMessage,
   newAgentArtsSessionId,
   sendAgentArtsMessage,
-  type AgentArtsGraphVisual,
-  type AgentArtsTreeVisual,
 } from '@/api/agentarts'
 import {
   AGENTARTS_MORE_VISUAL_QUESTIONS,
@@ -252,27 +212,6 @@ const lastAssistant = computed(() => [...messages.value]
   .reverse()
   .find(turn => turn.role === 'assistant' && turn.status !== 'pending') ?? null)
 const detailRows = computed(() => detailTurn.value ? agentArtsRuntimeRows(detailTurn.value) : [])
-
-function graphOf(visual: AgentArtsGraphVisual) {
-  return {
-    nodes: visual.nodes,
-    directed: visual.directed,
-    edges: visual.edges.map(edge => ({
-      source: edge.source,
-      target: edge.target,
-      ...(typeof edge.weight === 'number' ? { weight: edge.weight } : {}),
-    })),
-  }
-}
-
-function treeOf(visual: AgentArtsTreeVisual): LearningTreeDiagram {
-  return {
-    kind: 'binary_tree',
-    root: visual.tree_root,
-    nodes: visual.tree_nodes.map(node => ({ id: node.id, label: node.label || '' })),
-    edges: visual.tree_edges.map(edge => ({ from: edge.source, to: edge.target, label: edge.label || '' })),
-  }
-}
 
 function readSessionId(): string {
   try {
@@ -603,20 +542,7 @@ watch(
 .bubble-error { border-color: color-mix(in srgb, var(--danger, #c0392b) 40%, var(--bg-divider)); }
 .bubble-cancelled { opacity: .75; }
 .bubble :deep(.learning-markdown) { max-width: none; margin: 0; }
-.visual-card {
-  margin-top: 12px;
-  padding: 10px 10px 8px;
-  border: 1px solid var(--bg-divider);
-  border-radius: 10px;
-  background: var(--bg-container);
-  overflow-x: auto;
-}
-.visual-caption {
-  margin: 6px 0 0;
-  color: var(--text-tertiary);
-  font-size: 11px;
-  line-height: 1.6;
-}
+.visual-card { margin-top: 12px; }
 .typing { display: flex; gap: 5px; padding: 4px 0; }
 .typing .dot {
   width: 6px;

@@ -75,7 +75,10 @@ def _ts_type(schema: dict) -> str:
             for item in kind
         )
     if kind == "array":
-        return f"{_ts_type(schema.get('items', {}))}[]"
+        item = _ts_type(schema.get("items", {}))
+        if " | " in item and not (item.startswith("(") and item.endswith(")")):
+            item = f"({item})"
+        return f"{item}[]"
     if kind == "object" or "properties" in schema:
         props = schema.get("properties") or {}
         if not props:
