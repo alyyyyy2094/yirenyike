@@ -1,7 +1,7 @@
+import { useRuntimeTransport } from './runtimeTransport'
 import { computed, ref, type Ref } from 'vue'
 import {
   runtimeHttpError,
-  teachingRuntimeApi,
   type RuntimeConversation,
 } from '@/api/teachingRuntime'
 
@@ -24,6 +24,7 @@ interface RuntimeConversationOptions {
  * 避免把运行时状态和列表状态耦合成一个更大的对象。
  */
 export function useRuntimeConversations(options: RuntimeConversationOptions) {
+  const { api: teachingRuntimeApi } = useRuntimeTransport()
   const conversations = ref<RuntimeConversation[]>([])
   const historyQuery = ref('')
   const archivedVisible = ref(false)

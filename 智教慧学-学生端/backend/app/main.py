@@ -12,7 +12,7 @@ from app.core.observability import (
 from app.api import mistakes
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
-from app.api import agentarts_chat, agentarts_sessions, agentarts_workbench
+from app.api import agentarts_chat, agentarts_sessions, agentarts_workbench, agentarts_workspace
 from app.api import learning_methods
 from app.api import learning_evidence
 from app.api import learning_memory_maintenance
@@ -57,6 +57,11 @@ def _startup_security_self_check() -> None:
         or not settings.AGENTARTS_API_KEY.get_secret_value().strip()
     ):
         logger.warning("AgentArts 竞赛演示已开启，但调用地址或 API Key 未配置；请求会返回 503")
+    if settings.AGENTARTS_DEMO_ENABLED and (
+        not settings.AGENTARTS_WORKSPACE_INVOKE_URL.strip()
+        or not settings.AGENTARTS_WORKSPACE_API_KEY.get_secret_value().strip()
+    ):
+        logger.warning("AgentArts 工作台入口已开启，但新运行时地址或 API Key 未配置；回合请求会返回 503")
     if settings.AGENTARTS_WORKBENCH_ENABLED and settings.AGENTARTS_DEMO_STUDENT_ID <= 0:
         logger.warning("AgentArts 正式任务桥已开启，但 AGENTARTS_DEMO_STUDENT_ID 未配置；桥会返回 503")
 
@@ -72,14 +77,19 @@ async def lifespan(app):
         trust_env=False, follow_redirects=False,
         limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
     ))
-    task = asyncio.create_task(consume_forever())
-    runtime_task = await start_recovery_task()
+    # AgentArts 以会话隔离沙箱运行，持久待办仍由常驻业务后端消费。
+    task = None
+    runtime_task = None
+    if not settings.AGENTARTS_WORKSPACE_RUNTIME:
+        task = asyncio.create_task(consume_forever())
+        runtime_task = await start_recovery_task()
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
         await stop_recovery_task(runtime_task)
         await close_shared_http_client()
         await close_agentarts_session_store()
@@ -129,6 +139,7 @@ app.include_router(learning_assistant.router, prefix="/api/learning", tags=["学
 app.include_router(learning_assistant.cloud_router, prefix="/api/learning", tags=["限时工具委托"])
 app.include_router(agentarts_sessions.router, prefix="/api/agentarts", tags=["AgentArts 会话"])
 app.include_router(agentarts_chat.router, prefix="/api/agentarts", tags=["AgentArts 竞赛演示"])
+app.include_router(agentarts_workspace.router, prefix="/api/agentarts", tags=["AgentArts 工作台"])
 app.include_router(agentarts_workbench.router, prefix="/api/internal/agentarts/workbench", tags=["AgentArts 正式任务桥"])
 # 复用现有 Caddy /session-<随机> 能力路径，避免为演示新增一条公网入口；
 # 路径为 /session-<随机>/workbench/runs，仍由 verify_service_token 保护。

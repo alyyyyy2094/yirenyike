@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   runtimeRequestId,
-  teachingRuntimeApi,
   type RuntimeCommand,
   type RuntimeMaterial,
   type RuntimeConversation,
@@ -40,6 +39,9 @@ import { accountStorageKey, accountStudentId } from '@/utils/accountSession'
 import { useAuthStore } from '@/stores/auth'
 import RuntimeConversationDialog from './RuntimeConversationDialog.vue'
 
+import { useRuntimeTransport } from './runtimeTransport'
+
+const { api: teachingRuntimeApi } = useRuntimeTransport()
 const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null

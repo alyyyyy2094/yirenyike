@@ -1,7 +1,7 @@
+import { useRuntimeTransport } from './runtimeTransport'
 import { nextTick, type Ref } from 'vue'
 import {
   runtimeHttpError,
-  teachingRuntimeApi,
   type RuntimeConversation,
   type RuntimeReadingFocus,
   type RuntimeTurnSnapshot,
@@ -39,6 +39,7 @@ interface RuntimeHistoryOptions {
  * 只负责历史读取与锚点滚动；发送、流式回合和对话列表 CRUD 仍由面板持有。
  */
 export function useRuntimeHistory(options: RuntimeHistoryOptions) {
+  const { api: teachingRuntimeApi } = useRuntimeTransport()
   function scrollViewport() {
     return options.log.value?.closest<HTMLElement>('.conversation-scroll') ?? options.log.value
   }

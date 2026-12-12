@@ -1,7 +1,6 @@
+import { useRuntimeTransport } from './runtimeTransport'
 import { nextTick, ref, type Ref } from 'vue'
 import {
-  streamRuntimeEvents,
-  teachingRuntimeApi,
   type RuntimeEvent,
   type RuntimeTurnSnapshot,
   type RuntimeTurnSummary,
@@ -36,6 +35,7 @@ interface RuntimeTurnsOptions {
  * 附件读取和正式命令开关。
  */
 export function useRuntimeTurns(options: RuntimeTurnsOptions) {
+  const { api: teachingRuntimeApi, stream: streamRuntimeEvents } = useRuntimeTransport()
   const messages = ref<RuntimeChatMessage[]>([])
   const liveReply = ref<{ text: string; steps: RuntimeActivity[] } | null>(null)
   const activeExecution = ref<string | null>(null)

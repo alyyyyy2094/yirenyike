@@ -10,7 +10,7 @@ RUN apt-get update \
 COPY requirements.lock .
 RUN pip wheel --wheel-dir /wheels -r requirements.lock
 
-FROM python:3.12-slim
+FROM python:3.12-slim AS app_base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -31,6 +31,15 @@ COPY --chown=app:app alembic ./alembic
 COPY --chown=app:app alembic.ini .
 
 USER app
+
+# AgentArts 只更换入站协议；教学运行时、契约和数据库模型与原镜像共用。
+FROM app_base AS agentarts-workspace
+
+ENV AGENTARTS_WORKSPACE_RUNTIME=true
+EXPOSE 8080
+CMD ["uvicorn", "app.agentarts_entrypoint:app", "--host", "0.0.0.0", "--port", "8080"]
+
+FROM app_base AS backend
 
 EXPOSE 8000
 

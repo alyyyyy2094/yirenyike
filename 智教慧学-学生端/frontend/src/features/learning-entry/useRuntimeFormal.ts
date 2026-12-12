@@ -1,6 +1,6 @@
+import { useRuntimeTransport } from './runtimeTransport'
 import { computed, reactive, ref, type Ref } from 'vue'
 import {
-  teachingRuntimeApi,
   type RuntimeCommand,
 } from '@/api/teachingRuntime'
 import {
@@ -26,6 +26,7 @@ interface RuntimeFormalOptions {
  * 判分、掌握度和回执账本仍由后端正式命令负责。
  */
 export function useRuntimeFormal(options: RuntimeFormalOptions) {
+  const { api: teachingRuntimeApi } = useRuntimeTransport()
   const formalEnabled = ref(false)
   const formalPending = ref<RuntimeFormalAction | ''>('')
   const formalActions: Array<{ action: RuntimeFormalAction; label: string; needsAttempt: boolean }> = [
