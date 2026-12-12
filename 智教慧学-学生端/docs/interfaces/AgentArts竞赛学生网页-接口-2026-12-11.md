@@ -28,7 +28,7 @@ AGENTARTS_DEMO_ENABLED=false
 AGENTARTS_INVOKE_URL=
 AGENTARTS_API_KEY=
 AGENTARTS_RUNTIME_NAME=yirenyike-highcode
-AGENTARTS_RUNTIME_IMAGE=teaching-agent:v20
+AGENTARTS_RUNTIME_IMAGE=teaching-agent:v21
 AGENTARTS_TIMEOUT_SECONDS=120
 
 # 正式任务桥（默认关闭）
@@ -69,7 +69,7 @@ VITE_AGENTARTS_DEMO_ENABLED=false
   "session_id": "demo-1",
   "runtime": {
     "name": "yirenyike-highcode",
-    "image": "teaching-agent:v20"
+    "image": "teaching-agent:v21"
   },
   "sources": ["6.3 图的遍历"],
   "actions": [
@@ -104,6 +104,7 @@ VITE_AGENTARTS_DEMO_ENABLED=false
 - `sources`：从证据、教材检索、外部资料、练习结果和辅导引用中提取的短标题，最多 8 条。
 - `actions`：正式任务动作，最多 3 条；包含任务 ID、目标、状态、动作标签和当前活动 ID，页面可切到“教学任务”页签打开。
 - `visual`：可选结构渲染载荷，支持 `kind=graph`（BFS/DFS/最短路径/并查集森林）、`kind=tree`（二叉树/AVL/哈夫曼/多叉树，`multiway` 区分）、`kind=sequence`（栈/循环队列/链表/排序/折半）、`kind=table`（KMP/B 树/B+ 树/多路归并/置换选择/败者树）、`kind=hash`（散列桶链）和 `kind=matrix`（稀疏矩阵网格）。图节点最多 20、边最多 40；树节点最多 15、边最多 20；序列最多 16 项、指针最多 4 个；表格最多 12×12；散列最多 16 桶×8 键；矩阵最多 12×12；只接受结构数据和短标签，不接受任意 SVG/HTML 或脚本。
+- `visual_frames`：与 `visual` 同结构的逐步帧列表，最多 16 帧；`visual` 是最后一帧，页面用播放器显示“上一步/播放/下一步/进度条/第 n / N 步”。没有多步时退化为单帧。
 - `runtime`：运行详情展示用，不包含模型、令牌或平台私有信息。
 - 运行时返回非 `success`、空回答或无法解析的载荷时，代理返回 502，不当作成功。
 
@@ -157,7 +158,7 @@ POST   /api/internal/agentarts/workbench/diagnoses/{diagnosis_id}/checks
 - `POST /current/answer` 只接受学生明确给出的答案；判分、掌握度、SM-2 和学习账本由 backend 在同一事务写入口完成。
 - 返回投影任务、活动、回执、判分说明、诊断摘要和辅导短来源；不返回题目答案键、数据库连接、JWT 或模型密钥。
 - 开关：`AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时 404，未配置演示学生时 503。
-- 线上部署：`teaching-agent:v20` 已部署并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
+- 线上部署：`teaching-agent:v21` 已部署并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
 
 ## 上游错误映射
 
@@ -216,7 +217,7 @@ delete_learning_task
 - 散列：桶链，页面用 `AgentArtsHash`；
 - 矩阵：稀疏矩阵网格，页面用 `AgentArtsMatrix`。
 
-图示只包含结构、索引、访问顺序和短标签，不执行任意 SVG/HTML。highcode 对栈、循环队列、二叉树、KMP、Dijkstra、排序、链表、折半、AVL、B/B+ 树、散列、稀疏矩阵、广义表、多路归并、置换选择、败者树和并查集有确定性解析，即使运行时没有模型 Key 也能画图。
+图示只包含结构、索引、访问顺序和短标签，不执行任意 SVG/HTML。highcode 对栈、循环队列、二叉树、KMP、Dijkstra、排序、链表、折半、AVL、B/B+ 树、散列、稀疏矩阵、广义表、多路归并、置换选择、败者树和并查集有确定性解析，即使运行时没有模型 Key 也能画图。每个步级算例同时返回 `visual_frames`，页面可逐步播放；`visual` 保留为最后一帧兼容单图消费方。
 
 ## 下线步骤
 

@@ -354,7 +354,9 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.visual["nodes"], ["A", "B"])
         self.assertEqual(result.visual["edges"], [{"source": "A", "target": "B"}])
         self.assertEqual(result.visual["active"], ["A", "B"])
-        self.assertEqual(result.visual["label"], "BFS 演算")
+        self.assertTrue(result.visual["label"].startswith("BFS 演算"))
+        self.assertEqual(len(result.visual_frames), 3)
+        self.assertEqual(result.visual_frames[-1]["kind"], "graph")
         await agent.close()
 
     async def test_tree_sequence_and_table_visuals(self) -> None:

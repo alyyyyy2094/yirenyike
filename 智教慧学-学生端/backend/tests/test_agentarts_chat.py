@@ -94,10 +94,12 @@ def test_chat_forwards_only_whitelisted_fields(authenticated, demo, monkeypatch)
     assert response.status_code == 200
     payload = response.json()
     assert set(payload) == {
-        "response", "status", "tool_calls", "session_id", "runtime", "sources", "actions", "visual",
+        "response", "status", "tool_calls", "session_id", "runtime", "sources", "actions",
+        "visual", "visual_frames",
     }
     assert payload["actions"] == []
     assert payload["visual"] is None
+    assert payload["visual_frames"] == []
     assert payload["response"] == "**BFS 使用队列。**"
     assert payload["status"] == "success"
     assert payload["session_id"] == "demo-1"
@@ -177,6 +179,7 @@ def test_chat_projects_graph_visual(authenticated, demo, monkeypatch):
         "label": "BFS 演算",
         "caption": "BFS 访问顺序：A → B",
     }
+    assert response.json()["visual_frames"] == [response.json()["visual"]]
     assert "hidden" not in response.text
 
 

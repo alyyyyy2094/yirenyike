@@ -17,6 +17,7 @@ export interface AgentArtsTurn {
   sources: string[]
   actions: AgentArtsAction[]
   visual?: AgentArtsVisual | null
+  visualFrames: AgentArtsVisual[]
   sessionId?: string
   runtime?: AgentArtsRuntime
   elapsedMs?: number
@@ -81,6 +82,7 @@ export function createAgentArtsTurn(role: AgentArtsTurn['role'], content = ''): 
     toolCalls: [],
     sources: [],
     actions: [],
+    visualFrames: [],
   }
 }
 
@@ -112,6 +114,9 @@ export function assistantTurnFromResponse(
         activity_id: item.activity_id ?? '',
       })),
     visual: response.visual ?? null,
+    visualFrames: (response.visual_frames?.length
+      ? response.visual_frames
+      : response.visual ? [response.visual] : []),
     sessionId: response.session_id,
     runtime: response.runtime,
     elapsedMs,
