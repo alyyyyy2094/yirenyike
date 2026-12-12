@@ -40,6 +40,17 @@
       >
         {{ question }}
       </button>
+      <span class="quick-divider" aria-hidden="true" />
+      <button
+        v-for="question in AGENTARTS_VISUAL_QUESTIONS"
+        :key="question"
+        class="quick-chip quick-chip-visual"
+        type="button"
+        :disabled="loading"
+        @click="askQuick(question)"
+      >
+        {{ question }}
+      </button>
       <span class="quick-hint">点击直接提问</span>
     </section>
 
@@ -84,6 +95,19 @@
                   :graph="graphOf(turn.visual)"
                   :active="turn.visual.active"
                   :label="turn.visual.label || '演算图'"
+                />
+                <LearningTree
+                  v-else-if="turn.visual.kind === 'tree'"
+                  :diagram="treeOf(turn.visual)"
+                  :label="turn.visual.label || '树图'"
+                />
+                <AgentArtsSequence
+                  v-else-if="turn.visual.kind === 'sequence'"
+                  :visual="turn.visual"
+                />
+                <AgentArtsTable
+                  v-else-if="turn.visual.kind === 'table'"
+                  :visual="turn.visual"
                 />
                 <p v-if="turn.visual.caption" class="visual-caption">{{ turn.visual.caption }}</p>
               </div>
@@ -159,16 +183,22 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ChatInput from '@/components/ChatInput.vue'
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
 import GraphDiagram from '@/features/learning-runs/GraphDiagram.vue'
+import LearningTree from '@/features/learning-runs/LearningTree.vue'
+import AgentArtsSequence from './AgentArtsSequence.vue'
+import AgentArtsTable from './AgentArtsTable.vue'
 import { useAuthStore } from '@/stores/auth'
+import type { LearningTreeDiagram } from '@/api/learningRuns'
 import {
   agentArtsErrorMessage,
   newAgentArtsSessionId,
   sendAgentArtsMessage,
-  type AgentArtsVisual,
+  type AgentArtsGraphVisual,
+  type AgentArtsTreeVisual,
 } from '@/api/agentarts'
 import {
   AGENTARTS_QUICK_QUESTIONS,
   AGENTARTS_TASK_QUESTIONS,
+  AGENTARTS_VISUAL_QUESTIONS,
   agentArtsRuntimeRows,
   assistantTurnFromResponse,
   createAgentArtsTurn,
@@ -192,7 +222,7 @@ const lastAssistant = computed(() => [...messages.value]
   .find(turn => turn.role === 'assistant' && turn.status !== 'pending') ?? null)
 const detailRows = computed(() => detailTurn.value ? agentArtsRuntimeRows(detailTurn.value) : [])
 
-function graphOf(visual: AgentArtsVisual) {
+function graphOf(visual: AgentArtsGraphVisual) {
   return {
     nodes: visual.nodes,
     directed: visual.directed,
@@ -201,6 +231,15 @@ function graphOf(visual: AgentArtsVisual) {
       target: edge.target,
       ...(typeof edge.weight === 'number' ? { weight: edge.weight } : {}),
     })),
+  }
+}
+
+function treeOf(visual: AgentArtsTreeVisual): LearningTreeDiagram {
+  return {
+    kind: 'binary_tree',
+    root: visual.tree_root,
+    nodes: visual.tree_nodes.map(node => ({ id: node.id, label: node.label || '' })),
+    edges: visual.tree_edges.map(edge => ({ from: edge.source, to: edge.target, label: edge.label || '' })),
   }
 }
 
@@ -432,6 +471,11 @@ watch(
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--color-primary);
+}
+.quick-chip-visual {
+  border-color: color-mix(in srgb, #6b7cff 45%, var(--bg-divider));
+  background: color-mix(in srgb, #6b7cff 10%, transparent);
+  color: #5363d8;
 }
 .quick-hint {
   flex: 0 0 auto;

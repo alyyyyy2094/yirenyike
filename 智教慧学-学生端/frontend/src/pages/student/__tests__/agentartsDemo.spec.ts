@@ -3,6 +3,7 @@ import type { AgentArtsChatResponse } from '@/api/agentarts'
 import {
   AGENTARTS_QUICK_QUESTIONS,
   AGENTARTS_TASK_QUESTIONS,
+  AGENTARTS_VISUAL_QUESTIONS,
   agentArtsRuntimeRows,
   agentArtsStatusLabel,
   assistantTurnFromResponse,
@@ -24,6 +25,15 @@ describe('AgentArts 竞赛页面模型', () => {
     expect(AGENTARTS_TASK_QUESTIONS[1]).toContain('确认并开始')
     expect(AGENTARTS_TASK_QUESTIONS[2]).toContain('进入')
     expect(AGENTARTS_TASK_QUESTIONS[3]).toContain('提示')
+  })
+
+  it('图示快捷问题覆盖栈、队列、树、KMP 和最短路径', () => {
+    expect(AGENTARTS_VISUAL_QUESTIONS).toHaveLength(5)
+    expect(AGENTARTS_VISUAL_QUESTIONS[0]).toContain('栈')
+    expect(AGENTARTS_VISUAL_QUESTIONS[1]).toContain('循环队列')
+    expect(AGENTARTS_VISUAL_QUESTIONS[2]).toContain('先序遍历')
+    expect(AGENTARTS_VISUAL_QUESTIONS[3]).toContain('KMP')
+    expect(AGENTARTS_VISUAL_QUESTIONS[4]).toContain('Dijkstra')
   })
 
   it('回答只保留工具名、来源和运行详情白名单', () => {

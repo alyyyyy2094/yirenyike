@@ -28,7 +28,7 @@ AGENTARTS_DEMO_ENABLED=false
 AGENTARTS_INVOKE_URL=
 AGENTARTS_API_KEY=
 AGENTARTS_RUNTIME_NAME=yirenyike-highcode
-AGENTARTS_RUNTIME_IMAGE=teaching-agent:v14
+AGENTARTS_RUNTIME_IMAGE=teaching-agent:v18
 AGENTARTS_TIMEOUT_SECONDS=120
 
 # 正式任务桥（默认关闭）
@@ -69,7 +69,7 @@ VITE_AGENTARTS_DEMO_ENABLED=false
   "session_id": "demo-1",
   "runtime": {
     "name": "yirenyike-highcode",
-    "image": "teaching-agent:v14"
+    "image": "teaching-agent:v18"
   },
   "sources": ["6.3 图的遍历"],
   "actions": [
@@ -103,7 +103,7 @@ VITE_AGENTARTS_DEMO_ENABLED=false
 - `tool_calls`：只保留工具名与是否报错；不返回工具参数或工具原始结果。
 - `sources`：从证据、教材检索、外部资料、练习结果和辅导引用中提取的短标题，最多 8 条。
 - `actions`：正式任务动作，最多 3 条；包含任务 ID、目标、状态、动作标签和当前活动 ID，页面可切到“教学任务”页签打开。
-- `visual`：可选图渲染载荷；只接受 `kind=graph`，节点最多 20、边最多 40，边端点必须属于节点，`active` 为访问顺序。BFS/DFS 演算返回图后，页面用现有 `GraphDiagram` 渲染；不接受任意 SVG/HTML 或脚本。
+- `visual`：可选结构渲染载荷，支持 `kind=graph`（BFS/DFS/最短路径）、`kind=tree`（二叉树/哈夫曼）、`kind=sequence`（栈/队列/链表/排序/折半）和 `kind=table`（KMP next/对齐）。图节点最多 20、边最多 40；树节点最多 15、边最多 20；序列最多 16 项、指针最多 4 个；表格最多 12×12；只接受结构数据和短标签，不接受任意 SVG/HTML 或脚本。
 - `runtime`：运行详情展示用，不包含模型、令牌或平台私有信息。
 - 运行时返回非 `success`、空回答或无法解析的载荷时，代理返回 502，不当作成功。
 
@@ -157,7 +157,7 @@ POST   /api/internal/agentarts/workbench/diagnoses/{diagnosis_id}/checks
 - `POST /current/answer` 只接受学生明确给出的答案；判分、掌握度、SM-2 和学习账本由 backend 在同一事务写入口完成。
 - 返回投影任务、活动、回执、判分说明、诊断摘要和辅导短来源；不返回题目答案键、数据库连接、JWT 或模型密钥。
 - 开关：`AGENTARTS_WORKBENCH_ENABLED` 默认关闭；关闭时 404，未配置演示学生时 503。
-- 线上部署：`teaching-agent:v14` 已部署并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
+- 线上部署：`teaching-agent:v18` 已部署并更新运行时环境变量 `WORKBENCH_URL`/`WORKBENCH_TOKEN`/`STUDENT_ID`；v10 保留回滚。
 
 ## 上游错误映射
 
@@ -208,7 +208,13 @@ delete_learning_task
 
 系统提示词要求：创建任务后必须让学生看到安排并明确说“确认并开始”；只有学生明确说出答案时才提交；不替学生作答或猜测答案。
 
-`simulate_example` 的 `graph.vertices`/`graph.edges` 与最终访问顺序会投影为 `visual.kind=graph`；页面用现有 `GraphDiagram` 渲染 BFS/DFS 图，并在图下列出访问顺序。图示只包含节点、边、权重、访问顺序和短标签，不执行任意 SVG/HTML。
+`simulate_example` 的 `graph`/`diagram`/`steps` 会投影为 `visual`：
+- 图：BFS/DFS/最短路径，页面用 `GraphDiagram`；
+- 树：二叉树遍历/哈夫曼，页面用 `LearningTree`；
+- 序列：栈/循环队列/链表/快速排序/归并/折半查找，页面用 `AgentArtsSequence`；
+- 表格：KMP next 与模式串对齐，页面用 `AgentArtsTable`。
+
+图示只包含结构、索引、访问顺序和短标签，不执行任意 SVG/HTML。highcode 对栈、循环队列、二叉树、KMP、Dijkstra、排序、链表和折半查找有确定性解析，即使运行时没有模型 Key 也能画图。
 
 ## 下线步骤
 

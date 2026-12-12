@@ -12,7 +12,7 @@ import json
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agent import TOOL_NAMES, TeachingAgent  # noqa: E402
+from agent import TOOL_NAMES, TeachingAgent, ToolTrace  # noqa: E402
 from knowledge import KnowledgeBase  # noqa: E402
 from section_directory import SectionDirectory  # noqa: E402
 from session_store import MemorySessionStore  # noqa: E402
@@ -355,6 +355,44 @@ class AgentFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.visual["edges"], [{"source": "A", "target": "B"}])
         self.assertEqual(result.visual["active"], ["A", "B"])
         self.assertEqual(result.visual["label"], "BFS 演算")
+        await agent.close()
+
+    async def test_tree_sequence_and_table_visuals(self) -> None:
+        agent = make_agent()
+        tree = agent._visual([ToolTrace(name="simulate_example", arguments={}, result={
+            "algorithm": "tree_traversal",
+            "description": "根节点 A",
+            "diagram": {
+                "kind": "binary_tree", "root": "root",
+                "nodes": [{"id": "root", "label": "A"}, {"id": "root0", "label": "B"}],
+                "edges": [{"from": "root", "to": "root0", "label": "0"}],
+            },
+            "steps": [{"text": "先序：A、B"}],
+        })])
+        self.assertEqual(tree["kind"], "tree")
+        self.assertEqual(tree["tree_root"], "root")
+        self.assertEqual(tree["tree_nodes"][1]["label"], "B")
+
+        sequence = agent._visual([ToolTrace(name="simulate_example", arguments={}, result={
+            "algorithm": "stack",
+            "description": "栈操作",
+            "steps": [{"text": "入栈 A", "stack": ["A"], "top": "A"}],
+        })])
+        self.assertEqual(sequence["kind"], "sequence")
+        self.assertEqual(sequence["items"], ["A"])
+        self.assertEqual(sequence["pointers"], [{"label": "top", "index": 0}])
+
+        table = agent._visual([ToolTrace(name="simulate_example", arguments={}, result={
+            "algorithm": "kmp_next",
+            "description": "KMP",
+            "text": "AB",
+            "pattern": "AB",
+            "next": [-1, 0],
+            "steps": [{"text_index": 1, "pattern_index": 1, "offset": 0, "text": "匹配"}],
+        })])
+        self.assertEqual(table["kind"], "table")
+        self.assertEqual(table["headers"][0], "下标")
+        self.assertEqual(table["rows"][1]["label"], "模式串")
         await agent.close()
 
     async def test_read_current_task_without_run_id(self) -> None:

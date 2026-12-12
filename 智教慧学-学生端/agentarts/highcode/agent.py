@@ -473,6 +473,24 @@ _TASK_STATUS = {
     "blocked": "需要处理",
 }
 _ACTIVITY_MODE = {"learn": "学习", "practice": "练习", "independent_check": "独立验证"}
+_ALGORITHM_LABELS = {
+    "bfs": "BFS 演算",
+    "dfs": "DFS 演算",
+    "stack": "栈演算",
+    "circular_queue": "循环队列演算",
+    "tree_traversal": "二叉树遍历",
+    "kmp_next": "KMP 匹配",
+    "shortest_path": "最短路径",
+    "quick_partition": "快速排序划分",
+    "merge_sort_full": "二路归并",
+    "binary_search": "折半查找",
+    "linked_list": "链表遍历",
+    "huffman": "哈夫曼树",
+    "heap_sort": "堆排序",
+    "selection_sort": "选择排序",
+    "shell_sort": "希尔排序",
+    "binary_insert": "折半插入排序",
+}
 
 
 def _run_of(data: dict[str, Any]) -> dict[str, Any]:
@@ -549,6 +567,234 @@ def parse_graph(text: str) -> tuple[list[list[str]], str | None]:
     if not edges or start is None:
         return [], None
     return edges, start
+
+
+def parse_stack_operations(text: str) -> list[str]:
+    ops: list[str] = []
+    for match in re.finditer(r"([A-Za-z0-9\u4e00-\u9fff、,，和\s]*?)(入栈|push|出栈|pop)", text, re.I):
+        before = match.group(1).strip(" ，,、和")
+        keyword = match.group(2).lower()
+        if keyword in ("入栈", "push"):
+            values = [
+                value for value in re.split(r"[、,，和\s]+", before)
+                if value and value not in ("用栈演示", "演示", "栈", "用", "请", "帮我")
+            ]
+            ops.extend(f"push {value}" for value in values[:6])
+        else:
+            ops.append("pop")
+    if not ops:
+        for match in re.finditer(r"(?:入栈|push)\s*([A-Za-z0-9])", text, re.I):
+            ops.append(f"push {match.group(1)}")
+        if re.search(r"出栈|pop", text, re.I):
+            ops.append("pop")
+    return ops[:12]
+
+
+def parse_circular_queue(text: str) -> tuple[int, list[int | None]] | None:
+    capacity = re.search(r"(?:容量|capacity)\s*[:：]?\s*(\d+)", text, re.I)
+    if not capacity:
+        return None
+    operations: list[int | None] = []
+    for match in re.finditer(r"(入队|enqueue|出队|dequeue)\s*([0-9、,，\s]*)", text, re.I):
+        keyword = match.group(1).lower()
+        if keyword in ("入队", "enqueue"):
+            numbers = re.findall(r"\d+", match.group(2))
+            operations.extend(int(number) for number in numbers[:6])
+        else:
+            operations.append(None)
+    if not operations:
+        return None
+    return int(capacity.group(1)), operations[:12]
+
+
+def parse_tree_traversal(text: str) -> tuple[str, str, dict[str, dict[str, str | None]]] | None:
+    if not any(word in text for word in ("先序", "中序", "后序", "层次", "层序")):
+        return None
+    if "先序" in text:
+        variant = "preorder"
+    elif "中序" in text:
+        variant = "inorder"
+    elif "后序" in text:
+        variant = "postorder"
+    else:
+        variant = "levelorder"
+    root_match = re.search(r"根\s*(?:节点|结点)?\s*(?:是|为)?\s*([A-Za-z0-9])", text)
+    left_match = re.search(r"左(?:孩子|子树|结点|节点)?\s*(?:是|为)?\s*([A-Za-z0-9])", text)
+    right_match = re.search(r"右(?:孩子|子树|结点|节点)?\s*(?:是|为)?\s*([A-Za-z0-9])", text)
+    if root_match:
+        root = root_match.group(1)
+        children = {root: {
+            "left": left_match.group(1) if left_match else None,
+            "right": right_match.group(1) if right_match else None,
+        }}
+        return variant, root, children
+    if "二叉树" in text:
+        return variant, "A", {
+            "A": {"left": "B", "right": "C"},
+            "B": {"left": "D", "right": "E"},
+            "C": {"left": None, "right": "F"},
+        }
+    return None
+
+
+def parse_kmp(text: str) -> tuple[str, str] | None:
+    if "kmp" not in text.lower() and "匹配" not in text:
+        return None
+    main = re.search(r"主串\s*[:：]?\s*([A-Za-z0-9]+)", text)
+    pattern = re.search(r"模式串\s*[:：]?\s*([A-Za-z0-9]+)", text)
+    if main and pattern:
+        return main.group(1), pattern.group(1)
+    return None
+
+
+def parse_shortest_path(text: str) -> tuple[list[tuple[str, str, int]], str | None, str | None] | None:
+    if not re.search(r"dijkstra|最短路径|最短距离", text, re.I):
+        return None
+    edges = [
+        (left, right, int(weight))
+        for left, right, weight in re.findall(
+            r"([A-Za-z])\s*[-—–]\s*([A-Za-z])\s*[=:：]?\s*(\d+)", text,
+        )
+    ]
+    if not edges:
+        return None
+    pair = re.search(r"([A-Za-z])\s*到\s*([A-Za-z])", text)
+    start = pair.group(1) if pair else None
+    target = pair.group(2) if pair else None
+    return edges, start, target
+
+
+def parse_sort_values(text: str, words: tuple[str, ...]) -> list[int] | None:
+    if not any(word in text for word in words):
+        return None
+    values = [int(value) for value in re.findall(r"-?\d+", text)]
+    return values[:12] if len(values) >= 2 else None
+
+
+def parse_linked_list(text: str) -> list[str] | None:
+    if "链表" not in text:
+        return None
+    body = text.split("链表", 1)[1]
+    values = [
+        value for value in re.split(r"[→\->,，、\s]+", body)
+        if value and value not in ("演示", "遍历", "访问")
+    ]
+    return values[:12] if values else None
+
+
+def parse_binary_search(text: str) -> tuple[list[int], int] | None:
+    if not any(word in text for word in ("折半", "二分")):
+        return None
+    values = [int(value) for value in re.findall(r"-?\d+", text)]
+    if len(values) < 2:
+        return None
+    target = values[-1]
+    array = values[:-1]
+    if len(array) < 2:
+        return None
+    return array[:12], target
+
+
+def _visual_text(value: object, limit: int = 120) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def _visual_value(value: object, limit: int = 40) -> str:
+    if value is None:
+        return ""
+    return " ".join(str(value).split())[:limit]
+
+
+def _sequence_visual(
+    items: object,
+    label: str,
+    caption: object = "",
+    *,
+    pointers: list[dict[str, Any]] | None = None,
+    active: list[int] | None = None,
+    linked: bool = False,
+) -> dict[str, Any] | None:
+    raw = items if isinstance(items, (list, tuple)) else []
+    values = ["" if item is None else _visual_value(item, 40) for item in raw[:16]]
+    if not values:
+        return None
+    valid = [value for value in (active or []) if isinstance(value, int) and 0 <= value < len(values)]
+    safe_pointers = [
+        {"label": _visual_text(item.get("label"), 20), "index": int(item["index"])}
+        for item in pointers or []
+        if isinstance(item, dict) and isinstance(item.get("index"), int)
+        and 0 <= int(item["index"]) < len(values) and item.get("label")
+    ][:4]
+    return {
+        "kind": "sequence",
+        "items": values,
+        "pointers": safe_pointers,
+        "active_indexes": valid[:8],
+        "linked": bool(linked),
+        "label": _visual_text(label, 80),
+        "caption": _visual_text(caption, 240),
+    }
+
+
+def _tree_visual(diagram: object, label: str, caption: object = "") -> dict[str, Any] | None:
+    if not isinstance(diagram, dict):
+        return None
+    raw_nodes = diagram.get("nodes") if isinstance(diagram.get("nodes"), list) else []
+    nodes = []
+    for item in raw_nodes[:15]:
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        nodes.append({"id": str(item["id"])[:40], "label": _visual_text(item.get("label"), 40)})
+    ids = {node["id"] for node in nodes}
+    if not nodes:
+        return None
+    edges = []
+    for item in (diagram.get("edges") if isinstance(diagram.get("edges"), list) else [])[:20]:
+        if not isinstance(item, dict):
+            continue
+        source, target = str(item.get("from") or ""), str(item.get("to") or "")
+        if source in ids and target in ids:
+            edges.append({"from": source, "to": target, "label": _visual_text(item.get("label"), 20)})
+    if not edges:
+        return None
+    root = str(diagram.get("root") or nodes[0]["id"])
+    if root not in ids:
+        root = nodes[0]["id"]
+    return {
+        "kind": "tree",
+        "tree_root": root,
+        "tree_nodes": nodes,
+        "tree_edges": edges,
+        "label": _visual_text(label, 80),
+        "caption": _visual_text(caption, 240),
+    }
+
+
+def _table_visual(
+    headers: object, rows: object, label: str, caption: object = "",
+) -> dict[str, Any] | None:
+    head = [_visual_text(item, 20) for item in (headers if isinstance(headers, list) else [])[:12]]
+    projected = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        cells = []
+        for cell in (row.get("cells") if isinstance(row.get("cells"), list) else [])[:12]:
+            if isinstance(cell, dict):
+                cells.append({"value": _visual_value(cell.get("value"), 20), "active": bool(cell.get("active"))})
+            else:
+                cells.append({"value": _visual_value(cell, 20), "active": False})
+        if cells:
+            projected.append({"label": _visual_text(row.get("label"), 40), "cells": cells})
+    if not head or not projected:
+        return None
+    return {
+        "kind": "table",
+        "headers": head,
+        "rows": projected[:12],
+        "label": _visual_text(label, 80),
+        "caption": _visual_text(caption, 240),
+    }
 
 
 class TeachingAgent:
@@ -801,10 +1047,72 @@ class TeachingAgent:
             return await self.workbench.delete_task(str(rows[0].get("id") or ""))
         return await self.mcp.call(name, arguments)
 
+    def _visual_calls(self, text: str) -> list[tuple[str, dict[str, Any]]]:
+        """把常见“演示/画图”请求确定性映射为 simulate_example，不依赖模型。"""
+        stack = parse_stack_operations(text)
+        if stack and ("栈" in text or "stack" in text.lower()):
+            return [("simulate_example", {"algorithm": "stack", "stack_operations": stack})]
+        queue = parse_circular_queue(text)
+        if queue:
+            capacity, operations = queue
+            return [("simulate_example", {
+                "algorithm": "circular_queue", "capacity": capacity, "operations": operations,
+            })]
+        tree = parse_tree_traversal(text)
+        if tree:
+            variant, root, children = tree
+            return [("simulate_example", {
+                "algorithm": "tree_traversal", "tree_variant": variant,
+                "root": root, "children": children,
+            })]
+        kmp = parse_kmp(text)
+        if kmp:
+            main, pattern = kmp
+            return [("simulate_example", {"algorithm": "kmp_next", "text": main, "pattern": pattern})]
+        shortest = parse_shortest_path(text)
+        if shortest:
+            edges, start, target = shortest
+            arguments: dict[str, Any] = {
+                "algorithm": "shortest_path",
+                "weighted_edges": edges,
+                "path_method": "dijkstra",
+            }
+            if start:
+                arguments["start"] = start
+            if target:
+                arguments["target_vertex"] = target
+            return [("simulate_example", arguments)]
+        for words, algorithm in (
+            (("快速排序", "快排"), "quick_partition"),
+            (("归并排序", "二路归并"), "merge_sort_full"),
+            (("堆排序",), "heap_sort"),
+            (("选择排序",), "selection_sort"),
+            (("希尔排序",), "shell_sort"),
+            (("折半插入",), "binary_insert"),
+        ):
+            values = parse_sort_values(text, words)
+            if values:
+                return [("simulate_example", {"algorithm": algorithm, "values": values})]
+        linked = parse_linked_list(text)
+        if linked:
+            return [("simulate_example", {"algorithm": "linked_list", "list_values": linked})]
+        binary = parse_binary_search(text)
+        if binary:
+            values, target = binary
+            return [("simulate_example", {
+                "algorithm": "binary_search", "values": values, "target": target,
+            })]
+        return []
+
     def _plan(self, text: str) -> tuple[list[tuple[str, dict[str, Any]]], bool, SectionInfo | None]:
         lowered = text.lower()
         section = self._resolve_section(text)
         calls: list[tuple[str, dict[str, Any]]] = []
+
+        visual_calls = self._visual_calls(text)
+        if visual_calls:
+            return visual_calls, False, section
+
         wants_task = bool(section and any(word in text for word in TASK_WORDS))
         task_action = False
 
@@ -1058,13 +1366,38 @@ class TeachingAgent:
         return "\n".join(parts)[:900]
 
     def _visual(self, trace: list[ToolTrace]) -> dict[str, Any] | None:
-        """把 BFS/DFS 演算结果投影成前端可渲染的图；只放节点、边和访问顺序。"""
+        """把演算结果投影成前端可渲染的图/树/序列/表格；只放结构数据和短标签。"""
         for item in trace:
             if item.name != "simulate_example" or not isinstance(item.result, dict):
                 continue
-            graph = item.result.get("graph") if isinstance(item.result.get("graph"), dict) else {}
-            nodes = [str(node) for node in graph.get("vertices") or [] if str(node)][:20]
-            raw_edges = graph.get("edges") or item.result.get("edges") or []
+            result = item.result
+            arguments = item.arguments if isinstance(item.arguments, dict) else {}
+            algorithm = str(result.get("algorithm") or "")
+            steps = [step for step in result.get("steps") or [] if isinstance(step, dict)]
+            last = steps[-1] if steps else {}
+            description = result.get("description") or ""
+
+            # 树：先序/中序/后序/层次、哈夫曼等返回 diagram（可能在 steps 内）。
+            diagram = result.get("diagram")
+            if not isinstance(diagram, dict):
+                for step in reversed(steps):
+                    if isinstance(step.get("diagram"), dict):
+                        diagram = step["diagram"]
+                        break
+            if isinstance(diagram, dict):
+                visual = _tree_visual(
+                    diagram,
+                    "哈夫曼树" if algorithm == "huffman" else "二叉树",
+                    description,
+                )
+                if visual:
+                    return visual
+
+            # 图：BFS/DFS 用 vertices/edges，最短路径用 nodes/edges。
+            graph = result.get("graph") if isinstance(result.get("graph"), dict) else {}
+            raw_nodes = graph.get("vertices") or graph.get("nodes") or result.get("nodes") or []
+            nodes = [str(node) for node in raw_nodes if str(node)][:20]
+            raw_edges = graph.get("edges") or result.get("edges") or []
             edges: list[dict[str, Any]] = []
             for edge in raw_edges[:40]:
                 if isinstance(edge, (list, tuple)) and len(edge) >= 2:
@@ -1082,25 +1415,106 @@ class TeachingAgent:
                 if weight is not None:
                     entry["weight"] = float(weight)
                 edges.append(entry)
-            if not nodes or not edges:
-                continue
-            active: list[str] = []
-            for step in reversed(item.result.get("steps") or []):
-                if isinstance(step, dict) and isinstance(step.get("order"), list):
-                    active = [str(node) for node in step["order"] if str(node) in nodes]
-                    if active:
-                        break
-            algorithm = str(item.result.get("algorithm") or "bfs").upper()
-            caption = f"{algorithm} 访问顺序：" + " → ".join(active) if active else f"{algorithm} 演算图"
-            return {
-                "kind": "graph",
-                "nodes": nodes,
-                "edges": edges,
-                "active": active,
-                "directed": bool(item.arguments.get("directed")),
-                "label": f"{algorithm} 演算",
-                "caption": caption,
-            }
+            if nodes and edges:
+                active: list[str] = []
+                for step in reversed(steps):
+                    if isinstance(step.get("order"), list):
+                        active = [str(node) for node in step["order"] if str(node) in nodes]
+                        if active:
+                            break
+                target = str(result.get("target") or "")
+                routes = result.get("routes") if isinstance(result.get("routes"), dict) else {}
+                if not active and target in routes and isinstance(routes[target], list):
+                    active = [str(node) for node in routes[target] if str(node) in nodes]
+                method = str(result.get("method") or "").upper()
+                if method:
+                    caption = f"{method} 最短路径：" + " → ".join(active) if active else f"{method} 演算图"
+                    label = f"{method} 最短路径"
+                else:
+                    label = f"{algorithm.upper()} 演算" if algorithm else "图演算"
+                    caption = f"{algorithm.upper()} 访问顺序：" + " → ".join(active) if active else label
+                return {
+                    "kind": "graph",
+                    "nodes": nodes,
+                    "edges": edges,
+                    "active": active,
+                    "directed": bool(graph.get("directed", arguments.get("directed", True))),
+                    "label": label,
+                    "caption": caption,
+                }
+
+            # 循环队列 / 栈 / 链表 / 排序 / 折半查找：从最后一步投影序列。
+            if algorithm == "circular_queue" and isinstance(last.get("slots"), list):
+                pointers = []
+                if isinstance(last.get("front"), int):
+                    pointers.append({"label": "front", "index": last["front"]})
+                if isinstance(last.get("rear"), int):
+                    pointers.append({"label": "rear", "index": last["rear"]})
+                visual = _sequence_visual(last["slots"], "循环队列", description, pointers=pointers)
+                if visual:
+                    return visual
+            if algorithm == "stack" and isinstance(last.get("stack"), list):
+                pointers = [{"label": "top", "index": len(last["stack"]) - 1}] if last["stack"] else []
+                visual = _sequence_visual(last["stack"], "栈", description, pointers=pointers)
+                if visual:
+                    return visual
+            if algorithm == "linked_list" and isinstance(last.get("list_values"), list):
+                active = [last["active_index"]] if isinstance(last.get("active_index"), int) else []
+                visual = _sequence_visual(
+                    last["list_values"], "链表", description, active=active, linked=True,
+                )
+                if visual:
+                    return visual
+            if algorithm == "quick_partition" and isinstance(last.get("array"), list):
+                pointers = [
+                    {"label": label, "index": last[key]}
+                    for key, label in (("low", "low"), ("high", "high"), ("pivot_position", "pivot"))
+                    if isinstance(last.get(key), int)
+                ]
+                visual = _sequence_visual(last["array"], "快速排序划分", description, pointers=pointers)
+                if visual:
+                    return visual
+            if algorithm in ("merge_sort_full", "two_way_merge") and isinstance(last.get("values"), list):
+                visual = _sequence_visual(last["values"], "二路归并", description)
+                if visual:
+                    return visual
+            if algorithm == "binary_search" and isinstance(arguments.get("values"), list):
+                pointers = [
+                    {"label": label, "index": last[key]}
+                    for key, label in (("low", "low"), ("high", "high"), ("mid", "mid"))
+                    if isinstance(last.get(key), int)
+                ]
+                active = [last["mid"]] if isinstance(last.get("mid"), int) else []
+                visual = _sequence_visual(arguments["values"], "折半查找", description, pointers=pointers, active=active)
+                if visual:
+                    return visual
+            if algorithm == "kmp_next":
+                text = str(result.get("text") or "")
+                pattern = str(result.get("pattern") or "")
+                next_values = result.get("next") if isinstance(result.get("next"), list) else []
+                offset = next((step["offset"] for step in reversed(steps) if isinstance(step.get("offset"), int)), 0)
+                if text and pattern:
+                    width = max(len(text), len(pattern), len(next_values))
+                    headers = ["下标"] + [str(index) for index in range(width)]
+                    main_cells = [{"value": char} for char in text]
+                    pattern_cells = [{"value": ""} for _ in range(offset)] + [{"value": char} for char in pattern]
+                    next_cells = [{"value": str(value)} for value in next_values]
+                    visual = _table_visual(
+                        headers,
+                        [
+                            {"label": "主串", "cells": main_cells},
+                            {"label": "模式串", "cells": pattern_cells},
+                            {"label": "next", "cells": next_cells},
+                        ],
+                        "KMP 匹配",
+                        description,
+                    )
+                    if visual:
+                        return visual
+            if isinstance(last.get("array"), list):
+                visual = _sequence_visual(last["array"], "数组演算", description)
+                if visual:
+                    return visual
         return None
 
     def _actions(self, trace: list[ToolTrace]) -> list[dict[str, Any]]:
@@ -1178,10 +1592,14 @@ class TeachingAgent:
                     )
                 parts.append("\n".join(lines))
             elif item.name == "simulate_example" and data.get("steps"):
-                lines = [f"{str(data.get('algorithm', '')).upper()} 演算（{data.get('description', '')}）："]
+                algorithm = str(data.get("algorithm", ""))
+                label = _ALGORITHM_LABELS.get(algorithm, f"{algorithm.upper()} 演算" if algorithm else "演算")
+                lines = [f"{label}（{data.get('description', '')}）："]
                 for index, step in enumerate(data.get("steps") or [], start=1):
                     queue = step.get("queue")
-                    text = step.get("text") or ""
+                    text = step.get("text") or step.get("label") or ""
+                    if step.get("selected") and "确定" not in text:
+                        text = f"{text} 确定 {step.get('selected')}"
                     suffix = f" 队列：{queue}" if queue is not None else ""
                     lines.append(f"{index}. {text}{suffix}")
                 parts.append("\n".join(lines))
