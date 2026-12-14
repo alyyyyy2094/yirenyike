@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import type { Diagram } from './lesson/layout'
+import { matchFrame } from './lesson/anchor'
 import { ids, topics, terms, type Topic } from './labs/models'
 
 import { Marked, Renderer } from 'marked'
 import { renderKatex } from '@/utils/mathRender'
 import { stripInternalLabels } from './runtimeChat'
 
+const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
 const StudyLab = defineAsyncComponent(() => import('./labs/StudyLab.vue'))
-const props = defineProps<{ text: string; preview?: boolean; canAsk?: boolean }>()
-const emit = defineEmits<{ ask: [question:string] }>()
+const props = defineProps<{ text: string; scene?: Diagram; courseId?: number | null; preview?: boolean; canAsk?: boolean }>()
+const emit = defineEmits<{ ask: [question:string]; seek: [frame:number] }>()
 const root = ref<HTMLElement>()
 const mount = shallowRef<HTMLElement>()
 const current = ref<Topic>()
@@ -52,6 +55,11 @@ function selectText() {
 }
 function activate(event: MouseEvent) {
   if (window.getSelection()?.toString().trim() && quote.value) { selectText(); return }
+  const replay = (event.target as Element).closest<HTMLElement>('[data-replay]')
+  if (replay) {
+    emit('seek',Number(replay.dataset.replay))
+    return
+  }
   const target = (event.target as Element).closest<HTMLElement>('[data-term],[data-topic]')
   if (!target) {
     if (!(event.target as Element).closest('.lab-inline')) dismiss()
@@ -174,6 +182,18 @@ const html = computed(() => {
     trigger.setAttribute('aria-label',trigger.textContent)
     paragraph.after(trigger, document.createElement('div'))
   }
+  if (props.scene) {
+    for (const item of template.content.querySelectorAll('p,li')) {
+      if (item.querySelector('pre,code,li,a,.katex') || item.closest('.inline-flow')) continue
+      const index = matchFrame(props.scene,item.textContent || '')
+      if (index === undefined) continue
+      const replay = document.createElement('button')
+      replay.type = 'button'
+      replay.dataset.replay = String(index)
+      replay.textContent = '↶ 回看这步'
+      item.append(replay)
+    }
+  }
   return template.innerHTML
 })
 </script>
@@ -199,7 +219,9 @@ const html = computed(() => {
         <button type="button" @click="ask('请画图说明。')">画图说明</button>
         <button type="button" @click="ask('我想问：')">追问</button>
       </template>
-      <StudyLab v-if="exploring" topic="map" :start="concept" />
+      <CourseNeighborhood v-if="exploring && courseId" :query="concept" :course-id="courseId"
+        :can-ask="!!canAsk" @ask="emit('ask',$event); dismiss()" />
+      <StudyLab v-else-if="exploring" topic="map" :start="concept" />
     </aside>
   </div>
 </template>
@@ -266,4 +288,9 @@ const html = computed(() => {
 .reading-pop > button:first-child { float:right; }
 .reading-pop > div { margin-bottom:8px; }
 
+.runtime-markdown :deep([data-replay]) {
+  margin-left:6px; padding:2px 6px; border:none; background:none; color:var(--color-primary);
+  font:600 13px/1.7 var(--font-sans); cursor:pointer; border-radius:6px;
+}
+.runtime-markdown :deep([data-replay]:hover) { background:var(--accent-soft); }
 </style>

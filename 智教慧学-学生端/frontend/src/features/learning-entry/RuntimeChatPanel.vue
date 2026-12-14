@@ -690,6 +690,7 @@ watch(() => props.taskContext?.attemptId, () => {
         v-for="item in messages"
         :key="item.id"
         :item="item"
+        :course-id="courseId"
         :wait-id="waitId"
         :busy="busy"
         :history-busy="historyBusy"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { answerBlocks } from './answerBlocks'
+import { computed, defineAsyncComponent, ref } from 'vue'
+import { layout } from './lesson/layout'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import type { VisualSpec } from '@/api/learningExamples'
 import type { MethodDetail } from '@/api/learningMethods'
@@ -15,7 +15,11 @@ import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ProcessVisual from '@/features/learning-runs/ProcessVisual.vue'
 
+const PartitionLesson = defineAsyncComponent(() => import('./lesson/PartitionLesson.vue'))
+const TraversalLesson = defineAsyncComponent(() => import('./lesson/TraversalLesson.vue'))
+const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
 const props = defineProps<{
+  courseId: number | null
   item: RuntimeChatMessage
   waitId: string
   busy: boolean
@@ -34,7 +38,19 @@ const emit = defineEmits<{
   openCanvas: [turnId: string, spec: VisualSpec]
   restoreScenario: [turnId: string]
 }>()
-const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? props.item.text : '', props.item.tools))
+const suppressExamples = computed(() => {
+  const hints = props.item.renderHints
+  return !!hints && typeof hints === 'object' && ('lesson' in hints || 'text_only' in hints)
+})
+const blocks = computed(() => layout(props.item.role === 'assistant' ? props.item.text : '', props.item.tools, props.item.renderHints))
+const single = computed(() => {
+  const scenes = blocks.value.filter(b=>b.diagram)
+  return scenes.length === 1 ? scenes[0].diagram : undefined
+})
+const views = ref<{seek:(index:number)=>void}[]>([])
+function replay(index:number) {
+  if (single.value) views.value[0]?.seek(index)
+}
 </script>
 
 <template>
@@ -43,7 +59,9 @@ const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? pro
       <time v-if="props.item.role === 'user' && props.item.at" class="runtime-message-time" :datetime="props.item.at">{{ formatUtcDateTime(props.item.at) }}</time>
       <p v-if="props.item.role === 'user'">{{ props.item.text }}</p>
       <template v-for="block in blocks" :key="block.key">
-        <RuntimeMarkdown v-if="block.text" :text="block.text" :can-ask="!archived && !waitId && !busy" @ask="emit('ask',$event)" />
+        <RuntimeMarkdown v-if="block.text" :text="block.text" :course-id="courseId" :scene="single" @seek="replay" :preview="suppressExamples" :can-ask="!archived && !waitId && !busy" @ask="emit('ask',$event)" />
+        <CourseNeighborhood v-if="block.query !== undefined && courseId" :course-id="courseId"
+          :query="block.query" :can-ask="!archived && !waitId && !busy" @ask="emit('ask',$event)" />
         <div v-for="tool in block.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw || tool.process }">
           <template v-if="!tool.raw && !tool.process">
             <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
@@ -87,8 +105,15 @@ const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? pro
               <span v-else> · 摘录中未找到</span>
             </li>
           </ul>
-          <div v-if="tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
-            <ShortestPathDrawing :initial-step="block.step" v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
+          <div v-if="!block.controlsOnly && tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
+            <div v-if="tool.initial" class="pit-question" aria-label="快排待答初态">
+              <span v-for="(value,i) in tool.initial.values" :key="i" :class="{pivot:i===tool.initial.pivot}">
+                {{ value }}<small>{{ i===tool.initial.pivot?'枢轴':i }}</small>
+              </span>
+            </div>
+            <PartitionLesson ref="views" v-else-if="block.diagram?.kind === 'partition'" :scene="block.diagram"/>
+            <TraversalLesson ref="views" v-else-if="block.diagram?.kind === 'traversal'" :scene="block.diagram"/>
+            <ShortestPathDrawing :initial-step="block.step" v-else-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
             <ExampleVisual :initial-step="block.step" v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
           </div>
           <ScenarioPractice v-if="tool.raw && props.item.scenarioTurn && (tool.type === 'example_comparison' || tool.raw.parameters)"
@@ -146,4 +171,7 @@ const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? pro
 .runtime-chat-review blockquote { margin: 4px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--bg-divider); }
 .runtime-chat-drawing { flex: 1 1 100%; min-width: 0; }
 .runtime-chat-method { margin-top: 8px; min-width: 0; }
+.pit-question { display:flex; gap:4px; overflow-x:auto; padding:4px 0; }
+.pit-question span { flex:1; padding:6px; min-width:34px; max-width:70px; font-weight:600; text-align:center; background:var(--bg-content); border-radius:8px; }
+.pit-question .pivot { color:var(--color-primary); background:var(--accent-soft); }
 </style>

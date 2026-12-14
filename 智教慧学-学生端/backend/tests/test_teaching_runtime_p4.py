@@ -128,6 +128,10 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         snapshot = await runtime.run_turn(accepted.turn_id, owner="p4-test")
         self.assertEqual(snapshot.status.value, "finished", snapshot.result)
         self.assertEqual(snapshot.result["text"], "已完成 BFS 演算。")
+        lesson = snapshot.result["render_hints"]["lesson"]
+        self.assertEqual(lesson["visuals"][0]["bfs"], ["A", "B", "C"])
+        replay = await runtime.snapshot(101, accepted.turn_id)
+        self.assertEqual(replay.result["render_hints"]["lesson"], lesson)
         self.assertIn("teaching", snapshot.result)
         state = await runtime.teaching_state(101, 10)
         self.assertGreaterEqual(state["version"], 1)
@@ -225,6 +229,28 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.coordinator.payloads), 0)
         self.assertIn("第二次出栈的是 B", snapshot.result["text"])
         self.assertIn("A", snapshot.result["text"])
+
+    async def test_partition_prediction_hides_future_frames_in_event_and_snapshot(self):
+        runtime = await self.runtime([
+            {"kind": "tool", "strategy": "recalculate", "rationale": "先算出当前输入的轨迹",
+             "action": {"name": "simulate_example", "arguments": {
+                 "algorithm": "quick_partition", "values": [6, 3, 8, 2, 7, 1],
+             }}},
+            {"kind": "wait", "strategy": "predict", "rationale": "等待学生预测",
+             "wait": {"kind": "learner_answer", "prompt": "枢轴最后在哪个下标？",
+                      "expected_fields": ["index"]}},
+        ])
+        accepted = await self.accept(runtime, "p4-pit", "用快排挖坑法 [6,3,8,2,7,1]，让我猜一次")
+        waiting = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting")
+        artifact = next(a for a in waiting.artifacts if a.type == "simulate_example")
+        self.assertEqual(artifact.data["initial"]["values"], [6, 3, 8, 2, 7, 1])
+        self.assertNotIn("steps", artifact.data)
+        page = await runtime.event_page(101, accepted.turn_id)
+        event = next(e for e in page.events if e["type"] == "artifact_validated")
+        self.assertNotIn("steps", event["data"]["data"])
+        replay = await runtime.snapshot(101, accepted.turn_id)
+        self.assertEqual(replay.artifacts, waiting.artifacts)
 
     async def test_wait_learner_answer_then_resume(self):
         runtime = await self.runtime([

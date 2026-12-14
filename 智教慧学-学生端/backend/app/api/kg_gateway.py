@@ -621,9 +621,31 @@ async def search_graph_nodes(request: Request):
 # ---------------------------------------------------------------------------
 
 @router.get("/graph/neighbors")
-async def get_graph_neighbors(request: Request):
-    """查询以指定节点为中心的关联子图（透传 graph_name / node_id / max_neighbors）"""
-    return await _proxy(request, "GET", "/kg/graph/neighbors")
+async def get_graph_neighbors(
+    request: Request,
+    course_id: int | None = None,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """无课程参数时保留知识地图原协议。有课程时只给本人可见的一跳节点补学情。"""
+    data = await _proxy(request, "GET", "/kg/graph/neighbors", exclude_params={"course_id"})
+    if course_id is None:
+        return data
+    graph_name = request.query_params.get("graph_name")
+    if not graph_name or await _get_course_id_by_graph_name(graph_name, db) != course_id:
+        raise HTTPException(404, "课程未绑定该图谱")
+    try:
+        # 必须使用完整课程层级计算掌握度，不把局部邻接图当作整本教材。
+        hierarchy = await MasteryService().get_mastery_hierarchy(current_user["id"], course_id, db)
+        mastery = _flatten_hierarchy_mastery(hierarchy)
+        confidence = _flatten_hierarchy_confidence(hierarchy)
+        for node in data.get("nodes", []):
+            node["mastery"] = mastery.get(node["name"])
+            node["mastery_confidence"] = confidence.get(node["name"])
+    except Exception:
+        logger.warning("课程邻居学情暂不可用 course_id=%s", course_id, exc_info=True)
+        data["mastery_status"] = "unavailable"
+    return data
 
 
 # ---------------------------------------------------------------------------

@@ -402,6 +402,11 @@ class NodesMixin:
         if differences := self._tool_result_differences(state, name, arguments, data):
             return await self._reject_mismatched_tool(turn, state, name, arguments, data, differences)
         text, artifact = self._artifact(name, data, state, decision)
+        if (name == "simulate_example" and arguments.get("mode", "demonstrate") == "demonstrate"
+                and data.get("algorithm") in {"quick_partition", "bfs", "dfs"}
+                and not arguments.get("comparison")):
+            from app.services.learning_interactive_examples import public_parameters
+            artifact["data"] = {**data, "parameters": public_parameters(arguments)}
         await self._event(turn, "tool_finished", {
             "name": name, "duration_ms": result.duration_ms,
             "source_count": 1 if name == "read_visible_source" else len(data.get("sources") or []),

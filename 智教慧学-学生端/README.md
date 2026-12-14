@@ -243,6 +243,7 @@ npm run dev
 | 错因对话与变式自测 | `POST /api/learning/attempts/{attempt_id}/workspace-coaching` 按本人 BFS、递归中序、循环队列、KMP、哈希或快排分步题的错题回执复算；`GET /api/learning/runs/{run_id}/workspace-coaching` 恢复对话。检查点重算和变式不计分，确认后按原任务补练。[接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md#错因对话与变式自测) |
 | 快排正式练习试点 | `POST /api/learning/activities/{id}/enter` 在新建的快排第一次划分练习返回 `quick_partition_practice`，含初始数组及说明，作答沿用原提交接口。错答结果显示首处检查值的偏差与提示，两道独立新题仍核对完整划分。[试点接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md#快排第一次划分试点) |
 | 定向补练与学习结果 | `POST /api/learning/attempts/{attempt_id}/retry-practice` 可在符合条件的任务中安排定向验证；`GET /api/learning/runs/{run_id}` 返回检查点支持与学习结论，`POST /api/learning/courses/status` 读取本人近期检查值偏差。[验收](docs/verification/工作台定向纠错与学习结果验收-2026-11-17.md) |
+| 对话教学视图 | 回合快照可选 `result.render_hints.lesson`。`GET /api/kg/graph/neighbors` 可带 `course_id` 校验课程绑定并附本人当前掌握度。[接口](docs/interfaces/对话工作台动态教学视图-接口-2026-12-14.md) |
 | 教学运行时 P3 | `POST/GET /api/learning/workspace/runtime/turns`、`GET .../turns/{turn_id}`、`GET .../turns/{turn_id}/events`（SSE）、`POST .../waits/{wait_id}/resume`、`POST .../executions/{execution_id}/cancel`、`DELETE .../turns/{turn_id}`。持久回合、事件游标、等待恢复、租约、取消和删除。新回合可附本人校对后的材料摘录，主入口为 `/student/plan`。[接口](docs/interfaces/教学运行时P3-持久回合与事件流-2026-11-20.md) |
 | 全课程可验证带练 | 普通对话可按小节号或方法名开始带练和隔日复验。复用教学运行时回合与等待续答，默认固定题，成绩沿用正式入口。[接口](docs/interfaces/工作台全课程可验证带练-接口-2026-11-27.md) |
 | 正式任务暂停与补题 | 使用 `POST /api/learning/runs/{id}/commands` 的 `suspend_for_chat` 并暂停当前任务。任务详情的 `can_resume_verification` 表示可尝试用 `resume` 补足受阻任务的独立题。[接口](docs/interfaces/教学运行时任务上下文与显式工具收尾-2026-11-23.md#切普通对话和恢复独立验证) |

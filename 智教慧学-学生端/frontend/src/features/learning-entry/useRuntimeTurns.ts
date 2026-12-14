@@ -197,6 +197,7 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     const details = {
       scenarioTurn: snapshot.turn_id,
       tools: reply.tools,
+      renderHints: snapshot.status === "finished" ? snapshot.result?.render_hints : undefined,
       activity: summarizeRuntimeTrace(reply.trace),
       tokens: reply.usage?.tokens,
       offerBfsVerification: snapshot.status === 'finished' && snapshot.artifacts.some(artifact =>

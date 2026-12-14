@@ -10,6 +10,7 @@ function seek(value: number) {
   playing.value = false
   index.value = Math.min(props.count - 1, Math.max(0, value))
 }
+defineExpose({ seek })
 function toggle() {
   if (index.value >= props.count - 1) index.value = 0
   playing.value = !playing.value

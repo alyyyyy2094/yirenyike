@@ -145,13 +145,17 @@ export async function fetchGraphData(graphName?: string, withStates = false): Pr
 export interface NeighborsGraph extends GraphData {
   center_id: string
   total_neighbors: number
-}export async function fetchNodeNeighbors(
+  mastery_status?: string
+}
+export async function fetchNodeNeighbors(
   graphName: string | undefined,
   nodeId: string,
   maxNeighbors = 40,
+  courseId?: number,
 ): Promise<NeighborsGraph> {
   const params: Record<string, string | number> = { node_id: nodeId, max_neighbors: maxNeighbors }
   if (graphName) params.graph_name = graphName
+  if (courseId != null) params.course_id = courseId
   return request.get('/kg/graph/neighbors', { params })
 }
 
