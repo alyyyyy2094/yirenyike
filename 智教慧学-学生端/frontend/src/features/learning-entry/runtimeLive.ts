@@ -4,6 +4,7 @@ import { activityFromEvent, recordActivity, type RuntimeActivity } from './runti
 export interface RuntimeLiveView {
   kind: 'partition' | 'traversal' | 'path' | 'quicksort'
   scene: Record<string, unknown>
+  provisional?: boolean
 }
 
 export interface RuntimeLiveReply {
@@ -42,7 +43,13 @@ export function applyLiveEvent(live: RuntimeLiveReply, event: RuntimeEvent) {
     const artifactId = (visual as Record<string, unknown>).artifact_id
     if (!VIEW_KINDS.has(kind) || !Array.isArray(frames) || !frames.length
       || typeof artifactId !== 'string' || !artifactId) return
-    live.view = { kind: kind as RuntimeLiveView['kind'], scene: visual as Record<string, unknown> }
+    live.view = {
+      kind: kind as RuntimeLiveView['kind'], scene: visual as Record<string, unknown>,
+      provisional: event.data.provisional === true,
+    }
+  } else if (event.type === 'lesson_view_retracted') {
+    const artifactId = typeof event.data.artifact_id === 'string' ? event.data.artifact_id : ''
+    if (!artifactId || !live.view || live.view.scene.artifact_id === artifactId) live.view = undefined
   }
   const activity = activityFromEvent(event)
   if (activity) recordActivity(live.steps, activity)

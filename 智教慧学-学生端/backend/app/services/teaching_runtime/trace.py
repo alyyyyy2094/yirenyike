@@ -17,6 +17,7 @@ _STAGE_LABELS = {
     "tool_error": ("工具", "只读工具失败"),
     "artifact_validated": ("产物", "产物已校验"),
     "lesson_view_ready": ("视图", "教学视图已就绪"),
+    "lesson_view_retracted": ("视图", "教学视图已撤回"),
     "expert_started": ("专家", "开始按需专家"),
     "expert_finished": ("专家", "专家返回"),
     "expert_error": ("专家", "专家失败"),
@@ -51,6 +52,8 @@ def trace_entries(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             summary = str(data.get("type") or "")
         elif event_type == "lesson_view_ready":
             summary = str((data.get("visual") or {}).get("kind") or "")
+        elif event_type == "lesson_view_retracted":
+            summary = str(data.get("artifact_id") or "")
         elif event_type == "formal_effect_applied":
             summary = f"{data.get('action') or 'formal'}：已应用"
         elif event_type == "formal_effect_failed":

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from datetime import timedelta
 from typing import Any
 from uuid import uuid4
@@ -228,6 +229,14 @@ class NodesMixin:
             execution_id=turn.execution_id,
         )
         wait_id = f"wait-{uuid4().hex[:20]}"
+        wait_kind = str(wait_decision.get("wait_kind") or WaitKind.CLARIFICATION.value)
+        provisional = list(state.get("provisional_views") or [])
+        if provisional and wait_kind == WaitKind.LEARNER_ANSWER.value:
+            for artifact_id in provisional:
+                await self._event(turn, "lesson_view_retracted", {
+                    "artifact_id": artifact_id, "reason": "learner_answer_wait",
+                }, commit=False)
+            state = {**state, "provisional_views": []}
         binding = dict(wait_decision.get("binding") or {})
         payload = dict(wait_decision.get("wait_payload") or {})
         if state.get("pending_actions"):
@@ -243,7 +252,7 @@ class NodesMixin:
         allow_free_text = bool(wait_decision.get("allow_free_text", True))
         free_text_label = str(wait_decision.get("free_text_label") or "以上都不合适，自己说")[:80]
         turn.wait_id = wait_id
-        turn.wait_kind = str(wait_decision.get("wait_kind") or WaitKind.CLARIFICATION.value)
+        turn.wait_kind = wait_kind
         turn.wait_status = WaitStatus.OPEN.value
         turn.wait_payload = {
             "prompt": prompt, "binding": binding, **payload,
@@ -415,6 +424,20 @@ class NodesMixin:
             "artifact_id": artifact["artifact_id"], "type": artifact["type"],
             "status": artifact["status"], "data": artifact.get("data", {}),
         }, commit=False)
+        if (name == "simulate_example" and arguments.get("mode", "demonstrate") == "demonstrate"
+                and turn.conversation_id.startswith("chat-")
+                and state.get("capability") in {"demo", "tutor"}
+                and not state.get("hints_only") and not state.get("plan_hints_only")
+                and not state.get("current_action") and not state.get("pending_actions")
+                and re.search(r"演示|画|过程|演算", str(state.get("message") or ""))):
+            from app.services.teaching_runtime.lesson import event_visual
+            if visual := event_visual(artifact):
+                await self._event(turn, "lesson_view_ready", {
+                    "visual": visual, "provisional": True,
+                }, commit=False)
+                state["provisional_views"] = [
+                    *(state.get("provisional_views") or []), artifact["artifact_id"],
+                ]
         await checkpoint_or_commit(self.db)
         return {
             **state, "phase": "tool_done", "tool_result": data, "tool_error": None,
@@ -676,9 +699,10 @@ class NodesMixin:
         )
         lesson = (projected.get("render_hints") or {}).get("lesson")
         visuals = lesson.get("visuals") if isinstance(lesson, dict) else None
-        if visuals and isinstance(visuals[0], dict):
+        if visuals and isinstance(visuals[0], dict) and not state.get("provisional_views"):
             await self._event(turn, "lesson_view_ready", {
                 "visual": visuals[0], "lesson_version": lesson.get("version"),
+                "provisional": False,
             }, commit=False)
         await self._event(turn, "capability_finished", {
             "capability": str(state.get("capability") or "tutor"),

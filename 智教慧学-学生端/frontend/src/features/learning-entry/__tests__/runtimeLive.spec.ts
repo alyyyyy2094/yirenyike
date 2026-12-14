@@ -38,6 +38,22 @@ describe('流式气泡事件合并', () => {
     expect(live.view).toBeUndefined()
   })
 
+  it('provisional 视图在 learner_answer 等待前被撤回', () => {
+    const live = createLiveReply()
+    applyLiveEvent(live, event('lesson_view_ready', {
+      visual: { kind: 'partition', artifact_id: 'a1', frames: [{ id: 'p0' }] },
+      provisional: true,
+    }))
+    expect(live.view?.provisional).toBe(true)
+    applyLiveEvent(live, event('lesson_view_retracted', { artifact_id: 'a1' }, 2))
+    expect(live.view).toBeUndefined()
+    applyLiveEvent(live, event('lesson_view_ready', {
+      visual: { kind: 'partition', artifact_id: 'a1', frames: [{ id: 'p0' }] },
+      provisional: false,
+    }, 3))
+    expect(live.view?.provisional).toBe(false)
+  })
+
   it('新回合开始清空文本、活动和视图', () => {
     const live = createLiveReply()
     applyLiveEvent(live, event('text_preview', { text: '旧回合' }))

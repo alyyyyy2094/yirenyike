@@ -105,6 +105,8 @@ class RuntimeGraphState(TypedDict, total=False):
     demo_repair_attempted: bool
     partial_replies: list[str]
     hints_only: bool
+    # 已发但尚未定稿的流式教学视图；遇到 learner_answer 等待时撤回。
+    provisional_views: list[str]
     # P4：当前回合只读学生卡摘要；按回合缓存，不每步重查。
     personalization_context: dict[str, Any] | None
 

@@ -14,7 +14,9 @@ from app.core.database import Base
 from app.models import Course, KgGraph, Student
 from app.models.learning_run import LearningActivity, LearningCatalog, LearningResource, LearningRun
 from app.models.teaching_runtime import LearningExpertCall
-from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand, RuntimeReadingFocus
+from app.schemas.teaching_runtime import (
+    AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand, RuntimeReadingFocus,
+)
 from app.services.learning_catalog import resource_version
 from app.services.learning_reading_guide import reading_guide
 from app.services.security import wrap_untrusted
@@ -239,6 +241,35 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.coordinator.payloads), 0)
         self.assertIn("第二次出栈的是 B", snapshot.result["text"])
         self.assertIn("A", snapshot.result["text"])
+
+    async def test_explicit_demo_view_is_retracted_before_learner_wait(self):
+        runtime = await self.runtime([
+            {"kind": "tool", "strategy": "recalculate", "rationale": "先演示 BFS",
+             "action": {"name": "simulate_example", "arguments": {
+                 "algorithm": "bfs", "edges": [["A", "B"], ["A", "C"]], "start": "A",
+             }}},
+            {"kind": "wait", "strategy": "predict", "rationale": "等学生预测",
+             "wait": {"kind": "learner_answer", "prompt": "接下来访问谁？",
+                      "expected_fields": ["node"]}},
+        ])
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="p4-provisional", conversation_id=chat.id,
+            message="请演示 BFS 的思路。", capability="tutor",
+        ))
+        waiting = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        page = await runtime.event_page(101, accepted.turn_id, 0)
+        types = [event["type"] for event in page.events]
+        self.assertIn("lesson_view_ready", types)
+        self.assertIn("lesson_view_retracted", types)
+        self.assertIn("wait", types)
+        self.assertLess(types.index("lesson_view_ready"), types.index("lesson_view_retracted"))
+        self.assertLess(types.index("lesson_view_retracted"), types.index("wait"))
+        view = next(event for event in page.events if event["type"] == "lesson_view_ready")
+        retracted = next(event for event in page.events if event["type"] == "lesson_view_retracted")
+        self.assertTrue(view["data"].get("provisional"))
+        self.assertEqual(retracted["data"]["artifact_id"], view["data"]["visual"]["artifact_id"])
 
     async def test_partition_prediction_hides_future_frames_in_event_and_snapshot(self):
         runtime = await self.runtime([

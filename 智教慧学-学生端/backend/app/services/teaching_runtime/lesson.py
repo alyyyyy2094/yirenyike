@@ -193,6 +193,14 @@ def _visual(artifact: dict) -> dict | None:
     return _traversal(args, case)
 
 
+def event_visual(artifact: dict) -> dict | None:
+    """把已校验产物转成可流式下发的教学视图；只返回四类可渲染视图。"""
+    visual = _visual(artifact)
+    if not visual or visual.get("kind") not in {"partition", "traversal", "path", "quicksort"}:
+        return None
+    return {**visual, "artifact_id": artifact.get("artifact_id")}
+
+
 def _concept(message: str) -> str | None:
     if not re.search(r"前置|先修|知识图谱|知识地图|关联知识|哪些知识|知识关联|先复习|先学什么|有关联", message):
         return None
