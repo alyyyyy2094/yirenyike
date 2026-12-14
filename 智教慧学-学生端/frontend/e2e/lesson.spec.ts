@@ -49,8 +49,12 @@ for (const width of [390,1366]) {
     await expect(fig.locator('.held')).toHaveCount(0)
     await expect(fig.locator('.hole')).toHaveCount(0)
     expect(await answer.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+    const chosen=await fig.locator('output').innerText()
     await page.reload()
-    await expect(fig.locator('.held')).toHaveText('6')
+    await page.waitForSelector('[aria-label="快排一趟划分"]')
+    await expect(fig.locator('.explain')).toContainText('下标 3')
+    await expect(fig.locator('.held')).toHaveCount(0)
+    await expect(fig.locator('output')).toHaveText(chosen)
   })
   test('同图对照使用原始节点 '+width,async({page},info)=>{
     await page.setViewportSize({width,height:844})
@@ -171,6 +175,21 @@ test('本地预演改边权不发请求，应用后才由后端复算',async({pa
   expect(posts[0].body.command.kind).toBe('edit_example')
   expect(posts[0].body.command.arguments.apply).toBe(true)
   expect(posts[0].body.visual_focus?.frame_id).toBeUndefined()
+})
+
+test('刷新后保留用户选择的合法帧且不自动播放',async({page})=>{
+  const answer=await openTurn(page,'partition')
+  const lesson=answer.locator('[aria-label="快排一趟划分"]')
+  await lesson.scrollIntoViewIfNeeded()
+  await lesson.getByRole('button',{name:'下一步'}).click()
+  await lesson.getByRole('button',{name:'下一步'}).click()
+  const chosen=await lesson.locator('output').innerText()
+  expect(chosen).not.toMatch(/^1 \//)
+  await page.reload()
+  await page.waitForSelector('[aria-label="快排一趟划分"]')
+  const reloaded=page.locator('[aria-label="快排一趟划分"]').last()
+  await expect(reloaded.locator('output')).toHaveText(chosen)
+  await expect(reloaded.getByRole('button',{name:'播放'})).toBeVisible()
 })
 
 test('待答快排只展示题设，没有未来帧',async({page})=>{

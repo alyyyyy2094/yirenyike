@@ -669,6 +669,17 @@ class NodesMixin:
         await self._event(turn, "text_delta", {"text": text}, commit=False)
         if decision.get("artifact_type") == "model_note":
             await self._event(turn, "artifact_draft", {"type": decision.get("artifact_type"), "text": text}, commit=False)
+        from app.services.teaching_runtime.lesson import project_lesson
+        projected = project_lesson(
+            turn.result, str((turn.input or {}).get("message") or ""),
+            (turn.input or {}).get("visual_focus"),
+        )
+        lesson = (projected.get("render_hints") or {}).get("lesson")
+        visuals = lesson.get("visuals") if isinstance(lesson, dict) else None
+        if visuals and isinstance(visuals[0], dict):
+            await self._event(turn, "lesson_view_ready", {
+                "visual": visuals[0], "lesson_version": lesson.get("version"),
+            }, commit=False)
         await self._event(turn, "capability_finished", {
             "capability": str(state.get("capability") or "tutor"),
             "status": "finished",

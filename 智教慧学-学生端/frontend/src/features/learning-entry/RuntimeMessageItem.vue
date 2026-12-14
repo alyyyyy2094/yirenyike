@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
 import { layout, type LessonBlock } from './lesson/layout'
 import type { RuntimeTurnSnapshot, RuntimeVisualFocus } from '@/api/teachingRuntime'
 import type { VisualSpec } from '@/api/learningExamples'
 import type { MethodDetail } from '@/api/learningMethods'
 import type { RuntimeChatMessage } from './runtimeChat'
+import { frameIndex, recallFrame, rememberFrame } from './runtimeFrameFocus'
 import { formatUtcDateTime } from '@/utils/datetime'
 import RuntimeMarkdown from './RuntimeMarkdown.vue'
 import ExecutionTracePanel from './ExecutionTracePanel.vue'
@@ -53,8 +54,29 @@ const single = computed(() => {
 })
 const views: Record<string, { seek:(index:number)=>void; frameId?:()=>string }> = {}
 const markdowns: Record<string, { focusFrame:(frameId:string)=>void }> = {}
+const restoredViews = new Set<string>()
+function blockForView(key:string) {
+  return blocks.value.find(block => block.key === key)
+    ?? (single.value?.key === key ? single.value : undefined)
+}
 function setView(key:string, view:unknown) {
-  if (view) views[key] = view as { seek:(index:number)=>void; frameId?:()=>string }
+  if (!view) return
+  const registered = view as { seek:(index:number)=>void; frameId?:()=>string }
+  views[key] = registered
+  const block = blockForView(key)
+  if (!block?.diagram || !props.item.scenarioTurn) return
+  const frameId = recallFrame(props.item.scenarioTurn, block.diagram.artifact_id)
+  const index = frameIndex(block.diagram.frames, frameId)
+  if (index < 0 || registered.frameId?.() === frameId) return
+  restoredViews.add(key)
+  void nextTick(() => registered.seek(index))
+}
+function onFrame(block: LessonBlock, frameId: string) {
+  if (restoredViews.delete(block.key)) return
+  focusReading(block.key, frameId)
+  if (props.item.scenarioTurn && block.diagram) {
+    rememberFrame(props.item.scenarioTurn, block.diagram.artifact_id, frameId)
+  }
 }
 function setMarkdown(key:string, view:unknown) {
   if (view) markdowns[key] = view as { focusFrame:(frameId:string)=>void }
@@ -180,22 +202,22 @@ function askMarkdown(block: LessonBlock, question:string, focus?: RuntimeVisualF
               :scene="block.diagram" :can-act="interactive"
               @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
               @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
-              @frame="focusReading(block.key, $event)" />
+              @frame="onFrame(block, $event)" />
             <TraversalLesson v-else-if="block.diagram?.kind === 'traversal'" :ref="el => setView(block.key, el)"
               :scene="block.diagram" :can-act="interactive"
               @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
               @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
-              @frame="focusReading(block.key, $event)" />
+              @frame="onFrame(block, $event)" />
             <PathLesson v-else-if="block.diagram?.kind === 'path'" :ref="el => setView(block.key, el)"
               :scene="block.diagram" :can-act="interactive"
               @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
               @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
-              @frame="focusReading(block.key, $event)" />
+              @frame="onFrame(block, $event)" />
             <QuickSortLesson v-else-if="block.diagram?.kind === 'quicksort'" :ref="el => setView(block.key, el)"
               :scene="block.diagram" :can-act="interactive"
               @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
               @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
-              @frame="focusReading(block.key, $event)" />
+              @frame="onFrame(block, $event)" />
             <ShortestPathDrawing :initial-step="block.step" v-else-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
             <ExampleVisual :initial-step="block.step" v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
           </div>

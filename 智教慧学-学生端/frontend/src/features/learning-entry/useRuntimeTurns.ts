@@ -11,12 +11,8 @@ import {
   type RuntimeChatMessage,
   type RuntimeTaskContext,
 } from './runtimeChat'
-import {
-  activityFromEvent,
-  recordActivity,
-  summarizeRuntimeTrace,
-  type RuntimeActivity,
-} from './runtimeActivity'
+import { summarizeRuntimeTrace } from './runtimeActivity'
+import { applyLiveEvent, createLiveReply, type RuntimeLiveReply } from './runtimeLive'
 
 interface RuntimeTurnsOptions {
   task: () => RuntimeTaskContext | null
@@ -37,7 +33,7 @@ interface RuntimeTurnsOptions {
 export function useRuntimeTurns(options: RuntimeTurnsOptions) {
   const { api: teachingRuntimeApi, stream: streamRuntimeEvents } = useRuntimeTransport()
   const messages = ref<RuntimeChatMessage[]>([])
-  const liveReply = ref<{ text: string; steps: RuntimeActivity[] } | null>(null)
+  const liveReply = ref<RuntimeLiveReply | null>(null)
   const activeExecution = ref<string | null>(null)
   const activeTurn = ref<string | null>(null)
   const waitId = ref('')
@@ -61,19 +57,24 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     text: string,
     extra?: Partial<RuntimeChatMessage>,
     storedAt?: string | null,
+    stableId?: string,
   ) {
-    messages.value.push({
-      id: uid(),
+    const message: RuntimeChatMessage = {
+      id: stableId || uid(),
       role,
       text,
       at: storedAt === undefined ? new Date().toISOString() : storedAt ?? '',
       ...extra,
-    })
+    }
+    const existing = stableId ? messages.value.find(item => item.id === stableId) : undefined
+    if (existing) Object.assign(existing, message)
+    else messages.value.push(message)
     void nextTick(() => {
       if (storedAt === undefined && options.log.value) {
         options.log.value.scrollTop = options.log.value.scrollHeight
       }
     })
+    return existing || message
   }
 
   function isPending(snapshot: RuntimeTurnSnapshot) {
@@ -83,25 +84,15 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
   function updateProgress(event: RuntimeEvent) {
     const live = liveReply.value
     if (!live) return
-    if (event.type === 'turn_started') {
-      live.text = ''
-      live.steps = []
-    } else if (event.type === 'model_started') {
-      live.text = typeof event.data.completed_text === 'string' ? event.data.completed_text : ''
-    } else if (event.type === 'text_preview' || event.type === 'text_delta') {
-      const text = event.data.text
-      if (typeof text !== 'string') return
-      const viewport = options.log.value
-      const follow = viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120
-      live.text = text
-      if (follow) {
-        void nextTick(() => {
-          if (viewport) viewport.scrollTop = viewport.scrollHeight
-        })
-      }
+    const previous = live.text
+    applyLiveEvent(live, event)
+    if (live.text === previous) return
+    const viewport = options.log.value
+    if (viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120) {
+      void nextTick(() => {
+        if (viewport) viewport.scrollTop = viewport.scrollHeight
+      })
     }
-    const activity = activityFromEvent(event)
-    if (activity) recordActivity(live.steps, activity)
   }
 
   async function waitForTurn(turnId: string, expectedScope: number): Promise<RuntimeTurnSnapshot> {
@@ -109,7 +100,7 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     currentStream?.abort()
     currentStream = controller
     activeTurn.value = turnId
-    liveReply.value = { text: '', steps: [] }
+    liveReply.value = createLiveReply()
     let cursor = 0
     try {
       let snapshot = await teachingRuntimeApi.snapshot(turnId)
@@ -193,7 +184,10 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
       activateWait(snapshot)
     }
     if (isPending(snapshot)) return
-    const addReply = (text: string, extras?: Partial<RuntimeChatMessage>) => add('assistant', text, extras, storedAt)
+    let assistantIndex = 0
+    const addReply = (text: string, extras?: Partial<RuntimeChatMessage>) => add(
+      'assistant', text, extras, storedAt, `${snapshot.turn_id}:assistant:${assistantIndex++}`,
+    )
     const details = {
       scenarioTurn: snapshot.turn_id,
       tools: reply.tools,
@@ -229,7 +223,7 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     messages.value = []
     const newest = rows[0]
     for (const row of [...rows].reverse()) {
-      if (row.message) add('user', row.message, undefined, row.created_at)
+      if (row.message) add('user', row.message, undefined, row.created_at, `${row.turn_id}:user`)
       if (row.snapshot) present(row.snapshot, !older && row === newest, row.updated_at ?? row.created_at)
     }
     messages.value.push(...previous)
