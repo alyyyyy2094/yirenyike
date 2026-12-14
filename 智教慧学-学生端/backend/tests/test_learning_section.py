@@ -34,6 +34,8 @@ def _graph():
         {"source": "s61", "target": "degree", "relationship_name": "包含"},
         {"source": "s21", "target": "linear", "relationship_name": "包含"},
         {"source": "linear", "target": "degree", "relationship_name": "依赖",
+         "layer": "fact", "review_status": "reviewed", "confidence": "high",
+         "evidence_text": "理解图的度需要先掌握线性表的基本概念",
          "description": "理解图的度需要先掌握线性表的基本概念"},
     ]
     return {"nodes": nodes, "edges": edges}
@@ -69,6 +71,45 @@ class SectionPrerequisiteTests(unittest.TestCase):
         self.assertEqual(rows[0].status, "weak")
 
 
+    def test_premise_relation_is_included(self):
+        graph = _graph()
+        graph["nodes"].append({"id": "array", "name": "数组", "type": "DataStructure", "uid": "u-array"})
+        graph["edges"].append({
+            "source": "array", "target": "degree", "relationship_name": "前提",
+            "layer": "fact", "review_status": "reviewed", "confidence": "high",
+            "evidence_text": "数组是理解图存储的前提",
+        })
+        specs = prerequisite_specs(graph, build_index(graph), self.section)
+        self.assertIn("数组", [spec["node_name"] for spec in specs])
+
+    def test_untrusted_edges_are_excluded(self):
+        graph = _graph()
+        graph["edges"][-1].pop("evidence_text")
+        graph["edges"].append({
+            "source": "degree", "target": "s61", "relationship_name": "依赖",
+            "layer": "pedagogy", "review_status": "reviewed",
+            "evidence_text": "教学提示不应进入硬先修",
+        })
+        specs = prerequisite_specs(graph, build_index(graph), self.section)
+        self.assertEqual(specs, [])
+
+    def test_uid_first_mastery_wins_over_name(self):
+        specs = prerequisite_specs(self.graph, self.index, self.section)
+        rows = prerequisites_with_mastery(specs, {
+            "uid:u-linear": {"degree": 1.2, "answered": 2, "status": "weak"},
+            "name:线性表": {"degree": 4.9, "answered": 9, "status": "mastered"},
+        })
+        self.assertEqual(rows[0].status, "weak")
+
+    def test_ambiguous_mastery_is_explicit(self):
+        specs = prerequisite_specs(self.graph, self.index, self.section)
+        rows = prerequisites_with_mastery(specs, {
+            "name:线性表": {"status": "ambiguous", "candidates": [{"node_uid": "a"}, {"node_uid": "b"}]},
+        })
+        self.assertEqual(rows[0].status, "ambiguous")
+        self.assertEqual(rows[0].mastery_degree, 0)
+
+
 class SectionTutoringTests(unittest.TestCase):
     def setUp(self):
         self.capability = capability_for_section("6.1 图的定义与基本术语")
@@ -95,6 +136,18 @@ class SectionTutoringTests(unittest.TestCase):
         )
         self.assertEqual([source.kind for source in tutoring.sources],
                          ["textbook_chunk", "personal_material"])
+
+    def test_ambiguous_prerequisite_is_flagged_not_weak(self):
+        from app.schemas.learning_section import SectionPrerequisite
+
+        tutoring = build_tutoring(
+            capability=self.capability, evidence=_evidence(),
+            progress=ChapterSectionProgress(), recent_errors=[],
+            prerequisites=[SectionPrerequisite(node_name="队列", status="ambiguous")],
+            textbooks=[self.source], latest=None,
+        )
+        self.assertIn("前置身份待核对", tutoring.summary)
+        self.assertNotIn("前置能力还需补", tutoring.summary)
 
     def test_error_recommends_rule_review_and_keeps_source(self):
         error = SectionRecentError(

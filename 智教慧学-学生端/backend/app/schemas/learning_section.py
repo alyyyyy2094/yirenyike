@@ -59,7 +59,7 @@ class SectionPrerequisite(BaseModel):
     node_name: str
     mastery_degree: float = Field(default=0, ge=0, le=5)
     answered: int = Field(default=0, ge=0)
-    status: Literal["unseen", "weak", "developing", "mastered"]
+    status: Literal["unseen", "weak", "developing", "mastered", "ambiguous"]
     relation: str = ""
 
 
