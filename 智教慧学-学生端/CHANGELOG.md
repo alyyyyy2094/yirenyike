@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-14）：先修诊断接入 P4 与只读工具，新增 `trace_prerequisite_gap` 和 `off/shadow/on` 开关；小节先修修正为可信边、UID 优先与 `ambiguous` 显式状态。定向 64 项通过。
+
 - feat（2026-12-14）：新增先修缺口纯函数与后端可信边唯一口径 `kg_relations.py`，兼容旧图缺 `layer`；覆盖上游闭包、掌握度四档、why/where、相关性与决策，定向 31 项通过。
 
 - docs（2026-12-14）：规划先修诊断与前置检查，明确旧图可信边兜底与 `ambiguous` 显式状态。

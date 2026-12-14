@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import uuid4
 
+from app.core.config import settings
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.state import TeachingState
@@ -22,8 +23,12 @@ class RolesMixin:
     async def _diagnose_turn(self, turn, state: RuntimeGraphState,
                              message: str) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
-        section_uid = str((state.get("task_context") or {}).get("section_uid") or "") or (
+        task_context = state.get("task_context") or {}
+        section_uid = str(task_context.get("section_uid") or "") or (
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else "")
+        node_uid = str(task_context.get("node_uid") or teaching.goal.node_uid or "").strip()
+        if not node_uid and teaching.goal.scope.startswith("node:"):
+            node_uid = teaching.goal.scope[5:]
         facts: list[str] = []
         hypotheses: list[str] = []
         unknowns: list[str] = []
@@ -67,6 +72,49 @@ class RolesMixin:
                 data["section_name"] = "整课"
             except Exception as exc:
                 unknowns.append(f"学情证据暂不可用：{str(exc)[:120]}")
+        prerequisite_mode = settings.TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS
+        if prerequisite_mode != "off" and node_uid:
+            try:
+                from app.services.prerequisite_gap_service import (
+                    PrerequisiteGapRequest,
+                    PrerequisiteGapService,
+                )
+
+                gap = await PrerequisiteGapService().build(
+                    self.db, int(state["student_id"]),
+                    PrerequisiteGapRequest(
+                        course_id=int(state["course_id"]),
+                        node_uid=node_uid,
+                        section_uid=section_uid or None,
+                        focus=str((state.get("current_action") or {}).get("focus") or "") or None,
+                        max_depth=2,
+                    ),
+                )
+                if prerequisite_mode == "shadow":
+                    await self._event(turn, "prerequisite_gap", gap, commit=False)
+                else:
+                    data["prerequisite_gap"] = gap
+                    if gap.get("status") == "ok" and gap.get("gaps"):
+                        top = gap["gaps"][0]
+                        mastery = top.get("mastery") or {}
+                        facts.append(
+                            f"前置：{top.get('node_name')}；掌握度 {mastery.get('degree')}/5；"
+                            f"答过 {mastery.get('answered')} 次；状态 {mastery.get('status')}；"
+                            f"证据：{str((top.get('evidence') or {}).get('text') or '')[:100]}"
+                        )
+                        decision = gap.get("decision") or {}
+                        hypotheses.append(
+                            f"可能与前置“{top.get('node_name')}”未稳住有关；"
+                            f"建议 {decision.get('recommended')}，需检查题验证。"
+                        )
+                        unknowns.append("是否为前置缺口尚未验证；本诊断不写掌握度。")
+                    else:
+                        unknowns.append(
+                            f"先修诊断状态：{gap.get('status')}；{gap.get('message') or ''}"
+                        )
+            except Exception as exc:
+                unknowns.append(f"先修诊断暂不可用：{str(exc)[:120]}")
+
         text_lines = ["诊断（只读，不写掌握度）"]
         text_lines += [f"事实：{item}" for item in facts[:5]] or ["事实：暂时没有可核验的本人证据。"]
         text_lines += [f"暂定假设：{item}" for item in hypotheses[:4]]
