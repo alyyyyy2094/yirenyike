@@ -18,6 +18,6 @@ const props = defineProps<{
 
 <style scoped>
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
-.runtime-chat-bubble { min-width: 0; max-width: min(100%, 70ch); color: var(--text-primary); }
-.runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin-block-start: 10px; }
+.runtime-chat-bubble { min-width: 0; max-width: min(100%, 46rem); color: var(--text-primary); }
+.runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.85; margin-block-start: 10px; }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StepPlayer from './StepPlayer.vue'
 import { computed, nextTick, ref } from 'vue'
 import { BookOpen, GitBranch } from 'lucide-vue-next'
 import { findReference, simulateExample, type ExampleInput, type ExampleResult, type ReferenceResult } from '@/api/learningTools'
@@ -71,11 +72,8 @@ async function close() {
         <p v-if="review" class="ws-muted">留意 B 和 C 都连着 D：D 第一次入队就标记，之后遇到 D 不再入队。</p>
         <p v-else class="ws-muted">从 A 开始，先把起点入队并标记。每步取出队首，再把未发现的邻点按字母顺序入队。</p>
         <LearningExampleGraph :graph="example.graph" :step="step" />
-        <p class="graph-legend">粗边：当前访问 · 虚边：等待出队 · 填色：已访问</p>
-        <div class="ws-actions" aria-label="BFS 演示步骤">
-          <button type="button" :disabled="index === 0" @click="index--">上一步</button>
-          <button type="button" :disabled="index >= last" @click="index++">下一步</button>
-        </div>
+        <p class="graph-legend">深色为当前顶点，虚线为队列中的顶点，浅色为已访问顶点</p>
+        <StepPlayer v-model="index" :count="last + 1" />
         <div aria-live="polite">
           <p>第 {{ index + 1 }} / {{ last + 1 }} 步：{{ step.text }}</p>
           <p>队列：{{ step.queue?.join(' → ') || '空' }}；已访问：{{ step.order?.join(' → ') || '还未访问' }}</p>

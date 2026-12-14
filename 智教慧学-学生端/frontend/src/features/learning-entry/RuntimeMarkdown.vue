@@ -39,6 +39,24 @@ const html = computed(() => {
     )
     part.replaceWith(math.content)
   }
+  // 只重排原文中明确标注的语义和线性流程，不推断图中的分支或结论。
+  for (const paragraph of template.content.querySelectorAll('p')) {
+    const text = paragraph.textContent?.trim() ?? ''
+    if (/^(?:结论|核心思路|关键点|要点|重点|提示|记住)\s*[:：]/.test(text)) paragraph.classList.add('takeaway')
+    if (/^(?:注意|易错点|常见错误|误区|易错)\s*[:：]/.test(text)) paragraph.classList.add('caution')
+    if (paragraph.children.length || text.includes('\n') || text.length > 160) continue
+    const nodes = text.split(/\s*→\s*/)
+    if (nodes.length < 3 || nodes.length > 9 || nodes.some(v => !v || v.length > 14 || /[。，；！？]/.test(v))) continue
+    const flow = document.createElement('ol')
+    flow.className = nodes.length <= 5 && nodes.every(v => v.length <= 2) ? 'inline-flow brief' : 'inline-flow'
+    flow.setAttribute('aria-label', '顺序示意')
+    for (const node of nodes) {
+      const item = document.createElement('li')
+      item.textContent = node
+      flow.append(item)
+    }
+    paragraph.replaceWith(flow)
+  }
   return template.innerHTML
 })
 </script>
@@ -48,17 +66,51 @@ const html = computed(() => {
 </template>
 
 <style scoped>
-.runtime-markdown { font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
-.runtime-markdown :deep(p) { margin: 0 0 .75em; }
-.runtime-markdown :deep(:last-child) { margin-bottom: 0; }
-.runtime-markdown :deep(h1), .runtime-markdown :deep(h2), .runtime-markdown :deep(h3) {
-  font-size: 1.08em; line-height: 1.45; margin: 1em 0 .45em; font-weight: 650;
+.runtime-markdown { font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; color: var(--text-primary); }
+.runtime-markdown :deep(p) { margin: 0 0 .9em; }
+.runtime-markdown :deep(:is(h1,h2,h3,h4)) { font-size: 1.12em; line-height: 1.45; margin: 1.4em 0 .6em; font-weight: 680; }
+.runtime-markdown :deep(strong) {
+  font-weight: 700;
+  background: linear-gradient(transparent 65%, var(--accent-soft) 65%);
+  box-decoration-break: clone;
 }
-.runtime-markdown :deep(ol), .runtime-markdown :deep(ul) { padding-inline-start: 1.5em; margin: .5em 0 .8em; }
-.runtime-markdown :deep(pre), .runtime-markdown :deep(.katex-display), .runtime-markdown :deep(table) {
-  overflow-x: auto; max-width: 100%;
+.runtime-markdown :deep(:is(ol,ul)) { padding-inline-start: 1.6em; margin: .6em 0 1em; }
+.runtime-markdown :deep(li + li) { margin-top: .36em; }
+.runtime-markdown :deep(li::marker) { color: var(--color-primary); font-weight: 650; }
+.runtime-markdown :deep(:is(blockquote,.takeaway,.caution)) {
+  --ink: var(--color-primary);
+  padding: 12px 18px; margin: 1em 0; border-left: 3px solid var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, var(--bg-secondary)); border-radius: 0 10px 10px 0;
 }
-.runtime-markdown :deep(pre) { background: var(--bg-container); border-radius: 8px; padding: .75em; }
-.runtime-markdown :deep(table) { display: block; border-collapse: collapse; }
-.runtime-markdown :deep(td), .runtime-markdown :deep(th) { padding: .25em .55em; border: 1px solid var(--bg-divider); }
+.runtime-markdown :deep(.caution) { --ink: var(--orange); }
+.runtime-markdown :deep(blockquote) { --ink: var(--text-tertiary); }
+.runtime-markdown :deep(:is(blockquote,.takeaway,.caution) > :last-child) { margin-bottom: 0; }
+.runtime-markdown :deep(ol.inline-flow) {
+  list-style: none; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 10px 30px; padding: 4px 0;
+}
+.runtime-markdown :deep(.inline-flow > li) {
+  font-size: 14px; line-height: 1.55; padding: 8px 13px; position: relative; margin: 0;
+  border: 1px solid var(--border-strong); border-radius: 9px; background: var(--bg-secondary);
+}
+.runtime-markdown :deep(.inline-flow > li:not(:last-child)::after) {
+  content: '→'; position: absolute; right: -24px; top: 50%; translate: 0 -50%; color: var(--color-primary); font-size: 18px;
+}
+.runtime-markdown :deep(:not(pre) > code) { padding: 2px 6px; border-radius: 5px; background: var(--bg-content); font-size: .92em; }
+.runtime-markdown :deep(:is(pre,.katex-display,table)) { overflow-x: auto; max-width: 100%; }
+.runtime-markdown :deep(pre) { background: var(--bg-content); border-radius: 12px; padding: 16px 20px; font-size: 14px; line-height: 1.65; }
+.runtime-markdown :deep(table) { display: block; border-collapse: collapse; margin-block: 16px; font-size: 14px; }
+.runtime-markdown :deep(:is(td,th)) { padding: 8px 14px; border-bottom: 1px solid var(--bg-divider); }
+.runtime-markdown :deep(th) { background: var(--bg-content); }
+.runtime-markdown :deep(a) { color: var(--color-primary); text-decoration: underline; }
+.runtime-markdown :deep(> :first-child) { margin-top: 0; }
+.runtime-markdown :deep(> :last-child) { margin-bottom: 0; }
+@media (max-width: 540px) {
+  .runtime-markdown { font-size: 15px; }
+  .runtime-markdown :deep(ol.brief) { gap: 8px 22px; }
+  .runtime-markdown :deep(.brief > li) { padding: 6px 8px; }
+  .runtime-markdown :deep(.brief > li:not(:last-child)::after) { right: -19px; font-size: 15px; }
+  .runtime-markdown :deep(ol.inline-flow:not(.brief)) { flex-direction: column; align-items: stretch; gap: 24px; }
+  .runtime-markdown :deep(.inline-flow:not(.brief) > li:not(:last-child)::after) { right: 50%; top: calc(100% + 12px); transform: rotate(90deg); }
+}
 </style>

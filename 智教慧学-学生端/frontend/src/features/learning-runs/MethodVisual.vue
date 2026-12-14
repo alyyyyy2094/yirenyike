@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { LearningTreeDiagram } from '@/api/learningRuns'
 import type { MethodDetail, MethodDiagram } from '@/api/learningMethods'
+import StepPlayer from './StepPlayer.vue'
 import LearningTree from './LearningTree.vue'
 
 const props = defineProps<{ detail: MethodDetail; compact?: boolean; initialStep?: number }>()
@@ -36,9 +37,15 @@ const stepHeaders = computed(() => {
   return headers
 })
 
-function cell(value: unknown) {
+const labels: Record<string, string> = {
+  step: '步骤', action: '操作', result: '结果', value: '值', note: '说明', status: '状态',
+  mode: '方式', complexity: '复杂度', space: '空间', time: '时间', queue: '队列', stack: '栈',
+}
+function cell(value: unknown): string {
+  if (Array.isArray(value)) return value.map(cell).join('、') || '空'
   if (value === null || value === undefined) return '—'
-  if (typeof value === 'object') return JSON.stringify(value)
+  if (typeof value === 'object') return Object.entries(value)
+    .map(([key, item]) => (labels[key] ?? key) + '：' + cell(item)).join('，') || '—'
   return String(value)
 }
 </script>
@@ -59,15 +66,17 @@ function cell(value: unknown) {
 
     <div class="method-body">
       <ol class="method-steps">
-        <li v-for="(step, index) in detail.steps" :key="index" :class="{ active: index === selectedStep }">
-          <button type="button" @click="selectedStep = index">
+        <li v-for="(step, index) in detail.steps" v-show="!compact || index === selectedStep"
+          :key="index" :class="{ active: index === selectedStep }">
+          <component :is="compact ? 'div' : 'button'" class="step-row"
+            :type="compact ? undefined : 'button'" @click="!compact && (selectedStep = index)">
             <span class="step-index">{{ index + 1 }}</span>
             <span class="step-body">
               <span v-for="key in (compact ? stepHeaders.filter(name => step[name] != null) : stepHeaders)" :key="key" class="kv">
-                <b>{{ key }}</b><span>{{ cell((step as Record<string, unknown>)[key]) }}</span>
+                <b>{{ labels[key] ?? key }}</b><span>{{ cell((step as Record<string, unknown>)[key]) }}</span>
               </span>
             </span>
-          </button>
+          </component>
         </li>
       </ol>
 
@@ -79,7 +88,7 @@ function cell(value: unknown) {
         <LearningTree v-if="treeDiagram" :diagram="treeDiagram" :label="`${detail.label} 树形图`" />
         <div v-else-if="activeDiagram?.kind === 'table'" class="method-table-wrap">
           <table>
-            <thead><tr><th v-for="header in activeDiagram.headers" :key="header">{{ header }}</th></tr></thead>
+            <thead><tr><th v-for="header in activeDiagram.headers" :key="header">{{ labels[header] ?? header }}</th></tr></thead>
             <tbody>
               <tr v-for="(row, index) in activeDiagram.rows" :key="index" :class="{ active: index === selectedStep }">
                 <td v-for="(value, column) in row" :key="column">{{ value }}</td>
@@ -88,7 +97,7 @@ function cell(value: unknown) {
           </table>
         </div>
         <ul v-else-if="activeDiagram?.kind === 'timeline'" class="method-timeline">
-          <li v-for="event in activeDiagram.events" :key="event.label">
+          <li v-for="(event, i) in activeDiagram.events" :key="i" :class="{ current: i === selectedStep }">
             <span class="dot" />
             <b>{{ event.label }}</b>
             <span>{{ event.value }}</span>
@@ -97,6 +106,7 @@ function cell(value: unknown) {
         <p v-else class="method-muted">该方法没有独立图示，请以步骤表为准。</p>
       </section>
     </div>
+    <StepPlayer v-if="compact" v-model="selectedStep" :count="detail.steps.length" />
     <slot name="step-actions" :index="selectedStep" />
     <details v-if="compact && (detail.limitations || detail.boundary_cases.length)" class="method-notes">
       <summary>适用条件</summary>
@@ -148,4 +158,17 @@ function cell(value: unknown) {
 @media (max-width: 760px) {
   .method-body { grid-template-columns: minmax(0, 1fr); }
 }
+.method-visual.compact {
+  gap: 16px; padding: clamp(14px, 2vw, 24px); border-radius: 16px;
+  border: 1px solid var(--bg-divider); background: var(--bg-secondary); grid-template-columns: minmax(0,1fr);
+}
+.compact .method-eyebrow { color: var(--text-primary); font-size: 17px; }
+.compact .method-panel { order: -1; min-height: 0; border: 0; padding: 14px; overflow: auto; }
+.compact .method-table-wrap { margin: 0; }
+.compact .method-table-wrap table, .compact .kv, .method-timeline li { font-size: 14px; line-height: 1.65; }
+.compact .method-steps { max-height: none; }
+.compact .step-row { display: flex; gap: 12px; align-items: flex-start; }
+.compact .step-index { color: var(--color-on-primary); background: var(--color-primary); }
+.method-timeline .current { color: var(--color-primary); font-weight: 700; }
+.method-timeline li:not(.current) .dot { background: var(--border-strong); }
 </style>

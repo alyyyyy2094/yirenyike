@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AnswerExample from './AnswerExample.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -681,6 +682,7 @@ watch(() => props.taskContext?.attemptId, () => {
         <span class="assistant-label">学习助手</span>
         <strong>从一个问题或学习目标开始</strong>
         <p>可以提问，也可以指定一个小节开始带练。</p>
+        <AnswerExample />
       </div>
       <RuntimeMessageItem
         v-for="item in messages"

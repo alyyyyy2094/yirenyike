@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StepPlayer from './StepPlayer.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { simulateExample, type ExampleInput, type ExampleResult } from '@/api/learningTools'
 import LearningExampleGraph from './LearningExampleGraph.vue'
@@ -127,10 +128,7 @@ async function close() {
       <button v-if="targeted && result?.feedback" class="ws-btn primary" type="button" @click="emit('finish')">
         {{ continueLabel || '回到原学习路线' }}
       </button>
-      <div v-if="step" class="conversation-example-navigation" aria-label="BFS 演算步骤">
-        <button type="button" :disabled="index === 0" @click="index--">上一步</button>
-        <button class="primary" type="button" :disabled="index + 1 >= count" @click="index++">下一步</button>
-      </div>
+      <StepPlayer v-if="step && !waiting" v-model="index" :count="count" />
     </section>
   </div>
 </template>
