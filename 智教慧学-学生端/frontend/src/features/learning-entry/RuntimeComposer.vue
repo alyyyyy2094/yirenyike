@@ -114,7 +114,7 @@ defineExpose({ focus })
 
 <style scoped>
 .runtime-chat-dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: var(--bg-primary); }
-.runtime-chat-dock-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-block-end: 6px; }
+.runtime-chat-dock-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-block-end: 10px; }
 .runtime-chat-composer { padding: 0; }
 .runtime-reading-quote { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 10px; color: var(--text-secondary); font-size: 13px; }
 .runtime-material { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
@@ -134,7 +134,7 @@ defineExpose({ focus })
 .runtime-chat-row textarea { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit; font: inherit; resize: vertical; }
 .runtime-chat-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
 .runtime-chat-row button:disabled { opacity: .5; }
-.runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.runtime-chat-composer .runtime-chat-row { align-items: center; padding: 9px 9px 9px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-secondary); }
 .runtime-chat-composer .runtime-chat-row textarea { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
 @media (max-width: 640px) {
   .runtime-chat-composer .runtime-chat-row textarea { min-height: 38px; line-height: 1.45; }
@@ -144,5 +144,19 @@ defineExpose({ focus })
 @media (max-width: 640px) {
   .runtime-chat-row { flex-wrap: wrap; }
   .runtime-chat-row select { flex: 1 1 100%; }
+}
+
+.runtime-chat-composer .runtime-chat-row {
+  box-shadow: 0 5px 16px rgb(43 24 36 / 4%);
+  transition: border-color 180ms, box-shadow 180ms;
+}
+.runtime-chat-composer .runtime-chat-row:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.runtime-chat-composer .runtime-chat-row textarea { line-height: 24px; font-size: 16px; }
+.runtime-chat-row button { min-height: 40px; }
+@media (max-width: 520px) {
+  .runtime-chat-composer .runtime-chat-row { gap: 5px; padding: 6px; }
 }
 </style>

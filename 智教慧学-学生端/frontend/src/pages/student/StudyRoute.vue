@@ -290,13 +290,13 @@ onMounted(async () => {
               </div>
             </div>
             <ol v-if="weekly.length" class="week-list stagger">
-              <li v-for="step in weekly" :key="step.id" class="week-item" :class="stepClass(step)">
+              <li v-for="(step, index) in weekly" :key="step.id" class="week-item" :class="stepClass(step)">
                 <span class="week-index" aria-hidden="true"><CheckCircle2 v-if="step.completed" :size="17" /><template v-else>{{ step.position }}</template></span>
                 <div class="week-content">
                   <div class="week-body">
                     <div v-if="step.id === nextStep?.id" class="current-label">下一步</div>
                     <h3>{{ planStepTitle(step) }}</h3>
-                    <p>{{ stepReasonText(step) }}</p>
+                    <p v-if="!index || step.id === nextStep?.id || stepReasonText(step) !== stepReasonText(weekly[index - 1])">{{ stepReasonText(step) }}</p>
                     <small>{{ step.chapter_name }} · 约 {{ step.estimated_minutes }} 分钟</small>
                   </div>
                   <div class="week-actions">

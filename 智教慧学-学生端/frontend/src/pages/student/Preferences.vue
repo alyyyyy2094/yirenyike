@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { quietMode } from '@/motion'
+import { motionChoices, motionMode, quietMode, systemMotion } from '@/motion'
 /**
  * 偏好设置 —— user_preferences 档位（已接真实接口 2026-10-08）。
  * 全部字段可选：缺失时走默认档（直答优先、解释风格中性），个性化安静降级。
@@ -107,6 +107,24 @@ const capabilityNotes: { name: string; note: string }[] = [
         <button class="aly-btn" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</button>
       </header>
 
+      <section class="motion-settings" aria-label="动态效果">
+        <div class="motion-title">
+          <h2>动态效果</h2>
+          <span aria-hidden="true" :key="motionMode" class="motion-sample"><i></i><i></i><i></i></span>
+        </div>
+        <div class="motion-options" role="radiogroup" aria-label="动态效果模式">
+          <label v-for="item in motionChoices" :key="item.value">
+            <input type="radio" v-model="motionMode" name="motion" :value="item.value" />
+            <span>{{ item.label }}</span>
+          </label>
+        </div>
+        <p class="form-hint" role="status">
+          {{ motionMode === 'auto' ? (systemMotion === 'reduce' ? '系统已要求减少动态效果，当前动效已关闭。' : '系统允许动画，当前动效已开启。')
+            : quietMode ? '已关闭页面转场和装饰动画。' : '已开启页面转场和交互动画。' }}
+          仅在此浏览器生效，自动保存。
+        </p>
+      </section>
+
       <section class="section">
         <div class="form-card">
           <div class="form-row">
@@ -171,16 +189,6 @@ const capabilityNotes: { name: string; note: string }[] = [
             </div>
           </div>
 
-          <div class="form-row">
-            <span class="form-label">减少动态效果</span>
-            <div class="form-body">
-              <button class="switch" type="button" role="switch" aria-label="减少动态效果"
-                :aria-checked="quietMode" :class="{ on: quietMode }" @click="quietMode = !quietMode">
-                <span class="switch-knob" />
-              </button>
-              <span class="form-hint">仅保存在本浏览器，即时生效。系统开启减少动态效果时始终遵循系统设置。</span>
-            </div>
-          </div>
           <div class="form-row">
             <label class="form-label">AI个性化开关</label>
             <div class="form-body">
@@ -418,4 +426,22 @@ const capabilityNotes: { name: string; note: string }[] = [
 .aly-container { max-width: 860px; }
 .switch .switch-knob { transition: transform 280ms var(--spring); }
 .option { transition: background-color var(--motion-fast), border-color var(--motion-fast); }
+
+.motion-settings { display: grid; gap: 14px; }
+.motion-title { display: flex; align-items: center; gap: 14px; }
+.motion-title h2 { color: var(--text-primary); font-size: 18px; }
+.motion-options { display: flex; padding: 4px; background: var(--bg-content); border-radius: 12px; width: min(100%, 440px); }
+.motion-options label { position: relative; flex: 1; cursor: pointer; }
+.motion-options input { position: absolute; opacity: 0; }
+.motion-options span {
+  display: grid; place-items: center; min-height: 40px; border-radius: 9px; font-size: 14px;
+  transition: color var(--motion-base), background-color var(--motion-base);
+}
+.motion-options input:checked + span { background: var(--bg-secondary); color: var(--color-primary); font-weight: 700; box-shadow: 0 2px 6px #0001; }
+.motion-options input:focus-visible + span { outline: 2px solid var(--color-primary); }
+.motion-sample { display: flex; gap: 4px; }
+.motion-sample i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); animation: sample 540ms var(--out); }
+.motion-sample i:nth-child(2) { animation-delay: 90ms; opacity: .7; }
+.motion-sample i:nth-child(3) { animation-delay: 180ms; opacity: .4; }
+@keyframes sample { 40% { translate: 0 -7px; } }
 </style>

@@ -217,8 +217,8 @@ const review = computed(() => {
           <section class="review">
             <div class="section-head"><h2>今日复习</h2><span v-if="due && review.minutes">约 {{ review.minutes }} 分钟</span></div>
             <template v-if="due && due > 0">
-              <h3>{{ displayTitle(review.title) }}</h3>
-              <div class="review-foot"><small>{{ due }} 项内容到期</small><RouterLink class="text-link" :to="review.to">开始复习 <ChevronRight :size="14" /></RouterLink></div>
+              <div class="readout"><strong>{{ due }}</strong><small>项到期</small></div>
+              <div class="review-foot"><RouterLink class="text-link" :title="displayTitle(review.title)" :to="review.to">开始复习 <ChevronRight :size="14" /></RouterLink></div>
             </template>
             <p v-else-if="bookmarkLoading || loading" role="status">正在读取复习安排…</p>
             <p v-else-if="due === 0">今天没有到期的复习。</p>
@@ -244,13 +244,13 @@ const review = computed(() => {
   --desk-paper: #fffdf7;
   --desk-board: #f8f0e8;
   --desk-edge: #d9cfc4;
-  padding-top: 19px;
+  padding-top: clamp(24px, 4vh, 42px);
 }
 
 .desk-inner { max-width: var(--page-width); margin: auto; }
 .mast,.section-head,.review-foot,.readout,.actions,.bookmark,.minutes,.text-link,.picker { display: flex; align-items: center; gap: 8px; }
 .mast,.section-head,.review-foot { justify-content: space-between; }
-.mast { margin-bottom: var(--section-gap); flex-wrap: wrap; }
+.mast { margin-bottom: clamp(20px, 3.5vh, 34px); flex-wrap: wrap; }
 .desk h1,.desk h2,.desk h3 { font-family: var(--desk-serif); line-height: 1.3; color: var(--text-primary); font-weight: 600; }
 .mast h1 { font-size: 38px; }
 .picker { font-size: 13px; }
@@ -264,7 +264,7 @@ const review = computed(() => {
   box-shadow: 0 3px 0 -1px var(--desk-paper), 0 4px 0 -1px var(--desk-edge), 0 7px 0 -2px var(--desk-paper), 0 8px 0 -2px var(--desk-edge), var(--content-shadow);
 }
 .plate { padding: 15px; margin: 0; display: grid; align-items: center; border-right: 1px solid var(--desk-edge); background: var(--desk-board); }
-.plate img { width: 100%; height: clamp(232px,19.4vw,300px); object-fit: cover; object-position: center 51%; }
+.plate img { width: 100%; height: clamp(222px,min(20vw,35vh),310px); object-fit: cover; object-position: center 61%; }
 .leaf {
   position: relative; padding: 30px clamp(22px,3.8vw,60px); display: grid; align-content: center; justify-items: start; overflow-wrap: anywhere;
   background: linear-gradient(90deg,var(--desk-board),transparent 7.5%);
@@ -322,10 +322,29 @@ const review = computed(() => {
 .records > :last-child { animation-delay: 210ms; }
 @media (min-width: 1000px) {
   .plate { padding: 22px; }
-  .leaf { padding-block: 38px; }
-  .records { margin-top: 44px; }
+  .leaf { padding-block: clamp(26px, 4vh, 40px); }
+  .records { margin-top: clamp(32px, 5vh, 48px); }
   .intro { line-height: 1.8; max-width: 32em; }
 }
+
+.desk-inner { container-type: inline-size; }
+.notes { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; gap: var(--card-gap); }
+.notes .review { margin: 0; padding: 0; border: 0; }
+.notes .section-head { flex-wrap: wrap; justify-content: flex-start; gap: 4px 12px; }
+.notes .readout { margin-block: 20px 14px; }
+.notes .text-link { min-height: 34px; }
+.records { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--section-gap); }
+@container (max-width: 960px) {
+  .records { grid-template-columns: minmax(0, 1fr); }
+  .notes { order: -1; border: 0; padding: 0 0 24px; border-bottom: 1px solid var(--bg-divider); }
+  .notes .review { padding-left: 16px; border-left: 1px solid var(--bg-divider); }
+}
+@container (max-width: 480px) {
+  .notes .section-head { display: grid; }
+  .notes .section-head h2 { font-size: 18px; }
+  .notes .readout { margin-block: 10px; }
+}
+
 </style>
 
 <!-- 深色主题变量需要落在 .desk 本身；scoped 下的 :global 会把规则提升到 html，覆写失效。 -->

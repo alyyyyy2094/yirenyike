@@ -28,37 +28,41 @@
 .runtime-task small { color: var(--text-secondary); font-size: 11px; }
 .runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px 0 0; }
 .runtime-tool { border: 1px solid var(--bg-divider); border-radius: 999px; background: transparent; padding: 0; }
-.runtime-tool-trigger {
-  padding: 5px 11px;
-  border: 1px solid var(--bg-divider);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.4;
-  cursor: pointer;
-}
-.runtime-tool > summary {
-  display: inline-flex;
+.runtime-chat-tools :deep(.runtime-tool > summary),
+.runtime-chat-tools .runtime-tool-trigger {
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 5px 11px;
+  min-height: 34px;
+  padding: 6px 12px;
+  font: 13px/20px var(--font-sans);
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.4;
   list-style: none;
   cursor: pointer;
 }
-.runtime-tool > summary::-webkit-details-marker { display: none; }
-.runtime-tool > summary::before { content: '▸'; color: var(--text-secondary); font-size: 10px; transition: transform .16s ease; }
-.runtime-tool[open] > summary::before { transform: rotate(90deg); }
+.runtime-chat-tools .runtime-tool-trigger {
+  min-height: 36px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: transparent;
+}
+.runtime-chat-tools :deep(.runtime-tool > summary::-webkit-details-marker) { display: none; }
+.runtime-chat-tools :deep(.runtime-tool > summary::before) {
+  content: '';
+  width: 6px; height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--motion-base) var(--out);
+}
+.runtime-chat-tools :deep(.runtime-tool[open] > summary::before) { transform: translateY(2px) rotate(225deg); }
+.runtime-chat-tools :deep(.runtime-tool[open] > summary) { justify-content: flex-start; color: var(--color-primary); }
 .runtime-tool[open] {
   flex: 1 1 100%;
   border-radius: 12px;
   background: var(--bg-secondary);
 }
-.runtime-tool[open] > summary { color: inherit; padding-bottom: 2px; }
 .runtime-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 2px 12px 10px; }
 .runtime-reference-search { display: flex; gap: 8px; }
 .runtime-reference-search input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--bg-divider); border-radius: 8px; background: var(--bg-content); color: inherit; font: inherit; }
@@ -88,4 +92,29 @@
 .runtime-chat-wait { border-left: 3px solid var(--orange); padding-left: 10px; margin: 8px 0; }
 @media (max-width: 640px) {
   .runtime-chat-head { flex-direction: column; }
+}
+
+.runtime-chat-tools .runtime-tool:not([open]):hover,
+.runtime-chat-tools .runtime-tool-trigger:hover { background: var(--accent-soft); }
+.runtime-chat-tools :deep(.runtime-tool[open] > .runtime-tool-body) { animation: rise 180ms var(--out); }
+.runtime-chat-log:has(.runtime-chat-empty) { min-height: 170px; }
+/* 新对话的标题已在居中的引导区展示，保留任务、历史和请求状态。 */
+.runtime-chat:has(.runtime-chat-empty) :deep(.runtime-chat-head:not(:has(button, a, .runtime-chat-status, .runtime-current-title))) {
+  display: none;
+}
+@media (max-width: 540px) {
+  .runtime-chat-tools { gap: 6px; }
+  .runtime-chat-tools :deep(.runtime-tool > summary),
+  .runtime-chat-tools .runtime-tool-trigger { padding-inline: 8px; font-size: 12px; }
+}
+.assistant-label {
+  display: flex; gap: 12px; align-items: center; justify-content: center;
+  margin-bottom: 12px; color: var(--color-primary); font-size: 13px; font-weight: 600;
+}
+.assistant-label::before, .assistant-label::after { content: ''; width: 32px; height: 1px; background: var(--accent-border); }
+.runtime-chat-empty strong { line-height: 1.4; text-wrap: balance; }
+.runtime-chat-empty p { margin: 0; line-height: 1.75; }
+@media (max-height: 760px) {
+  .runtime-chat-empty { padding-block: 14px; }
+  .runtime-chat { min-height: 324px; }
 }

@@ -1,18 +1,36 @@
-import { ref, watch, type ObjectDirective } from 'vue'
+import { computed, ref, watch, type ObjectDirective } from 'vue'
 import { usePreferredReducedMotion } from '@vueuse/core'
 
-const systemMotion = usePreferredReducedMotion()
+export const systemMotion = usePreferredReducedMotion()
 const key = 'student-reduce-motion'
-export const quietMode = ref(false)
-try { quietMode.value = localStorage.getItem(key) === '1' } catch { /* 隐私模式只在本页生效 */ }
-watch(quietMode, value => {
-  if (typeof document === 'undefined') return
-  document.documentElement.toggleAttribute('data-quiet', value)
-  try { localStorage.setItem(key, value ? '1' : '0') } catch { /* 存储不可用 */ }
-}, { immediate: true })
+export const motionChoices = [
+  { value: 'auto', label: '跟随系统' },
+  { value: 'full', label: '完整动效' },
+  { value: 'off', label: '关闭动效' },
+] as const
+type MotionMode = typeof motionChoices[number]['value']
+function initialMode(): MotionMode {
+  try {
+    const saved = localStorage.getItem(key)
+    if (saved === '1' || saved === 'off') return 'off'
+    if (saved === 'full') return 'full'
+  } catch { /* 隐私模式只在本页生效 */ }
+  return 'auto'
+}
+
+export const motionMode = ref<MotionMode>(initialMode())
+export const quietMode = computed(() => motionMode.value === 'off'
+  || (motionMode.value === 'auto' && systemMotion.value === 'reduce'))
+
+watch(quietMode, quiet => {
+  if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-quiet', quiet)
+}, { immediate: true, flush: 'sync' })
+watch(motionMode, mode => {
+  try { localStorage.setItem(key, mode) } catch { /* 存储不可用 */ }
+})
 
 export function allowsMotion() {
-  return !quietMode.value && systemMotion.value !== 'reduce'
+  return !quietMode.value
 }
 
 // 仅移动选中项的装饰层，保持链接、文字与键盘焦点原位。

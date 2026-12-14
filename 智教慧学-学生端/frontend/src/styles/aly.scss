@@ -486,18 +486,6 @@ button:not(:disabled) {
   100% { background-position: 0 0; }
 }
 
-/* 弱动效偏好：关闭装饰性动画 */
-@media (prefers-reduced-motion: reduce) {
-  .page-enter-active,
-  .page-leave-active {
-    transition: none;
-  }
-
-  .aly-skeleton {
-    animation: none;
-  }
-}
-
 /* 切换页签时只移动下划线，换行后仍按实际位置计算。 */
 .course-main .course-tabs > .course-tab {
   position: relative;
@@ -561,6 +549,3 @@ button:not(:disabled) {
   .aly-btn:hover, .aly-btn:active, .aly-card:hover { transform: none !important; }
 }
 html[data-quiet] { @include quiet; }
-@media (prefers-reduced-motion: reduce) {
-  html { @include quiet; }
-}

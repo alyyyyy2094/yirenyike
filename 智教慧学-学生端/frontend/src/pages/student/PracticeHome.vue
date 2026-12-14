@@ -147,6 +147,7 @@ const navigateToPanel = (course: Course) => {
               <svg viewBox="0 0 24 24"><path :d="moduleIcons[course.course_name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
             <h2 class="module-name">{{ course.course_name }}</h2>
+            <span class="module-desc">按知识点刷题，提交后查看解析</span>
             <!-- 三态统计：未做/做对/错题（做题情况一眼可读） -->
             <span v-if="courseStats[course.course_id]" class="module-stats mono">
               <span class="st-item">共 {{ courseStats[course.course_id].total }}</span>
@@ -221,8 +222,8 @@ const navigateToPanel = (course: Course) => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
 
   .module-ico {
     width: 38px;
@@ -254,8 +255,8 @@ const navigateToPanel = (course: Course) => {
   .module-stats {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    font-size: 13px;
+    gap: 10px 18px;
+    font-size: 14px;
     color: var(--text-tertiary);
 
     .st-right {
@@ -268,6 +269,9 @@ const navigateToPanel = (course: Course) => {
   }
 
   .module-actions {
+    margin-top: auto;
+    padding-top: 10px;
+    button { min-height: 42px; }
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
