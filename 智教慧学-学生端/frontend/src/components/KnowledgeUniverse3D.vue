@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+import { allowsMotion } from '@/motion'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import ForceGraph3D, { type ForceGraph3DInstance, type NodeObject, type LinkObject } from '3d-force-graph'
 import { Group, Mesh, SphereGeometry, MeshBasicMaterial, MeshPhongMaterial, Sprite, SpriteMaterial, CanvasTexture, AdditiveBlending, NormalBlending } from 'three'
@@ -204,7 +205,7 @@ function resize() {
 }
 function resetView() {
   selectedGroup.value = null; pinnedId = null; activeId.value = props.focusNodeId || null
-  graph?.cameraPosition({ x: 0, y: 110, z: 880 }, { x: 0, y: 0, z: 0 }, 600)
+  graph?.cameraPosition({ x: 0, y: 110, z: 880 }, { x: 0, y: 0, z: 0 }, allowsMotion() ? 600 : 0)
   highlight()
 }
 function selectGroup(group: number | null) {
@@ -214,7 +215,7 @@ function selectGroup(group: number | null) {
   const points = displayGraph.value.nodes.filter(n => n.group === selectedGroup.value)
   if (points.length && graph) {
     const center = points.reduce((p, n) => ({ x: p.x + n.x / points.length, y: p.y + n.y / points.length, z: p.z + n.z / points.length }), { x: 0, y: 0, z: 0 })
-    graph.cameraPosition({ x: center.x + 65, y: center.y + 50, z: center.z + 220 }, center, 700)
+    graph.cameraPosition({ x: center.x + 65, y: center.y + 50, z: center.z + 220 }, center, allowsMotion() ? 700 : 0)
   }
   highlight()
 }
@@ -222,7 +223,7 @@ function zoom(factor: number) {
   if (!graph) return
   const p = graph.cameraPosition()
   const target = (graph.controls() as unknown as { target: { x: number; y: number; z: number } }).target
-  graph.cameraPosition({ x: target.x + (p.x - target.x) * factor, y: target.y + (p.y - target.y) * factor, z: target.z + (p.z - target.z) * factor }, target, 250)
+  graph.cameraPosition({ x: target.x + (p.x - target.x) * factor, y: target.y + (p.y - target.y) * factor, z: target.z + (p.z - target.z) * factor }, target, allowsMotion() ? 250 : 0)
 }
 function inspectWeakPoint() {
   const point = [...chapterPoints.value].filter(n => n.raw.mastery != null && n.raw.mastery < .3)
@@ -230,7 +231,7 @@ function inspectWeakPoint() {
   if (!point || !graph) return
   pinnedId = point.id; activeId.value = point.id; hovered.value = point.raw
   emit('nodeClick', point.raw); highlight()
-  graph.cameraPosition({ x: point.x + 35, y: point.y + 25, z: point.z + 130 }, point, 650)
+  graph.cameraPosition({ x: point.x + 35, y: point.y + 25, z: point.z + 130 }, point, allowsMotion() ? 650 : 0)
 }
 function visibility() { if (document.hidden) graph?.pauseAnimation(); else graph?.resumeAnimation() }
 onMounted(() => {
@@ -253,7 +254,7 @@ onMounted(() => {
           const distance = n.raw.type === 'Chapter' ? 220 : 110
           // 等待双击窗口结束再飞近，避免第一次点击移动目标导致第二次点空。
           clickTimer = setTimeout(() => {
-            if (pinnedId === n.id) instance.cameraPosition({ x: target.x + 35, y: target.y + 25, z: target.z + distance }, target, 650)
+            if (pinnedId === n.id) instance.cameraPosition({ x: target.x + 35, y: target.y + 25, z: target.z + distance }, target, allowsMotion() ? 650 : 0)
             clickTimer = null
           }, 330)
         }

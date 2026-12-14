@@ -87,7 +87,7 @@ function hasReviewRefs(item: CourseAttentionItem) {
       </button>
     </div>
 
-    <div v-else class="attention-list">
+    <div v-else class="attention-list stagger">
       <article
         v-for="(item, index) in visibleItems"
         :key="`${item.kind}:${item.section_uid || item.title}`"

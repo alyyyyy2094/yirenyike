@@ -287,7 +287,7 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(285px, .78fr);
   align-items: start;
-  gap: 20px;
+  gap: var(--card-gap);
 }
 @media (max-width: 980px) {
   .course-status-grid {
@@ -305,7 +305,7 @@ onMounted(async () => {
 }
 
 .study-shell {
-  gap: 16px;
+  gap: var(--section-gap);
 }
 
 .study-topbar {

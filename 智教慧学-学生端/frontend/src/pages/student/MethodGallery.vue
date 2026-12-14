@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import type { LearningTreeDiagram } from '@/api/learningRuns'
 import { getMethod, listMethods, type MethodDetail, type MethodDiagram } from '@/api/learningMethods'
 import LearningTree from '@/features/learning-runs/LearningTree.vue'
@@ -8,6 +8,40 @@ const methods = ref<{ method: string; section_code: string; label: string; diagr
 const selected = ref('')
 const detail = ref<MethodDetail | null>(null)
 const selectedStep = ref(0)
+const playing = ref(false)
+const speed = ref(1)
+const stepsList = ref<HTMLOListElement>()
+const lastStep = computed(() => (detail.value?.steps.length ?? 0) - 1)
+
+function seek(index: number) {
+  playing.value = false
+  selectedStep.value = index
+}
+
+function togglePlay() {
+  if (selectedStep.value === lastStep.value) selectedStep.value = 0
+  playing.value = !playing.value
+}
+
+// 逐步播放服务返回的真实步骤，换方法、变速与卸载均清除旧计时器。
+watch([playing, speed, selectedStep], (_, __, cleanup) => {
+  if (!playing.value) return
+  if (selectedStep.value >= lastStep.value) {
+    playing.value = false
+    return
+  }
+  const timer = window.setTimeout(() => selectedStep.value++, 1400 / speed.value)
+  cleanup(() => window.clearTimeout(timer))
+})
+watch(selectedStep, () => {
+  const list = stepsList.value
+  const item = list?.querySelector<HTMLElement>('.active')
+  if (!list || !item) return
+  const bounds = list.getBoundingClientRect()
+  const rect = item.getBoundingClientRect()
+  if (rect.bottom > bounds.bottom) list.scrollTop += rect.bottom - bounds.bottom
+  else if (rect.top < bounds.top) list.scrollTop += rect.top - bounds.top
+}, { flush: 'post' })
 const loading = ref(false)
 const error = ref('')
 
@@ -75,6 +109,7 @@ const diagramTypeLabel = (value: string) => diagramTypeLabels[value] ?? value
 
 async function load(method: string) {
   if (!method) return
+  playing.value = false
   selected.value = method
   loading.value = true
   error.value = ''
@@ -106,7 +141,7 @@ onMounted(async () => {
         <h1>方法演示</h1>
         <p class="sub">选择一个方法，逐步查看算法过程与图示。</p>
       </div>
-      <select v-model="selected" class="picker" aria-label="选择方法" @change="load(selected)">
+      <select v-model="selected" :disabled="loading" class="picker" aria-label="选择方法" @change="load(selected)">
         <optgroup v-for="(items, section) in grouped" :key="section" :label="section">
           <option v-for="method in items" :key="method.method" :value="method.method">
             {{ method.section_code }} · {{ method.label }}
@@ -129,9 +164,9 @@ onMounted(async () => {
         <div class="chips">
           <span v-for="item in detail.boundary_cases" :key="item" class="chip soft">{{ item }}</span>
         </div>
-        <ol class="steps">
+        <ol ref="stepsList" class="steps">
           <li v-for="(step, index) in detail.steps" :key="index" :class="{ active: index === selectedStep }">
-            <button type="button" @click="selectedStep = index">
+            <button type="button" :aria-current="index === selectedStep ? 'step' : undefined" @click="seek(index)">
               <span class="step-index">{{ index + 1 }}</span>
               <span class="step-body">
                 <span v-for="key in stepHeaders" :key="key" class="kv">
@@ -146,7 +181,17 @@ onMounted(async () => {
       <section class="panel visual-panel">
         <div class="panel-head">
           <h2>图示</h2>
-          <span class="mono">逐步对照</span>
+          <span v-if="lastStep >= 0" class="mono">第 {{ selectedStep + 1 }} / {{ lastStep + 1 }} 步</span>
+        </div>
+        <div v-if="lastStep > 0" class="playback" role="group" aria-label="步骤播放">
+          <button type="button" class="aly-btn-ghost" :disabled="!selectedStep || loading" @click="seek(selectedStep - 1)">上一步</button>
+          <button type="button" class="aly-btn" :disabled="loading" @click="togglePlay">
+            {{ playing ? '暂停' : selectedStep === lastStep ? '重播' : '播放' }}
+          </button>
+          <button type="button" class="aly-btn-ghost" :disabled="selectedStep === lastStep || loading" @click="seek(selectedStep + 1)">下一步</button>
+          <select v-model.number="speed" aria-label="播放速度">
+            <option v-for="rate in [0.5, 1, 2]" :key="rate" :value="rate">{{ rate }}×</option>
+          </select>
         </div>
         <LearningTree v-if="treeDiagram" :diagram="treeDiagram" :label="`${detail.label} 树形图`" />
         <div v-else-if="activeDiagram?.kind === 'table'" class="table-wrap">
@@ -160,7 +205,7 @@ onMounted(async () => {
           </table>
         </div>
         <ul v-else-if="activeDiagram?.kind === 'timeline'" class="timeline">
-          <li v-for="event in activeDiagram.events" :key="event.label">
+          <li v-for="(event, index) in activeDiagram.events" :key="index" :class="{ active: index === selectedStep }">
             <span class="dot" />
             <b>{{ event.label }}</b>
             <span>{{ event.value }}</span>
@@ -184,8 +229,8 @@ onMounted(async () => {
 h1 { margin: 4px 0; font-size: var(--page-heading-size); }
 .sub, .muted { color: var(--text-secondary); }
 .picker { min-width: 240px; padding: 9px 12px; border: 1px solid var(--bg-divider); border-radius: 10px; background: var(--bg-primary); color: var(--text-primary); }
-.workspace { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; align-items: start; }
-.panel { padding: 16px; border: 1px solid var(--bg-divider); border-radius: 14px; background: var(--bg-primary); }
+.workspace { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: var(--card-gap); align-items: start; }
+.panel { padding: var(--panel-pad); min-width: 0; border: 1px solid var(--bg-divider); border-radius: 14px; background: var(--bg-primary); }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 h2 { margin: 0; font-size: 17px; }
 .summary { line-height: 1.65; }
@@ -220,5 +265,18 @@ tr.active td { background: var(--accent-soft, rgba(220, 90, 150, .12)); }
   .head { align-items: stretch; flex-direction: column; }
   .workspace { grid-template-columns: 1fr; }
   .picker { width: 100%; }
+}
+
+.playback { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 20px; }
+.playback select { padding: 6px; border-radius: var(--radius-sm); color: inherit; background: var(--bg-primary); }
+.playback button { padding-inline: 12px; }
+.steps button, .visual-panel td { transition: background-color 220ms, border-color 220ms; }
+.steps .active .step-index, .timeline .active .dot { animation: confirm 300ms var(--out); }
+.timeline .active { color: var(--color-primary); font-weight: 650; }
+.raw[open] pre { animation: rise var(--motion-base) var(--out); }
+@media (max-width: 760px) {
+  .steps { max-height: 28vh; }
+  .visual-panel { grid-row: 1; }
+  .picker { min-width: 0; }
 }
 </style>

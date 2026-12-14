@@ -2,7 +2,12 @@
   <div class="aly-page practice-page">
     <header class="course-heading practice-heading">
       <h1>{{ isFlowMode ? '刷题练习' : '题目练习' }}</h1>
-      <RouterLink class="aly-btn-ghost" :to="STUDENT_PRACTICE">练习首页</RouterLink>
+      <div class="practice-tools">
+        <button type="button" class="aly-btn-ghost" aria-controls="practice-help" :aria-expanded="showHelp" @click="showHelp = !showHelp">
+          {{ showHelp ? '收起 AI 辅导' : '展开 AI 辅导' }}
+        </button>
+        <RouterLink class="aly-btn-ghost" :to="STUDENT_PRACTICE">练习首页</RouterLink>
+      </div>
     </header>
     <SkillPathProgress :revision="skillRevision" :busy="submitting || flowLoading" :can-continue="isAnswerSubmitted || (flowExhausted && (flowStats?.total ?? 0) > 0)"
       @continue="continueSkillPractice" />
@@ -74,7 +79,7 @@
             </template>
           </div>
           <div class="scroll-area relative-area">
-            <div class="stem-content" v-html="renderMathText(currentQuestion.question_description)"></div>
+            <div :key="currentQuestion.question_id" class="stem-content" v-html="renderMathText(currentQuestion.question_description)"></div>
             
             <div class="answer-area">
               <div class="flex justify-between items-center mb-3">
@@ -219,7 +224,7 @@
         <div class="divider" v-if="currentQuestion"></div>
 
         <!-- 下半部分：答案与解释 -->
-        <div class="section-container" :class="isAnswerSubmitted ? 'question-focus' : 'answer-focus'" v-if="currentQuestion">
+        <div class="section-container solution" :class="isAnswerSubmitted ? 'question-focus' : 'answer-focus'" v-if="currentQuestion">
           <h3 class="title-red">答案与解释</h3>
           <div class="scroll-area">
             <div class="explanation-content" v-if="isAnswerSubmitted">
@@ -237,7 +242,7 @@
       </div>
 
         <!-- 右侧面板 -->
-      <div class="right-panel">
+      <div v-show="showHelp" id="practice-help" class="right-panel">
         <!-- 上半部分：AI 分析与解惑 -->
         <PracticeAskPanel
           ref="askPanel"
@@ -291,6 +296,7 @@ import { renderMathText } from './practiceMath'
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('practice')
 
+const showHelp = ref(true)
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()

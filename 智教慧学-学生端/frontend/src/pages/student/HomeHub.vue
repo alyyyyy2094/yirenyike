@@ -250,7 +250,7 @@ const review = computed(() => {
 .desk-inner { max-width: var(--page-width); margin: auto; }
 .mast,.section-head,.review-foot,.readout,.actions,.bookmark,.minutes,.text-link,.picker { display: flex; align-items: center; gap: 8px; }
 .mast,.section-head,.review-foot { justify-content: space-between; }
-.mast { margin-bottom: 18px; flex-wrap: wrap; }
+.mast { margin-bottom: var(--section-gap); flex-wrap: wrap; }
 .desk h1,.desk h2,.desk h3 { font-family: var(--desk-serif); line-height: 1.3; color: var(--text-primary); font-weight: 600; }
 .mast h1 { font-size: 38px; }
 .picker { font-size: 13px; }
@@ -280,7 +280,7 @@ const review = computed(() => {
 .actions .aly-btn { gap: 16px; }
 .text-link { display: inline-flex; color: var(--color-primary); font-size: 13px; font-weight: 650; }
 .text-link:hover,.readout:hover small { text-decoration: underline; }
-.records { display: grid; grid-template-columns: minmax(0,1.88fr) minmax(0,1fr); gap: clamp(22px,3.4vw,52px); margin-top: 32px; }
+.records { display: grid; grid-template-columns: minmax(0,1.88fr) minmax(0,1fr); gap: clamp(22px,3.4vw,52px); margin-top: var(--section-gap); }
 .notes { border-left: 1px solid var(--bg-divider); padding-left: clamp(20px,2.8vw,42px); }
 .section-head { flex-wrap: wrap; align-items: baseline; }
 .section-head h2 { font-size: 23px; }
@@ -296,11 +296,11 @@ const review = computed(() => {
 .more-records > :last-child:not(summary) { margin-top: 14px; }
 @media (max-width: 720px) {
   .desk { padding-top: 16px; }
-  .mast { margin-bottom: 12px; }
+  .mast { margin-bottom: 20px; }
   .mast h1 { font-size: 29px; }
   .spread,.records { grid-template-columns: minmax(0,1fr); }
   .plate { padding: 9px; border-right: 0; border-bottom: 1px solid var(--desk-edge); }
-  .plate img { height: 139px; }
+  .plate img { height: clamp(154px, 44vw, 230px); object-position: center 62%; }
   .leaf { padding: 17px 21px 21px; background: transparent; }
   .leaf h2 { font-size: 29px; }
   .ribbon { right: 22px; height: 29px; width: 15px; }
@@ -313,6 +313,18 @@ const review = computed(() => {
   .section-head h2 { font-size: 18px; }
   .review { margin: 0; padding: 0 0 0 14px; border: 0; border-left: 1px solid var(--bg-divider); }
   .readout strong { font-size: 29px; }
+}
+
+.mast { animation: rise 240ms var(--out); }
+.plate img { animation: settle 480ms var(--out) 50ms backwards; }
+.leaf { animation: rise 340ms var(--out) 90ms backwards; }
+.records > * { animation: rise 340ms var(--out) 150ms backwards; }
+.records > :last-child { animation-delay: 210ms; }
+@media (min-width: 1000px) {
+  .plate { padding: 22px; }
+  .leaf { padding-block: 38px; }
+  .records { margin-top: 44px; }
+  .intro { line-height: 1.8; max-width: 32em; }
 }
 </style>
 

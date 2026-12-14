@@ -45,7 +45,14 @@
   --font-sans: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   --font-code: 'Inconsolata', 'JetBrains Mono', Consolas, monospace;
   --sidebar-width: 208px;
-  --page-gutter: clamp(22px, 3.8vw, 56px);
+  --page-gutter: clamp(32px, 4vw, 64px);
+  --section-gap: clamp(30px, 2.65vw, 40px);
+  --card-gap: clamp(20px, 1.6vw, 24px);
+  --panel-pad: clamp(22px, 2vw, 32px);
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --out: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.22, 1.45, .38, 1);
   --page-width: 1228px;
   --heading-size: clamp(27px, 3.1vw, 41px);
   --page-heading-size: clamp(26px, 2.4vw, 32px);
@@ -191,7 +198,7 @@ button:not(:disabled) {
 .aly-page {
   height: 100%;
   overflow-y: auto;
-  padding: clamp(22px, 3vw, 38px) var(--page-gutter) 48px;
+  padding: clamp(28px, 3.2vw, 48px) var(--page-gutter) 48px;
   color: var(--text-secondary);
   font-family: var(--font-sans);
 }
@@ -201,22 +208,21 @@ button:not(:disabled) {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: var(--section-gap);
 }
 
 .course-main .course-heading {
   flex-wrap: wrap;
   gap: 10px 18px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid var(--bg-divider);
+  padding-bottom: 4px;
 }
 
 .course-main .course-heading h1 {
   color: var(--text-primary);
   font-size: var(--page-heading-size);
-  font-weight: 750;
+  font-weight: 650;
   letter-spacing: -.025em;
-  line-height: 1.2;
+  line-height: 1.35;
 }
 
 /* 分组图用同一套色块和纹理，图例、排行与分布条一一对应。 */
@@ -291,7 +297,7 @@ button:not(:disabled) {
 
 @media (max-width: 540px) {
   .course-main .course-heading { padding-bottom: 12px; }
-  .aly-container { gap: 16px; }
+  :root { --section-gap: 22px; --card-gap: 16px; --panel-pad: 16px; }
 }
 
 /* 区块标题 */
@@ -317,7 +323,7 @@ button:not(:disabled) {
   background: var(--bg-secondary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-lg);
-  padding: 20px 22px;
+  padding: var(--panel-pad);
 }
 
 /* 卡片（hover 提亮上浮 + accent 描边，aly 卡片语言） */
@@ -325,7 +331,7 @@ button:not(:disabled) {
   background: var(--bg-secondary);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  padding: 18px 20px;
+  padding: var(--panel-pad);
   transition: all 0.2s ease;
   cursor: pointer;
   text-align: left;
@@ -448,7 +454,7 @@ button:not(:disabled) {
 
 /* 路由页面过渡（配合 WorkbenchLayout 的 <Transition name="page">） */
 .page-enter-active {
-  transition: opacity 0.2s ease, transform 0.24s ease;
+  transition: opacity 180ms ease, transform var(--motion-base) var(--out);
 }
 
 .page-enter-from {
@@ -490,8 +496,71 @@ button:not(:disabled) {
   .aly-skeleton {
     animation: none;
   }
+}
 
-  .stagger {
-    animation: none !important;
+/* 切换页签时只移动下划线，换行后仍按实际位置计算。 */
+.course-main .course-tabs > .course-tab {
+  position: relative;
+  transition: color var(--motion-fast);
+  &:is(.active, [aria-current='page']) {
+    border-bottom-color: transparent;
+    &::after {
+      content: ''; position: absolute; inset: auto 0 -2px;
+      height: 2px; background: currentColor; border-radius: 2px;
+    }
   }
+}
+.aly-btn, .aly-btn-ghost {
+  transition: transform var(--motion-base) var(--spring), background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+  &:active:not(:disabled) { transform: scale(.97); }
+}
+@media (hover: hover) {
+  .aly-btn:hover:not(:disabled):not(:active) { transform: translateY(-2px); }
+}
+@keyframes rise {
+  from { opacity: 0; translate: 0 10px; }
+}
+@keyframes settle {
+  from { opacity: 0; scale: .965; }
+}
+@keyframes confirm {
+  from { scale: .65; }
+  70% { scale: 1.09; }
+}
+@keyframes unfold {
+  from { scale: 0 1; }
+}
+@keyframes drawer-in {
+  from { translate: -100% 0; }
+}
+.mobile-rail[open] { animation: drawer-in 280ms var(--out); }
+.mobile-rail[open]::backdrop { animation: aly-fade-in 180ms; }
+.course-progress, .status-distribution {
+  transform-origin: left;
+  animation: unfold 620ms var(--out);
+}
+.course-progress::-webkit-progress-value { transition: width 480ms var(--out); }
+.aly-empty { animation: rise 240ms var(--out); }
+.stagger > :nth-child(-n+6) { animation: rise 320ms var(--out) backwards; }
+@for $i from 2 through 6 {
+  .stagger > :nth-child(#{$i}) { animation-delay: ($i - 1) * 50ms; }
+}
+
+.course-tabs + :not(.stagger) { animation: aly-fade-in 190ms; }
+
+/* 保留动画结束事件，避免对话框或列表停在过渡态。 */
+@mixin quiet {
+  *, *::before, *::after, dialog::backdrop {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  .aly-btn:hover, .aly-btn:active, .aly-card:hover { transform: none !important; }
+}
+html[data-quiet] { @include quiet; }
+@media (prefers-reduced-motion: reduce) {
+  html { @include quiet; }
 }

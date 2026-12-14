@@ -225,3 +225,11 @@
   0%, 100% { transform: scale(0.96); opacity: 0.42; }
   50% { transform: scale(1.04); opacity: 0.08; }
 }
+.kg-chart-shell { animation: aly-fade-in 260ms; }
+.kg-edge-overlay :deep(.chain-reveal) {
+  animation: trace-edge 350ms var(--out) var(--edge-delay) backwards;
+}
+@keyframes trace-edge {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}

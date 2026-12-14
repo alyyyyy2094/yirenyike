@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vIndicator } from '@/motion'
 import { STUDENT_PLAN } from '@/router/paths'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -48,7 +49,7 @@ function requestLogout() {
 </script>
 
 <template>
-  <nav class="student-nav" aria-label="主导航">
+  <nav v-indicator class="student-nav" aria-label="主导航">
     <RouterLink v-for="item in primaryNavigation" :key="item.path" :to="item.path" class="nav-item"
       :class="{ active: isActive(item.path) }" :aria-current="isActive(item.path) ? 'page' : undefined" @click="emit('navigate')">
       <LearningIcon :name="item.icon" />{{ item.label }}
@@ -94,7 +95,7 @@ function requestLogout() {
   width: 100%;
   flex-shrink: 0;
   padding: 9px 11px;
-  min-height: 43px;
+  min-height: 45px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: 14px;
@@ -106,13 +107,13 @@ function requestLogout() {
 .nav-item.active { font-weight: 730; }
 .nav-item.active::before { content: ''; position: absolute; inset: 11px auto 11px 0; width: 3px; border-radius: 2px; background: currentColor; }
 .nav-item:focus-visible { outline-offset: -2px; }
-.more { border-top: 1px solid var(--bg-divider); padding-top: 9px; margin-top: 8px; }
+.more { border-top: 1px solid var(--bg-divider); padding-top: 14px; margin-top: 12px; }
 .more-toggle span { flex: 1; }
 .more-active { color: var(--color-primary); }
 .more-toggle[aria-expanded='true'] .chevron { transform: rotate(180deg); }
 .more-links { padding-left: 12px; }
 .more-links .nav-item { font-size: 13px; min-height: 37px; }
-.nav-group + .nav-group { margin-top: 7px; }
+.nav-group + .nav-group { margin-top: 16px; }
 .nav-group-label {
   margin: 3px 0 2px;
   padding: 0 11px;
@@ -125,4 +126,17 @@ function requestLogout() {
 .account { display: flex; gap: 4px; align-items: center; padding: 7px 0 0; }
 .logout { flex: 0 0 35px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-tertiary); }
 .logout:hover { background: var(--accent-soft); color: var(--color-primary); }
+
+.nav-item { transition: color var(--motion-fast), background-color var(--motion-fast); }
+.student-nav .nav-item.active { isolation: isolate; background: transparent; }
+.student-nav .nav-item.active::before { display: none; }
+.student-nav .nav-item.active::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit; background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.nav-item svg { transition: transform var(--motion-base) var(--spring); }
+.nav-item:hover svg:first-child { transform: scale(1.08); }
+.more-links { animation: rise var(--motion-base) var(--out); }
+
 </style>

@@ -101,4 +101,9 @@ h1 {
   .auth-brand img { width: 32px; height: 32px; }
   h1 { margin-top: 14px; }
 }
+.study-art { animation: settle 450ms var(--out); }
+.auth-heading { animation: rise 300ms var(--out); }
+.auth-content-inner :deep(form > *) { animation: rise 340ms var(--out) 60ms backwards; }
+.auth-content-inner :deep(form > :nth-child(2)) { animation-delay: 105ms; }
+.auth-content-inner :deep(form > :nth-child(n+3)) { animation-delay: 150ms; }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vIndicator } from '@/motion'
 import { STUDENT_KNOWLEDGE } from '@/router/paths'
 /**
  * 知识库 —— 资料的导入中枢（aly 风格）。
@@ -74,7 +75,7 @@ watch(activeKey, async () => {
       </header>
 
       <!-- 标签行 -->
-      <div class="course-tabs" role="group" aria-label="资料分区">
+      <div v-indicator class="course-tabs" role="group" aria-label="资料分区">
         <button
           v-for="t in tabs"
           :key="t.key"

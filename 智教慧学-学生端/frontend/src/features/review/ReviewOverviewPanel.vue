@@ -15,7 +15,7 @@ defineProps<{
     <div class="overview-copy">
       <span class="overview-kicker">今日待清</span>
       <div v-if="!loading" class="overview-number">
-        <strong class="mono">{{ dueTotal }}</strong>
+        <strong :key="dueTotal" class="mono">{{ dueTotal }}</strong>
         <span>项</span>
       </div>
       <p class="overview-note">
@@ -145,4 +145,5 @@ defineProps<{
     }
   }
 }
+.overview-number strong { display: inline-block; animation: rise 260ms var(--out); font-variant-numeric: tabular-nums; }
 </style>

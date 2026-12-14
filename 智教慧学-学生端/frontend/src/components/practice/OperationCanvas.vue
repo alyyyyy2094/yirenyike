@@ -369,4 +369,17 @@ onBeforeUnmount(() => window.clearTimeout(flashTimer))
     justify-content: center;
   }
 }
+
+.stack-col .cell.filled, .queue-row .cell.filled, .list-area .cell.filled {
+  animation: insert-cell 320ms var(--spring);
+  &.flash { animation: insert-cell 320ms var(--spring), cell-flash 480ms ease; }
+}
+.stack-col { --entry-x: 0px; --entry-y: -20px; }
+.queue-row { --entry-x: 20px; --entry-y: 0px; }
+.list-area { --entry-x: 0px; --entry-y: 12px; }
+@keyframes insert-cell {
+  from { opacity: 0; translate: var(--entry-x) var(--entry-y); }
+}
+.visit-badge { animation: confirm 300ms var(--out); }
+.list-arrow { animation: aly-fade-in 320ms; }
 </style>

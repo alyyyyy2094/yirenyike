@@ -289,7 +289,7 @@ onMounted(async () => {
                   @click="openStep(nextOutsideWeek)">{{ nextActionLabel }} <ArrowRight :size="16" /></button>
               </div>
             </div>
-            <ol v-if="weekly.length" class="week-list">
+            <ol v-if="weekly.length" class="week-list stagger">
               <li v-for="step in weekly" :key="step.id" class="week-item" :class="stepClass(step)">
                 <span class="week-index" aria-hidden="true"><CheckCircle2 v-if="step.completed" :size="17" /><template v-else>{{ step.position }}</template></span>
                 <div class="week-content">
@@ -460,4 +460,20 @@ onMounted(async () => {
 @media (max-width: 1060px) { .route-grid { grid-template-columns: minmax(0, 1fr) minmax(220px,245px); } }
 @media (max-width: 760px) { .route-grid,.route-empty { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) { .week-item { gap: 6px; } .week-content { padding-inline: 9px; } .next-btn { width: 100%; } }
+
+.route-grid { gap: var(--section-gap); }
+.week-list { row-gap: 16px; }
+.week-item.step-done:not(:last-child)::after {
+  content: ''; position: absolute; left: 14px; top: 39px;
+  height: calc(100% - 13px); width: 2px; background: var(--green);
+  transform-origin: top; animation: route-line 460ms var(--out) 100ms backwards;
+}
+.week-item.step-done h3 { color: var(--text-secondary); }
+.week-content { transition: background-color 280ms, border-color 280ms; }
+.week-list::before { transform-origin: top; animation: route-line 650ms var(--out); }
+@keyframes route-line { from { scale: 1 0; } }
+.week-index { transition: background-color 280ms, color 280ms; }
+.step-next .week-index, .step-done .week-index svg { animation: confirm 380ms var(--out); }
+.later-block[open] > ol { animation: rise var(--motion-base) var(--out); }
+
 </style>

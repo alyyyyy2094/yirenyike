@@ -345,4 +345,5 @@ function widthOf(count: number) {
     flex: 1;
   }
 }
+.rank-fill { transform-origin: left; animation: unfold 520ms var(--out); }
 </style>

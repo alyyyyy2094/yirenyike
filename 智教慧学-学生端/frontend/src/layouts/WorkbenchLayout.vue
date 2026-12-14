@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
         <RouterView v-slot="{ Component }">
           <!-- 目标练习切站需要隔离页面实例，避免旧题响应覆盖新站。 -->
           <component v-if="reducedMotion" :is="Component" :key="practiceGoal ? route.fullPath : route.path" />
-          <Transition v-else name="page" mode="out-in" :duration="{ enter: 180, leave: 120 }">
+          <Transition v-else name="page" mode="out-in">
             <component :is="Component" :key="practiceGoal ? route.fullPath : route.path" />
           </Transition>
         </RouterView>

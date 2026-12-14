@@ -50,17 +50,17 @@ const hasRecords = computed(() => Boolean(learner.value?.has_records))
         </p>
       </div>
 
-      <div class="hero-metrics" aria-label="整课关键数字">
+      <div class="hero-metrics stagger" aria-label="整课关键数字">
         <div class="hero-metric">
-          <span class="metric-number mono">{{ verified }}<small>/{{ total }}</small></span>
+          <span :key="'verified-' + verified" class="metric-number mono">{{ verified }}<small>/{{ total }}</small></span>
           <span class="metric-label">独立通过小节</span>
         </div>
         <div class="hero-metric">
-          <span class="metric-number mono">{{ attentionCount }}</span>
+          <span :key="'attentionCount-' + attentionCount" class="metric-number mono">{{ attentionCount }}</span>
           <span class="metric-label">条优先项</span>
         </div>
         <div class="hero-metric">
-          <span class="metric-number mono">{{ reviewDue }}</span>
+          <span :key="'reviewDue-' + reviewDue" class="metric-number mono">{{ reviewDue }}</span>
           <span class="metric-label">项今日到期复习</span>
         </div>
       </div>
@@ -163,12 +163,13 @@ const hasRecords = computed(() => Boolean(learner.value?.has_records))
 .hero-metric {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--bg-content) 72%, transparent);
-  backdrop-filter: blur(4px);
+  gap: 7px;
+  padding: 8px 0;
+
+  + .hero-metric {
+    padding-left: clamp(10px, 1.6vw, 24px);
+    border-left: 1px solid var(--bg-divider);
+  }
 }
 
 .metric-number {
@@ -271,6 +272,12 @@ const hasRecords = computed(() => Boolean(learner.value?.has_records))
     flex-direction: row;
     align-items: baseline;
     justify-content: space-between;
+
+    + .hero-metric {
+      border-left: 0;
+      border-top: 1px solid var(--bg-divider);
+      padding-left: 0;
+    }
   }
 
   .metric-number {
@@ -281,4 +288,5 @@ const hasRecords = computed(() => Boolean(learner.value?.has_records))
     margin-left: 0;
   }
 }
+.metric-number { animation: rise 280ms var(--out); font-variant-numeric: tabular-nums; }
 </style>

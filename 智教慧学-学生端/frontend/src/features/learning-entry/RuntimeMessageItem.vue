@@ -113,14 +113,14 @@ const emit = defineEmits<{
 
 <style scoped>
 .runtime-message-time { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: 11px; }
-.runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
+.runtime-chat-message { animation: rise 190ms var(--out); display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
 .runtime-chat-message.user { flex-direction: row-reverse; }
 .runtime-chat-bubble { min-width: 0; max-width: min(100%, 70ch); color: var(--text-primary); }
 .runtime-chat-message.user .runtime-chat-bubble {
   max-width: min(82%, 64ch); border-radius: 14px; padding: 8px 13px;
   background: var(--accent-soft, var(--bg-container));
 }
-.runtime-chat-bubble > p { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-chat-bubble > p { margin: 0; font-size: 16px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
 .runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: var(--bg-secondary); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
 .runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }

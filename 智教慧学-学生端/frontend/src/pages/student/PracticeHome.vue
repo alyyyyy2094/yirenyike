@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vIndicator } from '@/motion'
 import { STUDENT_LIBRARY, STUDENT_OPERATION, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 题目练习 —— 练习中枢（aly 风格）。
@@ -123,7 +124,7 @@ const navigateToPanel = (course: Course) => {
       </header>
 
       <!-- 标签行 -->
-      <div class="course-tabs" role="group" aria-label="练习分区">
+      <div v-indicator class="course-tabs" role="group" aria-label="练习分区">
         <button class="course-tab" type="button" :aria-pressed="activeKey === 'practice'" :class="{ active: activeKey === 'practice' }" @click="switchTab('practice')">练习</button>
         <button class="course-tab" type="button" :aria-pressed="activeKey === 'browse'" :class="{ active: activeKey === 'browse' }" @click="switchTab('browse')">分类题库</button>
         <button class="course-tab" type="button" :aria-pressed="activeKey === 'records'" :class="{ active: activeKey === 'records' }" @click="switchTab('records')">做题记录</button>
@@ -131,7 +132,7 @@ const navigateToPanel = (course: Course) => {
       </div>
 
       <!-- 练习：模块网格（含三态统计与刷题入口） -->
-      <section v-if="activeKey === 'practice'" class="module-grid">
+      <section v-if="activeKey === 'practice'" class="module-grid stagger">
         <!-- 加载中 -->
         <div v-if="loading" class="module-card">
           <div class="aly-empty"><span>正在加载课程…</span></div>
@@ -203,7 +204,7 @@ const navigateToPanel = (course: Course) => {
 .module-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 16px;
+  gap: var(--card-gap);
 }
 
 .module-empty {
@@ -215,7 +216,7 @@ const navigateToPanel = (course: Course) => {
   background: var(--bg-secondary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-md);
-  padding: 24px 20px;
+  padding: var(--panel-pad);
   min-height: 150px;
   display: flex;
   flex-direction: column;
@@ -272,4 +273,6 @@ const navigateToPanel = (course: Course) => {
     gap: 8px;
   }
 }
+.module-ico { transition: scale var(--motion-base) var(--spring); }
+.module-card:focus-within .module-ico { scale: 1.05; }
 </style>

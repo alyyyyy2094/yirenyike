@@ -149,4 +149,6 @@ const emit = defineEmits<{ retry: [] }>()
     border-radius: 14px;
   }
 }
+.fc-bar { transform-origin: bottom; animation: grow 520ms var(--out); transition: height 360ms var(--out); }
+@keyframes grow { from { scale: 1 0; } }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { quietMode } from '@/motion'
 /**
  * 偏好设置 —— user_preferences 档位（已接真实接口 2026-10-08）。
  * 全部字段可选：缺失时走默认档（直答优先、解释风格中性），个性化安静降级。
@@ -170,6 +171,16 @@ const capabilityNotes: { name: string; note: string }[] = [
             </div>
           </div>
 
+          <div class="form-row">
+            <span class="form-label">减少动态效果</span>
+            <div class="form-body">
+              <button class="switch" type="button" role="switch" aria-label="减少动态效果"
+                :aria-checked="quietMode" :class="{ on: quietMode }" @click="quietMode = !quietMode">
+                <span class="switch-knob" />
+              </button>
+              <span class="form-hint">仅保存在本浏览器，即时生效。系统开启减少动态效果时始终遵循系统设置。</span>
+            </div>
+          </div>
           <div class="form-row">
             <label class="form-label">AI个性化开关</label>
             <div class="form-body">
@@ -404,4 +415,7 @@ const capabilityNotes: { name: string; note: string }[] = [
   .config-row { align-items: flex-start; flex-wrap: wrap; }
   .config-row .config-note { min-width: 120px; text-align: start; }
 }
+.aly-container { max-width: 860px; }
+.switch .switch-knob { transition: transform 280ms var(--spring); }
+.option { transition: background-color var(--motion-fast), border-color var(--motion-fast); }
 </style>

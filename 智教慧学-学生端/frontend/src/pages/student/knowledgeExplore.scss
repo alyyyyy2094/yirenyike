@@ -524,3 +524,6 @@
     font-size: 14px;
   }
 }
+.textbook-chapter { padding-block: 24px; }
+.textbook-section { padding-block: 12px; }
+.textbook-contents, .skill-path-recommend { animation: rise 240ms var(--out); }

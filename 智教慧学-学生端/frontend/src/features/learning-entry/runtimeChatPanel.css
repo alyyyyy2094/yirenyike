@@ -26,7 +26,7 @@
 .runtime-task-goal strong { font-size: 13px; font-weight: 600; }
 .runtime-task-goal span { color: var(--text-secondary); }
 .runtime-task small { color: var(--text-secondary); font-size: 11px; }
-.runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 2px 0 0; }
+.runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px 0 0; }
 .runtime-tool { border: 1px solid var(--bg-divider); border-radius: 999px; background: transparent; padding: 0; }
 .runtime-tool-trigger {
   padding: 5px 11px;
@@ -80,8 +80,8 @@
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
 .runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin-block-start: 10px; }
-.runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
-.runtime-chat-empty { margin: auto; padding: 32px 14px 24px; text-align: center; color: var(--text-secondary); font-size: 15px; }
+.runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: clamp(22px, 2vw, 32px); min-height: 220px; padding: 12px 0; margin: 0; }
+.runtime-chat-empty { animation: rise 300ms var(--out); margin: auto; padding: 32px 14px 24px; text-align: center; color: var(--text-secondary); font-size: 15px; }
 .runtime-chat-empty strong { display: block; margin-bottom: 6px; color: var(--text-primary); font-size: clamp(20px, 2.6vw, 32px); font-weight: 730; }
 .runtime-chat-log.quiet-log { flex: none; min-height: 0; padding: 0; }
 .runtime-chat-error { color: var(--red); font-size: 13px; }

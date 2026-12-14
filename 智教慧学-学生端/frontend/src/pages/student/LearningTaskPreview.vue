@@ -200,7 +200,7 @@ function nextButtonText(run: PreviewRun) {
               <button role="tab" :aria-selected="filter === 'finished'" :class="{ active: filter === 'finished' }" @click="filter = 'finished'">已结束<span>{{ finished.length }}</span></button>
             </div>
             <div v-if="!visibleRuns.length" class="empty-state"><Target :size="28" /><h3>{{ filter === 'ongoing' ? '暂无待继续的目标' : '暂无已结束的目标' }}</h3></div>
-            <div v-if="visibleRuns.length" class="task-list">
+            <div v-if="visibleRuns.length" class="task-list stagger">
             <article v-for="run in visibleRuns" :key="run.id" class="task-card" :class="{ 'is-paused': run.status === 'paused' }">
               <div class="task-topline"><span class="task-source"><component :is="run.kind === 'review' ? ListChecks : GitBranch" :size="13" />{{ SOURCE_LABELS[run.source] }}</span><span class="status-pill" :class="run.status"><span />{{ statusText(run) }}</span></div>
               <h3>{{ run.goal }}</h3>
@@ -543,4 +543,6 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
   .result-card h2 { font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+.goal-composer, .learning-card { animation: rise 260ms var(--out); }
+.continue-button:active { scale: .97; }
 </style>

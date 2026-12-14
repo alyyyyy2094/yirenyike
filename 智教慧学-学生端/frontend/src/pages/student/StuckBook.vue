@@ -274,7 +274,7 @@ async function doDistillConfirm() {
 }
 
 .stuck-container {
-  gap: 20px;
+  gap: var(--section-gap);
 }
 
 .page-head {

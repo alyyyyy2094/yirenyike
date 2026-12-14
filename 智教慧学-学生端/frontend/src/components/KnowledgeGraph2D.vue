@@ -7,6 +7,7 @@
 </template>
 
 <script setup lang="ts">
+import { allowsMotion } from '@/motion'
 import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import * as echarts from 'echarts'
 import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
@@ -181,6 +182,9 @@ function updateChart() {
     : null
 
   chartInstance.value.setOption({
+    animation: allowsMotion(),
+    animationDuration: 350,
+    animationDurationUpdate: 260,
     backgroundColor: 'transparent',
     tooltip: {
       trigger: 'item',

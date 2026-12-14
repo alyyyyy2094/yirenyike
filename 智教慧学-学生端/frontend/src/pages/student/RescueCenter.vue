@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vIndicator } from '@/motion'
 /**
  * 期末急救 —— 试卷解析与复习路径（M1+M2）。
  * 以练代学：上传往年卷 → 按知识点归类（挂接基准图，不建图）→
@@ -57,7 +58,7 @@ function goPath() {
         <p class="page-sub">上传往年卷 → 考点归类 → 按考频×分值×薄弱排出复习路径，把时间花在最提分的地方</p>
       </header>
 
-      <div class="course-tabs" role="group" aria-label="期末急救分区">
+      <div v-indicator class="course-tabs" role="group" aria-label="期末急救分区">
         <button
           v-for="t in tabs"
           :key="t.key"

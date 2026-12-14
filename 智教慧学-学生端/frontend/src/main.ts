@@ -6,6 +6,7 @@ import router from './router'
 import { LOGIN_PATH, STUDENT_HOME } from './router/paths'
 // 在挂载前应用课程主题，避免主题闪烁。
 import './theme'
+import './motion'
 import '@fontsource/inconsolata/400.css'
 import '@fontsource/inconsolata/600.css'
 import './styles/aly.scss'

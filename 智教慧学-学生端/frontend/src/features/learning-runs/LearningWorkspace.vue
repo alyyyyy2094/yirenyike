@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { STUDENT_EVIDENCE, STUDENT_KNOWLEDGE, STUDENT_ROUTE, STUDENT_STUDY } from '@/router/paths'
+import { allowsMotion } from '@/motion'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowRight, BookOpen, ChevronRight, History, ListChecks } from 'lucide-vue-next'
@@ -213,6 +214,20 @@ onBeforeUnmount(() => {
   releaseBackground()
   window.removeEventListener('keydown', onWorkspaceKeydown)
 })
+
+const focused = ref(false)
+const lesson = ref<HTMLElement>()
+// 只过渡内容，不重建作答组件或清空输入。
+watch(() => currentActivity.value?.id, (id, last) => {
+  if (!id || !last || !allowsMotion()) return
+  const steps = currentRun.value?.activities ?? []
+  const index = (key: typeof id) => steps.findIndex(step => step.id === key)
+  const offset = index(id) < index(last) ? -16 : 16
+  lesson.value?.animate?.([
+    { opacity: .35, transform: `translateX(${offset}px)` },
+    { opacity: 1, transform: 'none' },
+  ], { duration: 240, easing: 'ease-out' })
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -234,6 +249,9 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="workspace-header-actions">
+            <button v-if="currentRun && chatTaskMode" class="ws-btn" type="button" :aria-pressed="focused" @click="focused = !focused">
+              {{ focused ? '显示步骤与资料' : '专注学习' }}
+            </button>
             <button v-if="resumableRun && !currentRun" class="ws-btn" @click="tasks.open(resumableRun)">
               继续上次学习<ArrowRight :size="14" />
             </button>
@@ -336,16 +354,16 @@ onBeforeUnmount(() => {
         @verify-bfs="prepareBfsVerification"
         @task-mode-change="syncChatTaskMode"
       >
-        <div v-if="currentRun || !requestedTask" class="conversation-grid" :class="{ 'with-lesson': currentRun && chatTaskMode }">
+        <div v-if="currentRun || !requestedTask" class="conversation-grid" :class="{ 'with-lesson': currentRun && chatTaskMode && !focused }">
           <section class="conversation-thread" aria-label="学习对话">
-            <div v-if="currentRun && chatTaskMode" class="conversation-activity">
+            <div v-if="currentRun && chatTaskMode" ref="lesson" class="conversation-activity">
               <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)"
                 @find-references="(topic, section) => runtimeChatPanel?.findReadingReferences(topic, section)"
             @review-reading="showActivityReview" />
             </div>
             <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
           </section>
-          <aside v-if="currentRun && chatTaskMode" class="lesson-context" aria-label="本节上下文">
+          <aside v-if="currentRun && chatTaskMode && !focused" class="lesson-context" aria-label="本节上下文">
             <section class="ws-card">
               <h2>本节步骤</h2>
               <p v-if="currentRun.activities.length" class="ws-muted">已完成 {{ completedActivities }} / {{ currentRun.activities.length }} 步</p>
