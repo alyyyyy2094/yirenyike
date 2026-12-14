@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.execution_site import dispatch, site
 from app.core.config import settings
 from app.core.unit_of_work import checkpoint_or_commit, reset_session_after_error
+from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningRun, LearningWorkspaceContext
 from app.models.teaching_runtime import LearningConversation, LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
@@ -30,6 +31,7 @@ from app.services.teaching_runtime.contracts import (
 )
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_reading_guide import reading_focus, reading_guide
+from app.services.teaching_runtime.lesson import entity_exists, frame_exists
 from app.services.teaching_runtime.p3.common import (
     ConversationContext,
     TurnCancelled,
@@ -322,6 +324,47 @@ class SessionMixin:
             context["reading_focus"] = {**focus.model_dump(), "label": selected[0], "excerpt": selected[1]}
         return context, True
 
+    async def _validated_visual_focus(self, student: int, course_id: int, conversation_id: str,
+                                      focus, next_revision: int) -> dict:
+        """回读本人回合与产物；只接受当前会话中仍可见的图和步骤。"""
+        data = focus.model_dump(mode="json", exclude_none=True)
+        prior = None
+        if focus.base_turn_id:
+            prior = await self.db.scalar(select(LearningTurn).where(
+                LearningTurn.id == focus.base_turn_id,
+                LearningTurn.stu_id == student,
+                LearningTurn.conversation_id == conversation_id,
+                LearningTurn.status == "finished",
+                LearningTurn.revision < next_revision,
+                LearningTurn.deleted_at.is_(None),
+            ))
+            if prior is None:
+                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "引用的教学回合已变化，请刷新后重试")
+        if focus.artifact_id:
+            if prior is None:
+                raise problem(422, ErrorCode.INPUT_INVALID, "引用图产物需要同时提供 base_turn_id")
+            artifacts = (prior.result or {}).get("artifacts") or []
+            artifact = next((item for item in artifacts
+                             if item.get("artifact_id") == focus.artifact_id), None)
+            if artifact is None or artifact.get("status") != "validated" \
+                    or artifact.get("type") not in ("simulate_example", "example_comparison"):
+                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "引用的图产物已不可用")
+            if focus.frame_id and not frame_exists(artifact, focus.frame_id):
+                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "引用的步骤已变化，请重新选择")
+            if focus.entity_ids and not entity_exists(artifact, focus.entity_ids):
+                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "引用的元素不在该图中，请重新选择")
+            case = (artifact.get("data") or {}).get("after") \
+                if artifact.get("type") == "example_comparison" else (artifact.get("data") or {})
+            data["artifact_type"] = artifact.get("type")
+            if algorithm := (case or {}).get("algorithm"):
+                data["algorithm"] = str(algorithm)[:40]
+        if focus.node_id:
+            course = await self._course(student, course_id)
+            graph = await self.db.get(KgGraph, int(course.kg_id)) if course and course.kg_id else None
+            if graph is None or graph.graph_name != focus.graph_name or graph.status != "completed":
+                raise problem(404, ErrorCode.NOT_FOUND, "当前课程没有该知识图谱")
+        return data
+
     async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
         if body.command is not None and body.command.kind == "formal" \
                 and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
@@ -352,6 +395,8 @@ class SessionMixin:
             payload.pop("material", None)
         if body.reading_focus is None:
             payload.pop("reading_focus", None)
+        if body.visual_focus is None:
+            payload.pop("visual_focus", None)
         payload["course_id"] = course_id
         payload["capability"] = capability
         payload["capability_source"] = capability_source
@@ -390,6 +435,10 @@ class SessionMixin:
         task_context, task_context_provided = await self._validated_task_context(student, course_id, body)
         payload["task_context"] = task_context
         payload["task_context_provided"] = task_context_provided
+        if body.visual_focus is not None:
+            payload["visual_focus"] = await self._validated_visual_focus(
+                student, course_id, conversation_id, body.visual_focus, int(context.revision or 0) + 1,
+            )
         if body.material is not None:
             payload["display_message"] = f"{body.message}\n\n附件：{body.material.name}"
         if focus := task_context.get("reading_focus"):

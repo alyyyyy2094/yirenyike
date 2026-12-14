@@ -170,22 +170,37 @@ def quick_partition_once(values: list[int]) -> list[int]:
 
 
 def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
-                          scheme: str = "pit", detailed: bool = False) -> list[dict]:
-    """第一趟划分；默认教材挖坑法（基准移到左端）。"""
+                          scheme: str = "pit", detailed: bool = False,
+                          track_ids: bool = False) -> list[dict]:
+    """第一趟划分；默认教材挖坑法（基准移到左端）。
+
+    ``track_ids`` 打开时每帧附 ``ids``：空槽为 None，其余为该位置元素在原数组中的
+    下标。重复值只按身份移动，不按值反查位置。
+    """
     if pivot_index < 0 or pivot_index >= len(values):
         raise ValueError("pivot_index 超出数组范围")
     array = list(values)
     pivot = array[pivot_index]
+    ids = list(range(len(values)))
     steps: list[dict] = []
+
+    def with_ids(row: dict) -> dict:
+        if track_ids:
+            row["ids"] = ids.copy()
+        return row
+
     if scheme == "pit":
         if pivot_index != 0:
             array[0], array[pivot_index] = array[pivot_index], array[0]
-            steps.append({"text": f"把基准 {pivot} 换到左端，数组={array}", "array": array.copy()})
+            ids[0], ids[pivot_index] = ids[pivot_index], ids[0]
+            steps.append(with_ids({"text": f"把基准 {pivot} 换到左端，数组={array}", "array": array.copy()}))
         low, high = 0, len(array) - 1
+        pivot_id = ids[0]
+        ids[0] = None
         if detailed:
             def frame(label: str, text: str, hole: int | None) -> None:
-                steps.append(dict(label=label, text=text, low=low, high=high, hole=hole,
-                                  pivot=pivot, array=array.copy()))
+                steps.append(with_ids(dict(label=label, text=text, low=low, high=high, hole=hole,
+                                           pivot=pivot, array=array.copy())))
 
             frame("保存枢轴", f"把枢轴 {pivot} 单独保存。左端成为空位，先从右端寻找能填左边的值。", low)
         while low < high:
@@ -197,13 +212,14 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
                 if detailed:
                     frame("右指针停位", f"下标 {high} 的 {array[high]} < 枢轴 {pivot}，high 停在这里。", low)
                 array[low] = array[high]
+                ids[low], ids[high] = ids[high], None
                 if detailed:
                     frame("写回左侧", f"把 {array[low]} 填入下标 {low}，原来的下标 {high} 成为空位。", high)
                 else:
-                    steps.append({
+                    steps.append(with_ids({
                         "text": f"从右向左找到 {array[low]} < 基准 {pivot}，填入左坑 {low}，数组={array}",
                         "array": array.copy(), "low": low, "high": high,
-                    })
+                    }))
                 low += 1
             while low < high and array[low] <= pivot:
                 if detailed:
@@ -213,32 +229,35 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
                 if detailed:
                     frame("左指针停位", f"下标 {low} 的 {array[low]} > 枢轴 {pivot}，low 停在这里。", high)
                 array[high] = array[low]
+                ids[high], ids[low] = ids[low], None
                 if detailed:
                     frame("写回右侧", f"把 {array[high]} 填入下标 {high}，原来的下标 {low} 成为空位。", low)
                 else:
-                    steps.append({
+                    steps.append(with_ids({
                         "text": f"从左向右找到 {array[high]} > 基准 {pivot}，填入右坑 {high}，数组={array}",
                         "array": array.copy(), "low": low, "high": high,
-                    })
+                    }))
                 high -= 1
         array[low] = pivot
+        ids[low] = pivot_id
         if detailed:
             frame("枢轴归位", f"low 和 high 在下标 {low} 相遇。把保存的 {pivot} 放回这里，两侧随后可分别排序。", None)
             steps[-1]["pivot_position"] = low
         else:
-            steps.append({
+            steps.append(with_ids({
                 "text": f"基准 {pivot} 填入位置 {low}，第一趟划分完成，数组={array}",
                 "array": array.copy(), "pivot_position": low,
-            })
+            }))
         return steps
     if scheme == "swap":
         low, high = 0, len(array) - 1
         if pivot_index != 0:
             array[0], array[pivot_index] = array[pivot_index], array[0]
+            ids[0], ids[pivot_index] = ids[pivot_index], ids[0]
 
         def frame(label: str, text: str) -> None:
-            steps.append(dict(label=label, text=text, array=array.copy(),
-                              low=low, high=high, pivot=pivot))
+            steps.append(with_ids(dict(label=label, text=text, array=array.copy(),
+                                       low=low, high=high, pivot=pivot)))
 
         frame("选定枢轴", f"将 {pivot} 作为左端枢轴。指针从两端开始，先从右向左找小于枢轴的值。")
         while low < high:
@@ -253,32 +272,122 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
             if low < high:
                 frame("左指针停位", f"low 从 {start} 移到 {low}，遇到大于枢轴的值。")
                 array[low], array[high] = array[high], array[low]
+                ids[low], ids[high] = ids[high], ids[low]
                 frame("交换两端", f"直接交换下标 {low} 与 {high} 的元素。")
         array[0], array[low] = array[low], array[0]
+        ids[0], ids[low] = ids[low], ids[0]
         frame("枢轴归位", f"在下标 {low} 相遇，交换左端枢轴和相遇位置的元素。")
         steps[-1]["pivot_position"] = low
         return steps
     if scheme == "lomuto":
         if pivot_index != len(array) - 1:
             array[pivot_index], array[-1] = array[-1], array[pivot_index]
-            steps.append({"text": f"把基准 {pivot} 换到右端，数组={array}", "array": array.copy()})
+            ids[pivot_index], ids[-1] = ids[-1], ids[pivot_index]
+            steps.append(with_ids({"label": "选定枢轴", "text": f"把基准 {pivot} 换到右端，数组={array}",
+                                   "array": array.copy()}))
         i = 0
         for j in range(len(array) - 1):
             if array[j] <= pivot:
                 if i != j:
                     array[i], array[j] = array[j], array[i]
-                    steps.append({
+                    ids[i], ids[j] = ids[j], ids[i]
+                    steps.append(with_ids({
+                        "label": "交换元素",
                         "text": f"{array[i]} ≤ 基准 {pivot}，与位置 {i} 交换，数组={array}",
                         "array": array.copy(), "low": i, "high": j,
-                    })
+                    }))
                 i += 1
         array[i], array[-1] = array[-1], array[i]
-        steps.append({
+        ids[i], ids[-1] = ids[-1], ids[i]
+        steps.append(with_ids({
+            "label": "枢轴归位",
             "text": f"基准 {pivot} 与位置 {i} 交换，第一趟划分完成，数组={array}",
-            "array": array.copy(), "pivot_position": i,
-        })
+            "array": array.copy(), "low": 0, "high": len(array) - 1, "pivot_position": i,
+        }))
         return steps
     raise ValueError("partition_scheme 只支持 pit、swap 或 lomuto")
+
+
+def quick_sort_trace(values: list[int], *, scheme: str = "pit") -> list[dict]:
+    """完整快速排序的递归区间轨迹；首元素枢轴，按挖坑法原地划分。
+
+    每帧带 ``slots``（元素身份，空位为 None）与 ``array``，``lo/hi`` 是当前
+    处理区间，``sorting`` 是当前递归栈，``done`` 是已确定最终位置的下标集合。
+    """
+    if scheme != "pit":
+        raise ValueError("完整快速排序目前只提供挖坑法轨迹。")
+    if not values:
+        raise ValueError("数组不能为空。")
+    array = list(values)
+    ids = list(range(len(values)))
+    done: set[int] = set()
+    sorting: list[tuple[int, int]] = [(0, len(array) - 1)]
+    frames: list[dict] = []
+
+    def frame(label: str, note: str, lo: int, hi: int, *, pivot: int | None = None,
+              pivot_position: int | None = None) -> None:
+        row = {
+            "phase": "partition", "label": label, "note": note,
+            "array": array.copy(), "slots": ids.copy(), "lo": lo, "hi": hi,
+            "sorting": [list(item) for item in sorting], "done": sorted(done),
+        }
+        if pivot is not None:
+            row["pivot"] = pivot
+        if pivot_position is not None:
+            row["pivot_position"] = pivot_position
+        frames.append(row)
+
+    def sort(lo: int, hi: int) -> None:
+        if lo > hi:
+            if not frames:
+                frame("空区间", "范围内没有元素。", lo, hi)
+            return
+        if lo == hi:
+            done.add(lo)
+            frame("单元素区间", f"下标 {lo} 只有一个元素，已就位。", lo, hi)
+            sorting.pop()
+            return
+        pivot = array[lo]
+        pivot_id = ids[lo]
+        ids[lo] = None
+        frame("保存枢轴", f"在区间 [{lo},{hi}] 取首元素 {pivot} 为枢轴，左端成为空位。", lo, hi, pivot=pivot)
+        low, high = lo, hi
+        while low < high:
+            while low < high and array[high] >= pivot:
+                high -= 1
+            if low < high:
+                array[low] = array[high]
+                ids[low], ids[high] = ids[high], None
+                frame("写回左侧", f"把 {array[low]} 填入下标 {low}，原来的下标 {high} 成为空位。",
+                      lo, hi, pivot=pivot)
+                low += 1
+            while low < high and array[low] <= pivot:
+                low += 1
+            if low < high:
+                array[high] = array[low]
+                ids[high], ids[low] = ids[low], None
+                frame("写回右侧", f"把 {array[high]} 填入下标 {high}，原来的下标 {low} 成为空位。",
+                      lo, hi, pivot=pivot)
+                high -= 1
+        array[low] = pivot
+        ids[low] = pivot_id
+        done.add(low)
+        frame("枢轴归位", f"枢轴 {pivot} 落在下标 {low}，左小右大。接下来分别处理两侧区间。",
+              lo, hi, pivot=pivot, pivot_position=low)
+        if low - 1 >= lo:
+            sorting.append((lo, low - 1))
+            frame("进入左区间", f"递归处理 [{lo},{low - 1}]。", lo, low - 1)
+            sort(lo, low - 1)
+        if low + 1 <= hi:
+            sorting.append((low + 1, hi))
+            frame("进入右区间", f"递归处理 [{low + 1},{hi}]。", low + 1, hi)
+            sort(low + 1, hi)
+        sorting.pop()
+        frame("区间完成", f"[{lo},{hi}] 已全部就位。", lo, hi)
+
+    frame("开始", "对整个数组做快速排序，首元素为枢轴。", 0, len(array) - 1)
+    sort(0, len(array) - 1)
+    return frames
 
 
 def binary_search_trace(values: list[int], target: int) -> list[dict]:

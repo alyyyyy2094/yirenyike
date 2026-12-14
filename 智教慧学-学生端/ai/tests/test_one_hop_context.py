@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.kg_pipeline.neighbors import extract_neighborhood
 from app.kg_pipeline.one_hop_context import select_one_hop
 
 
@@ -60,6 +61,24 @@ def test_untrusted_prerequisite_is_not_hard_context():
     ]
     assert select_one_hop(_nodes(), edges, "bt") == []
     assert len(select_one_hop(_nodes(), edges, "bt", include_pedagogy=True)) == 1
+
+
+def test_neighborhood_marks_only_fact_prerequisites():
+    full = {
+        "nodes": [
+            {"id": "tree", "name": "树", "type": "Concept"},
+            {"id": "bt", "name": "二叉树", "type": "Concept"},
+            {"id": "note", "name": "笔记", "type": "Concept"},
+        ],
+        "edges": [
+            _edge("tree", "bt", "依赖", layer="fact", review_status="reviewed"),
+            _edge("note", "bt", "依赖", layer="pedagogy", review_status="draft"),
+        ],
+    }
+    sub = extract_neighborhood(full, "bt", 10)
+    edges = {edge["source"]: edge for edge in sub["edges"]}
+    assert edges["tree"]["layer"] == "fact" and edges["tree"]["prerequisite"] is True
+    assert edges["note"]["layer"] == "pedagogy" and edges["note"]["prerequisite"] is False
 
 
 def test_center_can_be_name_and_unknown_raises():

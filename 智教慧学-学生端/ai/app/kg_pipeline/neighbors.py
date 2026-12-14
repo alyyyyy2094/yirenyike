@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 
 from app.kg_pipeline.age_client import execute_cypher
+from app.kg_pipeline.dependency_audit import PREREQ_RELATIONS
 from app.kg_pipeline.queries import GraphQueryError, _strip_agtype
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
 
@@ -213,15 +214,24 @@ def extract_neighborhood(
 
     sub_ids = kept | {node_id}
     sub_nodes = [node_map[nid] for nid in sub_ids if nid in node_map]
-    sub_edges = [
-        {
+    sub_edges = []
+    for edge in edges:
+        if edge.get("source") not in sub_ids or edge.get("target") not in sub_ids:
+            continue
+        relationship = edge.get("relationship_name", "")
+        layer = edge.get("layer") or ""
+        sub_edges.append({
             "source": edge["source"],
             "target": edge["target"],
-            "relationship_name": edge.get("relationship_name", ""),
-        }
-        for edge in edges
-        if edge.get("source") in sub_ids and edge.get("target") in sub_ids
-    ]
+            "relationship_name": relationship,
+            "layer": layer,
+            # 只有事实层且关系词明确为依赖/前提时才允许前端称“先修”；
+            # 普通关联、教材目录和 pedagogy 边不得升级为学习路径。
+            "prerequisite": layer == "fact" and relationship in PREREQ_RELATIONS,
+            "description": edge.get("description", ""),
+            "confidence": edge.get("confidence"),
+            "review_status": edge.get("review_status"),
+        })
     return {
         "center_id": node_id,
         "total_neighbors": len(neighbor_ids),

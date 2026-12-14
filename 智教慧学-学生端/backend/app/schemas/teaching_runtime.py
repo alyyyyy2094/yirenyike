@@ -78,6 +78,36 @@ class RuntimeReadingFocus(BaseModel):
     focus_id: str = Field(pattern=r"^[a-f0-9]{20}:(paragraphs|steps|example|method):[0-9]{1,4}$")
 
 
+class RuntimeVisualFocus(BaseModel):
+    """学生从上一回合的图或课程子图选中的稳定引用；不是模型生成的坐标或答案。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_turn_id: str | None = Field(default=None, min_length=1, max_length=64)
+    artifact_id: str | None = Field(default=None, min_length=1, max_length=64)
+    frame_id: str | None = Field(default=None, min_length=1, max_length=64)
+    entity_ids: list[str] = Field(default_factory=list, max_length=8)
+    graph_name: str | None = Field(default=None, max_length=120)
+    node_id: str | None = Field(default=None, max_length=64)
+    node_name: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def require_target(self):
+        if not any((self.base_turn_id, self.artifact_id, self.node_id)):
+            raise ValueError("visual_focus 至少需要 base_turn_id、artifact_id 或 node_id")
+        if self.frame_id and not self.artifact_id:
+            raise ValueError("frame_id 需要同时提供 artifact_id")
+        if self.node_id and not self.graph_name:
+            raise ValueError("node_id 需要同时提供 graph_name")
+        if self.artifact_id and self.node_id:
+            raise ValueError("一次只能引用一个图产物或一个课程节点")
+        if self.entity_ids and not self.artifact_id:
+            raise ValueError("entity_ids 需要同时提供 artifact_id")
+        if len(set(self.entity_ids)) != len(self.entity_ids):
+            raise ValueError("entity_ids 不得重复")
+        return self
+
+
 class AcceptRuntimeTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -97,6 +127,8 @@ class AcceptRuntimeTurn(BaseModel):
     run_id: str | None = Field(default=None, max_length=64)
     section_uid: str | None = Field(default=None, max_length=160)
     reading_focus: RuntimeReadingFocus | None = None
+    # 学生从上一回合的图/课程子图选中的引用；后端回读原回合与产物后再使用。
+    visual_focus: RuntimeVisualFocus | None = None
     expected_revision: int | None = Field(default=None, ge=0)
     expected_teaching_version: int | None = Field(default=None, ge=0)
 
@@ -109,6 +141,10 @@ class AcceptRuntimeTurn(BaseModel):
             or (self.command and self.command.kind != "auto") or self.capability not in (None, "tutor")
         ):
             raise ValueError("引用阅读位置需要当前任务和一条解释问题")
+        if self.reading_focus and self.visual_focus:
+            raise ValueError("阅读位置与图上选点不能同时提交")
+        if self.visual_focus and self.material:
+            raise ValueError("引用图上选点时不能同时提交附件")
         return self
 
 

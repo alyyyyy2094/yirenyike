@@ -98,8 +98,10 @@
                 1
               ],
               "pivot": 0,
+              "scheme": "pit",
               "frames": [
                 {
+                  "id": "p0",
                   "slots": [
                     null,
                     1,
@@ -111,9 +113,11 @@
                   "lo": 0,
                   "hi": 5,
                   "label": "保存枢轴",
-                  "note": "把枢轴 6 单独保存。左端成为空位，先从右端寻找能填左边的值。"
+                  "note": "把枢轴 6 单独保存。左端成为空位，先从右端寻找能填左边的值。",
+                  "line": 0
                 },
                 {
+                  "id": "p1",
                   "slots": [
                     null,
                     1,
@@ -125,9 +129,11 @@
                   "lo": 0,
                   "hi": 5,
                   "label": "右指针停位",
-                  "note": "下标 5 的 1 < 枢轴 6，high 停在这里。"
+                  "note": "下标 5 的 1 < 枢轴 6，high 停在这里。",
+                  "line": 2
                 },
                 {
+                  "id": "p2",
                   "slots": [
                     5,
                     1,
@@ -139,9 +145,11 @@
                   "lo": 0,
                   "hi": 5,
                   "label": "写回左侧",
-                  "note": "把 1 填入下标 0，原来的下标 5 成为空位。"
+                  "note": "把 1 填入下标 0，原来的下标 5 成为空位。",
+                  "line": 3
                 },
                 {
+                  "id": "p3",
                   "slots": [
                     5,
                     1,
@@ -153,9 +161,11 @@
                   "lo": 1,
                   "hi": 5,
                   "label": "左指针继续右移",
-                  "note": "下标 1 的 3 ≤ 枢轴 6，留在左侧，low 右移。"
+                  "note": "下标 1 的 3 ≤ 枢轴 6，留在左侧，low 右移。",
+                  "line": 4
                 },
                 {
+                  "id": "p4",
                   "slots": [
                     5,
                     1,
@@ -167,9 +177,11 @@
                   "lo": 2,
                   "hi": 5,
                   "label": "左指针停位",
-                  "note": "下标 2 的 8 > 枢轴 6，low 停在这里。"
+                  "note": "下标 2 的 8 > 枢轴 6，low 停在这里。",
+                  "line": 4
                 },
                 {
+                  "id": "p5",
                   "slots": [
                     5,
                     1,
@@ -181,9 +193,11 @@
                   "lo": 2,
                   "hi": 5,
                   "label": "写回右侧",
-                  "note": "把 8 填入下标 5，原来的下标 2 成为空位。"
+                  "note": "把 8 填入下标 5，原来的下标 2 成为空位。",
+                  "line": 5
                 },
                 {
+                  "id": "p6",
                   "slots": [
                     5,
                     1,
@@ -195,9 +209,11 @@
                   "lo": 2,
                   "hi": 4,
                   "label": "右指针继续左移",
-                  "note": "下标 4 的 7 ≥ 枢轴 6，留在右侧，high 左移。"
+                  "note": "下标 4 的 7 ≥ 枢轴 6，留在右侧，high 左移。",
+                  "line": 2
                 },
                 {
+                  "id": "p7",
                   "slots": [
                     5,
                     1,
@@ -209,9 +225,11 @@
                   "lo": 2,
                   "hi": 3,
                   "label": "右指针停位",
-                  "note": "下标 3 的 2 < 枢轴 6，high 停在这里。"
+                  "note": "下标 3 的 2 < 枢轴 6，high 停在这里。",
+                  "line": 2
                 },
                 {
+                  "id": "p8",
                   "slots": [
                     5,
                     1,
@@ -223,9 +241,11 @@
                   "lo": 2,
                   "hi": 3,
                   "label": "写回左侧",
-                  "note": "把 2 填入下标 2，原来的下标 3 成为空位。"
+                  "note": "把 2 填入下标 2，原来的下标 3 成为空位。",
+                  "line": 3
                 },
                 {
+                  "id": "p9",
                   "slots": [
                     5,
                     1,
@@ -237,9 +257,25 @@
                   "lo": 3,
                   "hi": 3,
                   "label": "枢轴归位",
-                  "note": "low 和 high 在下标 3 相遇。把保存的 6 放回这里，两侧随后可分别排序。"
+                  "note": "low 和 high 在下标 3 相遇。把保存的 6 放回这里，两侧随后可分别排序。",
+                  "line": 6,
+                  "pivot_position": 3
                 }
               ],
+              "code": {
+                "template": "quick_partition.pit",
+                "version": "2026-12-14",
+                "label": "挖坑法一趟划分",
+                "lines": [
+                  "pivot = A[low]              # 保存枢轴，low 处成为空位",
+                  "while low < high:",
+                  "    while low < high and A[high] >= pivot: high -= 1",
+                  "    A[low] = A[high]        # 右端小值填入左坑",
+                  "    while low < high and A[low] <= pivot: low += 1",
+                  "    A[high] = A[low]        # 左端大值填入右坑",
+                  "A[low] = pivot              # 枢轴归位"
+                ]
+              },
               "artifact_id": "source-1"
             }
           ]
@@ -316,8 +352,10 @@
                 5
               ],
               "pivot": 0,
+              "scheme": "pit",
               "frames": [
                 {
+                  "id": "p0",
                   "slots": [
                     null,
                     1,
@@ -328,9 +366,11 @@
                   "lo": 0,
                   "hi": 4,
                   "label": "保存枢轴",
-                  "note": "把枢轴 4 单独保存。左端成为空位，先从右端寻找能填左边的值。"
+                  "note": "把枢轴 4 单独保存。左端成为空位，先从右端寻找能填左边的值。",
+                  "line": 0
                 },
                 {
+                  "id": "p1",
                   "slots": [
                     null,
                     1,
@@ -341,9 +381,11 @@
                   "lo": 0,
                   "hi": 4,
                   "label": "右指针继续左移",
-                  "note": "下标 4 的 5 ≥ 枢轴 4，留在右侧，high 左移。"
+                  "note": "下标 4 的 5 ≥ 枢轴 4，留在右侧，high 左移。",
+                  "line": 2
                 },
                 {
+                  "id": "p2",
                   "slots": [
                     null,
                     1,
@@ -354,9 +396,11 @@
                   "lo": 0,
                   "hi": 3,
                   "label": "右指针停位",
-                  "note": "下标 3 的 1 < 枢轴 4，high 停在这里。"
+                  "note": "下标 3 的 1 < 枢轴 4，high 停在这里。",
+                  "line": 2
                 },
                 {
+                  "id": "p3",
                   "slots": [
                     3,
                     1,
@@ -367,9 +411,11 @@
                   "lo": 0,
                   "hi": 3,
                   "label": "写回左侧",
-                  "note": "把 1 填入下标 0，原来的下标 3 成为空位。"
+                  "note": "把 1 填入下标 0，原来的下标 3 成为空位。",
+                  "line": 3
                 },
                 {
+                  "id": "p4",
                   "slots": [
                     3,
                     1,
@@ -380,9 +426,11 @@
                   "lo": 1,
                   "hi": 3,
                   "label": "左指针继续右移",
-                  "note": "下标 1 的 2 ≤ 枢轴 4，留在左侧，low 右移。"
+                  "note": "下标 1 的 2 ≤ 枢轴 4，留在左侧，low 右移。",
+                  "line": 4
                 },
                 {
+                  "id": "p5",
                   "slots": [
                     3,
                     1,
@@ -393,9 +441,11 @@
                   "lo": 2,
                   "hi": 3,
                   "label": "左指针继续右移",
-                  "note": "下标 2 的 4 ≤ 枢轴 4，留在左侧，low 右移。"
+                  "note": "下标 2 的 4 ≤ 枢轴 4，留在左侧，low 右移。",
+                  "line": 4
                 },
                 {
+                  "id": "p6",
                   "slots": [
                     3,
                     1,
@@ -406,9 +456,25 @@
                   "lo": 3,
                   "hi": 3,
                   "label": "枢轴归位",
-                  "note": "low 和 high 在下标 3 相遇。把保存的 4 放回这里，两侧随后可分别排序。"
+                  "note": "low 和 high 在下标 3 相遇。把保存的 4 放回这里，两侧随后可分别排序。",
+                  "line": 6,
+                  "pivot_position": 3
                 }
               ],
+              "code": {
+                "template": "quick_partition.pit",
+                "version": "2026-12-14",
+                "label": "挖坑法一趟划分",
+                "lines": [
+                  "pivot = A[low]              # 保存枢轴，low 处成为空位",
+                  "while low < high:",
+                  "    while low < high and A[high] >= pivot: high -= 1",
+                  "    A[low] = A[high]        # 右端小值填入左坑",
+                  "    while low < high and A[low] <= pivot: low += 1",
+                  "    A[high] = A[low]        # 左端大值填入右坑",
+                  "A[low] = pivot              # 枢轴归位"
+                ]
+              },
               "artifact_id": "source-1"
             }
           ]
@@ -571,15 +637,22 @@
               ],
               "frames": [
                 {
+                  "id": "t0",
                   "queue": [
                     "L",
                     "N"
                   ],
                   "path": [
                     "K"
-                  ]
+                  ],
+                  "active_bfs": "K",
+                  "active_dfs": "K",
+                  "label": "出队访问",
+                  "line_bfs": 2,
+                  "line_dfs": 2
                 },
                 {
+                  "id": "t1",
                   "queue": [
                     "N",
                     "M"
@@ -587,9 +660,15 @@
                   "path": [
                     "K",
                     "L"
-                  ]
+                  ],
+                  "active_bfs": "L",
+                  "active_dfs": "L",
+                  "label": "出队访问",
+                  "line_bfs": 2,
+                  "line_dfs": 2
                 },
                 {
+                  "id": "t2",
                   "queue": [
                     "M"
                   ],
@@ -597,16 +676,55 @@
                     "K",
                     "L",
                     "M"
-                  ]
+                  ],
+                  "active_bfs": "N",
+                  "active_dfs": "M",
+                  "label": "出队访问",
+                  "line_bfs": 2,
+                  "line_dfs": 2
                 },
                 {
+                  "id": "t3",
                   "queue": [],
                   "path": [
                     "K",
                     "N"
-                  ]
+                  ],
+                  "active_bfs": "M",
+                  "active_dfs": "N",
+                  "label": "出队访问",
+                  "line_bfs": 2,
+                  "line_dfs": 2
                 }
               ],
+              "codes": {
+                "bfs": {
+                  "template": "bfs",
+                  "version": "2026-12-14",
+                  "label": "广度优先遍历",
+                  "lines": [
+                    "queue = [start]; visited = {start}",
+                    "while queue:",
+                    "    u = queue.pop(0)",
+                    "    visit(u)",
+                    "    for v in neighbors(u):",
+                    "        if v not in visited:",
+                    "            visited.add(v); queue.append(v)"
+                  ]
+                },
+                "dfs": {
+                  "template": "dfs",
+                  "version": "2026-12-14",
+                  "label": "深度优先遍历",
+                  "lines": [
+                    "def dfs(u, path):",
+                    "    if u in visited: return",
+                    "    visited.add(u); visit(u)",
+                    "    for v in neighbors(u):",
+                    "        dfs(v, path + [u])"
+                  ]
+                }
+              },
               "artifact_id": "source-1"
             }
           ]
@@ -674,5 +792,5777 @@
       8,
       8
     ]
+  },
+  "path_visual": {
+    "message": "用 Dijkstra 求 A 到 D 的最短路径",
+    "result": {
+      "response_text": "从 A 出发。\n\n先确定距离更小的 C，再比较经过 B 的另一条路径。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "shortest_path",
+            "description": "Dijkstra；有向图；起点 A。",
+            "graph": {
+              "nodes": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ],
+              "edges": [
+                {
+                  "source": "A",
+                  "target": "B",
+                  "weight": 6
+                },
+                {
+                  "source": "B",
+                  "target": "D",
+                  "weight": 2
+                },
+                {
+                  "source": "A",
+                  "target": "C",
+                  "weight": 5
+                },
+                {
+                  "source": "C",
+                  "target": "D",
+                  "weight": 3
+                }
+              ],
+              "start": "A",
+              "target": "D",
+              "directed": true
+            },
+            "method": "dijkstra",
+            "directed": true,
+            "nodes": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "distances": {
+              "A": 0,
+              "B": 6,
+              "C": 5,
+              "D": 8
+            },
+            "routes": {
+              "A": [
+                "A"
+              ],
+              "B": [
+                "A",
+                "B"
+              ],
+              "C": [
+                "A",
+                "C"
+              ],
+              "D": [
+                "A",
+                "C",
+                "D"
+              ]
+            },
+            "target": "D",
+            "distance": 8,
+            "ties": {
+              "D": [
+                {
+                  "via": "C",
+                  "route": [
+                    "A",
+                    "C",
+                    "D"
+                  ],
+                  "distance": 8,
+                  "primary": true
+                },
+                {
+                  "via": "B",
+                  "route": [
+                    "A",
+                    "B",
+                    "D"
+                  ],
+                  "distance": 8
+                }
+              ]
+            },
+            "steps": [
+              {
+                "label": "初始化：起点为 0，其余为 ∞",
+                "selected": null,
+                "changed": [],
+                "distances": {
+                  "A": 0,
+                  "B": null,
+                  "C": null,
+                  "D": null
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": null,
+                  "C": null,
+                  "D": null
+                }
+              },
+              {
+                "label": "第 1 轮：确定 A",
+                "selected": "A",
+                "changed": [
+                  "B: min(∞, 0+6)=6，前驱改为 A",
+                  "C: min(∞, 0+5)=5，前驱改为 A"
+                ],
+                "distances": {
+                  "A": 0,
+                  "B": 6,
+                  "C": 5,
+                  "D": null
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": null
+                }
+              },
+              {
+                "label": "第 2 轮：确定 C",
+                "selected": "C",
+                "changed": [
+                  "D: min(∞, 5+3)=8，前驱改为 C"
+                ],
+                "distances": {
+                  "A": 0,
+                  "B": 6,
+                  "C": 5,
+                  "D": 8
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": "C"
+                }
+              },
+              {
+                "label": "第 3 轮：确定 B",
+                "selected": "B",
+                "changed": [],
+                "distances": {
+                  "A": 0,
+                  "B": 6,
+                  "C": 5,
+                  "D": 8
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": "C"
+                }
+              },
+              {
+                "label": "第 4 轮：确定 D",
+                "selected": "D",
+                "changed": [],
+                "distances": {
+                  "A": 0,
+                  "B": 6,
+                  "C": 5,
+                  "D": 8
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": "C"
+                },
+                "alternatives": {
+                  "D": [
+                    "B"
+                  ]
+                }
+              }
+            ],
+            "parameters": {
+              "algorithm": "shortest_path",
+              "start": "A",
+              "target_vertex": "D",
+              "path_method": "dijkstra",
+              "weighted_edges": [
+                [
+                  "A",
+                  "B",
+                  6
+                ],
+                [
+                  "B",
+                  "D",
+                  2
+                ],
+                [
+                  "A",
+                  "C",
+                  5
+                ],
+                [
+                  "C",
+                  "D",
+                  3
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 9,
+          "length": 35,
+          "visuals": [
+            {
+              "kind": "path",
+              "method": "dijkstra",
+              "directed": true,
+              "nodes": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ],
+              "edges": [
+                {
+                  "source": "A",
+                  "target": "B",
+                  "weight": 6
+                },
+                {
+                  "source": "B",
+                  "target": "D",
+                  "weight": 2
+                },
+                {
+                  "source": "A",
+                  "target": "C",
+                  "weight": 5
+                },
+                {
+                  "source": "C",
+                  "target": "D",
+                  "weight": 3
+                }
+              ],
+              "start": "A",
+              "target": "D",
+              "routes": {
+                "A": [
+                  "A"
+                ],
+                "B": [
+                  "A",
+                  "B"
+                ],
+                "C": [
+                  "A",
+                  "C"
+                ],
+                "D": [
+                  "A",
+                  "C",
+                  "D"
+                ]
+              },
+              "distance": 8,
+              "distances": {
+                "A": 0,
+                "B": 6,
+                "C": 5,
+                "D": 8
+              },
+              "ties": {
+                "D": [
+                  {
+                    "via": "C",
+                    "route": [
+                      "A",
+                      "C",
+                      "D"
+                    ],
+                    "distance": 8,
+                    "primary": true
+                  },
+                  {
+                    "via": "B",
+                    "route": [
+                      "A",
+                      "B",
+                      "D"
+                    ],
+                    "distance": 8
+                  }
+                ]
+              },
+              "frames": [
+                {
+                  "id": "p0",
+                  "selected": null,
+                  "distances": {
+                    "A": 0,
+                    "B": null,
+                    "C": null,
+                    "D": null
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": null,
+                    "C": null,
+                    "D": null
+                  },
+                  "changed": [],
+                  "label": "初始化",
+                  "line": 0
+                },
+                {
+                  "id": "p1",
+                  "selected": "A",
+                  "distances": {
+                    "A": 0,
+                    "B": 6,
+                    "C": 5,
+                    "D": null
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": null
+                  },
+                  "changed": [
+                    "B: min(∞, 0+6)=6，前驱改为 A",
+                    "C: min(∞, 0+5)=5，前驱改为 A"
+                  ],
+                  "label": "松弛",
+                  "line": 5
+                },
+                {
+                  "id": "p2",
+                  "selected": "C",
+                  "distances": {
+                    "A": 0,
+                    "B": 6,
+                    "C": 5,
+                    "D": 8
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": "C"
+                  },
+                  "changed": [
+                    "D: min(∞, 5+3)=8，前驱改为 C"
+                  ],
+                  "label": "松弛",
+                  "line": 5
+                },
+                {
+                  "id": "p3",
+                  "selected": "B",
+                  "distances": {
+                    "A": 0,
+                    "B": 6,
+                    "C": 5,
+                    "D": 8
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": "C"
+                  },
+                  "changed": [],
+                  "label": "确定顶点",
+                  "line": 2
+                },
+                {
+                  "id": "p4",
+                  "selected": "D",
+                  "distances": {
+                    "A": 0,
+                    "B": 6,
+                    "C": 5,
+                    "D": 8
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": "C"
+                  },
+                  "changed": [],
+                  "label": "确定顶点",
+                  "line": 2
+                }
+              ],
+              "code": {
+                "template": "dijkstra",
+                "version": "2026-12-14",
+                "label": "Dijkstra 单源最短路",
+                "lines": [
+                  "dist[start] = 0; prev = {}",
+                  "while 未确定顶点非空:",
+                  "    u = 距离最小的未确定顶点",
+                  "    标记 u 已确定",
+                  "    for (v, w) in neighbors(u):",
+                  "        if dist[u] + w < dist[v]:",
+                  "            dist[v] = dist[u] + w; prev[v] = u",
+                  "按 prev 回溯得到最短路径"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "quicksort": {
+    "message": "对 [3,1,2,5,4,3] 做完整快速排序",
+    "result": {
+      "response_text": "先取首元素为枢轴。\n\n枢轴归位后，左右区间分别递归。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "quick_sort",
+            "description": "完整快速排序，初始数组 [3, 1, 2, 5, 4, 3]，首元素为枢轴，递归处理左右区间。",
+            "steps": [
+              {
+                "phase": "partition",
+                "label": "开始",
+                "note": "对整个数组做快速排序，首元素为枢轴。",
+                "array": [
+                  3,
+                  1,
+                  2,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [],
+                "text": "对整个数组做快速排序，首元素为枢轴。"
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,5] 取首元素 3 为枢轴，左端成为空位。",
+                "array": [
+                  3,
+                  1,
+                  2,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  null,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [],
+                "pivot": 3,
+                "text": "在区间 [0,5] 取首元素 3 为枢轴，左端成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 2 填入下标 0，原来的下标 2 成为空位。",
+                "array": [
+                  2,
+                  1,
+                  2,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  2,
+                  1,
+                  null,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [],
+                "pivot": 3,
+                "text": "把 2 填入下标 0，原来的下标 2 成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 3 落在下标 2，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  2,
+                  1,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [
+                  2
+                ],
+                "pivot": 3,
+                "pivot_position": 2,
+                "text": "枢轴 3 落在下标 2，左小右大。接下来分别处理两侧区间。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [0,1]。",
+                "array": [
+                  2,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  2,
+                  1,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  2
+                ],
+                "text": "递归处理 [0,1]。"
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,1] 取首元素 2 为枢轴，左端成为空位。",
+                "array": [
+                  2,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  null,
+                  1,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  2
+                ],
+                "pivot": 2,
+                "text": "在区间 [0,1] 取首元素 2 为枢轴，左端成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 1 填入下标 0，原来的下标 1 成为空位。",
+                "array": [
+                  1,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  null,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  2
+                ],
+                "pivot": 2,
+                "text": "把 1 填入下标 0，原来的下标 1 成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 2 落在下标 1，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  1,
+                  2
+                ],
+                "pivot": 2,
+                "pivot_position": 1,
+                "text": "枢轴 2 落在下标 1，左小右大。接下来分别处理两侧区间。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [0,0]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 0,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "done": [
+                  1,
+                  2
+                ],
+                "text": "递归处理 [0,0]。"
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 0 只有一个元素，已就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 0,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ],
+                "text": "下标 0 只有一个元素，已就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,1] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ],
+                "text": "[0,1] 已全部就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [3,5]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ],
+                "text": "递归处理 [3,5]。"
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [3,5] 取首元素 5 为枢轴，左端成为空位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  null,
+                  4,
+                  5
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ],
+                "pivot": 5,
+                "text": "在区间 [3,5] 取首元素 5 为枢轴，左端成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 3 填入下标 3，原来的下标 5 成为空位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  null
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ],
+                "pivot": 5,
+                "text": "把 3 填入下标 3，原来的下标 5 成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 5 落在下标 5，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  5
+                ],
+                "pivot": 5,
+                "pivot_position": 5,
+                "text": "枢轴 5 落在下标 5，左小右大。接下来分别处理两侧区间。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [3,4]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  5
+                ],
+                "text": "递归处理 [3,4]。"
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [3,4] 取首元素 3 为枢轴，左端成为空位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  null,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  5
+                ],
+                "pivot": 3,
+                "text": "在区间 [3,4] 取首元素 3 为枢轴，左端成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 3 落在下标 3，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  5
+                ],
+                "pivot": 3,
+                "pivot_position": 3,
+                "text": "枢轴 3 落在下标 3，左小右大。接下来分别处理两侧区间。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [4,4]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  5
+                ],
+                "text": "递归处理 [4,4]。"
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 4 只有一个元素，已就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "text": "下标 4 只有一个元素，已就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[3,4] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "text": "[3,4] 已全部就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[3,5] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "text": "[3,5] 已全部就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,5] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "text": "[0,5] 已全部就位。"
+              }
+            ],
+            "frames": [
+              {
+                "phase": "partition",
+                "label": "开始",
+                "note": "对整个数组做快速排序，首元素为枢轴。",
+                "array": [
+                  3,
+                  1,
+                  2,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": []
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,5] 取首元素 3 为枢轴，左端成为空位。",
+                "array": [
+                  3,
+                  1,
+                  2,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  null,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [],
+                "pivot": 3
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 2 填入下标 0，原来的下标 2 成为空位。",
+                "array": [
+                  2,
+                  1,
+                  2,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  2,
+                  1,
+                  null,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [],
+                "pivot": 3
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 3 落在下标 2，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  2,
+                  1,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [
+                  2
+                ],
+                "pivot": 3,
+                "pivot_position": 2
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [0,1]。",
+                "array": [
+                  2,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  2,
+                  1,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  2
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,1] 取首元素 2 为枢轴，左端成为空位。",
+                "array": [
+                  2,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  null,
+                  1,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  2
+                ],
+                "pivot": 2
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 1 填入下标 0，原来的下标 1 成为空位。",
+                "array": [
+                  1,
+                  1,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  null,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  2
+                ],
+                "pivot": 2
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 2 落在下标 1，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ]
+                ],
+                "done": [
+                  1,
+                  2
+                ],
+                "pivot": 2,
+                "pivot_position": 1
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [0,0]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 0,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "done": [
+                  1,
+                  2
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 0 只有一个元素，已就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 0,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,1] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 0,
+                "hi": 1,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [3,5]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  3,
+                  4,
+                  5
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [3,5] 取首元素 5 为枢轴，左端成为空位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  5,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  null,
+                  4,
+                  5
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ],
+                "pivot": 5
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 3 填入下标 3，原来的下标 5 成为空位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  3
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  null
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2
+                ],
+                "pivot": 5
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 5 落在下标 5，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  5
+                ],
+                "pivot": 5,
+                "pivot_position": 5
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [3,4]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  5
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [3,4] 取首元素 3 为枢轴，左端成为空位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  null,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  5
+                ],
+                "pivot": 3
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 3 落在下标 3，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  5
+                ],
+                "pivot": 3,
+                "pivot_position": 3
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [4,4]。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  5
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 4 只有一个元素，已就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[3,4] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ],
+                  [
+                    3,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[3,5] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 3,
+                "hi": 5,
+                "sorting": [
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,5] 已全部就位。",
+                "array": [
+                  1,
+                  2,
+                  3,
+                  3,
+                  4,
+                  5
+                ],
+                "slots": [
+                  1,
+                  2,
+                  0,
+                  5,
+                  4,
+                  3
+                ],
+                "lo": 0,
+                "hi": 5,
+                "sorting": [],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ]
+              }
+            ],
+            "parameters": {
+              "algorithm": "quick_sort",
+              "values": [
+                3,
+                1,
+                2,
+                5,
+                4,
+                3
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 11,
+          "length": 26,
+          "visuals": [
+            {
+              "kind": "quicksort",
+              "values": [
+                3,
+                1,
+                2,
+                5,
+                4,
+                3
+              ],
+              "frames": [
+                {
+                  "id": "q0",
+                  "slots": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    3,
+                    1,
+                    2,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 5,
+                  "label": "开始",
+                  "note": "对整个数组做快速排序，首元素为枢轴。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 0
+                },
+                {
+                  "id": "q1",
+                  "slots": [
+                    null,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    3,
+                    1,
+                    2,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 5,
+                  "label": "保存枢轴",
+                  "note": "在区间 [0,5] 取首元素 3 为枢轴，左端成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 2,
+                  "pivot": 3
+                },
+                {
+                  "id": "q2",
+                  "slots": [
+                    2,
+                    1,
+                    null,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    2,
+                    1,
+                    2,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 5,
+                  "label": "写回左侧",
+                  "note": "把 2 填入下标 0，原来的下标 2 成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 3
+                },
+                {
+                  "id": "q3",
+                  "slots": [
+                    2,
+                    1,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    2,
+                    1,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 5,
+                  "label": "枢轴归位",
+                  "note": "枢轴 3 落在下标 2，左小右大。接下来分别处理两侧区间。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 3,
+                  "pivot_position": 2
+                },
+                {
+                  "id": "q4",
+                  "slots": [
+                    2,
+                    1,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    2,
+                    1,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 1,
+                  "label": "进入左区间",
+                  "note": "递归处理 [0,1]。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      0,
+                      1
+                    ]
+                  ],
+                  "done": [
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 4
+                },
+                {
+                  "id": "q5",
+                  "slots": [
+                    null,
+                    1,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    2,
+                    1,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 1,
+                  "label": "保存枢轴",
+                  "note": "在区间 [0,1] 取首元素 2 为枢轴，左端成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      0,
+                      1
+                    ]
+                  ],
+                  "done": [
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 2,
+                  "pivot": 2
+                },
+                {
+                  "id": "q6",
+                  "slots": [
+                    1,
+                    null,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    1,
+                    1,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 1,
+                  "label": "写回左侧",
+                  "note": "把 1 填入下标 0，原来的下标 1 成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      0,
+                      1
+                    ]
+                  ],
+                  "done": [
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 2
+                },
+                {
+                  "id": "q7",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 1,
+                  "label": "枢轴归位",
+                  "note": "枢轴 2 落在下标 1，左小右大。接下来分别处理两侧区间。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      0,
+                      1
+                    ]
+                  ],
+                  "done": [
+                    1,
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 2,
+                  "pivot_position": 1
+                },
+                {
+                  "id": "q8",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 0,
+                  "label": "进入左区间",
+                  "note": "递归处理 [0,0]。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0
+                    ]
+                  ],
+                  "done": [
+                    1,
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 4
+                },
+                {
+                  "id": "q9",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 0,
+                  "label": "单元素区间",
+                  "note": "下标 0 只有一个元素，已就位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 1
+                },
+                {
+                  "id": "q10",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 0,
+                  "hi": 1,
+                  "label": "区间完成",
+                  "note": "[0,1] 已全部就位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q11",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    3,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 3,
+                  "hi": 5,
+                  "label": "进入右区间",
+                  "note": "递归处理 [3,5]。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q12",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    null,
+                    4,
+                    5
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    5,
+                    4,
+                    3
+                  ],
+                  "lo": 3,
+                  "hi": 5,
+                  "label": "保存枢轴",
+                  "note": "在区间 [3,5] 取首元素 5 为枢轴，左端成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 2,
+                  "pivot": 5
+                },
+                {
+                  "id": "q13",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    null
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    3
+                  ],
+                  "lo": 3,
+                  "hi": 5,
+                  "label": "写回左侧",
+                  "note": "把 3 填入下标 3，原来的下标 5 成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 5
+                },
+                {
+                  "id": "q14",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 3,
+                  "hi": 5,
+                  "label": "枢轴归位",
+                  "note": "枢轴 5 落在下标 5，左小右大。接下来分别处理两侧区间。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 5,
+                  "pivot_position": 5
+                },
+                {
+                  "id": "q15",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 3,
+                  "hi": 4,
+                  "label": "进入左区间",
+                  "note": "递归处理 [3,4]。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ],
+                    [
+                      3,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 4
+                },
+                {
+                  "id": "q16",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    null,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 3,
+                  "hi": 4,
+                  "label": "保存枢轴",
+                  "note": "在区间 [3,4] 取首元素 3 为枢轴，左端成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ],
+                    [
+                      3,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 2,
+                  "pivot": 3
+                },
+                {
+                  "id": "q17",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 3,
+                  "hi": 4,
+                  "label": "枢轴归位",
+                  "note": "枢轴 3 落在下标 3，左小右大。接下来分别处理两侧区间。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ],
+                    [
+                      3,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 3,
+                  "pivot_position": 3
+                },
+                {
+                  "id": "q18",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 4,
+                  "hi": 4,
+                  "label": "进入右区间",
+                  "note": "递归处理 [4,4]。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ],
+                    [
+                      3,
+                      4
+                    ],
+                    [
+                      4,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q19",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 4,
+                  "hi": 4,
+                  "label": "单元素区间",
+                  "note": "下标 4 只有一个元素，已就位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ],
+                    [
+                      3,
+                      4
+                    ],
+                    [
+                      4,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 1
+                },
+                {
+                  "id": "q20",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 3,
+                  "hi": 4,
+                  "label": "区间完成",
+                  "note": "[3,4] 已全部就位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ],
+                    [
+                      3,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q21",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 3,
+                  "hi": 5,
+                  "label": "区间完成",
+                  "note": "[3,5] 已全部就位。",
+                  "sorting": [
+                    [
+                      0,
+                      5
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q22",
+                  "slots": [
+                    1,
+                    2,
+                    0,
+                    5,
+                    4,
+                    3
+                  ],
+                  "array": [
+                    1,
+                    2,
+                    3,
+                    3,
+                    4,
+                    5
+                  ],
+                  "lo": 0,
+                  "hi": 5,
+                  "label": "区间完成",
+                  "note": "[0,5] 已全部就位。",
+                  "sorting": [],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                }
+              ],
+              "code": {
+                "template": "quick_sort.pit",
+                "version": "2026-12-14",
+                "label": "完整快速排序（挖坑法）",
+                "lines": [
+                  "def quick_sort(A, low, high):",
+                  "    if low >= high: return",
+                  "    pivot = A[low]",
+                  "    # 一趟挖坑划分，得到枢轴位置 p",
+                  "    quick_sort(A, low, p - 1)",
+                  "    quick_sort(A, p + 1, high)"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "path_changed": {
+    "message": "把 A 到 B 的边权改成 10，再求 A 到 D 的最短路径",
+    "result": {
+      "response_text": "改权后 A→B→D 为 12。\n\nA→C→D 更短，距离 8。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "shortest_path",
+            "description": "Dijkstra；有向图；起点 A。",
+            "graph": {
+              "nodes": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ],
+              "edges": [
+                {
+                  "source": "A",
+                  "target": "B",
+                  "weight": 10
+                },
+                {
+                  "source": "B",
+                  "target": "D",
+                  "weight": 2
+                },
+                {
+                  "source": "A",
+                  "target": "C",
+                  "weight": 5
+                },
+                {
+                  "source": "C",
+                  "target": "D",
+                  "weight": 3
+                }
+              ],
+              "start": "A",
+              "target": "D",
+              "directed": true
+            },
+            "method": "dijkstra",
+            "directed": true,
+            "nodes": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "distances": {
+              "A": 0,
+              "B": 10,
+              "C": 5,
+              "D": 8
+            },
+            "routes": {
+              "A": [
+                "A"
+              ],
+              "B": [
+                "A",
+                "B"
+              ],
+              "C": [
+                "A",
+                "C"
+              ],
+              "D": [
+                "A",
+                "C",
+                "D"
+              ]
+            },
+            "target": "D",
+            "distance": 8,
+            "ties": {},
+            "steps": [
+              {
+                "label": "初始化：起点为 0，其余为 ∞",
+                "selected": null,
+                "changed": [],
+                "distances": {
+                  "A": 0,
+                  "B": null,
+                  "C": null,
+                  "D": null
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": null,
+                  "C": null,
+                  "D": null
+                }
+              },
+              {
+                "label": "第 1 轮：确定 A",
+                "selected": "A",
+                "changed": [
+                  "B: min(∞, 0+10)=10，前驱改为 A",
+                  "C: min(∞, 0+5)=5，前驱改为 A"
+                ],
+                "distances": {
+                  "A": 0,
+                  "B": 10,
+                  "C": 5,
+                  "D": null
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": null
+                }
+              },
+              {
+                "label": "第 2 轮：确定 C",
+                "selected": "C",
+                "changed": [
+                  "D: min(∞, 5+3)=8，前驱改为 C"
+                ],
+                "distances": {
+                  "A": 0,
+                  "B": 10,
+                  "C": 5,
+                  "D": 8
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": "C"
+                }
+              },
+              {
+                "label": "第 3 轮：确定 D",
+                "selected": "D",
+                "changed": [],
+                "distances": {
+                  "A": 0,
+                  "B": 10,
+                  "C": 5,
+                  "D": 8
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": "C"
+                }
+              },
+              {
+                "label": "第 4 轮：确定 B",
+                "selected": "B",
+                "changed": [],
+                "distances": {
+                  "A": 0,
+                  "B": 10,
+                  "C": 5,
+                  "D": 8
+                },
+                "predecessors": {
+                  "A": null,
+                  "B": "A",
+                  "C": "A",
+                  "D": "C"
+                }
+              }
+            ],
+            "parameters": {
+              "algorithm": "shortest_path",
+              "start": "A",
+              "target_vertex": "D",
+              "path_method": "dijkstra",
+              "weighted_edges": [
+                [
+                  "A",
+                  "B",
+                  10
+                ],
+                [
+                  "B",
+                  "D",
+                  2
+                ],
+                [
+                  "A",
+                  "C",
+                  5
+                ],
+                [
+                  "C",
+                  "D",
+                  3
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 17,
+          "length": 31,
+          "visuals": [
+            {
+              "kind": "path",
+              "method": "dijkstra",
+              "directed": true,
+              "nodes": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ],
+              "edges": [
+                {
+                  "source": "A",
+                  "target": "B",
+                  "weight": 10
+                },
+                {
+                  "source": "B",
+                  "target": "D",
+                  "weight": 2
+                },
+                {
+                  "source": "A",
+                  "target": "C",
+                  "weight": 5
+                },
+                {
+                  "source": "C",
+                  "target": "D",
+                  "weight": 3
+                }
+              ],
+              "start": "A",
+              "target": "D",
+              "routes": {
+                "A": [
+                  "A"
+                ],
+                "B": [
+                  "A",
+                  "B"
+                ],
+                "C": [
+                  "A",
+                  "C"
+                ],
+                "D": [
+                  "A",
+                  "C",
+                  "D"
+                ]
+              },
+              "distance": 8,
+              "distances": {
+                "A": 0,
+                "B": 10,
+                "C": 5,
+                "D": 8
+              },
+              "ties": {},
+              "frames": [
+                {
+                  "id": "p0",
+                  "selected": null,
+                  "distances": {
+                    "A": 0,
+                    "B": null,
+                    "C": null,
+                    "D": null
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": null,
+                    "C": null,
+                    "D": null
+                  },
+                  "changed": [],
+                  "label": "初始化",
+                  "line": 0
+                },
+                {
+                  "id": "p1",
+                  "selected": "A",
+                  "distances": {
+                    "A": 0,
+                    "B": 10,
+                    "C": 5,
+                    "D": null
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": null
+                  },
+                  "changed": [
+                    "B: min(∞, 0+10)=10，前驱改为 A",
+                    "C: min(∞, 0+5)=5，前驱改为 A"
+                  ],
+                  "label": "松弛",
+                  "line": 5
+                },
+                {
+                  "id": "p2",
+                  "selected": "C",
+                  "distances": {
+                    "A": 0,
+                    "B": 10,
+                    "C": 5,
+                    "D": 8
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": "C"
+                  },
+                  "changed": [
+                    "D: min(∞, 5+3)=8，前驱改为 C"
+                  ],
+                  "label": "松弛",
+                  "line": 5
+                },
+                {
+                  "id": "p3",
+                  "selected": "D",
+                  "distances": {
+                    "A": 0,
+                    "B": 10,
+                    "C": 5,
+                    "D": 8
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": "C"
+                  },
+                  "changed": [],
+                  "label": "确定顶点",
+                  "line": 2
+                },
+                {
+                  "id": "p4",
+                  "selected": "B",
+                  "distances": {
+                    "A": 0,
+                    "B": 10,
+                    "C": 5,
+                    "D": 8
+                  },
+                  "predecessors": {
+                    "A": null,
+                    "B": "A",
+                    "C": "A",
+                    "D": "C"
+                  },
+                  "changed": [],
+                  "label": "确定顶点",
+                  "line": 2
+                }
+              ],
+              "code": {
+                "template": "dijkstra",
+                "version": "2026-12-14",
+                "label": "Dijkstra 单源最短路",
+                "lines": [
+                  "dist[start] = 0; prev = {}",
+                  "while 未确定顶点非空:",
+                  "    u = 距离最小的未确定顶点",
+                  "    标记 u 已确定",
+                  "    for (v, w) in neighbors(u):",
+                  "        if dist[u] + w < dist[v]:",
+                  "            dist[v] = dist[u] + w; prev[v] = u",
+                  "按 prev 回溯得到最短路径"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "quicksort_changed": {
+    "message": "对 [5,3,8,4,2] 做完整快速排序",
+    "result": {
+      "response_text": "首元素 5 为枢轴。\n\n递归区间继续划分，直到全部就位。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "quick_sort",
+            "description": "完整快速排序，初始数组 [5, 3, 8, 4, 2]，首元素为枢轴，递归处理左右区间。",
+            "steps": [
+              {
+                "phase": "partition",
+                "label": "开始",
+                "note": "对整个数组做快速排序，首元素为枢轴。",
+                "array": [
+                  5,
+                  3,
+                  8,
+                  4,
+                  2
+                ],
+                "slots": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "text": "对整个数组做快速排序，首元素为枢轴。"
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,4] 取首元素 5 为枢轴，左端成为空位。",
+                "array": [
+                  5,
+                  3,
+                  8,
+                  4,
+                  2
+                ],
+                "slots": [
+                  null,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5,
+                "text": "在区间 [0,4] 取首元素 5 为枢轴，左端成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 2 填入下标 0，原来的下标 4 成为空位。",
+                "array": [
+                  2,
+                  3,
+                  8,
+                  4,
+                  2
+                ],
+                "slots": [
+                  4,
+                  1,
+                  2,
+                  3,
+                  null
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5,
+                "text": "把 2 填入下标 0，原来的下标 4 成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "写回右侧",
+                "note": "把 8 填入下标 4，原来的下标 2 成为空位。",
+                "array": [
+                  2,
+                  3,
+                  8,
+                  4,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  null,
+                  3,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5,
+                "text": "把 8 填入下标 4，原来的下标 2 成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 4 填入下标 2，原来的下标 3 成为空位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  4,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  null,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5,
+                "text": "把 4 填入下标 2，原来的下标 3 成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 5 落在下标 3，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [
+                  3
+                ],
+                "pivot": 5,
+                "pivot_position": 3,
+                "text": "枢轴 5 落在下标 3，左小右大。接下来分别处理两侧区间。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [0,2]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  3
+                ],
+                "text": "递归处理 [0,2]。"
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,2] 取首元素 2 为枢轴，左端成为空位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  null,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  3
+                ],
+                "pivot": 2,
+                "text": "在区间 [0,2] 取首元素 2 为枢轴，左端成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 2 落在下标 0，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  3
+                ],
+                "pivot": 2,
+                "pivot_position": 0,
+                "text": "枢轴 2 落在下标 0，左小右大。接下来分别处理两侧区间。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [1,2]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  3
+                ],
+                "text": "递归处理 [1,2]。"
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [1,2] 取首元素 3 为枢轴，左端成为空位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  null,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  3
+                ],
+                "pivot": 3,
+                "text": "在区间 [1,2] 取首元素 3 为枢轴，左端成为空位。"
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 3 落在下标 1，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  3
+                ],
+                "pivot": 3,
+                "pivot_position": 1,
+                "text": "枢轴 3 落在下标 1，左小右大。接下来分别处理两侧区间。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [2,2]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 2,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  3
+                ],
+                "text": "递归处理 [2,2]。"
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 2 只有一个元素，已就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 2,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "text": "下标 2 只有一个元素，已就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[1,2] 已全部就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "text": "[1,2] 已全部就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,2] 已全部就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "text": "[0,2] 已全部就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [4,4]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "text": "递归处理 [4,4]。"
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 4 只有一个元素，已就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "text": "下标 4 只有一个元素，已就位。"
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,4] 已全部就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "text": "[0,4] 已全部就位。"
+              }
+            ],
+            "frames": [
+              {
+                "phase": "partition",
+                "label": "开始",
+                "note": "对整个数组做快速排序，首元素为枢轴。",
+                "array": [
+                  5,
+                  3,
+                  8,
+                  4,
+                  2
+                ],
+                "slots": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": []
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,4] 取首元素 5 为枢轴，左端成为空位。",
+                "array": [
+                  5,
+                  3,
+                  8,
+                  4,
+                  2
+                ],
+                "slots": [
+                  null,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 2 填入下标 0，原来的下标 4 成为空位。",
+                "array": [
+                  2,
+                  3,
+                  8,
+                  4,
+                  2
+                ],
+                "slots": [
+                  4,
+                  1,
+                  2,
+                  3,
+                  null
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5
+              },
+              {
+                "phase": "partition",
+                "label": "写回右侧",
+                "note": "把 8 填入下标 4，原来的下标 2 成为空位。",
+                "array": [
+                  2,
+                  3,
+                  8,
+                  4,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  null,
+                  3,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5
+              },
+              {
+                "phase": "partition",
+                "label": "写回左侧",
+                "note": "把 4 填入下标 2，原来的下标 3 成为空位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  4,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  null,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [],
+                "pivot": 5
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 5 落在下标 3，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [
+                  3
+                ],
+                "pivot": 5,
+                "pivot_position": 3
+              },
+              {
+                "phase": "partition",
+                "label": "进入左区间",
+                "note": "递归处理 [0,2]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  3
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [0,2] 取首元素 2 为枢轴，左端成为空位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  null,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  3
+                ],
+                "pivot": 2
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 2 落在下标 0，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  3
+                ],
+                "pivot": 2,
+                "pivot_position": 0
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [1,2]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "保存枢轴",
+                "note": "在区间 [1,2] 取首元素 3 为枢轴，左端成为空位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  null,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  3
+                ],
+                "pivot": 3
+              },
+              {
+                "phase": "partition",
+                "label": "枢轴归位",
+                "note": "枢轴 3 落在下标 1，左小右大。接下来分别处理两侧区间。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  3
+                ],
+                "pivot": 3,
+                "pivot_position": 1
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [2,2]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 2,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  3
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 2 只有一个元素，已就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 2,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[1,2] 已全部就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 1,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    0,
+                    2
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,2] 已全部就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 2,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "进入右区间",
+                "note": "递归处理 [4,4]。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "单元素区间",
+                "note": "下标 4 只有一个元素，已就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 4,
+                "hi": 4,
+                "sorting": [
+                  [
+                    0,
+                    4
+                  ],
+                  [
+                    4,
+                    4
+                  ]
+                ],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "phase": "partition",
+                "label": "区间完成",
+                "note": "[0,4] 已全部就位。",
+                "array": [
+                  2,
+                  3,
+                  4,
+                  5,
+                  8
+                ],
+                "slots": [
+                  4,
+                  1,
+                  3,
+                  0,
+                  2
+                ],
+                "lo": 0,
+                "hi": 4,
+                "sorting": [],
+                "done": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              }
+            ],
+            "parameters": {
+              "algorithm": "quick_sort",
+              "values": [
+                5,
+                3,
+                8,
+                4,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 12,
+          "length": 28,
+          "visuals": [
+            {
+              "kind": "quicksort",
+              "values": [
+                5,
+                3,
+                8,
+                4,
+                2
+              ],
+              "frames": [
+                {
+                  "id": "q0",
+                  "slots": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "array": [
+                    5,
+                    3,
+                    8,
+                    4,
+                    2
+                  ],
+                  "lo": 0,
+                  "hi": 4,
+                  "label": "开始",
+                  "note": "对整个数组做快速排序，首元素为枢轴。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 0
+                },
+                {
+                  "id": "q1",
+                  "slots": [
+                    null,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "array": [
+                    5,
+                    3,
+                    8,
+                    4,
+                    2
+                  ],
+                  "lo": 0,
+                  "hi": 4,
+                  "label": "保存枢轴",
+                  "note": "在区间 [0,4] 取首元素 5 为枢轴，左端成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 2,
+                  "pivot": 5
+                },
+                {
+                  "id": "q2",
+                  "slots": [
+                    4,
+                    1,
+                    2,
+                    3,
+                    null
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    8,
+                    4,
+                    2
+                  ],
+                  "lo": 0,
+                  "hi": 4,
+                  "label": "写回左侧",
+                  "note": "把 2 填入下标 0，原来的下标 4 成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 5
+                },
+                {
+                  "id": "q3",
+                  "slots": [
+                    4,
+                    1,
+                    null,
+                    3,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    8,
+                    4,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 4,
+                  "label": "写回右侧",
+                  "note": "把 8 填入下标 4，原来的下标 2 成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 5
+                },
+                {
+                  "id": "q4",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    null,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    4,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 4,
+                  "label": "写回左侧",
+                  "note": "把 4 填入下标 2，原来的下标 3 成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ]
+                  ],
+                  "done": [],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 5
+                },
+                {
+                  "id": "q5",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 4,
+                  "label": "枢轴归位",
+                  "note": "枢轴 5 落在下标 3，左小右大。接下来分别处理两侧区间。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 5,
+                  "pivot_position": 3
+                },
+                {
+                  "id": "q6",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 2,
+                  "label": "进入左区间",
+                  "note": "递归处理 [0,2]。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 4
+                },
+                {
+                  "id": "q7",
+                  "slots": [
+                    null,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 2,
+                  "label": "保存枢轴",
+                  "note": "在区间 [0,2] 取首元素 2 为枢轴，左端成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 2,
+                  "pivot": 2
+                },
+                {
+                  "id": "q8",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 2,
+                  "label": "枢轴归位",
+                  "note": "枢轴 2 落在下标 0，左小右大。接下来分别处理两侧区间。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 2,
+                  "pivot_position": 0
+                },
+                {
+                  "id": "q9",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 1,
+                  "hi": 2,
+                  "label": "进入右区间",
+                  "note": "递归处理 [1,2]。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ],
+                    [
+                      1,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q10",
+                  "slots": [
+                    4,
+                    null,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 1,
+                  "hi": 2,
+                  "label": "保存枢轴",
+                  "note": "在区间 [1,2] 取首元素 3 为枢轴，左端成为空位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ],
+                    [
+                      1,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 2,
+                  "pivot": 3
+                },
+                {
+                  "id": "q11",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 1,
+                  "hi": 2,
+                  "label": "枢轴归位",
+                  "note": "枢轴 3 落在下标 1，左小右大。接下来分别处理两侧区间。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ],
+                    [
+                      1,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 3,
+                  "pivot": 3,
+                  "pivot_position": 1
+                },
+                {
+                  "id": "q12",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 2,
+                  "hi": 2,
+                  "label": "进入右区间",
+                  "note": "递归处理 [2,2]。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ],
+                    [
+                      1,
+                      2
+                    ],
+                    [
+                      2,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q13",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 2,
+                  "hi": 2,
+                  "label": "单元素区间",
+                  "note": "下标 2 只有一个元素，已就位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ],
+                    [
+                      1,
+                      2
+                    ],
+                    [
+                      2,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 1
+                },
+                {
+                  "id": "q14",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 1,
+                  "hi": 2,
+                  "label": "区间完成",
+                  "note": "[1,2] 已全部就位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0,
+                      2
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q15",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 2,
+                  "label": "区间完成",
+                  "note": "[0,2] 已全部就位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q16",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 4,
+                  "hi": 4,
+                  "label": "进入右区间",
+                  "note": "递归处理 [4,4]。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      4,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                },
+                {
+                  "id": "q17",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 4,
+                  "hi": 4,
+                  "label": "单元素区间",
+                  "note": "下标 4 只有一个元素，已就位。",
+                  "sorting": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      4,
+                      4
+                    ]
+                  ],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "phase": "partition",
+                  "line": 1
+                },
+                {
+                  "id": "q18",
+                  "slots": [
+                    4,
+                    1,
+                    3,
+                    0,
+                    2
+                  ],
+                  "array": [
+                    2,
+                    3,
+                    4,
+                    5,
+                    8
+                  ],
+                  "lo": 0,
+                  "hi": 4,
+                  "label": "区间完成",
+                  "note": "[0,4] 已全部就位。",
+                  "sorting": [],
+                  "done": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4
+                  ],
+                  "phase": "partition",
+                  "line": 5
+                }
+              ],
+              "code": {
+                "template": "quick_sort.pit",
+                "version": "2026-12-14",
+                "label": "完整快速排序（挖坑法）",
+                "lines": [
+                  "def quick_sort(A, low, high):",
+                  "    if low >= high: return",
+                  "    pivot = A[low]",
+                  "    # 一趟挖坑划分，得到枢轴位置 p",
+                  "    quick_sort(A, low, p - 1)",
+                  "    quick_sort(A, p + 1, high)"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
   }
 }

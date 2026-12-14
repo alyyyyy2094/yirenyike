@@ -269,7 +269,12 @@ function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUr
     sectionName: typeof data.section_name === 'string' ? data.section_name : undefined,
     title: typeof data.title === 'string' ? data.title
       : typeof data.source_name === 'string' ? data.source_name : undefined,
-    algorithm: typeof data.algorithm === 'string' ? data.algorithm : undefined,
+    algorithm: typeof data.algorithm === 'string' ? data.algorithm
+      : typeof (data.after as Record<string, unknown> | undefined)?.algorithm === 'string'
+        ? String((data.after as Record<string, unknown>).algorithm)
+        : typeof (data.parameters as Record<string, unknown> | undefined)?.algorithm === 'string'
+          ? String((data.parameters as Record<string, unknown>).algorithm)
+          : undefined,
     initial: data.algorithm === 'quick_partition' && Array.isArray(initial?.values)
       && initial.values.every(Number.isInteger) && typeof initial.pivot === 'number'
       ? {values:initial.values,pivot:initial.pivot} : undefined,

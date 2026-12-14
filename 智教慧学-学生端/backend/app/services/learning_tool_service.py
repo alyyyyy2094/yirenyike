@@ -38,7 +38,7 @@ Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 class ExampleInput(ToolInput):
     algorithm: Literal[
         "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
-        "stack", "queue", "linked_list", "kmp_next", "quick_partition", "binary_search", "shortest_path",
+        "stack", "queue", "linked_list", "kmp_next", "quick_partition", "quick_sort", "binary_search", "shortest_path",
         "dfs", "prim", "topological", "critical_path", "heap_sort", "selection_sort",
         "merge_sort_full", "radix_sort_full",
         "hash_trace",

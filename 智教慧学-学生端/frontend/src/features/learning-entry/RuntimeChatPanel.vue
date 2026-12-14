@@ -7,6 +7,7 @@ import {
   type RuntimeMaterial,
   type RuntimeConversation,
   type RuntimeReadingFocus,
+  type RuntimeVisualFocus,
 } from '@/api/teachingRuntime'
 import {
   extractRuntimeReply,
@@ -65,16 +66,24 @@ const returnSkill = computed(() => typeof route.query.return_skill_id === 'strin
 const requestedCourse = computed(() => Number(route.query.course_id) || null)
 const diagnosticPrompt = computed(() => requestedSkill.value && (!requestedCourse.value || requestedCourse.value === props.courseId))
 
-function editScenario(turnId: string, changes: Record<string, unknown>) {
-  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, changes } }, '修改算例并预测差异')
+function editScenario(turnId: string, changes: Record<string, unknown>, focus?: RuntimeVisualFocus) {
+  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, changes } },
+    '修改算例并预测差异', false, null, undefined, null, undefined, undefined, focus)
 }
 
-function restoreScenario(turnId: string) {
-  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, restore_baseline: true } }, '恢复这个算例的原条件')
+function applyScenario(turnId: string, changes: Record<string, unknown>, focus?: RuntimeVisualFocus) {
+  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, changes, apply: true } },
+    '应用算例改动并生成新版本', false, null, undefined, null, undefined, undefined, focus)
 }
 
-function practiceScenario(turnId: string, form: string) {
-  void runCommand({ kind: 'practice_example', arguments: { base_turn_id: turnId, form } }, '用这个算例换一种练法')
+function restoreScenario(turnId: string, focus?: RuntimeVisualFocus) {
+  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, restore_baseline: true } },
+    '恢复这个算例的原条件', false, null, undefined, null, undefined, undefined, focus)
+}
+
+function practiceScenario(turnId: string, form: string, focus?: RuntimeVisualFocus) {
+  void runCommand({ kind: 'practice_example', arguments: { base_turn_id: turnId, form } },
+    '用这个算例换一种练法', false, null, undefined, null, undefined, undefined, focus)
 }
 
 const conversation = ref('')
@@ -184,7 +193,9 @@ const {
 })
 parkTaskWaitRef = parkTaskWait
 const draft = ref('')
-function quoteQuestion(question: string) {
+const askFocus = ref<RuntimeVisualFocus | null>(null)
+function quoteQuestion(question: string, focus?: RuntimeVisualFocus) {
+  askFocus.value = focus ?? null
   draft.value = draft.value ? draft.value + '\n' + question : question
   void nextTick(() => composer.value?.focus())
 }
@@ -294,7 +305,8 @@ function quoteReading(activityId: string, focusId: string, label: string) {
 async function runCommand(command: RuntimeCommand, label: string, clearDraft = false,
                           visualSpec: Record<string, unknown> | null = null,
                           forcedCapability?: string, exampleId: string | null = null,
-                          attachment?: RuntimeMaterial, quote?: NonNullable<typeof readingQuote.value>): Promise<boolean> {
+                          attachment?: RuntimeMaterial, quote?: NonNullable<typeof readingQuote.value>,
+                          visualFocus?: RuntimeVisualFocus): Promise<boolean> {
   if (busy.value || historyBusy.value || switchingTaskMode.value) return false
   if (!props.courseId) {
     error.value = '请先选择课程。'
@@ -318,7 +330,8 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
       if (quote && expectedScope === scopeVersion) readingQuote.value = quote
     }
     if (expectedScope !== scopeVersion) return false
-    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability, exampleId, attachment, task.value?.runId, quote?.focus_id])
+    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability,
+      exampleId, attachment, task.value?.runId, quote?.focus_id, visualFocus])
     if (pendingRequest.value?.key !== key) {
       pendingRequest.value = { key, id: runtimeRequestId('preview-chat') }
       add('user', quote ? label + '\n\n引用：' + quote.label : attachment ? label + '\n\n附件：' + attachment.name : label)
@@ -336,6 +349,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
       run_id: task.value?.runId ?? null,
       section_uid: task.value?.sectionUid ?? null,
       reading_focus: quote ? { activity_id: quote.activity_id, focus_id: quote.focus_id } : undefined,
+      visual_focus: visualFocus,
       expected_revision: conversationRevision.value,
     })
     if (expectedScope !== scopeVersion) return false
@@ -388,9 +402,13 @@ defineExpose({ quoteReading, findReadingReferences, enableTaskMode: () => setTas
 async function send() {
   const content = draft.value.trim()
   if (!content || historyBusy.value || materialBusy.value || switchingTaskMode.value) return
+  const focus = askFocus.value
+  askFocus.value = null
   if (activeWaitSnapshot.value && !canActivateWait(activeWaitSnapshot.value)) parkTaskWait()
   if (activeReadingQuote.value) {
-    await runCommand({ kind: 'auto', arguments: {} }, content, true, null, 'tutor', null, undefined, activeReadingQuote.value)
+    // 阅读位置与图上选点互斥；阅读引用优先，丢弃本轮的图焦点。
+    await runCommand({ kind: 'auto', arguments: {} }, content, true, null, 'tutor', null, undefined,
+      activeReadingQuote.value)
     return
   }
   if (waitId.value && waitAllowFreeText.value) {
@@ -403,7 +421,7 @@ async function send() {
     return
   }
   await runCommand(runtimeChatCommand(kind.value, content), content, true, null, undefined, null,
-    attachment ? { ...attachment, text: attachment.text.trim() } : undefined)
+    attachment ? { ...attachment, text: attachment.text.trim() } : undefined, undefined, focus ?? undefined)
 }
 
 async function runVisual(payload: {
@@ -702,6 +720,7 @@ watch(() => props.taskContext?.attemptId, () => {
         @verify-bfs="emit('verifyBfs')"
         @activate-wait="activateWait"
         @edit-scenario="editScenario"
+        @apply-scenario="applyScenario"
         @practice-scenario="practiceScenario"
         @open-canvas="openCanvas"
         @restore-scenario="restoreScenario"

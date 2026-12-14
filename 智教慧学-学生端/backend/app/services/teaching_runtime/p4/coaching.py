@@ -339,7 +339,8 @@ class CoachingMixin:
             "prompt": f"{heading}\n\n{question.prompt()}",
             "binding": {"capability": "practice", "checkpoint_pilot": heading},
             "wait_payload": {"checkpoint_pilot": record.model_dump(mode="json")},
-            "options": [{"id": key, "label": key} for key in question.choices] if course_question else [],
+            "options": ([{"id": key, "label": key} for key in question.choices]
+                        if course_question else pilot.checkpoint_options(question)),
             "allow_free_text": True, "free_text_label": "输入答案，或说结束小测",
         })
 

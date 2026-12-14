@@ -377,6 +377,7 @@ def solve_graph(nodes, edges, start, method, directed):
         raise ValueError("BFS 只保证无权图（每条边按 1 计）的最短路；这张带权图请用 Dijkstra 或 Floyd。")
     visited, queue = set(), deque([start])
     discovered = {start}
+    alternatives: dict[str, set[str]] = {}
     while True:
         if method == "bfs":
             if not queue:
@@ -408,6 +409,20 @@ def solve_graph(nodes, edges, start, method, directed):
             path.append(cursor)
             cursor = prev[cursor]
         routes[target] = list(reversed(path)) if not math.isinf(dist[target]) else []
+    if method == "dijkstra":
+        for target in nodes:
+            if math.isinf(dist[target]):
+                continue
+            for source, edges_from_source in adjacency.items():
+                if source == prev[target] or math.isinf(dist[source]):
+                    continue
+                weight = edges_from_source.get(target)
+                if weight is not None and dist[source] + weight == dist[target]:
+                    alternatives.setdefault(target, set()).add(source)
+    if alternatives:
+        steps[-1]["alternatives"] = {
+            target: sorted(vertices) for target, vertices in alternatives.items()
+        }
     return dist, routes, steps
 
 
@@ -429,6 +444,28 @@ def shortest_path_trace(
         key=lambda vertex: (distances[vertex], vertex),
         default=None,
     )
+    ties: dict[str, list[dict]] = {}
+    predecessors = steps[-1].get("predecessors") or {}
+    for vertex, sources in (steps[-1].get("alternatives") or {}).items():
+        if math.isinf(distances[vertex]):
+            continue
+        primary = routes.get(vertex) or []
+        if primary:
+            ties.setdefault(vertex, []).append({
+                "via": predecessors.get(vertex),
+                "route": primary,
+                "distance": int(distances[vertex]),
+                "primary": True,
+            })
+        for source in sources:
+            route = [*routes.get(source, []), vertex]
+            if len(route) < 2 or route[-2] != source:
+                continue
+            ties.setdefault(vertex, []).append({
+                "via": source,
+                "route": route,
+                "distance": int(distances[vertex]),
+            })
     return {
         "method": method,
         "directed": directed,
@@ -439,5 +476,6 @@ def shortest_path_trace(
         "distance": None if selected is None else (
             None if distances[selected] == float("inf") else int(distances[selected])
         ),
+        "ties": ties,
         "steps": steps,
     }

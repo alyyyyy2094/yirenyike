@@ -37,6 +37,25 @@ def samples():
         "legacy": case("简述队列", "先进先出。"),
         "path": {"edges": [["A", "B", 4], ["B", "D", 2], ["A", "C", 5], ["C", "D", 3]],
                  "weights": [4, 10, 6], "expected": [6, 8, 8]},
+        "path_visual": case(
+            "用 Dijkstra 求 A 到 D 的最短路径", "从 A 出发。\n\n先确定距离更小的 C，再比较经过 B 的另一条路径。",
+            algorithm="shortest_path", start="A", target_vertex="D", path_method="dijkstra",
+            weighted_edges=[["A", "B", 6], ["B", "D", 2], ["A", "C", 5], ["C", "D", 3]],
+        ),
+        "quicksort": case(
+            "对 [3,1,2,5,4,3] 做完整快速排序", "先取首元素为枢轴。\n\n枢轴归位后，左右区间分别递归。",
+            algorithm="quick_sort", values=[3, 1, 2, 5, 4, 3],
+        ),
+        "path_changed": case(
+            "把 A 到 B 的边权改成 10，再求 A 到 D 的最短路径",
+            "改权后 A→B→D 为 12。\n\nA→C→D 更短，距离 8。",
+            algorithm="shortest_path", start="A", target_vertex="D", path_method="dijkstra",
+            weighted_edges=[["A", "B", 10], ["B", "D", 2], ["A", "C", 5], ["C", "D", 3]],
+        ),
+        "quicksort_changed": case(
+            "对 [5,3,8,4,2] 做完整快速排序", "首元素 5 为枢轴。\n\n递归区间继续划分，直到全部就位。",
+            algorithm="quick_sort", values=[5, 3, 8, 4, 2],
+        ),
     }
 
 
@@ -50,7 +69,9 @@ def catalog():
         rows.append({"id": key, "method": METHOD_NAMES.get(key), "executor": key in registered,
                      "inputs": sorted({x.input_kind for x in items}), "examples": [x.id for x in items],
                      "m1": {"bfs": "无向自然序", "dfs": "无向自然序",
-                            "quick_partition": "pit"}.get(key)})
+                            "quick_partition": "pit/swap/lomuto",
+                            "quick_sort": "首元素枢轴",
+                            "shortest_path": "dijkstra"}.get(key)})
     return rows
 
 

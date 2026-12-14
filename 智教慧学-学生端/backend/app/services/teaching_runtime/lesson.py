@@ -7,37 +7,55 @@ import re
 from app.services.learning_algorithms.graph import bfs_trace, dfs_trace
 from app.services.learning_algorithms.sort import quick_partition_trace
 from app.services.learning_tool_service import ExampleInput
+from app.services.teaching_runtime.lesson_code import line_for, template
 
 logger = logging.getLogger(__name__)
 
+_TEXT_ONLY = re.compile(r"纯文字|只(?:用|要|给)文字|不要(?:画|图|演示)|不用(?:图|演示)")
+_UNSAFE_BLOCK = re.compile(r"(?m)^(?: {2}|[#>|~]|[-*+] |\d+[.)] )|[\x60$]")
+
+
+def _code(template_name: str, label: str) -> dict | None:
+    line = line_for(template_name, label)
+    return template(template_name, line=line)
+
 
 def _partition(args: ExampleInput, data: dict) -> dict | None:
-    if not args.values or args.partition_scheme != "pit":
+    scheme = args.partition_scheme or "pit"
+    if not args.values or scheme not in ("pit", "swap", "lomuto"):
         return None
     values, pivot = args.values, args.pivot_index
-    trace = quick_partition_trace(values, pivot_index=pivot, detailed=True)
-    if data["steps"] != quick_partition_trace(values, pivot_index=pivot):
+    trace = quick_partition_trace(values, pivot_index=pivot, scheme=scheme,
+                                  detailed=True, track_ids=True)
+    if data["steps"] != quick_partition_trace(values, pivot_index=pivot, scheme=scheme):
         return None
-    # 以原下标标识元素。教材算法的空位仍保留旧数值，不能拿值反查实体。
-    slots = list(range(len(values)))
-    slots[0], slots[pivot] = slots[pivot], slots[0]
-    slots[0] = None
-    hole = 0
+    template_name = f"quick_partition.{scheme}"
     frames = []
-    for row in trace:
-        if "hole" not in row:
+    for index, row in enumerate(trace):
+        if "ids" not in row or "low" not in row or "high" not in row:
             continue
-        target = row["hole"]
-        if target != hole:
-            slots[hole] = pivot if target is None else slots[target]
-            if target is not None:
-                slots[target] = None
-            hole = target
-        if any(v is not None and values[v] != row["array"][i] for i, v in enumerate(slots)):
+        ids = row["ids"]
+        if len(ids) != len(values):
             return None
-        frames.append({"slots": slots.copy(), "lo": row["low"], "hi": row["high"],
-                       "label": row["label"], "note": row["text"]})
-    return {"kind": "partition", "values": values, "pivot": pivot, "frames": frames}
+        if any(value is not None and (not isinstance(value, int) or not 0 <= value < len(values))
+               or (value is not None and values[value] != row["array"][i])
+               for i, value in enumerate(ids)):
+            return None
+        label = row.get("label") or "划分"
+        frames.append({
+            "id": f"p{len(frames)}",
+            "slots": ids,
+            "lo": row["low"],
+            "hi": row["high"],
+            "label": label,
+            "note": row.get("text", ""),
+            "line": line_for(template_name, label),
+            **({"pivot_position": row["pivot_position"]} if "pivot_position" in row else {}),
+        })
+    if not frames or "pivot_position" not in trace[-1]:
+        return None
+    return {"kind": "partition", "values": values, "pivot": pivot, "scheme": scheme,
+            "frames": frames, "code": template(template_name)}
 
 
 def _traversal(args: ExampleInput, data: dict) -> dict | None:
@@ -55,25 +73,124 @@ def _traversal(args: ExampleInput, data: dict) -> dict | None:
     primary = bfs if args.algorithm == "bfs" else dfs["steps"]
     if data["steps"] != primary or len(order) != len(dfs["order"]):
         return None
-    frames = [{"queue": b["queue"], "path": d["stack"]}
-              for b, d in zip(bfs[1:], dfs["steps"])]
+    frames = []
+    for b, d in zip(bfs[1:], dfs["steps"]):
+        if not b.get("active") or not d.get("active"):
+            return None
+        frames.append({
+            "id": f"t{len(frames)}",
+            "queue": b["queue"],
+            "path": d["stack"],
+            "active_bfs": b["active"],
+            "active_dfs": d["active"],
+            "label": "出队访问",
+            "line_bfs": line_for("bfs", "出队访问"),
+            "line_dfs": line_for("dfs", "访问"),
+        })
+    if not frames:
+        return None
     return {"kind": "traversal", "nodes": nodes, "edges": edges, "bfs": order,
-            "dfs": dfs["order"], "frames": frames}
+            "dfs": dfs["order"], "frames": frames,
+            "codes": {"bfs": template("bfs"), "dfs": template("dfs")}}
+
+
+def _path(args: ExampleInput, data: dict) -> dict | None:
+    if args.algorithm != "shortest_path" or args.path_method != "dijkstra":
+        return None
+    graph = data.get("graph") or {}
+    steps = data.get("steps") or []
+    nodes = graph.get("nodes") or []
+    edges = graph.get("edges") or []
+    if not nodes or not edges or not steps:
+        return None
+    frames = []
+    for step in steps:
+        selected = step.get("selected")
+        changed = step.get("changed") or []
+        label = "初始化" if not selected else "确定顶点"
+        if selected and changed:
+            label = "松弛"
+        frames.append({
+            "id": f"p{len(frames)}",
+            "selected": selected,
+            "distances": step.get("distances") or {},
+            "predecessors": step.get("predecessors") or {},
+            "changed": changed,
+            "label": label,
+            "line": line_for("dijkstra", label),
+        })
+    if not frames:
+        return None
+    return {
+        "kind": "path", "method": "dijkstra", "directed": bool(graph.get("directed")),
+        "nodes": nodes, "edges": edges, "start": graph.get("start"),
+        "target": data.get("target") or graph.get("target"),
+        "routes": data.get("routes") or {},
+        "distance": data.get("distance"),
+        "distances": data.get("distances") or {},
+        "ties": data.get("ties") or {},
+        "frames": frames, "code": template("dijkstra"),
+    }
+
+
+def _quicksort(args: ExampleInput, data: dict) -> dict | None:
+    """未来工具产物若带完整快排帧，按同一实体身份协议展示；当前不主动伪造。"""
+    if args.algorithm != "quick_sort" or not args.values:
+        return None
+    case = data.get("quick_sort") or {}
+    frames = case.get("frames") or data.get("frames") or []
+    if not frames:
+        return None
+    clean = []
+    for index, frame in enumerate(frames):
+        slots = frame.get("slots")
+        if not isinstance(slots, list) or len(slots) != len(args.values):
+            return None
+        row = {
+            "id": f"q{index}", "slots": slots, "array": frame.get("array") or args.values,
+            "lo": frame.get("lo", 0), "hi": frame.get("hi", len(args.values) - 1),
+            "label": frame.get("label") or "划分", "note": frame.get("note") or "",
+            "sorting": frame.get("sorting") or [], "done": frame.get("done") or [],
+            "phase": frame.get("phase") or "partition",
+            "line": line_for("quick_sort.pit", frame.get("label") or "划分"),
+        }
+        if frame.get("pivot") is not None:
+            row["pivot"] = frame["pivot"]
+        if frame.get("pivot_position") is not None:
+            row["pivot_position"] = frame["pivot_position"]
+        clean.append(row)
+    return {"kind": "quicksort", "values": list(args.values), "frames": clean,
+            "code": template("quick_sort.pit")}
 
 
 def _visual(artifact: dict) -> dict | None:
-    if artifact.get("status") != "validated" or artifact.get("type") != "simulate_example":
+    if artifact.get("status") != "validated" or artifact.get("type") not in {
+        "simulate_example", "example_comparison",
+    }:
         return None
     data = artifact["data"]
-    if not data.get("steps") or not data.get("parameters") or data.get("question") or data.get("feedback"):
+    case = data.get("after") if artifact["type"] == "example_comparison" else data
+    if not isinstance(case, dict) or not case.get("steps") or case.get("question") or case.get("feedback"):
         return None
-    algorithm = data.get("algorithm")
-    if algorithm not in ("quick_partition", "bfs", "dfs"):
+    parameters = case.get("parameters") or data.get("parameters")
+    if not isinstance(parameters, dict):
         return None
-    args = ExampleInput.model_validate(data["parameters"])
+    algorithm = case.get("algorithm") or data.get("algorithm")
+    if algorithm not in ("quick_partition", "bfs", "dfs", "shortest_path", "quick_sort"):
+        return None
+    try:
+        args = ExampleInput.model_validate(parameters)
+    except ValueError:
+        return None
     if args.algorithm != algorithm or args.mode != "demonstrate":
         return None
-    return _partition(args, data) if algorithm == "quick_partition" else _traversal(args, data)
+    if algorithm == "quick_partition":
+        return _partition(args, case)
+    if algorithm == "shortest_path":
+        return _path(args, case)
+    if algorithm == "quick_sort":
+        return _quicksort(args, case)
+    return _traversal(args, case)
 
 
 def _concept(message: str) -> str | None:
@@ -89,7 +206,106 @@ def _concept(message: str) -> str | None:
     return ""
 
 
-def project_lesson(result: dict, message: str) -> dict:
+def _safe_block(part: str) -> bool:
+    """保守判断：只在不含围栏、列表、表格、引用和公式的普通段落边界插入。"""
+    if not part.strip():
+        return False
+    if _UNSAFE_BLOCK.search(part):
+        return False
+    if re.search(r"(?m)^\s*\[[^\]]+\]:", part):
+        return False
+    return part.count("*") % 2 == 0 and part.count("_") % 2 == 0
+
+
+def _boundaries(text: str) -> list[int]:
+    """返回可安全插入视图的 Unicode 码点位置（段落末尾）。"""
+    result = []
+    for match in re.finditer(r"\n\s*\n", text):
+        end = match.end()
+        before = text[:end]
+        after = text[end:]
+        if not after.strip():
+            continue
+        # 只检查边界前最后一个完整块与紧邻的下一块，避免跨围栏或 loose list。
+        previous = re.split(r"\n\s*\n", before.rstrip("\n"))[-1]
+        # 边界只要求前一段可安全结束；后一段可以是列表、标题或围栏，
+        # 因为视图插在它之前，不切开它。
+        if _safe_block(previous):
+            result.append(end)
+    return result
+
+
+def _needles(visual: dict) -> tuple[str, ...]:
+    if visual["kind"] == "partition":
+        values = visual["values"]
+        needles = ["填入", "写回", "枢轴"]
+        needles.extend(str(values[slot]) for frame in visual["frames"] for slot in frame["slots"]
+                       if slot is not None)
+        return tuple(dict.fromkeys(needles))
+    if visual["kind"] == "traversal":
+        return tuple(dict.fromkeys(
+            ["出队", "访问", "入队", *visual["nodes"]]
+        ))
+    if visual["kind"] == "path":
+        return tuple(dict.fromkeys(
+            ["确定", "松弛", "距离", "最短路径", *visual["nodes"]]
+        ))
+    return ("划分", "递归", "区间")
+
+
+def _anchors(text: str, visuals: list[dict]) -> list[int]:
+    boundaries = _boundaries(text)
+    if not boundaries:
+        return [len(text)] * len(visuals)
+    assigned, cursor = [], 0
+    for visual in visuals:
+        needles = _needles(visual)
+        chosen = next((boundary for boundary in boundaries[cursor:]
+                       if any(needle in text[boundaries[cursor - 1] if cursor else 0:boundary]
+                              for needle in needles)), None)
+        if chosen is None:
+            chosen = boundaries[cursor] if cursor < len(boundaries) else boundaries[-1]
+        assigned.append(chosen)
+        cursor = max(cursor, boundaries.index(chosen) + 1) if chosen in boundaries else cursor
+    return assigned
+
+
+def _layout_v2(text: str, visuals: list[dict], anchors: list[int]) -> dict:
+    chars = list(text)
+    groups: dict[int, list[int]] = {}
+    for index, anchor in enumerate(anchors):
+        groups.setdefault(anchor, []).append(index)
+    blocks: list[dict] = []
+    links: list[dict] = []
+    start = 0
+    for anchor in sorted(groups):
+        if anchor > start:
+            blocks.append({"id": f"p{len(blocks)}", "kind": "text", "start": start, "end": anchor})
+        for index in groups[anchor]:
+            visual = visuals[index]
+            block_id = f"v{len(blocks)}"
+            blocks.append({"id": block_id, "kind": "visual", "visual": index})
+            previous = next((block for block in reversed(blocks[:-1]) if block["kind"] == "text"), None)
+            frames = visual.get("frames") or []
+            if previous and frames:
+                entities = []
+                if visual["kind"] == "partition":
+                    entities = [f"e{visual['pivot']}"]
+                elif visual["kind"] in ("traversal", "path"):
+                    entities = list(visual.get("nodes", []))[:3]
+                links.append({"block_id": previous["id"], "visual_id": block_id,
+                              "frame_id": frames[0].get("id", ""), "entities": entities})
+        start = anchor
+    if start < len(chars):
+        blocks.append({"id": f"p{len(blocks)}", "kind": "text", "start": start, "end": len(chars)})
+    if "".join("".join(chars[block["start"]:block["end"]])
+               for block in blocks if block["kind"] == "text") != text:
+        raise ValueError("布局文本范围不连续")
+    return {"version": 2, "after": anchors[0], "length": len(chars),
+            "visuals": visuals, "blocks": blocks, "links": links}
+
+
+def project_lesson(result: dict, message: str, visual_focus: dict | None = None) -> dict:
     """只对可安全分段的完整回答增加引用。任何无效旧数据按原样返回。"""
     if not result or result.get("formal_effect") or result.get("error"):
         return result
@@ -98,7 +314,7 @@ def project_lesson(result: dict, message: str) -> dict:
         hints = dict(result.get("render_hints") or {})
         if not text or len(text) > 8000 or "lesson" in hints or "[UNTRUSTED_DATA]" in text:
             return result
-        if re.search(r"纯文字|只(?:用|要|给)文字|不要(?:画|图|演示)|不用(?:图|演示)", message):
+        if _TEXT_ONLY.search(message):
             return {**result, "render_hints": {**hints, "text_only": True}}
         visuals = []
         for artifact in result.get("artifacts", []):
@@ -111,25 +327,46 @@ def project_lesson(result: dict, message: str) -> dict:
                     existing.setdefault("also", []).append(artifact["artifact_id"])
                     continue
                 visuals.append({**visual, "artifact_id": artifact["artifact_id"]})
-        query = _concept(message)
-        if query is not None:
-            visuals.append({"kind": "knowledge", "query": query})
-        if not visuals or len(visuals) > 4:
+        focus = visual_focus if isinstance(visual_focus, dict) else {}
+        if focus.get("node_id") and focus.get("graph_name"):
+            visuals.append({
+                "kind": "knowledge", "query": "",
+                "node_id": str(focus["node_id"])[:64],
+                "graph_name": str(focus["graph_name"])[:120],
+                **({"node_name": str(focus["node_name"])[:120]} if focus.get("node_name") else {}),
+            })
+        else:
+            query = _concept(message)
+            if query is not None:
+                visuals.append({"kind": "knowledge", "query": query})
+        if not visuals or len(visuals) > 4 or any(
+                len(visual.get("frames") or []) > 120 for visual in visuals):
             return result
-        # 只拆独立的首段。后面的编号列表、围栏等保持完整，数组方括号允许出现在引言。
-        end = len(text)
-        boundary = re.search(r"\n\s*\n", text)
-        if boundary:
-            lead = text[:boundary.start()]
-            if (not re.search(r"(?m)^(?: {2}|[#>|~]|[-*+] |\d+[.)] )|[\x60$]", lead)
-                    and not re.search(r"(?m)^\s*\[[^\]]+\]:", text)
-                    and lead.count("*") % 2 == 0 and lead.count("_") % 2 == 0):
-                end = boundary.end()
-        lesson = {"version": 1, "after": end, "length": len(text), "visuals": visuals}
+        anchors = _anchors(text, visuals)
+        if len(set(anchors)) > 1:
+            lesson = _layout_v2(text, visuals, anchors)
+        else:
+            lesson = {"version": 1, "after": anchors[0], "length": len(text), "visuals": visuals}
         return {**result, "render_hints": {**hints, "lesson": lesson}}
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
         logger.warning("教学布局投影失败，保留原回答")
         return result
+
+
+def frame_exists(artifact: dict, frame_id: str) -> bool:
+    visual = _visual(artifact)
+    return bool(visual and any(frame.get("id") == frame_id for frame in visual.get("frames", [])))
+
+
+def entity_exists(artifact: dict, entity_ids: list[str]) -> bool:
+    """校验学生选中的实体属于该产物；分区/快排同时接受下标与 e{下标} 写法。"""
+    visual = _visual(artifact)
+    if not visual:
+        return False
+    size = len(visual.get("values") or []) if visual["kind"] in ("partition", "quicksort") else 0
+    allowed = ({str(index) for index in range(size)} | {f"e{index}" for index in range(size)}
+               if size else set(visual.get("nodes") or []))
+    return bool(entity_ids) and all(str(item) in allowed for item in entity_ids)
 
 
 def pending_partition(data: dict) -> dict:
@@ -138,11 +375,13 @@ def pending_partition(data: dict) -> dict:
         return data
     params = data.get("parameters") or {}
     visible = {"algorithm": "quick_partition"}
-    if isinstance(params, dict) and params.get("partition_scheme", "pit") == "pit":
+    if isinstance(params, dict) and params.get("partition_scheme", "pit") in ("pit", "swap", "lomuto"):
         try:
             args = ExampleInput.model_validate(params)
             if args.algorithm == "quick_partition" and args.values and args.pivot_index < len(args.values):
                 visible["initial"] = {"values": args.values, "pivot": args.pivot_index}
+                if args.partition_scheme != "pit":
+                    visible["partition_scheme"] = args.partition_scheme
         except ValueError:
             pass
     return visible

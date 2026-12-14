@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { Diagram } from './lesson/layout'
+import type { RuntimeVisualFocus } from '@/api/teachingRuntime'
 import { matchFrame } from './lesson/anchor'
 import { ids, topics, terms, type Topic } from './labs/models'
 
@@ -10,8 +11,16 @@ import { stripInternalLabels } from './runtimeChat'
 
 const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
 const StudyLab = defineAsyncComponent(() => import('./labs/StudyLab.vue'))
-const props = defineProps<{ text: string; scene?: Diagram; courseId?: number | null; preview?: boolean; canAsk?: boolean }>()
-const emit = defineEmits<{ ask: [question:string]; seek: [frame:number] }>()
+const props = defineProps<{
+  text: string
+  scene?: Diagram
+  courseId?: number | null
+  preview?: boolean
+  canAsk?: boolean
+  turnId?: string
+  visualId?: string
+}>()
+const emit = defineEmits<{ ask: [question:string, focus?:RuntimeVisualFocus]; seek: [frame:number] }>()
 const root = ref<HTMLElement>()
 const mount = shallowRef<HTMLElement>()
 const current = ref<Topic>()
@@ -81,10 +90,30 @@ function activate(event: MouseEvent) {
 }
 function ask(action: string) {
   stopTracking()
-  emit('ask', '关于「' + (quote.value || concept.value) + '」，' + action)
+  const quoteText = quote.value || concept.value
+  const frame = props.scene ? matchFrame(props.scene, quoteText) : undefined
+  const focus: RuntimeVisualFocus | undefined = props.visualId ? {
+    artifact_id: props.visualId,
+    ...(frame !== undefined && props.scene ? { frame_id: props.scene.frames[frame]?.id } : {}),
+  } : undefined
+  emit('ask', '关于「' + quoteText + '」，' + action, focus)
   window.getSelection()?.removeAllRanges()
   dismiss()
 }
+
+function askNeighborhood(question: string, focus?: RuntimeVisualFocus) {
+  emit('ask', question, focus)
+  dismiss()
+}
+
+function focusFrame(frameId: string) {
+  const target = root.value?.querySelector<HTMLElement>(`[data-frame="${frameId.replace(/"/g, '\\"')}"]`)
+  if (!target) return
+  target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  target.classList.add('frame-focus')
+  window.setTimeout(() => target.classList.remove('frame-focus'), 1800)
+}
+defineExpose({ focusFrame })
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, char => ({
@@ -190,6 +219,7 @@ const html = computed(() => {
       const replay = document.createElement('button')
       replay.type = 'button'
       replay.dataset.replay = String(index)
+      replay.dataset.frame = props.scene.frames[index]?.id ?? ''
       replay.textContent = '↶ 回看这步'
       item.append(replay)
     }
@@ -219,8 +249,8 @@ const html = computed(() => {
         <button type="button" @click="ask('请画图说明。')">画图说明</button>
         <button type="button" @click="ask('我想问：')">追问</button>
       </template>
-      <CourseNeighborhood v-if="exploring && courseId" :query="concept" :course-id="courseId"
-        :can-ask="!!canAsk" @ask="emit('ask',$event); dismiss()" />
+      <CourseNeighborhood v-if="exploring && courseId" :query="concept" :course-id="courseId" :turn-id="turnId"
+        :can-ask="!!canAsk" @ask="askNeighborhood" />
       <StudyLab v-else-if="exploring" topic="map" :start="concept" />
     </aside>
   </div>
@@ -293,4 +323,5 @@ const html = computed(() => {
   font:600 13px/1.7 var(--font-sans); cursor:pointer; border-radius:6px;
 }
 .runtime-markdown :deep([data-replay]:hover) { background:var(--accent-soft); }
+.runtime-markdown :deep([data-frame].frame-focus) { background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
 </style>

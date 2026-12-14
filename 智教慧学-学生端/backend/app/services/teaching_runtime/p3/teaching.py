@@ -72,7 +72,10 @@ class TeachingReadMixin:
         if turn.status == "waiting" and wait and wait.kind == WaitKind.LEARNER_ANSWER:
             result = protect_wait(result)
         if turn.status == "finished" and wait is None:
-            result = project_lesson(result, str((turn.input or {}).get("message") or ""))
+            result = project_lesson(
+                result, str((turn.input or {}).get("message") or ""),
+                (turn.input or {}).get("visual_focus"),
+            )
         artifacts = tuple(RuntimeArtifact.model_validate(item) for item in result.get("artifacts", []))
         return RuntimeTurnSnapshot(
             conversation_id=turn.conversation_id,

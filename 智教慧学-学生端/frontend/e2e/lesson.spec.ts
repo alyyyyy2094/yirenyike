@@ -2,7 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { mockApi } from './mockApi'
 import samples from '../../tests/fixtures/teaching_visuals/v1/samples.json' with { type: 'json' }
 
-async function openTurn(page:Page, key:'partition'|'duplicates'|'traversal'|'knowledge') {
+async function openTurn(page:Page, key:'partition'|'duplicates'|'traversal'|'knowledge'|'path_visual'|'quicksort',
+  extra:Record<string,unknown> = {}) {
   const url = '/learning/workspace/runtime'
   const {message,result} = samples[key]
   const center = {id:'a',name:'Dijkstra',type:'Concept',mastery:0,mastery_confidence:'low'}
@@ -21,6 +22,7 @@ async function openTurn(page:Page, key:'partition'|'duplicates'|'traversal'|'kno
       await route.fulfill({json:{center_id:params.get('node_id'),nodes:[center,next],total_neighbors:1,
         edges:[{source:'b',target:'a',relationship_name:'关联'}]}})
     },
+    ...extra,
   })
   await page.goto('/student/plan?conversation_id=chat-test')
   const answer = page.locator('.runtime-chat-message.assistant')
@@ -56,10 +58,10 @@ for (const width of [390,1366]) {
     const fig=answer.getByLabel('同图遍历对照')
     await fig.getByLabel('下一步').click()
     await fig.getByLabel('下一步').click()
-    await expect(fig.locator('p')).toContainText('广度优先取出 N，深度优先访问 M')
+    await expect(fig.locator('p[aria-live="polite"]')).toContainText('广度优先取出 N，深度优先访问 M')
     await fig.screenshot({path:info.outputPath('traversal.png')})
     await fig.getByRole('button',{name:'回看 bfs 访问 K'}).click()
-    await expect(fig.locator('p')).toContainText('第 1 次')
+    await expect(fig.locator('p[aria-live="polite"]')).toContainText('第 1 次')
   })
 }
 
@@ -79,6 +81,96 @@ test('课程图谱同名选择、零分、无记录、换中心与追问',async(
   await expect(page.locator('.runtime-chat-row textarea')).toHaveValue(/图的存储/)
   await graph.getByText('← Dijkstra').click()
   await expect(graph.locator('.origin')).toContainText('Dijkstra')
+})
+
+for (const width of [390,1366]) {
+  test('最短路径并列与顶点追问 '+width,async({page},info)=>{
+    await page.setViewportSize({width,height:844})
+    const answer=await openTurn(page,'path_visual')
+    const fig=answer.getByLabel('最短路径演示')
+    await expect(fig).toBeVisible()
+    await expect(fig.locator('.outcome')).toContainText('A → C → D')
+    await expect(fig.locator('.tie')).toContainText('A → B → D')
+    await fig.getByLabel('下一步').click()
+    await expect(fig.locator('tbody tr.active')).toContainText('A')
+    await expect(fig.locator('.lesson-code li.active')).toContainText('dist[u] + w')
+    await fig.getByLabel(/节点 D/).click()
+    await fig.getByText('问这个顶点').click()
+    await expect(page.locator('.runtime-chat-row textarea')).toHaveValue(/顶点 D/)
+    await fig.screenshot({path:info.outputPath('path.png')})
+  })
+}
+
+test('完整快排展示递归区间并最终有序',async({page},info)=>{
+  await page.setViewportSize({width:1366,height:844})
+  const answer=await openTurn(page,'quicksort')
+  const fig=answer.getByLabel('完整快速排序')
+  await expect(fig).toBeVisible()
+  const total=samples.quicksort.result.render_hints.lesson.visuals[0].frames.length
+  await fig.getByLabel('演示进度').evaluate((el:HTMLInputElement)=>{
+    el.value=String(Number(el.max))
+    el.dispatchEvent(new Event('input',{bubbles:true}))
+  })
+  await expect(fig.locator('figcaption')).toContainText('全部就位')
+  await expect(fig.locator('.ranges')).toContainText('已排序 6 / 6')
+  await expect(fig.locator('.slot')).toHaveCount(6)
+  await fig.screenshot({path:info.outputPath('quicksort-'+total+'.png')})
+})
+
+test('图内自测和元素追问携带当前帧',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  const answer=await openTurn(page,'partition')
+  const fig=answer.getByLabel('快排一趟划分')
+  await fig.getByLabel('下一步').click()
+  const check=fig.getByLabel('局部自测')
+  await expect(check).toContainText('不计分')
+  await check.getByRole('button',{name:'1'}).click()
+  await expect(check).toContainText('判断正确')
+  await fig.getByLabel('元素 8，原下标 2').click()
+  await fig.getByText('问这个元素').click()
+  await expect(page.locator('.runtime-chat-row textarea')).toHaveValue(/元素 8/)
+})
+
+test('课程图谱列表模式可用键盘逐项移动',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  const answer=await openTurn(page,'knowledge')
+  const graph=answer.getByLabel('课程知识关联')
+  await graph.getByRole('button',{name:/Dijkstra · Concept/}).click()
+  await expect(graph.locator('.origin')).toContainText('Dijkstra')
+  await graph.getByRole('button',{name:'列表'}).click()
+  const list=graph.getByLabel('相邻知识点列表')
+  await expect(list).toBeVisible()
+  await expect(list).toContainText('← 关联')
+  const first=list.locator('button[data-node]').first()
+  await first.focus()
+  await first.press('ArrowDown')
+  await expect(page.locator(':focus')).toContainText('关联')
+})
+
+test('本地预演改边权不发请求，应用后才由后端复算',async({page})=>{
+  const posts:{body:any}[]=[]
+  page.on('request',request=>{
+    if(request.method()==='POST'&&request.url().includes('/learning/workspace/runtime/turns')){
+      posts.push({body:request.postDataJSON()})
+    }
+  })
+  const answer=await openTurn(page,'path_visual',{
+    'POST /learning/workspace/runtime/turns': {conversation_id:'chat-test',turn_id:'t2',status:'accepted',
+      revision:2,last_event_seq:0,idempotent:false,capability:'tutor'},
+    'GET /learning/workspace/runtime/turns/t2': {turn_id:'t2',conversation_id:'chat-test',revision:2,
+      status:'finished',capability:'tutor',artifacts:samples.path_changed.result.artifacts,
+      result:samples.path_changed.result,created_at:'2026-12-14T08:00:00.000Z'},
+  })
+  await answer.getByRole('button',{name:'从此版本改一个条件'}).click()
+  await answer.getByLabel('带权边').fill('[["A","B",10],["B","D",2],["A","C",5],["C","D",3]]')
+  await expect(answer.getByText('本地预演（未提交）')).toBeVisible()
+  await expect(answer.locator('.outcome')).toContainText('A → C → D')
+  expect(posts.length).toBe(0)
+  await answer.getByRole('button',{name:'应用并生成新版本'}).click()
+  await expect.poll(()=>posts.length).toBe(1)
+  expect(posts[0].body.command.kind).toBe('edit_example')
+  expect(posts[0].body.command.arguments.apply).toBe(true)
+  expect(posts[0].body.visual_focus?.frame_id).toBeUndefined()
 })
 
 test('待答快排只展示题设，没有未来帧',async({page})=>{

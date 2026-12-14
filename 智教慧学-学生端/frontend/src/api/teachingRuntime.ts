@@ -64,6 +64,16 @@ export interface RuntimeReadingFocus {
   focus_id: string
 }
 
+export interface RuntimeVisualFocus {
+  base_turn_id?: string
+  artifact_id?: string
+  frame_id?: string
+  entity_ids?: string[]
+  graph_name?: string
+  node_id?: string
+  node_name?: string
+}
+
 export interface RuntimeTurnSnapshot {
   conversation_id: string
   turn_id: string
@@ -335,6 +345,7 @@ export function createTeachingRuntimeApi(endpoint = localEndpoint) {
       run_id?: string | null
       section_uid?: string | null
       reading_focus?: RuntimeReadingFocus
+      visual_focus?: RuntimeVisualFocus
       expected_revision?: number
       expected_teaching_version?: number
     }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),

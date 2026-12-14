@@ -7,6 +7,7 @@ from app.services.learning_algorithms.sort import (
     merge_sort_trace,
     merge_steps,
     quick_partition_trace,
+    quick_sort_trace,
     radix_steps,
     selection_sort_steps,
 )
@@ -104,6 +105,24 @@ def handle(args) -> dict | None:
             result["process_steps"] = merge_sort_trace(args.values)
             result["description"] = f"完整二路归并排序，初始数组 {args.values}，先递归拆分，再逐层合并。"
         return result
+    if args.algorithm == "quick_sort":
+        if args.values is None or any(
+            value is not None for value in (
+                args.weights, args.edges, args.weighted_edges, args.start, args.target,
+                args.target_vertex, args.capacity, args.operations, args.stack_operations,
+                args.root, args.children,
+            )
+        ):
+            raise ValueError("完整快速排序需要 values 数组。")
+        if args.mode != "demonstrate":
+            raise ValueError("完整快速排序目前只支持演示。")
+        frames = quick_sort_trace(args.values)
+        return {
+            "algorithm": args.algorithm,
+            "description": f"完整快速排序，初始数组 {args.values}，首元素为枢轴，递归处理左右区间。",
+            "steps": [{**frame, "text": frame["note"]} for frame in frames],
+            "frames": frames,
+        }
     if args.algorithm == "quick_partition":
         if args.values is None or any(
             value is not None for value in (

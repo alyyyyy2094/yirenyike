@@ -641,19 +641,19 @@
     "examples": [
       "quick-partition-01"
     ],
-    "m1": "pit"
+    "m1": "pit/swap/lomuto"
   },
   {
     "id": "quick_sort",
     "method": null,
-    "executor": false,
+    "executor": true,
     "inputs": [
       "array"
     ],
     "examples": [
       "quick-partition-01"
     ],
-    "m1": null
+    "m1": "首元素枢轴"
   },
   {
     "id": "radix_sort_full",
@@ -715,7 +715,7 @@
       "graph-floyd-01",
       "graph-floyd-each-01"
     ],
-    "m1": null
+    "m1": "dijkstra"
   },
   {
     "id": "sparse_cross",

@@ -41,3 +41,65 @@ it('只回看与当前数据一致且唯一的填坑动作',()=>{
   expect(matchFrame(scene,'找到 11，填入左坑 0')).toBeUndefined()
   expect(matchFrame(scene,'1 填入左坑，8 填入右坑')).toBeUndefined()
 })
+
+it('v2 多段布局连续覆盖正文并把文本块指回视图',()=>{
+  const trav = samples.traversal.result
+  const two = [{id:'trav-1',label:'遍历',type:'simulate_example',algorithm:'bfs',raw:trav.artifacts[0].data}]
+  const travScene = {...trav.render_hints.lesson.visuals[0],artifact_id:'trav-1'}
+  const text2 = '先取出枢轴 6。\n\n把 1 填入左边。\n\n从 K 访问 L。'
+  const chars = Array.from(text2)
+  const view = {
+    version:2, length:chars.length, after:chars.indexOf('把'),
+    visuals:[hints.lesson.visuals[0], travScene],
+    blocks:[
+      {id:'p0',kind:'text',start:0,end:chars.indexOf('把')},
+      {id:'v0',kind:'visual',visual:0},
+      {id:'p1',kind:'text',start:chars.indexOf('把'),end:chars.indexOf('从')},
+      {id:'v1',kind:'visual',visual:1},
+      {id:'p2',kind:'text',start:chars.indexOf('从'),end:chars.length},
+    ],
+    links:[
+      {block_id:'p0',visual_id:'v0',frame_id:'p0',entities:[]},
+      {block_id:'p1',visual_id:'v1',frame_id:'t0',entities:[]},
+    ],
+  }
+  const blocks = layout(text2,[...tools,...two],{lesson:view})
+  expect(blocks.map(b=>b.text).join('')).toBe(text2)
+  expect(blocks.filter(b=>b.diagram).map(b=>b.diagram?.kind)).toEqual(['partition','traversal'])
+  expect(blocks.find(b=>b.key==='p0')?.visualId).toBe(blocks.find(b=>b.diagram)?.key)
+  expect(blocks.find(b=>b.key==='p1')?.visualId).toBe(blocks.filter(b=>b.diagram)[1]?.key)
+})
+
+it('v2 缺口、错序或越界范围整体回退',()=>{
+  const view = {
+    version:2, length:Array.from(text).length, visuals:[hints.lesson.visuals[0]],
+    blocks:[{id:'p0',kind:'text',start:1,end:Array.from(text).length}],
+  }
+  expect(layout(text,tools,{lesson:view}).map(b=>b.text).join('')).toBe(text)
+  expect(layout(text,tools,{lesson:view}).some(b=>b.diagram)).toBe(false)
+})
+
+it('最短路径与完整快排视图可渲染并校验帧',()=>{
+  const pathText='从 A 出发。'
+  const pathScene={
+    kind:'path',artifact_id:'path-1',method:'dijkstra',directed:true,
+    nodes:['A','B','D'],edges:[{source:'A',target:'B',weight:6},{source:'B',target:'D',weight:2}],
+    start:'A',target:'D',routes:{D:['A','B','D']},distance:8,distances:{A:0,B:6,D:8},
+    ties:{D:[{via:'B',route:['A','B','D'],distance:8,primary:true}]},
+    frames:[{id:'p0',selected:null,distances:{A:0,B:null,D:null},predecessors:{},changed:[],label:'初始化',line:0}],
+    code:{template:'dijkstra',version:'1',label:'Dijkstra',lines:['dist[start] = 0']},
+  }
+  const pathTool={id:'path-1',label:'路径',type:'simulate_example',algorithm:'shortest_path',raw:{steps:[{}],parameters:{}}}
+  const pathBlocks=layout(pathText,[pathTool],{lesson:{version:1,after:Array.from(pathText).length,length:Array.from(pathText).length,visuals:[pathScene]}})
+  expect(pathBlocks.some(b=>b.diagram?.kind==='path')).toBe(true)
+
+  const sortText='开始排序。'
+  const sortScene={
+    kind:'quicksort',artifact_id:'sort-1',values:[3,1,2],
+    frames:[{id:'q0',slots:[0,1,2],array:[3,1,2],lo:0,hi:2,label:'开始',note:'开始',sorting:[[0,2]],done:[],phase:'partition',line:0}],
+    code:{template:'quick_sort.pit',version:'1',label:'快排',lines:['quick_sort(A)']},
+  }
+  const sortTool={id:'sort-1',label:'排序',type:'simulate_example',algorithm:'quick_sort',raw:{steps:[{}],parameters:{}}}
+  const sortBlocks=layout(sortText,[sortTool],{lesson:{version:1,after:Array.from(sortText).length,length:Array.from(sortText).length,visuals:[sortScene]}})
+  expect(sortBlocks.some(b=>b.diagram?.kind==='quicksort')).toBe(true)
+})

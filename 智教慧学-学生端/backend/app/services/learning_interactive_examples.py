@@ -15,11 +15,46 @@ def public_parameters(arguments: dict) -> dict:
     return {key: value for key, value in arguments.items() if key not in omitted and value is not None}
 
 
-def spoken_change(message: str, base: dict, *, comparison_only: bool = True) -> dict:
-    """从学生原话提取已支持的算例改动。"""
+def spoken_change(message: str, base: dict, *, comparison_only: bool = True,
+                  last_changes: dict | None = None) -> dict:
+    """从学生原话提取已支持的算例改动；可沿用上一版唯一改动做“那改成 6 呢”。"""
     if comparison_only and not re.search(r"对比|对照|比较|变化|会怎样|会怎么样", message):
         return {}
     algorithm = base.get("algorithm")
+    if algorithm == "shortest_path" and (weighted_edges := base.get("weighted_edges")):
+        edge = re.search(
+            r"([A-Z\u3400-\u9fff])\s*(?:->|→|到|与|-|—)\s*([A-Z\u3400-\u9fff])\s*"
+            r"(?:的)?(?:边权|权重|距离)?\s*(?:改成|改为|换成|换为)\s*(\d+)",
+            message, re.I,
+        )
+        if edge:
+            updated = [list(item) for item in weighted_edges]
+            target = {edge[1].upper(), edge[2].upper()}
+            for item in updated:
+                if {str(item[0]).upper(), str(item[1]).upper()} == target:
+                    item[2] = int(edge[3])
+                    return {"weighted_edges": updated}
+            return {}
+        if last_changes and re.search(r"改成|改为|换成|换为", message):
+            if len(last_changes) != 1:
+                return {}
+            key, change = next(iter(last_changes.items()))
+            number = re.search(r"\d+", message)
+            letter = re.search(r"[A-Z]", message)
+            if isinstance(change, dict):
+                before, after = change.get("before"), change.get("after")
+                if key == "weighted_edges" and isinstance(before, list) and isinstance(after, list) and number:
+                    for index, (old, new) in enumerate(zip(before, after)):
+                        if old == new:
+                            continue
+                        updated = [list(item) for item in after]
+                        updated[index][2] = int(number[0])
+                        return {"weighted_edges": updated}
+                if isinstance(after, str) and (number or letter):
+                    value = letter[0].upper() if letter and not number else (number or letter)[0]
+                    return {key: value}
+                if isinstance(after, int) and not isinstance(after, bool) and number:
+                    return {key: int(number[0])}
     if algorithm in {"circular_queue", "queue"} and (
             match := re.search(r"容量\s*(?:从\s*\d+\s*)?(?:改成|改为|换成|换为)\s*(\d+)", message)):
         return {"capacity": int(match[1])}
@@ -62,7 +97,7 @@ def visual_changes(base: dict, edited: dict) -> dict:
     return {key: value for key, value in current.items() if legacy[key] != value}
 
 
-def comparison(base: dict, changes: dict) -> dict:
+def comparison(base: dict, changes: dict, *, revision: int = 1, base_turn_id: str | None = None) -> dict:
     if not changes or len(changes) > 2 or set(changes) & {"algorithm", "mode", "prediction", "challenge", "comparison"}:
         raise ValueError("请选择一个要改的条件。")
     before = ExampleInput.model_validate(base)
@@ -74,6 +109,11 @@ def comparison(base: dict, changes: dict) -> dict:
     after = ExampleInput.model_validate({**base, **changes})
     if before == after:
         raise ValueError("条件与原算例相同。")
+    if before.algorithm == "shortest_path" and "weighted_edges" in changes:
+        old_edges, new_edges = before.weighted_edges or [], after.weighted_edges or []
+        if len(old_edges) != len(new_edges) or sum(
+                tuple(old) != tuple(new) for old, new in zip(old_edges, new_edges)) != 1:
+            raise ValueError("一次只能修改一条边；请说明具体改哪条边。")
     before_case, after_case = simulate_example(before), simulate_example(after)
     first = next((index for index, (old, new) in enumerate(
         zip_longest(before_case.get("steps", []), after_case.get("steps", [])), 1)
@@ -83,6 +123,8 @@ def comparison(base: dict, changes: dict) -> dict:
             "changes": {key: {"before": base.get(key), "after": value} for key, value in changes.items()},
             "before_parameters": public_parameters(before.model_dump(exclude_unset=True)),
             "practice_forms": available_forms(parameters),
+            "revision": max(1, int(revision or 1)),
+            "base_turn_id": base_turn_id,
             "first": first}
 
 

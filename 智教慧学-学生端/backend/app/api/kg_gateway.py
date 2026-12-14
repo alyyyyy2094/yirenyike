@@ -340,6 +340,33 @@ def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
     return flat
 
 
+def _flatten_hierarchy_evidence(hierarchy: dict) -> dict[str, dict[str, int]]:
+    """知识点 → 作答/正确次数；章节和小节不借用子级证据。"""
+    flat: dict[str, dict[str, int]] = {}
+    for chapter in hierarchy.get("chapters", []):
+        stack = [chapter]
+        while stack:
+            node = stack.pop()
+            stack.extend(node.get("sections", []))
+            for point in node.get("knowledge_points", []):
+                name = point.get("name", "")
+                answered = int(point.get("answered_count") or 0)
+                if name and answered > 0:
+                    flat[name] = {
+                        "answered_count": answered,
+                        "correct_count": int(point.get("correct_count") or 0),
+                    }
+    for point in hierarchy.get("unassigned_knowledge_points", []):
+        name = point.get("name", "")
+        answered = int(point.get("answered_count") or 0)
+        if name and answered > 0:
+            flat[name] = {
+                "answered_count": answered,
+                "correct_count": int(point.get("correct_count") or 0),
+            }
+    return flat
+
+
 def _flatten_hierarchy_confidence(hierarchy: dict) -> dict[str, str | None]:
     """把 MasteryService 层级树摊平为 节点名 → 证据量分档（none/low/medium/high）。
 
@@ -639,9 +666,13 @@ async def get_graph_neighbors(
         hierarchy = await MasteryService().get_mastery_hierarchy(current_user["id"], course_id, db)
         mastery = _flatten_hierarchy_mastery(hierarchy)
         confidence = _flatten_hierarchy_confidence(hierarchy)
+        evidence = _flatten_hierarchy_evidence(hierarchy)
         for node in data.get("nodes", []):
             node["mastery"] = mastery.get(node["name"])
             node["mastery_confidence"] = confidence.get(node["name"])
+            if counts := evidence.get(node["name"]):
+                node["answered_count"] = counts["answered_count"]
+                node["correct_count"] = counts["correct_count"]
     except Exception:
         logger.warning("课程邻居学情暂不可用 course_id=%s", course_id, exc_info=True)
         data["mastery_status"] = "unavailable"
