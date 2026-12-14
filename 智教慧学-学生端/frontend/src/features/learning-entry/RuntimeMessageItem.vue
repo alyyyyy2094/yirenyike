@@ -26,6 +26,7 @@ const props = defineProps<{
   canActivateWait: (snapshot: RuntimeTurnSnapshot) => boolean
 }>()
 const emit = defineEmits<{
+  ask: [question:string]
   verifyBfs: []
   activateWait: [snapshot: RuntimeTurnSnapshot]
   editScenario: [turnId: string, changes: Record<string, unknown>]
@@ -42,7 +43,7 @@ const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? pro
       <time v-if="props.item.role === 'user' && props.item.at" class="runtime-message-time" :datetime="props.item.at">{{ formatUtcDateTime(props.item.at) }}</time>
       <p v-if="props.item.role === 'user'">{{ props.item.text }}</p>
       <template v-for="block in blocks" :key="block.key">
-        <RuntimeMarkdown v-if="block.text" :text="block.text" />
+        <RuntimeMarkdown v-if="block.text" :text="block.text" :can-ask="!archived && !waitId && !busy" @ask="emit('ask',$event)" />
         <div v-for="tool in block.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw || tool.process }">
           <template v-if="!tool.raw && !tool.process">
             <span class="runtime-chat-tool-kind">{{ tool.label }}</span>

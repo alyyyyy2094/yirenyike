@@ -184,6 +184,10 @@ const {
 })
 parkTaskWaitRef = parkTaskWait
 const draft = ref('')
+function quoteQuestion(question: string) {
+  draft.value = draft.value ? draft.value + '\n' + question : question
+  void nextTick(() => composer.value?.focus())
+}
 const composer = ref<InstanceType<typeof RuntimeComposer>>()
 const referenceSearch = ref<InstanceType<typeof RuntimeSearchTool>>()
 const referenceQuery = ref('')
@@ -693,6 +697,7 @@ watch(() => props.taskContext?.attemptId, () => {
         :task-mode="taskContextEnabled"
         :can-start-goal="!!canStartGoal"
         :can-activate-wait="canActivateWait"
+        @ask="quoteQuestion"
         @verify-bfs="emit('verifyBfs')"
         @activate-wait="activateWait"
         @edit-scenario="editScenario"
