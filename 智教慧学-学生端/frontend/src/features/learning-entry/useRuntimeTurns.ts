@@ -1,6 +1,7 @@
 import { useRuntimeTransport } from './runtimeTransport'
 import { nextTick, ref, type Ref } from 'vue'
 import {
+  RuntimeApiError,
   type RuntimeEvent,
   type RuntimeTurnSnapshot,
   type RuntimeTurnSummary,
@@ -118,6 +119,9 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
           }, controller.signal)
         } catch (exc) {
           if (controller.signal.aborted) throw exc
+          if (exc instanceof RuntimeApiError && exc.code === 'CURSOR_EXPIRED' && liveReply.value) {
+            liveReply.value.notice = '事件游标已过期，正在从快照恢复…'
+          }
           streamError = exc
         }
         snapshot = await teachingRuntimeApi.snapshot(turnId)

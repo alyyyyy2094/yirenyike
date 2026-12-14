@@ -1,6 +1,6 @@
 # 更新日志
 
-- feat（2026-12-14）：对话工作台 M3 第一刀。新增终态前 `lesson_view_ready` 事件，按 `text_preview → 视图 → turn_finished` 顺序下发已校验 partition/traversal/path/quicksort 视图；工作台流式气泡直接渲染，终态仍由 snapshot 覆盖；消息改用稳定 turn id 就地 upsert；用户选中的 `frame_id` 按账号/回合/产物持久化，刷新后校验存在再定位、不自动播放。后端事件/流 101 + 17/102、前端 423、E2E 34 通过，真实 BFS 事件 seq=15 与快照同 artifact。
+- feat（2026-12-14）：对话工作台 M3 第一刀。新增终态前 `lesson_view_ready` 事件，按 `text_preview → 视图 → turn_finished` 顺序下发已校验 partition/traversal/path/quicksort 视图；工作台流式气泡直接渲染，终态仍由 snapshot 覆盖；消息改用稳定 turn id 就地 upsert；用户选中的 `frame_id` 按账号/回合/产物持久化，刷新后校验存在再定位、不自动播放；运行中刷新直接接流不重提交，`CURSOR_EXPIRED` 显示恢复提示并从新 `event_floor` 自动续流。后端事件/流 101 + 17/102、前端 424、E2E 36 通过，真实 BFS 事件 seq=15 与快照同 artifact。
 
 - feat（2026-12-14）：对话工作台阶段 A 收口。快排“让我猜一次”改为首个决策节点确定性帧级检查点，作答前只给初态/题面/选项，作答后服务端复算并返回完整一趟；`edit_example apply=true` 持久化教学状态和比较产物，后续“那改成 6 呢”从 V2 续接；最短路径支持“求 A 到 D”自然写法；最短路径/完整快排新增本地复算预览（不发请求、不写库）；知识关联标“当前学情”非历史快照。后端受影响 176 passed / 115 subtests + 新增 5 项、前端 418 项、E2E 33、AI 14 通过，真实模型 S1/S2/S3、双账号越权和 8008 浏览器截图完成。
 
