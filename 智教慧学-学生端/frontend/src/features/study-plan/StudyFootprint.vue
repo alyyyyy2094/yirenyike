@@ -75,11 +75,12 @@ h2 { font: 600 23px/1.35 var(--desk-serif); color: var(--text-primary); }
 .caption,.stats dt,.note,.stats small { color: var(--text-tertiary); font-size: 13px; }
 .caption { margin: 3px 0 12px; }
 .calendar { display: grid; grid-template-columns: 18px repeat(26,minmax(0,1fr)); gap: clamp(2px,.28vw,4px); }
-.week { min-width: 0; display: grid; grid-template-rows: 16px repeat(7,var(--cell-height)); gap: 3px; }
+/* 月份可以跨过相邻空标签，但不能撑宽这一周的日期格。 */
+.week { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 16px repeat(7,var(--cell-height)); gap: 3px; }
 .month,.days { font-size: 10px; line-height: 1.25; color: var(--text-tertiary); white-space: nowrap; }
-.week:last-child .month { text-align: right; }
+.week:last-child .month { justify-self: end; }
 .days i { align-self: center; font-style: normal; }
-.cell { border-radius: 2px; }
+.cell { min-width: 0; box-sizing: border-box; border-radius: 3px; }
 .level-0 { border: 1px solid var(--border-strong); }
 .level-1 { background: var(--activity-light, #e7b9ce); }
 .level-2 { background: var(--activity-medium, #b86890); }
