@@ -3,10 +3,10 @@ import StepPlayer from './StepPlayer.vue'
 import { computed, ref, watch } from 'vue'
 import type { AlgorithmProcess } from '@/features/learning-entry/runtimeChat'
 
-const props = defineProps<{ process: AlgorithmProcess }>()
-const index = ref(0)
+const props = defineProps<{ initialStep?: number; process: AlgorithmProcess }>()
+const index = ref(props.initialStep ?? 0)
 const step = computed(() => props.process.steps[index.value])
-watch(() => props.process, () => { index.value = 0 })
+watch(() => props.process, () => { index.value = props.initialStep ?? 0 })
 </script>
 
 <template>

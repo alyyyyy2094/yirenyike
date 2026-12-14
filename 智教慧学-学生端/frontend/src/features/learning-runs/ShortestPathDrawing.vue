@@ -4,10 +4,10 @@ import StepPlayer from './StepPlayer.vue'
 import GraphDiagram from './GraphDiagram.vue'
 import type { ShortestGraph, ShortestStep } from '@/api/learningDrawing'
 
-const props = defineProps<{ graph: ShortestGraph; trace: ShortestStep[]; compact?: boolean }>()
-const index = ref(0)
+const props = defineProps<{ initialStep?: number; graph: ShortestGraph; trace: ShortestStep[]; compact?: boolean }>()
+const index = ref(props.initialStep ?? 0)
 const selected = computed(() => props.trace[index.value])
-watch(() => props.trace, () => { index.value = 0 })
+watch(() => props.trace, () => { index.value = props.initialStep ?? 0 })
 </script>
 
 <template>
