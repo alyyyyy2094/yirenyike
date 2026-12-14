@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { defineAsyncComponent } from 'vue'
 import RuntimeTracePanel from './RuntimeTracePanel.vue'
-import type { RuntimeLiveReply } from './runtimeLive'
+import type { RuntimeLiveReply, RuntimeLiveView } from './runtimeLive'
 
 const PartitionLesson = defineAsyncComponent(() => import('./lesson/PartitionLesson.vue'))
 const TraversalLesson = defineAsyncComponent(() => import('./lesson/TraversalLesson.vue'))
@@ -9,7 +9,9 @@ const PathLesson = defineAsyncComponent(() => import('./lesson/PathLesson.vue'))
 const QuickSortLesson = defineAsyncComponent(() => import('./lesson/QuickSortLesson.vue'))
 
 const props = defineProps<{ reply: RuntimeLiveReply }>()
-const scene = computed(() => props.reply.view?.scene as any)
+function scene(view: RuntimeLiveView) {
+  return view.scene as any
+}
 </script>
 
 <template>
@@ -18,11 +20,12 @@ const scene = computed(() => props.reply.view?.scene as any)
       <RuntimeTracePanel :steps="props.reply.steps" active />
       <p v-if="props.reply.notice" class="runtime-chat-live-notice" role="status">{{ props.reply.notice }}</p>
       <div v-if="props.reply.text" class="runtime-chat-live-text" aria-live="off">{{ props.reply.text }}</div>
-      <div v-if="props.reply.view" class="runtime-chat-live-view" aria-label="已校验教学视图">
-        <PartitionLesson v-if="props.reply.view.kind === 'partition'" :scene="scene" :can-act="false" />
-        <TraversalLesson v-else-if="props.reply.view.kind === 'traversal'" :scene="scene" :can-act="false" />
-        <PathLesson v-else-if="props.reply.view.kind === 'path'" :scene="scene" :can-act="false" />
-        <QuickSortLesson v-else-if="props.reply.view.kind === 'quicksort'" :scene="scene" :can-act="false" />
+      <div v-for="(view, index) in props.reply.views" :key="String(view.scene.artifact_id || index)"
+        class="runtime-chat-live-view" aria-label="已校验教学视图">
+        <PartitionLesson v-if="view.kind === 'partition'" :scene="scene(view)" :can-act="false" />
+        <TraversalLesson v-else-if="view.kind === 'traversal'" :scene="scene(view)" :can-act="false" />
+        <PathLesson v-else-if="view.kind === 'path'" :scene="scene(view)" :can-act="false" />
+        <QuickSortLesson v-else-if="view.kind === 'quicksort'" :scene="scene(view)" :can-act="false" />
       </div>
     </div>
   </article>
@@ -34,4 +37,5 @@ const scene = computed(() => props.reply.view?.scene as any)
 .runtime-chat-live-notice { margin: 6px 0; color: var(--text-secondary); font-size: 13px; }
 .runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.85; margin-block-start: 10px; }
 .runtime-chat-live-view { margin-block-start: 10px; }
+.runtime-chat-live-view + .runtime-chat-live-view { margin-block-start: 14px; }
 </style>

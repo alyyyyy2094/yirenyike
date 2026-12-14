@@ -1,6 +1,7 @@
 import { ref } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeApiError, type RuntimeEvent, type RuntimeTurnSnapshot } from '@/api/teachingRuntime'
+import { createLiveReply } from '../runtimeLive'
 
 const transport = vi.hoisted(() => ({
   api: { snapshot: vi.fn() },
@@ -37,9 +38,47 @@ function hook() {
   })
 }
 
+function viewEvent(type: string, artifactId: string, seq: number): RuntimeEvent {
+  return {
+    protocol_version: '1.0.0', conversation_id: 'chat-1', turn_id: 'turn-1',
+    execution_id: 'exec-1', seq, type, created_at: null,
+    data: type === 'lesson_view_retracted'
+      ? { artifact_id: artifactId }
+      : { visual: { kind: 'partition', artifact_id: artifactId, frames: [{ id: 'p0' }] }, provisional: true },
+    id: `event-${seq}`,
+  }
+}
+
 describe('运行中回合的游标恢复', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('provisional 视图先缓冲，180ms 后才出现在流式气泡', async () => {
+    vi.useFakeTimers()
+    const runtime = hook()
+    runtime.liveReply.value = createLiveReply()
+    runtime.updateProgress(viewEvent('lesson_view_ready', 'a1', 1))
+    expect(runtime.liveReply.value?.views).toHaveLength(0)
+    expect(runtime.liveReply.value?.pendingViews).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(runtime.liveReply.value?.views).toHaveLength(1)
+    expect(runtime.liveReply.value?.pendingViews).toHaveLength(0)
+  })
+
+  it('缓冲期内收到 retract 时不展示视图', async () => {
+    vi.useFakeTimers()
+    const runtime = hook()
+    runtime.liveReply.value = createLiveReply()
+    runtime.updateProgress(viewEvent('lesson_view_ready', 'a1', 1))
+    runtime.updateProgress(viewEvent('lesson_view_retracted', 'a1', 2))
+    await vi.advanceTimersByTimeAsync(200)
+    expect(runtime.liveReply.value?.views).toHaveLength(0)
+    expect(runtime.liveReply.value?.pendingViews).toHaveLength(0)
   })
 
   it('CURSOR_EXPIRED 后重新读快照并从新的 event_floor 续流', async () => {
