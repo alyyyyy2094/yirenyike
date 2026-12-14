@@ -68,7 +68,19 @@ const defaults: Record<string, unknown> = {
     this_week: { answered: 0, correct: 0, mastered_nodes: 0, stuck_resolved: 0, review_done: 0, minutes: 0 },
     last_week: { answered: 0, correct: 0, mastered_nodes: 0, stuck_resolved: 0, review_done: 0, minutes: 0 },
   },
-  '/learning/runs': { items: [], total: 0 },
+  '/learning/runs': [],
+  '/learning/workspace/runtime/conversations': [],
+  '/learning/workspace/runtime/rollout': {
+    target_version: 'test', control_version: 'test', canary_percent: 0, salt: '', drain_enabled: false,
+    authority: {
+      authoritative_version: 'test', authority_owner: 'test', default_target_version: 'test',
+      formal_write_entry: '', versions: [],
+    },
+  },
+  '/learning/reflections': { course_id: 1, items: [], total: 0 },
+  '/ocr/limits': { max_file_mb: 20, max_files: 3, max_total_mb: 50, pdf_batch_pages: 20 },
+  '/practice/question-status': { status: {} },
+  '/operation/status': { total: 0, right: 0, wrong: 0, untouched: 0, per_question: {} },
   '/learning/mastery/batch': { masteries: {} },
   '/learning/time-log': { recorded: 0 },
   '/practice/questions': [],
@@ -91,7 +103,7 @@ export async function mockApi(page: Page, handlers: Record<string, Handler> = {}
     localStorage.setItem('userRole', 'student')
   })
 
-  await page.route('**/api/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request()
     const url = new URL(request.url())
     const path = normalizePath(url.pathname)

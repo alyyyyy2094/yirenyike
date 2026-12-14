@@ -360,7 +360,7 @@ onMounted(() => {
 }
 
 .patterns-container {
-  gap: 20px;
+  gap: var(--section-gap);
 }
 
 .page-head {
@@ -579,4 +579,5 @@ onMounted(() => {
     width: 100%;
   }
 }
+.tab-body > * { animation: aly-fade-in 180ms; }
 </style>

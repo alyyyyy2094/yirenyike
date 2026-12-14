@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vIndicator } from '@/motion'
 import { STUDENT_LIBRARY, STUDENT_OPERATION, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 题目练习 —— 练习中枢（aly 风格）。
@@ -123,7 +124,7 @@ const navigateToPanel = (course: Course) => {
       </header>
 
       <!-- 标签行 -->
-      <div class="course-tabs" role="group" aria-label="练习分区">
+      <div v-indicator class="course-tabs" role="group" aria-label="练习分区">
         <button class="course-tab" type="button" :aria-pressed="activeKey === 'practice'" :class="{ active: activeKey === 'practice' }" @click="switchTab('practice')">练习</button>
         <button class="course-tab" type="button" :aria-pressed="activeKey === 'browse'" :class="{ active: activeKey === 'browse' }" @click="switchTab('browse')">分类题库</button>
         <button class="course-tab" type="button" :aria-pressed="activeKey === 'records'" :class="{ active: activeKey === 'records' }" @click="switchTab('records')">做题记录</button>
@@ -131,7 +132,7 @@ const navigateToPanel = (course: Course) => {
       </div>
 
       <!-- 练习：模块网格（含三态统计与刷题入口） -->
-      <section v-if="activeKey === 'practice'" class="module-grid">
+      <section v-if="activeKey === 'practice'" class="module-grid stagger">
         <!-- 加载中 -->
         <div v-if="loading" class="module-card">
           <div class="aly-empty"><span>正在加载课程…</span></div>
@@ -146,6 +147,7 @@ const navigateToPanel = (course: Course) => {
               <svg viewBox="0 0 24 24"><path :d="moduleIcons[course.course_name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
             <h2 class="module-name">{{ course.course_name }}</h2>
+            <span class="module-desc">按知识点刷题，提交后查看解析</span>
             <!-- 三态统计：未做/做对/错题（做题情况一眼可读） -->
             <span v-if="courseStats[course.course_id]" class="module-stats mono">
               <span class="st-item">共 {{ courseStats[course.course_id].total }}</span>
@@ -203,7 +205,7 @@ const navigateToPanel = (course: Course) => {
 .module-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 16px;
+  gap: var(--card-gap);
 }
 
 .module-empty {
@@ -215,13 +217,13 @@ const navigateToPanel = (course: Course) => {
   background: var(--bg-secondary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-md);
-  padding: 24px 20px;
+  padding: var(--panel-pad);
   min-height: 150px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
 
   .module-ico {
     width: 38px;
@@ -253,8 +255,8 @@ const navigateToPanel = (course: Course) => {
   .module-stats {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    font-size: 13px;
+    gap: 10px 18px;
+    font-size: 14px;
     color: var(--text-tertiary);
 
     .st-right {
@@ -267,9 +269,14 @@ const navigateToPanel = (course: Course) => {
   }
 
   .module-actions {
+    margin-top: auto;
+    padding-top: 10px;
+    button { min-height: 42px; }
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
 }
+.module-ico { transition: scale var(--motion-base) var(--spring); }
+.module-card:focus-within .module-ico { scale: 1.05; }
 </style>

@@ -415,6 +415,9 @@
 .conversation-workspace .ws-content { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .conversation-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 24px var(--conversation-gutter) 20px; scrollbar-gutter: stable; display: flex; flex-direction: column; }
 .conversation-heading {
+  /* 标题与正文保留相同的滚动条空间。 */
+  overflow: hidden;
+  scrollbar-gutter: stable;
   flex: none;
   padding: clamp(13px, 2.1vw, 24px) var(--conversation-gutter);
   border-bottom: 1px solid var(--bg-divider);
@@ -459,9 +462,9 @@
 .conversation-workspace[data-has-run="false"] .conversation-grid { grid-template-columns: minmax(0, 740px); justify-content: center; }
 .conversation-workspace[data-has-run="false"] .conversation-welcome { margin-top: clamp(18px, 9vh, 86px); }
 .conversation-thread, .conversation-sidebar { min-width: 0; display: grid; gap: 18px; }
-.lesson-context { display: grid; gap: 12px; min-width: 0; }
+.lesson-context { display: grid; gap: var(--card-gap); min-width: 0; }
 .conversation-grid.with-lesson { width: 100%; }
-.lesson-context .ws-card { padding: 14px 15px; }
+.lesson-context .ws-card { padding: 18px; box-shadow: none; animation: rise 220ms var(--out); }
 .lesson-context .ws-card h2 { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--bg-divider); font-size: 16px; }
 .lesson-context .confirmed-route-steps { margin-top: 7px; }
 .material-link { display: flex; min-height: 32px; align-items: center; gap: 5px; font-size: 13px; }
@@ -473,7 +476,7 @@
 .conversation-workspace button.conversation-route-toggle { display: inline-flex; }
 .conversation-workspace[data-mobile-tab="route"] .conversation-thread { display: none; }
 .conversation-workspace[data-mobile-tab="route"] .conversation-sidebar { display: grid; }
-.goal-entry { border: 0; background: transparent; text-align: center; }
+.goal-entry { border: 0; background: transparent; text-align: left; }
 .goal-entry > summary {
   display: inline-flex;
   align-items: center;
@@ -793,7 +796,7 @@ html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); 
 @media (max-width: 520px) {
   .conversation-workspace { --conversation-gutter: var(--page-gutter); }
   .conversation-scroll { padding-top: 14px; scrollbar-gutter: auto; }
-  .conversation-heading { padding-block: 7px; }
+  .conversation-heading { padding-block: 10px; scrollbar-gutter: auto; }
   .conversation-workspace[data-has-run="true"] .conversation-heading-inner { flex-wrap: wrap; row-gap: 6px; }
   .conversation-workspace[data-has-run="true"] .conversation-title { flex-basis: 100%; }
   .conversation-heading .ws-btn { padding: 7px 8px; min-height: 40px; }
@@ -816,3 +819,23 @@ html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); 
 .conversation-assistant-scope select { max-width: 100%; min-width: 0; }
 .conversation-assistant-scope p { margin: 8px 0 0; font-size: 12px; line-height: 1.7; }
 .conversation-tools button[aria-pressed="true"] { color: var(--text-main); background: var(--bg-card); box-shadow: inset 0 0 0 1px currentColor; }
+
+.conversation-activity { min-width: 0; animation: rise 240ms var(--out); }
+.conversation-activity .question { line-height: 1.85; font-size: 16px; }
+.conversation-activity .completion-card { animation: settle 350ms var(--spring); }
+.lesson-context .state-done small { animation: rise 240ms var(--out); }
+.workspace-header-actions .ws-btn:active { scale: .98; }
+
+/* 无任务时让对话、工具栏和页标题共用同一条阅读轴线。 */
+.conversation-workspace[data-has-run="false"] { --conversation-width: 1000px; }
+.conversation-scroll > * { width: 100%; max-width: var(--conversation-width); margin-inline: auto; }
+.conversation-scroll > .conversation-grid { min-width: 0; }
+.conversation-scroll > .goal-entry { flex: none; margin-bottom: 12px; }
+.goal-entry > summary { border-radius: var(--radius-sm); background: var(--accent-soft); }
+.goal-entry[open] .goal-conversation { animation: rise 230ms var(--out); }
+.conversation-workspace[data-has-run="false"] .conversation-heading-inner { align-items: flex-end; }
+.conversation-workspace[data-has-run="false"] .workspace-header-actions { padding-bottom: 2px; }
+@media (max-width: 680px) {
+  .conversation-heading-inner { flex-wrap: wrap; gap: 8px; }
+  .workspace-header-actions { justify-content: flex-start; }
+}

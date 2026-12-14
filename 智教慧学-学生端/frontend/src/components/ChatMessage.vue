@@ -105,7 +105,12 @@ const renderedContent = computed(() => renderMath(renderMarkdown(props.message.c
 </script>
 
 <style scoped lang="scss">
-.chat-message { display: flex; gap: 12px; margin-bottom: 16px; }
+.chat-message {
+  display: flex; gap: 14px; margin: 0 auto 32px; max-width: 920px;
+  animation: rise 210ms var(--out);
+}
+.reasoning-content { animation: rise 180ms var(--out); }
+.markdown-body :deep(p + p) { margin-top: 1em; }
 .chat-message.user { flex-direction: row-reverse; }
 .avatar {
   width: 36px;
@@ -119,11 +124,11 @@ const renderedContent = computed(() => renderMath(renderMarkdown(props.message.c
 .chat-message.user .avatar { background: var(--color-primary); color: #fff; }
 .chat-message.assistant .avatar { background: var(--bg-content); color: var(--text-secondary); }
 .bubble {
-  max-width: 70%;
+  max-width: min(820px, 85%);
   padding: 12px 16px;
   border-radius: var(--radius-md);
-  line-height: 1.6;
-  font-size: 14px;
+  line-height: 1.85;
+  font-size: clamp(15px, 1.2vw, 16px);
   word-break: break-word;
 }
 .bubble.agent-bubble { width: min(760px, 82%); max-width: 82%; }

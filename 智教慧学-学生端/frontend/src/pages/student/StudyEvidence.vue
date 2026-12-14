@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vIndicator } from '@/motion'
 import { STUDENT_LIBRARY, STUDENT_STUDY } from '@/router/paths'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -110,7 +111,7 @@ onMounted(async () => {
       </section>
 
       <template v-else>
-        <nav class="archive-tabs course-tabs" aria-label="学习档案分区">
+        <nav v-indicator class="archive-tabs course-tabs" aria-label="学习档案分区">
           <button
             v-for="tab in tabs"
             :key="tab.key"
@@ -158,7 +159,7 @@ onMounted(async () => {
 }
 
 .evidence-shell {
-  gap: 16px;
+  gap: var(--section-gap);
 }
 
 .evidence-topbar {
@@ -452,4 +453,6 @@ onMounted(async () => {
     justify-content: center;
   }
 }
+.archive-content > *, .ai-result-panel { animation: rise var(--motion-base) var(--out); }
+.ai-result { max-width: 46em; line-height: 1.8; }
 </style>

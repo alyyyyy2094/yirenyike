@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { ExampleGraph, ExampleStep } from '@/api/learningTools'
 import type { LearningTreeDiagram } from '@/api/learningRuns'
 import LearningExampleGraph from './LearningExampleGraph.vue'
+import StepPlayer from './StepPlayer.vue'
 import LearningTree from './LearningTree.vue'
 import GraphDiagram from './GraphDiagram.vue'
 import LinkedListVisual from './LinkedListVisual.vue'
@@ -133,9 +134,12 @@ function activeClass(position: number) {
       <span v-if="compact && algorithm === 'critical_path' && data.project != null" class="example-outcome">工期 {{ data.project }}</span>
     </header>
 
-    <div class="example-body">
+    <div class="example-body" :class="{ 'graph-step': graph && algorithm === 'bfs' }">
       <div class="example-figure">
-        <LearningExampleGraph v-if="algorithm === 'bfs' && graph" :graph="graph" :step="bfsStep" />
+        <template v-if="algorithm === 'bfs' && graph">
+          <LearningExampleGraph :graph="graph" :step="bfsStep" />
+          <div class="graph-key"><span>当前</span><span>队列中</span><span>已访问</span></div>
+        </template>
         <GraphDiagram v-else-if="graphDiagram" :graph="graphDiagram" :active="activeNodes"
           :selected-edges="selectedEdges" :label="title || '图算法节点边图'"
           :legend="algorithm === 'critical_path' ? '关键活动' : algorithm === 'prim' ? '生成树边' : undefined" />
@@ -209,9 +213,12 @@ function activeClass(position: number) {
       </div>
 
       <div v-if="step" class="example-state" aria-live="polite">
-        <p v-if="stepText">{{ stepText }}</p>
+        <p v-if="stepText" :key="index">{{ stepText }}</p>
         <dl v-if="(step.queue && algorithm !== 'queue') || (visited && algorithm !== 'critical_path')">
-          <div v-if="step.queue && algorithm !== 'queue'"><dt>队列</dt><dd>{{ queueItems.join(' → ') || '空' }}</dd></div>
+          <div v-if="step.queue && algorithm !== 'queue'">
+            <dt>队列</dt>
+            <dd class="queue-strip"><span v-for="(value, i) in queueItems" :key="i">{{ value }}</span><template v-if="!queueItems.length">空</template></dd>
+          </div>
           <div v-if="visited && algorithm !== 'critical_path'"><dt>{{ algorithm === 'topological' ? '已排顺序' : '已访问' }}</dt><dd>{{ visited.join(' → ') || '未访问' }}</dd></div>
         </dl>
         <table v-if="codes" class="codes">
@@ -222,13 +229,10 @@ function activeClass(position: number) {
       </div>
     </div>
 
-    <div v-if="!mergeTable && steps.length > 1" class="example-nav" aria-label="演算步骤">
-      <button v-if="!compact" type="button" :disabled="index === 0" @click="index = 0">从头看</button>
-      <button type="button" :disabled="index === 0" @click="index--">上一步</button>
-      <span class="example-step-count">第 {{ index + 1 }} / {{ steps.length }} 步</span>
-      <button class="next-step" type="button" :disabled="index + 1 >= steps.length" @click="index++">下一步</button>
-      <slot name="step-actions" :step="step" />
-    </div>
+    <template v-if="!mergeTable && steps.length > 1">
+      <StepPlayer v-model="index" :count="steps.length" />
+      <div v-if="$slots['step-actions']" class="example-nav"><slot name="step-actions" :step="step" /></div>
+    </template>
   </section>
 </template>
 
@@ -245,17 +249,11 @@ function activeClass(position: number) {
 .kmp-result { display: grid; gap: 5px; min-width: 0; }
 .kmp-result p { margin: 0; overflow-wrap: anywhere; }
 .example-state { min-width: 0; font-size: 12px; line-height: 1.6; }
-.example-step-count { padding: 0 3px; color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
 .example-state p { margin: 0 0 4px; }
 .example-state dl { display: grid; gap: 3px; margin: 6px 0 0; }
 .example-state dl div { display: flex; gap: 6px; }
 .example-state dt { color: var(--text-secondary); }
 .example-state dd { margin: 0; overflow-wrap: anywhere; }
-.example-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.example-nav button { padding: 5px 9px; border: 1px solid var(--bg-divider); border-radius: 7px; background: transparent; color: inherit; font-size: 11.5px; }
-.example-nav button.next-step { border-color: var(--color-primary); color: var(--color-on-primary, #19131a); background: var(--color-primary); }
-.example-nav button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.example-nav button:disabled { opacity: .4; }
 .example-muted { color: var(--text-secondary); font-size: 12px; }
 .queue-visual { display: flex; flex-wrap: wrap; gap: 5px; }
 .queue-slot { display: grid; gap: 2px; min-width: 42px; padding: 5px; border: 1px solid var(--bg-divider); border-radius: 7px; text-align: center; }
@@ -278,11 +276,45 @@ function activeClass(position: number) {
 .binary-visual { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .codes { margin-top: 6px; border-collapse: collapse; font-size: 11px; }
 .codes th, .codes td { padding: 3px 7px; border-bottom: 1px solid var(--bg-divider); text-align: left; }
-.compact { width: min(100%, 500px); padding: 12px; border: 1px solid var(--bg-divider); border-radius: 12px; }
+.compact {
+  width: 100%; grid-template-columns: minmax(0,1fr); gap: 16px; padding: clamp(14px, 2vw, 24px);
+  background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--bg-divider); border-radius: 16px;
+}
+.compact .example-title { font-size: 17px; }
+.compact .example-state { font-size: 15px; line-height: 1.75; }
+.compact .example-state > p { animation: rise 230ms var(--out); }
+.compact .example-body { gap: 16px; }
+.compact .example-body .example-figure { padding: 20px 14px; border-radius: 12px; overflow-x: auto; }
+.compact :is(.queue-visual, .stack-visual, .array-visual) { justify-content: center; align-items: stretch; gap: 8px; }
+.compact :is(.queue-slot, .array-cell, .stack-item) {
+  min-width: 44px; min-height: 44px; display: grid; align-content: center; text-align: center;
+  padding: 8px; background-color: var(--bg-secondary); font-size: 16px; border-radius: 9px;
+  transition: background-color 220ms, border-color 220ms;
+}
+.compact :is(.queue-slot.active, .stack-item.top, .array-cell.mid) { background-color: var(--accent-soft); border-color: var(--color-primary); }
+.compact .slot-index { font-size: 12px; color: var(--color-primary); }
+.compact .codes { font-size: 14px; }
+.compact :is(.array-visual,.stack-visual,.queue-visual) p { font-size: 13px; text-align: center; }
 .compact .example-body { grid-template-columns: minmax(0, 1fr); }
 .compact .example-figure { border: 0; border-radius: 7px; }
-.compact .example-nav { justify-content: center; }
 @media (max-width: 680px) {
   .example-body { grid-template-columns: minmax(0, 1fr); }
 }
+
+.example-visual { container-type: inline-size; }
+.graph-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-secondary); }
+.graph-key span { display: inline-flex; align-items: center; gap: 6px; }
+.graph-key span::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--color-primary); }
+.graph-key span:nth-child(2)::before { border: 1px dashed var(--color-primary); background: transparent; }
+.graph-key span:last-child::before { background: var(--accent-soft); border: 1px solid var(--border-strong); }
+.example-state .queue-strip { display: flex; flex-wrap: wrap; gap: 5px; }
+.queue-strip span { min-width: 30px; padding: 2px 6px; border-radius: 6px; text-align: center; background: var(--accent-soft); color: var(--color-primary); }
+.graph-step .example-state dl { gap: 12px; margin-top: 16px; }
+.graph-step .example-state dl div { flex-direction: column; }
+.graph-step dt { font-size: 13px; }
+.example-nav :slotted(button) { color: var(--color-primary); font-size: 14px; padding: 6px; }
+@container (min-width: 560px) {
+  .compact .example-body.graph-step { grid-template-columns: 1.15fr 1fr; align-items: center; gap: 24px; }
+}
+
 </style>

@@ -451,4 +451,11 @@ watch(
     transition: none;
   }
 }
+
+.suggest-chip, .mode-btn { transition: background-color var(--motion-base), color var(--motion-fast); }
+.suggest-chip:active { scale: .97; }
+@media (min-width: 850px) {
+  .chat-messages { padding: 32px var(--page-gutter) 20px; }
+  .chat-header { padding-block: 20px; }
+}
 </style>

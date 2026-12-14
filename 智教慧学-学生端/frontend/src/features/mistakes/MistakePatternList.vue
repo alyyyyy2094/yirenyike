@@ -37,7 +37,7 @@ const emit = defineEmits<{
     <span>{{ search ? '没有匹配的知识点，换个关键词试试。' : '当前筛选下没有知识点，试试「需关注」或「全部」。' }}</span>
   </div>
 
-  <ul v-else class="pattern-list">
+  <ul v-else class="pattern-list stagger">
     <li
       v-for="pattern in visibleItems"
       :key="`${pattern.course_id}-${pattern.kg_id}-${pattern.node_name ?? 'none'}`"
@@ -334,4 +334,5 @@ const emit = defineEmits<{
     width: 100%;
   }
 }
+.insight-box { animation: rise 230ms var(--out); line-height: 1.75; }
 </style>

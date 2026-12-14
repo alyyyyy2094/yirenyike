@@ -97,7 +97,7 @@ defineExpose({ setText })
 
 <style scoped lang="scss">
 .chat-input-container {
-  padding: 14px 16px 16px;
+  padding: 16px var(--page-gutter) clamp(16px, 3vh, 28px);
   background: var(--bg-primary);
   display: flex;
   justify-content: center;
@@ -106,7 +106,7 @@ defineExpose({ setText })
 
 .messageBox {
   width: 100%;
-  max-width: 1200px;
+  max-width: 920px;
   min-height: 44px;
   display: flex;
   align-items: flex-end;

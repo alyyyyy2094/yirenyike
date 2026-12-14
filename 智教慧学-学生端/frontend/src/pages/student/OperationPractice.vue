@@ -573,4 +573,9 @@ onMounted(async () => {
     grid-template-columns: 1fr;
   }
 }
+.main-card.aly-card:hover { transform: none; background: var(--bg-secondary); }
+.main-card.aly-card { cursor: default; }
+.hint-text { animation: aly-fade-in var(--motion-base); }
+.chip.active { animation: settle 240ms var(--spring); }
+.q-desc { line-height: 1.8; max-width: 44em; }
 </style>

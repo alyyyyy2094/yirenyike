@@ -37,6 +37,10 @@ test('普通练习作答提交后显示判分与解析', async ({ page }) => {
   await page.goto('/student/practice/panel?module=1')
   await expect(page.getByRole('heading', { name: /题目/ }).first()).toBeVisible()
   await page.getByText('A. 栈顶').click()
+  await page.getByRole('button', { name: '收起 AI 辅导' }).click()
+  await expect(page.locator('#practice-help')).toBeHidden()
+  await page.getByRole('button', { name: '展开 AI 辅导' }).click()
+  await expect(page.locator('#practice-help')).toBeVisible()
   await page.getByRole('button', { name: '提交答案', exact: true }).click()
 
   await expect(page.getByText('回答正确')).toBeVisible()

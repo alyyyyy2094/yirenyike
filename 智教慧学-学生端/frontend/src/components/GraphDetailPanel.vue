@@ -544,6 +544,6 @@ const doConfirmSplit = async () => {
 .split-newname { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .newname-label { font-size: 13px; color: var(--text-secondary); flex-shrink: 0; }
 .split-note { margin: 12px 0 0; font-size: 12px; color: var(--text-tertiary); line-height: 1.6; }
-.slide-enter-active, .slide-leave-active { transition: all 0.3s ease; }
+.slide-enter-active, .slide-leave-active { transition: transform 280ms var(--out), opacity 180ms; }
 .slide-enter-from, .slide-leave-to { transform: translateX(100%); opacity: 0; }
 </style>

@@ -47,7 +47,7 @@ function onSearchInput(event: Event) {
       <span>{{ search ? '没有匹配的卡点，换个关键词试试。' : (onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单。' : '还没有卡点记录。') }}</span>
     </div>
 
-    <div v-else class="stuck-groups">
+    <div v-else class="stuck-groups stagger">
       <!-- 有同一知识点多条卡点时才显示集中度；没有集中问题就保持简洁 -->
       <div v-if="concentratedGroups.length" class="stuck-visual">
         <div class="visual-head">
@@ -515,4 +515,8 @@ function onSearchInput(event: Event) {
     width: 100%;
   }
 }
+
+.concentrated-track > span { transform-origin: left; animation: unfold 480ms var(--out); }
+.status-badge { animation: settle var(--motion-base) var(--spring); }
+.stuck-desc { line-height: 1.75; max-width: 46em; }
 </style>

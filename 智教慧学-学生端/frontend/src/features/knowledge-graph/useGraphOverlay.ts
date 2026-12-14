@@ -379,6 +379,7 @@ export function useGraphOverlay(options: Options) {
 
   /** hover 聚焦 + 前置链路：hover 邻接边最强，前置链路边次强，其余边压暗。 */
   function applyEdgeFocus() {
+    let index = 0
     const zoomK = Math.max(0.75, Math.min(1.5, overlayCurrentZoom))
     for (const group of edgeOverlayGroups.values()) {
       const glow = group.children[0] as SVGPathElement
@@ -392,6 +393,18 @@ export function useGraphOverlay(options: Options) {
       const active = hoveredNodeId != null && (source === hoveredNodeId || target === hoveredNodeId)
       const dimmed = hoveredNodeId != null && !active
       const inChain = context.chainEdges.has(`${source}->${target}:${group.dataset.relation}`)
+      // 只在链路首次出现时描线，拖动画布和悬停不重复触发。
+      if (inChain && !line.hasAttribute('stroke-dasharray')) {
+        if (!line.classList.contains('chain-reveal')) {
+          line.setAttribute('pathLength', '1')
+          line.style.setProperty('--edge-delay', `${Math.min(index, 6) * 45}ms`)
+          line.classList.add('chain-reveal')
+        }
+        index++
+      } else if (line.classList.contains('chain-reveal')) {
+        line.classList.remove('chain-reveal')
+        line.removeAttribute('pathLength')
+      }
       if (active) {
         glow.setAttribute('opacity', '0.3')
         line.setAttribute('stroke-width', String((baseWidth * 1.5 + 0.6) * zoomK))

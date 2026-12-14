@@ -83,7 +83,7 @@ async function onDelete(item: MaterialItem) {
       <p class="hint-text">
         通过「笔记合并」导入的资料会保留原文，可随时回看或删除；已并入知识图谱的内容不受影响。
       </p>
-      <div class="preview-card">
+      <div class="preview-card stagger">
         <div v-if="loading" class="preview-row"><span class="p-detail">加载中…</span></div>
         <div v-else-if="!items.length" class="preview-row">
           <span class="p-detail">还没有资料。先去「笔记合并」导入一份笔记。</span>
@@ -137,7 +137,7 @@ async function onDelete(item: MaterialItem) {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 18px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--bg-divider);
   font-size: 12px;
 
@@ -243,4 +243,6 @@ async function onDelete(item: MaterialItem) {
     }
   }
 }
+.md-card { animation: rise 260ms var(--out); line-height: 1.8; }
+.md-card :deep(p) { max-width: 44em; }
 </style>

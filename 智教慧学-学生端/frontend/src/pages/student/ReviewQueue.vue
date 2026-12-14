@@ -240,7 +240,7 @@ function gradeInDialog(rating: ReviewRating) {
 }
 
 .review-container {
-  gap: 20px;
+  gap: var(--section-gap);
 }
 
 .page-head {

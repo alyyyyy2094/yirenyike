@@ -678,6 +678,7 @@ watch(() => props.taskContext?.attemptId, () => {
       </button>
       <p v-if="historyBusy && !messages.length" class="runtime-chat-empty" role="status">正在恢复对话…</p>
       <div v-else-if="!task && !messages.length" class="runtime-chat-empty">
+        <span class="assistant-label">学习助手</span>
         <strong>从一个问题或学习目标开始</strong>
         <p>可以提问，也可以指定一个小节开始带练。</p>
       </div>

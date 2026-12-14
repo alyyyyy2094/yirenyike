@@ -87,7 +87,7 @@ function isFocused(id: number) {
     <div v-else-if="!matchCount" class="aly-empty compact-empty">
       <span>{{ dueSearch ? '没有匹配的复习项，换个关键词试试。' : '这组已清空，换个分组继续。' }}</span>
     </div>
-    <ul v-else class="due-list">
+    <TransitionGroup v-else tag="ul" name="due" class="due-list">
       <li v-for="it in visibleDueItems" :key="it.id" class="due-row" :class="{ focus: isFocused(it.id) }">
         <span
           class="type-mark"
@@ -116,7 +116,7 @@ function isFocused(id: number) {
           </button>
         </div>
       </li>
-    </ul>
+    </TransitionGroup>
 
     <div v-if="remainingDue" class="load-more">
       <button class="aly-btn-ghost" type="button" @click="emit('load-more')">
@@ -517,4 +517,8 @@ function isFocused(id: number) {
     margin-top: 2px;
   }
 }
+.due-list { position: relative; }
+.due-move, .due-enter-active, .due-leave-active { transition: transform 280ms var(--out), opacity 160ms; }
+.due-enter-from, .due-leave-to { opacity: 0; transform: translateY(8px) scale(.99); }
+.due-leave-active { position: absolute; width: 100%; pointer-events: none; }
 </style>

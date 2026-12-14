@@ -75,4 +75,8 @@ const chosen = (path: string) => !!path && props.chosen?.startsWith(path)
 .learning-tree g[aria-pressed="true"] circle { fill: var(--accent-soft); stroke-width: 2; }
 .learning-tree .chosen:not(.lit) line { stroke-dasharray: 4 3; stroke-width: 2; }
 .learning-tree details { font-size: 12px; }
+
+.learning-tree g { transition: color 240ms; }
+.learning-tree .lit circle { transform-box: fill-box; transform-origin: center; animation: confirm 340ms var(--out); }
+.learning-tree .lit line { animation: aly-fade-in 300ms; }
 </style>

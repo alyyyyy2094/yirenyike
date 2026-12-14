@@ -395,7 +395,7 @@
 
 .practice-layout {
   display: flex;
-  gap: 16px;
+  gap: var(--card-gap);
   flex: 1;
   min-height: 0;
 }
@@ -486,14 +486,14 @@ h3 {
 }
 
 .stem-content {
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.8;
   color: var(--text-primary);
   white-space: pre-wrap;
 }
 
 .answer-area {
-  margin-top: 16px;
+  margin-top: 26px;
 }
 
 .answer-title {
@@ -513,7 +513,7 @@ h3 {
 }
 
 .explanation-content {
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.8;
   color: var(--text-secondary);
 
@@ -547,7 +547,7 @@ h3 {
 .custom-checkbox-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   padding: 4px 0;
 }
 
@@ -569,8 +569,8 @@ h3 {
 :deep(.el-radio__label),
 :deep(.el-checkbox__label) {
   white-space: normal;
-  line-height: 1.6;
-  font-size: 13px;
+  line-height: 1.7;
+  font-size: 15px;
   color: var(--text-secondary);
 }
 
@@ -638,4 +638,17 @@ h3 {
   .practice-page {
     height: 100%;
   }
+}
+
+.practice-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.left-panel, .right-panel { min-width: 0; }
+.stem-content, .explanation-content, .answer-area { max-width: 44rem; margin-inline: auto; overflow-wrap: anywhere; }
+.stem-content, .explanation-content, .verdict-banner, .right-panel { animation: rise 220ms var(--out); }
+.verdict-banner.correct .verdict-icon { animation: confirm 320ms var(--out); }
+:deep(.is-checked .el-radio__inner), :deep(.is-checked .el-checkbox__inner) { animation: confirm 240ms var(--out); }
+@media (min-width: 1100px) and (min-height: 720px) {
+  .section-container { padding: 24px 28px; }
+  .section-container.solution.answer-focus { flex: 0 0 auto; padding-block: 14px; }
+  .solution.answer-focus .scroll-area { flex: none; }
+  .unsubmitted-notice { border: 0; padding: 0; }
 }

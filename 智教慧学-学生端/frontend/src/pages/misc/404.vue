@@ -36,4 +36,6 @@ h1 {
   font-size: var(--heading-size);
   font-weight: 750;
 }
+.not-found-card { animation: settle 320ms var(--out); }
+.not-found-card .aly-btn { animation: rise 240ms var(--out) 100ms backwards; }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { quietMode } from '@/motion'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Menu, X } from 'lucide-vue-next'
@@ -17,9 +18,8 @@ const auth = useAuthStore()
 const drawer = ref<HTMLDialogElement | null>(null)
 const drawerOpen = ref(false)
 const menuTrigger = ref<HTMLButtonElement | null>(null)
-const reducedMotion = ref(false)
+
 const mobileQuery = window.matchMedia('(max-width: 850px)')
-const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 
 const practiceGoal = computed(() => route.path === STUDENT_PRACTICE_PANEL ? readSkillPathGoal(route.query) : null)
 const canGoBack = computed(() => {
@@ -58,13 +58,10 @@ function onResize() {
   if (!mobileQuery.matches) closeDrawer()
 }
 
-function syncMotion() { reducedMotion.value = motionQuery.matches }
 watch(() => route.fullPath, closeDrawer)
 
 onMounted(() => {
-  syncMotion()
   mobileQuery.addEventListener('change', onResize)
-  motionQuery.addEventListener('change', syncMotion)
   if (auth.token && !auth.user) {
     const account = accountSnapshot()
     void fetchCurrentUser().then(profile => {
@@ -75,7 +72,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   mobileQuery.removeEventListener('change', onResize)
-  motionQuery.removeEventListener('change', syncMotion)
 })
 </script>
 
@@ -110,8 +106,7 @@ onBeforeUnmount(() => {
       <main id="student-content" class="course-main" tabindex="-1">
         <RouterView v-slot="{ Component }">
           <!-- 目标练习切站需要隔离页面实例，避免旧题响应覆盖新站。 -->
-          <component v-if="reducedMotion" :is="Component" :key="practiceGoal ? route.fullPath : route.path" />
-          <Transition v-else name="page" mode="out-in" :duration="{ enter: 180, leave: 120 }">
+          <Transition :css="!quietMode" name="page" mode="out-in">
             <component :is="Component" :key="practiceGoal ? route.fullPath : route.path" />
           </Transition>
         </RouterView>

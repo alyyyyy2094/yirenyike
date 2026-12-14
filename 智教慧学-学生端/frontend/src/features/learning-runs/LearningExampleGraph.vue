@@ -35,7 +35,9 @@ circle { fill: var(--bg-secondary); stroke: currentColor; stroke-width: 1.5; }
 text { text-anchor: middle; fill: currentColor; font: 650 12px var(--font-sans); }
 .queued circle { stroke: var(--color-primary); stroke-dasharray: 3 2; stroke-width: 2.5; }
 .visited circle { fill: var(--accent-soft); }
-.active circle { stroke: var(--color-primary); stroke-width: 4; }
+circle { transition: fill 220ms, stroke 220ms; }
+.active circle { fill: var(--color-primary); stroke: var(--color-primary); stroke-width: 2; }
+.active text { fill: var(--color-on-primary); }
 .selectable { cursor: pointer; }
 .selectable:hover circle, .selected circle { stroke: var(--color-primary); stroke-width: 3; }
 </style>
