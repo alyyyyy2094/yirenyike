@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     AGENTARTS_WORKSPACE_INVOKE_URL: str = ""
     AGENTARTS_WORKSPACE_API_KEY: SecretStr = SecretStr("")
     AGENTARTS_WORKSPACE_RUNTIME: bool = False
+    AGENTARTS_WORKSPACE_SESSION_PREFIX: str = Field(
+        default="workspace-exec1-u", pattern=r"^[A-Za-z0-9-]{1,32}$",
+    )
     AGENTARTS_TIMEOUT_SECONDS: float = Field(default=120.0, ge=5, le=300)
 
     # 图快照：按 KgGraph 版本缓存 AI 全量图，普通学情读取不再每次拉全图。
