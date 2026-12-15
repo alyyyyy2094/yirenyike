@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-15）：将先修诊断移植到 AgentArts 工作台入口；复用同一 backend/前端，新增 AgentArts 入口等待/恢复 E2E、可配置沙箱会话前缀与云端发布说明。后端 `test_agentarts_workspace_port` 10 项通过；未推送 SWR/未更新云端运行时。
+
 - fix（2026-12-15）：先修诊断补齐真实回合焦点/节点解析、预览曝光类型与同错因触发；真实模型 E2E（`auto→diagnose`、答对/答错分流、`where`）和浏览器先修小卡验收通过，掌握度 268 行哈希不变。后端 91 项、前端 `runtimeChat` 24 项与 `vue-tsc` 通过。
 
 - feat（2026-12-14）：将 `使用`/`基于` 关系作为软先修候选（方向反向、置信上限 medium、硬先修优先），打通 `广度优先搜索 → 队列 → 先进先出` 的 FIFO 检查题链路；决策节点写入 `node_uid`/`node_name`，诊断正文与前端小卡按决策节点取 top。后端 88 项、前端 runtimeChat 24 项与 `vue-tsc` 通过。

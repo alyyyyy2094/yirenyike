@@ -5,14 +5,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import Request
 
+from app.core.config import settings
+
 WORKSPACE_API = "/api/learning/workspace/runtime"
 WORKSPACE_AUDIENCE = "agentarts-workspace"
 REQUEST_LIMIT = 1024 * 1024
 
 
 def workspace_session(student):
-    # 同一学生的前台与恢复委托共用沙箱。新协议避开仍固定在旧镜像的会话。
-    return f"workspace-exec1-u{student}"
+    # 同一学生的前台与恢复委托共用沙箱；发新镜像时切换前缀强制新沙箱。
+    return f"{settings.AGENTARTS_WORKSPACE_SESSION_PREFIX}{student}"
 
 
 # 只代理工作台任务区已经开放的学生写操作，仍走原学生鉴权与命令校验。
