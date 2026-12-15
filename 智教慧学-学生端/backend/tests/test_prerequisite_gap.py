@@ -220,6 +220,111 @@ class PrerequisiteGapTests(unittest.TestCase):
         result = _build(current_uid="uid-missing")
         self.assertEqual(result["status"], "identity_unresolved")
 
+    def _soft_graph(self):
+        nodes = [
+            _node("bfs", "uid-bfs", "广度优先搜索"),
+            _node("queue", "uid-queue", "队列", "DataStructure"),
+            _node("fifo", "uid-fifo", "先进先出", "Principle"),
+            _node("traversal", "uid-traversal", "图的遍历", "Concept"),
+            _node("mark", "uid-mark", "访问标记数组", "DataStructure"),
+        ]
+        edges = [
+            _edge("traversal", "bfs",
+                  evidence_text="先理解图的遍历与访问标记，再学按层入队的广度优先搜索。"),
+            _edge("bfs", "queue", relationship_name="使用",
+                  evidence_text="层次遍历依赖队列保存待访问元素。"),
+            _edge("queue", "fifo", relationship_name="基于",
+                  evidence_text="队列遵循先进先出（FIFO）原则。"),
+            _edge("bfs", "mark", relationship_name="使用",
+                  evidence_text="遍历需设访问标记数组防止重复访问。"),
+        ]
+        return nodes, edges
+
+    def test_soft_usage_and_base_chain_from_bfs_to_fifo(self):
+        nodes, edges = self._soft_graph()
+        result = build_prerequisite_gap(
+            current_uid="uid-bfs", focus="fifo", nodes=nodes, edges=edges,
+            mastery_rows=[
+                _mastery("uid-queue", "队列", 2.34, 4),
+                _mastery("uid-fifo", "先进先出", 2.34, 3),
+            ],
+            probes={"uid-fifo": {
+                "kind": "queue_fifo", "section_code": "3.3", "topic_key": "section:3.3",
+            }},
+        )
+        fifo = _gap(result, "uid-fifo")
+        self.assertEqual(fifo["depth"], 2)
+        self.assertEqual(fifo["relation"], "基于")
+        self.assertEqual(fifo["relation_kind"], "soft")
+        self.assertEqual(fifo["strength"], "soft")
+        self.assertTrue(fifo["path_soft"])
+        self.assertEqual(fifo["mastery"]["status"], "weak")
+        self.assertEqual(fifo["confidence"], "medium")
+        self.assertEqual(fifo["relevance"], "direct")
+        self.assertEqual(result["decision"]["recommended"], "probe_prerequisite")
+        self.assertEqual(result["decision"]["node_uid"], "uid-fifo")
+        self.assertEqual(result["gaps"][0]["node_uid"], "uid-fifo")
+
+    def test_soft_direction_does_not_reverse(self):
+        nodes, edges = self._soft_graph()
+        result = build_prerequisite_gap(
+            current_uid="uid-queue", focus=None, nodes=nodes, edges=edges, mastery_rows=[],
+        )
+        names = {gap["node_uid"] for gap in result["gaps"]}
+        self.assertIn("uid-fifo", names)
+        self.assertNotIn("uid-bfs", names)
+        fifo = _gap(result, "uid-fifo")
+        self.assertEqual(fifo["depth"], 1)
+        self.assertEqual(fifo["relation"], "基于")
+        self.assertTrue(fifo["path_soft"])
+
+    def test_soft_confidence_capped_medium(self):
+        nodes, _ = self._soft_graph()
+        edges = [_edge(
+            "bfs", "queue", relationship_name="使用",
+            evidence_text="队列按队首出队，先进先出。",
+        )]
+        result = build_prerequisite_gap(
+            current_uid="uid-bfs", focus="fifo", nodes=nodes, edges=edges,
+            mastery_rows=[_mastery("uid-queue", "队列", 2.34, 4)],
+        )
+        queue = _gap(result, "uid-queue")
+        self.assertEqual(queue["confidence"], "medium")
+        self.assertEqual(queue["strength"], "soft")
+        self.assertEqual(queue["relation"], "使用")
+
+    def test_hard_preferred_over_soft_same_depth(self):
+        nodes, edges = self._soft_graph()
+        result = build_prerequisite_gap(
+            current_uid="uid-bfs", focus="discovery", nodes=nodes, edges=edges,
+            mastery_rows=[
+                _mastery("uid-traversal", "图的遍历", 2.21, 4),
+                _mastery("uid-mark", "访问标记数组", 2.14, 4),
+            ],
+            probes={
+                "uid-traversal": {"kind": "graph_traversal", "section_code": "6.3"},
+                "uid-mark": {"kind": "graph_traversal", "section_code": "6.3"},
+            },
+        )
+        self.assertEqual(result["gaps"][0]["node_uid"], "uid-traversal")
+        self.assertEqual(result["decision"]["recommended"], "probe_prerequisite")
+        self.assertEqual(result["decision"]["node_uid"], "uid-traversal")
+
+    def test_hard_unseen_not_overridden_by_soft_weak(self):
+        nodes, _ = self._soft_graph()
+        edges = [
+            _edge("traversal", "bfs", evidence_text="先理解访问标记。"),
+            _edge("bfs", "mark", relationship_name="使用", evidence_text="访问标记数组。"),
+        ]
+        result = build_prerequisite_gap(
+            current_uid="uid-bfs", focus="discovery", nodes=nodes, edges=edges,
+            mastery_rows=[_mastery("uid-mark", "访问标记数组", 2.14, 4)],
+            probes={"uid-mark": {"kind": "graph_traversal", "section_code": "6.3"}},
+        )
+        self.assertEqual(result["decision"]["recommended"], "explain_only")
+        self.assertIn("未确认", result["decision"]["reason"])
+        self.assertEqual(result["decision"]["node_uid"], "uid-traversal")
+
     def test_classify_mastery(self):
         self.assertEqual(classify_mastery(0.0, 0), "unseen")
         self.assertEqual(classify_mastery(2.4, 3), "weak")
@@ -228,6 +333,7 @@ class PrerequisiteGapTests(unittest.TestCase):
 
     def test_confidence_matrix(self):
         self.assertEqual(mastery_confidence(1, "weak", 2), "high")
+        self.assertEqual(mastery_confidence(1, "weak", 2, path_soft=True), "medium")
         self.assertEqual(mastery_confidence(1, "weak", 1), "medium")
         self.assertEqual(mastery_confidence(2, "weak", 2), "medium")
         self.assertEqual(mastery_confidence(3, "weak", 5), "low")

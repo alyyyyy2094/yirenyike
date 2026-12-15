@@ -14,6 +14,7 @@ from app.models.kg_graph import KgGraph
 from app.models.learning import StudentKnowledgeMastery
 from app.services.course_scope import load_scope
 from app.services.graph_snapshot import graph_version
+from app.services.kg_relations import PREREQ_RELATIONS, SOFT_PREREQUISITE_RELATIONS
 from app.services.learning_run_service import LearningRunService
 from app.services.mastery_service import _utcnow, effective_degree
 from app.services.prerequisite_gap import (
@@ -66,6 +67,8 @@ def _empty(status: str, message: str, request: PrerequisiteGapRequest,
             "max_depth": request.max_depth,
             "trusted_edges_only": True,
             "unseen_is_not_weak": True,
+            "hard_relations": sorted(PREREQ_RELATIONS),
+            "soft_relations": sorted(SOFT_PREREQUISITE_RELATIONS),
         },
     }
 

@@ -13,9 +13,11 @@ from typing import Any, Iterable
 
 from app.services.kg_relations import (
     PREREQ_RELATIONS,
+    SOFT_PREREQUISITE_RELATIONS,
     edge_layer_of,
     evidence_of,
     is_trusted_prerequisite_edge,
+    prerequisite_endpoints,
     review_status_of,
 )
 
@@ -25,7 +27,8 @@ MAX_DEPTH = 3
 STATUS_ORDER = {"weak": 0, "unseen": 1, "developing": 2, "mastered": 3, "ambiguous": 4}
 RELEVANCE_ORDER = {"direct": 0, "related": 1, "unknown": 2}
 CONFIDENCE_ORDER = {"high": 0, "medium": 1, "low": 2}
-RELATION_PRIORITY = {"依赖": 0, "前提": 1}
+RELATION_PRIORITY = {"依赖": 0, "前提": 1, "使用": 2, "基于": 2}
+STRENGTH_ORDER = {"hard": 0, "soft": 1}
 
 EXCLUDED_NODE_TYPES = frozenset({
     "chapter", "section", "alias", "category", "external", "note", "unattached",
@@ -71,6 +74,8 @@ class ClosureItem:
     description: str
     evidence_text: str
     evidence_chunk_id: str
+    relation_kind: str = "hard"
+    path_soft: bool = False
 
 
 def _row_value(row: Any, key: str, default: Any = None) -> Any:
@@ -162,34 +167,43 @@ def upstream_closure(
     *,
     max_depth: int = 2,
 ) -> list[ClosureItem]:
-    """从当前节点沿可信先修边反向 BFS；`source` 是先修，`target` 是依赖方。"""
+    """从当前节点沿可信先修边 BFS。
+
+    硬先修 ``依赖/前提`` 方向是“先修 → 依赖方”，从当前节点向上取 source；
+    软先修 ``使用/基于`` 方向是“依赖方 → 用到的前置”，从当前节点向上取 target。
+    软先修路径保留 ``path_soft=True``，置信度展示层封顶 medium。
+    """
     depth_limit = max(1, min(MAX_DEPTH, int(max_depth or 2)))
-    incoming: dict[str, list[dict]] = defaultdict(list)
-    for edge in trusted_prerequisite_edges(edges):
-        source = str(edge.get("source") or "")
-        target = str(edge.get("target") or "")
-        if source and target and source != target:
-            incoming[target].append(edge)
+    incoming: dict[str, list[tuple[dict, str, str]]] = defaultdict(list)
+    for edge in edges or []:
+        if not isinstance(edge, dict):
+            continue
+        endpoints = prerequisite_endpoints(edge)
+        if endpoints is None:
+            continue
+        dependent_id, prereq_id, strength = endpoints
+        if dependent_id and prereq_id and dependent_id != prereq_id:
+            incoming[dependent_id].append((edge, prereq_id, strength))
 
     best: dict[str, ClosureItem] = {}
-    queue = deque([(str(current_node_id), 0)])
+    queue = deque([(str(current_node_id), 0, False)])
     while queue:
-        dependent_id, depth = queue.popleft()
+        dependent_id, depth, path_soft = queue.popleft()
         if depth >= depth_limit:
             continue
-        for edge in incoming.get(dependent_id, []):
-            source_id = str(edge.get("source") or "")
-            if source_id == str(current_node_id):
+        for edge, prereq_id, strength in incoming.get(dependent_id, []):
+            if prereq_id == str(current_node_id):
                 continue
-            node = nodes_by_id.get(source_id)
+            node = nodes_by_id.get(prereq_id)
             if node is None or not _is_gap_node(node):
                 continue
             item_depth = depth + 1
+            item_soft = bool(path_soft or strength == "soft")
             relation = str(edge.get("relationship_name") or "").strip()
             item = ClosureItem(
-                node_id=source_id,
+                node_id=prereq_id,
                 node_uid=str(node.get("uid") or "").strip(),
-                node_name=str(node.get("name") or "").strip() or source_id,
+                node_name=str(node.get("name") or "").strip() or prereq_id,
                 depth=item_depth,
                 relation=relation,
                 layer=edge_layer_of(edge),
@@ -197,17 +211,29 @@ def upstream_closure(
                 description=str(edge.get("description") or "").strip(),
                 evidence_text=evidence_of(edge),
                 evidence_chunk_id=str(edge.get("source_chunk_id") or "").strip(),
+                relation_kind=strength,
+                path_soft=item_soft,
             )
-            existing = best.get(source_id)
-            if existing is None or item_depth < existing.depth:
-                best[source_id] = item
-                queue.append((source_id, item_depth))
-            elif item_depth == existing.depth and (
-                RELATION_PRIORITY.get(relation, 9)
-                < RELATION_PRIORITY.get(existing.relation, 9)
-            ):
-                best[source_id] = item
-    return sorted(best.values(), key=lambda item: (item.depth, item.node_name))
+            existing = best.get(prereq_id)
+            better = (
+                existing is None
+                or item_depth < existing.depth
+                or (
+                    item_depth == existing.depth
+                    and existing.path_soft
+                    and not item_soft
+                )
+                or (
+                    item_depth == existing.depth
+                    and existing.path_soft == item_soft
+                    and RELATION_PRIORITY.get(relation, 9)
+                    < RELATION_PRIORITY.get(existing.relation, 9)
+                )
+            )
+            if better:
+                best[prereq_id] = item
+                queue.append((prereq_id, item_depth, item_soft))
+    return sorted(best.values(), key=lambda item: (item.depth, item.path_soft, item.node_name))
 
 
 def classify_mastery(degree: float, answered: int) -> str:
@@ -221,16 +247,22 @@ def classify_mastery(degree: float, answered: int) -> str:
     return "mastered"
 
 
-def mastery_confidence(depth: int, status: str, answered: int) -> str:
+def mastery_confidence(depth: int, status: str, answered: int,
+                       *, path_soft: bool = False) -> str:
     if status != "weak":
         return "low"
     if depth == 1 and answered >= 2:
-        return "high"
-    if depth == 1 and answered == 1:
+        confidence = "high"
+    elif depth == 1 and answered == 1:
+        confidence = "medium"
+    elif depth == 2 and answered >= 2:
+        confidence = "medium"
+    else:
+        confidence = "low"
+    # 软先修（使用/基于）只作候选，不把置信度顶到 high。
+    if path_soft and confidence == "high":
         return "medium"
-    if depth == 2 and answered >= 2:
-        return "medium"
-    return "low"
+    return confidence
 
 
 def _mastery_index(rows: Iterable[Any]) -> tuple[dict[str, list[MasteryRow]], dict[str, list[MasteryRow]]]:
@@ -339,6 +371,7 @@ def rank_gaps(gaps: list[dict]) -> list[dict]:
     return sorted(gaps, key=lambda gap: (
         RELEVANCE_ORDER.get(gap.get("relevance", "unknown"), 9),
         STATUS_ORDER.get((gap.get("mastery") or {}).get("status", "ambiguous"), 9),
+        STRENGTH_ORDER.get(gap.get("strength", "hard"), 9),
         int(gap.get("depth") or 0),
         float((gap.get("mastery") or {}).get("degree") or 0.0),
         str(gap.get("node_name") or ""),
@@ -348,6 +381,7 @@ def rank_gaps(gaps: list[dict]) -> list[dict]:
 def _decision_key(gap: dict) -> tuple:
     mastery = gap.get("mastery") or {}
     return (
+        STRENGTH_ORDER.get(gap.get("strength", "hard"), 9),
         int(gap.get("depth") or 0),
         CONFIDENCE_ORDER.get(gap.get("confidence", "low"), 9),
         float(mastery.get("degree") or 0.0),
@@ -355,70 +389,84 @@ def _decision_key(gap: dict) -> tuple:
     )
 
 
-def decide(gaps: list[dict], focus: str | None) -> dict[str, Any]:
-    direct_weak = [
+def _direct_tier(gaps: list[dict], strength: str) -> list[dict]:
+    return [
         gap for gap in gaps
         if gap.get("relevance") == "direct"
-        and (gap.get("mastery") or {}).get("status") == "weak"
+        and gap.get("strength", "hard") == strength
     ]
-    if not direct_weak:
-        unseen = [
-            gap for gap in gaps
-            if gap.get("relevance") == "direct"
-            and (gap.get("mastery") or {}).get("status") == "unseen"
-        ]
-        developing = [
-            gap for gap in gaps
-            if gap.get("relevance") == "direct"
-            and (gap.get("mastery") or {}).get("status") == "developing"
-        ]
+
+
+def _decision_payload(recommended: str, reason: str, fallback: str,
+                      top: dict | None = None) -> dict[str, Any]:
+    payload = {
+        "recommended": recommended,
+        "reason": reason,
+        "current_action": "keep_current",
+        "fallback": fallback,
+    }
+    if top:
+        payload.update({
+            "node_uid": top.get("node_uid"),
+            "node_name": top.get("node_name"),
+            "strength": top.get("strength", "hard"),
+            "depth": top.get("depth"),
+            "relation": top.get("relation"),
+        })
+    return payload
+
+
+def decide(gaps: list[dict], focus: str | None) -> dict[str, Any]:
+    # 硬先修优先：硬候选未确认时不跳到软先修判薄弱；硬候选全掌握时才看软候选。
+    for tier in (_direct_tier(gaps, "hard"), _direct_tier(gaps, "soft")):
+        if not tier:
+            continue
+        weak = [gap for gap in tier if (gap.get("mastery") or {}).get("status") == "weak"]
+        if weak:
+            top = sorted(weak, key=_decision_key)[0]
+            mastery = top.get("mastery") or {}
+            prefix = "软先修" if top.get("strength") == "soft" else "直接相关的先修"
+            reason = (
+                f"{prefix}“{top.get('node_name')}”掌握度 {mastery.get('degree')}/5，"
+                f"答过 {mastery.get('answered')} 次，状态 {mastery.get('status')}，"
+                f"置信 {top.get('confidence')}"
+                + (f"；当前错因 {focus}" if focus else "")
+                + "。"
+            )
+            probe = top.get("probe") or {}
+            if probe.get("available") and top.get("confidence") in {"high", "medium"}:
+                return _decision_payload(
+                    "probe_prerequisite", reason + "有一道前置检查题，先验证假设。",
+                    "若检查题不可用，继续当前补练。", top,
+                )
+            return _decision_payload(
+                "review_prerequisite", reason + "没有可用检查题，建议回看或补练前置。",
+                "继续当前补练，不硬判根因。", top,
+            )
+        unseen = [gap for gap in tier if (gap.get("mastery") or {}).get("status") == "unseen"]
         if unseen:
+            top = sorted(unseen, key=_decision_key)[0]
             has_probe = any((gap.get("probe") or {}).get("available") for gap in unseen)
-            return {
-                "recommended": "explain_only",
-                "reason": "前置还没有作答记录，只能算“未确认”；" + (
+            return _decision_payload(
+                "explain_only",
+                "前置还没有作答记录，只能算“未确认”；" + (
                     "可询问是否先做一道检查题。" if has_probe else "没有可用检查题，不判薄弱。"
                 ),
-                "current_action": "keep_current",
-                "fallback": "学生确认后只发一道检查题，不写掌握度。",
-            }
+                "学生确认后只发一道检查题，不写掌握度。", top,
+            )
+        developing = [
+            gap for gap in tier
+            if (gap.get("mastery") or {}).get("status") == "developing"
+        ]
         if developing:
-            return {
-                "recommended": "explain_only",
-                "reason": "前置在发展中，先解释关联，不直接判薄弱或停当前补练。",
-                "current_action": "keep_current",
-                "fallback": "继续当前补练，观察后续作答。",
-            }
-        return {
-            "recommended": "keep_current",
-            "reason": "没有直接相关且薄弱的前置候选。",
-            "current_action": "keep_current",
-            "fallback": "继续当前教学动作。",
-        }
-
-    top = sorted(direct_weak, key=_decision_key)[0]
-    mastery = top.get("mastery") or {}
-    reason = (
-        f"直接相关的先修“{top.get('node_name')}”掌握度 {mastery.get('degree')}/5，"
-        f"答过 {mastery.get('answered')} 次，状态 {mastery.get('status')}，"
-        f"置信 {top.get('confidence')}"
-        + (f"；当前错因 {focus}" if focus else "")
-        + "。"
+            top = sorted(developing, key=_decision_key)[0]
+            return _decision_payload(
+                "explain_only", "前置在发展中，先解释关联，不直接判薄弱或停当前补练。",
+                "继续当前补练，观察后续作答。", top,
+            )
+    return _decision_payload(
+        "keep_current", "没有直接相关且薄弱的前置候选。", "继续当前教学动作。",
     )
-    probe = top.get("probe") or {}
-    if probe.get("available") and top.get("confidence") in {"high", "medium"}:
-        return {
-            "recommended": "probe_prerequisite",
-            "reason": reason + "有一道前置检查题，先验证假设。",
-            "current_action": "keep_current",
-            "fallback": "若检查题不可用，继续当前补练。",
-        }
-    return {
-        "recommended": "review_prerequisite",
-        "reason": reason + "没有可用检查题，建议回看或补练前置。",
-        "current_action": "keep_current",
-        "fallback": "继续当前补练，不硬判根因。",
-    }
 
 
 def build_prerequisite_gap(
@@ -468,6 +516,8 @@ def build_prerequisite_gap(
             "max_depth": depth_limit,
             "trusted_edges_only": True,
             "unseen_is_not_weak": True,
+            "hard_relations": sorted(PREREQ_RELATIONS),
+            "soft_relations": sorted(SOFT_PREREQUISITE_RELATIONS),
         },
     }
     if status == "ambiguous":
@@ -494,7 +544,10 @@ def build_prerequisite_gap(
     for item in closure:
         mastery = mastery_for(item, by_uid, by_name)
         relevance = relevance_for(focus, item, current_name_text)
-        confidence = mastery_confidence(item.depth, mastery["status"], int(mastery["answered"]))
+        confidence = mastery_confidence(
+            item.depth, mastery["status"], int(mastery["answered"]),
+            path_soft=item.path_soft,
+        )
         why, where, what_if = build_why_where(
             item, current_name=current_name_text, focus=focus,
             step=step, field=field, chosen=chosen, expected=expected,
@@ -504,6 +557,9 @@ def build_prerequisite_gap(
             "node_name": item.node_name,
             "depth": item.depth,
             "relation": item.relation,
+            "relation_kind": item.relation_kind,
+            "strength": "soft" if item.path_soft else "hard",
+            "path_soft": item.path_soft,
             "layer": item.layer,
             "review_status": item.review_status,
             "evidence": {

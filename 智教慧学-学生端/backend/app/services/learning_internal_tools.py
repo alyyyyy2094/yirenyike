@@ -6,6 +6,7 @@ from pydantic import Field
 from app.core.config import settings
 
 from app.schemas.learning_run import PositiveId
+from app.services.kg_relations import PREREQ_RELATIONS, SOFT_PREREQUISITE_RELATIONS
 from app.schemas.learning_section import DiagnoseSectionRequest
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
 from app.services.learning_run_service import LearningRunService
@@ -99,6 +100,8 @@ async def trace_prerequisite_gap(args, db, student):
                 "max_depth": args.max_depth,
                 "trusted_edges_only": True,
                 "unseen_is_not_weak": True,
+                "hard_relations": sorted(PREREQ_RELATIONS),
+                "soft_relations": sorted(SOFT_PREREQUISITE_RELATIONS),
             },
         }
     from app.services.prerequisite_gap_service import PrerequisiteGapRequest, PrerequisiteGapService

@@ -271,10 +271,14 @@ function prerequisiteCard(artifact: RuntimeTurnSnapshot['artifacts'][number]): R
   }
   const gap = recordValue(data.prerequisite_gap)
   if (artifact.type === 'diagnosis_report' && gap) {
-    const gaps = Array.isArray(gap.gaps) ? gap.gaps : []
-    const top = recordValue(gaps[0])
+    const gaps = Array.isArray(gap.gaps)
+      ? gap.gaps.map(recordValue).filter((item): item is Record<string, unknown> => !!item)
+      : []
     const current = recordValue(gap.current)
     const decision = recordValue(gap.decision)
+    const decisionUid = textValue(decision?.node_uid)
+    const top = (decisionUid ? gaps.find(row => textValue(row.node_uid) === decisionUid) : undefined)
+      || gaps[0]
     if (!top) {
       return {
         kind: 'gap',

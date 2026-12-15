@@ -111,8 +111,9 @@ class RolesMixin:
                     if deviation:
                         data["first_deviation"] = deviation
                     data["prerequisite_gap"] = gap
-                    if gap.get("status") == "ok" and gap.get("gaps"):
-                        top = gap["gaps"][0]
+                    top_top = self._gap_top(gap)
+                    if gap.get("status") == "ok" and top_top:
+                        top = top_top
                         mastery = top.get("mastery") or {}
                         facts.append(
                             f"前置：{top.get('node_name')}；掌握度 {mastery.get('degree')}/5；"
@@ -138,11 +139,11 @@ class RolesMixin:
         text_lines += [f"未知：{item}" for item in unknowns[:4]]
         text_lines.append("下一步：先做一道独立验证或补先修，再根据结果更新判断。")
         text = "\n".join(text_lines)
-        if (
+        top = self._gap_top(gap) if (
             prerequisite_mode == "on" and trigger and gap
-            and gap.get("status") == "ok" and gap.get("gaps")
-        ):
-            top = gap["gaps"][0]
+            and gap.get("status") == "ok"
+        ) else None
+        if top:
             decision = gap.get("decision") or {}
             recommended = str(decision.get("recommended") or "keep_current")
             mastery_status = (top.get("mastery") or {}).get("status")
@@ -163,6 +164,20 @@ class RolesMixin:
                 text += f"\n\n建议先回看或补练前置“{top.get('node_name')}”，再回到当前知识点。"
         return self._finish_with_artifact(state, text, "diagnosis_report", data)
 
+
+    @staticmethod
+    def _gap_top(gap: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not isinstance(gap, dict):
+            return None
+        gaps = gap.get("gaps") or []
+        if not gaps:
+            return None
+        uid = (gap.get("decision") or {}).get("node_uid")
+        if uid:
+            for item in gaps:
+                if isinstance(item, dict) and item.get("node_uid") == uid:
+                    return item
+        return gaps[0] if isinstance(gaps[0], dict) else None
 
     @staticmethod
     def _deviation_text(value: Any) -> str | None:
