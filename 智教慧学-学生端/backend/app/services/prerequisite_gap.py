@@ -362,21 +362,23 @@ def decide(gaps: list[dict], focus: str | None) -> dict[str, Any]:
         and (gap.get("mastery") or {}).get("status") == "weak"
     ]
     if not direct_weak:
-        unseen_probe = [
+        unseen = [
             gap for gap in gaps
             if gap.get("relevance") == "direct"
             and (gap.get("mastery") or {}).get("status") == "unseen"
-            and (gap.get("probe") or {}).get("available")
         ]
         developing = [
             gap for gap in gaps
             if gap.get("relevance") == "direct"
             and (gap.get("mastery") or {}).get("status") == "developing"
         ]
-        if unseen_probe:
+        if unseen:
+            has_probe = any((gap.get("probe") or {}).get("available") for gap in unseen)
             return {
                 "recommended": "explain_only",
-                "reason": "前置还没有作答记录，只能算“未确认”；可询问是否先做一道检查题。",
+                "reason": "前置还没有作答记录，只能算“未确认”；" + (
+                    "可询问是否先做一道检查题。" if has_probe else "没有可用检查题，不判薄弱。"
+                ),
                 "current_action": "keep_current",
                 "fallback": "学生确认后只发一道检查题，不写掌握度。",
             }

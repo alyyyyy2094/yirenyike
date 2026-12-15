@@ -86,7 +86,7 @@ DIAGNOSE = CapabilitySpec(
            "trace_prerequisite_gap"),
     required_context=("course_id",),
     answer_policy="full",
-    artifact_types=("diagnosis_report", "teaching_response"),
+    artifact_types=("diagnosis_report", "practice_feedback", "teaching_response"),
 )
 
 PLAN = CapabilitySpec(

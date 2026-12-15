@@ -3,9 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 from uuid import uuid4
+import re
 
 from app.core.config import settings
+from app.services.teaching_runtime.capabilities import FREE_TEXT_OPTION
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState
+from app.services.teaching_runtime.p4.actions import consecutive_misses
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.state import TeachingState
 
@@ -73,6 +76,13 @@ class RolesMixin:
             except Exception as exc:
                 unknowns.append(f"学情证据暂不可用：{str(exc)[:120]}")
         prerequisite_mode = settings.TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS
+        focus = str((state.get("current_action") or {}).get("focus") or "") or None
+        trigger = bool(re.search(
+            r"为什么|是不是|基础|先修|前置|卡在哪|诊断|总错|没学好", str(message or ""),
+        ))
+        if not trigger and focus:
+            trigger = consecutive_misses(teaching.strategy_attempts, focus=focus) >= 2
+        gap: dict[str, Any] | None = None
         if prerequisite_mode != "off" and node_uid:
             try:
                 from app.services.prerequisite_gap_service import (
@@ -86,13 +96,12 @@ class RolesMixin:
                         course_id=int(state["course_id"]),
                         node_uid=node_uid,
                         section_uid=section_uid or None,
-                        focus=str((state.get("current_action") or {}).get("focus") or "") or None,
+                        focus=focus,
                         max_depth=2,
                     ),
                 )
-                if prerequisite_mode == "shadow":
-                    await self._event(turn, "prerequisite_gap", gap, commit=False)
-                else:
+                await self._event(turn, "prerequisite_gap", gap, commit=False)
+                if prerequisite_mode == "on" and trigger:
                     data["prerequisite_gap"] = gap
                     if gap.get("status") == "ok" and gap.get("gaps"):
                         top = gap["gaps"][0]
@@ -120,7 +129,226 @@ class RolesMixin:
         text_lines += [f"暂定假设：{item}" for item in hypotheses[:4]]
         text_lines += [f"未知：{item}" for item in unknowns[:4]]
         text_lines.append("下一步：先做一道独立验证或补先修，再根据结果更新判断。")
-        return self._finish_with_artifact(state, "\n".join(text_lines), "diagnosis_report", data)
+        text = "\n".join(text_lines)
+        if (
+            prerequisite_mode == "on" and trigger and gap
+            and gap.get("status") == "ok" and gap.get("gaps")
+        ):
+            top = gap["gaps"][0]
+            decision = gap.get("decision") or {}
+            recommended = str(decision.get("recommended") or "keep_current")
+            mastery_status = (top.get("mastery") or {}).get("status")
+            if recommended == "probe_prerequisite" and (top.get("probe") or {}).get("available"):
+                issued = await self._issue_prerequisite_probe(turn, state, data, text, gap, top)
+                if issued is not None:
+                    return issued
+                text += (
+                    f"\n\n暂时没有可用的前置检查题，建议先回看或补练前置"
+                    f"“{top.get('node_name')}”。"
+                )
+            elif recommended == "explain_only" and mastery_status == "unseen":
+                text += (
+                    f"\n\n前置“{top.get('node_name')}”还没有作答记录，只能算“未确认”，不判薄弱。"
+                    "要不要先做一道检查题确认？"
+                )
+            elif recommended in {"review_prerequisite", "probe_prerequisite"}:
+                text += f"\n\n建议先回看或补练前置“{top.get('node_name')}”，再回到当前知识点。"
+        return self._finish_with_artifact(state, text, "diagnosis_report", data)
+
+
+    async def _issue_prerequisite_probe(self, turn, state: RuntimeGraphState,
+                                        data: dict[str, Any], text: str,
+                                        gap: dict[str, Any], top: dict[str, Any]) -> RuntimeGraphState | None:
+        from app.services.learning_general_resources import exposed_rule_variants
+        from app.services.learning_preview_exposure import record_preview_exposure
+        from app.services.prerequisite_probe import select_probe
+
+        student = int(state["student_id"])
+        course_id = int(state["course_id"])
+        try:
+            seen = await exposed_rule_variants(self.db, student, course_id)
+        except Exception:
+            seen = set()
+        question = select_probe(top.get("node_name"), seen=seen)
+        if question is None:
+            return None
+        try:
+            exposure = await record_preview_exposure(
+                self.db, student=student, course_id=course_id,
+                source_kind="prerequisite_probe", source_id=f"probe:{getattr(turn, 'id', '')}",
+                variant_signature=question.shape,
+            )
+            if exposure is None:
+                return None
+        except Exception:
+            # 曝光记录失败不阻断诊断；题目仍带结构签名，后续判分不写掌握度。
+            pass
+        probe_descriptor = top.get("probe") or {}
+        prerequisite = {
+            "node_uid": top.get("node_uid"),
+            "node_name": top.get("node_name"),
+            "depth": top.get("depth"),
+            "mastery": top.get("mastery"),
+            "why": top.get("why"),
+            "where": top.get("where"),
+            "what_if_missing": top.get("what_if_missing"),
+            "evidence": top.get("evidence"),
+            "decision": gap.get("decision"),
+        }
+        payload = {
+            "version": 1,
+            "prerequisite": prerequisite,
+            "current": gap.get("current"),
+            "question": question.model_dump(mode="json"),
+            "section_code": str(probe_descriptor.get("section_code") or ""),
+            "topic_key": str(probe_descriptor.get("topic_key") or ""),
+            "recorded_grade": False,
+        }
+        lines = [text]
+        why = top.get("why") or {}
+        where = top.get("where") or {}
+        what_if = top.get("what_if_missing") or {}
+        if why.get("available"):
+            lines.append(f"为什么：{why.get('text')}")
+        if where.get("available"):
+            lines.append(f"在哪一步：{where.get('text')}")
+        if what_if.get("available"):
+            lines.append(f"不补会怎样：{what_if.get('text')}")
+        lines.append("下面是一道前置检查题（不计分、不写掌握度）。答对回当前知识点，答错先补这个前置。")
+        diagnosis_text = "\n".join(lines)
+        options = [
+            {"id": key, "label": key, "description": str(value)[:200]}
+            for key, value in (question.choices or {}).items()
+        ]
+        artifact = {
+            "artifact_id": f"artifact-{uuid4().hex[:20]}",
+            "type": "diagnosis_report", "version": "1.0.0", "status": "validated",
+            "source_refs": ["prerequisite_gap:v1"], "dependency_refs": [],
+            "data": {**data, "probe_issued": True},
+        }
+        next_state = {
+            **state,
+            "partial_replies": [diagnosis_text],
+            "artifacts": [*(state.get("artifacts") or []), artifact],
+        }
+        return await self._wait_state(turn, next_state, {
+            "wait_kind": "learner_answer",
+            "prompt": question.prompt(),
+            "binding": {"capability": "diagnose", "prerequisite_probe": True},
+            "wait_payload": {
+                "prerequisite_probe": payload,
+                "current_action": state.get("current_action"),
+            },
+            "options": options[:4],
+            "allow_free_text": True,
+            "free_text_label": "输入作答",
+        })
+
+
+    async def _prerequisite_probe_wait(self, turn, state: RuntimeGraphState,
+                                       probe: dict[str, Any], feedback: str = "") -> RuntimeGraphState:
+        from app.services.teaching_runtime.p4 import course_checkpoints
+
+        try:
+            question = course_checkpoints.RuleQuestion.model_validate(probe.get("question") or {})
+        except Exception:
+            return self._finish_with_artifact(
+                state, "这道前置检查题已失效，可以继续当前知识点。", "teaching_response", {},
+            )
+        prompt = question.prompt()
+        if feedback:
+            prompt = f"{feedback}\n\n{prompt}"
+        options = [
+            {"id": key, "label": key, "description": str(value)[:200]}
+            for key, value in (question.choices or {}).items()
+        ]
+        return await self._wait_state(turn, state, {
+            "wait_kind": "learner_answer",
+            "prompt": prompt,
+            "binding": {"capability": "diagnose", "prerequisite_probe": True},
+            "wait_payload": {
+                "prerequisite_probe": probe,
+                "current_action": state.get("current_action"),
+            },
+            "options": options[:4],
+            "allow_free_text": True,
+            "free_text_label": "输入作答",
+        })
+
+
+    async def _resume_prerequisite_probe(self, turn, state: RuntimeGraphState,
+                                         resume: dict[str, Any],
+                                         probe: dict[str, Any]) -> RuntimeGraphState:
+        from app.services.teaching_runtime.p4 import course_checkpoints
+
+        try:
+            question = course_checkpoints.RuleQuestion.model_validate(probe.get("question") or {})
+        except Exception:
+            return self._finish_with_artifact(
+                state, "这道前置检查题已失效，可以继续当前知识点。", "teaching_response", {},
+            )
+        selected = str(resume.get("selected_option") or "").strip()
+        raw = selected if selected and selected != FREE_TEXT_OPTION else str(resume.get("answer") or "").strip()
+        if not raw:
+            return await self._prerequisite_probe_wait(turn, state, probe, "请选择一个选项，或输入答案。")
+        parsed = question.answer(raw)
+        if parsed is None:
+            return await self._prerequisite_probe_wait(
+                turn, state, probe, "请按题面要求作答：选择一个选项，或按顺序填写答案。",
+            )
+        expected = tuple(question.key.split(",")) if question.answer_fields else (question.key,)
+        correct = parsed == expected
+        prerequisite = probe.get("prerequisite") or {}
+        current = probe.get("current") or {}
+        branch = "return_to_current" if correct else "remediate_prerequisite"
+        result_data = {
+            "prerequisite_probe": True,
+            "prerequisite": prerequisite.get("node_name"),
+            "prerequisite_uid": prerequisite.get("node_uid"),
+            "current_node": current.get("node_name"),
+            "correct": correct,
+            "recorded_grade": False,
+            "branch": branch,
+            "recommended": "keep_current" if correct else "remediate_prerequisite",
+        }
+        await self._event(turn, "prerequisite_probe_observed", {
+            "prerequisite": prerequisite.get("node_name"),
+            "prerequisite_uid": prerequisite.get("node_uid"),
+            "correct": correct,
+            "recorded_grade": False,
+            "branch": branch,
+            "question_shape": question.shape,
+        }, commit=False)
+        if correct:
+            text = (
+                f"前置“{prerequisite.get('node_name')}”检查通过。"
+                f"回到当前知识点“{current.get('node_name') or '当前知识点'}”继续补练；"
+                "本题不计分、不写掌握度。"
+            )
+            return self._finish_with_artifact(state, text, "practice_feedback", result_data)
+        feedback = (
+            f"前置“{prerequisite.get('node_name')}”这一步还没稳住。"
+            f"先补这个前置，再回到“{current.get('node_name') or '当前知识点'}”。"
+            "本题不计分、不写掌握度。"
+        )
+        artifact = {
+            "artifact_id": f"artifact-{uuid4().hex[:20]}",
+            "type": "practice_feedback", "version": "1.0.0", "status": "validated",
+            "source_refs": ["prerequisite_probe:v1"], "dependency_refs": [],
+            "data": result_data,
+        }
+        state = {
+            **state,
+            "partial_replies": [feedback],
+            "artifacts": [*(state.get("artifacts") or []), artifact],
+        }
+        section_code = str(probe.get("section_code") or "").strip()
+        if section_code:
+            state = await self._switch_capability(turn, state, "practice")
+            return await self._reviewed_practice(turn, state, section_code)
+        return self._finish_with_artifact(
+            {**state, "partial_replies": []}, feedback, "practice_feedback", result_data,
+        )
 
 
     async def _plan_turn(self, turn, state: RuntimeGraphState,

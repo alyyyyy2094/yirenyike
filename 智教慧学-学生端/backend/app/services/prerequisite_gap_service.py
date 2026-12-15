@@ -21,6 +21,7 @@ from app.services.prerequisite_gap import (
     SCHEMA_VERSION,
     build_prerequisite_gap,
 )
+from app.services.prerequisite_probe import available_probes
 
 
 class PrerequisiteGapRequest(BaseModel):
@@ -88,6 +89,10 @@ class PrerequisiteGapService:
         nodes = [node for node in graph_data.get("nodes", []) if isinstance(node, dict)]
         edges = [edge for edge in graph_data.get("edges", []) if isinstance(edge, dict)]
         mastery_rows = await self._mastery_rows(db, student, course)
+        try:
+            probes = await available_probes(db, student, course.course_id)
+        except Exception:
+            probes = {}
         result = build_prerequisite_gap(
             current_uid=request.node_uid,
             section_uid=request.section_uid,
@@ -100,6 +105,7 @@ class PrerequisiteGapService:
             edges=edges,
             mastery_rows=mastery_rows,
             max_depth=request.max_depth,
+            probes=probes,
         )
         result["course_id"] = request.course_id
         result["graph"] = graph_meta

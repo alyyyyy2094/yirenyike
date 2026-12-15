@@ -112,6 +112,12 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertNotIn("weak", [gap["mastery"]["status"] for gap in result["gaps"]])
         self.assertEqual(result["decision"]["recommended"], "explain_only")
 
+    def test_unseen_without_probe_still_not_weak(self):
+        result = _build(mastery_rows=[], probes={})
+        self.assertEqual(_gap(result, "uid-fifo")["mastery"]["status"], "unseen")
+        self.assertEqual(result["decision"]["recommended"], "explain_only")
+        self.assertIn("未确认", result["decision"]["reason"])
+
     def test_ambiguous_current_by_name(self):
         result = _build(current_uid=None, current_name="队列")
         self.assertEqual(result["status"], "ambiguous")
