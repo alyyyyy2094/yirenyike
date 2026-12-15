@@ -687,6 +687,22 @@ class CoachingMixin:
                     feedback = f"第 {observation['step']} 步是最早有记录的差异，你写的是 {chosen}。"
                     if not state.get("hints_only"):
                         feedback += f"按题面复算，这一步的队列是 {expected}。"
+                    try:
+                        teaching = TeachingState.model_validate(state["teaching"])
+                        task = state.get("task_context") or {}
+                        add_evidence(
+                            teaching, kind="first_deviation", ref=f"bfs_observation:{turn.id}",
+                            summary=feedback[:600],
+                            data={
+                                "step": observation.get("step"), "field": observation.get("field"),
+                                "chosen": chosen, "expected": expected, "focus": skill,
+                            },
+                            run_id=str(task.get("run_id") or "") or None,
+                            section_uid=str(task.get("section_uid") or "") or None,
+                        )
+                        state["teaching"] = dump_state(teaching)
+                    except Exception:
+                        pass
                 elif observation["status"] == "observed_match":
                     feedback = "你写出的队列检查点都与复算相符。"
         if not feedback:

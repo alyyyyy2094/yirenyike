@@ -1674,6 +1674,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 "section_uid", "section_name", "status", "source_count", "step_count",
                 "algorithm", "wpl", "target", "distance", "found", "no_record",
                 "method", "detail_key", "rule",
+                "step", "field", "chosen", "expected",
             }
         }, run_id=run_id, section_uid=section_uid)
         if name == "read_learning_evidence":

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 from uuid import uuid4
+import json
 import re
 
 from app.core.config import settings
@@ -82,6 +83,7 @@ class RolesMixin:
         ))
         if not trigger and focus:
             trigger = consecutive_misses(teaching.strategy_attempts, focus=focus) >= 2
+        deviation = self._first_deviation(teaching, state)
         gap: dict[str, Any] | None = None
         if prerequisite_mode != "off" and node_uid:
             try:
@@ -97,11 +99,17 @@ class RolesMixin:
                         node_uid=node_uid,
                         section_uid=section_uid or None,
                         focus=focus,
+                        step=deviation.get("step"),
+                        field=deviation.get("field"),
+                        chosen=deviation.get("chosen"),
+                        expected=deviation.get("expected"),
                         max_depth=2,
                     ),
                 )
                 await self._event(turn, "prerequisite_gap", gap, commit=False)
                 if prerequisite_mode == "on" and trigger:
+                    if deviation:
+                        data["first_deviation"] = deviation
                     data["prerequisite_gap"] = gap
                     if gap.get("status") == "ok" and gap.get("gaps"):
                         top = gap["gaps"][0]
@@ -154,6 +162,69 @@ class RolesMixin:
             elif recommended in {"review_prerequisite", "probe_prerequisite"}:
                 text += f"\n\n建议先回看或补练前置“{top.get('node_name')}”，再回到当前知识点。"
         return self._finish_with_artifact(state, text, "diagnosis_report", data)
+
+
+    @staticmethod
+    def _deviation_text(value: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, (list, tuple)):
+            text = " ".join(str(item) for item in value)
+        elif isinstance(value, dict):
+            text = json.dumps(value, ensure_ascii=False)
+        else:
+            text = str(value)
+        text = " ".join(text.split())
+        return text[:120] or None
+
+    def _deviation_payload(self, data: dict[str, Any]) -> dict[str, Any]:
+        raw_step = data.get("step")
+        try:
+            step = int(raw_step) if raw_step is not None else None
+        except (TypeError, ValueError):
+            step = None
+        field = str(data.get("field") or "").strip()[:40] or None
+        return {
+            "step": step,
+            "field": field,
+            "chosen": self._deviation_text(data.get("chosen")),
+            "expected": self._deviation_text(data.get("expected")),
+        }
+
+    def _first_deviation(self, teaching: TeachingState, state: RuntimeGraphState) -> dict[str, Any]:
+        tool = state.get("tool_result") or {}
+        if isinstance(tool, dict) and tool.get("status") == "difference":
+            payload = self._deviation_payload(tool)
+            if any(payload.values()):
+                return payload
+        for item in reversed(teaching.evidence):
+            data = item.data or {}
+            if item.kind in {"compare_trace", "first_deviation"} and (
+                data.get("status") == "difference" or data.get("step") is not None
+            ):
+                payload = self._deviation_payload(data)
+                if any(payload.values()):
+                    return payload
+        for item in reversed(teaching.evidence):
+            if item.kind != "practice_feedback":
+                continue
+            difference = (item.data or {}).get("difference")
+            if not isinstance(difference, dict) or difference.get("chosen") is None:
+                continue
+            label = str(difference.get("label") or "").strip()
+            step = None
+            field = label[:40] or None
+            matched = re.fullmatch(r"第\s*(\d+)\s*步\s*(.+)", label)
+            if matched:
+                step = int(matched.group(1))
+                field = matched.group(2).strip()[:40] or None
+            return {
+                "step": step,
+                "field": field,
+                "chosen": self._deviation_text(difference.get("chosen")),
+                "expected": self._deviation_text(difference.get("expected")),
+            }
+        return {}
 
 
     async def _issue_prerequisite_probe(self, turn, state: RuntimeGraphState,
@@ -306,6 +377,11 @@ class RolesMixin:
             "prerequisite": prerequisite.get("node_name"),
             "prerequisite_uid": prerequisite.get("node_uid"),
             "current_node": current.get("node_name"),
+            "mastery": prerequisite.get("mastery"),
+            "evidence": prerequisite.get("evidence"),
+            "why": prerequisite.get("why"),
+            "where": prerequisite.get("where"),
+            "what_if_missing": prerequisite.get("what_if_missing"),
             "correct": correct,
             "recorded_grade": False,
             "branch": branch,

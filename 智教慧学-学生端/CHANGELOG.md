@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-14）：先修诊断接通第一处偏差与 `where`，补充 `prerequisite_gap`/`prerequisite_probe_observed` 轨迹事件和前端“当前知识点 → 前置知识点”小卡；检查仍不计分、不写掌握度。后端 79 项、前端 runtimeChat 24 项与 `vue-tsc` 通过。
+
 - feat（2026-12-14）：增加先修前置检查题与分流，复用课程规则题库并支持答对回当前、答错转前置练习；检查不计分、不写掌握度。定向 75 项通过、真实库掌握度哈希不变。
 
 - feat（2026-12-14）：先修诊断接入 P4 与只读工具，新增 `trace_prerequisite_gap` 和 `off/shadow/on` 开关；小节先修修正为可信边、UID 优先与 `ambiguous` 显式状态。定向 64 项通过。

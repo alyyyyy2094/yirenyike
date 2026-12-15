@@ -5,7 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 from app.services.teaching_runtime.p4 import course_checkpoints
 from app.services.teaching_runtime.p4.roles import RolesMixin
-from app.services.teaching_runtime.p4.state import TeachingState
+from app.services.teaching_runtime.p4.state import TeachingState, add_evidence, dump_state
+from app.services.teaching_runtime.trace import trace_entries
 
 
 def _report():
@@ -196,11 +197,101 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("prerequisite_gap", result["data"])
         self.assertTrue(any(kind == "prerequisite_gap" for kind, _ in runtime.events))
 
+    def test_first_deviation_from_compare_trace_evidence(self):
+        runtime = DummyRuntime()
+        teaching = TeachingState()
+        add_evidence(
+            teaching, kind="compare_trace", ref="tool:compare_trace:1",
+            data={"status": "difference", "step": 3, "field": "next_vertex",
+                  "chosen": "D", "expected": "C"},
+        )
+        state = _state()
+        state["teaching"] = dump_state(teaching)
+        deviation = runtime._first_deviation(teaching, state)
+        self.assertEqual(deviation, {
+            "step": 3, "field": "next_vertex", "chosen": "D", "expected": "C",
+        })
+
+    def test_first_deviation_from_practice_feedback(self):
+        runtime = DummyRuntime()
+        teaching = TeachingState()
+        add_evidence(
+            teaching, kind="practice_feedback", ref="exercise:1",
+            data={"difference": {"label": "第 3 步 front", "chosen": "B", "expected": "A"}},
+        )
+        deviation = runtime._first_deviation(teaching, _state())
+        self.assertEqual(deviation["step"], 3)
+        self.assertEqual(deviation["field"], "front")
+        self.assertEqual(deviation["chosen"], "B")
+        self.assertEqual(deviation["expected"], "A")
+
+    async def test_on_passes_first_deviation_and_shows_where(self):
+        runtime = DummyRuntime()
+        teaching = TeachingState()
+        add_evidence(
+            teaching, kind="compare_trace", ref="tool:compare_trace:1",
+            data={"status": "difference", "step": 3, "field": "next_vertex",
+                  "chosen": "D", "expected": "C"},
+        )
+        state = _state()
+        state["teaching"] = dump_state(teaching)
+        gap = _gap(with_probe=True)
+        gap["gaps"][0]["where"] = {
+            "available": True,
+            "text": "第 3 步的 next_vertex 记为 D，按复算应为 C；"
+                    "这里用到的是“队列：先进先出”。",
+        }
+        build = AsyncMock(return_value=gap)
+        question = course_checkpoints.select_question("section:6.3", "", "probe", set())
+        with patch("app.services.learning_section_service.LearningSectionService.diagnose",
+                   new=AsyncMock(return_value=_report())), \
+             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build", new=build), \
+             patch("app.services.prerequisite_probe.select_probe",
+                   new=lambda *args, **kwargs: question), \
+             patch("app.services.learning_general_resources.exposed_rule_variants",
+                   new=AsyncMock(return_value=set())), \
+             patch("app.services.learning_preview_exposure.record_preview_exposure",
+                   new=AsyncMock(return_value=object())), \
+             patch("app.services.teaching_runtime.p4.roles.settings",
+                   SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
+            result = await runtime._diagnose_turn(None, state, "帮我诊断 BFS 卡在哪")
+        request = build.await_args.args[-1]
+        self.assertEqual(
+            (request.step, request.field, request.chosen, request.expected),
+            (3, "next_vertex", "D", "C"),
+        )
+        artifact = result["state"]["artifacts"][-1]
+        self.assertEqual(artifact["data"]["first_deviation"], {
+            "step": 3, "field": "next_vertex", "chosen": "D", "expected": "C",
+        })
+        text = result["state"]["partial_replies"][0]
+        self.assertIn("在哪一步", text)
+        self.assertIn("next_vertex", text)
+
+    def test_trace_entries_include_prerequisite_events(self):
+        entries = trace_entries([
+            {"type": "prerequisite_gap", "data": _gap(with_probe=True)},
+            {"type": "prerequisite_probe_observed", "data": {
+                "prerequisite": "图的遍历", "correct": False,
+                "branch": "remediate_prerequisite",
+            }},
+        ])
+        self.assertEqual([entry["stage"] for entry in entries], ["先修", "先修"])
+        self.assertIn("probe_prerequisite", entries[0]["summary"])
+        self.assertIn("图的遍历", entries[1]["summary"])
+        self.assertIn("remediate_prerequisite", entries[1]["summary"])
+
     def _probe_payload(self):
         question = course_checkpoints.select_question("section:6.3", "", "probe", set())
         payload = {
             "version": 1,
-            "prerequisite": {"node_uid": "uid-traversal", "node_name": "图的遍历"},
+            "prerequisite": {
+                "node_uid": "uid-traversal", "node_name": "图的遍历",
+                "mastery": {"degree": 2.21, "answered": 4, "status": "weak"},
+                "why": {"available": True, "text": "先理解图的遍历与访问标记。"},
+                "where": {"available": True, "text": "第 3 步的 next_vertex 记为 D，按复算应为 C。"},
+                "what_if_missing": {"available": True, "text": "会出现 D 重复入队。"},
+            },
             "current": {"node_uid": "uid-bfs", "node_name": "广度优先搜索"},
             "question": question.model_dump(mode="json"),
             "section_code": "6.3",
