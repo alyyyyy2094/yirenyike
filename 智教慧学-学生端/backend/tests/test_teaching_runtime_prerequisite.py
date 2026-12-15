@@ -5,7 +5,12 @@ from unittest.mock import AsyncMock, patch
 
 from app.services.teaching_runtime.p4 import course_checkpoints
 from app.services.teaching_runtime.p4.roles import RolesMixin
-from app.services.teaching_runtime.p4.state import TeachingState, add_evidence, dump_state
+from app.services.teaching_runtime.p4.state import (
+    TeachingState,
+    TeachingStrategyAttempt,
+    add_evidence,
+    dump_state,
+)
 from app.services.teaching_runtime.trace import trace_entries
 
 
@@ -196,6 +201,35 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("前置：", result["text"])
         self.assertNotIn("prerequisite_gap", result["data"])
         self.assertTrue(any(kind == "prerequisite_gap" for kind, _ in runtime.events))
+
+    async def test_same_focus_queue_misses_trigger_without_keywords(self):
+        runtime = DummyRuntime()
+        teaching = TeachingState()
+        teaching.strategy_attempts = [
+            TeachingStrategyAttempt(scaffold_level=0, hint_rung=0,
+                                    outcome="independent_incorrect", evidence_ref="bfs:queue:a"),
+            TeachingStrategyAttempt(scaffold_level=1, hint_rung=1,
+                                    outcome="independent_incorrect", evidence_ref="bfs:queue:b"),
+        ]
+        state = _state(focus="fifo")
+        state["teaching"] = dump_state(teaching)
+        with patch("app.services.learning_section_service.LearningSectionService.diagnose",
+                   new=AsyncMock(return_value=_report())), \
+             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build",
+                   new=AsyncMock(return_value=_gap())), \
+             patch("app.services.teaching_runtime.p4.roles.settings",
+                   SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
+            result = await runtime._diagnose_turn(None, state, "继续")
+        self.assertIn("prerequisite_gap", result["data"])
+        self.assertIn("前置：", result["text"])
+
+    def test_resolve_focus_maps_queue_deviation_to_fifo(self):
+        runtime = DummyRuntime()
+        teaching = TeachingState()
+        add_evidence(teaching, kind="first_deviation", ref="bfs-coaching:1", data={"focus": "queue"})
+        state = _state(focus="")
+        state["current_action"] = {}
+        self.assertEqual(runtime._resolve_focus(teaching, state, "继续"), "fifo")
 
     def test_first_deviation_from_compare_trace_evidence(self):
         runtime = DummyRuntime()

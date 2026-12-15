@@ -33,6 +33,11 @@ class RolesMixin:
         node_uid = str(task_context.get("node_uid") or teaching.goal.node_uid or "").strip()
         if not node_uid and teaching.goal.scope.startswith("node:"):
             node_uid = teaching.goal.scope[5:]
+        if not node_uid:
+            resolved_uid, resolved_section = await self._resolve_node_context(state, message)
+            node_uid = resolved_uid or ""
+            if not section_uid and resolved_section:
+                section_uid = resolved_section
         facts: list[str] = []
         hypotheses: list[str] = []
         unknowns: list[str] = []
@@ -77,12 +82,13 @@ class RolesMixin:
             except Exception as exc:
                 unknowns.append(f"学情证据暂不可用：{str(exc)[:120]}")
         prerequisite_mode = settings.TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS
-        focus = str((state.get("current_action") or {}).get("focus") or "") or None
+        focus = self._resolve_focus(teaching, state, str(message or ""))
         trigger = bool(re.search(
             r"为什么|是不是|基础|先修|前置|卡在哪|诊断|总错|没学好", str(message or ""),
         ))
         if not trigger and focus:
-            trigger = consecutive_misses(teaching.strategy_attempts, focus=focus) >= 2
+            evidence_focus = "queue" if focus == "fifo" else focus
+            trigger = consecutive_misses(teaching.strategy_attempts, focus=evidence_focus) >= 2
         deviation = self._first_deviation(teaching, state)
         gap: dict[str, Any] | None = None
         if prerequisite_mode != "off" and node_uid:
@@ -164,6 +170,89 @@ class RolesMixin:
                 text += f"\n\n建议先回看或补练前置“{top.get('node_name')}”，再回到当前知识点。"
         return self._finish_with_artifact(state, text, "diagnosis_report", data)
 
+
+    async def _resolve_node_context(self, state: RuntimeGraphState,
+                                    message: str) -> tuple[str | None, str | None]:
+        from app.services.course_scope import load_scope
+        from app.services.learning_target_service import build_index, direct_sections
+        from app.services.prerequisite_gap import resolve_node_by_text
+
+        try:
+            _, graph_data, _ = await load_scope(self.db, int(state["course_id"]))
+        except Exception:
+            return None, None
+        nodes = graph_data.get("nodes") or []
+        node = resolve_node_by_text(nodes, message)
+        if node is None:
+            return None, None
+        node_uid = str(node.get("uid") or "").strip() or None
+        section_uid = None
+        try:
+            sections = direct_sections(build_index(graph_data), node)
+            if len(sections) == 1:
+                section_uid = str(sections[0].get("uid") or "").strip() or None
+        except Exception:
+            pass
+        return node_uid, section_uid
+
+    @staticmethod
+    def _focus_from_text(value: str) -> str | None:
+        text = str(value or "").strip().lower()
+        if not text:
+            return None
+        if any(key in text for key in ("队首", "出队", "先进先出", "front", "next_vertex", "queue_state")):
+            return "fifo"
+        if any(key in text for key in (
+            "重复入队", "标记", "发现", "visited", "duplicate_enqueue", "访问序列",
+        )):
+            return "discovery"
+        if any(key in text for key in ("方向", "队尾")):
+            return "orientation"
+        if any(key in text for key in ("枢轴", "pivot")):
+            return "pivot"
+        if any(key in text for key in ("扫描", "指针")):
+            return "scan"
+        if any(key in text for key in ("坑", "填")):
+            return "hole"
+        return None
+
+    def _resolve_focus(self, teaching: TeachingState, state: RuntimeGraphState,
+                       message: str) -> str | None:
+        explicit = str(
+            (state.get("current_action") or {}).get("focus") or state.get("focus") or ""
+        ).strip()
+        if explicit:
+            return explicit
+        from_message = self._focus_from_text(message)
+        if from_message:
+            return from_message
+        for item in reversed(teaching.evidence):
+            data = item.data or {}
+            if item.kind == "first_deviation":
+                raw = str(data.get("focus") or "").strip()
+                if raw in {"queue", "fifo"}:
+                    return "fifo"
+                if raw in {"discovery", "orientation", "scan", "hole", "pivot"}:
+                    return raw
+            if item.kind == "practice_feedback":
+                difference = data.get("difference")
+                values = [
+                    data.get("form"), data.get("field"),
+                    difference.get("label") if isinstance(difference, dict) else None,
+                ]
+                for value in values:
+                    focus = self._focus_from_text(str(value or ""))
+                    if focus:
+                        return focus
+            if item.kind in {"compare_trace", "first_deviation"} and (
+                data.get("status") == "difference" or data.get("step") is not None
+            ):
+                field = str(data.get("field") or "").strip()
+                if field in {"queue", "front", "rear", "count", "next_vertex", "queue_state"}:
+                    return "fifo"
+                if field in {"visited", "node", "stack"}:
+                    return "discovery"
+        return None
 
     @staticmethod
     def _gap_top(gap: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -261,7 +350,7 @@ class RolesMixin:
         try:
             exposure = await record_preview_exposure(
                 self.db, student=student, course_id=course_id,
-                source_kind="prerequisite_probe", source_id=f"probe:{getattr(turn, 'id', '')}",
+                source_kind="runtime_preview", source_id=f"probe:{getattr(turn, 'id', '')}",
                 variant_signature=question.shape,
             )
             if exposure is None:

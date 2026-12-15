@@ -7,6 +7,7 @@ from app.services.prerequisite_gap import (
     build_why_where,
     classify_mastery,
     mastery_confidence,
+    resolve_node_by_text,
 )
 
 
@@ -324,6 +325,16 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertEqual(result["decision"]["recommended"], "explain_only")
         self.assertIn("未确认", result["decision"]["reason"])
         self.assertEqual(result["decision"]["node_uid"], "uid-traversal")
+
+    def test_resolve_node_by_text_prefers_longest_unique_name(self):
+        nodes = [
+            _node("short", "uid-short", "BFS"),
+            _node("long", "uid-long", "广度优先搜索"),
+            _node("chapter", "uid-ch", "6.3 图的遍历", "Chapter"),
+        ]
+        node = resolve_node_by_text(nodes, "我 BFS 广度优先搜索第 3 步错了")
+        self.assertEqual(node["uid"], "uid-long")
+        self.assertIsNone(resolve_node_by_text(nodes, "无关文本"))
 
     def test_classify_mastery(self):
         self.assertEqual(classify_mastery(0.0, 0), "unseen")

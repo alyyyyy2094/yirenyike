@@ -153,6 +153,35 @@ def _resolve_current(nodes: Iterable[dict], uid: str | None, name: str | None) -
     return None, "identity_unresolved"
 
 
+def resolve_node_by_text(nodes: Iterable[dict], text: str) -> dict | None:
+    """在文本中匹配最长的唯一知识点名称；只用于补全诊断当前节点身份。"""
+    lowered = str(text or "").strip().lower()
+    if not lowered:
+        return None
+    best_name = ""
+    best: list[dict] = []
+    seen_ids: set[str] = set()
+    for node in nodes or []:
+        if not isinstance(node, dict):
+            continue
+        if str(node.get("type") or "").strip().lower() in EXCLUDED_NODE_TYPES:
+            continue
+        if not str(node.get("uid") or "").strip():
+            continue
+        name = str(node.get("name") or "").strip()
+        if not name or name.lower() not in lowered:
+            continue
+        node_id = str(node.get("id") or node.get("uid") or name)
+        if len(name) > len(best_name):
+            best_name = name
+            best = [node]
+            seen_ids = {node_id}
+        elif len(name) == len(best_name) and node_id not in seen_ids:
+            best.append(node)
+            seen_ids.add(node_id)
+    return best[0] if len(best) == 1 else None
+
+
 def trusted_prerequisite_edges(edges: Iterable[dict]) -> list[dict]:
     return [
         edge for edge in edges or []

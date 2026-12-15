@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-15）：先修诊断补齐真实回合焦点/节点解析、预览曝光类型与同错因触发；真实模型 E2E（`auto→diagnose`、答对/答错分流、`where`）和浏览器先修小卡验收通过，掌握度 268 行哈希不变。后端 91 项、前端 `runtimeChat` 24 项与 `vue-tsc` 通过。
+
 - feat（2026-12-14）：将 `使用`/`基于` 关系作为软先修候选（方向反向、置信上限 medium、硬先修优先），打通 `广度优先搜索 → 队列 → 先进先出` 的 FIFO 检查题链路；决策节点写入 `node_uid`/`node_name`，诊断正文与前端小卡按决策节点取 top。后端 88 项、前端 runtimeChat 24 项与 `vue-tsc` 通过。
 
 - feat（2026-12-14）：先修诊断接通第一处偏差与 `where`，补充 `prerequisite_gap`/`prerequisite_probe_observed` 轨迹事件和前端“当前知识点 → 前置知识点”小卡；检查仍不计分、不写掌握度。后端 79 项、前端 runtimeChat 24 项与 `vue-tsc` 通过。
