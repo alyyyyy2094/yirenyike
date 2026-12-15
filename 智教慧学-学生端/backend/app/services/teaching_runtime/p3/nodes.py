@@ -20,6 +20,7 @@ from app.services.teaching_runtime.catalog import (
     ExistingLearningEvidencePort,
     ExistingLearningHistoryPort,
     ExistingLearningMemoryPort,
+    ExistingPrerequisiteGapPort,
     ExistingResumableRunsPort,
     ExistingReviewDuePort,
     ExistingStudyPlanPort,
@@ -344,6 +345,20 @@ class NodesMixin:
             task_section = str((state.get("task_context") or {}).get("section_uid") or "")
             if task_section:
                 arguments.setdefault("section_uid", task_section)
+        if name == "trace_prerequisite_gap":
+            arguments.setdefault("course_id", state["course_id"])
+            task = state.get("task_context") or {}
+            if task.get("section_uid"):
+                arguments.setdefault("section_uid", task["section_uid"])
+            if task.get("node_uid"):
+                arguments.setdefault("node_uid", task["node_uid"])
+            if not arguments.get("node_uid"):
+                goal = (state.get("teaching") or {}).get("goal") or {}
+                scope = str(goal.get("scope") or "")
+                node_uid = goal.get("node_uid") or (
+                    scope[5:] if scope.startswith("node:") else "")
+                if node_uid:
+                    arguments["node_uid"] = node_uid
         if differences := self._tool_result_differences(state, name, arguments, None):
             return await self._reject_mismatched_tool(turn, state, name, arguments, None, differences)
         section_uid = arguments.get("section_uid")
@@ -370,6 +385,7 @@ class NodesMixin:
             material_quote_adapter=MaterialQuoteAdapter(self.db, turn),
             open_review_adapter=OpenReviewAdapter(self.db, turn),
             fact_card_port=ExistingFactCardPort(self.db, state["student_id"]),
+            prerequisite_gap_port=ExistingPrerequisiteGapPort(self.db, state["student_id"]),
         )
         call = ToolCall(
             tool_call_id=str(decision.get("tool_call_id") or f"call-{uuid4().hex[:16]}"),

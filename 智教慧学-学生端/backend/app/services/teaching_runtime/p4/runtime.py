@@ -668,6 +668,8 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             return await self._resume_example_comparison(turn, state, revision, learner_text)
         if resume and (practice := wait_payload.get("scenario_practice")):
             return await self._resume_scenario_practice(turn, state, practice, learner_text, resume_selected)
+        if resume and (probe := wait_payload.get("prerequisite_probe")):
+            return await self._resume_prerequisite_probe(turn, state, resume, probe)
         if not resume and command.get("kind") == "practice_example":
             options = command.get("arguments") or {}
             return await self._start_scenario_practice(turn, state, options.get("base_turn_id"), options.get("form"))
@@ -1672,6 +1674,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 "section_uid", "section_name", "status", "source_count", "step_count",
                 "algorithm", "wpl", "target", "distance", "found", "no_record",
                 "method", "detail_key", "rule",
+                "step", "field", "chosen", "expected",
             }
         }, run_id=run_id, section_uid=section_uid)
         if name == "read_learning_evidence":

@@ -120,6 +120,8 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_TEACHING_ENABLED: bool = False
     # 全课程带练默认用固定题，影子和主动选题仅在原双专题记录或对照。
     TEACHING_RUNTIME_CHECKPOINT_PILOT: Literal["off", "fixed", "shadow", "active"] = "fixed"
+    # 先修诊断：off=关闭；shadow=只计算记录不展示；on=展示并允许建议前置检查。
+    TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS: Literal["off", "shadow", "on"] = "off"
     TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS: int = Field(default=3, ge=1, le=8)
     TEACHING_RUNTIME_EXPERT_CALLS: int = Field(default=1, ge=0, le=3)
     TEACHING_RUNTIME_TOOL_CALLS: int = Field(default=4, ge=0, le=10)

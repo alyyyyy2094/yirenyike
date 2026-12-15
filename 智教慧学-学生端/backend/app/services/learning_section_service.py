@@ -42,10 +42,11 @@ from app.services.learning_target_service import (
     build_resolution,
     direct_sections,
 )
+from app.services.kg_relations import PREREQ_RELATIONS, is_trusted_prerequisite_edge
 from app.services.learning_target_service import LearningTargetService
 
 PASSED_STATUSES = ("graded", "synced")
-PREREQUISITE_ORDER = {"weak": 0, "unseen": 1, "developing": 2, "mastered": 3}
+PREREQUISITE_ORDER = {"weak": 0, "unseen": 1, "ambiguous": 2, "developing": 3, "mastered": 4}
 
 
 def _text(value, limit: int = 240) -> str:
@@ -109,7 +110,7 @@ async def _attempt_rows(db, student: int, run_ids: list[str], limit: int, *, wro
 
 
 def prerequisite_specs(graph_data: dict, index, section: dict) -> list[dict]:
-    """从“依赖”边取小节的前置节点；只认稳定 UID/直接包含关系。"""
+    """从可信“依赖/前提”边取小节前置；只认稳定 UID/直接包含关系。"""
     section_uid = str(section.get("uid") or "")
     nodes = [node for node in graph_data.get("nodes", []) if isinstance(node, dict) and node.get("id")]
     by_id = {str(node["id"]): node for node in nodes}
@@ -120,7 +121,11 @@ def prerequisite_specs(graph_data: dict, index, section: dict) -> list[dict]:
             targets.add(str(node["id"]))
     result: dict[str, dict] = {}
     for edge in graph_data.get("edges", []):
-        if not isinstance(edge, dict) or edge.get("relationship_name") != "依赖":
+        if not isinstance(edge, dict):
+            continue
+        if str(edge.get("relationship_name") or "").strip() not in PREREQ_RELATIONS:
+            continue
+        if not is_trusted_prerequisite_edge(edge):
             continue
         if str(edge.get("target")) not in targets:
             continue
@@ -140,19 +145,52 @@ def prerequisite_specs(graph_data: dict, index, section: dict) -> list[dict]:
     return list(result.values())
 
 
-def prerequisites_with_mastery(specs: Iterable[dict], mastery: dict[str, tuple[float, int]]) -> list[SectionPrerequisite]:
+def _mastery_entry(mastery: dict, spec: dict):
+    keys = []
+    if spec.get("node_uid"):
+        keys.append(f"uid:{spec['node_uid']}")
+    keys.append(f"name:{spec['node_name']}")
+    keys.extend([spec.get("node_uid"), spec["node_name"]])
+    for key in keys:
+        if key and key in mastery:
+            return mastery[key]
+    return None
+
+
+def _status_for(degree: float, answered: int) -> str:
+    if int(answered or 0) <= 0:
+        return "unseen"
+    if degree >= 3.5:
+        return "mastered"
+    if degree >= 2.5:
+        return "developing"
+    return "weak"
+
+
+def prerequisites_with_mastery(specs: Iterable[dict], mastery: dict) -> list[SectionPrerequisite]:
     rows = []
     for spec in specs:
-        degree, answered = mastery.get(spec["node_name"], (0.0, 0))
-        degree = round(min(max(float(degree), 0.0), 5.0), 2)
-        if answered == 0:
-            status = "unseen"
-        elif degree >= 3.5:
-            status = "mastered"
-        elif degree >= 2.5:
-            status = "developing"
+        value = _mastery_entry(mastery, spec)
+        if isinstance(value, dict):
+            status = str(value.get("status") or "")
+            degree = float(value.get("degree") or 0.0)
+            answered = int(value.get("answered") or 0)
+            if status == "ambiguous":
+                rows.append(SectionPrerequisite(
+                    node_uid=spec.get("node_uid"), node_name=spec["node_name"],
+                    mastery_degree=0, answered=0, status="ambiguous",
+                    relation=_text(spec.get("relation"), 160),
+                ))
+                continue
+            if status not in {"unseen", "weak", "developing", "mastered"}:
+                status = _status_for(degree, answered)
+        elif isinstance(value, (tuple, list)) and len(value) >= 2:
+            degree, answered = value[0], value[1]
+            status = _status_for(float(degree or 0), int(answered or 0))
         else:
-            status = "weak"
+            degree, answered, status = 0.0, 0, "unseen"
+        degree = round(min(max(float(degree), 0.0), 5.0), 2)
+        answered = max(0, int(answered or 0))
         rows.append(SectionPrerequisite(
             node_uid=spec.get("node_uid"), node_name=spec["node_name"],
             mastery_degree=degree, answered=answered, status=status,
@@ -162,25 +200,60 @@ def prerequisites_with_mastery(specs: Iterable[dict], mastery: dict[str, tuple[f
     return rows[:6]
 
 
-async def _mastery_for(db, student: int, course, names: list[str]) -> dict[str, tuple[float, int]]:
-    if not names:
+async def _mastery_for(db, student: int, course, specs: Iterable[dict]) -> dict[str, dict]:
+    specs = list(specs)
+    uids = list(dict.fromkeys(
+        str(spec.get("node_uid") or "").strip() for spec in specs if spec.get("node_uid")))
+    names = list(dict.fromkeys(
+        str(spec.get("node_name") or "").strip() for spec in specs if spec.get("node_name")))
+    if not uids and not names:
         return {}
-    rows = (await db.execute(select(StudentKnowledgeMastery).where(
+    conditions = []
+    if uids:
+        conditions.append(StudentKnowledgeMastery.kg_node_uid.in_(uids))
+    if names:
+        conditions.append(StudentKnowledgeMastery.kg_node_name.in_(names))
+    query = select(StudentKnowledgeMastery).where(
         StudentKnowledgeMastery.stu_id == student,
         StudentKnowledgeMastery.course_id == course.course_id,
-        StudentKnowledgeMastery.kg_node_name.in_(names),
-    ))).scalars().all()
+        *([StudentKnowledgeMastery.kg_id == course.kg_id]
+          if getattr(course, "kg_id", None) is not None else []),
+        or_(*conditions),
+    )
+    rows = (await db.execute(query)).scalars().all()
     from app.services.mastery_service import _utcnow, effective_degree
     now = _utcnow()
-    result = {}
+    by_uid: dict[str, list[dict]] = {}
+    by_name: dict[str, list[dict]] = {}
     for row in rows:
-        result[row.kg_node_name] = (
-            effective_degree(
+        item = {
+            "degree": effective_degree(
                 row.kg_degree, row.answered_count,
                 getattr(row, "last_answered_at", None), now,
             ),
-            int(row.answered_count or 0),
-        )
+            "answered": int(row.answered_count or 0),
+            "last_answered_at": getattr(row, "last_answered_at", None),
+        }
+        uid = str(row.kg_node_uid or "").strip()
+        if uid:
+            by_uid.setdefault(uid, []).append(item)
+        by_name.setdefault(str(row.kg_node_name or ""), []).append(item)
+    result: dict[str, dict] = {}
+    for spec in specs:
+        uid = str(spec.get("node_uid") or "").strip()
+        name = str(spec.get("node_name") or "").strip()
+        uid_rows = by_uid.get(uid, []) if uid else []
+        if uid and len(uid_rows) == 1:
+            result[f"uid:{uid}"] = uid_rows[0]
+            continue
+        if uid and len(uid_rows) > 1:
+            result[f"uid:{uid}"] = {"status": "ambiguous", "candidates": uid_rows}
+            continue
+        name_rows = by_name.get(name, [])
+        if len(name_rows) == 1:
+            result[f"name:{name}"] = name_rows[0]
+        elif len(name_rows) > 1:
+            result[f"name:{name}"] = {"status": "ambiguous", "candidates": name_rows}
     return result
 
 
@@ -265,6 +338,7 @@ def build_tutoring(*, capability, evidence: ChapterEvidence, progress,
                    latest: LearningResource | None,
                    personal: list[SectionSource] | None = None) -> SectionTutoring:
     weak = [row.node_name for row in prerequisites if row.status in ("weak", "unseen")][:3]
+    ambiguous = [row.node_name for row in prerequisites if row.status == "ambiguous"][:3]
     parts = []
     if evidence.answered:
         parts.append(f"本节累计作答 {evidence.answered} 次，错题 {evidence.wrong_count} 道")
@@ -274,6 +348,8 @@ def build_tutoring(*, capability, evidence: ChapterEvidence, progress,
         parts.append(f"最近 {len(recent_errors)} 道错题可对照规则")
     if weak:
         parts.append("前置能力还需补：" + "、".join(weak))
+    if ambiguous:
+        parts.append("前置身份待核对：" + "、".join(ambiguous))
     if progress.verification_status == "verified":
         parts.append("独立验证已通过")
     elif progress.status == "in_progress":
@@ -347,7 +423,7 @@ class LearningSectionService:
         stuck = await _stuck_points(db, student, course, nodes)
         mistakes = await _mistake_patterns(db, student, course, nodes)
         specs = prerequisite_specs(graph_data, index, section)
-        mastery = await _mastery_for(db, student, course, [spec["node_name"] for spec in specs])
+        mastery = await _mastery_for(db, student, course, specs)
         prerequisites = prerequisites_with_mastery(specs, mastery)
         textbooks = await _textbook_sources(db, course, section_name)
         personal = await _personal_sources(db, student, course, section_name)

@@ -23,10 +23,12 @@ from app.schemas.learning_section import DiagnoseSectionRequest
 from app.schemas.learning_evidence import EvidenceSnapshot
 from app.services.learning_internal_tools import (
     LearningMemoryInput,
+    PrerequisiteGapInput,
     ResumableRunsInput,
     list_resumable_runs,
     read_learning_evidence,
     read_learning_memory,
+    trace_prerequisite_gap,
 )
 from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
@@ -403,6 +405,35 @@ class ExistingResumableRunsPort:
         return await list_resumable_runs(args, self._db, self._student)
 
 
+class PrerequisiteGapOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    schema_version: str
+    course_id: int = Field(ge=1)
+    status: str
+    message: str = ""
+    current: dict[str, Any] = Field(default_factory=dict)
+    gaps: list[dict[str, Any]] = Field(default_factory=list)
+    decision: dict[str, Any] = Field(default_factory=dict)
+    graph: dict[str, Any] = Field(default_factory=dict)
+    limits: dict[str, Any] = Field(default_factory=dict)
+    writes_mastery: Literal[False] = False
+
+
+class PrerequisiteGapPort(Protocol):
+    async def read(self, ctx: ToolContext, args: PrerequisiteGapInput) -> dict[str, Any]:
+        ...
+
+
+class ExistingPrerequisiteGapPort:
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: PrerequisiteGapInput) -> dict[str, Any]:
+        return await trace_prerequisite_gap(args, self._db, self._student)
+
+
 class LearningHistoryInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -725,6 +756,7 @@ READ_LEARNING_MEMORY = _tool_definition("read_learning_memory", LearningMemoryIn
 READ_REVIEW_DUE = _tool_definition("read_review_due", ReviewDueInput, ReviewDueOutput)
 READ_STUDY_PLAN = _tool_definition("read_study_plan", StudyPlanInput, StudyPlanOutput)
 READ_FACT_CARD = _tool_definition("read_fact_card", FactCardInput, FactCardOutput)
+TRACE_PREREQUISITE_GAP = _tool_definition("trace_prerequisite_gap", PrerequisiteGapInput, PrerequisiteGapOutput)
 
 
 def build_executor(evidence_port: LearningEvidencePort) -> ToolExecutor:
@@ -746,6 +778,7 @@ def build_readonly_executor(
     material_quote_adapter: ToolAdapter | None = None,
     open_review_adapter: ToolAdapter | None = None,
     fact_card_port: FactCardPort | None = None,
+    prerequisite_gap_port: PrerequisiteGapPort | None = None,
 ) -> ToolExecutor:
     """P3 生产只读目录：所有动作共用同一执行器、授权和错误分型。"""
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
@@ -772,6 +805,10 @@ def build_readonly_executor(
         definitions[READ_STUDY_PLAN.name] = (READ_STUDY_PLAN, PortAdapter(study_plan_port))
     if fact_card_port is not None:
         definitions[READ_FACT_CARD.name] = (READ_FACT_CARD, FactCardAdapter(fact_card_port))
+    if prerequisite_gap_port is not None:
+        definitions[TRACE_PREREQUISITE_GAP.name] = (
+            TRACE_PREREQUISITE_GAP, PortAdapter(prerequisite_gap_port),
+        )
     if material_quote_adapter is not None:
         definitions[VERIFY_MATERIAL_QUOTES.name] = (VERIFY_MATERIAL_QUOTES, material_quote_adapter)
     if open_review_adapter is not None:

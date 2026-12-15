@@ -662,7 +662,7 @@ export interface SectionPrerequisite {
   node_name: string
   mastery_degree: number
   answered: number
-  status: 'unseen' | 'weak' | 'developing' | 'mastered'
+  status: 'unseen' | 'weak' | 'developing' | 'mastered' | 'ambiguous'
   relation: string
 }
 export interface SectionSource { kind: 'textbook_chunk' | 'personal_material' | 'rule'; id: string; title: string; excerpt: string }
