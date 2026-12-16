@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import LabLibrary from './labs/LabLibrary.vue'
 import { History, MessageSquarePlus } from 'lucide-vue-next'
 import type { RuntimeMaterial } from '@/api/teachingRuntime'
 
@@ -64,12 +65,17 @@ function focus() {
   composer.value?.focus()
 }
 
+function appendQuestion(question: string) {
+  emit('update:draft', props.draft ? props.draft + '\n' + question : question)
+  focus()
+}
 defineExpose({ focus })
 </script>
 
 <template>
   <div class="runtime-chat-dock">
     <div v-if="props.courseId" class="runtime-chat-dock-actions" role="group" aria-label="会话操作">
+      <LabLibrary :can-ask="!props.archived && !props.waitId && !props.busy" @ask="appendQuestion" />
       <button type="button" class="ws-btn small" @click="emit('newConversation')">
         <MessageSquarePlus :size="14" aria-hidden="true" />新对话
       </button>

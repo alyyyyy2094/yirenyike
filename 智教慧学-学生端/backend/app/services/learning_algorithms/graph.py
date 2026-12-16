@@ -184,6 +184,59 @@ def kruskal_edges(size_or_nodes, edges: list[tuple[int, int, int]]) -> tuple[lis
     return selected, total
 
 
+def kruskal_trace(weighted_edges: list[tuple]) -> dict:
+    """Kruskal 演算：按 (权值, 端点) 排序检查边，不成环选入，逐边给出帧。"""
+    edges = sorted(
+        ((str(a), str(b), int(weight)) for a, b, weight in weighted_edges),
+        key=lambda item: (item[2], item[0], item[1]),
+    )
+    if not edges:
+        raise ValueError("Kruskal 需要至少一条带权边。")
+    vertices = sorted({vertex for edge in edges for vertex in edge[:2]})
+    if any(a == b for a, b, _ in edges):
+        raise ValueError("带权边的两端不能是同一个顶点。")
+    parent = {vertex: vertex for vertex in vertices}
+
+    def find(value: str) -> str:
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+
+    selected: list[list] = []
+    rejected: list[list] = []
+    total = 0
+    steps = []
+    for source, target, weight in edges:
+        left, right = find(source), find(target)
+        if left != right:
+            parent[right] = left
+            selected.append([source, target, weight])
+            total += weight
+            action = "select"
+            text = (f"检查 {source}-{target}({weight})：两端不在同一连通分量，"
+                    f"选入生成树，累计权值 {total}。")
+        else:
+            rejected.append([source, target, weight])
+            action = "reject"
+            text = f"检查 {source}-{target}({weight})：两端已连通，选入会成环，跳过。"
+        steps.append({
+            "edge": [source, target, weight], "action": action,
+            "selected_edges": [list(edge) for edge in selected],
+            "rejected_edges": [list(edge) for edge in rejected],
+            "total_weight": total, "text": text,
+        })
+    connected = len(selected) == len(vertices) - 1
+    summary = (
+        f"最小生成树共 {len(vertices) - 1} 条边，总权值 {total}。"
+        if connected else f"图不连通：选出 {len(selected)} 条边，形成最小生成森林，总权值 {total}。"
+    )
+    return {
+        "vertices": vertices, "edges": edges, "selected": selected, "rejected": rejected,
+        "total": total, "connected": connected, "summary": summary, "steps": steps,
+    }
+
+
 def topological_trace(edges: list[tuple]) -> dict:
     nodes = _vertices(edges)
     adjacency: dict = defaultdict(list)
@@ -377,6 +430,7 @@ def solve_graph(nodes, edges, start, method, directed):
         raise ValueError("BFS 只保证无权图（每条边按 1 计）的最短路；这张带权图请用 Dijkstra 或 Floyd。")
     visited, queue = set(), deque([start])
     discovered = {start}
+    alternatives: dict[str, set[str]] = {}
     while True:
         if method == "bfs":
             if not queue:
@@ -408,6 +462,20 @@ def solve_graph(nodes, edges, start, method, directed):
             path.append(cursor)
             cursor = prev[cursor]
         routes[target] = list(reversed(path)) if not math.isinf(dist[target]) else []
+    if method == "dijkstra":
+        for target in nodes:
+            if math.isinf(dist[target]):
+                continue
+            for source, edges_from_source in adjacency.items():
+                if source == prev[target] or math.isinf(dist[source]):
+                    continue
+                weight = edges_from_source.get(target)
+                if weight is not None and dist[source] + weight == dist[target]:
+                    alternatives.setdefault(target, set()).add(source)
+    if alternatives:
+        steps[-1]["alternatives"] = {
+            target: sorted(vertices) for target, vertices in alternatives.items()
+        }
     return dist, routes, steps
 
 
@@ -429,6 +497,28 @@ def shortest_path_trace(
         key=lambda vertex: (distances[vertex], vertex),
         default=None,
     )
+    ties: dict[str, list[dict]] = {}
+    predecessors = steps[-1].get("predecessors") or {}
+    for vertex, sources in (steps[-1].get("alternatives") or {}).items():
+        if math.isinf(distances[vertex]):
+            continue
+        primary = routes.get(vertex) or []
+        if primary:
+            ties.setdefault(vertex, []).append({
+                "via": predecessors.get(vertex),
+                "route": primary,
+                "distance": int(distances[vertex]),
+                "primary": True,
+            })
+        for source in sources:
+            route = [*routes.get(source, []), vertex]
+            if len(route) < 2 or route[-2] != source:
+                continue
+            ties.setdefault(vertex, []).append({
+                "via": source,
+                "route": route,
+                "distance": int(distances[vertex]),
+            })
     return {
         "method": method,
         "directed": directed,
@@ -439,5 +529,6 @@ def shortest_path_trace(
         "distance": None if selected is None else (
             None if distances[selected] == float("inf") else int(distances[selected])
         ),
+        "ties": ties,
         "steps": steps,
     }

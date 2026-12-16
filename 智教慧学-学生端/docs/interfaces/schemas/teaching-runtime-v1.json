@@ -172,6 +172,7 @@
           "enum": [
             "turn_accepted", "turn_started", "text_delta", "source",
             "tool_started", "tool_finished", "tool_error", "artifact_draft", "artifact_validated",
+            "lesson_view_ready", "lesson_view_retracted",
             "artifact_submitted", "artifact_stale", "wait", "wait_consumed",
             "cancel_requested", "error", "execution_suspended", "execution_resumed",
             "late_result_ignored", "turn_finished"

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from datetime import timedelta
 from typing import Any
 from uuid import uuid4
@@ -54,6 +55,25 @@ class NodesMixin:
     async def node_decide(self, state: RuntimeGraphState) -> RuntimeGraphState:
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        resume = state.get("resume")
+        if resume and (checkpoint := (resume.get("wait_payload") or {}).get("frame_checkpoint")):
+            return await self._resume_frame_checkpoint(turn, state, checkpoint,
+                                                       str(resume.get("answer") or ""),
+                                                       str(resume.get("selected_option") or ""))
+        # P3 回退路径同样提供快排帧级检查点：确定性复算，不依赖模型步。
+        if not resume and not state.get("steps"):
+            from app.services.teaching_runtime import frame_checkpoint
+            user_message = str((turn.input or {}).get("message") or "")
+            if frame_checkpoint.looks_like_quick_sort_guess(user_message):
+                try:
+                    problem = frame_checkpoint.parse_quick_partition(user_message)
+                except ValueError:
+                    problem = None
+                if problem is not None and await self._checkpoint_pilot_allowed(turn, state):
+                    return await self._start_frame_checkpoint(
+                        turn, state, problem.model_dump(),
+                        field=frame_checkpoint.field_for(user_message),
+                    )
         if focus := (state.get("task_context") or {}).get("reading_focus"):
             return await self._reading_fallback(state, focus)
         if state.get("tool_result") is not None:
@@ -180,6 +200,16 @@ class NodesMixin:
                 not arguments.get("values") or arguments.get("target") is None
             ):
                 missing.append("values" if not arguments.get("values") else "target")
+            elif algorithm == "sequential_list" and (
+                not arguments.get("values") or not arguments.get("list_operations")
+            ):
+                missing.append("values" if not arguments.get("values") else "list_operations")
+            elif algorithm == "complexity_growth" and not arguments.get("values"):
+                missing.append("values")
+            elif algorithm == "kruskal" and not arguments.get("weighted_edges"):
+                missing.append("weighted_edges")
+            elif algorithm == "bst" and not arguments.get("values"):
+                missing.append("values")
             elif algorithm == "shortest_path" and (
                 not arguments.get("weighted_edges") or not arguments.get("start")
             ):
@@ -205,6 +235,7 @@ class NodesMixin:
             "operations": "操作序列，正整数入队、null 出队",
             "stack_operations": '栈操作序列，如 ["push:A","push:B","pop"]',
             "values": "有序/待划分数组，如 [5,3,8,4,2]",
+            "list_operations": "顺序表操作，如 insert:2:25、delete:3、append:9、get:1",
             "root": "二叉树根节点",
             "children": "每个节点的左右孩子，如 {\"A\":{\"left\":\"B\",\"right\":\"C\"}}",
             "checkpoints": "学生已记录的检查点，如 [{\"step\":3,\"queue\":[\"D\"]}]",
@@ -229,6 +260,14 @@ class NodesMixin:
             execution_id=turn.execution_id,
         )
         wait_id = f"wait-{uuid4().hex[:20]}"
+        wait_kind = str(wait_decision.get("wait_kind") or WaitKind.CLARIFICATION.value)
+        provisional = list(state.get("provisional_views") or [])
+        if provisional and wait_kind == WaitKind.LEARNER_ANSWER.value:
+            for artifact_id in provisional:
+                await self._event(turn, "lesson_view_retracted", {
+                    "artifact_id": artifact_id, "reason": "learner_answer_wait",
+                }, commit=False)
+            state = {**state, "provisional_views": []}
         binding = dict(wait_decision.get("binding") or {})
         payload = dict(wait_decision.get("wait_payload") or {})
         if state.get("pending_actions"):
@@ -244,7 +283,7 @@ class NodesMixin:
         allow_free_text = bool(wait_decision.get("allow_free_text", True))
         free_text_label = str(wait_decision.get("free_text_label") or "以上都不合适，自己说")[:80]
         turn.wait_id = wait_id
-        turn.wait_kind = str(wait_decision.get("wait_kind") or WaitKind.CLARIFICATION.value)
+        turn.wait_kind = wait_kind
         turn.wait_status = WaitStatus.OPEN.value
         turn.wait_payload = {
             "prompt": prompt, "binding": binding, **payload,
@@ -418,6 +457,10 @@ class NodesMixin:
         if differences := self._tool_result_differences(state, name, arguments, data):
             return await self._reject_mismatched_tool(turn, state, name, arguments, data, differences)
         text, artifact = self._artifact(name, data, state, decision)
+        if (name == "simulate_example" and arguments.get("mode", "demonstrate") == "demonstrate"
+                and not arguments.get("comparison")):
+            from app.services.learning_interactive_examples import public_parameters
+            artifact["data"] = {**data, "parameters": public_parameters(arguments)}
         await self._event(turn, "tool_finished", {
             "name": name, "duration_ms": result.duration_ms,
             "source_count": 1 if name == "read_visible_source" else len(data.get("sources") or []),
@@ -426,6 +469,20 @@ class NodesMixin:
             "artifact_id": artifact["artifact_id"], "type": artifact["type"],
             "status": artifact["status"], "data": artifact.get("data", {}),
         }, commit=False)
+        if (name == "simulate_example" and arguments.get("mode", "demonstrate") == "demonstrate"
+                and turn.conversation_id.startswith("chat-")
+                and state.get("capability") in {"demo", "tutor"}
+                and not state.get("hints_only") and not state.get("plan_hints_only")
+                and not state.get("current_action") and not state.get("pending_actions")
+                and re.search(r"演示|画|过程|演算", str(state.get("message") or ""))):
+            from app.services.teaching_runtime.lesson import event_visual
+            if visual := event_visual(artifact):
+                await self._event(turn, "lesson_view_ready", {
+                    "visual": visual, "provisional": True,
+                }, commit=False)
+                state["provisional_views"] = [
+                    *(state.get("provisional_views") or []), artifact["artifact_id"],
+                ]
         await checkpoint_or_commit(self.db)
         return {
             **state, "phase": "tool_done", "tool_result": data, "tool_error": None,
@@ -449,6 +506,91 @@ class NodesMixin:
                 return True
             raise
         return False
+
+    async def _checkpoint_pilot_allowed(self, turn, state: RuntimeGraphState) -> bool:
+        """对话检查点开关与范围守卫；P3/P4 共用。"""
+        return (
+            settings.TEACHING_RUNTIME_CHECKPOINT_PILOT != "off"
+            and turn.conversation_id.startswith("chat-")
+            and not (state.get("task_context") or {}).get("run_id")
+            and not state.get("current_action")
+            and not state.get("pending_actions")
+            and not (turn.input or {}).get("material")
+            and not await self._independent_check(turn.stu_id, state["course_id"], state=state)
+        )
+
+    async def _start_frame_checkpoint(self, turn, state, arguments, field=None):
+        """在快排视图上出单题预测：作答前只给初态，答案由服务端复算。"""
+        from app.services import learning_interactive_examples as interactive
+        from app.services.teaching_runtime import frame_checkpoint
+
+        if not await self._checkpoint_pilot_allowed(turn, state):
+            return await self._wait_state(turn, state, {
+                "wait_kind": WaitKind.CLARIFICATION.value,
+                "prompt": "当前活动不开放检查点；可以继续原有学习流程。",
+                "binding": {"capability": "practice"},
+                "wait_payload": {"frame_checkpoint_input": True},
+            })
+        try:
+            checkpoint, data = frame_checkpoint.build_checkpoint(arguments, field=field)
+        except (KeyError, TypeError, ValueError) as exc:
+            return await self._wait_state(turn, state, {
+                "wait_kind": WaitKind.CLARIFICATION.value,
+                "prompt": (str(exc) or "请补充待划分的数组和枢轴。")[:350],
+                "binding": {"capability": "practice"},
+                "wait_payload": {"frame_checkpoint_input": True},
+            })
+        _, artifact = self._artifact("simulate_example", data, state, {})
+        artifact["data"] = {
+            **data, "parameters": interactive.public_parameters(checkpoint["parameters"]),
+        }
+        state = {**state, "capability": "practice",
+                 "artifacts": [*(state.get("artifacts") or []), artifact]}
+        return await self._frame_checkpoint_wait(
+            turn, state, checkpoint, "先想一想，再点选或填写答案。",
+        )
+
+    async def _frame_checkpoint_wait(self, turn, state, checkpoint, feedback):
+        return await self._wait_state(turn, {**state, "capability": "practice", "partial_replies": [feedback]}, {
+            "wait_kind": WaitKind.LEARNER_ANSWER.value,
+            "prompt": f"{feedback}\n\n{checkpoint['prompt']}"[:500],
+            "binding": {"capability": "practice", "frame_checkpoint": "先想一想"},
+            "wait_payload": {"frame_checkpoint": checkpoint},
+            "options": checkpoint.get("options") or [],
+            "allow_free_text": True,
+            "free_text_label": "输入数值或「无」，也可以点选",
+        })
+
+    async def _resume_frame_checkpoint(self, turn, state, checkpoint, answer, selected):
+        from app.services import learning_interactive_examples as interactive
+        from app.services.teaching_runtime import frame_checkpoint
+
+        raw = str(selected or answer or "").strip()
+        try:
+            graded = frame_checkpoint.grade_checkpoint(checkpoint, raw)
+        except (KeyError, TypeError, ValueError):
+            text = "这道检查点的版本已变化，请重新发起一次。"
+            return {**state, "phase": "decided", "capability": "practice", "text": text, "decision": {
+                "kind": "finish", "text": text, "artifact_type": "teaching_response", "artifact_status": "draft",
+            }}
+        if graded is None:
+            return await self._frame_checkpoint_wait(
+                turn, state, checkpoint, "请点选一个选项，或只填写一个数值/「无」。",
+            )
+        expected, data, correct = graded["expected"], graded["data"], graded["correct"]
+        reply = ("这一步答对了：" if correct else "先核对这一步：")
+        reply += f"复算得到 {'、'.join(expected)}。" + (
+            "下面是完整一趟划分。" if correct else "对照完整一趟划分，看看差异从哪一步开始。"
+        )
+        _, artifact = self._artifact("simulate_example", data, state, {})
+        artifact["data"] = {
+            **data, "parameters": interactive.public_parameters(graded["parameters"]),
+        }
+        return {**state, "phase": "decided", "capability": "practice", "text": reply,
+                "artifact": artifact,
+                "artifacts": [*(state.get("artifacts") or []), artifact],
+                "decision": {"kind": "finish", "text": reply, "artifact_type": artifact["type"],
+                             "artifact_status": "validated", "artifact": artifact}}
 
     def _artifact(
         self, name: str, data: dict[str, Any], state: RuntimeGraphState, decision: dict[str, Any]
@@ -680,6 +822,21 @@ class NodesMixin:
         await self._event(turn, "text_delta", {"text": text}, commit=False)
         if decision.get("artifact_type") == "model_note":
             await self._event(turn, "artifact_draft", {"type": decision.get("artifact_type"), "text": text}, commit=False)
+        from app.services.teaching_runtime.lesson import lesson_anchors, project_lesson
+        projected = project_lesson(
+            turn.result, str((turn.input or {}).get("message") or ""),
+            (turn.input or {}).get("visual_focus"),
+        )
+        lesson = (projected.get("render_hints") or {}).get("lesson")
+        visuals = lesson.get("visuals") if isinstance(lesson, dict) else None
+        if visuals and isinstance(visuals[0], dict) and not state.get("provisional_views"):
+            await self._event(turn, "lesson_view_ready", {
+                "visual": visuals[0],
+                "visuals": visuals,
+                "anchors": lesson_anchors(lesson, visuals),
+                "lesson_version": lesson.get("version"),
+                "provisional": False,
+            }, commit=False)
         await self._event(turn, "capability_finished", {
             "capability": str(state.get("capability") or "tutor"),
             "status": "finished",

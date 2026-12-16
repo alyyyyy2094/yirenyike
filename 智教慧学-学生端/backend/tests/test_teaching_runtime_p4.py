@@ -14,7 +14,9 @@ from app.core.database import Base
 from app.models import Course, KgGraph, Student
 from app.models.learning_run import LearningActivity, LearningCatalog, LearningResource, LearningRun
 from app.models.teaching_runtime import LearningExpertCall
-from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand, RuntimeReadingFocus
+from app.schemas.teaching_runtime import (
+    AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand, RuntimeReadingFocus,
+)
 from app.services.learning_catalog import resource_version
 from app.services.learning_reading_guide import reading_guide
 from app.services.security import wrap_untrusted
@@ -128,6 +130,10 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         snapshot = await runtime.run_turn(accepted.turn_id, owner="p4-test")
         self.assertEqual(snapshot.status.value, "finished", snapshot.result)
         self.assertEqual(snapshot.result["text"], "已完成 BFS 演算。")
+        lesson = snapshot.result["render_hints"]["lesson"]
+        self.assertEqual(lesson["visuals"][0]["bfs"], ["A", "B", "C"])
+        replay = await runtime.snapshot(101, accepted.turn_id)
+        self.assertEqual(replay.result["render_hints"]["lesson"], lesson)
         self.assertIn("teaching", snapshot.result)
         state = await runtime.teaching_state(101, 10)
         self.assertGreaterEqual(state["version"], 1)
@@ -139,6 +145,16 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("tool_finished", types)
         self.assertIn("strategy_selected", types)
         self.assertIn("teaching_state_updated", types)
+        self.assertIn("lesson_view_ready", types)
+        self.assertLess(types.index("artifact_validated"), types.index("lesson_view_ready"))
+        self.assertLess(types.index("lesson_view_ready"), types.index("turn_finished"))
+        view_event = next(event for event in page.events if event["type"] == "lesson_view_ready")
+        self.assertEqual(view_event["data"]["visual"]["kind"], "traversal")
+        self.assertTrue(view_event["data"]["visual"]["artifact_id"])
+        replay = await runtime.event_page(101, accepted.turn_id, view_event["seq"] - 1)
+        self.assertIn("lesson_view_ready", [event["type"] for event in replay.events])
+        after = await runtime.event_page(101, accepted.turn_id, view_event["seq"])
+        self.assertNotIn("lesson_view_ready", [event["type"] for event in after.events])
         self.assertIn("turn_finished", types)
         self.assertTrue(self.coordinator.payloads[0]["teaching_state"])
 
@@ -225,6 +241,58 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.coordinator.payloads), 0)
         self.assertIn("第二次出栈的是 B", snapshot.result["text"])
         self.assertIn("A", snapshot.result["text"])
+
+    async def test_explicit_demo_view_is_retracted_before_learner_wait(self):
+        runtime = await self.runtime([
+            {"kind": "tool", "strategy": "recalculate", "rationale": "先演示 BFS",
+             "action": {"name": "simulate_example", "arguments": {
+                 "algorithm": "bfs", "edges": [["A", "B"], ["A", "C"]], "start": "A",
+             }}},
+            {"kind": "wait", "strategy": "predict", "rationale": "等学生预测",
+             "wait": {"kind": "learner_answer", "prompt": "接下来访问谁？",
+                      "expected_fields": ["node"]}},
+        ])
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="p4-provisional", conversation_id=chat.id,
+            message="请演示 BFS 的思路。", capability="tutor",
+        ))
+        waiting = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        page = await runtime.event_page(101, accepted.turn_id, 0)
+        types = [event["type"] for event in page.events]
+        self.assertIn("lesson_view_ready", types)
+        self.assertIn("lesson_view_retracted", types)
+        self.assertIn("wait", types)
+        self.assertLess(types.index("lesson_view_ready"), types.index("lesson_view_retracted"))
+        self.assertLess(types.index("lesson_view_retracted"), types.index("wait"))
+        view = next(event for event in page.events if event["type"] == "lesson_view_ready")
+        retracted = next(event for event in page.events if event["type"] == "lesson_view_retracted")
+        self.assertTrue(view["data"].get("provisional"))
+        self.assertEqual(retracted["data"]["artifact_id"], view["data"]["visual"]["artifact_id"])
+
+    async def test_partition_prediction_hides_future_frames_in_event_and_snapshot(self):
+        runtime = await self.runtime([
+            {"kind": "tool", "strategy": "recalculate", "rationale": "先算出当前输入的轨迹",
+             "action": {"name": "simulate_example", "arguments": {
+                 "algorithm": "quick_partition", "values": [6, 3, 8, 2, 7, 1],
+             }}},
+            {"kind": "wait", "strategy": "predict", "rationale": "等待学生预测",
+             "wait": {"kind": "learner_answer", "prompt": "枢轴最后在哪个下标？",
+                      "expected_fields": ["index"]}},
+        ])
+        accepted = await self.accept(runtime, "p4-pit", "用快排挖坑法 [6,3,8,2,7,1]，让我猜一次")
+        waiting = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting")
+        artifact = next(a for a in waiting.artifacts if a.type == "simulate_example")
+        self.assertEqual(artifact.data["initial"]["values"], [6, 3, 8, 2, 7, 1])
+        self.assertNotIn("steps", artifact.data)
+        page = await runtime.event_page(101, accepted.turn_id)
+        event = next(e for e in page.events if e["type"] == "artifact_validated")
+        self.assertNotIn("steps", event["data"]["data"])
+        self.assertNotIn("lesson_view_ready", [item["type"] for item in page.events])
+        replay = await runtime.snapshot(101, accepted.turn_id)
+        self.assertEqual(replay.artifacts, waiting.artifacts)
 
     async def test_wait_learner_answer_then_resume(self):
         runtime = await self.runtime([

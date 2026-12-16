@@ -7,6 +7,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.execution_site import site
+from app.services.teaching_runtime.lesson import event_payload, project_lesson, protect_wait
 from app.core.unit_of_work import checkpoint_or_commit
 from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
@@ -68,6 +69,13 @@ class TeachingReadMixin:
                 free_text_label=str(wait_payload.get("free_text_label") or "以上都不合适，自己说"),
             )
         result = dict(turn.result or {})
+        if turn.status == "waiting" and wait and wait.kind == WaitKind.LEARNER_ANSWER:
+            result = protect_wait(result)
+        if turn.status == "finished" and wait is None:
+            result = project_lesson(
+                result, str((turn.input or {}).get("message") or ""),
+                (turn.input or {}).get("visual_focus"),
+            )
         artifacts = tuple(RuntimeArtifact.model_validate(item) for item in result.get("artifacts", []))
         return RuntimeTurnSnapshot(
             conversation_id=turn.conversation_id,
@@ -154,7 +162,7 @@ class TeachingReadMixin:
                 "seq": int(row.seq),
                 "type": row.type,
                 "created_at": iso(row.created_at),
-                "data": dict(row.payload or {}),
+                "data": event_payload(row.type, dict(row.payload or {}), turn.status),
                 "id": row.id,
             }
             for row in rows

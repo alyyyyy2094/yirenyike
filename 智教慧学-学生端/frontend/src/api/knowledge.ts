@@ -22,6 +22,9 @@ export interface GraphNode {
   stuck_open?: number
   mistake_active?: number
   review_due?: number
+  /** 课程邻居补学情时返回的本人作答证据；未作答节点不返回。 */
+  answered_count?: number
+  correct_count?: number
 }
 
 export interface GraphEdge {
@@ -29,6 +32,12 @@ export interface GraphEdge {
   target: string
   relationship_name: string
   description?: string
+  /** 边合同分层（backbone/fact/pedagogy）；旧图可能没有。 */
+  layer?: string
+  /** 仅事实层且关系词为依赖/前提时为 true；普通关联不得当作先修。 */
+  prerequisite?: boolean
+  confidence?: string | null
+  review_status?: string | null
 }
 
 export interface GraphStats {
@@ -145,13 +154,17 @@ export async function fetchGraphData(graphName?: string, withStates = false): Pr
 export interface NeighborsGraph extends GraphData {
   center_id: string
   total_neighbors: number
-}export async function fetchNodeNeighbors(
+  mastery_status?: string
+}
+export async function fetchNodeNeighbors(
   graphName: string | undefined,
   nodeId: string,
   maxNeighbors = 40,
+  courseId?: number,
 ): Promise<NeighborsGraph> {
   const params: Record<string, string | number> = { node_id: nodeId, max_neighbors: maxNeighbors }
   if (graphName) params.graph_name = graphName
+  if (courseId != null) params.course_id = courseId
   return request.get('/kg/graph/neighbors', { params })
 }
 

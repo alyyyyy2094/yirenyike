@@ -36,7 +36,8 @@ async def execution_trace(db, student, turn_id):
         if not location:
             continue
         if event.type not in {
-            "turn_started", "tool_finished", "artifact_validated", "turn_finished", "turn_failed",
+            "turn_started", "tool_finished", "artifact_validated", "lesson_view_ready",
+            "lesson_view_retracted", "turn_finished", "turn_failed",
             "capability_selected", "turn_cancelled", "wait_created", "formal_effect_applied",
         }:
             continue

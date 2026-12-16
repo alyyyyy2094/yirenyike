@@ -222,6 +222,7 @@ class ExecutionMixin:
             "task_context": task_context,
             "task_context_provided": bool(task_context_provided),
             "visual_spec": payload.get("visual_spec"),
+            "visual_focus": payload.get("visual_focus"),
             "example_id": payload.get("example_id"),
             "explicit_command": bool(
                 (command or {}).get("kind") not in (None, "auto", "note")

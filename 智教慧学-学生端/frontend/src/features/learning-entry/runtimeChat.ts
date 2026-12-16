@@ -73,6 +73,7 @@ export interface RuntimeToolResult {
   sectionName?: string
   title?: string
   algorithm?: string
+  initial?: { values:number[]; pivot:number }
   stepCount?: number
   sourceCount?: number
   links?: Array<{ url: string; title: string; publisher: string; guide: string; reviewStatus?: string; license?: string; licenseUrl?: string; alternateUrl?: string }>
@@ -100,6 +101,7 @@ export interface RuntimeChatMessage {
   text: string
   at: string
   meta?: string
+  renderHints?: unknown
   tools?: RuntimeToolResult[]
   activity?: RuntimeActivity[]
   tokens?: number
@@ -329,6 +331,7 @@ function artifactTools(snapshot: RuntimeTurnSnapshot): RuntimeToolResult[] {
 
 function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUrls: Set<string>): RuntimeToolResult {
   const data = artifact.data || {}
+  const initial = data.initial as { values?:unknown; pivot?:unknown } | undefined
   const steps = Array.isArray(data.steps) ? data.steps.length : undefined
   const graph = data.graph && typeof data.graph === 'object' ? data.graph as ShortestGraph : undefined
   const trace = data.algorithm === 'shortest_path' && Array.isArray(data.steps)
@@ -379,7 +382,15 @@ function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUr
     sectionName: typeof data.section_name === 'string' ? data.section_name : undefined,
     title: typeof data.title === 'string' ? data.title
       : typeof data.source_name === 'string' ? data.source_name : undefined,
-    algorithm: typeof data.algorithm === 'string' ? data.algorithm : undefined,
+    algorithm: typeof data.algorithm === 'string' ? data.algorithm
+      : typeof (data.after as Record<string, unknown> | undefined)?.algorithm === 'string'
+        ? String((data.after as Record<string, unknown>).algorithm)
+        : typeof (data.parameters as Record<string, unknown> | undefined)?.algorithm === 'string'
+          ? String((data.parameters as Record<string, unknown>).algorithm)
+          : undefined,
+    initial: data.algorithm === 'quick_partition' && Array.isArray(initial?.values)
+      && initial.values.every(Number.isInteger) && typeof initial.pivot === 'number'
+      ? {values:initial.values,pivot:initial.pivot} : undefined,
     stepCount: steps,
     sourceCount: Array.isArray(data.sources) ? data.sources.length : undefined,
     ...(links.length ? { links } : {}),

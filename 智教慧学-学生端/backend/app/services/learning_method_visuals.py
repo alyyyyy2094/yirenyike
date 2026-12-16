@@ -37,6 +37,7 @@ from app.services.learning_method_support import (
     threaded_steps,
     traversal_space_steps,
 )
+from app.services.learning_algorithms.tree import binary_number_steps
 from app.services.learning_verification_rules import method_rule_id
 
 TREE = (4, (2, (1, None, None), (3, None, None)), (6, (5, None, None), (7, None, None)))
@@ -134,7 +135,32 @@ def method_example_parameters(data: dict) -> dict:
     return {"algorithm": method, "values": list(args[0])}
 
 
+def _binary_number_visualization() -> dict:
+    """规则题方法的最小演示：按层编号列出双亲/孩子，不加入方法覆盖矩阵。"""
+    steps = binary_number_steps(7)
+    description = "对 7 个结点的完全二叉树按层编号，校验双亲与孩子关系。"
+    capability_id = METHOD_CAPABILITIES["binary_number"]
+    return {
+        "method": "binary_number",
+        "section_code": "5.2",
+        "label": METHOD_NAMES.get("binary_number", "二叉树编号与结点数"),
+        "capability_id": capability_id,
+        "rule_id": method_rule_id(capability_id, "binary_number"),
+        "diagram_type": "table",
+        "limitations": "按层编号关系表，无逐结点图。",
+        "boundary_cases": ["单结点", "单孩子", "满层"],
+        "description": description,
+        "summary": f"{description} 编号 k 的双亲为 ⌊k/2⌋，左孩子 2k，右孩子 2k+1。",
+        "steps": steps,
+        "diagram": _table([
+            {key: value for key, value in row.items() if key != "text"} for row in steps
+        ]),
+    }
+
+
 def build_visualization(method: str) -> dict:
+    if method == "binary_number":
+        return _binary_number_visualization()
     support = support_for(method)
     if support is None:
         raise KeyError(method)

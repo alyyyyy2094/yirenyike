@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { answerBlocks } from './answerBlocks'
-import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import { layout, type LessonBlock, type Steps } from './lesson/layout'
+import type { RuntimeTurnSnapshot, RuntimeVisualFocus } from '@/api/teachingRuntime'
 import type { VisualSpec } from '@/api/learningExamples'
 import type { MethodDetail } from '@/api/learningMethods'
 import type { RuntimeChatMessage } from './runtimeChat'
+import { frameIndex, recallFrame, rememberFrame } from './runtimeFrameFocus'
 import { formatUtcDateTime } from '@/utils/datetime'
 import RuntimeMarkdown from './RuntimeMarkdown.vue'
 import ExecutionTracePanel from './ExecutionTracePanel.vue'
@@ -15,7 +16,15 @@ import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ProcessVisual from '@/features/learning-runs/ProcessVisual.vue'
 
+const PartitionLesson = defineAsyncComponent(() => import('./lesson/PartitionLesson.vue'))
+const TraversalLesson = defineAsyncComponent(() => import('./lesson/TraversalLesson.vue'))
+const PathLesson = defineAsyncComponent(() => import('./lesson/PathLesson.vue'))
+const QuickSortLesson = defineAsyncComponent(() => import('./lesson/QuickSortLesson.vue'))
+const SequentialListLesson = defineAsyncComponent(() => import('./lesson/SequentialListLesson.vue'))
+const StepsLesson = defineAsyncComponent(() => import('./lesson/StepsLesson.vue'))
+const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
 const props = defineProps<{
+  courseId: number | null
   item: RuntimeChatMessage
   waitId: string
   busy: boolean
@@ -26,13 +35,123 @@ const props = defineProps<{
   canActivateWait: (snapshot: RuntimeTurnSnapshot) => boolean
 }>()
 const emit = defineEmits<{
+  ask: [question:string, focus?: RuntimeVisualFocus]
   verifyBfs: []
   activateWait: [snapshot: RuntimeTurnSnapshot]
-  editScenario: [turnId: string, changes: Record<string, unknown>]
+  editScenario: [turnId: string, changes: Record<string, unknown>, focus?: RuntimeVisualFocus]
+  applyScenario: [turnId: string, changes: Record<string, unknown>, focus?: RuntimeVisualFocus]
   practiceScenario: [turnId: string, form: string]
   openCanvas: [turnId: string, spec: VisualSpec]
-  restoreScenario: [turnId: string]
+  restoreScenario: [turnId: string, focus?: RuntimeVisualFocus]
 }>()
+const suppressExamples = computed(() => {
+  const hints = props.item.renderHints
+  return !!hints && typeof hints === 'object' && ('lesson' in hints || 'text_only' in hints)
+})
+const interactive = computed(() => !props.archived && !props.waitId && !props.busy && !props.taskMode)
+const blocks = computed(() => layout(props.item.role === 'assistant' ? props.item.text : '', props.item.tools, props.item.renderHints))
+const single = computed(() => {
+  const scenes = blocks.value.filter(b=>b.diagram)
+  return scenes.length === 1 ? scenes[0] : undefined
+})
+const views: Record<string, { seek:(index:number)=>void; frameId?:()=>string; preview?:(index:number|null)=>void }> = {}
+const markdowns: Record<string, { focusFrame:(frameId:string)=>void }> = {}
+const restoredViews = new Set<string>()
+function blockForView(key:string) {
+  return blocks.value.find(block => block.key === key)
+    ?? (single.value?.key === key ? single.value : undefined)
+}
+function setView(key:string, view:unknown) {
+  if (!view) return
+  const registered = view as { seek:(index:number)=>void; frameId?:()=>string; preview?:(index:number|null)=>void }
+  views[key] = registered
+  const block = blockForView(key)
+  if (!block?.diagram || !props.item.scenarioTurn) return
+  const frameId = recallFrame(props.item.scenarioTurn, block.diagram.artifact_id)
+  const index = frameIndex(block.diagram.frames, frameId)
+  if (index < 0 || registered.frameId?.() === frameId) return
+  restoredViews.add(key)
+  void nextTick(() => registered.seek(index))
+}
+function onFrame(block: LessonBlock, frameId: string) {
+  if (restoredViews.delete(block.key)) return
+  focusReading(block.key, frameId)
+  if (props.item.scenarioTurn && block.diagram) {
+    rememberFrame(props.item.scenarioTurn, block.diagram.artifact_id, frameId)
+  }
+}
+function setMarkdown(key:string, view:unknown) {
+  if (view) markdowns[key] = view as { focusFrame:(frameId:string)=>void }
+}
+function sceneFor(block: LessonBlock) {
+  if (block.diagram) return block.diagram
+  if (block.visualId) return blocks.value.find(item => item.key === block.visualId)?.diagram
+  return single.value?.diagram
+}
+function isSequentialListScene(block: LessonBlock) {
+  return block.diagram?.kind === 'steps' && block.diagram.algorithm === 'sequential_list'
+}
+function sequentialScene(block: LessonBlock): Steps {
+  const diagram = block.diagram
+  return diagram && diagram.kind === 'steps'
+    ? diagram
+    : { kind: 'steps', algorithm: '', artifact_id: '', frames: [] }
+}
+function stepsScene(block: LessonBlock): Steps {
+  return sequentialScene(block)
+}
+function stepData(tool: { type: string; raw?: Record<string, unknown> }) {
+  const raw = tool.raw
+  if (!raw) return {}
+  if (tool.type === 'example_comparison' && raw.after && typeof raw.after === 'object') {
+    return raw.after as Record<string, unknown>
+  }
+  return raw
+}
+function visualKey(block: LessonBlock) {
+  return block.diagram ? block.key : block.visualId || single.value?.key
+}
+function replay(block: LessonBlock, index:number) {
+  const key = visualKey(block)
+  if (key) views[key]?.seek(index)
+}
+function hoverReplay(block: LessonBlock, index:number|null) {
+  const key = visualKey(block)
+  if (key) views[key]?.preview?.(index)
+}
+function focusReading(key:string, frameId:string) {
+  const text = blocks.value.find(block => block.visualId === key && block.text !== undefined)
+    ?? (single.value?.key === key ? blocks.value.find(block => block.text !== undefined) : undefined)
+  if (text) markdowns[text.key]?.focusFrame(frameId)
+}
+function visualFocus(block: LessonBlock, frameId?: string, entityIds?: string[]): RuntimeVisualFocus | undefined {
+  if (!props.item.scenarioTurn || !block.diagram) return undefined
+  return {
+    base_turn_id: props.item.scenarioTurn,
+    artifact_id: block.diagram.artifact_id,
+    ...(frameId ? { frame_id: frameId } : {}),
+    ...(entityIds?.length ? { entity_ids: entityIds } : {}),
+  }
+}
+function applyVisual(block: LessonBlock, changes: Record<string, unknown>, frameId?: string) {
+  if (!props.item.scenarioTurn) return
+  emit('applyScenario', props.item.scenarioTurn, changes, visualFocus(block, frameId))
+}
+function restoreVisual(block: LessonBlock) {
+  if (!props.item.scenarioTurn) return
+  emit('restoreScenario', props.item.scenarioTurn, visualFocus(block))
+}
+function askVisual(block: LessonBlock, question:string, entities:string[], frameId:string) {
+  emit('ask', question, visualFocus(block, frameId, entities))
+}
+function askMarkdown(block: LessonBlock, question:string, focus?: RuntimeVisualFocus) {
+  if (focus && props.item.scenarioTurn) {
+    emit('ask', question, { base_turn_id: props.item.scenarioTurn, ...focus })
+    return
+  }
+  emit('ask', question)
+}
+
 const prerequisiteStatusLabels: Record<string, string> = {
   weak: '薄弱', unseen: '未确认', developing: '发展中', mastered: '已掌握', ambiguous: '身份待核对',
 }
@@ -48,7 +167,6 @@ function prerequisiteStatusLabel(value: string) {
 function prerequisiteDecisionLabel(value: string) {
   return prerequisiteDecisionLabels[value] || value
 }
-const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? props.item.text : '', props.item.tools))
 </script>
 
 <template>
@@ -57,7 +175,16 @@ const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? pro
       <time v-if="props.item.role === 'user' && props.item.at" class="runtime-message-time" :datetime="props.item.at">{{ formatUtcDateTime(props.item.at) }}</time>
       <p v-if="props.item.role === 'user'">{{ props.item.text }}</p>
       <template v-for="block in blocks" :key="block.key">
-        <RuntimeMarkdown v-if="block.text" :text="block.text" />
+        <RuntimeMarkdown v-if="block.text" :ref="el => setMarkdown(block.key, el)" :text="block.text"
+          :course-id="courseId" :scene="sceneFor(block)" :turn-id="props.item.scenarioTurn"
+          :visual-id="sceneFor(block)?.artifact_id" @seek="replay(block, $event)"
+          @preview="index => hoverReplay(block, index)"
+          :preview="suppressExamples" :can-ask="interactive"
+          @ask="(question, focus) => askMarkdown(block, question, focus)" />
+        <CourseNeighborhood v-if="block.query !== undefined && courseId" :course-id="courseId"
+          :turn-id="props.item.scenarioTurn" :query="block.query" :node-id="block.nodeId"
+          :graph-name="block.graphName" :node-name="block.nodeName" :can-ask="interactive"
+          @ask="(question, focus) => emit('ask', question, focus)" />
         <div v-for="tool in block.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw || tool.process }">
           <template v-if="!tool.raw && !tool.process && !tool.prerequisite">
             <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
@@ -137,11 +264,51 @@ const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? pro
               <span v-else> · 摘录中未找到</span>
             </li>
           </ul>
-          <div v-if="tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
-            <ShortestPathDrawing :initial-step="block.step" v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
+          <div v-if="!block.controlsOnly && tool.raw && (tool.type === 'simulate_example' || (tool.type === 'example_comparison' && block.diagram))" class="runtime-chat-drawing">
+            <div v-if="tool.type === 'example_comparison' && Number(tool.raw.revision || 0) > 0" class="lesson-version">
+              <b>V{{ tool.raw.revision }}</b>
+              <span>{{ tool.raw.applied ? '已应用，可继续追问' : '版本对照' }}</span>
+              <button v-if="props.item.scenarioTurn" type="button" :disabled="!interactive"
+                @click="restoreVisual(block)">恢复改动前条件</button>
+            </div>
+            <div v-if="tool.initial" class="pit-question" aria-label="快排待答初态">
+              <span v-for="(value,i) in tool.initial.values" :key="i" :class="{pivot:i===tool.initial.pivot}">
+                {{ value }}<small>{{ i===tool.initial.pivot?'枢轴':i }}</small>
+              </span>
+            </div>
+            <PartitionLesson v-else-if="block.diagram?.kind === 'partition'" :ref="el => setView(block.key, el)"
+              :scene="block.diagram" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
+              @frame="onFrame(block, $event)" />
+            <TraversalLesson v-else-if="block.diagram?.kind === 'traversal'" :ref="el => setView(block.key, el)"
+              :scene="block.diagram" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
+              @frame="onFrame(block, $event)" />
+            <PathLesson v-else-if="block.diagram?.kind === 'path'" :ref="el => setView(block.key, el)"
+              :scene="block.diagram" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
+              @frame="onFrame(block, $event)" />
+            <QuickSortLesson v-else-if="block.diagram?.kind === 'quicksort'" :ref="el => setView(block.key, el)"
+              :scene="block.diagram" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
+              @frame="onFrame(block, $event)" />
+            <SequentialListLesson v-else-if="isSequentialListScene(block)" :ref="el => setView(block.key, el)"
+              :scene="sequentialScene(block)" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @frame="onFrame(block, $event)" />
+            <StepsLesson v-else-if="block.diagram?.kind === 'steps'" :ref="el => setView(block.key, el)"
+              :scene="stepsScene(block)" :data="stepData(tool)" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
+              @frame="onFrame(block, $event)" />
+            <ShortestPathDrawing :initial-step="block.step" v-else-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
             <ExampleVisual :initial-step="block.step" v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
           </div>
-          <ScenarioPractice v-if="tool.raw && props.item.scenarioTurn && (tool.type === 'example_comparison' || tool.raw.parameters)"
+          <ScenarioPractice v-if="tool.raw && !block.diagram && props.item.scenarioTurn && (tool.type === 'example_comparison' || tool.raw.parameters)"
             :result="tool.raw" :disabled="props.busy || props.historyBusy || !!props.waitId || props.taskMode"
             @edit="props.item.scenarioTurn && emit('editScenario', props.item.scenarioTurn, $event)"
             @practice="props.item.scenarioTurn && emit('practiceScenario', props.item.scenarioTurn, $event)"
@@ -195,7 +362,13 @@ const blocks = computed(() => answerBlocks(props.item.role === 'assistant' ? pro
 .runtime-chat-review li + li { margin-top: 8px; }
 .runtime-chat-review blockquote { margin: 4px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--bg-divider); }
 .runtime-chat-drawing { flex: 1 1 100%; min-width: 0; }
+.lesson-version { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-bottom: 6px; font-size: 12px; color: var(--text-secondary); }
+.lesson-version b { color: var(--color-primary); }
+.lesson-version button { padding: 3px 7px; border: 0; border-radius: 6px; background: var(--accent-soft); color: var(--color-primary); font: 600 12px var(--font-sans); cursor: pointer; }
 .runtime-chat-method { margin-top: 8px; min-width: 0; }
+.pit-question { display:flex; gap:4px; overflow-x:auto; padding:4px 0; }
+.pit-question span { flex:1; padding:6px; min-width:34px; max-width:70px; font-weight:600; text-align:center; background:var(--bg-content); border-radius:8px; }
+.pit-question .pivot { color:var(--color-primary); background:var(--accent-soft); }
 .runtime-chat-prerequisite {
   flex: 1 1 100%; min-width: 0; margin-top: 2px; padding: 8px 10px;
   border: 1px solid var(--bg-divider, #313244); border-radius: 8px;

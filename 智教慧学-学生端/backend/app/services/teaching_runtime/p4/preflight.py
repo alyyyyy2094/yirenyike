@@ -144,6 +144,9 @@ _TARGET_VERTEX = re.compile(
     rf"(?:终点|目标|到)\s*(?:是|为|：|:)?\s*({_VERTEX})(?![A-Za-z])"
     r"(?=\s*(?:的|为止|[，,。；;、\s]|$))"
 )
+_PATH_ENDPOINTS = re.compile(
+    rf"(?:求|从|由)?\s*({_VERTEX})\s*(?:到|至)\s*({_VERTEX})(?![A-Za-z])"
+)
 ARRAY_LITERAL = re.compile(r"[\[［【]([^\]］】\r\n]*)[\]］】]")
 _UNBRACKETED_ARRAY = re.compile(r"(?:数组|(?:有序)?序列)\s*(?:为|是|:|=)?\s*(-?\d+(?:\s*[,，、]\s*-?\d+)+)")
 _TARGET_VALUE = re.compile(r"(?:目标(?:值)?|待查(?:值)?|查找|折半搜索|找)[\s值]*(?:为|是|=|：|:)?\s*(-?\d+)(?![\d.])")
@@ -250,13 +253,12 @@ def shortest_path_check_from_message(message: str) -> ShortestPathCheck | None:
     if len(vertices) > 6:
         return None
     start_match = _START_VERTEX.search(text)
-    if not start_match:
-        return None
-    start = start_match.group(1)
+    endpoints = _PATH_ENDPOINTS.search(text)
+    start = start_match.group(1) if start_match else (endpoints.group(1) if endpoints else None)
     if start not in vertices:
         return None
     target_match = _TARGET_VERTEX.search(text)
-    target = target_match.group(1) if target_match else None
+    target = target_match.group(1) if target_match else (endpoints.group(2) if endpoints else None)
     if target not in vertices:
         target = None
     return ShortestPathCheck(weighted_edges=edges, start=start, target=target, directed=directed)

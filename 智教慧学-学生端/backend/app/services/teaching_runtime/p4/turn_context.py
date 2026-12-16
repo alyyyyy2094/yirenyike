@@ -206,6 +206,11 @@ def build_turn_context(
         ) if action.get(key) is not None}
         intent["proposal_source"] = str(state.get("capability_source") or "runtime")[:24]
     context: dict[str, Any] = {"version": VERSION, "phase": phase, "intent": intent}
+    if focus := turn_input.get("visual_focus"):
+        allowed = ("base_turn_id", "artifact_id", "frame_id", "entity_ids", "graph_name",
+                   "node_id", "node_name", "artifact_type", "algorithm")
+        context["focus"] = {key: _small_value(focus[key]) for key in allowed
+                            if isinstance(focus, dict) and focus.get(key) is not None}
     resume = state.get("resume") or {}
     wait = public_wait(resume.get("wait_payload") or turn_input.get("wait_payload"), turn_input.get("wait_kind"))
     if wait:

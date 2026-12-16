@@ -35,7 +35,11 @@ from app.services.teaching_runtime.p4.common import (
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.practice_intent import PracticeIntent, practice_intent, question_type_label
 from app.services.teaching_runtime.p4.preflight import binary_search_arguments
-from app.services.teaching_runtime.p4.state import TeachingState, dump_state, set_capability
+from app.services.teaching_runtime.p4.state import (
+    TeachingState, add_artifact, add_evidence, dump_state, set_capability,
+)
+
+_GUESS_CHECKPOINT = re.compile(r"让我猜|猜一次|先猜|先别告诉|别告诉|不要告诉|我想自己")
 
 
 class PracticeMixin:
@@ -535,7 +539,7 @@ class PracticeMixin:
         return await self._adaptive_chat_practice(turn, state, target)
 
 
-    async def _versioned_example(self, turn, state, base_turn_id, *, field="parameters"):
+    async def _versioned_example(self, turn, state, base_turn_id, *, field="parameters", artifact_id=None):
         base = self._reused_example(state, allow_missing=True)
         if base_turn_id:
             prior = await self.db.scalar(select(LearningTurn).where(
@@ -543,25 +547,56 @@ class PracticeMixin:
                 LearningTurn.conversation_id == turn.conversation_id, LearningTurn.status == "finished",
                 LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
             )) if isinstance(base_turn_id, str) else None
-            base = next((item["data"][field] for item in ((prior.result or {}).get("artifacts", []) if prior else [])
-                         if item["type"] in ("simulate_example", "example_comparison", "licensed_example")
-                         and (item.get("data") or {}).get(field)), None)
+            candidates = [
+                item for item in ((prior.result or {}).get("artifacts", []) if prior else [])
+                if item.get("type") in ("simulate_example", "example_comparison", "licensed_example")
+                and (item.get("data") or {}).get(field)
+            ]
+            if artifact_id:
+                candidates = [item for item in candidates if item.get("artifact_id") == artifact_id]
+            base = candidates[0]["data"][field] if candidates else None
         return base
 
+    async def _example_revision(self, turn, base_turn_id, artifact_id=None) -> int:
+        """读取基线产物自带的版本号；旧产物按第一版兼容。"""
+        if not isinstance(base_turn_id, str):
+            return 0
+        prior = await self.db.scalar(select(LearningTurn).where(
+            LearningTurn.id == base_turn_id, LearningTurn.stu_id == turn.stu_id,
+            LearningTurn.conversation_id == turn.conversation_id, LearningTurn.status == "finished",
+            LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
+        ))
+        artifacts = [
+            item for item in ((prior.result or {}).get("artifacts", []) if prior else [])
+            if item.get("type") in ("simulate_example", "example_comparison", "licensed_example")
+            and (item.get("data") or {}).get("parameters")
+        ]
+        if artifact_id:
+            artifacts = [item for item in artifacts if item.get("artifact_id") == artifact_id]
+        value = ((artifacts[0].get("data") or {}).get("revision") if artifacts else 0)
+        return max(0, int(value or 1)) if artifacts else 0
 
-    async def _restore_example_baseline(self, turn, state, base_turn_id):
+
+    async def _restore_example_baseline(self, turn, state, base_turn_id, *, focus=None):
+        base_turn_id = base_turn_id or (focus or {}).get("base_turn_id")
         if not base_turn_id or not await self._checkpoint_pilot_allowed(turn, state):
             return self._finish_with_artifact(state, "当前无法恢复该算例。", "teaching_response", {})
-        base = await self._versioned_example(turn, state, base_turn_id, field="before_parameters")
+        base = await self._versioned_example(
+            turn, state, base_turn_id, field="before_parameters",
+            artifact_id=(focus or {}).get("artifact_id"),
+        )
         if not base:
             return self._finish_with_artifact(state, "找不到此对话中的基线版本。", "teaching_response", {})
         return await self._decision_state(turn, state, self._tool_decision("simulate_example", base, state))
 
 
-    async def _start_scenario_practice(self, turn, state, base_turn_id, form, *, base=None):
+    async def _start_scenario_practice(self, turn, state, base_turn_id, form, *, base=None, focus=None):
         if not await self._checkpoint_pilot_allowed(turn, state):
             return self._finish_with_artifact(state, "当前活动不开放算例练习。", "teaching_response", {})
-        base = base or await self._versioned_example(turn, state, base_turn_id)
+        base_turn_id = base_turn_id or (focus or {}).get("base_turn_id")
+        base = base or await self._versioned_example(
+            turn, state, base_turn_id, artifact_id=(focus or {}).get("artifact_id"),
+        )
         try:
             if not base or not isinstance(form, str):
                 raise ValueError("missing example")
@@ -584,6 +619,71 @@ class PracticeMixin:
         return await self._scenario_wait(turn, state, frozen["prompt"], "scenario_practice",
                                          {**frozen, "topic": topic, "parameters": base, "base_turn_id": base_turn_id})
 
+
+    async def _start_frame_checkpoint(self, turn, state, arguments, field=None):
+        """在快排教学视图上出单题预测：题面与答案由服务端复算，作答前只给初态。"""
+        if not await self._checkpoint_pilot_allowed(turn, state):
+            return self._finish_with_artifact(state, "当前活动不开放检查点。", "teaching_response", {})
+        from app.services.teaching_runtime import frame_checkpoint
+
+        try:
+            checkpoint, data = frame_checkpoint.build_checkpoint(arguments, field=field)
+        except (KeyError, TypeError, ValueError) as exc:
+            return await self._problem_data_wait(turn, state, str(state.get("message") or ""), str(exc))
+        text, artifact = self._artifact("simulate_example", data, state, {})
+        artifact["data"] = {**data, "parameters": interactive.public_parameters(checkpoint["parameters"])}
+        state = {**state, "capability": "practice",
+                 "artifacts": [*(state.get("artifacts") or []), artifact]}
+        await self._event(turn, "teaching_state_updated", {
+            "kind": "frame_checkpoint", "field": checkpoint["field"], "algorithm": "quick_partition",
+        }, commit=False)
+        return await self._frame_checkpoint_wait(turn, state, checkpoint, "先想一想，再点选或填写答案。")
+
+    async def _frame_checkpoint_wait(self, turn, state, checkpoint, feedback):
+        return await self._wait_state(turn, {**state, "capability": "practice", "partial_replies": [feedback]}, {
+            "wait_kind": "learner_answer",
+            "prompt": f"{feedback}\n\n{checkpoint['prompt']}"[:500],
+            "binding": {"capability": "practice", "frame_checkpoint": "先想一想"},
+            "wait_payload": {"frame_checkpoint": checkpoint},
+            "options": checkpoint.get("options") or [],
+            "allow_free_text": True, "free_text_label": "输入数值或「无」，也可以点选",
+        })
+
+    async def _resume_frame_checkpoint(self, turn, state, checkpoint, answer, selected):
+        if not await self._checkpoint_pilot_allowed(turn, state):
+            return self._finish_with_artifact(state, "已结束这次检查点。", "teaching_response", {})
+        from app.services.teaching_runtime import frame_checkpoint
+
+        raw = str(selected or answer or "").strip()
+        try:
+            graded = frame_checkpoint.grade_checkpoint(checkpoint, raw)
+        except (KeyError, TypeError, ValueError):
+            return self._finish_with_artifact(
+                state, "这道检查点的版本已变化，请重新发起一次。", "teaching_response", {},
+            )
+        if graded is None:
+            return await self._frame_checkpoint_wait(
+                turn, state, checkpoint, "请点选一个选项，或只填写一个数值/「无」。",
+            )
+        expected, data, correct = graded["expected"], graded["data"], graded["correct"]
+        reply = ("这一步答对了：" if correct else "先核对这一步：")
+        reply += f"复算得到 {'、'.join(expected)}。" + (
+            "下面是完整一趟划分。" if correct else "对照完整一趟划分，看看差异从哪一步开始。"
+        )
+        teaching = TeachingState.model_validate(state["teaching"])
+        add_evidence(teaching, kind="practice_feedback", ref=f"frame-checkpoint:{turn.id}", summary=reply, data={
+            "correct": correct, "assisted": False, "recorded_grade": False,
+            "form": checkpoint.get("field") or "left_value", "expected": list(expected),
+            "answer": list(graded["parsed"]),
+        })
+        state = {**state, "teaching": dump_state(teaching)}
+        await self._save_teaching(turn, state, event={
+            "kind": "frame_checkpoint_observed", "field": checkpoint.get("field"),
+            "correct": correct, "assisted": False,
+        })
+        text, artifact = self._artifact("simulate_example", data, state, {})
+        artifact["data"] = {**data, "parameters": interactive.public_parameters(graded["parameters"])}
+        return self._finish_explicit({**state, "text": reply, "artifact": artifact})
 
     async def _scenario_wait(self, turn, state, prompt, key, frozen):
         return await self._wait_state(turn, state, {
@@ -639,11 +739,16 @@ class PracticeMixin:
         return self._finish_with_artifact(state, note, "practice_feedback", data)
 
 
-    async def _start_example_comparison(self, turn, state, changes, base_turn_id=None, *, base=None):
+    async def _start_example_comparison(self, turn, state, changes, base_turn_id=None, *,
+                                        base=None, apply=False, focus=None):
         if (not turn.conversation_id.startswith("chat-") or (state.get("task_context") or {}).get("run_id")
                 or await self._independent_check(turn.stu_id, state["course_id"], state=state)):
             return self._finish_with_artifact(state, "当前可在普通对话里对照这个算例。", "teaching_response", {})
-        base = base or await self._versioned_example(turn, state, base_turn_id)
+        base_turn_id = base_turn_id or (focus or {}).get("base_turn_id")
+        artifact_id = (focus or {}).get("artifact_id")
+        base = base or await self._versioned_example(
+            turn, state, base_turn_id, artifact_id=artifact_id,
+        )
         if base and state.get("visual_spec"):
             try:
                 edited = self._visual_spec_arguments(state)
@@ -652,23 +757,62 @@ class PracticeMixin:
                 changes = None
         if not base or not isinstance(changes, dict):
             return self._finish_with_artifact(state, "先打开一个同会话的算例，再选择要改的条件。", "teaching_response", {})
+        revision = (await self._example_revision(turn, base_turn_id, artifact_id)) + 1
         try:
-            compared = interactive.comparison(interactive.public_parameters(base), changes)
+            compared = interactive.comparison(
+                interactive.public_parameters(base), changes,
+                revision=revision, base_turn_id=base_turn_id,
+            )
         except ValueError:
             return self._finish_with_artifact(
                 state, "改动后的算例条件不完整或超出演算范围，请检查输入。", "teaching_response", {},
             )
         names = {"capacity": "容量", "start": "起点", "neighbor_order": "邻接顺序", "edges": "边",
-                 "values": "数组", "operations": "操作序列", "pivot_index": "枢轴下标"}
+                 "values": "数组", "operations": "操作序列", "pivot_index": "枢轴下标",
+                 "weighted_edges": "带权边", "target_vertex": "终点", "path_method": "最短路方法"}
         description = "；".join(f"{names.get(key, key)}从 {value['before']} 改为 {value['after']}"
                                 for key, value in compared["changes"].items())
-        prompt = f"{description}。预测从第几步开始出现状态差异？输入步号。如果整段状态相同，填 0。"
-        await self._event(turn, "teaching_state_updated", {
-            "kind": "scenario_revision", "fields": list(compared["changes"]),
+        event = {
+            "kind": "scenario_revision", "fields": list(compared["changes"]), "revision": revision,
+            "applied": bool(apply),
             "trigger": "canvas" if state.get("visual_spec") else "workbench_command" if base_turn_id else "message_intent",
-        }, commit=False)
+        }
+        if apply:
+            teaching = TeachingState.model_validate(state["teaching"])
+            teaching.example_arguments = compared["parameters"]
+            add_artifact(teaching, artifact_type="example_comparison",
+                         data={**compared, "applied": True}, status="validated")
+            state["teaching"] = dump_state(teaching)
+            await self._save_teaching(turn, state, event=event)
+            detail = self._comparison_outcome(compared)
+            return self._finish_with_artifact(
+                state, f"已应用为 V{revision}：{description}。{detail}",
+                "example_comparison", {**compared, "applied": True},
+            )
+        await self._event(turn, "teaching_state_updated", event, commit=False)
+        prompt = f"{description}。预测从第几步开始出现状态差异？输入步号。如果整段状态相同，填 0。"
         return await self._scenario_wait(turn, state, prompt, "example_comparison",
                                          {**compared, "base_turn_id": base_turn_id, "prompt": prompt})
+
+    @staticmethod
+    def _comparison_outcome(compared: dict) -> str:
+        after = compared.get("after") or {}
+        parameters = compared.get("parameters") or {}
+        target = parameters.get("target_vertex") or after.get("target")
+        routes = after.get("routes") or {}
+        route = routes.get(target) if target else None
+        parts = []
+        if route:
+            parts.append(f"最短路径 {' → '.join(map(str, route))}")
+        if after.get("distance") is not None:
+            parts.append(f"距离 {after['distance']}")
+        ties = (after.get("ties") or {}).get(target or "") if target else None
+        if ties:
+            alternate = "、".join(" → ".join(map(str, item.get("route") or [])) for item in ties)
+            parts.append(f"并列路径：{alternate}，长度相同，不能宣称唯一")
+        if not parts and compared.get("first"):
+            parts.append(f"第一次状态差异在第 {compared['first']} 步")
+        return "；".join(parts) + "。" if parts else ""
 
 
     async def _resume_example_comparison(self, turn, state, revision, answer):

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter, deque
 from datetime import datetime, timezone
 from functools import lru_cache
+import random
 import re
 from typing import Annotated, Literal
 import unicodedata
@@ -18,7 +19,10 @@ from app.services.teaching_runtime.p4.course_checkpoints import RuleQuestion, co
 
 Method = Literal["bfs", "quick_partition"]
 Mode = Literal["fixed", "shadow", "active"]
-FieldName = Literal["queue", "added", "high_stop", "high_value", "left_fill", "pivot_index", "partition"]
+FieldName = Literal[
+    "queue", "added", "high_stop", "high_value", "left_fill",
+    "left_stop", "left_value", "pivot_index", "partition",
+]
 Stage = Literal["probe", "practice", "contrast", "transfer", "recall"]
 Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9]{1,8}$")]
 Number = Annotated[int, Field(strict=True, ge=-99, le=99)]
@@ -33,6 +37,9 @@ ORDER = re.compile(r"([A-Za-z0-9]{1,8})\s*(?:的)?(?:邻接|邻点)(?:访问)?�
                    r"(\[[^\]]*\]|[A-Za-z0-9]{1,8}(?:\s*[,、，→]\s*[A-Za-z0-9]{1,8})+)")
 QUEUED = re.compile(r"(?:处理完|扩展完)\s*([A-Za-z0-9]{1,8})\s*(?:后)?[，,：:\s]*队列\s*[:：=]\s*(\[[^\]]*\])")
 NUMBER_LIST = re.compile(r"\[\s*-?\d{1,2}(?:\s*[,、，]\s*-?\d{1,2}){1,11}\s*\]")
+BARE_NUMBER_LIST = re.compile(
+    r"(?:对|数组|序列|待排(?:数组)?)\s*(-?\d{1,2}(?:\s*[、,，]\s*-?\d{1,2}){1,11})"
+)
 PIVOT = re.compile(r"(?:枢轴|基准)(?:的)?下标\s*[:：=为是]?\s*(\d{1,2})")
 PIVOT_VALUE = re.compile(r"(?:枢轴|基准(?:值|数)?)(?:选|取|为|是|\s*[:：=])\s*(-?\d{1,2})(?!\d)")
 QUICK_OBSERVATIONS = {
@@ -150,6 +157,8 @@ class Question(BaseModel):
                 "high_stop": "high 首次停在哪个下标？如果直接相遇，填相遇下标。",
                 "high_value": "high 首次遇到的小于枢轴的值是多少？如果一直没遇到，请写「无」。",
                 "left_fill": "最初的左坑第一次写回什么值？如果直接相遇，填写写回的枢轴。",
+                "left_stop": "low 首次停在哪个下标？如果两指针直接相遇，填相遇下标。",
+                "left_value": "low 首次停在哪个大于枢轴的值？如果两指针直接相遇，请写「无」。",
                 "pivot_index": "这一趟结束后，枢轴归位的下标是什么？",
                 "partition": "写出首次划分后的完整数组，按下标顺序用逗号分隔。",
             }[self.field]
@@ -218,7 +227,7 @@ def parse_prompt(method: Method, message: str) -> Problem | None:
         return Graph(edges=edges, start=root[1].upper(), neighbor_order=orders)
     if re.search(r"Lomuto|Hoare|交换法|下标(?:从|自)\s*1\s*开", text, re.I):
         raise ValueError("快排试点按教材挖坑法、下标从 0 开始。请确认后再核对。")
-    numbers = NUMBER_LIST.search(text)
+    numbers = NUMBER_LIST.search(text) or BARE_NUMBER_LIST.search(text)
     if numbers is None:
         if "[" in text or "数组" in text:
             raise ValueError("请用 [5,3,7,5] 格式给出 2～12 个整数。")
@@ -272,7 +281,7 @@ def parse_answer(question: Question | RuleQuestion, message: str) -> tuple[str, 
         if len(tokens) == 1 and tokens[0] not in labels and all(len(label) == 1 for label in labels):
             tokens = list(tokens[0])
         return tuple(labels[token] for token in tokens) if all(token in labels for token in tokens) else None
-    if question.field == "high_value" and text in {"无", "没有"}:
+    if question.field in {"high_value", "left_value"} and text in {"无", "没有"}:
         return ("无",)
     if question.field == "partition":
         body = text.strip("[]").strip()
@@ -298,12 +307,17 @@ def expected(question: Question | RuleQuestion) -> tuple[str, ...]:
     trace = quick_partition_trace(problem.values, pivot_index=problem.pivot_index, detailed=True)
     final = trace[-1]
     right = next((frame for frame in trace if frame.get("label") == "右指针停位"), None)
+    left = next((frame for frame in trace if frame.get("label") == "左指针停位"), None)
     if question.field == "high_stop":
         return (str(right["high"] if right else 0),)
     if question.field == "high_value":
         return (str(right["array"][right["high"]]) if right else "无",)
     if question.field == "left_fill":
         return (str(right["array"][right["high"]] if right else problem.values[problem.pivot_index]),)
+    if question.field == "left_stop":
+        return (str(left["low"] if left else final["pivot_position"]),)
+    if question.field == "left_value":
+        return (str(left["array"][left["low"]]) if left else "无",)
     if question.field == "partition":
         return tuple(str(value) for value in final["array"])
     return (str(final["pivot_position"]),)
@@ -314,11 +328,45 @@ def focus_for(question: Question | RuleQuestion, answer: tuple[str, ...]) -> str
         return question.field
     if isinstance(question.problem, Graph):
         return "discovery" if len(set(answer)) < len(answer) else "fifo"
-    if question.field in {"high_stop", "high_value"}:
+    if question.field in {"high_stop", "high_value", "left_stop", "left_value"}:
         return "scan"
     if question.field == "left_fill":
         return "hole"
     return "pivot"
+
+
+def checkpoint_options(question: Question) -> list[dict[str, str]]:
+    """为快排检查点生成可点选选项；正确答案由 expected 复算，不写入选项文本以外的位置。"""
+    if isinstance(question.problem, Graph):
+        return []
+    problem = question.problem
+    correct = expected(question)[0]
+    trace = quick_partition_trace(problem.values, pivot_index=problem.pivot_index, detailed=True)
+    if question.field in {"left_value", "high_value", "left_fill"}:
+        pool = [correct, *(str(value) for value in problem.values), "无"]
+    elif question.field in {"left_stop", "high_stop", "pivot_index"}:
+        pool = [correct, *(str(index) for index in range(len(problem.values)))]
+    else:
+        return []
+    for frame in trace:
+        if frame.get("low") is not None:
+            pool.append(str(frame["low"]))
+        if frame.get("high") is not None:
+            pool.append(str(frame["high"]))
+        if frame.get("pivot") is not None:
+            pool.append(str(frame["pivot"]))
+    values: list[str] = []
+    for value in pool:
+        if value not in values:
+            values.append(value)
+    for index in range(len(problem.values)):
+        if len(values) >= 4:
+            break
+        if str(index) not in values:
+            values.append(str(index))
+    values = values[:4]
+    random.Random(f"{question.shape}:{question.field}").shuffle(values)
+    return [{"id": value, "label": value} for value in values]
 
 
 def initial_causes(method: Method) -> dict[str, int]:

@@ -9,9 +9,22 @@ from app.services.learning_algorithms.queue import (
     queue_trace,
     stack_trace,
 )
+from app.services.learning_algorithms.sequential import sequential_list_trace
 
 
 def handle(args) -> dict | None:
+    if args.algorithm == "sequential_list":
+        if not args.values or not args.list_operations:
+            raise ValueError(
+                "顺序表演示需要初始 values 和 list_operations，"
+                "如 insert:2:25、delete:3、append:9、get:1（位置从 1 起）。"
+            )
+        steps = sequential_list_trace(args.values, args.list_operations)
+        return {
+            "algorithm": args.algorithm,
+            "description": f"顺序表，初始 {args.values}，按 0 开始的下标连续存放。",
+            "steps": steps,
+        }
     if args.algorithm == "queue":
         if not args.operations:
             raise ValueError("普通队列需要操作序列 operations。")

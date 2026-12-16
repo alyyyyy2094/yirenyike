@@ -8,17 +8,31 @@ import LearningTree from './LearningTree.vue'
 import GraphDiagram from './GraphDiagram.vue'
 import LinkedListVisual from './LinkedListVisual.vue'
 import KmpAlignment from './KmpAlignment.vue'
+import LessonCheckpoint from '../learning-entry/lesson/LessonCheckpoint.vue'
 
 const props = defineProps<{ algorithm: string; data: Record<string, unknown>; title?: string; compact?: boolean; initialStep?: number }>()
+const emit = defineEmits<{ step: [index: number]; manual: [] }>()
 const names: Record<string, string> = {
   bfs: 'BFS', dfs: 'DFS', prim: 'Prim', shortest_path: '最短路径', topological: '拓扑排序',
-  critical_path: '关键路径', tree_traversal: '二叉树遍历对照', tree_inorder: '二叉树中序',
+  critical_path: '关键路径', kruskal: 'Kruskal 最小生成树', bst: '二叉排序树',
+  tree_traversal: '二叉树遍历对照', tree_inorder: '二叉树中序',
   huffman: '哈夫曼', circular_queue: '循环队列', queue: '普通队列', stack: '栈',
   quick_partition: '快排划分', merge_sort_full: '二路归并排序',
-  binary_search: '折半查找', linked_list: '单链表', kmp_next: 'KMP 匹配',
+  binary_search: '折半查找', linked_list: '单链表', sequential_list: '顺序表',
+  complexity_growth: '复杂度增长', bubble_sort: '冒泡排序', insertion_sort: '直接插入排序',
+  selection_sort: '简单选择排序', shell_sort: '希尔排序', binary_insert: '折半插入排序',
+  radix_sort_full: '基数排序',
+  hash_trace: '散列演算', union_find: '并查集', bracket_match: '括号匹配',
+  expression_eval: '表达式求值', kmp_next: 'KMP 匹配',
 }
 const index = ref(props.initialStep ?? 0)
 watch(() => props.data, () => { index.value = props.initialStep ?? 0 })
+watch(index, value => emit('step', value), { immediate: true })
+const player = ref<InstanceType<typeof StepPlayer>>()
+function seek(value: number) {
+  index.value = Math.min(steps.value.length ? steps.value.length - 1 : 0, Math.max(0, value))
+}
+defineExpose({ seek, index: () => index.value })
 
 const mergeTable = computed(() => props.algorithm === 'merge_sort_full' && props.data.presentation === 'table')
 const originalMergeValues = computed(() => {
@@ -75,6 +89,13 @@ const stackItems = computed(() => Array.isArray(step.value?.stack) ? step.value!
 const listValues = computed(() => Array.isArray(step.value?.list_values) ? step.value!.list_values as string[] : [])
 const kmpNext = computed(() => Array.isArray(props.data.next) ? props.data.next as number[] : [])
 const arrayValues = computed(() => Array.isArray(step.value?.array) ? step.value!.array as number[] : [])
+const stepValues = computed<number[]>(() => Array.isArray(step.value?.values)
+  ? step.value!.values as number[]
+  : Array.isArray(step.value?.array) ? step.value!.array as number[] : [])
+const movedIndices = computed<number[]>(() => Array.isArray(step.value?.moved) ? step.value!.moved as number[] : [])
+const addresses = computed<number[]>(() => Array.isArray(step.value?.addresses) ? step.value!.addresses as number[] : [])
+const growthRows = computed<Array<{ name: string; order: string; count: number }>>(() =>
+  Array.isArray(step.value?.counts) ? step.value!.counts as Array<{ name: string; order: string; count: number }> : [])
 const codes = computed(() => {
   const value = props.data.codes ?? step.value?.codes
   return value && typeof value === 'object' ? value as Record<string, string> : null
@@ -114,6 +135,47 @@ const selectedEdges = computed(() => {
   }).filter(Boolean) as string[]
 })
 
+function checkpointValue(value: unknown): string {
+  if (value === null || value === undefined) return '空'
+  if (Array.isArray(value)) return value.map(item => item === null || item === undefined ? '空' : String(item)).join('、')
+  return String(value)
+}
+const checkpoint = computed(() => {
+  const list = steps.value
+  const current = list[index.value]
+  const next = list[index.value + 1]
+  const empty = { prompt: '', options: [] as { id: string; label: string }[], answer: '' }
+  if (!current || !next) return empty
+  const fields: [string, string][] = [
+    ['values', '下一步序列会变成什么？'],
+    ['array', '下一步数组会变成什么？'],
+    ['queue', '下一步队列会变成什么？'],
+    ['stack', '下一步栈会变成什么？'],
+    ['slots', '下一步槽位会变成什么？'],
+  ]
+  for (const [key, prompt] of fields) {
+    if (!(key in current) || !(key in next)) continue
+    const target = checkpointValue(next[key])
+    const here = checkpointValue(current[key])
+    if (!target || target === here) continue
+    const pool: string[] = []
+    for (const row of list) {
+      const value = checkpointValue(row[key])
+      if (value && value !== target && !pool.includes(value)) pool.push(value)
+    }
+    const options = [{ id: target, label: target }]
+    for (const value of pool.slice(0, 3)) options.push({ id: value, label: value })
+    if (options.length < 2) continue
+    const shift = index.value % options.length
+    return {
+      prompt,
+      options: [...options.slice(shift), ...options.slice(0, shift)],
+      answer: target,
+    }
+  }
+  return empty
+})
+
 function activeClass(position: number) {
   const low = Number(step.value?.low)
   const high = Number(step.value?.high)
@@ -123,6 +185,25 @@ function activeClass(position: number) {
     high: Number.isInteger(high) && position === high,
     mid: Number.isInteger(mid) && position === mid,
   }
+}
+
+const sortedIndices = computed(() => {
+  const total = stepValues.value.length
+  const pass = Number(step.value?.pass)
+  if (!Number.isInteger(pass) || pass <= 0 || !total) return [] as number[]
+  if (props.algorithm === 'bubble_sort') {
+    return Array.from({ length: Math.min(pass, total) }, (_, offset) => total - 1 - offset)
+  }
+  if (props.algorithm === 'selection_sort') {
+    return Array.from({ length: Math.min(pass, total) }, (_, offset) => offset)
+  }
+  if (props.algorithm === 'insertion_sort') {
+    return Array.from({ length: Math.min(pass + 1, total) }, (_, offset) => offset)
+  }
+  return [] as number[]
+})
+function sortedAt(position: number) {
+  return sortedIndices.value.includes(position)
 }
 </script>
 
@@ -197,6 +278,20 @@ function activeClass(position: number) {
             </div>
           </div>
         </div>
+        <table v-else-if="algorithm === 'complexity_growth'" class="codes">
+          <thead><tr><th scope="col">增长阶</th><th scope="col">理论量级（log₂）</th></tr></thead>
+          <tbody>
+            <tr v-for="row in growthRows" :key="row.name">
+              <th scope="row">{{ row.order }}</th><td>{{ row.count }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else-if="algorithm === 'sequential_list' && arrayValues.length" class="array-visual">
+          <span v-for="(value, position) in arrayValues" :key="position" class="array-cell"
+            :class="{ mid: movedIndices.includes(position) }">
+            <small>{{ addresses[position] ?? position }}</small>{{ value }}
+          </span>
+        </div>
         <div v-else-if="algorithm === 'quick_partition' && arrayValues.length" class="array-visual">
           <span v-for="(value, position) in arrayValues" :key="position" class="array-cell"
             :class="activeClass(position)">
@@ -208,6 +303,11 @@ function activeClass(position: number) {
         <div v-else-if="algorithm === 'binary_search'" class="binary-visual">
           <p>区间 [{{ step?.low ?? '—' }}, {{ step?.high ?? '—' }}] · mid={{ step?.mid ?? '—' }} · 比较 {{ step?.value ?? '—' }}</p>
           <span class="example-chip" :class="{ good: step?.found }">{{ step?.found ? '找到' : '未找到' }}</span>
+        </div>
+        <div v-else-if="stepValues.length" class="array-visual">
+          <span v-for="(value, position) in stepValues" :key="position" class="array-cell"
+            :class="{ mid: movedIndices.includes(position), sorted: sortedAt(position),
+              selected: Number(step?.selected) === position }">{{ value }}</span>
         </div>
         <p v-else class="example-muted">当前算法没有独立图示，请以步骤说明为准。</p>
       </div>
@@ -230,9 +330,11 @@ function activeClass(position: number) {
     </div>
 
     <template v-if="!mergeTable && steps.length > 1">
-      <StepPlayer v-model="index" :count="steps.length" />
+      <StepPlayer ref="player" v-model="index" :count="steps.length" @manual="emit('manual')" />
       <div v-if="$slots['step-actions']" class="example-nav"><slot name="step-actions" :step="step" /></div>
     </template>
+    <LessonCheckpoint :key="`${index}:${checkpoint.prompt}`" :prompt="checkpoint.prompt"
+      :options="checkpoint.options" :answer="checkpoint.answer" />
   </section>
 </template>
 
@@ -272,6 +374,8 @@ function activeClass(position: number) {
 .array-cell.low { border-color: var(--color-primary); }
 .array-cell.high { border-color: var(--color-warn, #d08a2e); }
 .array-cell.mid { background: var(--accent-soft); }
+.array-cell.sorted { border-color: var(--green, #7bc29a); background: var(--bg-secondary); }
+.array-cell.selected { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .array-visual p, .binary-visual p { flex: 1 1 100%; margin: 2px 0 0; color: var(--text-secondary); font-size: 11px; }
 .binary-visual { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .codes { margin-top: 6px; border-collapse: collapse; font-size: 11px; }

@@ -99,7 +99,8 @@ function normalizePath(path: string): string {
 
 export async function mockApi(page: Page, handlers: Record<string, Handler> = {}) {
   await page.addInitScript(() => {
-    localStorage.setItem('token', 'e2e-token')
+    // 带 sub 的测试 JWT，便于账号隔离缓存按 student:1 分区；接口仍全部由 mock 提供。
+    localStorage.setItem('token', 'eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.')
     localStorage.setItem('userRole', 'student')
   })
 

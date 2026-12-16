@@ -1,7 +1,7 @@
 import { marked } from 'marked'
 import type { RuntimeToolResult } from './runtimeChat'
 
-interface Block {
+export interface Block {
   key: string
   text?: string
   tools: RuntimeToolResult[]

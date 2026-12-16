@@ -336,6 +336,60 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
                          ["learn", "practice", "independent_check", "independent_check"])
         self.assertEqual(body["started_prefix"], ["learn", "practice"])
 
+    async def test_visual_focus_requires_visible_turn_artifact_and_graph(self):
+        path = "/api/learning/workspace/runtime/turns"
+        base = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-base", "message": "只读",
+            "command": {"kind": "note", "arguments": {"text": "基线"}},
+        })
+        self.assertEqual(base.status_code, 200, base.text)
+        turn_id = base.json()["turn_id"]
+        missing = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-missing", "message": "解释",
+            "command": {"kind": "note", "arguments": {"text": "解释"}},
+            "visual_focus": {"base_turn_id": "turn-missing", "artifact_id": "a1"},
+        })
+        self.assertEqual(missing.status_code, 409, missing.text)
+        no_artifact = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-no-artifact", "message": "解释",
+            "command": {"kind": "note", "arguments": {"text": "解释"}},
+            "visual_focus": {"base_turn_id": turn_id, "artifact_id": "missing"},
+        })
+        self.assertEqual(no_artifact.status_code, 409, no_artifact.text)
+        bad_frame = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-bad-frame", "message": "解释",
+            "command": {"kind": "note", "arguments": {"text": "解释"}},
+            "visual_focus": {"base_turn_id": turn_id, "frame_id": "p0"},
+        })
+        self.assertEqual(bad_frame.status_code, 422, bad_frame.text)
+        bad_graph = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-bad-graph", "message": "解释",
+            "command": {"kind": "note", "arguments": {"text": "解释"}},
+            "visual_focus": {"graph_name": "other", "node_id": "n1"},
+        })
+        self.assertEqual(bad_graph.status_code, 404, bad_graph.text)
+
+    async def test_visual_focus_accepts_visible_turn_and_course_node(self):
+        path = "/api/learning/workspace/runtime/turns"
+        base = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-ok-base", "message": "只读",
+            "command": {"kind": "note", "arguments": {"text": "基线"}},
+        })
+        self.assertEqual(base.status_code, 200, base.text)
+        turn_id = base.json()["turn_id"]
+        focused = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-ok", "message": "解释这一帧",
+            "command": {"kind": "note", "arguments": {"text": "解释"}},
+            "visual_focus": {"base_turn_id": turn_id},
+        })
+        self.assertEqual(focused.status_code, 200, focused.text)
+        node = await self.client.post(path, json={
+            "course_id": 10, "request_id": "vf-node", "message": "解释这个节点",
+            "command": {"kind": "note", "arguments": {"text": "解释"}},
+            "visual_focus": {"graph_name": "fixture", "node_id": "node-1", "node_name": "Dijkstra"},
+        })
+        self.assertEqual(node.status_code, 200, node.text)
+
     async def test_teaching_state_endpoint_is_owner_scoped(self):
         with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True):
             response = await self.client.get("/api/learning/workspace/runtime/teaching-state",

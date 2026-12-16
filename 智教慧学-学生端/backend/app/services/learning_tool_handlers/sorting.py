@@ -3,16 +3,29 @@ from __future__ import annotations
 
 from app.services.learning_algorithms.sort import (
     binary_search_trace,
+    bubble_sort_steps,
     heap_sort_steps,
+    insertion_sort_steps,
     merge_sort_trace,
     merge_steps,
     quick_partition_trace,
+    quick_sort_trace,
     radix_steps,
     selection_sort_steps,
 )
 
 
 def handle(args) -> dict | None:
+    if args.algorithm in {"bubble_sort", "insertion_sort"}:
+        if args.values is None:
+            raise ValueError("排序演算需要 values 数组，长度 2～12。")
+        if args.algorithm == "bubble_sort":
+            steps = bubble_sort_steps(args.values)
+            description = f"冒泡排序，初始数组 {args.values}，每趟把较大的元素下沉到末尾。"
+        else:
+            steps = insertion_sort_steps(args.values)
+            description = f"直接插入排序，初始数组 {args.values}，逐个插入到左侧有序区。"
+        return {"algorithm": args.algorithm, "description": description, "steps": steps}
     if args.algorithm in {"shell_sort", "binary_insert"}:
         if args.values is None:
             raise ValueError("排序演算需要 values 数组，长度 2～12。")
@@ -104,6 +117,24 @@ def handle(args) -> dict | None:
             result["process_steps"] = merge_sort_trace(args.values)
             result["description"] = f"完整二路归并排序，初始数组 {args.values}，先递归拆分，再逐层合并。"
         return result
+    if args.algorithm == "quick_sort":
+        if args.values is None or any(
+            value is not None for value in (
+                args.weights, args.edges, args.weighted_edges, args.start, args.target,
+                args.target_vertex, args.capacity, args.operations, args.stack_operations,
+                args.root, args.children,
+            )
+        ):
+            raise ValueError("完整快速排序需要 values 数组。")
+        if args.mode != "demonstrate":
+            raise ValueError("完整快速排序目前只支持演示。")
+        frames = quick_sort_trace(args.values)
+        return {
+            "algorithm": args.algorithm,
+            "description": f"完整快速排序，初始数组 {args.values}，首元素为枢轴，递归处理左右区间。",
+            "steps": [{**frame, "text": frame["note"]} for frame in frames],
+            "frames": frames,
+        }
     if args.algorithm == "quick_partition":
         if args.values is None or any(
             value is not None for value in (

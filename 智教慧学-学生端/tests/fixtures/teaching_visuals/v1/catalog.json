@@ -1,0 +1,910 @@
+[
+  {
+    "id": "avl_rotate",
+    "method": "AVL 旋转",
+    "executor": true,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "avl-rotate-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "bfs",
+    "method": "BFS 手推",
+    "executor": true,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-bfs-next-01",
+      "graph-bfs-queue-01",
+      "graph-bfs-discovery-01",
+      "graph-bfs-demo-01"
+    ],
+    "m1": "无向自然序"
+  },
+  {
+    "id": "bfs_shortest",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "bfs-shortest-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "binary_insert",
+    "method": "折半插入排序",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "binary-insert-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "binary_number",
+    "method": "二叉树编号与结点数",
+    "executor": false,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "binary_search",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "binary-search-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "bplus_insert",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "bplus-insert-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "bplus_order",
+    "method": "B+ 树阶与关键字",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "bplus-insert-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "bracket_match",
+    "method": "括号匹配",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "bracket-match-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "bst",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "btree_insert",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "btree-insert-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "btree_order",
+    "method": "B 树阶与关键字",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "btree-insert-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "bubble_sort",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "circular_queue",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "linear"
+    ],
+    "examples": [
+      "circular-queue-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "complexity_growth",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "critical_path",
+    "method": "关键路径",
+    "executor": true,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-critical-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "dfs",
+    "method": "DFS",
+    "executor": true,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-dfs-01"
+    ],
+    "m1": "无向自然序"
+  },
+  {
+    "id": "dijkstra",
+    "method": "Dijkstra",
+    "executor": false,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-shortest-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "doubly_delete",
+    "method": "双链表删除指针",
+    "executor": false,
+    "inputs": [
+      "linear"
+    ],
+    "examples": [
+      "doubly-delete-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "doubly_insert",
+    "method": "双链表插入指针",
+    "executor": false,
+    "inputs": [
+      "linear"
+    ],
+    "examples": [
+      "doubly-insert-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "doubly_linked",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "linear"
+    ],
+    "examples": [
+      "doubly-insert-01",
+      "doubly-delete-01",
+      "doubly-links-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "doubly_links",
+    "method": "双链表插入和删除指针",
+    "executor": false,
+    "inputs": [
+      "linear"
+    ],
+    "examples": [
+      "doubly-links-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "expression_eval",
+    "method": "表达式求值",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "expression-eval-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "floyd",
+    "method": "Floyd 距离矩阵",
+    "executor": false,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-floyd-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "floyd_each",
+    "method": "Floyd 逐轮矩阵",
+    "executor": false,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-floyd-each-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "forest_traversal",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "forest-traversal-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "generalized_list",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "string"
+    ],
+    "examples": [
+      "generalized-list-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "graph.bfs.unweighted_shortest_path",
+    "method": null,
+    "executor": false,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "bfs-shortest-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "hash_chain",
+    "method": "链地址法散列",
+    "executor": false,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "hash-chain-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "hash_double",
+    "method": "双重散列",
+    "executor": false,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "hash-double-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "hash_quadratic",
+    "method": "二次探测散列",
+    "executor": false,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "hash-quadratic-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "hash_rehash",
+    "method": "再散列",
+    "executor": false,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "hash-rehash-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "hash_trace",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "hash-chain-01",
+      "hash-quadratic-01",
+      "hash-double-01",
+      "hash-rehash-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "heap_sort",
+    "method": "堆排序",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "heap-sort-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "huffman",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "weights"
+    ],
+    "examples": [
+      "huffman-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "huffman_code",
+    "method": "哈夫曼编码",
+    "executor": false,
+    "inputs": [
+      "weights"
+    ],
+    "examples": [
+      "huffman-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "huffman_decode",
+    "method": "哈夫曼解码",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "huffman-decode-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "huffman_optimality",
+    "method": "哈夫曼最优性",
+    "executor": false,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "inorder",
+    "method": "中序遍历",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-traversal-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "inorder_iterative",
+    "method": "非递归中序遍历",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-inorder-iterative-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "insertion_sort",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "kmp",
+    "method": null,
+    "executor": false,
+    "inputs": [
+      "string"
+    ],
+    "examples": [
+      "kmp-next-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "kmp_next",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "string"
+    ],
+    "examples": [
+      "kmp-next-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "kruskal",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "levelorder",
+    "method": "层次遍历",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-levelorder-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "linked_list",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "linear"
+    ],
+    "examples": [
+      "linked-list-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "loser_tree",
+    "method": "败者树",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "loser-tree-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "merge_sort_full",
+    "method": "完整二路归并排序",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "merge-sort-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "merge_two_lists",
+    "method": null,
+    "executor": false,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "merge-two-lists-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "multiway_merge",
+    "method": "多路归并",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "multiway-merge-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "number_base_in",
+    "method": "其他进制转十进制",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "number-base-in-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "number_base_out",
+    "method": "十进制转其他进制",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "number-base-out-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "postorder",
+    "method": "后序遍历",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-postorder-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "postorder_iterative",
+    "method": "非递归后序遍历",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-postorder-iterative-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "preorder",
+    "method": "先序遍历",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-preorder-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "preorder_iterative",
+    "method": "非递归先序遍历",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-preorder-iterative-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "prim",
+    "method": "Prim 最小生成树",
+    "executor": true,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-prim-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "queue",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "quick_partition",
+    "method": "快速排序划分",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "quick-partition-01"
+    ],
+    "m1": "pit/swap/lomuto"
+  },
+  {
+    "id": "quick_sort",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "quick-partition-01"
+    ],
+    "m1": "首元素枢轴"
+  },
+  {
+    "id": "radix_sort_full",
+    "method": "基数排序多趟",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "radix-sort-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "replacement_selection",
+    "method": "置换—选择",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "replacement-selection-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "selection_sort",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "selection-sort-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "sequential_list",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "shell_sort",
+    "method": "希尔排序",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "shell-sort-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "shortest_path",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-shortest-01",
+      "graph-floyd-01",
+      "graph-floyd-each-01"
+    ],
+    "m1": "dijkstra"
+  },
+  {
+    "id": "sparse_cross",
+    "method": "稀疏矩阵十字链表",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "sparse-cross-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "sparse_triple",
+    "method": "稀疏矩阵三元组",
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "sparse-triple-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "stack",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "linear"
+    ],
+    "examples": [
+      "stack-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "threaded_inorder",
+    "method": "中序线索化",
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-threaded-inorder-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "topological",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "graph"
+    ],
+    "examples": [
+      "graph-topological-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "traversal_space",
+    "method": "遍历算法空间复杂度",
+    "executor": false,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "tree.forest.traversal",
+    "method": null,
+    "executor": false,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "forest-traversal-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "tree_inorder",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
+    "id": "tree_iterative",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-preorder-iterative-01",
+      "tree-inorder-iterative-01",
+      "tree-postorder-iterative-01",
+      "tree-threaded-inorder-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "tree_traversal",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "tree"
+    ],
+    "examples": [
+      "tree-traversal-01",
+      "tree-preorder-01",
+      "tree-postorder-01",
+      "tree-levelorder-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "two_way_merge",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "merge-two-lists-01"
+    ],
+    "m1": null
+  },
+  {
+    "id": "union_find",
+    "method": null,
+    "executor": true,
+    "inputs": [
+      "array"
+    ],
+    "examples": [
+      "union-find-01"
+    ],
+    "m1": null
+  }
+]

@@ -107,6 +107,7 @@ from app.services.teaching_runtime.capabilities import (
     tools_for,
 )
 from app.services.teaching_runtime.capabilities.live import LiveCapabilityRouter
+from app.services.teaching_runtime.frame_checkpoint import field_for, looks_like_quick_sort_guess
 from app.services.teaching_runtime.p4 import course_checkpoints, pilot, practice_selection
 from app.services.learning_exercise_features import partition_case
 from app.services.learning_two_evidence import evidence_family, form_key
@@ -566,6 +567,21 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         state = await self._sync_task_context(turn, state)
+        user_message = str((turn.input or {}).get("message") or "")
+        if (not state.get("resume") and not state.get("steps")
+                and looks_like_quick_sort_guess(user_message)):
+            try:
+                problem = pilot.parse_prompt("quick_partition", user_message)
+            except ValueError:
+                problem = None
+            if problem is not None:
+                checkpoint_state = {**state, "current_action": None, "pending_actions": [],
+                                    "message": user_message}
+                if await self._checkpoint_pilot_allowed(turn, checkpoint_state):
+                    return await self._start_frame_checkpoint(
+                        turn, checkpoint_state, problem.model_dump(),
+                        field=field_for(user_message),
+                    )
         if (focus := (state.get("task_context") or {}).get("reading_focus")) and not (
             _REFERENCE_REQUEST.search(str(state.get("message") or ""))
             or (state.get("decision") or {}).get("name") == "find_reference"
@@ -666,30 +682,53 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         learner_text = str((resume or {}).get("answer") or state.get("message") or "")
         if resume and (revision := wait_payload.get("example_comparison")):
             return await self._resume_example_comparison(turn, state, revision, learner_text)
+        if resume and (checkpoint := wait_payload.get("frame_checkpoint")):
+            return await self._resume_frame_checkpoint(
+                turn, state, checkpoint, learner_text, resume_selected,
+            )
         if resume and (practice := wait_payload.get("scenario_practice")):
             return await self._resume_scenario_practice(turn, state, practice, learner_text, resume_selected)
         if resume and (probe := wait_payload.get("prerequisite_probe")):
             return await self._resume_prerequisite_probe(turn, state, resume, probe)
         if not resume and command.get("kind") == "practice_example":
             options = command.get("arguments") or {}
-            return await self._start_scenario_practice(turn, state, options.get("base_turn_id"), options.get("form"))
+            return await self._start_scenario_practice(
+                turn, state, options.get("base_turn_id"), options.get("form"),
+                focus=state.get("visual_focus"),
+            )
         if not resume and command.get("kind") == "skill_practice":
             options = command.get("arguments") or {}
             return await self._start_skill_practice(turn, state, options.get("skill_id"))
         if not resume and command.get("kind") == "edit_example":
             options = command.get("arguments") or {}
             if options.get("restore_baseline") is True:
-                return await self._restore_example_baseline(turn, state, options.get("base_turn_id"))
-            return await self._start_example_comparison(turn, state, options.get("changes"), options.get("base_turn_id"))
+                return await self._restore_example_baseline(
+                    turn, state, options.get("base_turn_id"), focus=state.get("visual_focus"),
+                )
+            return await self._start_example_comparison(
+                turn, state, options.get("changes"), options.get("base_turn_id"),
+                apply=options.get("apply") is True, focus=state.get("visual_focus"),
+            )
         if (not resume and command.get("kind") in (None, "auto") and not state.get("visual_spec")
                 and not state.get("current_action") and not state.get("pending_actions")
                 and not (turn.input or {}).get("material")
                 and turn.conversation_id.startswith("chat-")
-                and (base := TeachingState.model_validate(state["teaching"]).example_arguments)):
-            if not _DEMO_ACTION.search(learner_text) and (changes := interactive.spoken_change(learner_text, base)):
-                return await self._start_example_comparison(turn, state, changes, base=base)
-            if form := interactive.spoken_practice(learner_text):
-                return await self._start_scenario_practice(turn, state, None, form, base=base)
+                and (teaching_state := TeachingState.model_validate(state["teaching"])).example_arguments):
+            base = teaching_state.example_arguments
+            last_changes = next((
+                artifact.data.get("changes") for artifact in reversed(teaching_state.artifacts)
+                if artifact.type == "example_comparison" and isinstance(artifact.data.get("changes"), dict)
+            ), {})
+            student_text = str((turn.input or {}).get("message") or learner_text)
+            if not _DEMO_ACTION.search(student_text) and (changes := interactive.spoken_change(
+                    student_text, base, comparison_only=False, last_changes=last_changes)):
+                return await self._start_example_comparison(
+                    turn, state, changes, base=base, focus=state.get("visual_focus"),
+                )
+            if form := interactive.spoken_practice(student_text):
+                return await self._start_scenario_practice(
+                    turn, state, None, form, base=base, focus=state.get("visual_focus"),
+                )
         if practice_resume := await self._resume_practice_intent(turn, state, learner_text):
             return practice_resume
         if (resume and not resume_selected and _EXERCISE_ONLINE.search(learner_text)

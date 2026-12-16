@@ -4,13 +4,23 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-vue-ne
 
 const props = defineProps<{ count: number }>()
 const index = defineModel<number>({ required: true })
+const emit = defineEmits<{ manual: [] }>()
 const playing = ref(false)
 
-function seek(value: number) {
-  playing.value = false
+function apply(value: number) {
   index.value = Math.min(props.count - 1, Math.max(0, value))
 }
+function seek(value: number) {
+  playing.value = false
+  apply(value)
+}
+function userSeek(value: number) {
+  seek(value)
+  emit('manual')
+}
+defineExpose({ seek })
 function toggle() {
+  emit('manual')
   if (index.value >= props.count - 1) index.value = 0
   playing.value = !playing.value
 }
@@ -28,19 +38,19 @@ watch([playing, index, () => props.count], (_, __, cleanup) => {
 <template>
   <div v-if="count > 1" class="player" role="group" aria-label="演示步骤">
     <input type="range" min="0" :max="count - 1" :value="index" aria-label="演示进度"
-      :aria-valuetext="`第 ${index + 1} 步，共 ${count} 步`" @input="seek(($event.target as HTMLInputElement).valueAsNumber)" />
+      :aria-valuetext="`第 ${index + 1} 步，共 ${count} 步`" @input="userSeek(($event.target as HTMLInputElement).valueAsNumber)" />
     <div class="controls">
-      <button class="restart" type="button" :disabled="index === 0" @click="seek(0)" aria-label="从头看" title="从头看">
+      <button class="restart" type="button" :disabled="index === 0" @click="userSeek(0)" aria-label="从头看" title="从头看">
         <RotateCcw :size="15" />
       </button>
-      <button type="button" :disabled="index === 0" @click="seek(index - 1)" aria-label="上一步">
+      <button type="button" :disabled="index === 0" @click="userSeek(index - 1)" aria-label="上一步">
         <ChevronLeft :size="17" /><span>上一步</span>
       </button>
       <button class="play" type="button" @click="toggle">
         <Pause v-if="playing" :size="15" /><RotateCcw v-else-if="index === count - 1" :size="15" /><Play v-else :size="15" />
         {{ playing ? '暂停' : index === count - 1 ? '重播' : '播放' }}
       </button>
-      <button type="button" :disabled="index >= count - 1" @click="seek(index + 1)" aria-label="下一步">
+      <button type="button" :disabled="index >= count - 1" @click="userSeek(index + 1)" aria-label="下一步">
         <span>下一步</span><ChevronRight :size="17" />
       </button>
       <output>{{ index + 1 }} / {{ count }}</output>
