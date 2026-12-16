@@ -79,6 +79,14 @@ test('自动生成的互动图默认折叠，展开时才挂载 iframe', async (
   await expect(iframe).toHaveCount(1)
   await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts')
   expect(await iframe.getAttribute('srcdoc')).toContain('Content-Security-Policy')
+  await answer.getByRole('button', { name: /全屏/ }).click()
+  const fullscreen = page.locator('.generated-visual.fullscreen')
+  await expect(fullscreen).toBeVisible()
+  const box = await fullscreen.boundingBox()
+  expect(box?.height ?? 0).toBeGreaterThan(700)
+  await expect(fullscreen.locator('iframe')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(fullscreen).toHaveCount(0)
   await answer.getByRole('button', { name: /收起/ }).click()
   await expect(answer.locator('iframe')).toHaveCount(0)
 })
@@ -138,7 +146,7 @@ test('真实模型生成的真实 HTML 可在 CSP 沙箱 iframe 中渲染', asyn
   await expect(frame.locator('body')).toContainText(/ababa|next|前缀|后缀/i)
 })
 
-test('旧确定性图在新回合隐藏，旧历史回放仍保留', async ({ page }) => {
+test('旧确定性图在旧历史与新回合均不再渲染，只保留正文', async ({ page }) => {
   const { message, result } = samples.partition
   const hidden = { ...result, visual_mode: 'generated_only' }
   await mockApi(page, {
@@ -157,8 +165,9 @@ test('旧确定性图在新回合隐藏，旧历史回放仍保留', async ({ pa
   await page.goto('/student/plan?conversation_id=chat-old')
   const answers = page.locator('.runtime-chat-message.assistant')
   await expect(answers).toHaveCount(2)
-  await expect(answers.nth(0).locator('figure')).toHaveCount(1)
+  await expect(answers.nth(0).locator('figure')).toHaveCount(0)
   await expect(answers.nth(1).locator('figure')).toHaveCount(0)
+  await expect(answers.nth(0)).toContainText('先取出枢轴 6。')
   await expect(answers.nth(1)).toContainText('先取出枢轴 6。')
 })
 

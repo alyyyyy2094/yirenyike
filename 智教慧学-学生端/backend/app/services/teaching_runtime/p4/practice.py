@@ -682,7 +682,13 @@ class PracticeMixin:
             "correct": correct, "assisted": False,
         })
         text, artifact = self._artifact("simulate_example", data, state, {})
-        artifact["data"] = {**data, "parameters": interactive.public_parameters(graded["parameters"])}
+        artifact["data"] = {
+            **data, "parameters": interactive.public_parameters(graded["parameters"]),
+            "frame_checkpoint": {
+                "correct": correct, "expected": list(expected),
+                "parsed": list(graded["parsed"]), "field": checkpoint.get("field"),
+            },
+        }
         return self._finish_explicit({**state, "text": reply, "artifact": artifact})
 
     async def _scenario_wait(self, turn, state, prompt, key, frozen):

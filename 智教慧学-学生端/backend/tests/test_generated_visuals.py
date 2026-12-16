@@ -110,6 +110,43 @@ def test_authoritative_grounding_accepts_renamed_param_and_step_text():
     assert result["illustrative"] is False
 
 
+def test_process_authoritative_data_and_markdown_grounding():
+    result = {
+        "artifacts": [{
+            "type": "demonstrate_process", "status": "draft",
+            "data": {
+                "title": "KMP 匹配流程",
+                "example": "主串 S=abab，模式串 T=aba",
+                "steps": [
+                    {"title": "初始化", "detail": "i=1，j=1，开始比较"},
+                    {"title": "失配回退", "detail": "j=next[j]，i 不动"},
+                ],
+            },
+        }],
+    }
+    data = public_authoritative_data(result)
+    assert data["artifact_type"] == "demonstrate_process"
+    assert data["title"] == "KMP 匹配流程"
+    assert data["steps"][0] == "初始化：i=1，j=1，开始比较"
+    assert len(data["steps"]) == 2
+
+    answer = "下面是 KMP 匹配流程的逐步演示。模式串 ABAB，失配时主串指针**不回溯**，只移动模式串指针。"
+    payload = {
+        "title": "KMP 匹配流程图",
+        "anchor_quote": "下面是 KMP 匹配流程的逐步演示。",
+        "height": 420,
+        "html": "<div>KMP</div>",
+        "parameters": {"pattern": "ABAB", "steps": ["初始化：i=1，j=1，开始比较"]},
+        "claims": ["失配时主串指针不回溯，只移动模式串指针", "模式串 ABAB：失配时主串指针不回溯"],
+        "illustrative": False,
+    }
+    valid = validate_generated(payload, answer, mode="explicit", authoritative_data=data)
+    assert valid["illustrative"] is False
+
+    payload["parameters"] = {"pattern": "ZZZZ"}
+    assert validate_generated(payload, answer, mode="explicit", authoritative_data=data)["illustrative"] is True
+
+
 def test_public_authoritative_data():
     result = {
         "artifacts": [{

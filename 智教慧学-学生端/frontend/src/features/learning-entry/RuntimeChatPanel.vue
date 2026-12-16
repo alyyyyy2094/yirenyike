@@ -68,26 +68,6 @@ const returnSkill = computed(() => typeof route.query.return_skill_id === 'strin
 const requestedCourse = computed(() => Number(route.query.course_id) || null)
 const diagnosticPrompt = computed(() => requestedSkill.value && (!requestedCourse.value || requestedCourse.value === props.courseId))
 
-function editScenario(turnId: string, changes: Record<string, unknown>, focus?: RuntimeVisualFocus) {
-  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, changes } },
-    '修改算例并预测差异', false, null, undefined, null, undefined, undefined, focus)
-}
-
-function applyScenario(turnId: string, changes: Record<string, unknown>, focus?: RuntimeVisualFocus) {
-  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, changes, apply: true } },
-    '应用算例改动并生成新版本', false, null, undefined, null, undefined, undefined, focus)
-}
-
-function restoreScenario(turnId: string, focus?: RuntimeVisualFocus) {
-  void runCommand({ kind: 'edit_example', arguments: { base_turn_id: turnId, restore_baseline: true } },
-    '恢复这个算例的原条件', false, null, undefined, null, undefined, undefined, focus)
-}
-
-function practiceScenario(turnId: string, form: string, focus?: RuntimeVisualFocus) {
-  void runCommand({ kind: 'practice_example', arguments: { base_turn_id: turnId, form } },
-    '用这个算例换一种练法', false, null, undefined, null, undefined, undefined, focus)
-}
-
 const conversation = ref('')
 const conversationHistory = ref<InstanceType<typeof RuntimeConversationDialog>>()
 const historyCursor = ref<number | undefined>()
@@ -757,11 +737,6 @@ watch(() => props.taskContext?.attemptId, () => {
         @ask="quoteQuestion"
         @verify-bfs="emit('verifyBfs')"
         @activate-wait="activateWait"
-        @edit-scenario="editScenario"
-        @apply-scenario="applyScenario"
-        @practice-scenario="practiceScenario"
-        @open-canvas="openCanvas"
-        @restore-scenario="restoreScenario"
         @generate-visual="onManualVisual"
         @retry-visual="retryManualVisual"
       />

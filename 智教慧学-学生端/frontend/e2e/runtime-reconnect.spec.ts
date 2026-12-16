@@ -64,7 +64,7 @@ function reconnectHandlers(firstSnapshot: () => unknown, secondSnapshot: () => u
 
 async function open(page: Page) {
   await page.goto('/student/plan?conversation_id=chat-live')
-  await page.waitForSelector('[aria-label="快排一趟划分"]', { timeout: 15000 })
+  await page.waitForSelector('.runtime-chat-message.assistant', { timeout: 15000 })
 }
 
 test('运行中刷新直接接流，不重新提交回合', async ({ page }) => {
@@ -124,7 +124,8 @@ test('流中断开后按游标续流，不重复提交', async ({ page }) => {
   expect(streamQueries[0]).toContain('after_seq=5')
   expect(streamQueries[1]).toContain('after_seq=6')
   expect(posts).toHaveLength(0)
-  await expect(page.getByLabel('快排一趟划分').last()).toBeVisible()
+  await expect(page.locator('.runtime-chat-message.assistant').last())
+    .toContainText(samples.partition.result.response_text.slice(0, 6))
 })
 
 test('CURSOR_EXPIRED 后从新 event_floor 自动续流', async ({ page }) => {

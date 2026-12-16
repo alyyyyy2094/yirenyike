@@ -3,13 +3,13 @@
   border-radius: 0;
   background: transparent;
   padding: 0;
-  margin-bottom: 4px;
+  margin-bottom: 0;
   display: flex;
   flex: 1 0 auto;
-  min-height: 300px;
+  min-height: 240px;
   flex-direction: column;
 }
-.runtime-chat-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.runtime-chat-head { display: flex; justify-content: space-between; gap: 6px; align-items: center; flex-wrap: wrap; }
 .runtime-chat-head-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .runtime-current-title { max-width: min(40ch, 75vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: 12px; }
 .runtime-conversations-actions, .runtime-conversations-actions form { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -26,7 +26,7 @@
 .runtime-task-goal strong { font-size: 13px; font-weight: 600; }
 .runtime-task-goal span { color: var(--text-secondary); }
 .runtime-task small { color: var(--text-secondary); font-size: 11px; }
-.runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 5px 0 0; }
+.runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; padding: 2px 0 0; }
 .runtime-tool { border: 1px solid var(--bg-divider); border-radius: 999px; background: transparent; padding: 0; }
 .runtime-chat-tools :deep(.runtime-tool > summary),
 .runtime-chat-tools .runtime-tool-trigger {
@@ -34,15 +34,15 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 28px;
-  padding: 4px 9px;
-  font: 13px/20px var(--font-sans);
+  min-height: 24px;
+  padding: 3px 8px;
+  font: 12px/18px var(--font-sans);
   color: var(--text-secondary);
   list-style: none;
   cursor: pointer;
 }
 .runtime-chat-tools .runtime-tool-trigger {
-  min-height: 30px;
+  min-height: 26px;
   border: 1px solid var(--bg-divider);
   border-radius: 999px;
   background: transparent;
@@ -84,7 +84,7 @@
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
 .runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin-block-start: 10px; }
-.runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: clamp(12px, 1.4vw, 20px); min-height: 200px; padding: 8px 0; margin: 0; }
+.runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: clamp(8px, 1vw, 14px); min-height: 140px; padding: 4px 0; margin: 0; }
 .runtime-chat-empty { animation: rise 300ms var(--out); margin: auto; padding: 32px 14px 24px; text-align: center; color: var(--text-secondary); font-size: 15px; }
 .runtime-chat-empty strong { display: block; margin-bottom: 6px; color: var(--text-primary); font-size: clamp(20px, 2.6vw, 32px); font-weight: 730; }
 .runtime-chat-log.quiet-log { flex: none; min-height: 0; padding: 0; }
@@ -116,5 +116,5 @@
 .runtime-chat-empty p { margin: 0; line-height: 1.75; }
 @media (max-height: 760px) {
   .runtime-chat-empty { padding-block: 14px; }
-  .runtime-chat { min-height: 280px; }
+  .runtime-chat { min-height: 240px; }
 }

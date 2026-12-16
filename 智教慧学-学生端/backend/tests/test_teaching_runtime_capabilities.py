@@ -235,6 +235,10 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([value for value in scene["frames"][-1]["slots"] if value is not None],
                          [5, 1, 3, 0, 4, 2])
         self.assertNotIn('"recorded_grade": true', finished.model_dump_json())
+        result_artifact = next(item for item in finished.result["artifacts"] if item["type"] == "simulate_example")
+        self.assertEqual(result_artifact["data"]["frame_checkpoint"], {
+            "correct": True, "expected": ["8"], "parsed": ["8"], "field": "left_value",
+        })
 
     async def test_frame_checkpoint_wrong_answer_still_returns_verified_full_partition(self):
         self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))

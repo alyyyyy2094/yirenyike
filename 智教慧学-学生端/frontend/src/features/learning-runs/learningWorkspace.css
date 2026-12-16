@@ -402,8 +402,8 @@
 }
 
 /* 对话预览沿用工作台主题，原活动卡仍使用实际任务状态。 */
-.workspace-header-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: end; }
-.conversation-heading .ws-btn { min-height: 32px; padding: 5px 10px; }
+.workspace-header-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: end; }
+.conversation-heading .ws-btn { min-height: 28px; padding: 3px 8px; font-size: 12px; }
 .learning-workspace.conversation-workspace {
   --conversation-side: 282px;
   --conversation-gutter: var(--page-gutter);
@@ -414,29 +414,29 @@
   background: var(--bg-primary);
 }
 .conversation-workspace .ws-content { height: 100%; min-height: 0; display: flex; flex-direction: column; }
-.conversation-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px var(--conversation-gutter) 10px; scrollbar-gutter: stable; display: flex; flex-direction: column; }
-.conversation-utility { margin-bottom: 8px; }
+.conversation-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px var(--conversation-gutter) 2px; scrollbar-gutter: stable; display: flex; flex-direction: column; }
+.conversation-utility { margin-bottom: 4px; }
 .conversation-heading {
   /* 标题与正文保留相同的滚动条空间。 */
   overflow: hidden;
   scrollbar-gutter: stable;
   flex: none;
-  padding: clamp(8px, 1.3vw, 14px) var(--conversation-gutter);
+  padding: 4px var(--conversation-gutter);
   border-bottom: 1px solid var(--bg-divider);
 }
 .conversation-heading-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
   max-width: var(--conversation-width);
   margin-inline: auto;
 }
 .workspace-end-confirm { max-width: var(--conversation-width); margin: 8px auto 0; }
 .workspace-end-confirm p { margin: 0 0 8px; overflow-wrap: anywhere; }
-.conversation-title { display: grid; gap: 2px; min-width: 0; }
-.lesson-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.lesson-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.conversation-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lesson-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lesson-breadcrumb { display: flex; align-items: center; flex-wrap: nowrap; gap: 3px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 11px; }
 .lesson-breadcrumb a,.material-link { color: var(--color-primary); }
 .lesson-breadcrumb a:hover,.material-link:hover { text-decoration: underline; }
 .conversation-title h1 {
@@ -444,7 +444,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: clamp(18px, 1.8vw, 24px);
+  font-size: 16px;
   font-weight: 730;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -482,10 +482,10 @@
 .goal-entry > summary {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
+  gap: 4px;
+  padding: 2px 8px;
   color: var(--color-primary);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   list-style: none;
@@ -672,10 +672,10 @@
   flex: none;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   max-width: 760px;
-  margin: 0 auto 4px;
+  margin: 0 auto 2px;
 }
 .conversation-utility > .conversation-tool {
   border: 1px solid var(--bg-divider);
@@ -687,7 +687,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 3px 8px;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
@@ -797,13 +797,13 @@ html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); 
 }
 @media (max-width: 520px) {
   .conversation-workspace { --conversation-gutter: var(--page-gutter); }
-  .conversation-scroll { padding-top: 14px; scrollbar-gutter: auto; }
-  .conversation-heading { padding-block: 10px; scrollbar-gutter: auto; }
-  .conversation-workspace[data-has-run="true"] .conversation-heading-inner { flex-wrap: wrap; row-gap: 6px; }
+  .conversation-scroll { padding-top: 4px; scrollbar-gutter: auto; }
+  .conversation-heading { padding-block: 4px; scrollbar-gutter: auto; }
+  .conversation-workspace[data-has-run="true"] .conversation-heading-inner { flex-wrap: wrap; row-gap: 4px; }
   .conversation-workspace[data-has-run="true"] .conversation-title { flex-basis: 100%; }
-  .conversation-heading .ws-btn { padding: 7px 8px; min-height: 40px; }
-  .conversation-title h1 { max-width: 75vw; font-size: 19px; }
-  .lesson-breadcrumb { font-size: 12px; }
+  .conversation-heading .ws-btn { padding: 4px 7px; min-height: 30px; }
+  .conversation-title h1 { max-width: 75vw; font-size: 16px; }
+  .lesson-breadcrumb { font-size: 11px; }
   .lesson-title { flex-wrap: wrap; }
   .ws-plan-link { display: none; }
   .conversation-keyhint { display: none; }
@@ -832,7 +832,7 @@ html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); 
 .conversation-workspace[data-has-run="false"] { --conversation-width: 1000px; }
 .conversation-scroll > * { width: 100%; max-width: var(--conversation-width); margin-inline: auto; }
 .conversation-scroll > .conversation-grid { min-width: 0; }
-.conversation-scroll > .goal-entry { flex: none; margin-bottom: 12px; }
+.conversation-scroll > .goal-entry { flex: none; margin-bottom: 2px; }
 .goal-entry > summary { border-radius: var(--radius-sm); background: var(--accent-soft); }
 .goal-entry[open] .goal-conversation { animation: rise 230ms var(--out); }
 .conversation-workspace[data-has-run="false"] .conversation-heading-inner { align-items: flex-end; }
