@@ -42,6 +42,7 @@ from .signing import (
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, RoleRejected, TrustedContext
 from .teaching_step import TeachingStepInput, decide_teaching_step, stream_teaching_step
 from .tool_decision import ToolDecisionAgent, ToolDecisionRequest
+from .visual_generation import VisualGenerateInput, VisualPlanInput, run_visual_generate, run_visual_plan
 from .workspace_step import WorkspaceStepInput, decide_workspace_step
 
 
@@ -133,6 +134,7 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
     }
     route_cache = RouteCache(settings.route_cache_ttl_seconds, settings.route_cache_max_entries)
     rate_limiter = StudentRateLimiter(settings.rate_limit_per_minute)
+    visual_rate_limiter = StudentRateLimiter(settings.visual_rate_limit_per_minute)
     generic_planner = GenericPlanningAgent(settings, shared_transport)
     diagnostician = diagnosis_agent or LlmDiagnosisAgent(settings, shared_transport)
     tutor = tutoring_agent or LlmTutoringAgent(settings, shared_transport)
@@ -162,12 +164,14 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
                                request.url.path, reason)
                 raise HTTPException(401, "请求签名无效或已过期")
 
-    def verify_student(expected: str, actual: str) -> None:
+    def verify_student(expected: str, actual: str,
+                       limiter: StudentRateLimiter | None = None) -> None:
         if expected != actual:
             raise HTTPException(403, "可信委托与调用账号不一致")
         if not settings.agent_enabled:
             raise HTTPException(503, "Agent 已停用")
-        if not rate_limiter.allow(expected):
+        active_limiter = limiter or rate_limiter
+        if not active_limiter.allow(expected):
             app.state.metrics["rate_limited"] += 1
             raise HTTPException(429, "请求过于频繁，请稍后再试", headers={"Retry-After": "60"})
 
@@ -327,6 +331,30 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
         except (RoleRejected, ValueError):
             logger.exception("capability_route_failed")
             raise HTTPException(503, "能力路由模型暂不可用或未返回有效结果。") from None
+
+    @app.post("/visuals/plan")
+    async def visual_plan(payload: VisualPlanInput, _: None = Depends(require_service),
+                          x_student_id: str = Header(default="")):
+        verify_student(payload.student_id, x_student_id, visual_rate_limiter)
+        if not settings.api_key.get_secret_value():
+            raise HTTPException(503, "模型尚未配置")
+        try:
+            return await run_visual_plan(settings, payload, transport=shared_transport)
+        except (RoleRejected, ValueError):
+            logger.exception("visual_plan_failed")
+            raise HTTPException(503, "互动图示规划模型暂不可用或未返回有效结果。") from None
+
+    @app.post("/visuals/generate")
+    async def visual_generate(payload: VisualGenerateInput, _: None = Depends(require_service),
+                              x_student_id: str = Header(default="")):
+        verify_student(payload.student_id, x_student_id, visual_rate_limiter)
+        if not settings.api_key.get_secret_value():
+            raise HTTPException(503, "模型尚未配置")
+        try:
+            return await run_visual_generate(settings, payload, transport=shared_transport)
+        except (RoleRejected, ValueError):
+            logger.exception("visual_generate_failed")
+            raise HTTPException(503, "互动图示生成模型暂不可用或未返回有效 JSON。") from None
 
     @app.get("/health")
     async def health():

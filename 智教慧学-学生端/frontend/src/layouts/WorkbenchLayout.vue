@@ -10,7 +10,7 @@ import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
 import brandMark from '@/assets/brand-mark.svg'
 import StudentNavigation from './StudentNavigation.vue'
 import { studentNavigation } from './studentNavigation'
-import { STUDENT_HOME, STUDENT_PRACTICE_PANEL } from '@/router/paths'
+import { STUDENT_AGENTARTS_CHAT, STUDENT_HOME, STUDENT_PLAN, STUDENT_PRACTICE_PANEL } from '@/router/paths'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,6 +34,7 @@ const locationTitle = computed(() => {
 })
 const dateLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())
 const isPreview = computed(() => route.path.startsWith('/preview/'))
+const workspaceFocus = computed(() => [STUDENT_PLAN, STUDENT_AGENTARTS_CHAT].includes(route.path))
 
 function returnToSource() {
   if (practiceGoal.value) void router.push(skillReturnRoute(practiceGoal.value))
@@ -76,7 +77,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="course-shell aly-font">
+  <div class="course-shell aly-font" :class="{ 'workspace-focus': workspaceFocus }">
     <a class="skip-link" href="#student-content">跳到内容</a>
     <aside class="desktop-rail" aria-label="学生端侧栏">
       <RouterLink class="brand" :to="STUDENT_HOME">
@@ -172,6 +173,8 @@ html[data-theme='dark'] .brand img { filter: brightness(1.65); }
 }
 .location { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .location-title { color: var(--text-primary); font-size: 14px; font-weight: 670; }
+.course-shell.workspace-focus .course-topbar { min-height: 52px; padding-block: 4px; }
+.course-shell.workspace-focus .location-title { font-size: 13px; }
 .top-date { font-size: 13px; color: var(--text-tertiary); white-space: nowrap; }
 .course-main { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .course-main:focus { outline: none; }

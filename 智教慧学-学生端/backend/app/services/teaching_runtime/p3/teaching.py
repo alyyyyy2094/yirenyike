@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.execution_site import site
 from app.services.teaching_runtime.lesson import event_payload, project_lesson, protect_wait
 from app.core.unit_of_work import checkpoint_or_commit
@@ -76,6 +77,13 @@ class TeachingReadMixin:
                 result, str((turn.input or {}).get("message") or ""),
                 (turn.input or {}).get("visual_focus"),
             )
+        mode = settings.TEACHING_RUNTIME_GENERATED_VISUALS
+        hints = dict(result.get("render_hints") or {})
+        hints["generated_visual_enabled"] = mode != "off"
+        hints["generated_visual_auto_enabled"] = (
+            mode != "off" and bool(settings.TEACHING_RUNTIME_GENERATED_VISUAL_AUTO_ENABLED)
+        )
+        result = {**result, "render_hints": hints}
         artifacts = tuple(RuntimeArtifact.model_validate(item) for item in result.get("artifacts", []))
         return RuntimeTurnSnapshot(
             conversation_id=turn.conversation_id,

@@ -29,6 +29,6 @@ for (const width of [390, 1366]) {
     const buttons = await tools.locator(':scope > .runtime-tool, :scope > .runtime-tool-trigger')
       .evaluateAll(items => items.map(el => [el.offsetHeight, el.offsetTop]))
     expect(buttons).toHaveLength(3)
-    expect(buttons.every(([height, top]) => height === 36 && top === buttons[0][1])).toBe(true)
+    expect(buttons.every(([height, top]) => height === 30 && top === buttons[0][1])).toBe(true)
   })
 }

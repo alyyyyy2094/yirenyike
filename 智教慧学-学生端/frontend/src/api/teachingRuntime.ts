@@ -101,6 +101,19 @@ export interface RuntimeTurnSnapshot {
   task_context?: RuntimeTaskBinding
 }
 
+export interface RuntimeVisualGenerationRequest {
+  mode: 'auto' | 'explicit' | 'manual'
+  request_id?: string
+  selected_text?: string
+  anchor_quote?: string
+}
+
+export interface RuntimeVisualGenerationResult {
+  status: 'generated' | 'skipped' | 'failed'
+  reason?: string | null
+  snapshot?: RuntimeTurnSnapshot | null
+}
+
 export interface RuntimeHypothesis {
   id: string
   claim: string
@@ -369,6 +382,10 @@ export function createTeachingRuntimeApi(endpoint = localEndpoint) {
 
     snapshot: (turnId: string) =>
       request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
+
+    generateVisual: (turnId: string, body: RuntimeVisualGenerationRequest) =>
+      request.post<RuntimeVisualGenerationResult>(
+        `${endpoint}/turns/${encodeURIComponent(turnId)}/visuals`, body, { timeout: 70000 }),
 
     events: (turnId: string, afterSeq = 0) =>
       request.get<RuntimeEventPage>(`${endpoint}/turns/${encodeURIComponent(turnId)}/events`, {

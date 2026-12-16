@@ -107,6 +107,7 @@ export interface RuntimeChatMessage {
   tokens?: number
   offerBfsVerification?: boolean
   scenarioTurn?: string
+  visualMode?: string
   suspendedWait?: RuntimeTurnSnapshot
 }
 
@@ -224,6 +225,7 @@ const toolLabels: Record<string, string> = {
   example_comparison: '算例版本对照',
   licensed_example: '教材题型改编',
   list_resumable_runs: '可续接任务',
+  generated_visual: '互动图示',
 }
 
 function textValue(value: unknown): string | undefined {
@@ -403,7 +405,7 @@ function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUr
     trace,
     process: artifact.type === 'demonstrate_process' && Array.isArray(data.steps)
       ? { title: String(data.title), example: String(data.example), steps: data.steps as AlgorithmProcess['steps'] } : undefined,
-    raw: ['simulate_example', 'demonstrate_method', 'example_comparison', 'licensed_example'].includes(artifact.type) ? data : undefined,
+    raw: ['simulate_example', 'demonstrate_method', 'example_comparison', 'licensed_example', 'generated_visual'].includes(artifact.type) ? data : undefined,
   }
 }
 

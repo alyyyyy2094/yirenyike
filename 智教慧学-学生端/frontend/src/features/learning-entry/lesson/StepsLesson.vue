@@ -724,8 +724,8 @@ defineExpose({ seek, preview, frameId: () => frameId.value, reset: resetDraftAnd
 </template>
 
 <style scoped>
-.steps-lesson { margin: 0; display: grid; gap: 8px; min-width: 0; color: var(--text-primary); font-size: 14px; }
-.panel { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--bg-secondary); font-size: 13px; }
+.steps-lesson { margin: 0; display: grid; gap: 8px; min-width: 0; max-width: 100%; color: var(--text-primary); font-size: 14px; }
+.panel { display: grid; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--bg-secondary); font-size: 13px; }
 .panel-label { color: var(--text-secondary); font-size: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: end; }
 .inline-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -747,6 +747,6 @@ input, select { min-height: 30px; padding: 3px 7px; border: 1px solid var(--bord
 .hint { color: var(--text-secondary); font-size: 12px; }
 .note { margin: 0; padding: 6px 9px; border-left: 3px solid var(--color-primary); background: var(--accent-soft); font-size: 13px; }
 .note.error { border-left-color: var(--orange); background: var(--bg-secondary); color: var(--orange); }
-.actions { display: flex; gap: 8px; align-items: center; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .actions .reset { border: 1px solid var(--border-subtle); background: none; color: var(--text-secondary); }
 </style>

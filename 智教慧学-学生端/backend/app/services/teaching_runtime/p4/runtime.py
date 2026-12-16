@@ -1031,10 +1031,6 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             if algorithm and _DRAW_ACTION.search(message) and select_example(algorithm=algorithm, seed=0):
                 state = await self._switch_capability(turn, state, "demo")
                 return await self._demo_turn(turn, state, message)
-            if (capability == "tutor" and state.get("capability_source") != "explicit"
-                    and _DEMO_ACTION.search(message) and re.search(r"算法|流程图", message)):
-                state = await self._switch_capability(turn, state, "demo")
-                return await self._demo_turn(turn, state, message)
         short_practice = (is_chat and capability == "practice" and _TOPIC_CONTINUATION.fullmatch(message)
                           and any(self._active_topic(state, message).values()))
         if (state.get("capability_needs_clarification") and not (turn.input or {}).get("material")

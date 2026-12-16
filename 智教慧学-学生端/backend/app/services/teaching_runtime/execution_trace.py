@@ -52,5 +52,19 @@ async def execution_trace(db, student, turn_id):
     ))
     for decision in decisions:
         agent_calls(decision.dispatch_trace or [], decision.id)
+    generated = (turn.result or {}).get("generated_visual_trace")
+    if isinstance(generated, list):
+        for item in generated:
+            if not isinstance(item, dict) or not item.get("at"):
+                continue
+            steps.append(ExecutionTraceStep(
+                at=str(item["at"]),
+                operation=str(item.get("operation") or "generated_visual"),
+                site=str(turn.execution_site or "local"),
+                status=str(item.get("status") or "done"),
+                execution_id=turn.execution_id,
+                duration_ms=item.get("duration_ms") if isinstance(item.get("duration_ms"), int) else None,
+                detail=str(item.get("detail") or "")[:120],
+            ))
     return ExecutionTrace(turn_id=turn.id, accepted_site=turn.execution_site, status=turn.status,
                           steps=sorted(steps, key=lambda step: step.at))

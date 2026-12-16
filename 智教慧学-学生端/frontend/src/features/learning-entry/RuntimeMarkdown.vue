@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Diagram } from './lesson/layout'
 import type { RuntimeVisualFocus } from '@/api/teachingRuntime'
 import { matchFrame } from './lesson/anchor'
-import { ids, topics, terms, type Topic } from './labs/models'
+import { terms } from './labs/models'
+import { placeSelectionPopover } from './selectionPopover'
 
 import { Marked, Renderer } from 'marked'
 import { renderKatex } from '@/utils/mathRender'
 import { stripInternalLabels } from './runtimeChat'
 
 const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
-const StudyLab = defineAsyncComponent(() => import('./labs/StudyLab.vue'))
 const props = defineProps<{
   text: string
   scene?: Diagram
@@ -20,81 +20,180 @@ const props = defineProps<{
   turnId?: string
   visualId?: string
 }>()
-const emit = defineEmits<{ ask: [question:string, focus?:RuntimeVisualFocus]; seek: [frame:number]; preview: [frame:number|null] }>()
+const emit = defineEmits<{
+  ask: [question: string, focus?: RuntimeVisualFocus]
+  seek: [frame: number]
+  preview: [frame: number | null]
+  'generate-visual': [payload: { anchor_quote: string; selected_text?: string }]
+}>()
+
 const root = ref<HTMLElement>()
-const mount = shallowRef<HTMLElement>()
-const current = ref<Topic>()
+const popover = ref<HTMLElement>()
 const concept = ref('')
 const quote = ref('')
-const top = ref(0)
+const anchorQuote = ref('')
 const exploring = ref(false)
-function dismiss() {
+const anchorRect = ref<{ left: number; right: number; top: number; bottom: number } | null>(null)
+const popoverSize = ref({ width: 0, height: 0 })
+const position = ref({ left: 0, top: 0 })
+let selecting = false
+let selectionTimer: number | undefined
+let observer: ResizeObserver | undefined
+
+function clearSelectionTimer() {
+  if (selectionTimer !== undefined) {
+    window.clearTimeout(selectionTimer)
+    selectionTimer = undefined
+  }
+}
+
+function detachPopoverListeners() {
+  window.removeEventListener('scroll', closePopover, true)
+  window.removeEventListener('resize', closePopover)
+  document.removeEventListener('pointerdown', onOutsidePointerDown, true)
+  observer?.disconnect()
+  observer = undefined
+}
+
+function onOutsidePointerDown(event: PointerEvent) {
+  const target = event.target as Node | null
+  if (target && (popover.value?.contains(target) || root.value?.contains(target))) return
+  closePopover()
+}
+
+function closePopover() {
+  clearSelectionTimer()
+  detachPopoverListeners()
   concept.value = ''
   quote.value = ''
+  anchorQuote.value = ''
   exploring.value = false
+  anchorRect.value = null
+  popoverSize.value = { width: 0, height: 0 }
 }
-function close() {
-  mount.value?.previousElementSibling?.setAttribute('aria-expanded','false')
-  mount.value = undefined
-  current.value = undefined
-  dismiss()
+
+function measurePopover() {
+  if (!anchorRect.value || !popover.value) return
+  const width = popover.value.offsetWidth
+  const height = popover.value.offsetHeight
+  popoverSize.value = { width, height }
+  const placed = placeSelectionPopover(anchorRect.value, { width, height }, {
+    width: window.innerWidth, height: window.innerHeight,
+  })
+  position.value = { left: placed.left, top: placed.top }
 }
-watch(() => props.text, close)
-// 只在本段开始选择后跟踪选区，兼容触摸调整和键盘扩选。
-function trackSelection() {
-  document.addEventListener('selectionchange', selectText)
+
+function openPopover(rect: DOMRect, payload: { concept?: string; quote?: string; anchorQuote?: string }) {
+  detachPopoverListeners()
+  concept.value = payload.concept || ''
+  quote.value = payload.quote || ''
+  anchorQuote.value = payload.anchorQuote || payload.quote || ''
+  exploring.value = false
+  anchorRect.value = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+  popoverSize.value = { width: 0, height: 0 }
+  window.addEventListener('scroll', closePopover, true)
+  window.addEventListener('resize', closePopover)
+  document.addEventListener('pointerdown', onOutsidePointerDown, true)
+  void nextTick(() => {
+    measurePopover()
+    if (typeof ResizeObserver !== 'undefined' && popover.value) {
+      observer = new ResizeObserver(() => measurePopover())
+      observer.observe(popover.value)
+    }
+  })
 }
-function stopTracking() {
-  document.removeEventListener('selectionchange', selectText)
+
+function blockTextFor(node: Node): string {
+  const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
+  const block = element?.closest('p,li,h1,h2,h3,h4,h5,h6,blockquote,td,th')
+  if (block && root.value?.contains(block)) return (block.textContent || '').trim().slice(0, 4000)
+  return ''
 }
-onBeforeUnmount(stopTracking)
-function selectText() {
+
+function confirmSelection() {
+  if (!props.canAsk || selecting || !root.value) return
   const selection = window.getSelection()
-  if (!props.canAsk || !root.value || !selection?.rangeCount || selection.isCollapsed) return
+  if (!selection || !selection.rangeCount || selection.isCollapsed) return
   const range = selection.getRangeAt(0)
-  if (!root.value.contains(range.commonAncestorContainer) || selection.anchorNode?.parentElement?.closest('.lab-inline')) {
-    stopTracking()
-    return
-  }
-  const part = selection.toString().trim().slice(0, 400)
-  if (!part) return
-  dismiss()
-  quote.value = part
-  top.value = range.getBoundingClientRect().bottom - root.value.getBoundingClientRect().top
+  if (!root.value.contains(range.commonAncestorContainer)) return
+  const parent = range.commonAncestorContainer.parentElement
+  if (parent?.closest('pre,code,a,.katex,button')) return
+  const selected = selection.toString().trim().slice(0, 400)
+  if (!selected) return
+  const anchorQuote = blockTextFor(range.commonAncestorContainer) || selected
+  openPopover(range.getBoundingClientRect(), { quote: selected, anchorQuote })
 }
+
+function finishPointerSelection(event: PointerEvent) {
+  document.removeEventListener('pointerup', finishPointerSelection, true)
+  document.removeEventListener('pointercancel', cancelSelection, true)
+  selecting = false
+  const delay = event.pointerType === 'touch' ? 120 : 0
+  clearSelectionTimer()
+  selectionTimer = window.setTimeout(() => {
+    selectionTimer = undefined
+    confirmSelection()
+  }, delay)
+}
+
+function cancelSelection() {
+  document.removeEventListener('pointerup', finishPointerSelection, true)
+  document.removeEventListener('pointercancel', cancelSelection, true)
+  selecting = false
+}
+
+function startSelection(event: PointerEvent) {
+  if (!props.canAsk) return
+  const target = event.target as Element | null
+  if (target?.closest('button[data-term], [data-replay], .reading-pop')) return
+  selecting = true
+  closePopover()
+  document.addEventListener('pointerup', finishPointerSelection, true)
+  document.addEventListener('pointercancel', cancelSelection, true)
+}
+
+function onDocumentKeyup(event: KeyboardEvent) {
+  if (!props.canAsk || selecting || concept.value || quote.value) return
+  if (!(event.key === 'Shift' || event.key === 'ArrowUp' || event.key === 'ArrowDown'
+    || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home'
+    || event.key === 'End')) return
+  if (event.shiftKey) return
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed || !selection.rangeCount) return
+  if (!root.value?.contains(selection.getRangeAt(0).commonAncestorContainer)) return
+  clearSelectionTimer()
+  selectionTimer = window.setTimeout(() => {
+    selectionTimer = undefined
+    confirmSelection()
+  }, 0)
+}
+
 function activate(event: MouseEvent) {
-  if (window.getSelection()?.toString().trim() && quote.value) { selectText(); return }
+  if (selecting || selectionTimer !== undefined) return
   const replay = (event.target as Element).closest<HTMLElement>('[data-replay]')
   if (replay) {
-    emit('seek',Number(replay.dataset.replay))
+    emit('seek', Number(replay.dataset.replay))
     return
   }
-  const target = (event.target as Element).closest<HTMLElement>('[data-term],[data-topic]')
+  const target = (event.target as Element).closest<HTMLElement>('[data-term]')
   if (!target) {
-    if (!(event.target as Element).closest('.lab-inline')) dismiss()
+    if (!(event.target as Element).closest('.reading-pop')) closePopover()
     return
   }
-  const wasOpen = target.getAttribute('aria-expanded') === 'true'
-  dismiss()
-  if (!root.value) return
-  if (target.dataset.topic) {
-    close()
-    if (wasOpen) return
-    current.value = target.dataset.topic as Topic
-    mount.value = target.nextElementSibling as HTMLElement
-    target.setAttribute('aria-expanded','true')
-  } else {
-    concept.value = target.dataset.term || ''
-    top.value = target.getBoundingClientRect().bottom - root.value.getBoundingClientRect().top
-  }
+  const selected = target.dataset.term || ''
+  openPopover(target.getBoundingClientRect(), {
+    concept: selected,
+    anchorQuote: blockTextFor(target) || selected,
+  })
 }
+
 function hoverPreview(event: PointerEvent) {
   if (event.type === 'pointerout' && (event.relatedTarget as Element | null)?.closest?.('[data-replay]')) return
   const replay = (event.target as Element | null)?.closest?.<HTMLElement>('[data-replay]')
   emit('preview', replay ? Number(replay.dataset.replay) : null)
 }
+
 function ask(action: string) {
-  stopTracking()
   const quoteText = quote.value || concept.value
   const frame = props.scene ? matchFrame(props.scene, quoteText) : undefined
   const focus: RuntimeVisualFocus | undefined = props.visualId ? {
@@ -103,12 +202,23 @@ function ask(action: string) {
   } : undefined
   emit('ask', '关于「' + quoteText + '」，' + action, focus)
   window.getSelection()?.removeAllRanges()
-  dismiss()
+  closePopover()
 }
 
 function askNeighborhood(question: string, focus?: RuntimeVisualFocus) {
   emit('ask', question, focus)
-  dismiss()
+  closePopover()
+}
+
+function generateVisual() {
+  const selected = quote.value || concept.value
+  if (!selected.trim()) return
+  emit('generate-visual', {
+    anchor_quote: anchorQuote.value || selected,
+    selected_text: selected,
+  })
+  window.getSelection()?.removeAllRanges()
+  closePopover()
 }
 
 function focusFrame(frameId: string) {
@@ -153,16 +263,15 @@ const html = computed(() => {
     )
     part.replaceWith(math.content)
   }
-  // 只重排原文中明确标注的语义和线性流程，不推断图中的分支或结论。
   for (const paragraph of template.content.querySelectorAll('p')) {
     const text = paragraph.textContent?.trim() ?? ''
     if (/^(?:结论|核心思路|关键点|要点|重点|提示|记住)\s*[:：]/.test(text)) paragraph.classList.add('takeaway')
     if (/^(?:注意|易错点|常见错误|误区|易错)\s*[:：]/.test(text)) paragraph.classList.add('caution')
     if (paragraph.children.length || text.includes('\n') || text.length > 160) continue
     const nodes = text.split(/\s*→\s*/)
-    if (nodes.length < 3 || nodes.length > 9 || nodes.some(v => !v || v.length > 14 || /[。，；！？]/.test(v))) continue
+    if (nodes.length < 3 || nodes.length > 9 || nodes.some(value => !value || value.length > 14 || /[。，；！？]/.test(value))) continue
     const flow = document.createElement('ol')
-    flow.className = nodes.length <= 5 && nodes.every(v => v.length <= 2) ? 'inline-flow brief' : 'inline-flow'
+    flow.className = nodes.length <= 5 && nodes.every(value => value.length <= 2) ? 'inline-flow brief' : 'inline-flow'
     flow.setAttribute('aria-label', '顺序示意')
     for (const node of nodes) {
       const item = document.createElement('li')
@@ -171,18 +280,15 @@ const html = computed(() => {
     }
     paragraph.replaceWith(flow)
   }
-  // 只增强正文，不修改代码、公式、引用或原有链接。
   const seen = new Set<string>()
-  const termsPattern = new RegExp(Object.keys(terms).sort((a,b) => b.length-a.length).join('|'), 'g')
-  const offered = new Set<Topic>()
-  for (const paragraph of Array.from(template.content.children).filter(el => el.tagName === 'P')) {
+  const termsPattern = new RegExp(Object.keys(terms).sort((a, b) => b.length - a.length).join('|'), 'g')
+  for (const paragraph of Array.from(template.content.children).filter(element => element.tagName === 'P')) {
     const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT)
     const eligible: Text[] = []
     while (walker.nextNode()) {
       const node = walker.currentNode as Text
       if (!node.parentElement?.closest('code, a, .katex')) eligible.push(node)
     }
-    const text = eligible.map(node => node.data).join('')
     for (const node of eligible) {
       const fragment = document.createDocumentFragment()
       let last = 0
@@ -195,7 +301,7 @@ const html = computed(() => {
         button.dataset.term = term
         button.textContent = term
         button.title = '查看术语解释'
-        fragment.append(node.data.slice(last,match.index),button)
+        fragment.append(node.data.slice(last, match.index), button)
         last = match.index! + term.length
       }
       if (last) {
@@ -203,23 +309,11 @@ const html = computed(() => {
         node.replaceWith(fragment)
       }
     }
-    if (props.preview || offered.size >= 2) continue
-    const options = ids.filter(id => !offered.has(id) && topics[id][2].test(text))
-    const topic = options.find(id => !['growth','predict','map'].includes(id)) ?? options[0]
-    if (!topic) continue
-    offered.add(topic)
-    const trigger = document.createElement('button')
-    trigger.type = 'button'
-    trigger.dataset.topic = topic
-    trigger.setAttribute('aria-expanded','false')
-    trigger.textContent = '动手试试 · ' + topics[topic][0]
-    trigger.setAttribute('aria-label',trigger.textContent)
-    paragraph.after(trigger, document.createElement('div'))
   }
   if (props.scene) {
     for (const item of template.content.querySelectorAll('p,li')) {
       if (item.querySelector('pre,code,li,a,.katex') || item.closest('.inline-flow')) continue
-      const index = matchFrame(props.scene,item.textContent || '')
+      const index = matchFrame(props.scene, item.textContent || '')
       if (index === undefined) continue
       const replay = document.createElement('button')
       replay.type = 'button'
@@ -231,34 +325,42 @@ const html = computed(() => {
   }
   return template.innerHTML
 })
+
+watch(() => props.text, closePopover)
+onMounted(() => window.addEventListener('keyup', onDocumentKeyup))
+onBeforeUnmount(() => {
+  cancelSelection()
+  clearSelectionTimer()
+  closePopover()
+  window.removeEventListener('keyup', onDocumentKeyup)
+})
 </script>
 
 <template>
-  <div class="runtime-markdown" @keydown.esc="close">
-    <div ref="root" @click="activate" @selectstart="trackSelection" @pointerup="selectText" @keyup.shift="selectText"
+  <div class="runtime-markdown" @keydown.esc="closePopover">
+    <div ref="root" @click="activate" @pointerdown="startSelection"
       @pointerover="hoverPreview" @pointerout="hoverPreview" @pointerleave="emit('preview', null)" v-html="html" />
-    <Teleport v-if="mount && current" :to="mount">
-      <div class="lab-inline" @pointerup.stop @click.stop>
-        <small>独立示例 · {{ topics[current][1] }}</small>
-        <StudyLab :topic="current"/>
-        <button type="button" @click="close">收起实验</button>
-      </div>
+    <Teleport to="body">
+      <aside v-if="concept || quote" ref="popover" class="reading-pop"
+        :style="{ left: position.left + 'px', top: position.top + 'px', visibility: popoverSize.width ? 'visible' : 'hidden' }"
+        @pointerdown.stop @click.stop>
+        <button type="button" aria-label="关闭浮窗" @click="closePopover">×</button>
+        <div v-if="concept"><b>{{ concept }}</b> · {{ terms[concept] }}</div>
+        <div v-else>已选「{{ quote.slice(0, 26) }}{{ quote.length > 26 ? '…' : '' }}」</div>
+        <button v-if="concept && courseId" type="button" @click="exploring = !exploring">
+          {{ exploring ? '收起关联' : '知识关联' }}
+        </button>
+        <template v-if="canAsk">
+          <button type="button" @click="ask('请换个说法解释一下。')">解释一下</button>
+          <button type="button" @click="ask('请举一个具体例子。')">举个例子</button>
+          <button type="button" @click="generateVisual">画图说明</button>
+          <button type="button" @click="ask('我想问：')">追问</button>
+        </template>
+        <CourseNeighborhood v-if="exploring && courseId" :query="concept" :course-id="courseId"
+          :turn-id="turnId" :can-ask="!!canAsk" @ask="askNeighborhood" />
+        <p v-else-if="exploring && !courseId" class="reading-pop-note">当前会话未选择课程，暂无法展示课程知识关联。</p>
+      </aside>
     </Teleport>
-    <aside v-if="concept || quote" class="reading-pop" :style="{top:top+'px'}">
-      <button type="button" aria-label="关闭浮窗" @click="dismiss">×</button>
-      <div v-if="concept"><b>{{ concept }}</b> · {{ terms[concept] }}</div>
-      <div v-else>已选「{{ quote.slice(0,26) }}{{ quote.length>26?'…':'' }}」</div>
-      <button v-if="concept" type="button" @click="exploring=!exploring">{{ exploring ? '收起关联' : '知识关联' }}</button>
-      <template v-if="canAsk">
-        <button type="button" @click="ask('请换个说法解释一下。')">解释一下</button>
-        <button type="button" @click="ask('请举一个具体例子。')">举个例子</button>
-        <button type="button" @click="ask('请画图说明。')">画图说明</button>
-        <button type="button" @click="ask('我想问：')">追问</button>
-      </template>
-      <CourseNeighborhood v-if="exploring && courseId" :query="concept" :course-id="courseId" :turn-id="turnId"
-        :can-ask="!!canAsk" @ask="askNeighborhood" />
-      <StudyLab v-else-if="exploring" topic="map" :start="concept" />
-    </aside>
   </div>
 </template>
 
@@ -310,24 +412,17 @@ const html = computed(() => {
   .runtime-markdown :deep(ol.inline-flow:not(.brief)) { flex-direction: column; align-items: stretch; gap: 24px; }
   .runtime-markdown :deep(.inline-flow:not(.brief) > li:not(:last-child)::after) { right: 50%; top: calc(100% + 12px); transform: rotate(90deg); }
 }
-
-.runtime-markdown { position:relative; display:flow-root; }
-.runtime-markdown :deep(button[data-term]) { display:inline; color:inherit; font:inherit; padding:0; border:0; border-radius:0; border-bottom:1px dotted var(--color-primary); background:none; cursor:help; }
-.runtime-markdown :deep(button[data-topic]),.reading-pop > button,.lab-inline>button { color:var(--color-primary); background:var(--accent-soft); padding:6px 10px; font:600 13px/1.6 var(--font-sans); border:0; border-radius:9px; cursor:pointer; margin:0 5px 6px 0; }
-.runtime-markdown :deep(button[data-topic]) { margin-bottom:16px; }
-.runtime-markdown :deep(button[data-topic]::after) { content:' ＋'; }
-.runtime-markdown :deep(button[aria-expanded=true][data-topic]::after) { content:' －'; }
-.lab-inline { margin:0 0 16px; }
-.lab-inline>small { display:block; margin:0 0 8px; color:var(--text-secondary); }
-.lab-inline>button { margin-top:8px; }
-.reading-pop { max-height: min(460px,65dvh); overflow:auto; position:absolute; z-index:5; left:0; width:min(100%,380px); box-sizing:border-box; background:var(--bg-modal); padding:14px; box-shadow:0 8px 26px #24132324; border:1px solid var(--border-subtle); border-radius:14px; font-size:14px; }
-.reading-pop > button:first-child { float:right; }
-.reading-pop > div { margin-bottom:8px; }
-
+.runtime-markdown { position: relative; display: flow-root; }
+.runtime-markdown :deep(button[data-term]) { display: inline; color: inherit; font: inherit; padding: 0; border: 0; border-radius: 0; border-bottom: 1px dotted var(--color-primary); background: none; cursor: help; }
+.reading-pop { position: fixed; z-index: 30; width: min(380px, calc(100vw - 16px)); max-height: min(460px, calc(100dvh - 16px)); overflow: auto; box-sizing: border-box; background: var(--bg-modal); padding: 14px; box-shadow: 0 8px 26px #24132324; border: 1px solid var(--border-subtle); border-radius: 14px; font-size: 14px; }
+.reading-pop > button { color: var(--color-primary); background: var(--accent-soft); padding: 6px 10px; font: 600 13px/1.6 var(--font-sans); border: 0; border-radius: 9px; cursor: pointer; margin: 0 5px 6px 0; }
+.reading-pop > button:first-child { float: right; }
+.reading-pop > div { margin-bottom: 8px; }
+.reading-pop-note { margin: 8px 0 0; color: var(--text-secondary); font-size: 13px; }
 .runtime-markdown :deep([data-replay]) {
-  margin-left:6px; padding:2px 6px; border:none; background:none; color:var(--color-primary);
-  font:600 13px/1.7 var(--font-sans); cursor:pointer; border-radius:6px;
+  margin-left: 6px; padding: 2px 6px; border: none; background: none; color: var(--color-primary);
+  font: 600 13px/1.7 var(--font-sans); cursor: pointer; border-radius: 6px;
 }
-.runtime-markdown :deep([data-replay]:hover) { background:var(--accent-soft); }
+.runtime-markdown :deep([data-replay]:hover) { background: var(--accent-soft); }
 .runtime-markdown :deep([data-frame].frame-focus) { background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
 </style>

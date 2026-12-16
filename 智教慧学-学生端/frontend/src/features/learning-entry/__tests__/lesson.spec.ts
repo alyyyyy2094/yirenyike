@@ -152,3 +152,53 @@ it('没有 render_hints 时继续按旧版正文和工具展示',()=>{
   expect(blocks.map(block=>block.text).join('')).toBe(result.response_text)
   expect(blocks.some(block=>block.diagram)).toBe(false)
 })
+
+it('generated 视觉按 v2 锚点投影并校验 HTML',()=>{
+  const text='前面一段。\n\n看 i=4：ababa 的前缀 aba 和后缀 aba 相等。\n\n最后一段。'
+  const tools=[{ id:'gv-1', type:'generated_visual', label:'互动图示', raw:{
+    schema_version:'generated-visual.v1', title:'动手试试：推 next 数组',
+    html:'<div>ababa</div><script>window.x=1</script>', height:320,
+    default_open:true, illustrative:false, anchor_quote:'看 i=4：ababa 的前缀 aba 和后缀 aba 相等。',
+  } }]
+  const chars=Array.from(text)
+  const boundary=text.indexOf('最后一段。')
+  const hints={lesson:{
+    version:2, after:boundary, length:chars.length,
+    visuals:[{kind:'generated', artifact_id:'gv-1', title:'动手试试：推 next 数组',
+      height:320, default_open:true, illustrative:false,
+      anchor_quote:'看 i=4：ababa 的前缀 aba 和后缀 aba 相等。'}],
+    blocks:[
+      {id:'p0',kind:'text',start:0,end:boundary},
+      {id:'v0',kind:'visual',visual:0},
+      {id:'p1',kind:'text',start:boundary,end:chars.length},
+    ],
+    links:[],
+  }}
+  const blocks=layout(text,tools,hints)
+  expect(blocks.map(b=>b.text).join('')).toBe(text)
+  const generated=blocks.find(b=>b.generated)
+  expect(generated?.generated?.title).toBe('动手试试：推 next 数组')
+  expect(generated?.generated?.defaultOpen).toBe(true)
+  expect(generated?.tools).toEqual([])
+})
+
+it('generated HTML 损坏时回退正文不丢内容',()=>{
+  const text='前面一段。\n\n看 i=4：ababa。\n\n最后一段。'
+  const tools=[{ id:'gv-1', type:'generated_visual', label:'互动图示', raw:{
+    schema_version:'generated-visual.v1', title:'坏图', html:'<html><body>bad</body></html>',
+    height:320, default_open:true, illustrative:false,
+  } }]
+  const chars=Array.from(text)
+  const boundary=text.indexOf('最后一段。')
+  const blocks=layout(text,tools,{lesson:{
+    version:2, after:boundary, length:chars.length,
+    visuals:[{kind:'generated', artifact_id:'gv-1', title:'坏图', height:320, default_open:true}],
+    blocks:[
+      {id:'p0',kind:'text',start:0,end:boundary},
+      {id:'v0',kind:'visual',visual:0},
+      {id:'p1',kind:'text',start:boundary,end:chars.length},
+    ],
+  }})
+  expect(blocks.some(b=>b.generated)).toBe(false)
+  expect(blocks.map(b=>b.text).join('')).toBe(text)
+})

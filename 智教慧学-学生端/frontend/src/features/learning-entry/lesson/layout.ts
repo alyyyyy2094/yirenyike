@@ -135,8 +135,28 @@ export interface KnowledgeVisual {
   graph_name?: string
   node_name?: string
 }
+export interface GeneratedScene {
+  kind: 'generated'
+  artifact_id: string
+  title: string
+  html: string
+  height: number
+  defaultOpen: boolean
+  illustrative: boolean
+  anchor_quote?: string
+}
+export interface GeneratedVisualRef {
+  kind: 'generated'
+  artifact_id: string
+  title?: string
+  height?: number
+  default_open?: boolean
+  anchor_quote?: string
+  illustrative?: boolean
+}
 export interface LessonBlock extends Block {
   diagram?: Diagram
+  generated?: GeneratedScene
   query?: string
   nodeId?: string
   graphName?: string
@@ -230,8 +250,49 @@ function valid(v: Diagram, tool: RuntimeToolResult) {
   return false
 }
 
-function buildVisual(v: Diagram | KnowledgeVisual, tools: RuntimeToolResult[],
+const MAX_GENERATED_HTML_BYTES = 24576
+const GENERATED_DOC_TAG = /<!doctype\b|<\/?(?:html|head|body)\b/i
+
+function htmlByteLength(html: string) {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(html).length
+  return new Blob([html]).size
+}
+
+function buildGeneratedVisual(v: GeneratedVisualRef, tools: RuntimeToolResult[],
   used: Set<string>): LessonBlock[] | undefined {
+  const tool = tools.find(item => item.id === v.artifact_id && item.type === 'generated_visual')
+  if (!tool || used.has(tool.id) || !tool.raw || typeof tool.raw !== 'object') return undefined
+  const raw = tool.raw as Record<string, unknown>
+  if (raw.schema_version !== 'generated-visual.v1') return undefined
+  const html = raw.html
+  const title = raw.title
+  const height = raw.height
+  if (typeof html !== 'string' || !html.trim() || htmlByteLength(html) > MAX_GENERATED_HTML_BYTES
+    || GENERATED_DOC_TAG.test(html)) return undefined
+  if (typeof title !== 'string' || !title.trim() || title.length > 80) return undefined
+  if (typeof height !== 'number' || !Number.isInteger(height) || height < 180 || height > 640) return undefined
+  used.add(tool.id)
+  return [{
+    key: 'generated-' + tool.id,
+    generated: {
+      kind: 'generated',
+      artifact_id: tool.id,
+      title,
+      html,
+      height,
+      defaultOpen: raw.default_open === true,
+      illustrative: raw.illustrative === true,
+      anchor_quote: typeof raw.anchor_quote === 'string' ? raw.anchor_quote : undefined,
+    },
+    tools: [],
+  }]
+}
+
+function buildVisual(v: Diagram | KnowledgeVisual | GeneratedVisualRef, tools: RuntimeToolResult[],
+  used: Set<string>): LessonBlock[] | undefined {
+  if (v.kind === 'generated') {
+    return buildGeneratedVisual(v, tools, used)
+  }
   if (v.kind === 'knowledge') {
     if (typeof v.query !== 'string' || v.query.length > 40) return undefined
     if (v.node_id !== undefined && (typeof v.node_id !== 'string' || !v.node_id || v.node_id.length > 64)) return undefined
@@ -270,7 +331,7 @@ export function layout(text: string, tools: RuntimeToolResult[] = [], hints?: un
       version: number
       after?: number
       length: number
-      visuals: (Diagram | KnowledgeVisual)[]
+      visuals: (Diagram | KnowledgeVisual | GeneratedVisualRef)[]
       blocks?: { id: string; kind: 'text'; start: number; end: number }[]
         | { id: string; kind: 'visual'; visual: number }[]
       links?: { block_id: string; visual_id: string; frame_id: string; entities: string[] }[]
