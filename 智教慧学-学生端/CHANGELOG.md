@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-17）：修复 KMP 等流程图不显示/泛化为占位步骤。Agent 视觉生成兼容模型附带的可选 `type` 元字段并输出具体字段错误；后端 `public_authoritative_data` 收录 `demonstrate_process`（含 draft 状态）的标题、示例与步骤，P3 演示回复带产物标题；规划/生成提示词要求详细流程图（条件分支、循环/回退、指针/变量状态、具体示例数据、逐步高亮），已有具体内容时禁止通用占位步骤；grounding 归一化 Markdown 并支持派生短语令牌匹配。真实 DeepSeek KMP 自动生成 8548 字节、显式流程权威生成 4715 字节且均 illustrative=false、无占位步骤；后端视觉/节点测试与 Agent 视觉契约测试通过。
+
 - feat（2026-12-16）：工作台紧凑化、划词浮窗重做与开放式 UI 互动图示。压缩工作台标题/输入区（仅 `/student/plan` 与 AgentArts 入口），划词拖动不弹、确认后固定定位并避让，4 按钮“画图说明”直接手动生成；移除正文关键词自动“动手试试”/inline StudyLab 与实验室入口，普通新回答通过 `visual_mode=generated_only` 隐藏旧确定性图，正式检查点/旧历史保留。新增 Agent `/visuals/plan`、`/visuals/generate` 与后端 `POST /turns/{turn_id}/visuals`，支持自动折叠/显式/手动展开、签名委托、独立限流、24KiB HTML/grounding/权威数据校验、幂等与 lesson 持久化；前端 GeneratedVisual 使用 `sandbox="allow-scripts"` iframe + CSP + 单回答单 iframe + 404 降级。Agent 全量 281、前端单测 461（类型/构建通过）、后端新增 12 + 受影响回归 217/115 subtests、Playwright 目标场景 11/11、`lesson-experience` 11/11 且全量 E2E 65/65 通过，真实 DeepSeek Agent 两段调用 HTTP 200、后端真实服务整链 `generated`（真实模型 HTML 6216 字节）、跨学科进程状态显式样例 HTTP 200（HTML 5717 字节、参数含 5 状态/6 转换）且真实 HTML 夹具在沙箱 iframe 渲染通过；后端全量按组分跑 2039 passed / 18 skipped / 1342 subtests（含修复 `p3/nodes.py` 超 800 行静态闸门），1366×768 同数据实测 `.runtime-chat-log` 可见高度 309.3px→419.7px（+110.4px）；未更新 AgentArts 云端与未做真实登录整链浏览器验收边界见验收文档。
 
 - fix（2026-12-15）：真实链路复验与 V2 参数修复。重启 8006 到当前代码后，用临时账号 231/232 跑通 S1/P3 帧级检查点、`steps` 折半/栈/冒泡编辑、S2 真实课程图谱与掌握度读取、S3 路径并列/恢复、真实私有图读取和跨账号 404；修复 `example_comparison` 的 `steps` 视图丢失顶层公开 `parameters`，V2/V3 交互面板可回显当前条件，并新增回归。AgentArts 共用入口因本地未配置运行地址/Key 仍未验。

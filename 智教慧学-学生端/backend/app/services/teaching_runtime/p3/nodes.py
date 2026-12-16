@@ -549,7 +549,8 @@ class NodesMixin:
         elif name == "demonstrate_method":
             text = f"用一道固定例子演示{data.get('label', '')}。\n\n{data.get('summary', '')}"
         elif name == "demonstrate_process":
-            text = "可以逐步查看下方的算法过程。"
+            title = str(data.get("title") or "").strip()
+            text = f"下面是{title}的逐步演示。" if title else "可以逐步查看下方的算法过程。"
         elif name == "analyze_quantitative":
             text = str(data.get("summary") or "")
         elif name == "verify_material_quotes":

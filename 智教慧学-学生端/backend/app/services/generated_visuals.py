@@ -28,6 +28,26 @@ def normalize_text(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
 
 
+def _ground_norm(value: Any) -> str:
+    text = re.sub(r"[`*_~]+", "", normalize_text(value))
+    return re.sub(r"\s+", "", text)
+
+
+_GROUND_SPLIT = re.compile(r"[，,。；;：:、/|→←⇒=>]+")
+
+
+def _ground_match(value: Any, norms: tuple[str, ...]) -> bool:
+    norm = _ground_norm(value)
+    if not norm:
+        return True
+    if any(norm in item for item in norms):
+        return True
+    parts = [part for part in _GROUND_SPLIT.split(str(value or "")) if _ground_norm(part)]
+    if len(parts) > 1:
+        return all(_ground_match(part, norms) for part in parts)
+    return False
+
+
 def _lines(text: str) -> list[tuple[int, str, str]]:
     result: list[tuple[int, str, str]] = []
     pos = 0
@@ -211,26 +231,21 @@ def _validate_claims(value: Any) -> list[str]:
     return result
 
 
-def _grounded_value(value: Any, answer_norm: str) -> bool:
+def _grounded_value(value: Any, norms: tuple[str, ...]) -> bool:
     if isinstance(value, bool):
         return True
     if isinstance(value, list):
-        return all(_grounded_value(item, answer_norm) for item in value)
-    if isinstance(value, (int, float)):
-        return normalize_text(value) in answer_norm
-    text = normalize_text(value)
-    return bool(text) and text in answer_norm
+        return all(_grounded_value(item, norms) for item in value)
+    return _ground_match(value, norms)
 
 
 def _grounded(parameters: dict[str, Any], claims: list[str], answer_text: str,
               block_text: str = "") -> bool:
-    answer_norm = normalize_text(answer_text)
-    block_norm = normalize_text(block_text)
-    if any(not _grounded_value(item, answer_norm) for item in parameters.values()):
+    norms = (_ground_norm(answer_text), _ground_norm(block_text))
+    if any(not _grounded_value(item, norms) for item in parameters.values()):
         return False
     for claim in claims:
-        value = normalize_text(claim)
-        if value and value not in answer_norm and value not in block_norm:
+        if not _ground_match(claim, norms):
             return False
     return True
 
@@ -357,11 +372,38 @@ def public_authoritative_data(result: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(artifacts, list):
         return None
     for artifact in artifacts:
-        if not isinstance(artifact, dict) or artifact.get("status") != "validated":
+        if not isinstance(artifact, dict):
             continue
-        if artifact.get("type") not in {"simulate_example", "example_comparison", "demonstrate_method"}:
+        artifact_type = artifact.get("type")
+        if artifact_type not in {
+            "simulate_example", "example_comparison", "demonstrate_method", "demonstrate_process",
+        }:
+            continue
+        if artifact_type != "demonstrate_process" and artifact.get("status") != "validated":
             continue
         data = artifact.get("data") if isinstance(artifact.get("data"), dict) else {}
+        if artifact_type == "demonstrate_process":
+            steps: list[str] = []
+            for step in (data.get("steps") or [])[:16]:
+                if not isinstance(step, dict):
+                    continue
+                title_text = str(step.get("title") or step.get("label") or "").strip()
+                detail_text = str(step.get("detail") or step.get("text") or "").strip()
+                combined = "：".join(item for item in (title_text, detail_text) if item)
+                if combined:
+                    steps.append(combined[:180])
+            output = {
+                "artifact_type": "demonstrate_process",
+                "title": str(data.get("title") or "").strip()[:120],
+                "example": str(data.get("example") or "").strip()[:800],
+                "parameters": {},
+                "steps": steps,
+            }
+            if len(json.dumps(output, ensure_ascii=False)) > 6000:
+                output["steps"] = steps[:8]
+            if len(json.dumps(output, ensure_ascii=False)) > 6000:
+                output.pop("example", None)
+            return output
         case = data.get("after") if artifact.get("type") == "example_comparison" else data
         if not isinstance(case, dict):
             continue

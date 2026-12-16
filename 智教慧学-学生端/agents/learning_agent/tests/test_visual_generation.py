@@ -74,6 +74,23 @@ class VisualGenerationRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["usage"]["completion_tokens"], 80)
         self.assertEqual(fake.complete.await_args.kwargs["max_tokens"], 8192)
 
+    async def test_generate_tolerates_optional_type_and_rejects_other_extra_keys(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(
+            json.dumps({**GENERATED, "type": "json_object"}, ensure_ascii=False), 10, 10,
+        )
+        result = await run_visual_generate(
+            self.settings, VisualGenerateInput(student_id="101", answer_text=ANSWER), transport=fake,
+        )
+        self.assertEqual(result["title"], GENERATED["title"])
+        fake.complete.return_value = Completion(
+            json.dumps({**GENERATED, "unexpected": 1}, ensure_ascii=False), 10, 10,
+        )
+        with self.assertRaises(ValueError):
+            await run_visual_generate(
+                self.settings, VisualGenerateInput(student_id="101", answer_text=ANSWER), transport=fake,
+            )
+
 
 class VisualServiceEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
