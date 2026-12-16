@@ -125,6 +125,13 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_CHECKPOINT_PILOT: Literal["off", "fixed", "shadow", "active"] = "fixed"
     # 先修诊断：off=关闭；shadow=只计算记录不展示；on=展示并允许建议前置检查。
     TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS: Literal["off", "shadow", "on"] = "off"
+    # 开放式互动图示：仅在 on 时生成展示；shadow 只记录；默认关闭。
+    TEACHING_RUNTIME_GENERATED_VISUALS: Literal["off", "shadow", "on"] = "off"
+    TEACHING_RUNTIME_GENERATED_VISUAL_AUTO_ENABLED: bool = True
+    TEACHING_RUNTIME_GENERATED_VISUAL_MAX_HTML_BYTES: int = Field(default=24576, ge=1024, le=65536)
+    TEACHING_RUNTIME_GENERATED_VISUAL_MAX_PER_TURN: int = Field(default=2, ge=0, le=10)
+    TEACHING_RUNTIME_GENERATED_VISUAL_MAX_AUTO_PER_ANSWER: int = Field(default=1, ge=0, le=5)
+    TEACHING_RUNTIME_GENERATED_VISUAL_TIMEOUT_SECONDS: float = Field(default=60, ge=5, le=300)
     TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS: int = Field(default=3, ge=1, le=8)
     TEACHING_RUNTIME_EXPERT_CALLS: int = Field(default=1, ge=0, le=3)
     TEACHING_RUNTIME_TOOL_CALLS: int = Field(default=4, ge=0, le=10)

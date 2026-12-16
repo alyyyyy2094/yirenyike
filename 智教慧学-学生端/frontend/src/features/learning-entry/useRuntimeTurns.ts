@@ -196,6 +196,8 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     )
     const details = {
       scenarioTurn: snapshot.turn_id,
+      visualMode: typeof snapshot.result?.visual_mode === 'string'
+        ? snapshot.result.visual_mode : undefined,
       tools: reply.tools,
       renderHints: snapshot.status === "finished" ? snapshot.result?.render_hints : undefined,
       activity: summarizeRuntimeTrace(reply.trace),
@@ -222,6 +224,22 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     } else {
       addReply('运行时已完成，但没有返回可展示文本。', details)
     }
+  }
+
+  function refreshTurn(snapshot: RuntimeTurnSnapshot) {
+    const existing = messages.value.find(item => item.id === `${snapshot.turn_id}:assistant:0`)
+    if (!existing) return false
+    const reply = extractRuntimeReply(snapshot)
+    Object.assign(existing, {
+      text: reply.text,
+      tools: reply.tools,
+      renderHints: snapshot.status === 'finished' ? snapshot.result?.render_hints : existing.renderHints,
+      activity: summarizeRuntimeTrace(reply.trace),
+      tokens: reply.usage?.tokens,
+      visualMode: typeof snapshot.result?.visual_mode === 'string'
+        ? snapshot.result.visual_mode : existing.visualMode,
+    })
+    return true
   }
 
   function restoreMessages(rows: RuntimeTurnSummary[], older: boolean) {
@@ -277,6 +295,7 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     pauseWait,
     parkTaskWait,
     present,
+    refreshTurn,
     restoreMessages,
     resetTurns,
     abortStream,

@@ -20,6 +20,7 @@ from app.models.teaching_runtime import LearningTurn, LearningTurnEffect
 from app.services.learning_activity_constraints import (expected_modes_for_run, frozen_completion_policy,
                                                         policy_source, started_prefix)
 from app.services.learning_topics import policy_for, required_checks
+from app.schemas.generated_visual import GenerateRuntimeVisualRequest, RuntimeVisualGenerationResult
 from app.schemas.teaching_runtime import (
     ExecutionTrace,
     AcceptRuntimeTurn,
@@ -200,6 +201,17 @@ async def read_runtime_turn(
 ):
     runtime = await _runtime_for_turn(db, user["id"], turn_id)
     return await runtime.snapshot(user["id"], turn_id)
+
+
+@router.post("/workspace/runtime/turns/{turn_id}/visuals", response_model=RuntimeVisualGenerationResult)
+async def generate_runtime_visual(
+    turn_id: str,
+    data: GenerateRuntimeVisualRequest,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.generated_visual_service import generate_visual
+    return await generate_visual(db, user["id"], turn_id, data)
 
 
 @router.get("/workspace/runtime/effects/{effect_id}", response_model=RuntimeEffect)

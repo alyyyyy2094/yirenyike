@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { layout, type LessonBlock, type Steps } from './lesson/layout'
 import type { RuntimeTurnSnapshot, RuntimeVisualFocus } from '@/api/teachingRuntime'
 import type { VisualSpec } from '@/api/learningExamples'
@@ -15,6 +15,7 @@ import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vu
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ProcessVisual from '@/features/learning-runs/ProcessVisual.vue'
+import GeneratedVisual from './generated/GeneratedVisual.vue'
 
 const PartitionLesson = defineAsyncComponent(() => import('./lesson/PartitionLesson.vue'))
 const TraversalLesson = defineAsyncComponent(() => import('./lesson/TraversalLesson.vue'))
@@ -33,6 +34,8 @@ const props = defineProps<{
   taskMode: boolean
   canStartGoal: boolean
   canActivateWait: (snapshot: RuntimeTurnSnapshot) => boolean
+  visualPending?: boolean
+  visualError?: string
 }>()
 const emit = defineEmits<{
   ask: [question:string, focus?: RuntimeVisualFocus]
@@ -43,13 +46,44 @@ const emit = defineEmits<{
   practiceScenario: [turnId: string, form: string]
   openCanvas: [turnId: string, spec: VisualSpec]
   restoreScenario: [turnId: string, focus?: RuntimeVisualFocus]
+  generateVisual: [turnId: string, payload: { anchor_quote: string; selected_text?: string }]
+  retryVisual: [turnId: string]
 }>()
 const suppressExamples = computed(() => {
   const hints = props.item.renderHints
   return !!hints && typeof hints === 'object' && ('lesson' in hints || 'text_only' in hints)
 })
 const interactive = computed(() => !props.archived && !props.waitId && !props.busy && !props.taskMode)
-const blocks = computed(() => layout(props.item.role === 'assistant' ? props.item.text : '', props.item.tools, props.item.renderHints))
+const LEGACY_VISUAL_TOOLS = new Set([
+  'simulate_example', 'example_comparison', 'demonstrate_method', 'demonstrate_process', 'licensed_example',
+])
+const rawBlocks = computed(() => layout(props.item.role === 'assistant' ? props.item.text : '', props.item.tools, props.item.renderHints))
+const blocks = computed(() => {
+  const source = rawBlocks.value
+  if (props.item.visualMode !== 'generated_only') return source
+  return source.flatMap(block => {
+    if (block.generated) return [block]
+    const tools = (block.tools ?? []).filter(tool => !LEGACY_VISUAL_TOOLS.has(tool.type))
+    if (!block.text && block.query === undefined && !tools.length) return []
+    return [{ ...block, diagram: undefined, controlsOnly: false, tools }]
+  })
+})
+const openGenerated = ref<string | null>(null)
+watch(blocks, list => {
+  const generated = list.filter(block => block.generated)
+  if (openGenerated.value && !generated.some(block => block.key === openGenerated.value)) {
+    openGenerated.value = null
+  }
+  if (!openGenerated.value) {
+    openGenerated.value = generated.find(block => block.generated?.defaultOpen)?.key ?? null
+  }
+}, { immediate: true })
+function toggleGenerated(key: string) {
+  openGenerated.value = openGenerated.value === key ? null : key
+}
+function onGenerateVisual(payload: { anchor_quote: string; selected_text?: string }) {
+  if (props.item.scenarioTurn) emit('generateVisual', props.item.scenarioTurn, payload)
+}
 const single = computed(() => {
   const scenes = blocks.value.filter(b=>b.diagram)
   return scenes.length === 1 ? scenes[0] : undefined
@@ -180,11 +214,14 @@ function prerequisiteDecisionLabel(value: string) {
           :visual-id="sceneFor(block)?.artifact_id" @seek="replay(block, $event)"
           @preview="index => hoverReplay(block, index)"
           :preview="suppressExamples" :can-ask="interactive"
-          @ask="(question, focus) => askMarkdown(block, question, focus)" />
+          @ask="(question, focus) => askMarkdown(block, question, focus)"
+          @generate-visual="onGenerateVisual" />
         <CourseNeighborhood v-if="block.query !== undefined && courseId" :course-id="courseId"
           :turn-id="props.item.scenarioTurn" :query="block.query" :node-id="block.nodeId"
           :graph-name="block.graphName" :node-name="block.nodeName" :can-ask="interactive"
           @ask="(question, focus) => emit('ask', question, focus)" />
+        <GeneratedVisual v-if="block.generated" :scene="block.generated"
+          :active="openGenerated === block.key" @toggle="toggleGenerated(block.key)" />
         <div v-for="tool in block.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw || tool.process }">
           <template v-if="!tool.raw && !tool.process && !tool.prerequisite">
             <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
@@ -320,6 +357,11 @@ function prerequisiteDecisionLabel(value: string) {
           <ProcessVisual :initial-step="block.step" v-if="tool.process" :process="tool.process" />
         </div>
       </template>
+      <p v-if="props.visualPending" class="runtime-visual-pending" role="status">正在生成互动图示…</p>
+      <p v-if="props.visualError" class="runtime-visual-error" role="alert">
+        {{ props.visualError }}
+        <button type="button" @click="emit('retryVisual', props.item.scenarioTurn || '')">重试生成</button>
+      </p>
       <small v-if="props.item.meta">{{ props.item.meta }}</small>
       <button v-if="props.item.offerBfsVerification && props.canStartGoal" type="button" class="runtime-chat-icon"
         @click="emit('verifyBfs')">去做正式验证</button>
@@ -350,7 +392,7 @@ function prerequisiteDecisionLabel(value: string) {
 .runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
 .runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: var(--bg-secondary); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
 .runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }
-.runtime-chat-tool.visual-result { display: block; margin-block: 20px; border: 0; padding: 0; background: transparent; font-size: 14px; }
+.runtime-chat-tool.visual-result { display: block; margin-block: 20px; border: 0; padding: 0; background: transparent; font-size: 14px; min-width: 0; max-width: 100%; }
 .runtime-chat-tool.visual-result .runtime-chat-method { margin-top: 0; }
 .runtime-chat-sources { flex: 1 1 100%; margin: 4px 0; padding-inline-start: 20px; font-size: 13px; }
 .runtime-chat-sources li + li { margin-top: 6px; }
@@ -381,4 +423,7 @@ function prerequisiteDecisionLabel(value: string) {
 .prerequisite-warn { color: var(--color-warning, #f9e2af); font-weight: 600; }
 .prerequisite-pending { color: var(--color-primary, #f5c2e7); font-weight: 600; }
 .prerequisite-note { color: var(--text-secondary, #a6adc8); }
+.runtime-visual-pending, .runtime-visual-error { margin: 8px 0 0; font-size: 12.5px; color: var(--text-secondary); }
+.runtime-visual-error { color: var(--orange); }
+.runtime-visual-error button { margin-left: 6px; padding: 3px 8px; border: 0; border-radius: 6px; background: var(--accent-soft); color: var(--color-primary); font: 600 12px var(--font-sans); cursor: pointer; }
 </style>

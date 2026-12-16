@@ -18,6 +18,10 @@ class ModelSettings(Contract):
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(""), repr=False)
     timeout_seconds: float = Field(default=30.0, ge=1, le=60)
     max_output_tokens: int = Field(default=4096, ge=256, le=8192)
+    visual_timeout_seconds: float = Field(default=45.0, ge=1, le=120)
+    visual_plan_max_output_tokens: int = Field(default=1024, ge=128, le=4096)
+    visual_max_output_tokens: int = Field(default=8192, ge=512, le=16384)
+    visual_rate_limit_per_minute: int = Field(default=10, ge=0, le=600)
     # 结构化决策默认低温度；讲解类调用可在单次请求里覆盖。
     temperature: float = Field(default=0.2, ge=0, le=2)
     top_p: float | None = Field(default=None, ge=0, le=1)
@@ -78,6 +82,10 @@ class ModelSettings(Contract):
             api_key=SecretStr(values.get("DEEPSEEK_API_KEY") or ""),
             timeout_seconds=float(values.get("PLANNING_TIMEOUT_SECONDS") or "30"),
             max_output_tokens=int(values.get("PLANNING_MAX_OUTPUT_TOKENS") or "4096"),
+            visual_timeout_seconds=float(values.get("PLANNING_VISUAL_TIMEOUT_SECONDS") or "45"),
+            visual_plan_max_output_tokens=int(values.get("PLANNING_VISUAL_PLAN_MAX_OUTPUT_TOKENS") or "1024"),
+            visual_max_output_tokens=int(values.get("PLANNING_VISUAL_MAX_OUTPUT_TOKENS") or "8192"),
+            visual_rate_limit_per_minute=int(values.get("PLANNING_VISUAL_RATE_LIMIT_PER_MINUTE") or "10"),
             temperature=float(values.get("PLANNING_TEMPERATURE") or "0.2"),
             top_p=float(top_p) if top_p not in (None, "") else None,
             max_concurrency=int(values.get("PLANNING_MAX_CONCURRENCY") or "16"),

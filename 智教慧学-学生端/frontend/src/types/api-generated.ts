@@ -15,6 +15,7 @@ export interface AcceptRuntimeTurn {
   run_id?: string | null;
   section_uid?: string | null;
   reading_focus?: RuntimeReadingFocus | null;
+  visual_focus?: RuntimeVisualFocus | null;
   expected_revision?: number | null;
   expected_teaching_version?: number | null;
 }
@@ -733,6 +734,13 @@ export interface ExerciseSubmissionResponse {
 
 export interface GenerateFromNoteRequest {
   count?: number;
+}
+
+export interface GenerateRuntimeVisualRequest {
+  mode?: "auto" | "explicit" | "manual";
+  request_id?: string | null;
+  selected_text?: string | null;
+  anchor_quote?: string | null;
 }
 
 export interface GoalActionOption {
@@ -2794,6 +2802,22 @@ export interface RuntimeVersionPolicy {
   owner: string;
   review_by?: string | null;
   retirement_condition: string;
+}
+
+export interface RuntimeVisualFocus {
+  base_turn_id?: string | null;
+  artifact_id?: string | null;
+  frame_id?: string | null;
+  entity_ids?: string[];
+  graph_name?: string | null;
+  node_id?: string | null;
+  node_name?: string | null;
+}
+
+export interface RuntimeVisualGenerationResult {
+  status: "generated" | "skipped" | "failed";
+  reason?: string | null;
+  snapshot?: RuntimeTurnSnapshot | null;
 }
 
 export interface RuntimeWait {

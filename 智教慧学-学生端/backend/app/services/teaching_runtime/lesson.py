@@ -6,6 +6,7 @@ import re
 
 from app.services.learning_algorithms.graph import bfs_trace, dfs_trace
 from app.services.learning_algorithms.sort import quick_partition_trace
+from app.services.generated_visuals import locate_anchor
 from app.services.learning_tool_service import ExampleInput
 from app.services.teaching_runtime.lesson_code import line_for, step_line, template
 
@@ -242,6 +243,28 @@ def _method_visual(artifact: dict) -> dict | None:
 def _visual(artifact: dict) -> dict | None:
     if artifact.get("status") != "validated":
         return None
+    if artifact.get("type") == "generated_visual":
+        data = artifact.get("data") if isinstance(artifact.get("data"), dict) else {}
+        if data.get("schema_version") != "generated-visual.v1":
+            return None
+        title = str(data.get("title") or "").strip()
+        if not title or len(title) > 80:
+            return None
+        height = data.get("height")
+        if not isinstance(height, int) or not 180 <= height <= 640:
+            return None
+        quote = str(data.get("anchor_quote") or "").strip()
+        if not quote:
+            return None
+        return {
+            "kind": "generated",
+            "artifact_id": artifact.get("artifact_id"),
+            "title": title,
+            "height": height,
+            "default_open": bool(data.get("default_open")),
+            "anchor_quote": quote,
+            "illustrative": bool(data.get("illustrative")),
+        }
     if artifact.get("type") == "demonstrate_method":
         return _method_visual(artifact)
     if artifact.get("type") not in {"simulate_example", "example_comparison"}:
@@ -356,10 +379,17 @@ def _needles(visual: dict) -> tuple[str, ...]:
 
 def _anchors(text: str, visuals: list[dict]) -> list[int]:
     boundaries = _boundaries(text)
-    if not boundaries:
-        return [len(text)] * len(visuals)
     assigned, cursor = [], 0
     for visual in visuals:
+        if visual.get("kind") == "generated":
+            anchor = visual.get("_anchor")
+            if not isinstance(anchor, int):
+                raise ValueError("生成视觉缺少锚点")
+            assigned.append(anchor)
+            continue
+        if not boundaries:
+            assigned.append(len(text))
+            continue
         needles = _needles(visual)
         chosen = next((boundary for boundary in boundaries[cursor:]
                        if any(needle in text[boundaries[cursor - 1] if cursor else 0:boundary]
@@ -406,28 +436,42 @@ def _layout_v2(text: str, visuals: list[dict], anchors: list[int]) -> dict:
             "visuals": visuals, "blocks": blocks, "links": links}
 
 
-def project_lesson(result: dict, message: str, visual_focus: dict | None = None) -> dict:
+def project_lesson(result: dict, message: str, visual_focus: dict | None = None,
+                   *, force: bool = False) -> dict:
     """只对可安全分段的完整回答增加引用。任何无效旧数据按原样返回。"""
     if not result or result.get("formal_effect") or result.get("error"):
         return result
     try:
         text = (result.get("response_text") or result.get("text") or "").strip()
         hints = dict(result.get("render_hints") or {})
-        if not text or len(text) > 8000 or "lesson" in hints or "[UNTRUSTED_DATA]" in text:
+        if not text or len(text) > 8000 or (
+            "lesson" in hints and not force
+        ) or "[UNTRUSTED_DATA]" in text:
             return result
         if _TEXT_ONLY.search(message):
             return {**result, "render_hints": {**hints, "text_only": True}}
         visuals = []
+        generated_anchors: set[int] = set()
         for artifact in result.get("artifacts", []):
             visual = _visual(artifact)
-            if visual:
+            if not visual:
+                continue
+            if visual["kind"] == "generated":
+                try:
+                    anchor = locate_anchor(text, visual["anchor_quote"])["end"]
+                except ValueError:
+                    continue
+                if anchor in generated_anchors:
+                    continue
+                generated_anchors.add(anchor)
+                visual = {**visual, "_anchor": anchor}
+            else:
                 existing = next((old for old in visuals if old["kind"] == visual["kind"] == "traversal"
                                  and old["edges"] == visual["edges"] and old["bfs"] == visual["bfs"]), None)
                 if existing:
-                    # 同图双工具只画一次，保留原工具及其修改入口。
                     existing.setdefault("also", []).append(artifact["artifact_id"])
                     continue
-                visuals.append({**visual, "artifact_id": artifact["artifact_id"]})
+            visuals.append({**visual, "artifact_id": artifact["artifact_id"]})
         focus = visual_focus if isinstance(visual_focus, dict) else {}
         if focus.get("node_id") and focus.get("graph_name"):
             visuals.append({
@@ -440,14 +484,19 @@ def project_lesson(result: dict, message: str, visual_focus: dict | None = None)
             query = _concept(message)
             if query is not None:
                 visuals.append({"kind": "knowledge", "query": query})
-        if not visuals or len(visuals) > 4 or any(
+        non_generated = [visual for visual in visuals if visual.get("kind") != "generated"]
+        if not visuals or len(non_generated) > 4 or any(
                 len(visual.get("frames") or []) > 120 for visual in visuals):
             return result
         anchors = _anchors(text, visuals)
+        clean_visuals = [
+            {key: value for key, value in visual.items() if key != "_anchor"}
+            for visual in visuals
+        ]
         if len(set(anchors)) > 1:
-            lesson = _layout_v2(text, visuals, anchors)
+            lesson = _layout_v2(text, clean_visuals, anchors)
         else:
-            lesson = {"version": 1, "after": anchors[0], "length": len(text), "visuals": visuals}
+            lesson = {"version": 1, "after": anchors[0], "length": len(text), "visuals": clean_visuals}
         return {**result, "render_hints": {**hints, "lesson": lesson}}
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
         logger.warning("教学布局投影失败，保留原回答")

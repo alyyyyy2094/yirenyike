@@ -20,6 +20,10 @@ async function openLesson(page: Page, key: string, extra: Record<string, unknown
   await page.goto('/student/plan?conversation_id=chat-experience')
   const answer = page.locator('.runtime-chat-message.assistant')
   await expect(answer).toHaveCount(1)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  })
   return answer
 }
 

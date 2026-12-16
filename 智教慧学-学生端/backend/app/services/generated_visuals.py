@@ -1,0 +1,399 @@
+"""开放式互动图示的纯函数：触发判定、锚点解析、生成结果校验与权威数据提取。"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+EXPLICIT_REQUEST = re.compile(
+    r"画[^，。\n]{0,8}图|流程图|可视化|演示|动手试试|让我试试|用图(?:讲|说明)|状态图|时间线|动图|动画"
+)
+_TEXT_ONLY = re.compile(r"纯文字|只(?:用|要|给)文字|不要(?:画|图|演示)|不用(?:图|演示)")
+_DOC_TAG = re.compile(r"<!doctype\b|</?(?:html|head|body)\b", re.I)
+_UNSAFE_PARAGRAPH = re.compile(r"(?m)^(?: {2}|[#>|~]|[-*+] |\d+[.)] )|[\x60$]")
+_LIST_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+_HEADING_LINE = re.compile(r"^\s*#{1,6}\s")
+_KINDS = {"interaction", "flowchart", "diagram", "chart", "simulation", "other"}
+
+
+def visual_expectation(message: str) -> str:
+    return "explicit" if EXPLICIT_REQUEST.search(str(message or "")) else "auto"
+
+
+def is_text_only(message: str) -> bool:
+    return bool(_TEXT_ONLY.search(str(message or "")))
+
+
+def normalize_text(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+
+
+def _lines(text: str) -> list[tuple[int, str, str]]:
+    result: list[tuple[int, str, str]] = []
+    pos = 0
+    for raw in text.splitlines(keepends=True):
+        content = raw.rstrip("\r\n")
+        result.append((pos, content, raw))
+        pos += len(raw)
+    return result
+
+
+def _safe_paragraph(part: str) -> bool:
+    if not part.strip():
+        return False
+    if _UNSAFE_PARAGRAPH.search(part):
+        return False
+    if re.search(r"(?m)^\s*\[[^\]]+\]:", part):
+        return False
+    return part.count("*") % 2 == 0 and part.count("_") % 2 == 0
+
+
+def _starts_other_block(content: str) -> bool:
+    stripped = content.strip()
+    return bool(
+        _LIST_LINE.match(content) or _HEADING_LINE.match(content)
+        or re.match(r"^\s*[>|]", content)
+        or stripped.startswith("```") or stripped.startswith("~~~")
+        or stripped.startswith("$$") or stripped.startswith("\\[")
+    )
+
+
+def _markdown_blocks(text: str) -> list[dict[str, Any]]:
+    lines = _lines(text)
+    blocks: list[dict[str, Any]] = []
+    index = 0
+    while index < len(lines):
+        start, content, raw = lines[index]
+        stripped = content.strip()
+        if not stripped:
+            index += 1
+            continue
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            marker = stripped[:3]
+            cursor = index + 1
+            while cursor < len(lines) and not lines[cursor][1].strip().startswith(marker):
+                cursor += 1
+            if cursor < len(lines):
+                cursor += 1
+            end = lines[cursor - 1][0] + len(lines[cursor - 1][2])
+            blocks.append({"start": start, "end": end, "kind": "unsafe"})
+            index = cursor
+            continue
+        if _HEADING_LINE.match(content):
+            end = start + len(raw)
+            blocks.append({"start": start, "end": end, "kind": "unsafe"})
+            index += 1
+            continue
+        if re.match(r"^\s*>", content):
+            cursor = index
+            while cursor < len(lines) and lines[cursor][1].strip() and re.match(r"^\s*>", lines[cursor][1]):
+                cursor += 1
+            end = lines[cursor - 1][0] + len(lines[cursor - 1][2])
+            blocks.append({"start": start, "end": end, "kind": "unsafe"})
+            index = cursor
+            continue
+        if content.lstrip().startswith("|") or stripped.startswith("$$") or stripped.startswith("\\["):
+            cursor = index
+            while cursor < len(lines) and lines[cursor][1].strip():
+                cursor += 1
+            end = lines[cursor - 1][0] + len(lines[cursor - 1][2])
+            blocks.append({"start": start, "end": end, "kind": "unsafe"})
+            index = cursor
+            continue
+        if _LIST_LINE.match(content):
+            cursor = index
+            while cursor < len(lines):
+                current = lines[cursor][1]
+                if not current.strip():
+                    break
+                if cursor > index:
+                    stripped_current = current.strip()
+                    if (_HEADING_LINE.match(current) or re.match(r"^\s*[>|]", current)
+                            or stripped_current.startswith("```")
+                            or stripped_current.startswith("~~~")
+                            or stripped_current.startswith("$$")
+                            or stripped_current.startswith("\\[")):
+                        break
+                cursor += 1
+            end = lines[cursor - 1][0] + len(lines[cursor - 1][2])
+            blocks.append({"start": start, "end": end, "kind": "list"})
+            index = cursor
+            continue
+        cursor = index
+        while cursor < len(lines):
+            current = lines[cursor][1]
+            if not current.strip():
+                break
+            if cursor > index and _starts_other_block(current):
+                break
+            cursor += 1
+        end = lines[cursor - 1][0] + len(lines[cursor - 1][2])
+        part = text[start:end]
+        blocks.append({
+            "start": start, "end": end,
+            "kind": "paragraph" if _safe_paragraph(part) else "unsafe",
+        })
+        index = cursor
+    for position, block in enumerate(blocks):
+        block["boundary"] = blocks[position + 1]["start"] if position + 1 < len(blocks) else len(text)
+    return blocks
+
+
+def _quote_pattern(quote: str) -> re.Pattern[str]:
+    if not isinstance(quote, str) or not quote.strip():
+        raise ValueError("锚点不能为空")
+    parts = quote.strip().split()
+    return re.compile(r"\s+".join(re.escape(part) for part in parts))
+
+
+def _find_matches(text: str, quote: str) -> list[re.Match[str]]:
+    return list(_quote_pattern(quote).finditer(text))
+
+
+def locate_anchor(answer_text: str, quote: str, selected_quote: str | None = None) -> dict[str, Any]:
+    text = str(answer_text or "")
+    matches = _find_matches(text, quote)
+    if selected_quote:
+        selected_matches = _find_matches(text, selected_quote)
+        if len(selected_matches) == 1:
+            selected = selected_matches[0]
+            inside = [m for m in matches if m.start() >= selected.start() and m.end() <= selected.end()]
+            if inside:
+                matches = inside
+    if len(matches) != 1:
+        raise ValueError("锚点缺失或不唯一")
+    match = matches[0]
+    blocks = _markdown_blocks(text)
+    for block in blocks:
+        if block["kind"] not in ("paragraph", "list"):
+            continue
+        if block["start"] <= match.start() and match.end() <= block["end"]:
+            return {
+                "start": match.start(),
+                "end": block["boundary"],
+                "block_start": block["start"],
+                "block_end": block["end"],
+                "block_text": text[block["start"]:block["end"]],
+            }
+    raise ValueError("锚点不在可插入的段落或列表块")
+
+
+def anchor_offset(answer_text: str, quote: str, selected_quote: str | None = None) -> int:
+    return int(locate_anchor(answer_text, quote, selected_quote)["end"])
+
+
+def _validate_parameters(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict) or len(value) > 20:
+        raise ValueError("parameters 必须是对象且最多 20 项")
+    result: dict[str, Any] = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not key.strip() or len(key) > 60:
+            raise ValueError("parameters 键不合法")
+        if isinstance(item, list):
+            if len(item) > 8 or any(not isinstance(x, (str, int, float, bool)) for x in item):
+                raise ValueError("parameters 数组过长或含非标量")
+        elif not isinstance(item, (str, int, float, bool)):
+            raise ValueError("parameters 值必须是标量或短数组")
+        result[key] = item
+    return result
+
+
+def _validate_claims(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > 8:
+        raise ValueError("claims 最多 8 条")
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip() or len(item) > 120:
+            raise ValueError("claims 条目必须是 ≤120 字的文本")
+        result.append(item.strip())
+    return result
+
+
+def _grounded_value(value: Any, answer_norm: str) -> bool:
+    if isinstance(value, bool):
+        return True
+    if isinstance(value, list):
+        return all(_grounded_value(item, answer_norm) for item in value)
+    if isinstance(value, (int, float)):
+        return normalize_text(value) in answer_norm
+    text = normalize_text(value)
+    return bool(text) and text in answer_norm
+
+
+def _grounded(parameters: dict[str, Any], claims: list[str], answer_text: str,
+              block_text: str = "") -> bool:
+    answer_norm = normalize_text(answer_text)
+    block_norm = normalize_text(block_text)
+    if any(not _grounded_value(item, answer_norm) for item in parameters.values()):
+        return False
+    for claim in claims:
+        value = normalize_text(claim)
+        if value and value not in answer_norm and value not in block_norm:
+            return False
+    return True
+
+
+def _same_value(left: Any, right: Any) -> bool:
+    if isinstance(left, list) or isinstance(right, list):
+        return (
+            isinstance(left, list) and isinstance(right, list)
+            and [normalize_text(item) for item in left] == [normalize_text(item) for item in right]
+        )
+    return normalize_text(left) == normalize_text(right)
+
+
+_CONTROL_PARAMETERS = {
+    "algorithm", "mode", "partition_scheme", "path_method", "example_id", "prediction", "challenge",
+}
+
+
+def _authoritative_matches_any(parameters: dict[str, Any], expected: Any) -> bool:
+    return any(_same_value(item, expected) for item in parameters.values())
+
+
+def _validate_authoritative(parameters: dict[str, Any], authoritative_data: Any) -> None:
+    if not isinstance(authoritative_data, dict):
+        return
+    expected = authoritative_data.get("parameters")
+    if not isinstance(expected, dict) or not expected:
+        return
+    for key, value in expected.items():
+        if key in _CONTROL_PARAMETERS:
+            continue
+        if key in parameters:
+            if not _same_value(parameters[key], value):
+                raise ValueError(f"权威参数 {key} 不一致")
+            continue
+        if not _authoritative_matches_any(parameters, value):
+            raise ValueError(f"缺少权威参数 {key}")
+
+
+def validate_plan(payload: Any, answer_text: str) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("规划结果必须是对象")
+    needed = payload.get("needed")
+    if not isinstance(needed, bool):
+        raise ValueError("needed 必须是布尔值")
+    kind = payload.get("kind", "other")
+    if kind not in _KINDS:
+        raise ValueError("kind 不合法")
+    title = str(payload.get("title") or "").strip()
+    if len(title) > 80:
+        raise ValueError("title 超过 80 字")
+    anchor_quote = str(payload.get("anchor_quote") or "").strip()
+    brief = str(payload.get("brief") or "").strip()
+    if len(brief) > 600:
+        raise ValueError("brief 超过 600 字")
+    illustrative = payload.get("illustrative", False)
+    if not isinstance(illustrative, bool):
+        raise ValueError("illustrative 必须是布尔值")
+    parameters = _validate_parameters(payload.get("parameters") or {})
+    reason = str(payload.get("reason") or "").strip()[:500]
+    if needed:
+        if not title:
+            raise ValueError("needed=true 时 title 不能为空")
+        if not anchor_quote:
+            raise ValueError("needed=true 时 anchor_quote 不能为空")
+        locate_anchor(answer_text, anchor_quote)
+    result = {
+        "needed": needed, "kind": kind, "title": title,
+        "anchor_quote": anchor_quote, "parameters": parameters,
+        "brief": brief, "illustrative": illustrative, "reason": reason,
+    }
+    if isinstance(payload.get("usage"), dict):
+        result["usage"] = payload["usage"]
+    return result
+
+
+def validate_generated(payload: Any, answer_text: str, selected_quote: str | None = None,
+                       mode: str = "auto", authoritative_data: Any = None,
+                       max_html_bytes: int = 24576) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("生成结果必须是对象")
+    html_value = payload.get("html")
+    if not isinstance(html_value, str) or not html_value.strip():
+        raise ValueError("html 不能为空")
+    if len(html_value.encode("utf-8")) > max_html_bytes:
+        raise ValueError("html 超过容量上限")
+    if _DOC_TAG.search(html_value):
+        raise ValueError("html 不得包含文档级标签")
+    title = str(payload.get("title") or "").strip()
+    if not title or len(title) > 80:
+        raise ValueError("title 必须是 1–80 字")
+    height = payload.get("height")
+    if not isinstance(height, int) or not 180 <= height <= 640:
+        raise ValueError("height 必须在 180–640 之间")
+    anchor_quote = str(payload.get("anchor_quote") or "").strip()
+    if not anchor_quote:
+        raise ValueError("anchor_quote 不能为空")
+    parameters = _validate_parameters(payload.get("parameters") or {})
+    claims = _validate_claims(payload.get("claims"))
+    illustrative = payload.get("illustrative")
+    if illustrative is None:
+        illustrative = False
+    if not isinstance(illustrative, bool):
+        raise ValueError("illustrative 必须是布尔值")
+    anchor = locate_anchor(answer_text, anchor_quote, selected_quote if mode == "manual" else None)
+    _validate_authoritative(parameters, authoritative_data)
+    ground_text = answer_text
+    if isinstance(authoritative_data, dict):
+        ground_text = answer_text + "\n" + json.dumps(authoritative_data, ensure_ascii=False)
+    if not illustrative and not _grounded(parameters, claims, ground_text, anchor["block_text"]):
+        illustrative = True
+    result = {
+        "title": title, "anchor_quote": anchor_quote, "height": height,
+        "html": html_value, "parameters": parameters, "illustrative": illustrative,
+        "claims": claims, "anchor_start": anchor["start"], "anchor_end": anchor["end"],
+    }
+    if isinstance(payload.get("usage"), dict):
+        result["usage"] = payload["usage"]
+    return result
+
+
+def public_authoritative_data(result: dict[str, Any]) -> dict[str, Any] | None:
+    artifacts = result.get("artifacts") if isinstance(result, dict) else None
+    if not isinstance(artifacts, list):
+        return None
+    for artifact in artifacts:
+        if not isinstance(artifact, dict) or artifact.get("status") != "validated":
+            continue
+        if artifact.get("type") not in {"simulate_example", "example_comparison", "demonstrate_method"}:
+            continue
+        data = artifact.get("data") if isinstance(artifact.get("data"), dict) else {}
+        case = data.get("after") if artifact.get("type") == "example_comparison" else data
+        if not isinstance(case, dict):
+            continue
+        raw_params = case.get("parameters") or data.get("parameters") or {}
+        if not isinstance(raw_params, dict):
+            raw_params = {}
+        parameters: dict[str, Any] = {}
+        for key, value in raw_params.items():
+            if not isinstance(key, str) or len(key) > 60 or len(parameters) >= 20:
+                continue
+            if key in _CONTROL_PARAMETERS:
+                continue
+            if isinstance(value, list) and len(value) <= 8 and all(
+                isinstance(item, (str, int, float, bool)) for item in value
+            ):
+                parameters[key] = value
+            elif isinstance(value, (str, int, float, bool)):
+                parameters[key] = value
+        steps: list[str] = []
+        for step in (case.get("steps") or data.get("steps") or [])[:20]:
+            if not isinstance(step, dict):
+                continue
+            text = str(step.get("label") or step.get("action") or step.get("text") or "").strip()
+            if text:
+                steps.append(text[:120])
+        output = {
+            "artifact_type": artifact.get("type"),
+            "algorithm": str(case.get("algorithm") or data.get("algorithm") or raw_params.get("algorithm") or ""),
+            "parameters": parameters,
+            "steps": steps,
+        }
+        if len(json.dumps(output, ensure_ascii=False)) > 6000:
+            output["steps"] = steps[:8]
+        return output
+    return None

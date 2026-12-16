@@ -154,6 +154,10 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_MAX_RETRIES | 2，允许 0～3；仅重试 429/5xx，流式正文发布后不重试 |
 | PLANNING_RETRY_BASE_SECONDS | 0.5，允许 0.1～5；指数退避基数，支持 `Retry-After` |
 | PLANNING_RATE_LIMIT_PER_MINUTE | 30，允许 0～600；0 关闭按学生分钟限流 |
+| PLANNING_VISUAL_TIMEOUT_SECONDS | 互动图示规划/生成单次模型读取超时；见 `settings.py` 默认 |
+| PLANNING_VISUAL_PLAN_MAX_OUTPUT_TOKENS | 互动图示规划输出上限；见 `settings.py` 默认 |
+| PLANNING_VISUAL_MAX_OUTPUT_TOKENS | 互动图示生成输出上限；见 `settings.py` 默认 |
+| PLANNING_VISUAL_RATE_LIMIT_PER_MINUTE | 互动图示端点独立限流桶；见 `settings.py` 默认 |
 | PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
 | PLANNING_ROUTE_CACHE_MAX_ENTRIES | 256，允许 1～4096；路由缓存 LRU 上限 |
 | PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |
@@ -226,6 +230,7 @@ learning_agent/
 ├── route_cache.py           /route-capability 的进程内短 TTL 缓存
 ├── execution.py             可信委托内共用的实际请求预算
 ├── settings.py              显式模型配置，凭据隐藏
+├── visual_generation.py     互动图示规划/生成严格 JSON 与校验
 └── role_registry.py         角色—能力—端点注册表、fallback 标记
 ```
 
@@ -240,6 +245,8 @@ learning_agent/
 | tutoring | `section_qa` | `POST /ask-section` | specialized |
 | tutoring | `section_tutoring` | `POST /tutor-section` | specialized |
 | tutoring | `example_intent` | `POST /extract-drawing-intent` | specialized |
+| tutoring | `visual_plan` | `POST /visuals/plan` | specialized |
+| tutoring | `visual_generate` | `POST /visuals/generate` | specialized |
 
 服务级端点为 `GET /health` 与受服务令牌保护的 `GET /capabilities`。三者共用一个运行包，不新增三个服务或 LLM 监督器；局部重规划是 planning 的 fallback，不是独立角色。后端确定性控制器掌握角色调用和业务推进；旧角色工具口仍是声明；新增 tool_decision 由后端工具循环实际执行，原 JWT MCP 与限时委托 MCP 共用执行器，不给模型业务写权限。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。`describe-roles` 查看三角色状态，`describe-capabilities` 查看完整注册表。
 

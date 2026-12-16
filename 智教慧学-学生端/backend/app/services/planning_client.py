@@ -253,3 +253,19 @@ class PlanningClient:
         if not isinstance(result, dict) or type(result.get("success")) is not bool:
             raise HTTPException(503, "规划服务暂不可用，任务已保存，可稍后重新规划")
         return result
+
+    async def visual_plan(self, student: int, payload: dict) -> dict:
+        return await self._post(
+            "/visuals/plan", {**payload, "student_id": str(student)}, student=student,
+            timeout=settings.TEACHING_RUNTIME_GENERATED_VISUAL_TIMEOUT_SECONDS,
+            max_bytes=200_000,
+            label="互动图示规划 Agent",
+        )
+
+    async def visual_generate(self, student: int, payload: dict) -> dict:
+        return await self._post(
+            "/visuals/generate", {**payload, "student_id": str(student)}, student=student,
+            timeout=settings.TEACHING_RUNTIME_GENERATED_VISUAL_TIMEOUT_SECONDS,
+            max_bytes=300_000,
+            label="互动图示生成 Agent",
+        )

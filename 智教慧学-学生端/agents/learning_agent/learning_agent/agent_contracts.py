@@ -20,6 +20,8 @@ AGENT_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/workspace/step"),
     ("POST", "/teaching/step"),
     ("POST", "/route-capability"),
+    ("POST", "/visuals/plan"),
+    ("POST", "/visuals/generate"),
     ("GET", "/health"),
     ("GET", "/ready"),
     ("GET", "/version"),

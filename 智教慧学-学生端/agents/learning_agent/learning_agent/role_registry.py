@@ -99,6 +99,16 @@ CAPABILITY_DEFINITIONS = (
         "DrawingIntentInput", "DrawingIntentRun",
         "从学生消息提取 BFS 无向图边、起点和目标步骤；后端校验后调用确定性演算。",
     ),
+    CapabilityDefinition(
+        "tutoring.visual_plan", "tutoring", "POST", "/visuals/plan", "specialized",
+        "VisualPlanInput", "VisualPlanOutput",
+        "判断回答是否需要互动图示并给出标题、锚点与参数；不生成代码。",
+    ),
+    CapabilityDefinition(
+        "tutoring.visual_generate", "tutoring", "POST", "/visuals/generate", "specialized",
+        "VisualGenerateInput", "VisualGenerateOutput",
+        "生成自包含互动图示 HTML 片段；后端负责校验、沙箱展示与持久化。",
+    ),
 )
 
 SERVICE_ENDPOINTS = (

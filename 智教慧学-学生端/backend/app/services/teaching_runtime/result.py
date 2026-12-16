@@ -117,6 +117,11 @@ def merge_result(turn_result: dict[str, Any] | None, envelope: RuntimeResult) ->
     """保留既有字段（text/artifacts/formal_effect），同时写入统一 envelope。"""
     base = dict(turn_result or {})
     data = envelope.model_dump(mode="json")
+    existing_hints = base.get("render_hints") if isinstance(base.get("render_hints"), dict) else {}
+    hints = dict(data["render_hints"])
+    for key in ("lesson", "text_only", "generated_visual_enabled", "generated_visual_auto_enabled"):
+        if key in existing_hints:
+            hints[key] = existing_hints[key]
     return {
         **base,
         "text": base.get("text") or envelope.response_text,
@@ -125,7 +130,7 @@ def merge_result(turn_result: dict[str, Any] | None, envelope: RuntimeResult) ->
         "status": data["status"],
         "response_text": data["response_text"],
         "sources": data["sources"],
-        "render_hints": data["render_hints"],
+        "render_hints": hints,
         "usage": data["usage"],
         "error": data["error"],
         "trace": data["trace"],

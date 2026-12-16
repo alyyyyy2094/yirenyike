@@ -26,7 +26,7 @@ const emit = defineEmits<{
 <template>
   <header class="runtime-chat-head">
     <div class="runtime-chat-head-main">
-      <span class="runtime-chat-eyebrow">学习助手</span>
+      <span v-if="!props.conversation" class="runtime-chat-eyebrow">学习助手</span>
       <span v-if="props.conversation" class="runtime-current-title" :title="props.title">
         {{ props.title || (props.conversation === props.legacy ? '旧版对话' : '学习对话') }}
       </span>
@@ -57,14 +57,14 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.runtime-chat-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-.runtime-chat-head-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.runtime-current-title { max-width: min(40ch, 75vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: 13px; }
+.runtime-chat-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.runtime-chat-head-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.runtime-current-title { max-width: min(40ch, 75vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: 12px; }
 .runtime-chat-eyebrow { margin: 0; font-size: 12px; color: var(--text-secondary); }
-.runtime-chat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.runtime-chat-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .runtime-chat-status { font-size: 12px; color: var(--text-secondary); }
 .runtime-task-mode-hint { overflow-wrap: anywhere; }
-.runtime-chat-icon { font-size: 12px; color: var(--color-primary); background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
+.runtime-chat-icon { font-size: 12px; color: var(--color-primary); background: transparent; border: 0; cursor: pointer; text-decoration: underline; min-height: 30px; padding: 4px 2px; }
 @media (max-width: 640px) {
   .runtime-chat-head { flex-direction: column; }
 }

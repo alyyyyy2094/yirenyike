@@ -8,6 +8,7 @@ import {
   type RuntimeConversation,
   type RuntimeReadingFocus,
   type RuntimeVisualFocus,
+  type RuntimeTurnSnapshot,
 } from '@/api/teachingRuntime'
 import {
   extractRuntimeReply,
@@ -36,6 +37,7 @@ import { useRuntimeHistory } from './useRuntimeHistory'
 import { useRuntimeReferences } from './useRuntimeReferences'
 import { useRuntimeSubmissionError } from './useRuntimeSubmissionError'
 import { useRuntimeSkillPrompt } from './useRuntimeSkillPrompt'
+import { useGeneratedVisual } from './generated/useGeneratedVisual'
 import { accountStorageKey, accountStudentId } from '@/utils/accountSession'
 import { useAuthStore } from '@/stores/auth'
 import RuntimeConversationDialog from './RuntimeConversationDialog.vue'
@@ -179,6 +181,7 @@ const {
   pauseWait,
   parkTaskWait,
   present,
+  refreshTurn,
   restoreMessages,
   resetTurns,
   abortStream,
@@ -192,6 +195,35 @@ const {
   lastStrategy,
 })
 parkTaskWaitRef = parkTaskWait
+const generatedVisual = useGeneratedVisual({
+  scopeVersion: () => scopeVersion,
+  refreshTurn,
+})
+const visualPending = generatedVisual.pending
+const visualErrors = ref<Record<string, string>>({})
+const lastManualVisual = ref<Record<string, { anchor_quote: string; selected_text?: string }>>({})
+
+function maybeAutoVisual(snapshot: RuntimeTurnSnapshot) {
+  if (snapshot.status !== 'finished') return
+  void generatedVisual.auto(snapshot)
+}
+
+async function onManualVisual(turnId: string, payload: { anchor_quote: string; selected_text?: string }) {
+  if (!turnId) return
+  lastManualVisual.value = { ...lastManualVisual.value, [turnId]: payload }
+  const result = await generatedVisual.manual(turnId, payload)
+  const next = { ...visualErrors.value }
+  if (result?.status === 'failed') next[turnId] = result.reason || '互动图生成失败，请重试'
+  else if (result?.status === 'skipped' && result.reason === 'unsupported') {
+    next[turnId] = '当前环境暂不支持互动图示'
+  } else delete next[turnId]
+  visualErrors.value = next
+}
+
+function retryManualVisual(turnId: string) {
+  const payload = lastManualVisual.value[turnId]
+  if (payload) void onManualVisual(turnId, payload)
+}
 const draft = ref('')
 const askFocus = ref<RuntimeVisualFocus | null>(null)
 function quoteQuestion(question: string, focus?: RuntimeVisualFocus) {
@@ -370,6 +402,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
     if (expectedScope !== scopeVersion) return false
     present(snapshot, !(keepWait && waitId.value))
+    maybeAutoVisual(snapshot)
     void loadConversations()
     return !error.value && (!referenceLookup || snapshot.status === 'finished')
   } catch (exc) {
@@ -517,6 +550,7 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
       return false
     }
     present(snapshot)
+    maybeAutoVisual(snapshot)
     return !error.value
   } catch (exc) {
     await handleSubmissionError(exc, expectedScope)
@@ -529,6 +563,8 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
 function reset(keepComposer = false) {
   resetTurns()
   error.value = ''
+  visualErrors.value = {}
+  lastManualVisual.value = {}
   if (!keepComposer) {
     referenceQuery.value = ''
     referenceSearch.value?.close()
@@ -716,6 +752,8 @@ watch(() => props.taskContext?.attemptId, () => {
         :task-mode="taskContextEnabled"
         :can-start-goal="!!canStartGoal"
         :can-activate-wait="canActivateWait"
+        :visual-pending="!!visualPending[item.scenarioTurn || '']"
+        :visual-error="visualErrors[item.scenarioTurn || ''] || ''"
         @ask="quoteQuestion"
         @verify-bfs="emit('verifyBfs')"
         @activate-wait="activateWait"
@@ -724,6 +762,8 @@ watch(() => props.taskContext?.attemptId, () => {
         @practice-scenario="practiceScenario"
         @open-canvas="openCanvas"
         @restore-scenario="restoreScenario"
+        @generate-visual="onManualVisual"
+        @retry-visual="retryManualVisual"
       />
       <RuntimeLiveReply v-if="liveReply" :reply="liveReply" :turn-id="activeTurn || ''" />
     </div>

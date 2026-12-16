@@ -294,11 +294,14 @@ class DeepSeekTransport:
 
     async def complete(self, messages: list[dict], *,
                        temperature: float | None = None,
-                       max_tokens: int | None = None) -> Completion:
+                       max_tokens: int | None = None,
+                       timeout_seconds: float | None = None,
+                       retries: int | None = None) -> Completion:
         prompt_sha256 = _prompt_sha256(messages)
         # 共享 provider 复用连接；测试或单次调用仍可注入 client。
         client, owned = await self._client()
         attempt = 0
+        retry_limit = self.settings.max_retries if retries is None else max(0, int(retries))
         try:
             async with self._lease():
                 while True:
@@ -307,11 +310,11 @@ class DeepSeekTransport:
                         headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
                         json=self._request_body(messages, stream=False, temperature=temperature,
                                                 max_tokens=max_tokens),
-                        timeout=httpx.Timeout(connect=5.0, read=self.settings.timeout_seconds,
+                        timeout=httpx.Timeout(connect=5.0, read=timeout_seconds or self.settings.timeout_seconds,
                                               write=10.0, pool=5.0),
                         follow_redirects=False,
                     )
-                    if response.status_code in self._RETRYABLE_STATUS and attempt < self.settings.max_retries:
+                    if response.status_code in self._RETRYABLE_STATUS and attempt < retry_limit:
                         delay = self._retry_delay(attempt, response)
                         logger.warning("model_request_retry status=%s attempt=%s delay=%.2f",
                                        response.status_code, attempt + 1, delay)

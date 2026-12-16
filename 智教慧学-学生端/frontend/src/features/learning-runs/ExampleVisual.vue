@@ -339,9 +339,9 @@ function sortedAt(position: number) {
 </template>
 
 <style scoped>
-.example-visual { display: grid; gap: 8px; min-width: 0; }
-.example-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.example-title { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.example-visual { display: grid; gap: 8px; min-width: 0; max-width: 100%; }
+.example-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.example-title { margin: 0; min-width: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
 .compact .example-title { color: var(--text-primary); font-size: 14px; font-weight: 650; }
 .example-outcome { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
 .example-chip { flex: none; padding: 2px 7px; border: 1px solid var(--bg-divider); border-radius: 999px; color: var(--text-secondary); font-size: 10.5px; }
