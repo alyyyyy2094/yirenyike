@@ -103,3 +103,52 @@ it('最短路径与完整快排视图可渲染并校验帧',()=>{
   const sortBlocks=layout(sortText,[sortTool],{lesson:{version:1,after:Array.from(sortText).length,length:Array.from(sortText).length,visuals:[sortScene]}})
   expect(sortBlocks.some(b=>b.diagram?.kind==='quicksort')).toBe(true)
 })
+
+it('steps 视图携带已审核代码与帧行号',()=>{
+  const result = samples.search.result
+  const tools = result.artifacts.map(a=>({id:a.artifact_id,label:'演算',type:a.type,
+    algorithm:(a.data as Record<string,unknown>).algorithm as string,raw:a.data}))
+  const scene = layout(result.response_text,tools,result.render_hints)
+    .find(block=>block.diagram?.kind==='steps')?.diagram
+  expect(scene?.kind).toBe('steps')
+  if (scene?.kind!=='steps') return
+  expect(scene.code?.template).toBe('binary_search')
+  expect(scene.frames.some(frame=>typeof frame.line==='number')).toBe(true)
+})
+
+it('steps 代码或行号损坏时整体回退且不丢正文',()=>{
+  const result = samples.search.result
+  const tools = result.artifacts.map(a=>({id:a.artifact_id,label:'演算',type:a.type,
+    algorithm:(a.data as Record<string,unknown>).algorithm as string,raw:a.data}))
+  const visual = {...result.render_hints.lesson.visuals[0],
+    code:{...result.render_hints.lesson.visuals[0].code,lines:[]}}
+  const blocks = layout(result.response_text,tools,{lesson:{...result.render_hints.lesson,visuals:[visual]}})
+  expect(blocks.some(block=>block.diagram)).toBe(false)
+  expect(blocks.map(block=>block.text).join('')).toBe(result.response_text)
+})
+
+it('未知版本、缺字段、未知视觉类型和 steps 坏帧整体回退',()=>{
+  const result = samples.search.result
+  const tools = result.artifacts.map(a=>({id:a.artifact_id,label:'演算',type:a.type,
+    algorithm:(a.data as Record<string,unknown>).algorithm as string,raw:a.data}))
+  const scene = result.render_hints.lesson.visuals[0]
+  const patches = [
+    {lesson:{...result.render_hints.lesson,version:99}},
+    {lesson:{version:2,after:0,visuals:[scene]}},
+    {lesson:{version:1,length:result.render_hints.lesson.length,visuals:[{...scene,kind:'unknown'}]}},
+    {lesson:{version:1,length:result.render_hints.lesson.length,
+      visuals:[{...scene,frames:scene.frames.map(frame=>({...frame,note:undefined}))}]}},
+  ]
+  for (const hints of patches) {
+    const blocks = layout(result.response_text,tools,hints)
+    expect(blocks.some(block=>block.diagram)).toBe(false)
+    expect(blocks.map(block=>block.text).join('')).toBe(result.response_text)
+  }
+})
+
+it('没有 render_hints 时继续按旧版正文和工具展示',()=>{
+  const result = samples.legacy.result
+  const blocks = layout(result.response_text,[],undefined)
+  expect(blocks.map(block=>block.text).join('')).toBe(result.response_text)
+  expect(blocks.some(block=>block.diagram)).toBe(false)
+})

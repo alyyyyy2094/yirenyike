@@ -6564,5 +6564,2201 @@
         }
       }
     }
+  },
+  "sequential": {
+    "message": "演示顺序表插入删除",
+    "result": {
+      "response_text": "先在第 2 位插入 25。\n\n再删除第 3 位元素 30。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "sequential_list",
+            "description": "顺序表，初始 [20, 30, 40, 50]，按 0 开始的下标连续存放。",
+            "steps": [
+              {
+                "text": "初始顺序表：元素连续存放，按 0 开始的下标访问。",
+                "array": [
+                  20,
+                  30,
+                  40,
+                  50
+                ],
+                "moved": [],
+                "indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "addresses": [
+                  1000,
+                  1004,
+                  1008,
+                  1012
+                ]
+              },
+              {
+                "text": "在第 2 位插入 25：下标 1 及之后后移一格。",
+                "array": [
+                  20,
+                  25,
+                  30,
+                  40,
+                  50
+                ],
+                "moved": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "indices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "addresses": [
+                  1000,
+                  1004,
+                  1008,
+                  1012,
+                  1016
+                ]
+              },
+              {
+                "text": "删除第 3 位元素 30：其后元素前移一格。",
+                "array": [
+                  20,
+                  25,
+                  40,
+                  50
+                ],
+                "moved": [
+                  2,
+                  3
+                ],
+                "indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "addresses": [
+                  1000,
+                  1004,
+                  1008,
+                  1012
+                ]
+              }
+            ],
+            "parameters": {
+              "algorithm": "sequential_list",
+              "values": [
+                20,
+                30,
+                40,
+                50
+              ],
+              "list_operations": [
+                "insert:2:25",
+                "delete:3"
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 15,
+          "length": 29,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "sequential_list",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "初始顺序表：元素连续存放，按 0 开始的下标访问。",
+                  "line": null
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "在第 2 位插入 25：下标 1 及之后后移一格。",
+                  "line": null
+                },
+                {
+                  "id": "s2",
+                  "label": "",
+                  "note": "删除第 3 位元素 30：其后元素前移一格。",
+                  "line": null
+                }
+              ],
+              "parameters": {
+                "algorithm": "sequential_list",
+                "values": [
+                  20,
+                  30,
+                  40,
+                  50
+                ],
+                "list_operations": [
+                  "insert:2:25",
+                  "delete:3"
+                ]
+              },
+              "values": [
+                20,
+                30,
+                40,
+                50
+              ],
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "sequential_changed": {
+    "message": "在第 1 位插入 99 的顺序表",
+    "result": {
+      "response_text": "在第 1 位插入 99。\n\n后续元素后移一格。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "sequential_list",
+            "description": "顺序表，初始 [20, 30, 40, 50]，按 0 开始的下标连续存放。",
+            "steps": [
+              {
+                "text": "初始顺序表：元素连续存放，按 0 开始的下标访问。",
+                "array": [
+                  20,
+                  30,
+                  40,
+                  50
+                ],
+                "moved": [],
+                "indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "addresses": [
+                  1000,
+                  1004,
+                  1008,
+                  1012
+                ]
+              },
+              {
+                "text": "在第 2 位插入 25：下标 1 及之后后移一格。",
+                "array": [
+                  20,
+                  25,
+                  30,
+                  40,
+                  50
+                ],
+                "moved": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "indices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "addresses": [
+                  1000,
+                  1004,
+                  1008,
+                  1012,
+                  1016
+                ]
+              },
+              {
+                "text": "删除第 3 位元素 30：其后元素前移一格。",
+                "array": [
+                  20,
+                  25,
+                  40,
+                  50
+                ],
+                "moved": [
+                  2,
+                  3
+                ],
+                "indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "addresses": [
+                  1000,
+                  1004,
+                  1008,
+                  1012
+                ]
+              },
+              {
+                "text": "在第 1 位插入 99：下标 0 及之后后移一格。",
+                "array": [
+                  99,
+                  20,
+                  25,
+                  40,
+                  50
+                ],
+                "moved": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "indices": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "addresses": [
+                  1000,
+                  1004,
+                  1008,
+                  1012,
+                  1016
+                ]
+              }
+            ],
+            "parameters": {
+              "algorithm": "sequential_list",
+              "values": [
+                20,
+                30,
+                40,
+                50
+              ],
+              "list_operations": [
+                "insert:2:25",
+                "delete:3",
+                "insert:1:99"
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 14,
+          "length": 23,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "sequential_list",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "初始顺序表：元素连续存放，按 0 开始的下标访问。",
+                  "line": null
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "在第 2 位插入 25：下标 1 及之后后移一格。",
+                  "line": null
+                },
+                {
+                  "id": "s2",
+                  "label": "",
+                  "note": "删除第 3 位元素 30：其后元素前移一格。",
+                  "line": null
+                },
+                {
+                  "id": "s3",
+                  "label": "",
+                  "note": "在第 1 位插入 99：下标 0 及之后后移一格。",
+                  "line": null
+                }
+              ],
+              "parameters": {
+                "algorithm": "sequential_list",
+                "values": [
+                  20,
+                  30,
+                  40,
+                  50
+                ],
+                "list_operations": [
+                  "insert:2:25",
+                  "delete:3",
+                  "insert:1:99"
+                ]
+              },
+              "values": [
+                20,
+                30,
+                40,
+                50
+              ],
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "complexity": {
+    "message": "比较 O(log n)、O(n)、O(n log n)、O(n²) 的增长",
+    "result": {
+      "response_text": "比较四种增长阶。\n\nlog 以 2 为底，数值是量级估算。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "complexity_growth",
+            "description": "比较 O(log n)、O(n)、O(n log n)、O(n²) 在给定规模下的理论增长量；log 以 2 为底，数值是量级估算，不是耗时。",
+            "steps": [
+              {
+                "n": 8,
+                "counts": [
+                  {
+                    "name": "log₂ n",
+                    "order": "O(log n)",
+                    "count": 3.0
+                  },
+                  {
+                    "name": "n",
+                    "order": "O(n)",
+                    "count": 8
+                  },
+                  {
+                    "name": "n log₂ n",
+                    "order": "O(n log n)",
+                    "count": 24.0
+                  },
+                  {
+                    "name": "n²",
+                    "order": "O(n²)",
+                    "count": 64
+                  }
+                ],
+                "text": "n=8：O(log n)≈3.0，O(n)≈8，O(n log n)≈24.0，O(n²)≈64。"
+              },
+              {
+                "n": 16,
+                "counts": [
+                  {
+                    "name": "log₂ n",
+                    "order": "O(log n)",
+                    "count": 4.0
+                  },
+                  {
+                    "name": "n",
+                    "order": "O(n)",
+                    "count": 16
+                  },
+                  {
+                    "name": "n log₂ n",
+                    "order": "O(n log n)",
+                    "count": 64.0
+                  },
+                  {
+                    "name": "n²",
+                    "order": "O(n²)",
+                    "count": 256
+                  }
+                ],
+                "text": "n=16：O(log n)≈4.0，O(n)≈16，O(n log n)≈64.0，O(n²)≈256。"
+              }
+            ],
+            "parameters": {
+              "algorithm": "complexity_growth",
+              "values": [
+                8,
+                16
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 10,
+          "length": 29,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "complexity_growth",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "n=8：O(log n)≈3.0，O(n)≈8，O(n log n)≈24.0，O(n²)≈64。",
+                  "line": 0
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "n=16：O(log n)≈4.0，O(n)≈16，O(n log n)≈64.0，O(n²)≈256。",
+                  "line": 0
+                }
+              ],
+              "parameters": {
+                "algorithm": "complexity_growth",
+                "values": [
+                  8,
+                  16
+                ]
+              },
+              "values": [
+                8,
+                16
+              ],
+              "code": {
+                "template": "complexity_growth",
+                "version": "2026-12-14",
+                "label": "复杂度增长对照",
+                "lines": [
+                  "O(log n)：每次规模折半",
+                  "O(n)：线性扫描",
+                  "O(n log n)：分治每层合并",
+                  "O(n²)：两层嵌套循环"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "bubble": {
+    "message": "对 [3, 1, 2] 做冒泡排序",
+    "result": {
+      "response_text": "第一趟把最大的元素下沉到末尾。\n\n第二趟确认剩余部分已经有序。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "bubble_sort",
+            "description": "冒泡排序，初始数组 [3, 1, 2]，每趟把较大的元素下沉到末尾。",
+            "steps": [
+              {
+                "pass": 0,
+                "values": [
+                  3,
+                  1,
+                  2
+                ],
+                "moved": [],
+                "text": "初始数组：3、1、2。"
+              },
+              {
+                "pass": 1,
+                "values": [
+                  1,
+                  2,
+                  3
+                ],
+                "moved": [
+                  2
+                ],
+                "text": "第 1 趟冒泡后：1、2、3（第 3 位已定）。"
+              },
+              {
+                "pass": 2,
+                "values": [
+                  1,
+                  2,
+                  3
+                ],
+                "moved": [
+                  1
+                ],
+                "text": "第 2 趟冒泡后：1、2、3（第 2 位已定）。"
+              }
+            ],
+            "parameters": {
+              "algorithm": "bubble_sort",
+              "values": [
+                3,
+                1,
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 17,
+          "length": 31,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "bubble_sort",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "初始数组：3、1、2。",
+                  "line": 0
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "第 1 趟冒泡后：1、2、3（第 3 位已定）。",
+                  "line": 2
+                },
+                {
+                  "id": "s2",
+                  "label": "",
+                  "note": "第 2 趟冒泡后：1、2、3（第 2 位已定）。",
+                  "line": 2
+                }
+              ],
+              "parameters": {
+                "algorithm": "bubble_sort",
+                "values": [
+                  3,
+                  1,
+                  2
+                ]
+              },
+              "values": [
+                3,
+                1,
+                2
+              ],
+              "code": {
+                "template": "bubble_sort",
+                "version": "2026-12-14",
+                "label": "冒泡排序",
+                "lines": [
+                  "for end in range(n - 1, 0, -1):",
+                  "    for i in range(end):",
+                  "        if A[i] > A[i + 1]: swap(A[i], A[i + 1])",
+                  "    # 末尾元素就位"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "method_space": {
+    "message": "比较递归、BFS、DFS 的辅助空间",
+    "result": {
+      "response_text": "先比较递归与 BFS。\n\n再看 DFS。",
+      "artifacts": [
+        {
+          "artifact_id": "method-1",
+          "status": "validated",
+          "type": "demonstrate_method",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "method": "traversal_space",
+            "section_code": "1.5",
+            "label": "遍历算法空间复杂度",
+            "capability_id": "section.1.5",
+            "rule_id": "section.1.5.traversal_space.v1",
+            "diagram_type": "table",
+            "limitations": "复杂度对照表，无逐结点图。",
+            "boundary_cases": [
+              "单结点",
+              "链式树",
+              "大图"
+            ],
+            "description": "比较递归、BFS、DFS 的辅助空间。",
+            "summary": "比较递归、BFS、DFS 的辅助空间。",
+            "steps": [
+              {
+                "mode": "递归遍历",
+                "space": "O(h)",
+                "note": "递归栈最大深度等于树高"
+              },
+              {
+                "mode": "BFS 遍历",
+                "space": "O(n)",
+                "note": "队列最坏保存一层顶点"
+              },
+              {
+                "mode": "DFS 非递归",
+                "space": "O(n)",
+                "note": "栈最坏保存一条路径"
+              }
+            ],
+            "diagram": {
+              "kind": "table",
+              "headers": [
+                "mode",
+                "space",
+                "note"
+              ],
+              "rows": [
+                [
+                  "递归遍历",
+                  "O(h)",
+                  "递归栈最大深度等于树高"
+                ],
+                [
+                  "BFS 遍历",
+                  "O(n)",
+                  "队列最坏保存一层顶点"
+                ],
+                [
+                  "DFS 非递归",
+                  "O(n)",
+                  "栈最坏保存一条路径"
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 13,
+          "length": 20,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "traversal_space",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "递归遍历",
+                  "note": "O(h)；递归栈最大深度等于树高"
+                },
+                {
+                  "id": "s1",
+                  "label": "BFS 遍历",
+                  "note": "O(n)；队列最坏保存一层顶点"
+                },
+                {
+                  "id": "s2",
+                  "label": "DFS 非递归",
+                  "note": "O(n)；栈最坏保存一条路径"
+                }
+              ],
+              "artifact_id": "method-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "kruskal": {
+    "message": "用 Kruskal 求最小生成树",
+    "result": {
+      "response_text": "按权值从小到大检查边。\n\n会成环的边跳过。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "kruskal",
+            "description": "Kruskal 最小生成树：按权值从小到大检查每条边，不构成回路就选入。",
+            "graph": {
+              "nodes": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ],
+              "edges": [
+                {
+                  "source": "B",
+                  "target": "D",
+                  "weight": 2
+                },
+                {
+                  "source": "C",
+                  "target": "D",
+                  "weight": 3
+                },
+                {
+                  "source": "A",
+                  "target": "B",
+                  "weight": 4
+                },
+                {
+                  "source": "A",
+                  "target": "C",
+                  "weight": 5
+                }
+              ],
+              "directed": false
+            },
+            "selected_edges": [
+              [
+                "B",
+                "D",
+                2
+              ],
+              [
+                "C",
+                "D",
+                3
+              ],
+              [
+                "A",
+                "B",
+                4
+              ]
+            ],
+            "summary": "最小生成树共 3 条边，总权值 9。",
+            "total": 9,
+            "connected": true,
+            "steps": [
+              {
+                "edge": [
+                  "B",
+                  "D",
+                  2
+                ],
+                "action": "select",
+                "selected_edges": [
+                  [
+                    "B",
+                    "D",
+                    2
+                  ]
+                ],
+                "rejected_edges": [],
+                "total_weight": 2,
+                "text": "检查 B-D(2)：两端不在同一连通分量，选入生成树，累计权值 2。"
+              },
+              {
+                "edge": [
+                  "C",
+                  "D",
+                  3
+                ],
+                "action": "select",
+                "selected_edges": [
+                  [
+                    "B",
+                    "D",
+                    2
+                  ],
+                  [
+                    "C",
+                    "D",
+                    3
+                  ]
+                ],
+                "rejected_edges": [],
+                "total_weight": 5,
+                "text": "检查 C-D(3)：两端不在同一连通分量，选入生成树，累计权值 5。"
+              },
+              {
+                "edge": [
+                  "A",
+                  "B",
+                  4
+                ],
+                "action": "select",
+                "selected_edges": [
+                  [
+                    "B",
+                    "D",
+                    2
+                  ],
+                  [
+                    "C",
+                    "D",
+                    3
+                  ],
+                  [
+                    "A",
+                    "B",
+                    4
+                  ]
+                ],
+                "rejected_edges": [],
+                "total_weight": 9,
+                "text": "检查 A-B(4)：两端不在同一连通分量，选入生成树，累计权值 9。"
+              },
+              {
+                "edge": [
+                  "A",
+                  "C",
+                  5
+                ],
+                "action": "reject",
+                "selected_edges": [
+                  [
+                    "B",
+                    "D",
+                    2
+                  ],
+                  [
+                    "C",
+                    "D",
+                    3
+                  ],
+                  [
+                    "A",
+                    "B",
+                    4
+                  ]
+                ],
+                "rejected_edges": [
+                  [
+                    "A",
+                    "C",
+                    5
+                  ]
+                ],
+                "total_weight": 9,
+                "text": "检查 A-C(5)：两端已连通，选入会成环，跳过。"
+              }
+            ],
+            "parameters": {
+              "algorithm": "kruskal",
+              "weighted_edges": [
+                [
+                  "A",
+                  "B",
+                  4
+                ],
+                [
+                  "B",
+                  "D",
+                  2
+                ],
+                [
+                  "A",
+                  "C",
+                  5
+                ],
+                [
+                  "C",
+                  "D",
+                  3
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 13,
+          "length": 21,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "kruskal",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "select",
+                  "note": "检查 B-D(2)：两端不在同一连通分量，选入生成树，累计权值 2。",
+                  "line": 2
+                },
+                {
+                  "id": "s1",
+                  "label": "select",
+                  "note": "检查 C-D(3)：两端不在同一连通分量，选入生成树，累计权值 5。",
+                  "line": 2
+                },
+                {
+                  "id": "s2",
+                  "label": "select",
+                  "note": "检查 A-B(4)：两端不在同一连通分量，选入生成树，累计权值 9。",
+                  "line": 2
+                },
+                {
+                  "id": "s3",
+                  "label": "reject",
+                  "note": "检查 A-C(5)：两端已连通，选入会成环，跳过。",
+                  "line": 3
+                }
+              ],
+              "parameters": {
+                "algorithm": "kruskal",
+                "weighted_edges": [
+                  [
+                    "A",
+                    "B",
+                    4
+                  ],
+                  [
+                    "B",
+                    "D",
+                    2
+                  ],
+                  [
+                    "A",
+                    "C",
+                    5
+                  ],
+                  [
+                    "C",
+                    "D",
+                    3
+                  ]
+                ]
+              },
+              "values": [],
+              "code": {
+                "template": "kruskal",
+                "version": "2026-12-14",
+                "label": "Kruskal 最小生成树",
+                "lines": [
+                  "按权值升序排列所有边",
+                  "for 每条边:",
+                  "    if 两端不在同一集合: 选入",
+                  "    else: 跳过（成环）"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "bst": {
+    "message": "按顺序插入二叉排序树并查找",
+    "result": {
+      "response_text": "先插入根结点 50。\n\n再查找 35。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "bst",
+            "description": "按 [50, 20, 35, 70] 依次插入二叉排序树（左子树键更小、右子树键更大），并查找 35。",
+            "steps": [
+              {
+                "key": 50,
+                "path": [],
+                "inserted": true,
+                "diagram": {
+                  "kind": "binary_tree",
+                  "root": "root",
+                  "nodes": [
+                    {
+                      "id": "root",
+                      "label": "50"
+                    }
+                  ],
+                  "edges": []
+                },
+                "text": "插入 50：树为空，成为根结点。"
+              },
+              {
+                "key": 20,
+                "path": [
+                  50
+                ],
+                "inserted": true,
+                "diagram": {
+                  "kind": "binary_tree",
+                  "root": "root",
+                  "nodes": [
+                    {
+                      "id": "root",
+                      "label": "50"
+                    },
+                    {
+                      "id": "root0",
+                      "label": "20"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "root",
+                      "to": "root0",
+                      "label": "0"
+                    }
+                  ]
+                },
+                "text": "插入 20：沿 50 比较，作为 50 的左孩子。"
+              },
+              {
+                "key": 35,
+                "path": [
+                  50,
+                  20
+                ],
+                "inserted": true,
+                "diagram": {
+                  "kind": "binary_tree",
+                  "root": "root",
+                  "nodes": [
+                    {
+                      "id": "root",
+                      "label": "50"
+                    },
+                    {
+                      "id": "root0",
+                      "label": "20"
+                    },
+                    {
+                      "id": "root01",
+                      "label": "35"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "root",
+                      "to": "root0",
+                      "label": "0"
+                    },
+                    {
+                      "from": "root0",
+                      "to": "root01",
+                      "label": "1"
+                    }
+                  ]
+                },
+                "text": "插入 35：沿 50 → 20 比较，作为 20 的右孩子。"
+              },
+              {
+                "key": 70,
+                "path": [
+                  50
+                ],
+                "inserted": true,
+                "diagram": {
+                  "kind": "binary_tree",
+                  "root": "root",
+                  "nodes": [
+                    {
+                      "id": "root",
+                      "label": "50"
+                    },
+                    {
+                      "id": "root0",
+                      "label": "20"
+                    },
+                    {
+                      "id": "root01",
+                      "label": "35"
+                    },
+                    {
+                      "id": "root1",
+                      "label": "70"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "root",
+                      "to": "root0",
+                      "label": "0"
+                    },
+                    {
+                      "from": "root0",
+                      "to": "root01",
+                      "label": "1"
+                    },
+                    {
+                      "from": "root",
+                      "to": "root1",
+                      "label": "1"
+                    }
+                  ]
+                },
+                "text": "插入 70：沿 50 比较，作为 50 的右孩子。"
+              },
+              {
+                "key": 35,
+                "path": [
+                  50
+                ],
+                "found": false,
+                "diagram": {
+                  "kind": "binary_tree",
+                  "root": "root",
+                  "nodes": [
+                    {
+                      "id": "root",
+                      "label": "50"
+                    },
+                    {
+                      "id": "root0",
+                      "label": "20"
+                    },
+                    {
+                      "id": "root01",
+                      "label": "35"
+                    },
+                    {
+                      "id": "root1",
+                      "label": "70"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "root",
+                      "to": "root0",
+                      "label": "0"
+                    },
+                    {
+                      "from": "root0",
+                      "to": "root01",
+                      "label": "1"
+                    },
+                    {
+                      "from": "root",
+                      "to": "root1",
+                      "label": "1"
+                    }
+                  ]
+                },
+                "text": "查找 35：与 50 比较，35 < 50，走左子树。"
+              },
+              {
+                "key": 35,
+                "path": [
+                  50,
+                  20
+                ],
+                "found": false,
+                "diagram": {
+                  "kind": "binary_tree",
+                  "root": "root",
+                  "nodes": [
+                    {
+                      "id": "root",
+                      "label": "50"
+                    },
+                    {
+                      "id": "root0",
+                      "label": "20"
+                    },
+                    {
+                      "id": "root01",
+                      "label": "35"
+                    },
+                    {
+                      "id": "root1",
+                      "label": "70"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "root",
+                      "to": "root0",
+                      "label": "0"
+                    },
+                    {
+                      "from": "root0",
+                      "to": "root01",
+                      "label": "1"
+                    },
+                    {
+                      "from": "root",
+                      "to": "root1",
+                      "label": "1"
+                    }
+                  ]
+                },
+                "text": "查找 35：与 20 比较，35 > 20，走右子树。"
+              },
+              {
+                "key": 35,
+                "path": [
+                  50,
+                  20,
+                  35
+                ],
+                "found": true,
+                "diagram": {
+                  "kind": "binary_tree",
+                  "root": "root",
+                  "nodes": [
+                    {
+                      "id": "root",
+                      "label": "50"
+                    },
+                    {
+                      "id": "root0",
+                      "label": "20"
+                    },
+                    {
+                      "id": "root01",
+                      "label": "35"
+                    },
+                    {
+                      "id": "root1",
+                      "label": "70"
+                    }
+                  ],
+                  "edges": [
+                    {
+                      "from": "root",
+                      "to": "root0",
+                      "label": "0"
+                    },
+                    {
+                      "from": "root0",
+                      "to": "root01",
+                      "label": "1"
+                    },
+                    {
+                      "from": "root",
+                      "to": "root1",
+                      "label": "1"
+                    }
+                  ]
+                },
+                "text": "查找 35：沿 50 → 20 → 35 比较，命中 35。"
+              }
+            ],
+            "diagram": {
+              "kind": "binary_tree",
+              "root": "root",
+              "nodes": [
+                {
+                  "id": "root",
+                  "label": "50"
+                },
+                {
+                  "id": "root0",
+                  "label": "20"
+                },
+                {
+                  "id": "root01",
+                  "label": "35"
+                },
+                {
+                  "id": "root1",
+                  "label": "70"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "root",
+                  "to": "root0",
+                  "label": "0"
+                },
+                {
+                  "from": "root0",
+                  "to": "root01",
+                  "label": "1"
+                },
+                {
+                  "from": "root",
+                  "to": "root1",
+                  "label": "1"
+                }
+              ]
+            },
+            "parameters": {
+              "algorithm": "bst",
+              "values": [
+                50,
+                20,
+                35,
+                70
+              ],
+              "target": 35
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 12,
+          "length": 19,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "bst",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "插入 50：树为空，成为根结点。",
+                  "line": 1
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "插入 20：沿 50 比较，作为 50 的左孩子。",
+                  "line": 1
+                },
+                {
+                  "id": "s2",
+                  "label": "",
+                  "note": "插入 35：沿 50 → 20 比较，作为 20 的右孩子。",
+                  "line": 1
+                },
+                {
+                  "id": "s3",
+                  "label": "",
+                  "note": "插入 70：沿 50 比较，作为 50 的右孩子。",
+                  "line": 1
+                },
+                {
+                  "id": "s4",
+                  "label": "",
+                  "note": "查找 35：与 50 比较，35 < 50，走左子树。",
+                  "line": 4
+                },
+                {
+                  "id": "s5",
+                  "label": "",
+                  "note": "查找 35：与 20 比较，35 > 20，走右子树。",
+                  "line": 4
+                },
+                {
+                  "id": "s6",
+                  "label": "",
+                  "note": "查找 35：沿 50 → 20 → 35 比较，命中 35。",
+                  "line": 4
+                }
+              ],
+              "parameters": {
+                "algorithm": "bst",
+                "values": [
+                  50,
+                  20,
+                  35,
+                  70
+                ],
+                "target": 35
+              },
+              "values": [
+                50,
+                20,
+                35,
+                70
+              ],
+              "code": {
+                "template": "bst",
+                "version": "2026-12-14",
+                "label": "二叉排序树",
+                "lines": [
+                  "def insert(root, key):",
+                  "    if root is None: return Node(key)",
+                  "    if key < root.key: root.left = insert(root.left, key)",
+                  "    else: root.right = insert(root.right, key)",
+                  "查找：比较 key 与当前结点后走向左/右子树"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "search": {
+    "message": "在有序数组 [1,3,5,7,9] 中折半查找 7",
+    "result": {
+      "response_text": "第 1 步比较中点 5。\n\n第 2 步确认区间 [3,4]，继续比较 7。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "binary_search",
+            "description": "有序数组 [1, 3, 5, 7, 9]；闭区间、mid 向下取整，目标 7。",
+            "target": 7,
+            "found": true,
+            "steps": [
+              {
+                "number": 1,
+                "low": 0,
+                "high": 4,
+                "mid": 2,
+                "value": 5,
+                "found": false,
+                "text": "当前区间 [0,4]，mid=2，比较 5：小于目标，丢弃左半区。"
+              },
+              {
+                "number": 2,
+                "low": 3,
+                "high": 4,
+                "mid": 3,
+                "value": 7,
+                "found": true,
+                "text": "当前区间 [3,4]，mid=3，比较 7：等于目标，查找成功。"
+              }
+            ],
+            "parameters": {
+              "algorithm": "binary_search",
+              "values": [
+                1,
+                3,
+                5,
+                7,
+                9
+              ],
+              "target": 7
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 14,
+          "length": 37,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "binary_search",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "当前区间 [0,4]，mid=2，比较 5：小于目标，丢弃左半区。",
+                  "line": 4
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "当前区间 [3,4]，mid=3，比较 7：等于目标，查找成功。",
+                  "line": 3
+                }
+              ],
+              "parameters": {
+                "algorithm": "binary_search",
+                "values": [
+                  1,
+                  3,
+                  5,
+                  7,
+                  9
+                ],
+                "target": 7
+              },
+              "values": [
+                1,
+                3,
+                5,
+                7,
+                9
+              ],
+              "code": {
+                "template": "binary_search",
+                "version": "2026-12-14",
+                "label": "折半查找",
+                "lines": [
+                  "low, high = 0, len(A) - 1",
+                  "while low <= high:",
+                  "    mid = (low + high) // 2",
+                  "    if A[mid] == target: return mid",
+                  "    if A[mid] < target: low = mid + 1",
+                  "    else: high = mid - 1",
+                  "return -1"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "stack": {
+    "message": "演示栈的入栈和出栈",
+    "result": {
+      "response_text": "先把 A 入栈。\n\n再把 B 入栈，最后出栈 B。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "stack",
+            "description": "栈操作：入栈 A、入栈 B、出栈。栈顶在右。",
+            "steps": [
+              {
+                "number": 1,
+                "text": "入栈 A，当前栈顶是 A，栈=['A']",
+                "stack": [
+                  "A"
+                ],
+                "popped": null,
+                "top": "A"
+              },
+              {
+                "number": 2,
+                "text": "入栈 B，当前栈顶是 B，栈=['A', 'B']",
+                "stack": [
+                  "A",
+                  "B"
+                ],
+                "popped": null,
+                "top": "B"
+              },
+              {
+                "number": 3,
+                "text": "出栈 B，栈=['A']",
+                "stack": [
+                  "A"
+                ],
+                "popped": "B",
+                "top": "A"
+              }
+            ],
+            "parameters": {
+              "algorithm": "stack",
+              "stack_operations": [
+                "push:A",
+                "push:B",
+                "pop"
+              ]
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 10,
+          "length": 25,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "stack",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "入栈 A，当前栈顶是 A，栈=['A']",
+                  "line": 1
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "入栈 B，当前栈顶是 B，栈=['A', 'B']",
+                  "line": 1
+                },
+                {
+                  "id": "s2",
+                  "label": "",
+                  "note": "出栈 B，栈=['A']",
+                  "line": 3
+                }
+              ],
+              "parameters": {
+                "algorithm": "stack",
+                "stack_operations": [
+                  "push:A",
+                  "push:B",
+                  "pop"
+                ]
+              },
+              "values": [],
+              "code": {
+                "template": "stack",
+                "version": "2026-12-14",
+                "label": "栈",
+                "lines": [
+                  "stack = []",
+                  "push(x): stack.append(x)",
+                  "top = stack[-1]",
+                  "pop(): if stack: stack.pop()"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "tree": {
+    "message": "中序遍历这棵二叉树",
+    "result": {
+      "response_text": "先访问左子树 B。\n\n再访问根 A，最后访问右子树 C。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "tree_inorder",
+            "description": "根节点 A；中序顺序为左子树、根、右子树。",
+            "diagram": {
+              "kind": "binary_tree",
+              "root": "root",
+              "nodes": [
+                {
+                  "id": "root",
+                  "label": "A"
+                },
+                {
+                  "id": "root0",
+                  "label": "B"
+                },
+                {
+                  "id": "root1",
+                  "label": "C"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "root",
+                  "to": "root0",
+                  "label": "0"
+                },
+                {
+                  "from": "root",
+                  "to": "root1",
+                  "label": "1"
+                }
+              ]
+            },
+            "steps": [
+              {
+                "action": "enter",
+                "node": "A",
+                "stack": [
+                  "A"
+                ],
+                "visited": []
+              },
+              {
+                "action": "enter",
+                "node": "B",
+                "stack": [
+                  "A",
+                  "B"
+                ],
+                "visited": []
+              },
+              {
+                "action": "visit",
+                "node": "B",
+                "stack": [
+                  "A",
+                  "B"
+                ],
+                "visited": [
+                  "B"
+                ]
+              },
+              {
+                "action": "leave",
+                "node": "B",
+                "stack": [
+                  "A"
+                ],
+                "visited": [
+                  "B"
+                ]
+              },
+              {
+                "action": "visit",
+                "node": "A",
+                "stack": [
+                  "A"
+                ],
+                "visited": [
+                  "B",
+                  "A"
+                ]
+              },
+              {
+                "action": "enter",
+                "node": "C",
+                "stack": [
+                  "A",
+                  "C"
+                ],
+                "visited": [
+                  "B",
+                  "A"
+                ]
+              },
+              {
+                "action": "visit",
+                "node": "C",
+                "stack": [
+                  "A",
+                  "C"
+                ],
+                "visited": [
+                  "B",
+                  "A",
+                  "C"
+                ]
+              },
+              {
+                "action": "leave",
+                "node": "C",
+                "stack": [
+                  "A"
+                ],
+                "visited": [
+                  "B",
+                  "A",
+                  "C"
+                ]
+              },
+              {
+                "action": "leave",
+                "node": "A",
+                "stack": [],
+                "visited": [
+                  "B",
+                  "A",
+                  "C"
+                ]
+              }
+            ],
+            "parameters": {
+              "algorithm": "tree_inorder",
+              "root": "A",
+              "children": {
+                "A": {
+                  "left": "B",
+                  "right": "C"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 11,
+          "length": 28,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "tree_inorder",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "enter",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s1",
+                  "label": "enter",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s2",
+                  "label": "visit",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s3",
+                  "label": "leave",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s4",
+                  "label": "visit",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s5",
+                  "label": "enter",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s6",
+                  "label": "visit",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s7",
+                  "label": "leave",
+                  "note": "",
+                  "line": 2
+                },
+                {
+                  "id": "s8",
+                  "label": "leave",
+                  "note": "",
+                  "line": 2
+                }
+              ],
+              "parameters": {
+                "algorithm": "tree_inorder",
+                "root": "A",
+                "children": {
+                  "A": {
+                    "left": "B",
+                    "right": "C"
+                  }
+                }
+              },
+              "values": [],
+              "code": {
+                "template": "tree_inorder",
+                "version": "2026-12-14",
+                "label": "中序遍历",
+                "lines": [
+                  "def inorder(node):",
+                  "    if node is None: return",
+                  "    inorder(node.left)",
+                  "    visit(node)",
+                  "    inorder(node.right)"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "kmp": {
+    "message": "演示 KMP 匹配主串 ababcabc 和模式串 abc",
+    "result": {
+      "response_text": "从主串位置 0 与模式串位置 0 比较。\n\n失配时按 next 数组回退。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "kmp_next",
+            "description": "按下标从 0 开始、next[0] = -1 的约定匹配。",
+            "text": "ababcabc",
+            "pattern": "abc",
+            "next": [
+              -1,
+              0,
+              0
+            ],
+            "found_index": 2,
+            "steps": [
+              {
+                "text_index": 0,
+                "pattern_index": 0,
+                "offset": 0,
+                "text": "位置 0 与模式串位置 0 相同，两个指针后移。"
+              },
+              {
+                "text_index": 1,
+                "pattern_index": 1,
+                "offset": 0,
+                "text": "位置 1 与模式串位置 1 相同，两个指针后移。"
+              },
+              {
+                "text_index": 2,
+                "pattern_index": 2,
+                "offset": 0,
+                "text": "失配，按 next[2] = 0 回退模式串。"
+              },
+              {
+                "text_index": 2,
+                "pattern_index": 0,
+                "offset": 2,
+                "text": "位置 2 与模式串位置 0 相同，两个指针后移。"
+              },
+              {
+                "text_index": 3,
+                "pattern_index": 1,
+                "offset": 2,
+                "text": "位置 3 与模式串位置 1 相同，两个指针后移。"
+              },
+              {
+                "text_index": 4,
+                "pattern_index": 2,
+                "offset": 2,
+                "text": "位置 4 与模式串位置 2 相同，两个指针后移。"
+              },
+              {
+                "text": "从下标 2 开始匹配成功。",
+                "text_index": null,
+                "pattern_index": null,
+                "offset": 2
+              }
+            ],
+            "parameters": {
+              "algorithm": "kmp_next",
+              "text": "ababcabc",
+              "pattern": "abc"
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 22,
+          "length": 37,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "kmp_next",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "位置 0 与模式串位置 0 相同，两个指针后移。",
+                  "line": 4
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "位置 1 与模式串位置 1 相同，两个指针后移。",
+                  "line": 4
+                },
+                {
+                  "id": "s2",
+                  "label": "",
+                  "note": "失配，按 next[2] = 0 回退模式串。",
+                  "line": 5
+                },
+                {
+                  "id": "s3",
+                  "label": "",
+                  "note": "位置 2 与模式串位置 0 相同，两个指针后移。",
+                  "line": 4
+                },
+                {
+                  "id": "s4",
+                  "label": "",
+                  "note": "位置 3 与模式串位置 1 相同，两个指针后移。",
+                  "line": 4
+                },
+                {
+                  "id": "s5",
+                  "label": "",
+                  "note": "位置 4 与模式串位置 2 相同，两个指针后移。",
+                  "line": 4
+                },
+                {
+                  "id": "s6",
+                  "label": "",
+                  "note": "从下标 2 开始匹配成功。",
+                  "line": 4
+                }
+              ],
+              "parameters": {
+                "algorithm": "kmp_next",
+                "text": "ababcabc",
+                "pattern": "abc"
+              },
+              "values": [],
+              "code": {
+                "template": "kmp_next",
+                "version": "2026-12-14",
+                "label": "KMP 匹配",
+                "lines": [
+                  "next[0] = -1; i = 0; j = -1",
+                  "while i < m - 1:",
+                  "    if j == -1 or P[i] == P[j]: i += 1; j += 1; next[i] = j",
+                  "    else: j = next[j]",
+                  "匹配：比较 T[i] 与 P[j]",
+                  "失配：j = next[j]"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "search_changed": {
+    "message": "在有序数组 [1,3,5,7,9] 中折半查找 3",
+    "result": {
+      "response_text": "第 1 步比较中点 5。\n\n第 2 步比较 3，查找成功。",
+      "artifacts": [
+        {
+          "artifact_id": "source-1",
+          "status": "validated",
+          "type": "simulate_example",
+          "version": "1.0.0",
+          "source_refs": [],
+          "dependency_refs": [],
+          "data": {
+            "algorithm": "binary_search",
+            "description": "有序数组 [1, 3, 5, 7, 9]；闭区间、mid 向下取整，目标 3。",
+            "target": 3,
+            "found": true,
+            "steps": [
+              {
+                "number": 1,
+                "low": 0,
+                "high": 4,
+                "mid": 2,
+                "value": 5,
+                "found": false,
+                "text": "当前区间 [0,4]，mid=2，比较 5：大于目标，丢弃右半区。"
+              },
+              {
+                "number": 2,
+                "low": 0,
+                "high": 1,
+                "mid": 0,
+                "value": 1,
+                "found": false,
+                "text": "当前区间 [0,1]，mid=0，比较 1：小于目标，丢弃左半区。"
+              },
+              {
+                "number": 3,
+                "low": 1,
+                "high": 1,
+                "mid": 1,
+                "value": 3,
+                "found": true,
+                "text": "当前区间 [1,1]，mid=1，比较 3：等于目标，查找成功。"
+              }
+            ],
+            "parameters": {
+              "algorithm": "binary_search",
+              "values": [
+                1,
+                3,
+                5,
+                7,
+                9
+              ],
+              "target": 3
+            }
+          }
+        }
+      ],
+      "render_hints": {
+        "lesson": {
+          "version": 1,
+          "after": 14,
+          "length": 29,
+          "visuals": [
+            {
+              "kind": "steps",
+              "algorithm": "binary_search",
+              "frames": [
+                {
+                  "id": "s0",
+                  "label": "",
+                  "note": "当前区间 [0,4]，mid=2，比较 5：大于目标，丢弃右半区。",
+                  "line": 5
+                },
+                {
+                  "id": "s1",
+                  "label": "",
+                  "note": "当前区间 [0,1]，mid=0，比较 1：小于目标，丢弃左半区。",
+                  "line": 4
+                },
+                {
+                  "id": "s2",
+                  "label": "",
+                  "note": "当前区间 [1,1]，mid=1，比较 3：等于目标，查找成功。",
+                  "line": 3
+                }
+              ],
+              "parameters": {
+                "algorithm": "binary_search",
+                "values": [
+                  1,
+                  3,
+                  5,
+                  7,
+                  9
+                ],
+                "target": 3
+              },
+              "values": [
+                1,
+                3,
+                5,
+                7,
+                9
+              ],
+              "code": {
+                "template": "binary_search",
+                "version": "2026-12-14",
+                "label": "折半查找",
+                "lines": [
+                  "low, high = 0, len(A) - 1",
+                  "while low <= high:",
+                  "    mid = (low + high) // 2",
+                  "    if A[mid] == target: return mid",
+                  "    if A[mid] < target: low = mid + 1",
+                  "    else: high = mid - 1",
+                  "return -1"
+                ]
+              },
+              "artifact_id": "source-1"
+            }
+          ]
+        }
+      }
+    }
   }
 }

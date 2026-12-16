@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { mockApi } from './mockApi'
 import samples from '../../tests/fixtures/teaching_visuals/v1/samples.json' with { type: 'json' }
 
-async function openTurn(page:Page, key:'partition'|'duplicates'|'traversal'|'knowledge'|'path_visual'|'quicksort',
+async function openTurn(page:Page, key:'partition'|'duplicates'|'traversal'|'knowledge'|'path_visual'|'quicksort'|'sequential'|'sequential_changed'|'complexity'|'bubble'|'method_space'|'kruskal'|'bst'|'search'|'search_changed'|'stack'|'tree'|'kmp',
   extra:Record<string,unknown> = {}) {
   const url = '/learning/workspace/runtime'
   const {message,result} = samples[key]
@@ -192,6 +192,86 @@ test('刷新后保留用户选择的合法帧且不自动播放',async({page})=>
   await expect(reloaded.getByRole('button',{name:'播放'})).toBeVisible()
 })
 
+test('顺序表点选操作本地复算并可应用',async({page})=>{
+  const posts:{body:any}[]=[]
+  page.on('request',request=>{
+    if(request.method()==='POST'&&request.url().includes('/learning/workspace/runtime/turns')){
+      posts.push({body:request.postDataJSON()})
+    }
+  })
+  const answer=await openTurn(page,'sequential',{
+    'POST /learning/workspace/runtime/turns': {conversation_id:'chat-test',turn_id:'t2',status:'accepted',
+      revision:2,last_event_seq:0,idempotent:false,capability:'tutor'},
+    'GET /learning/workspace/runtime/turns/t2': {turn_id:'t2',conversation_id:'chat-test',revision:2,
+      status:'finished',capability:'tutor',artifacts:samples.sequential_changed.result.artifacts,
+      result:samples.sequential_changed.result,created_at:'2026-12-14T08:00:00.000Z'},
+  })
+  const fig=answer.getByLabel('顺序表演算')
+  await expect(fig).toBeVisible()
+  await expect(fig.locator('.cell')).toHaveCount(4)
+  await fig.getByLabel('位置（从 1 起）').fill('1')
+  await fig.getByLabel('插入或追加的数值').fill('99')
+  await fig.getByRole('button',{name:'添加操作'}).click()
+  await expect(fig.locator('figcaption')).toContainText('本地预览（未提交）')
+  await expect(fig.locator('.cell').first()).toContainText('99')
+  await fig.getByRole('button',{name:'应用这组操作'}).click()
+  await expect.poll(()=>posts.length).toBe(1)
+  expect(posts[0].body.command.kind).toBe('edit_example')
+  expect(posts[0].body.command.arguments.apply).toBe(true)
+  expect(posts[0].body.command.arguments.changes.list_operations)
+    .toEqual(['insert:2:25','delete:3','insert:1:99'])
+})
+
+test('复杂度增长按输入规模比较四种增长阶',async({page})=>{
+  await page.setViewportSize({width:1366,height:844})
+  const answer=await openTurn(page,'complexity')
+  const fig=answer.getByLabel('确定性演算图示')
+  await expect(fig).toBeVisible()
+  await expect(fig).toContainText('O(log n)')
+  await expect(fig).toContainText('O(n²)')
+  await expect(fig).toContainText('n=8')
+  await fig.getByLabel('下一步').click()
+  await expect(fig).toContainText('n=16')
+})
+
+test('W3 冒泡排序 steps 视图可逐步播放',async({page})=>{
+  await page.setViewportSize({width:1366,height:844})
+  const answer=await openTurn(page,'bubble')
+  const fig=answer.getByLabel('确定性演算图示')
+  await expect(fig).toBeVisible()
+  await expect(fig).toContainText('冒泡排序')
+  await expect(fig.locator('.array-cell')).toContainText(['3','1','2'])
+  await fig.getByLabel('下一步').click()
+  await expect(fig.locator('.array-cell')).toContainText(['1','2','3'])
+})
+
+test('方法演示 steps 在正文锚点内联渲染',async({page})=>{
+  await page.setViewportSize({width:1366,height:844})
+  const answer=await openTurn(page,'method_space')
+  const fig=answer.getByLabel('方法演示')
+  await expect(fig).toBeVisible()
+  await expect(fig).toContainText('遍历算法空间复杂度')
+  await expect(fig).toContainText('O(h)')
+})
+
+test('Kruskal steps 视图展示选边与跳过',async({page})=>{
+  await page.setViewportSize({width:1366,height:844})
+  const answer=await openTurn(page,'kruskal')
+  const fig=answer.getByLabel('确定性演算图示')
+  await expect(fig).toBeVisible()
+  await expect(fig).toContainText('Kruskal 最小生成树')
+  await expect(fig.locator('.example-state')).toContainText('选入生成树')
+})
+
+test('BST steps 视图展示插入与查找',async({page})=>{
+  await page.setViewportSize({width:1366,height:844})
+  const answer=await openTurn(page,'bst')
+  const fig=answer.getByLabel('确定性演算图示')
+  await expect(fig).toBeVisible()
+  await expect(fig).toContainText('二叉排序树')
+  await expect(fig.locator('.example-state')).toContainText('插入 50')
+})
+
 test('待答快排只展示题设，没有未来帧',async({page})=>{
   const url='/learning/workspace/runtime'
   const artifact={...samples.partition.result.artifacts[0],
@@ -208,4 +288,115 @@ test('待答快排只展示题设，没有未来帧',async({page})=>{
   await expect(page.getByLabel('快排待答初态')).toHaveText(/6枢轴/)
   await expect(page.getByLabel('演示进度')).toHaveCount(0)
   await expect(page.getByText('枢轴归位')).toHaveCount(0)
+})
+
+function appliedTurn(result: { artifacts: unknown[]; [key: string]: unknown }) {
+  return {turn_id:'t2',conversation_id:'chat-test',revision:2,status:'finished',capability:'tutor',
+    artifacts:result.artifacts,result,created_at:'2026-12-14T08:00:00.000Z'}
+}
+
+test('折半查找改目标值本地复算并可应用',async({page})=>{
+  const posts:{body:any}[]=[]
+  page.on('request',request=>{
+    if(request.method()==='POST'&&request.url().includes('/learning/workspace/runtime/turns')){
+      posts.push({body:request.postDataJSON()})
+    }
+  })
+  const answer=await openTurn(page,'search',{
+    'POST /learning/workspace/runtime/turns': {conversation_id:'chat-test',turn_id:'t2',status:'accepted',
+      revision:2,last_event_seq:0,idempotent:false,capability:'tutor'},
+    'GET /learning/workspace/runtime/turns/t2': appliedTurn(samples.search_changed.result),
+  })
+  const fig=answer.locator('figure.steps-lesson')
+  await expect(fig).toBeVisible()
+  await expect(fig.locator('.lesson-code li.active')).toContainText('mid')
+  await fig.getByLabel('折半查找目标值').fill('3')
+  await expect(fig.getByText('本地预览（未提交）')).toBeVisible()
+  await expect(fig.locator('.example-state')).toContainText('比较 5')
+  await fig.getByRole('button',{name:'应用并生成新版本'}).click()
+  await expect.poll(()=>posts.length).toBe(1)
+  expect(posts[0].body.command.kind).toBe('edit_example')
+  expect(posts[0].body.command.arguments.apply).toBe(true)
+  expect(posts[0].body.command.arguments.changes).toEqual({target:3})
+})
+
+test('栈操作可追加、本地复算并应用',async({page})=>{
+  const posts:{body:any}[]=[]
+  page.on('request',request=>{
+    if(request.method()==='POST'&&request.url().includes('/learning/workspace/runtime/turns')){
+      posts.push({body:request.postDataJSON()})
+    }
+  })
+  const answer=await openTurn(page,'stack',{
+    'POST /learning/workspace/runtime/turns': {conversation_id:'chat-test',turn_id:'t2',status:'accepted',
+      revision:2,last_event_seq:0,idempotent:false,capability:'tutor'},
+    'GET /learning/workspace/runtime/turns/t2': appliedTurn(samples.stack.result),
+  })
+  const fig=answer.locator('figure.steps-lesson')
+  await expect(fig.getByLabel('栈操作序列').locator('li')).toHaveCount(3)
+  await fig.getByLabel('入栈标签').fill('C')
+  await fig.getByRole('button',{name:'添加操作'}).click()
+  await expect(fig.getByLabel('栈操作序列').locator('li')).toHaveCount(4)
+  await expect(fig.getByText('本地预览（未提交）')).toBeVisible()
+  await fig.getByRole('button',{name:'应用并生成新版本'}).click()
+  await expect.poll(()=>posts.length).toBe(1)
+  expect(posts[0].body.command.arguments.changes.stack_operations)
+    .toEqual(['push:A','push:B','pop','push:C'])
+})
+
+test('排序视图用键盘调整顺序并本地复算',async({page})=>{
+  const posts:{body:any}[]=[]
+  page.on('request',request=>{
+    if(request.method()==='POST'&&request.url().includes('/learning/workspace/runtime/turns')){
+      posts.push({body:request.postDataJSON()})
+    }
+  })
+  const answer=await openTurn(page,'bubble',{
+    'POST /learning/workspace/runtime/turns': {conversation_id:'chat-test',turn_id:'t2',status:'accepted',
+      revision:2,last_event_seq:0,idempotent:false,capability:'tutor'},
+    'GET /learning/workspace/runtime/turns/t2': appliedTurn(samples.bubble.result),
+  })
+  const fig=answer.locator('figure.steps-lesson')
+  await fig.getByRole('button',{name:'后移第 1 项'}).click()
+  await expect(fig.getByText('本地预览（未提交）')).toBeVisible()
+  await fig.getByRole('button',{name:'应用并生成新版本'}).click()
+  await expect.poll(()=>posts.length).toBe(1)
+  expect(posts[0].body.command.arguments.changes.values).toEqual([1,3,2])
+})
+
+test('跟随讲解、自由探索与悬停预览',async({page})=>{
+  const answer=await openTurn(page,'partition')
+  const fig=answer.getByLabel('快排一趟划分')
+  await expect(fig.getByRole('button',{name:'跟随讲解'})).toBeVisible()
+  await fig.getByRole('button',{name:'跟随讲解'}).click()
+  await expect(fig.getByRole('button',{name:'自由探索'})).toBeVisible()
+  await fig.getByLabel('下一步').click()
+  await expect(fig.getByRole('button',{name:'回到讲解',exact:true})).toBeVisible()
+  await fig.getByRole('button',{name:'回到讲解',exact:true}).click()
+  await expect(fig.getByRole('button',{name:'跟随讲解'})).toBeVisible()
+  await expect(fig.locator('output')).toHaveText(/^1 \//)
+
+  const replay=answer.getByRole('button',{name:/回看这步/}).first()
+  await replay.hover()
+  await expect(fig.locator('.lesson-mode .preview')).toContainText('预览：')
+  await page.mouse.move(0,0)
+  await expect(fig.locator('.lesson-mode .preview')).toHaveCount(0)
+})
+
+test('树视图可点选节点追问',async({page})=>{
+  const answer=await openTurn(page,'tree')
+  const fig=answer.locator('figure.steps-lesson')
+  await fig.getByRole('button',{name:'B',exact:true}).click()
+  await fig.getByRole('button',{name:'问节点 B'}).click()
+  await expect(page.locator('.runtime-chat-row textarea')).toHaveValue(/节点 B/)
+})
+
+test('KMP next 表随帧联动',async({page})=>{
+  const answer=await openTurn(page,'kmp')
+  const fig=answer.locator('figure.steps-lesson')
+  const next=fig.getByLabel('next 数组')
+  await expect(next).toContainText('next[0]=-1')
+  await expect(next.locator('span.active')).toHaveCount(1)
+  await fig.getByLabel('下一步').click()
+  await expect(next.locator('span.active')).toHaveCount(1)
 })

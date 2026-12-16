@@ -7,12 +7,35 @@ import re
 from app.services.learning_algorithms.graph import bfs_trace, dfs_trace
 from app.services.learning_algorithms.sort import quick_partition_trace
 from app.services.learning_tool_service import ExampleInput
-from app.services.teaching_runtime.lesson_code import line_for, template
+from app.services.teaching_runtime.lesson_code import line_for, step_line, template
 
 logger = logging.getLogger(__name__)
 
 _TEXT_ONLY = re.compile(r"纯文字|只(?:用|要|给)文字|不要(?:画|图|演示)|不用(?:图|演示)")
 _UNSAFE_BLOCK = re.compile(r"(?m)^(?: {2}|[#>|~]|[-*+] |\d+[.)] )|[\x60$]")
+
+# W2 结构族：已有确定性步骤、但此前只走通用示例播放器的算法。
+_STEP_ALGORITHMS = frozenset({
+    "binary_search", "stack", "queue", "circular_queue", "linked_list", "sequential_list",
+    "complexity_growth", "tree_inorder", "tree_traversal", "tree_iterative", "avl_rotate",
+    "heap_sort", "selection_sort", "shell_sort", "binary_insert", "bubble_sort", "insertion_sort",
+    "merge_sort_full", "radix_sort_full",
+    "shortest_path", "prim", "kruskal", "bst", "topological", "critical_path", "bfs_shortest",
+    "kmp_next", "hash_trace", "huffman", "huffman_decode",
+    "doubly_linked", "btree_insert", "bplus_insert", "bracket_match", "expression_eval",
+    "number_base_in", "number_base_out", "sparse_triple", "sparse_cross", "generalized_list",
+    "union_find", "multiway_merge", "two_way_merge", "replacement_selection", "loser_tree",
+    "forest_traversal",
+})
+# 方法演示（demonstrate_method）里已有确定性步骤、可投影成通用 steps 视图的方法。
+_METHOD_STEP_METHODS = frozenset({
+    "avl_rotate", "bplus_order", "btree_order", "critical_path", "expression_eval",
+    "hash_chain", "hash_double", "hash_quadratic", "hash_rehash", "heap_sort",
+    "huffman_decode", "huffman_optimality", "inorder_iterative", "loser_tree",
+    "merge_sort_full", "multiway_merge", "number_base_in", "number_base_out",
+    "postorder_iterative", "preorder_iterative", "radix_sort_full", "replacement_selection",
+    "sparse_cross", "sparse_triple", "threaded_inorder", "traversal_space", "binary_number",
+})
 
 
 def _code(template_name: str, label: str) -> dict | None:
@@ -163,20 +186,81 @@ def _quicksort(args: ExampleInput, data: dict) -> dict | None:
             "code": template("quick_sort.pit")}
 
 
+def _steps(args: ExampleInput, data: dict) -> dict | None:
+    """把已有步骤序列投影成通用可播放视图；具体图示仍由前端播放器按算法渲染。"""
+    steps = data.get("steps") or []
+    if not isinstance(steps, list) or not steps or len(steps) > 120:
+        return None
+    frames = []
+    for index, step in enumerate(steps):
+        if not isinstance(step, dict):
+            return None
+        label = str(step.get("label") or step.get("action") or "").strip()
+        note = str(step.get("text") or step.get("label") or "").strip()
+        if not label and not note:
+            label = f"第 {index + 1} 步"
+        frames.append({
+            "id": f"s{index}",
+            "label": label[:120],
+            "note": note[:400],
+            "line": step_line(args.algorithm, step, index),
+        })
+    if not frames:
+        return None
+    code = template(args.algorithm)
+    return {
+        "kind": "steps",
+        "algorithm": args.algorithm,
+        "frames": frames,
+        "parameters": dict(data.get("parameters") or {}),
+        "values": list(getattr(args, "values", None) or []),
+        **({"code": code} if code else {}),
+    }
+
+
+def _method_visual(artifact: dict) -> dict | None:
+    """方法演示里的复杂度对照表也投影成 steps；渲染仍由 MethodVisual 负责。"""
+    data = artifact.get("data") or {}
+    if not isinstance(data, dict):
+        return None
+    method = data.get("method")
+    if method not in _METHOD_STEP_METHODS:
+        return None
+    steps = data.get("steps") or []
+    if not isinstance(steps, list) or not steps or len(steps) > 120:
+        return None
+    frames = []
+    for index, row in enumerate(steps):
+        if not isinstance(row, dict):
+            return None
+        label = str(row.get("mode") or row.get("label") or f"第 {index + 1} 项")
+        note = "；".join(str(row.get(key)) for key in ("space", "complexity", "note") if row.get(key))
+        frames.append({"id": f"s{index}", "label": label[:120], "note": note[:400]})
+    return {"kind": "steps", "algorithm": method, "frames": frames}
+
+
 def _visual(artifact: dict) -> dict | None:
-    if artifact.get("status") != "validated" or artifact.get("type") not in {
-        "simulate_example", "example_comparison",
-    }:
+    if artifact.get("status") != "validated":
+        return None
+    if artifact.get("type") == "demonstrate_method":
+        return _method_visual(artifact)
+    if artifact.get("type") not in {"simulate_example", "example_comparison"}:
         return None
     data = artifact["data"]
     case = data.get("after") if artifact["type"] == "example_comparison" else data
     if not isinstance(case, dict) or not case.get("steps") or case.get("question") or case.get("feedback"):
         return None
+    if artifact["type"] == "example_comparison":
+        inherited = data.get("parameters")
+        if isinstance(inherited, dict):
+            case = {**case, "parameters": inherited}
     parameters = case.get("parameters") or data.get("parameters")
     if not isinstance(parameters, dict):
         return None
     algorithm = case.get("algorithm") or data.get("algorithm")
-    if algorithm not in ("quick_partition", "bfs", "dfs", "shortest_path", "quick_sort"):
+    if algorithm not in (
+        "quick_partition", "bfs", "dfs", "shortest_path", "quick_sort", *_STEP_ALGORITHMS,
+    ):
         return None
     try:
         args = ExampleInput.model_validate(parameters)
@@ -187,16 +271,21 @@ def _visual(artifact: dict) -> dict | None:
     if algorithm == "quick_partition":
         return _partition(args, case)
     if algorithm == "shortest_path":
-        return _path(args, case)
+        visual = _path(args, case)
+        return visual if visual is not None else _steps(args, case)
     if algorithm == "quick_sort":
         return _quicksort(args, case)
+    if algorithm in ("bfs", "dfs"):
+        return _traversal(args, case)
+    if algorithm in _STEP_ALGORITHMS:
+        return _steps(args, case)
     return _traversal(args, case)
 
 
 def event_visual(artifact: dict) -> dict | None:
-    """把已校验产物转成可流式下发的教学视图；只返回四类可渲染视图。"""
+    """把已校验产物转成可流式下发的教学视图；只返回五类可渲染视图。"""
     visual = _visual(artifact)
-    if not visual or visual.get("kind") not in {"partition", "traversal", "path", "quicksort"}:
+    if not visual or visual.get("kind") not in {"partition", "traversal", "path", "quicksort", "steps"}:
         return None
     return {**visual, "artifact_id": artifact.get("artifact_id")}
 
@@ -257,6 +346,10 @@ def _needles(visual: dict) -> tuple[str, ...]:
     if visual["kind"] == "path":
         return tuple(dict.fromkeys(
             ["确定", "松弛", "距离", "最短路径", *visual["nodes"]]
+        ))
+    if visual["kind"] == "steps":
+        return tuple(dict.fromkeys(
+            ["步骤", *[str(frame.get("label") or "") for frame in visual.get("frames") or [] if frame.get("label")]]
         ))
     return ("划分", "递归", "区间")
 
@@ -359,6 +452,50 @@ def project_lesson(result: dict, message: str, visual_focus: dict | None = None)
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
         logger.warning("教学布局投影失败，保留原回答")
         return result
+
+
+def lesson_anchors(lesson: dict, visuals: list[dict]) -> list[dict]:
+    """把终态布局里的文本块→视图引用投影成事件锚点，不重复携带帧数据。"""
+    if not isinstance(lesson, dict) or not visuals:
+        return []
+    if lesson.get("version") == 2:
+        blocks = {
+            block.get("id"): block for block in lesson.get("blocks") or []
+            if isinstance(block, dict)
+        }
+        visual_blocks = {
+            block.get("id"): block for block in lesson.get("blocks") or []
+            if isinstance(block, dict) and block.get("kind") == "visual"
+        }
+        anchors = []
+        for link in lesson.get("links") or []:
+            if not isinstance(link, dict):
+                continue
+            text = blocks.get(link.get("block_id")) or {}
+            visual_block = visual_blocks.get(link.get("visual_id")) or {}
+            index = visual_block.get("visual")
+            visual = visuals[index] if isinstance(index, int) and 0 <= index < len(visuals) else None
+            if not visual or not isinstance(text.get("start"), int) or not isinstance(text.get("end"), int):
+                continue
+            frames = visual.get("frames") or []
+            anchors.append({
+                "start": text["start"], "end": text["end"],
+                "artifact_id": visual.get("artifact_id"),
+                "frame_id": link.get("frame_id") or (frames[0].get("id") if frames else ""),
+                "entities": list(link.get("entities") or []),
+            })
+        return anchors
+    after = lesson.get("after")
+    length = lesson.get("length")
+    frames = visuals[0].get("frames") or []
+    if isinstance(after, int) and isinstance(length, int) and frames:
+        return [{
+            "start": 0, "end": max(after, 0),
+            "artifact_id": visuals[0].get("artifact_id"),
+            "frame_id": frames[0].get("id") or "",
+            "entities": [],
+        }]
+    return []
 
 
 def frame_exists(artifact: dict, frame_id: str) -> bool:

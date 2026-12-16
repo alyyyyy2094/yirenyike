@@ -426,3 +426,107 @@ def binary_number_relations(n: int, k: int) -> dict:
     left = 2 * k if 2 * k <= n else None
     right = 2 * k + 1 if 2 * k + 1 <= n else None
     return {"parent": parent, "left": left, "right": right}
+
+
+def _bst_diagram(tree: dict | None) -> dict:
+    if tree is None:
+        return {"kind": "binary_tree", "root": None, "nodes": [], "edges": []}
+    nodes: list[dict] = []
+    edges: list[dict] = []
+
+    def walk(node: dict, node_id: str) -> None:
+        nodes.append({"id": node_id, "label": str(node["key"])})
+        for bit, side in (("0", "left"), ("1", "right")):
+            child = node[side]
+            if child is not None:
+                child_id = f"{node_id}{bit}"
+                edges.append({"from": node_id, "to": child_id, "label": bit})
+                walk(child, child_id)
+
+    walk(tree, "root")
+    return {"kind": "binary_tree", "root": "root", "nodes": nodes, "edges": edges}
+
+
+def bst_trace(values: list[int], target: int | None = None) -> dict:
+    """二叉排序树：按插入序列建树（左小右大），可选 target 演示查找路径。"""
+    tree: dict | None = None
+    steps: list[dict] = []
+    for key in values:
+        if tree is None:
+            tree = {"key": key, "left": None, "right": None}
+            steps.append({
+                "key": key, "path": [], "inserted": True, "diagram": _bst_diagram(tree),
+                "text": f"插入 {key}：树为空，成为根结点。",
+            })
+            continue
+        node = tree
+        path: list[int] = []
+        while True:
+            path.append(node["key"])
+            if key == node["key"]:
+                steps.append({
+                    "key": key, "path": list(path), "inserted": False, "diagram": _bst_diagram(tree),
+                    "text": f"插入 {key}：沿 {' → '.join(map(str, path))} 比较，键已存在，保持不变。",
+                })
+                break
+            side = "left" if key < node["key"] else "right"
+            if node[side] is None:
+                node[side] = {"key": key, "left": None, "right": None}
+                direction = "左" if side == "left" else "右"
+                steps.append({
+                    "key": key, "path": list(path), "inserted": True, "diagram": _bst_diagram(tree),
+                    "text": f"插入 {key}：沿 {' → '.join(map(str, path))} 比较，"
+                            f"作为 {node['key']} 的{direction}孩子。",
+                })
+                break
+            node = node[side]
+    if target is not None and tree is not None:
+        node = tree
+        path = []
+        found = False
+        while node is not None:
+            path.append(node["key"])
+            if target == node["key"]:
+                found = True
+                steps.append({
+                    "key": target, "path": list(path), "found": True, "diagram": _bst_diagram(tree),
+                    "text": f"查找 {target}：沿 {' → '.join(map(str, path))} 比较，命中 {node['key']}。",
+                })
+                break
+            symbol = "<" if target < node["key"] else ">"
+            direction = "左" if target < node["key"] else "右"
+            steps.append({
+                "key": target, "path": list(path), "found": False, "diagram": _bst_diagram(tree),
+                "text": f"查找 {target}：与 {node['key']} 比较，{target} {symbol} {node['key']}，走{direction}子树。",
+            })
+            node = node["left"] if target < node["key"] else node["right"]
+        if not found:
+            steps.append({
+                "key": target, "path": list(path), "found": False, "diagram": _bst_diagram(tree),
+                "text": f"查找 {target}：到达空子树，未找到。",
+            })
+    description = f"按 {values} 依次插入二叉排序树（左子树键更小、右子树键更大）"
+    if target is not None:
+        description += f"，并查找 {target}"
+    return {
+        "description": description + "。",
+        "steps": steps,
+        "diagram": _bst_diagram(tree),
+    }
+
+
+def binary_number_steps(n: int = 7) -> list[dict]:
+    """按层编号逐点列出双亲与左右孩子；编号 k 的双亲 ⌊k/2⌋、孩子 2k/2k+1。"""
+    if not 1 <= n <= 15:
+        raise ValueError("完全二叉树结点数需在 1～15 之间。")
+    steps = []
+    for k in range(1, n + 1):
+        relation = binary_number_relations(n, k)
+        parent = relation["parent"] if relation["parent"] is not None else "无"
+        left = relation["left"] if relation["left"] is not None else "无"
+        right = relation["right"] if relation["right"] is not None else "无"
+        steps.append({
+            "node": k, "parent": parent, "left": left, "right": right,
+            "text": f"编号 {k}：双亲 {parent}，左孩子 {left}，右孩子 {right}。",
+        })
+    return steps

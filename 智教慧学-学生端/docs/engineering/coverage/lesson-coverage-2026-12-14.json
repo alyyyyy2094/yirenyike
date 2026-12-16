@@ -1,0 +1,2180 @@
+{
+  "version": 1,
+  "generated": "2026-12-14",
+  "summary": {
+    "total": 74,
+    "algorithms": 50,
+    "methods": 24,
+    "已演算": 50,
+    "可展示": 74,
+    "可交互": 74,
+    "已浏览器验收": 15,
+    "steps_adapter": 66,
+    "gaps": [],
+    "step_algorithms": [
+      "avl_rotate",
+      "bfs_shortest",
+      "binary_insert",
+      "binary_search",
+      "bplus_insert",
+      "bracket_match",
+      "bst",
+      "btree_insert",
+      "bubble_sort",
+      "circular_queue",
+      "complexity_growth",
+      "critical_path",
+      "doubly_linked",
+      "expression_eval",
+      "forest_traversal",
+      "generalized_list",
+      "hash_trace",
+      "heap_sort",
+      "huffman",
+      "huffman_decode",
+      "insertion_sort",
+      "kmp_next",
+      "kruskal",
+      "linked_list",
+      "loser_tree",
+      "merge_sort_full",
+      "multiway_merge",
+      "number_base_in",
+      "number_base_out",
+      "prim",
+      "queue",
+      "radix_sort_full",
+      "replacement_selection",
+      "selection_sort",
+      "sequential_list",
+      "shell_sort",
+      "shortest_path",
+      "sparse_cross",
+      "sparse_triple",
+      "stack",
+      "topological",
+      "tree_inorder",
+      "tree_iterative",
+      "tree_traversal",
+      "two_way_merge",
+      "union_find"
+    ]
+  },
+  "rows": [
+    {
+      "id": "avl_rotate",
+      "label": "AVL 旋转",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "tree"
+      ],
+      "demo_examples": [
+        "avl-rotate-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.7.3.avl_rotate.v1",
+      "section_codes": [
+        "7.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "bfs",
+      "label": "BFS 手推",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "graph"
+      ],
+      "demo_examples": [
+        "graph-bfs-demo-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "graph"
+      ],
+      "lesson_adapter": "traversal",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "section.6.3.v1",
+      "section_codes": [
+        "6.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "bfs_shortest",
+      "label": "BFS 无权图最短路径",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "graph"
+      ],
+      "demo_examples": [
+        "bfs-shortest-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "6.5"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "binary_insert",
+      "label": "折半插入排序",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "binary-insert-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.2.binary_insert.v1",
+      "section_codes": [
+        "8.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "binary_number",
+      "label": "二叉树编号与结点数",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.2.binary_number.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "binary_search",
+      "label": "折半查找比较过程",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "binary-search-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [
+        "7.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "bplus_insert",
+      "label": "B+ 树插入与分裂",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "tree"
+      ],
+      "demo_examples": [
+        "bplus-insert-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "7.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "bplus_order",
+      "label": "B+ 树阶与关键字",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.7.3.bplus_order.v1",
+      "section_codes": [
+        "7.3"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "bracket_match",
+      "label": "括号匹配",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "bracket-match-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.3.2.bracket_match.v1",
+      "section_codes": [
+        "3.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "bst",
+      "label": "二叉排序树",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps",
+        "diagram"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "btree_insert",
+      "label": "B 树插入与分裂",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "tree"
+      ],
+      "demo_examples": [
+        "btree-insert-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "7.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "btree_order",
+      "label": "B 树阶与关键字",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.7.3.btree_order.v1",
+      "section_codes": [
+        "7.3"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "bubble_sort",
+      "label": "bubble_sort",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "circular_queue",
+      "label": "循环队列 front/rear/count",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "linear"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "3.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "complexity_growth",
+      "label": "complexity_growth",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "critical_path",
+      "label": "关键路径",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "graph"
+      ],
+      "demo_examples": [
+        "graph-critical-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "graph"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.6.6.critical_path.v1",
+      "section_codes": [
+        "6.6"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "dfs",
+      "label": "DFS",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "graph"
+      ],
+      "demo_examples": [
+        "graph-dfs-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "graph"
+      ],
+      "lesson_adapter": "traversal",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [
+        "6.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "dijkstra",
+      "label": "Dijkstra",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:shortest_path"
+      ],
+      "lesson_adapter": "path",
+      "interaction": "dedicated",
+      "mapped_algorithm": "shortest_path",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "doubly_delete",
+      "label": "双链表删除指针",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:doubly_linked"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "doubly_linked",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.2.4.doubly_delete.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "doubly_insert",
+      "label": "双链表插入指针",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:doubly_linked"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "doubly_linked",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.2.4.doubly_insert.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "doubly_linked",
+      "label": "双链表插入指针",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "linear"
+      ],
+      "demo_examples": [
+        "doubly-insert-01",
+        "doubly-delete-01",
+        "doubly-links-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "2.4"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "doubly_links",
+      "label": "双链表插入和删除指针",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:doubly_linked"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "doubly_linked",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.2.4.doubly_links.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "expression_eval",
+      "label": "表达式求值",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "expression-eval-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.3.2.expression_eval.v1",
+      "section_codes": [
+        "3.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "floyd",
+      "label": "Floyd 距离矩阵",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:shortest_path"
+      ],
+      "lesson_adapter": "path",
+      "interaction": "dedicated",
+      "mapped_algorithm": "shortest_path",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.6.5.floyd.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "floyd_each",
+      "label": "Floyd 逐轮矩阵",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:shortest_path"
+      ],
+      "lesson_adapter": "path",
+      "interaction": "dedicated",
+      "mapped_algorithm": "shortest_path",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.6.5.floyd_each.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "forest_traversal",
+      "label": "一般树与森林遍历",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "tree"
+      ],
+      "demo_examples": [
+        "forest-traversal-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "5.5"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "generalized_list",
+      "label": "广义表长度与深度",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "string"
+      ],
+      "demo_examples": [
+        "generalized-list-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "4.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "hash_chain",
+      "label": "链地址法散列",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.7.4.hash_chain.v1",
+      "section_codes": [
+        "7.4"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "hash_double",
+      "label": "双重散列",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.7.4.hash_double.v1",
+      "section_codes": [
+        "7.4"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "hash_quadratic",
+      "label": "二次探测散列",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.7.4.hash_quadratic.v1",
+      "section_codes": [
+        "7.4"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "hash_rehash",
+      "label": "再散列",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.7.4.hash_rehash.v1",
+      "section_codes": [
+        "7.4"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "hash_trace",
+      "label": "链地址法同槽插入",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "hash-chain-01",
+        "hash-quadratic-01",
+        "hash-double-01",
+        "hash-rehash-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "7.4"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "heap_sort",
+      "label": "堆排序",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "heap-sort-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.4.heap_sort.v1",
+      "section_codes": [
+        "8.4"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "huffman",
+      "label": "哈夫曼编码与 WPL",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "weights"
+      ],
+      "demo_examples": [
+        "huffman-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "5.6"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "huffman_code",
+      "label": "哈夫曼编码",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:huffman"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "huffman",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "tree.huffman_wpl.huffman_code.v2",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "huffman_decode",
+      "label": "哈夫曼解码",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "huffman-decode-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "tree.huffman_wpl.huffman_decode.v1",
+      "section_codes": [
+        "5.6"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "huffman_optimality",
+      "label": "哈夫曼最优性",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "tree.huffman_wpl.optimality.v1",
+      "section_codes": [
+        "5.6"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "inorder",
+      "label": "中序遍历",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:tree_traversal"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "tree_traversal",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.inorder.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "inorder_iterative",
+      "label": "非递归中序遍历",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "binary_tree"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.inorder_iterative.v1",
+      "section_codes": [
+        "5.3"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "insertion_sort",
+      "label": "insertion_sort",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "kmp_next",
+      "label": "KMP 匹配步骤排序",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "string"
+      ],
+      "demo_examples": [
+        "kmp-next-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [
+        "4.1"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "kruskal",
+      "label": "Kruskal 最小生成树",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps",
+        "graph"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "levelorder",
+      "label": "层次遍历",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:tree_traversal"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "tree_traversal",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.levelorder.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "linked_list",
+      "label": "单链表沿 next 访问",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "linear"
+      ],
+      "demo_examples": [
+        "linked-list-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "2.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "loser_tree",
+      "label": "败者树",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "loser-tree-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.7.loser_tree.v1",
+      "section_codes": [
+        "8.7"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "merge_sort_full",
+      "label": "完整二路归并排序",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "merge-sort-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "process_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.5.merge_sort.v1",
+      "section_codes": [
+        "8.5"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "multiway_merge",
+      "label": "多路归并",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "multiway-merge-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.5.multiway_merge.v1",
+      "section_codes": [
+        "8.5"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "number_base_in",
+      "label": "其他进制转十进制",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "number-base-in-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.3.2.number_base_in.v1",
+      "section_codes": [
+        "3.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "number_base_out",
+      "label": "十进制转其他进制",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "number-base-out-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.3.2.number_base_out.v1",
+      "section_codes": [
+        "3.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "postorder",
+      "label": "后序遍历",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:tree_traversal"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "tree_traversal",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.postorder.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "postorder_iterative",
+      "label": "非递归后序遍历",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "binary_tree"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.postorder_iterative.v1",
+      "section_codes": [
+        "5.3"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "preorder",
+      "label": "先序遍历",
+      "kind": "method",
+      "executor": false,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "alias:tree_traversal"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "mapped_algorithm": "tree_traversal",
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.preorder.v1",
+      "section_codes": [],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "preorder_iterative",
+      "label": "非递归先序遍历",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "binary_tree"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.preorder_iterative.v1",
+      "section_codes": [
+        "5.3"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "prim",
+      "label": "Prim 最小生成树",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "graph"
+      ],
+      "demo_examples": [
+        "graph-prim-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "graph"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.6.4.prim.v1",
+      "section_codes": [
+        "6.4"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "queue",
+      "label": "queue",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "quick_partition",
+      "label": "快速排序划分",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "quick-partition-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "partition",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "section.8.3.quick_partition.v1",
+      "section_codes": [
+        "8.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "quick_sort",
+      "label": "quick_sort",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "quicksort",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "radix_sort_full",
+      "label": "基数排序多趟",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "radix-sort-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.6.radix_sort.v1",
+      "section_codes": [
+        "8.6"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "replacement_selection",
+      "label": "置换—选择",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "replacement-selection-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.7.replacement_selection.v1",
+      "section_codes": [
+        "8.7"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "selection_sort",
+      "label": "简单选择排序逐趟选最小",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "selection-sort-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "8.4"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "sequential_list",
+      "label": "sequential_list",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "shell_sort",
+      "label": "希尔排序",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "shell-sort-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.8.2.shell_sort.v1",
+      "section_codes": [
+        "8.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "shortest_path",
+      "label": "Dijkstra 单源最短路径",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "graph"
+      ],
+      "demo_examples": [
+        "graph-shortest-01",
+        "graph-floyd-01",
+        "graph-floyd-each-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "graph"
+      ],
+      "lesson_adapter": "path",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [
+        "6.5"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "sparse_cross",
+      "label": "稀疏矩阵十字链表",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "sparse-cross-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.4.2.sparse_cross.v1",
+      "section_codes": [
+        "4.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "sparse_triple",
+      "label": "稀疏矩阵三元组",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "sparse-triple-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "section.4.2.sparse_triple.v1",
+      "section_codes": [
+        "4.2"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "stack",
+      "label": "栈的后进先出",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "linear"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [
+        "3.1"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "threaded_inorder",
+      "label": "中序线索化",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "binary_tree"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": false,
+      "verifier": "section.5.3.threaded_inorder.v1",
+      "section_codes": [
+        "5.3"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "topological",
+      "label": "拓扑排序",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "graph"
+      ],
+      "demo_examples": [
+        "graph-topological-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "graph"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "6.6"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "traversal_space",
+      "label": "遍历算法空间复杂度",
+      "kind": "method",
+      "executor": false,
+      "inputs": [
+        "table"
+      ],
+      "demo_examples": [],
+      "output_shapes": [
+        "method_steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "method_playback",
+      "mapped_algorithm": null,
+      "interactive": false,
+      "browser_verified": true,
+      "verifier": "section.1.5.traversal_space.v1",
+      "section_codes": [
+        "1.5"
+      ],
+      "status": {
+        "已演算": false,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "tree_inorder",
+      "label": "tree_inorder",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [],
+      "demo_examples": [],
+      "output_shapes": [
+        "steps",
+        "diagram"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": true,
+      "verifier": "",
+      "section_codes": [],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": true
+      },
+      "gap": null
+    },
+    {
+      "id": "tree_iterative",
+      "label": "先序非递归遍历",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "tree"
+      ],
+      "demo_examples": [
+        "tree-preorder-iterative-01",
+        "tree-inorder-iterative-01",
+        "tree-postorder-iterative-01",
+        "tree-threaded-inorder-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "diagram"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "5.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "tree_traversal",
+      "label": "二叉树先序/中序/后序",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "tree"
+      ],
+      "demo_examples": [
+        "tree-traversal-01",
+        "tree-preorder-01",
+        "tree-postorder-01",
+        "tree-levelorder-01"
+      ],
+      "output_shapes": [
+        "steps",
+        "diagram"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "dedicated",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "5.3"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "two_way_merge",
+      "label": "有序表二路合并",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "merge-two-lists-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "2.8"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    },
+    {
+      "id": "union_find",
+      "label": "并查集 find 压缩与 union",
+      "kind": "algorithm",
+      "executor": true,
+      "inputs": [
+        "array"
+      ],
+      "demo_examples": [
+        "union-find-01"
+      ],
+      "output_shapes": [
+        "steps"
+      ],
+      "lesson_adapter": "steps",
+      "interaction": "generic_edit",
+      "interactive": true,
+      "browser_verified": false,
+      "verifier": "",
+      "section_codes": [
+        "5.7"
+      ],
+      "status": {
+        "已演算": true,
+        "可展示": true,
+        "可交互": true,
+        "已浏览器验收": false
+      },
+      "gap": null
+    }
+  ]
+}

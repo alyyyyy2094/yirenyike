@@ -1,5 +1,23 @@
 # 更新日志
 
+- fix（2026-12-15）：真实链路复验与 V2 参数修复。重启 8006 到当前代码后，用临时账号 231/232 跑通 S1/P3 帧级检查点、`steps` 折半/栈/冒泡编辑、S2 真实课程图谱与掌握度读取、S3 路径并列/恢复、真实私有图读取和跨账号 404；修复 `example_comparison` 的 `steps` 视图丢失顶层公开 `parameters`，V2/V3 交互面板可回显当前条件，并新增回归。AgentArts 共用入口因本地未配置运行地址/Key 仍未验。
+
+- test（2026-12-15）：对话工作台阶段三体验与兼容验收。新增 11 项 `lesson-experience` 浏览器用例，覆盖 320/390/768/1366px、200% 缩放、深浅色、弱动效、键盘、触屏、30 条长会话、30 次局部操作 p95<100ms；补 T10 未知版本/缺字段/未知视觉/坏帧/旧正文回退，以及后端 8000 字符、4 视图、120 帧、共享视觉 96 KiB 预算断言。前端 447、构建、全量 E2E 60/60、后端投影 30 通过。
+
+- feat（2026-12-15）：对话工作台阶段二专用交互与跟随模式。`steps` 视图新增已审核代码模板与帧行号；新增 `StepsLesson`，按算法提供折半改目标、栈/队列/链表/双链表操作、排序拖拽/键盘调整与已排区、树/BST/AVL 插入序列、图边权/起点终点、KMP `next` 联动、散列/哈夫曼/复杂度参数，无专属面板走通用条件编辑；新增跟随/自由探索/回到讲解与正文悬停预览；预测检查点支持划分数组、枢轴下标、左右指针停位等节点。前端 445、vue-tsc、构建、E2E 49/49；后端投影 28、能力层 checkpoint 16/102、P3/P4 checkpoint 7；覆盖台账 74/74（dedicated 47、浏览器 15）。
+
+- feat（2026-12-14）：补齐 Kruskal 与 BST 演算和教学视图。新增 `kruskal_trace`（按权值选边/成环跳过，含连通性摘要）与 `bst_trace`（插入路径与可选查找，逐帧树图），接入 `ExampleInput`、handler、通用 `steps` 视图与示例样本；覆盖台账 74 行（50 算法 + 24 方法）全部可展示/可交互，11 项浏览器验收。后端投影/覆盖 27 项、vue-tsc、构建、Playwright lesson 19 + reconnect 3 通过。
+
+- feat（2026-12-14）：补齐剩余方法级视图与交互边界。新增 `binary_number` 方法演示（不改 `SUPPORTS`/覆盖矩阵），覆盖台账 72/72 可展示、可交互、缺口 0；`ExampleVisual` 增加相邻帧“下一步是什么”通用局部自测；补断流按游标续流 Playwright 用例。后端投影/覆盖 26 项、前端 436 项、vue-tsc、构建、Playwright lesson 17 + reconnect 3 通过。
+
+- feat（2026-12-14）：补齐方法演示级教学视图与覆盖台账。`_METHOD_STEP_METHODS` 扩到全部 26 个 `demonstrate_method` 方法；12 个方法别名映射到已覆盖算法；台账 72 行中 71 可展示，仅剩 `binary_number` 规则题缺口。新增 `method_space` 共享样本与 Playwright 方法演示用例（lesson 17 + reconnect 2），后端投影/覆盖 26 项通过。
+
+- feat（2026-12-14）：Phase 1 流式收口与 Phase 3 W3 覆盖。provisional 视图改为文本/终态驱动释放，取消 180ms 固定闸门，晚到等待不再闪现；流式视图保留全部、首屏激活最近 2 个并折叠其余；终态 `lesson_view_ready` 增发 `visuals` 与文本→视图 `anchors`，前端按锚点交错渲染并支持流式视图帧位恢复。W3 演算接入通用 `steps`，补冒泡/直接插入排序内核与 handler，新增覆盖台账 `docs/engineering/coverage/lesson-coverage-2026-12-14.json`（48 算法全可展示）。后端投影/覆盖 26 项、前端 436 项、`vue-tsc`、构建、Playwright lesson 16 + reconnect 2 通过。
+
+- feat（2026-12-14）：对话工作台 W2 结构族接入通用 steps 视图。新增 `kind=steps`，把折半查找、栈、队列、循环队列、链表、顺序表、树遍历、AVL、堆、复杂度对照等已有确定性步骤投影进正文锚点；新增顺序表确定性演算与 `traversal_space` 方法演示投影；顺序表新增 `SequentialListLesson` 点选/键盘操作、本地复算预览与 `edit_example` 应用；新增 `complexity_growth` 按输入规模比较四种增长阶（log₂）。后端只给帧和公开参数，其余复用 `ExampleVisual`/`StepPlayer`/`MethodVisual`。P3 的 `simulate_example` 演示补齐公开 `parameters`。后端投影、顺序表改操作与复杂度计数用例通过，前端入口 spec 与新增顺序表 trace spec 通过，`vue-tsc` 与生产构建通过；Playwright `e2e/lesson.spec.ts` 15 项（含顺序表点选应用、复杂度增长）通过，全量能力套件 97 项 exit 0。
+
+- feat（2026-12-14）：P3 回退补齐快排帧级检查点。抽出共享 `teaching_runtime/frame_checkpoint.py`，P3 与 P4 共用题面、选项与判分；P3 普通对话也能拦截“让我猜一次”，作答前只给初态，作答后展示完整一趟分区视图，不依赖 P4 教学状态。新增 P3/P4 帧检查点用例 4 项、P3 与投影回归 36 项通过，`import app.main` 通过。
+
 - feat（2026-12-14）：对话工作台 M3 第一刀。新增终态前 `lesson_view_ready` 事件，按 `text_preview → 视图 → turn_finished` 顺序下发已校验 partition/traversal/path/quicksort 视图；工作台流式气泡直接渲染，终态仍由 snapshot 覆盖；消息改用稳定 turn id 就地 upsert；用户选中的 `frame_id` 按账号/回合/产物持久化，刷新后校验存在再定位、不自动播放；运行中刷新直接接流不重提交，`CURSOR_EXPIRED` 显示恢复提示并从新 `event_floor` 自动续流。显式演示在工具校验后先发 provisional 视图，进入 180ms 安全缓冲，缓冲内遇到 learner_answer 等待则直接丢弃不渲染，缓冲后再按 retract 清掉；流式气泡按 artifact 合并并最多同屏两个视图。后端事件/流 102 + 17/102、前端 430、E2E 36 通过，真实 BFS 终态事件 seq=15、工具后 provisional 事件 seq=11 均与快照同 artifact。
 
 - feat（2026-12-14）：对话工作台阶段 A 收口。快排“让我猜一次”改为首个决策节点确定性帧级检查点，作答前只给初态/题面/选项，作答后服务端复算并返回完整一趟；`edit_example apply=true` 持久化教学状态和比较产物，后续“那改成 6 呢”从 V2 续接；最短路径支持“求 A 到 D”自然写法；最短路径/完整快排新增本地复算预览（不发请求、不写库）；知识关联标“当前学情”非历史快照。后端受影响 176 passed / 115 subtests + 新增 5 项、前端 418 项、E2E 33、AI 14 通过，真实模型 S1/S2/S3、双账号越权和 8008 浏览器截图完成。

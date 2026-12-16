@@ -620,35 +620,22 @@ class PracticeMixin:
                                          {**frozen, "topic": topic, "parameters": base, "base_turn_id": base_turn_id})
 
 
-    async def _start_frame_checkpoint(self, turn, state, arguments):
+    async def _start_frame_checkpoint(self, turn, state, arguments, field=None):
         """在快排教学视图上出单题预测：题面与答案由服务端复算，作答前只给初态。"""
         if not await self._checkpoint_pilot_allowed(turn, state):
             return self._finish_with_artifact(state, "当前活动不开放检查点。", "teaching_response", {})
+        from app.services.teaching_runtime import frame_checkpoint
+
         try:
-            args = {
-                "algorithm": "quick_partition", "values": list(arguments["values"]),
-                "pivot_index": int(arguments.get("pivot_index", 0)),
-                "partition_scheme": arguments.get("partition_scheme") or "pit",
-            }
-            ExampleInput.model_validate(args)
-            problem = pilot.Partition(values=args["values"], pivot_index=args["pivot_index"])
-            question = pilot.Question(problem=problem, field="left_value")
-            expected = pilot.expected(question)
-            data = simulate_example(ExampleInput.model_validate({**args, "mode": "demonstrate"}))
+            checkpoint, data = frame_checkpoint.build_checkpoint(arguments, field=field)
         except (KeyError, TypeError, ValueError) as exc:
             return await self._problem_data_wait(turn, state, str(state.get("message") or ""), str(exc))
-        options = pilot.checkpoint_options(question)
-        checkpoint = {
-            "version": 1, "field": "left_value", "expected": list(expected),
-            "parameters": args, "options": options,
-            "prompt": question.prompt() + "\n\n回答前不显示后面的帧；作答后展示完整一趟划分。",
-        }
         text, artifact = self._artifact("simulate_example", data, state, {})
-        artifact["data"] = {**data, "parameters": interactive.public_parameters(args)}
+        artifact["data"] = {**data, "parameters": interactive.public_parameters(checkpoint["parameters"])}
         state = {**state, "capability": "practice",
                  "artifacts": [*(state.get("artifacts") or []), artifact]}
         await self._event(turn, "teaching_state_updated", {
-            "kind": "frame_checkpoint", "field": "left_value", "algorithm": "quick_partition",
+            "kind": "frame_checkpoint", "field": checkpoint["field"], "algorithm": "quick_partition",
         }, commit=False)
         return await self._frame_checkpoint_wait(turn, state, checkpoint, "先想一想，再点选或填写答案。")
 
@@ -665,32 +652,20 @@ class PracticeMixin:
     async def _resume_frame_checkpoint(self, turn, state, checkpoint, answer, selected):
         if not await self._checkpoint_pilot_allowed(turn, state):
             return self._finish_with_artifact(state, "已结束这次检查点。", "teaching_response", {})
+        from app.services.teaching_runtime import frame_checkpoint
+
+        raw = str(selected or answer or "").strip()
         try:
-            parameters = dict(checkpoint["parameters"])
-            question = pilot.Question(
-                problem=pilot.Partition(values=parameters["values"], pivot_index=parameters.get("pivot_index", 0)),
-                field=checkpoint.get("field") or "left_value",
-            )
-            expected = tuple(str(item) for item in checkpoint["expected"])
+            graded = frame_checkpoint.grade_checkpoint(checkpoint, raw)
         except (KeyError, TypeError, ValueError):
             return self._finish_with_artifact(
                 state, "这道检查点的版本已变化，请重新发起一次。", "teaching_response", {},
             )
-        raw = str(selected or answer or "").strip()
-        parsed = pilot.parse_answer(question, raw) if raw else None
-        if parsed is None:
+        if graded is None:
             return await self._frame_checkpoint_wait(
                 turn, state, checkpoint, "请点选一个选项，或只填写一个数值/「无」。",
             )
-        correct = parsed == expected
-        args = {**parameters, "algorithm": "quick_partition",
-                "partition_scheme": parameters.get("partition_scheme") or "pit", "mode": "demonstrate"}
-        try:
-            data = simulate_example(ExampleInput.model_validate(args))
-        except ValueError:
-            return self._finish_with_artifact(
-                state, "这个算例的条件已失效，请重新发起一次。", "teaching_response", {},
-            )
+        expected, data, correct = graded["expected"], graded["data"], graded["correct"]
         reply = ("这一步答对了：" if correct else "先核对这一步：")
         reply += f"复算得到 {'、'.join(expected)}。" + (
             "下面是完整一趟划分。" if correct else "对照完整一趟划分，看看差异从哪一步开始。"
@@ -698,7 +673,8 @@ class PracticeMixin:
         teaching = TeachingState.model_validate(state["teaching"])
         add_evidence(teaching, kind="practice_feedback", ref=f"frame-checkpoint:{turn.id}", summary=reply, data={
             "correct": correct, "assisted": False, "recorded_grade": False,
-            "form": "left_value", "expected": list(expected), "answer": list(parsed),
+            "form": checkpoint.get("field") or "left_value", "expected": list(expected),
+            "answer": list(graded["parsed"]),
         })
         state = {**state, "teaching": dump_state(teaching)}
         await self._save_teaching(turn, state, event={
@@ -706,7 +682,7 @@ class PracticeMixin:
             "correct": correct, "assisted": False,
         })
         text, artifact = self._artifact("simulate_example", data, state, {})
-        artifact["data"] = {**data, "parameters": interactive.public_parameters(args)}
+        artifact["data"] = {**data, "parameters": interactive.public_parameters(graded["parameters"])}
         return self._finish_explicit({**state, "text": reply, "artifact": artifact})
 
     async def _scenario_wait(self, turn, state, prompt, key, frozen):

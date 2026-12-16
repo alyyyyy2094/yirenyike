@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from app.services.learning_algorithms.sort import (
     binary_search_trace,
+    bubble_sort_steps,
     heap_sort_steps,
+    insertion_sort_steps,
     merge_sort_trace,
     merge_steps,
     quick_partition_trace,
@@ -14,6 +16,16 @@ from app.services.learning_algorithms.sort import (
 
 
 def handle(args) -> dict | None:
+    if args.algorithm in {"bubble_sort", "insertion_sort"}:
+        if args.values is None:
+            raise ValueError("排序演算需要 values 数组，长度 2～12。")
+        if args.algorithm == "bubble_sort":
+            steps = bubble_sort_steps(args.values)
+            description = f"冒泡排序，初始数组 {args.values}，每趟把较大的元素下沉到末尾。"
+        else:
+            steps = insertion_sort_steps(args.values)
+            description = f"直接插入排序，初始数组 {args.values}，逐个插入到左侧有序区。"
+        return {"algorithm": args.algorithm, "description": description, "steps": steps}
     if args.algorithm in {"shell_sort", "binary_insert"}:
         if args.values is None:
             raise ValueError("排序演算需要 values 数组，长度 2～12。")

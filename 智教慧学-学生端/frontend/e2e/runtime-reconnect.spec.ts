@@ -96,6 +96,37 @@ test('运行中刷新直接接流，不重新提交回合', async ({ page }) => 
   expect(posts).toHaveLength(0)
 })
 
+test('流中断开后按游标续流，不重复提交', async ({ page }) => {
+  const posts: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().includes(`${url}/turns`)) posts.push(request.url())
+  })
+  const streamQueries: string[] = []
+  await mockApi(page, reconnectHandlers(
+    () => running(5),
+    () => running(6),
+    finished,
+    async (route, call) => {
+      streamQueries.push(new URL(route.request().url()).search)
+      await route.fulfill({
+        status: 200, headers: { 'content-type': 'text/event-stream' },
+        body: call === 1
+          ? sse([event(6, 'text_preview', { text: '第一段。' })])
+          : sse([
+              event(7, 'lesson_view_ready', { visual, lesson_version: 1 }),
+              event(8, 'turn_finished', { status: 'finished' }),
+            ]),
+      })
+    },
+  ))
+  await open(page)
+  expect(streamQueries).toHaveLength(2)
+  expect(streamQueries[0]).toContain('after_seq=5')
+  expect(streamQueries[1]).toContain('after_seq=6')
+  expect(posts).toHaveLength(0)
+  await expect(page.getByLabel('快排一趟划分').last()).toBeVisible()
+})
+
 test('CURSOR_EXPIRED 后从新 event_floor 自动续流', async ({ page }) => {
   const posts: string[] = []
   page.on('request', request => {

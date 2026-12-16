@@ -1,12 +1,38 @@
 """进阶算例：稀疏矩阵、广义表、并查集、多路归并、置换—选择和败者树。"""
 from __future__ import annotations
 
+import math
+
 from app.services.learning_algorithms.external import loser_steps, replacement_steps
 from app.services.learning_algorithms.sparse import generalized_list_trace, sparse_steps
 from app.services.learning_union_find import union_find_trace
 
 
 def handle(args) -> dict | None:
+    if args.algorithm == "complexity_growth":
+        sizes = [int(value) for value in (args.values or [])]
+        if not sizes or any(size < 2 or size > 99 for size in sizes):
+            raise ValueError("复杂度对照需要 2～99 之间的输入规模 values，如 [8,16,32]。")
+        classes = [
+            ("log₂ n", "O(log n)", lambda n: round(math.log2(n), 4)),
+            ("n", "O(n)", lambda n: n),
+            ("n log₂ n", "O(n log n)", lambda n: round(n * math.log2(n), 4)),
+            ("n²", "O(n²)", lambda n: n * n),
+        ]
+        steps = []
+        for size in sizes:
+            counts = [{"name": name, "order": order, "count": fn(size)} for name, order, fn in classes]
+            steps.append({
+                "n": size,
+                "counts": counts,
+                "text": f"n={size}：" + "，".join(f"{item['order']}≈{item['count']}" for item in counts) + "。",
+            })
+        return {
+            "algorithm": args.algorithm,
+            "description": "比较 O(log n)、O(n)、O(n log n)、O(n²) 在给定规模下的理论增长量；"
+                           "log 以 2 为底，数值是量级估算，不是耗时。",
+            "steps": steps,
+        }
     if args.algorithm in {"sparse_triple", "sparse_cross"}:
         if args.payload is None or not isinstance(args.payload.get("entries"), list):
             raise ValueError("稀疏矩阵演算需要 payload.entries。")

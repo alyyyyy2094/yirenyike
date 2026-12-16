@@ -72,6 +72,51 @@ def heap_sort_first_pass(values: list[int]) -> list[int]:
     return result
 
 
+def bubble_sort_steps(values: list[int]) -> list[dict]:
+    """冒泡排序：每趟把未排序区最大元素下沉到末尾。"""
+    result = list(values)
+    steps = [{
+        "pass": 0, "values": list(result), "moved": [],
+        "text": f"初始数组：{'、'.join(map(str, result))}。",
+    }]
+    for end in range(len(result) - 1, 0, -1):
+        swapped = False
+        for index in range(end):
+            if result[index] > result[index + 1]:
+                result[index], result[index + 1] = result[index + 1], result[index]
+                swapped = True
+        number = len(result) - end
+        steps.append({
+            "pass": number, "values": list(result), "moved": [end],
+            "text": f"第 {number} 趟冒泡后：{'、'.join(map(str, result))}（第 {end + 1} 位已定）。",
+        })
+        if not swapped:
+            break
+    return steps
+
+
+def insertion_sort_steps(values: list[int]) -> list[dict]:
+    """直接插入排序：逐个元素插入到左侧有序区。"""
+    result = list(values)
+    steps = [{
+        "pass": 0, "values": list(result), "moved": [],
+        "text": f"初始数组：{'、'.join(map(str, result))}。",
+    }]
+    for index in range(1, len(result)):
+        key = result[index]
+        position = index - 1
+        while position >= 0 and result[position] > key:
+            result[position + 1] = result[position]
+            position -= 1
+        result[position + 1] = key
+        steps.append({
+            "pass": index, "values": list(result),
+            "moved": list(range(position + 1, index + 1)),
+            "text": f"把 {key} 插入到下标 {position + 1}：{'、'.join(map(str, result))}。",
+        })
+    return steps
+
+
 def selection_sort_steps(values: list[int]) -> list[dict]:
     """简单选择排序：每趟在未排序区选最小元素，与未排序区首位交换。"""
     result = list(values)

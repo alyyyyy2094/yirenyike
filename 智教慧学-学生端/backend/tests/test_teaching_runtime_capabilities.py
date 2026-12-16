@@ -28,6 +28,7 @@ from app.services.teaching_runtime.capabilities import (
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
+from app.services.teaching_runtime.p3.runtime import TeachingRuntime
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
 from app.services.teaching_runtime.p4.state import add_evidence, dump_state, load_state
 
@@ -182,6 +183,11 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
             capability_router=router or FakeRouter("tutor"),
         )
 
+    async def p3_runtime(self):
+        self.db = self.sessions()
+        self.addAsyncCleanup(self.db.close)
+        return TeachingRuntime(self.db)
+
     async def accept(self, runtime, *, request_id: str, message: str,
                      capability: str | None = None, **kwargs):
         return await runtime.accept_turn(101, AcceptRuntimeTurn(
@@ -249,6 +255,127 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         if item["ref"] == f"frame-checkpoint:{accepted.turn_id}")
         self.assertEqual(evidence["kind"], "practice_feedback")
         self.assertIn("复算得到 8", evidence["summary"])
+        self.assertFalse(finished.result.get("formal_effect"))
+
+    async def test_p3_frame_checkpoint_hides_future_frames_then_shows_full_partition(self):
+        # P3 回退路径也提供帧级检查点：作答前只给初态，作答后展示完整一趟。
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.p3_runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="P3 帧级检查点"))
+        waiting = await self.chat_turn(
+            runtime, chat, "p3-frame-checkpoint",
+            "用挖坑法，首元素为枢轴，对 6、3、8、2、7、1 做一趟快排划分，并让我猜一次",
+        )
+        self.assertEqual(waiting.wait.kind, "learner_answer")
+        self.assertIn("low 首次停在哪个大于枢轴的值", waiting.wait.prompt)
+        self.assertIn("8", {item.id for item in waiting.wait.options})
+        artifact = next(item for item in waiting.result["artifacts"] if item["type"] == "simulate_example")
+        self.assertEqual(artifact["data"], {
+            "algorithm": "quick_partition",
+            "initial": {"values": [6, 3, 8, 2, 7, 1], "pivot": 0},
+        })
+        self.assertNotIn('"expected"', waiting.model_dump_json())
+        self.assertNotIn("左指针停位", waiting.model_dump_json())
+
+        accepted = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="p3-frame-checkpoint-ok", selected_option="8",
+            expected_revision=waiting.revision,
+        ))
+        finished = await runtime.run_turn(accepted.turn_id, owner="p3-frame-checkpoint")
+        self.assertIn("这一步答对了", finished.result["response_text"])
+        scene = finished.result["render_hints"]["lesson"]["visuals"][0]
+        self.assertEqual(scene["kind"], "partition")
+        self.assertEqual(scene["values"], [6, 3, 8, 2, 7, 1])
+        self.assertEqual(scene["frames"][-1]["slots"][3], 0)
+        self.assertEqual([value for value in scene["frames"][-1]["slots"] if value is not None],
+                         [5, 1, 3, 0, 4, 2])
+        self.assertFalse(finished.result.get("formal_effect"))
+
+    async def test_p3_binary_search_projects_steps_lesson(self):
+        # W2 结构族走通用 steps 视图；P3 工具结果也必须保留 parameters 才能投影。
+        runtime = await self.p3_runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="P3 折半步骤"))
+        turn = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="p3-binary-steps", message="演示折半查找",
+            capability="practice", conversation_id=chat.id, run_id=None, section_uid=None,
+            command=RuntimeCommand(kind="simulate_example", arguments={
+                "algorithm": "binary_search", "values": [1, 2, 3, 4, 5], "target": 4,
+                "mode": "demonstrate",
+            }),
+        ))
+        finished = await runtime.run_turn(turn.turn_id, owner="p3-binary-steps")
+        visual = finished.result["render_hints"]["lesson"]["visuals"][0]
+        self.assertEqual(visual["kind"], "steps")
+        self.assertEqual(visual["algorithm"], "binary_search")
+        self.assertTrue(visual["frames"])
+        page = await runtime.event_page(101, turn.turn_id, 0)
+        ready = next(event for event in page.events if event["type"] == "lesson_view_ready")
+        self.assertIn("visuals", ready["data"])
+        self.assertTrue(ready["data"]["anchors"])
+        self.assertEqual(ready["data"]["anchors"][0]["artifact_id"], visual["artifact_id"])
+
+    async def test_p3_sequential_list_projects_steps_lesson(self):
+        runtime = await self.p3_runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="P3 顺序表"))
+        turn = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="p3-sequential-steps", message="演示顺序表插入删除",
+            capability="practice", conversation_id=chat.id, run_id=None, section_uid=None,
+            command=RuntimeCommand(kind="simulate_example", arguments={
+                "algorithm": "sequential_list", "values": [20, 30, 40, 50],
+                "list_operations": ["insert:2:25", "delete:3"], "mode": "demonstrate",
+            }),
+        ))
+        finished = await runtime.run_turn(turn.turn_id, owner="p3-sequential-steps")
+        visual = finished.result["render_hints"]["lesson"]["visuals"][0]
+        self.assertEqual(visual["kind"], "steps")
+        self.assertEqual(visual["algorithm"], "sequential_list")
+        self.assertEqual(len(visual["frames"]), 3)
+
+    async def test_p4_sequential_list_edit_creates_comparison_steps(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="顺序表改操作"))
+        first = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="seq-first", message="演示顺序表",
+            capability="practice", conversation_id=chat.id, run_id=None, section_uid=None,
+            command=RuntimeCommand(kind="simulate_example", arguments={
+                "algorithm": "sequential_list", "values": [20, 30, 40, 50],
+                "list_operations": ["insert:2:25"], "mode": "demonstrate",
+            }),
+        ))
+        done = await runtime.run_turn(first.turn_id, owner="seq-first")
+        self.assertEqual(done.status.value, "finished")
+        second = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="seq-edit", message="换一组操作",
+            capability="practice", conversation_id=chat.id, run_id=None, section_uid=None,
+            command=RuntimeCommand(kind="edit_example", arguments={
+                "base_turn_id": first.turn_id,
+                "changes": {"list_operations": ["delete:1"]},
+                "apply": True,
+            }),
+        ))
+        edited = await runtime.run_turn(second.turn_id, owner="seq-edit")
+        data = next(item.data for item in edited.artifacts if item.type == "example_comparison")
+        self.assertEqual(data["after"]["algorithm"], "sequential_list")
+        self.assertEqual(data["changes"]["list_operations"]["after"], ["delete:1"])
+        visual = edited.result["render_hints"]["lesson"]["visuals"][0]
+        self.assertEqual(visual["kind"], "steps")
+        self.assertEqual(visual["algorithm"], "sequential_list")
+
+    async def test_p3_frame_checkpoint_wrong_answer_still_returns_full_partition(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.p3_runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="P3 帧级检查点错答"))
+        waiting = await self.chat_turn(
+            runtime, chat, "p3-frame-checkpoint-wrong",
+            "用挖坑法，首元素为枢轴，对 6、3、8、2、7、1 做一趟快排划分，并让我猜一次",
+        )
+        accepted = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="p3-frame-checkpoint-wrong-resume", answer="3",
+            expected_revision=waiting.revision,
+        ))
+        finished = await runtime.run_turn(accepted.turn_id, owner="p3-frame-checkpoint-wrong")
+        self.assertIn("复算得到 8", finished.result["response_text"])
+        self.assertEqual(finished.result["render_hints"]["lesson"]["visuals"][0]["kind"], "partition")
         self.assertFalse(finished.result.get("formal_effect"))
 
     async def test_natural_quicksort_reference_runs_online_even_with_topic_results(self):

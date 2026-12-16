@@ -38,9 +38,10 @@ Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 class ExampleInput(ToolInput):
     algorithm: Literal[
         "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
-        "stack", "queue", "linked_list", "kmp_next", "quick_partition", "quick_sort", "binary_search", "shortest_path",
-        "dfs", "prim", "topological", "critical_path", "heap_sort", "selection_sort",
-        "merge_sort_full", "radix_sort_full",
+        "stack", "queue", "linked_list", "sequential_list", "complexity_growth",
+        "kmp_next", "quick_partition", "quick_sort", "binary_search", "shortest_path",
+        "dfs", "prim", "kruskal", "bst", "topological", "critical_path", "heap_sort", "selection_sort",
+        "bubble_sort", "insertion_sort", "merge_sort_full", "radix_sort_full",
         "hash_trace",
         "avl_rotate",
         "doubly_linked",
@@ -85,6 +86,7 @@ class ExampleInput(ToolInput):
     ] | None = None
     operations: list[int | str | None] | None = Field(default=None, max_length=12)
     stack_operations: list[str] | None = Field(default=None, max_length=12)
+    list_operations: list[str] | None = Field(default=None, max_length=12)
     list_values: list[Annotated[str, StringConstraints(min_length=1, max_length=120)]] | None = Field(
         default=None, min_length=1, max_length=12,
     )

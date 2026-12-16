@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
-import { layout, type LessonBlock } from './lesson/layout'
+import { layout, type LessonBlock, type Steps } from './lesson/layout'
 import type { RuntimeTurnSnapshot, RuntimeVisualFocus } from '@/api/teachingRuntime'
 import type { VisualSpec } from '@/api/learningExamples'
 import type { MethodDetail } from '@/api/learningMethods'
@@ -20,6 +20,8 @@ const PartitionLesson = defineAsyncComponent(() => import('./lesson/PartitionLes
 const TraversalLesson = defineAsyncComponent(() => import('./lesson/TraversalLesson.vue'))
 const PathLesson = defineAsyncComponent(() => import('./lesson/PathLesson.vue'))
 const QuickSortLesson = defineAsyncComponent(() => import('./lesson/QuickSortLesson.vue'))
+const SequentialListLesson = defineAsyncComponent(() => import('./lesson/SequentialListLesson.vue'))
+const StepsLesson = defineAsyncComponent(() => import('./lesson/StepsLesson.vue'))
 const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
 const props = defineProps<{
   courseId: number | null
@@ -52,7 +54,7 @@ const single = computed(() => {
   const scenes = blocks.value.filter(b=>b.diagram)
   return scenes.length === 1 ? scenes[0] : undefined
 })
-const views: Record<string, { seek:(index:number)=>void; frameId?:()=>string }> = {}
+const views: Record<string, { seek:(index:number)=>void; frameId?:()=>string; preview?:(index:number|null)=>void }> = {}
 const markdowns: Record<string, { focusFrame:(frameId:string)=>void }> = {}
 const restoredViews = new Set<string>()
 function blockForView(key:string) {
@@ -61,7 +63,7 @@ function blockForView(key:string) {
 }
 function setView(key:string, view:unknown) {
   if (!view) return
-  const registered = view as { seek:(index:number)=>void; frameId?:()=>string }
+  const registered = view as { seek:(index:number)=>void; frameId?:()=>string; preview?:(index:number|null)=>void }
   views[key] = registered
   const block = blockForView(key)
   if (!block?.diagram || !props.item.scenarioTurn) return
@@ -86,12 +88,36 @@ function sceneFor(block: LessonBlock) {
   if (block.visualId) return blocks.value.find(item => item.key === block.visualId)?.diagram
   return single.value?.diagram
 }
+function isSequentialListScene(block: LessonBlock) {
+  return block.diagram?.kind === 'steps' && block.diagram.algorithm === 'sequential_list'
+}
+function sequentialScene(block: LessonBlock): Steps {
+  const diagram = block.diagram
+  return diagram && diagram.kind === 'steps'
+    ? diagram
+    : { kind: 'steps', algorithm: '', artifact_id: '', frames: [] }
+}
+function stepsScene(block: LessonBlock): Steps {
+  return sequentialScene(block)
+}
+function stepData(tool: { type: string; raw?: Record<string, unknown> }) {
+  const raw = tool.raw
+  if (!raw) return {}
+  if (tool.type === 'example_comparison' && raw.after && typeof raw.after === 'object') {
+    return raw.after as Record<string, unknown>
+  }
+  return raw
+}
 function visualKey(block: LessonBlock) {
   return block.diagram ? block.key : block.visualId || single.value?.key
 }
 function replay(block: LessonBlock, index:number) {
   const key = visualKey(block)
   if (key) views[key]?.seek(index)
+}
+function hoverReplay(block: LessonBlock, index:number|null) {
+  const key = visualKey(block)
+  if (key) views[key]?.preview?.(index)
 }
 function focusReading(key:string, frameId:string) {
   const text = blocks.value.find(block => block.visualId === key && block.text !== undefined)
@@ -137,6 +163,7 @@ function askMarkdown(block: LessonBlock, question:string, focus?: RuntimeVisualF
         <RuntimeMarkdown v-if="block.text" :ref="el => setMarkdown(block.key, el)" :text="block.text"
           :course-id="courseId" :scene="sceneFor(block)" :turn-id="props.item.scenarioTurn"
           :visual-id="sceneFor(block)?.artifact_id" @seek="replay(block, $event)"
+          @preview="index => hoverReplay(block, index)"
           :preview="suppressExamples" :can-ask="interactive"
           @ask="(question, focus) => askMarkdown(block, question, focus)" />
         <CourseNeighborhood v-if="block.query !== undefined && courseId" :course-id="courseId"
@@ -215,6 +242,15 @@ function askMarkdown(block: LessonBlock, question:string, focus?: RuntimeVisualF
               @frame="onFrame(block, $event)" />
             <QuickSortLesson v-else-if="block.diagram?.kind === 'quicksort'" :ref="el => setView(block.key, el)"
               :scene="block.diagram" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
+              @frame="onFrame(block, $event)" />
+            <SequentialListLesson v-else-if="isSequentialListScene(block)" :ref="el => setView(block.key, el)"
+              :scene="sequentialScene(block)" :can-act="interactive"
+              @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
+              @frame="onFrame(block, $event)" />
+            <StepsLesson v-else-if="block.diagram?.kind === 'steps'" :ref="el => setView(block.key, el)"
+              :scene="stepsScene(block)" :data="stepData(tool)" :can-act="interactive"
               @apply="(changes, frameId) => applyVisual(block, changes, frameId)"
               @ask="(question, entities, frameId) => askVisual(block, question, entities, frameId)"
               @frame="onFrame(block, $event)" />

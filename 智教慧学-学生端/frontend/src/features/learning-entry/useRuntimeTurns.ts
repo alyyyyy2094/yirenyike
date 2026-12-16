@@ -14,10 +14,8 @@ import {
 } from './runtimeChat'
 import { summarizeRuntimeTrace } from './runtimeActivity'
 import {
-  applyLiveEvent, createLiveReply, flushPendingViews, type RuntimeLiveReply,
+  applyLiveEvent, createLiveReply, type RuntimeLiveReply,
 } from './runtimeLive'
-
-const PROVISIONAL_GRACE_MS = 180
 
 interface RuntimeTurnsOptions {
   task: () => RuntimeTaskContext | null
@@ -50,7 +48,6 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
   const waitRevision = ref<number | undefined>()
   const pendingRequest = ref<{ key: string; id: string } | null>(null)
   let currentStream: AbortController | null = null
-  let provisionalTimer: ReturnType<typeof setTimeout> | null = null
 
   function uid(): string {
     return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -87,30 +84,11 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     return snapshot.status === 'accepted' || snapshot.status === 'running'
   }
 
-  function clearProvisionalTimer() {
-    if (!provisionalTimer) return
-    clearTimeout(provisionalTimer)
-    provisionalTimer = null
-  }
-
-  function scheduleProvisionalFlush(live: RuntimeLiveReply) {
-    if (!live.pendingViews.length) {
-      clearProvisionalTimer()
-      return
-    }
-    if (provisionalTimer) return
-    provisionalTimer = setTimeout(() => {
-      provisionalTimer = null
-      if (liveReply.value === live) flushPendingViews(live)
-    }, PROVISIONAL_GRACE_MS)
-  }
-
   function updateProgress(event: RuntimeEvent) {
     const live = liveReply.value
     if (!live) return
     const previous = live.text
     applyLiveEvent(live, event)
-    scheduleProvisionalFlush(live)
     if (live.text === previous) return
     const viewport = options.log.value
     if (viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120) {
@@ -157,7 +135,6 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
       return snapshot
     } finally {
       if (currentStream === controller) {
-        clearProvisionalTimer()
         currentStream = null
         liveReply.value = null
         activeExecution.value = null
@@ -271,7 +248,6 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
     activeTurn.value = null
     activeExecution.value = null
     pendingRequest.value = null
-    clearProvisionalTimer()
     liveReply.value = null
   }
 

@@ -31,6 +31,14 @@ function textEvent(seq: number): RuntimeEvent {
   }
 }
 
+function waitEvent(seq: number): RuntimeEvent {
+  return {
+    protocol_version: '1.0.0', conversation_id: 'chat-1', turn_id: 'turn-1',
+    execution_id: 'exec-1', seq, type: 'wait', created_at: null,
+    data: { kind: 'learner_answer', prompt: '请再想一想。' }, id: `event-${seq}`,
+  }
+}
+
 function hook() {
   return useRuntimeTurns({
     task: () => null, scopeVersion: () => 0, busy: () => false,
@@ -58,15 +66,28 @@ describe('运行中回合的游标恢复', () => {
     vi.useRealTimers()
   })
 
-  it('provisional 视图先缓冲，180ms 后才出现在流式气泡', async () => {
+  it('provisional 视图只有已提交文本或终态到达后才展示，不按固定延时闪现', async () => {
     vi.useFakeTimers()
     const runtime = hook()
     runtime.liveReply.value = createLiveReply()
     runtime.updateProgress(viewEvent('lesson_view_ready', 'a1', 1))
     expect(runtime.liveReply.value?.views).toHaveLength(0)
     expect(runtime.liveReply.value?.pendingViews).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(200)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(runtime.liveReply.value?.views).toHaveLength(0)
+    runtime.updateProgress(textEvent(2))
     expect(runtime.liveReply.value?.views).toHaveLength(1)
+    expect(runtime.liveReply.value?.pendingViews).toHaveLength(0)
+  })
+
+  it('等待在任意长延时后到达也不会闪现 provisional 视图', async () => {
+    vi.useFakeTimers()
+    const runtime = hook()
+    runtime.liveReply.value = createLiveReply()
+    runtime.updateProgress(viewEvent('lesson_view_ready', 'a1', 1))
+    await vi.advanceTimersByTimeAsync(500)
+    runtime.updateProgress(waitEvent(2))
+    expect(runtime.liveReply.value?.views).toHaveLength(0)
     expect(runtime.liveReply.value?.pendingViews).toHaveLength(0)
   })
 

@@ -97,7 +97,37 @@ export interface QuickSort {
   frames: QuickSortFrame[]
   code?: CodeRef
 }
-export type Diagram = Partition | Traversal | PathScene | QuickSort
+export interface StepsFrame {
+  id: string
+  label: string
+  note: string
+  line?: number | null
+}
+export interface Steps {
+  kind: 'steps'
+  artifact_id: string
+  algorithm: string
+  frames: StepsFrame[]
+  parameters?: Record<string, unknown>
+  values?: unknown[]
+  code?: CodeRef
+}
+export type Diagram = Partition | Traversal | PathScene | QuickSort | Steps
+const STEP_ALGORITHMS = [
+  'binary_search', 'stack', 'queue', 'circular_queue', 'linked_list', 'sequential_list',
+  'complexity_growth', 'tree_inorder', 'tree_traversal', 'tree_iterative', 'avl_rotate',
+  'heap_sort', 'selection_sort', 'shell_sort', 'binary_insert', 'bubble_sort', 'insertion_sort',
+  'merge_sort_full', 'radix_sort_full',
+  'shortest_path', 'prim', 'kruskal', 'bst', 'topological', 'critical_path', 'bfs_shortest',
+  'kmp_next', 'hash_trace', 'huffman', 'huffman_decode',
+  'doubly_linked', 'btree_insert', 'bplus_insert', 'bracket_match', 'expression_eval',
+  'number_base_in', 'number_base_out', 'sparse_triple', 'sparse_cross', 'generalized_list',
+  'union_find', 'multiway_merge', 'two_way_merge', 'replacement_selection', 'loser_tree',
+  'forest_traversal',
+  'bplus_order', 'btree_order', 'hash_chain', 'hash_double', 'hash_quadratic', 'hash_rehash',
+  'huffman_optimality', 'inorder_iterative', 'postorder_iterative', 'preorder_iterative',
+  'threaded_inorder', 'traversal_space', 'binary_number',
+]
 export interface KnowledgeVisual {
   kind: 'knowledge'
   query: string
@@ -134,8 +164,8 @@ function validCode(code?: CodeRef) {
 }
 
 function valid(v: Diagram, tool: RuntimeToolResult) {
-  if (!tool.raw || !['simulate_example', 'example_comparison'].includes(tool.type) || !Array.isArray(v.frames)
-    || !v.frames.length || v.frames.length > 120) return false
+  if (!tool.raw || !['simulate_example', 'example_comparison', 'demonstrate_method'].includes(tool.type)
+    || !Array.isArray(v.frames) || !v.frames.length || v.frames.length > 120) return false
   const ids = new Set(v.frames.map(frame => frame.id))
   if (ids.size !== v.frames.length || [...ids].some(id => typeof id !== 'string' || !id)) return false
   if (v.kind === 'partition') {
@@ -187,6 +217,15 @@ function valid(v: Diagram, tool: RuntimeToolResult) {
         && f.sorting.every(([lo, hi]) => lo >= 0 && hi >= lo && hi < size)
         && f.lo >= 0 && f.hi < size && f.lo <= f.hi)
       && validCode(v.code)
+  }
+  if (v.kind === 'steps') {
+    const demoMethod = typeof tool.raw === 'object' && tool.raw
+      ? (tool.raw as Record<string, unknown>).method : undefined
+    return STEP_ALGORITHMS.includes(v.algorithm)
+      && (tool.algorithm === v.algorithm || demoMethod === v.algorithm)
+      && validCode(v.code)
+      && v.frames.every(f => typeof f.label === 'string' && typeof f.note === 'string'
+        && (f.line === undefined || f.line === null || Number.isInteger(f.line)))
   }
   return false
 }

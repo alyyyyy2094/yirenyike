@@ -4,6 +4,8 @@ import StepPlayer from '../../learning-runs/StepPlayer.vue'
 import LessonCheckpoint from './LessonCheckpoint.vue'
 import LessonCode from './LessonCode.vue'
 import LessonEdit from './LessonEdit.vue'
+import LessonModeBar from './LessonModeBar.vue'
+import { useLessonMode } from './mode'
 import type { EditField, Traversal } from './layout'
 
 const props = defineProps<{ scene: Traversal; canAct?: boolean }>()
@@ -16,12 +18,28 @@ const step = ref(0)
 const host = ref<HTMLElement>()
 const player = ref<InstanceType<typeof StepPlayer>>()
 const selected = ref('')
-function seek(index: number) {
+function applySeek(index: number) {
   player.value?.seek(index)
   host.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
-defineExpose({ seek, frameId: () => frame.value.id })
+const mode = useLessonMode(applySeek)
+const { follow, previewIndex, manual, resume, toggle } = mode
+function seek(index: number) {
+  mode.anchorSeek(index)
+}
+function preview(index: number | null) {
+  mode.preview(index)
+}
+function jump(index: number) {
+  applySeek(index)
+}
+defineExpose({ seek, preview, frameId: () => frame.value.id })
 const frame = computed(() => props.scene.frames[step.value])
+const previewLabel = computed(() => {
+  const index = previewIndex.value
+  if (index === null || index < 0 || index >= props.scene.frames.length) return ''
+  return `第 ${index + 1} 次访问`
+})
 watch(step, () => {
   selected.value = ''
   emit('frame', frame.value.id)
@@ -80,7 +98,7 @@ function askSelected() {
         </svg>
         <div class="order">
           <button v-for="(id, i) in scene[mode].slice(0, step + 1)" :key="id" type="button"
-            :aria-label="'回看 ' + mode + ' 访问 ' + id" :aria-pressed="i === step" @click="player?.seek(i)">{{ id }}</button>
+            :aria-label="'回看 ' + mode + ' 访问 ' + id" :aria-pressed="i === step" @click="jump(i)">{{ id }}</button>
         </div>
         <small>{{ mode === 'bfs' ? '队首 → 队尾' : '当前递归路径' }}</small>
         <div>{{ (mode === 'bfs' ? frame.queue : frame.path).join(' · ') || '空' }}</div>
@@ -95,7 +113,8 @@ function askSelected() {
       <button type="button" @click="askSelected">问这个节点</button>
       <button type="button" @click="selected = ''">取消</button>
     </div>
-    <StepPlayer ref="player" v-model="step" :count="scene.frames.length" />
+    <StepPlayer ref="player" v-model="step" :count="scene.frames.length" @manual="manual" />
+    <LessonModeBar :follow="follow" :preview-label="previewLabel" @toggle="toggle" @resume="resume" />
     <LessonCheckpoint v-if="checkpoint" :prompt="checkpoint.prompt" :options="checkpoint.options"
       :answer="checkpoint.answer" />
     <LessonEdit :fields="fields" :disabled="!canAct" @apply="emit('apply', $event, frame.id)" />

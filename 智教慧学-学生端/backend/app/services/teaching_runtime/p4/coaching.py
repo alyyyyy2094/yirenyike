@@ -36,17 +36,6 @@ from app.services.teaching_runtime.p4.state import (
 
 
 class CoachingMixin:
-    async def _checkpoint_pilot_allowed(self, turn, state: RuntimeGraphState) -> bool:
-        return (
-            settings.TEACHING_RUNTIME_CHECKPOINT_PILOT != "off"
-            and turn.conversation_id.startswith("chat-")
-            and not (state.get("task_context") or {}).get("run_id")
-            and not state.get("current_action")
-            and not state.get("pending_actions")
-            and not (turn.input or {}).get("material")
-            and not await self._independent_check(turn.stu_id, state["course_id"], state=state)
-        )
-
     def _checkpoint_pilot_result(self, state, message, method, **details):
         return self._finish_with_artifact(
             {**state, "capability": "practice"}, message, "practice_feedback",

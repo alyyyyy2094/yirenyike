@@ -26,7 +26,7 @@ export function matchFrame(scene: Diagram, sentence: string): number | undefined
       if (f.selected && compact.includes('确定' + f.selected)) hits.push(i)
       if (f.selected && compact.includes('最短路径') && compact.includes(f.selected)) hits.push(i)
     })
-  } else {
+  } else if (scene.kind === 'quicksort') {
     scene.frames.forEach((f, i) => {
       if (f.pivot !== undefined && compact.includes('枢轴' + f.pivot) && compact.includes('下标')) hits.push(i)
       if (f.label === '枢轴归位' && f.pivot_position !== undefined

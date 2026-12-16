@@ -4,6 +4,8 @@ import StepPlayer from '../../learning-runs/StepPlayer.vue'
 import LessonCheckpoint from './LessonCheckpoint.vue'
 import LessonCode from './LessonCode.vue'
 import LessonEdit from './LessonEdit.vue'
+import LessonModeBar from './LessonModeBar.vue'
+import { useLessonMode } from './mode'
 import type { EditField, Partition } from './layout'
 
 const props = defineProps<{ scene: Partition; canAct?: boolean }>()
@@ -16,12 +18,29 @@ const step = ref(0)
 const host = ref<HTMLElement>()
 const player = ref<InstanceType<typeof StepPlayer>>()
 const selected = ref<number | null>(null)
-function seek(index: number) {
+function applySeek(index: number) {
   player.value?.seek(index)
   host.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
-defineExpose({ seek, frameId: () => frame.value.id })
+const mode = useLessonMode(applySeek)
+const { follow, previewIndex, manual, resume, toggle } = mode
+function seek(index: number) {
+  mode.anchorSeek(index)
+}
+function preview(index: number | null) {
+  mode.preview(index)
+}
+function jump(index: number) {
+  applySeek(index)
+}
+defineExpose({ seek, preview, frameId: () => frame.value.id })
 const frame = computed(() => props.scene.frames[step.value])
+const previewLabel = computed(() => {
+  const index = previewIndex.value
+  if (index === null || index < 0 || index >= props.scene.frames.length) return ''
+  const target = props.scene.frames[index]
+  return `第 ${index + 1} 步 · ${target.label}`
+})
 watch(step, () => {
   selected.value = null
   emit('frame', frame.value.id)
@@ -114,10 +133,11 @@ function askSelected() {
     </div>
     <div class="jump" aria-label="定位关键步骤">
       <button v-for="(i, k) in milestones" :key="i" type="button"
-        :aria-pressed="step >= i && (milestones[k + 1] == null || step < milestones[k + 1])" @click="player?.seek(i)">{{ caption(i) }}</button>
+        :aria-pressed="step >= i && (milestones[k + 1] == null || step < milestones[k + 1])" @click="jump(i)">{{ caption(i) }}</button>
     </div>
-    <button v-if="step > 0" type="button" class="back" @click="seek(0)">回到讲解起点</button>
-    <StepPlayer ref="player" v-model="step" :count="scene.frames.length" />
+    <button v-if="step > 0" type="button" class="back" @click="jump(0)">回到讲解起点</button>
+    <StepPlayer ref="player" v-model="step" :count="scene.frames.length" @manual="manual" />
+    <LessonModeBar :follow="follow" :preview-label="previewLabel" @toggle="toggle" @resume="resume" />
     <LessonCheckpoint v-if="checkpoint" :prompt="checkpoint.prompt" :options="checkpoint.options"
       :answer="checkpoint.answer" />
     <LessonCode v-if="scene.code" :code="scene.code" :line="frame.line" />

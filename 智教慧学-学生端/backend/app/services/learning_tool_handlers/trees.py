@@ -7,6 +7,7 @@ from app.services.learning_algorithms.huffman import (
 )
 from app.services.learning_algorithms.tree import (
     avl_steps,
+    bst_trace,
     iterative_trace,
     threaded_steps,
     tree_diagram_from_children,
@@ -47,6 +48,16 @@ def handle(args) -> dict | None:
             "description": f"AVL 树依次插入 {args.values}，每次插入后检查平衡并旋转。",
             "steps": steps,
         }
+    if args.algorithm == "bst":
+        if args.values is None or any(
+            value is not None for value in (
+                args.weights, args.edges, args.weighted_edges, args.start, args.capacity,
+                args.operations, args.root, args.children, args.text, args.pattern, args.payload,
+            )
+        ):
+            raise ValueError("二叉排序树演算需要 values 插入序列，可选 target 查找值。")
+        data = bst_trace(args.values, target=args.target)
+        return {"algorithm": args.algorithm, **data}
     if args.algorithm == "tree_inorder":
         if args.root is None or args.children is None or any(
             value is not None for value in (args.weights, args.edges, args.start, args.capacity, args.operations)

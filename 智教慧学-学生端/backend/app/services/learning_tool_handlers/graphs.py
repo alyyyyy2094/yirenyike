@@ -4,6 +4,7 @@ from __future__ import annotations
 from app.services.learning_algorithms.graph import (
     critical_path_trace,
     dfs_trace,
+    kruskal_trace,
     prim_trace,
     shortest_path_trace,
     topological_trace,
@@ -11,6 +12,31 @@ from app.services.learning_algorithms.graph import (
 
 
 def handle(args) -> dict | None:
+    if args.algorithm == "kruskal":
+        if args.mode != "demonstrate" or args.prediction is not None or args.comparison or args.challenge:
+            raise ValueError("Kruskal 目前只支持演示，不支持自测预测。")
+        if not args.weighted_edges or any(
+            value is not None for value in (
+                args.weights, args.edges, args.values, args.start, args.capacity,
+                args.operations, args.root, args.children,
+            )
+        ):
+            raise ValueError("Kruskal 需要带权边 weighted_edges。")
+        data = kruskal_trace(args.weighted_edges)
+        return {
+            "algorithm": args.algorithm,
+            "description": "Kruskal 最小生成树：按权值从小到大检查每条边，不构成回路就选入。",
+            "graph": {
+                "nodes": data["vertices"],
+                "edges": [{"source": a, "target": b, "weight": w} for a, b, w in data["edges"]],
+                "directed": False,
+            },
+            "selected_edges": [list(edge) for edge in data["selected"]],
+            "summary": data["summary"],
+            "total": data["total"],
+            "connected": data["connected"],
+            "steps": data["steps"],
+        }
     if args.algorithm == "bfs_shortest":
         if not args.edges or not args.start or not args.target_vertex:
             raise ValueError("BFS 无权最短路需要 edges、start 和 target_vertex。")

@@ -725,7 +725,7 @@ watch(() => props.taskContext?.attemptId, () => {
         @open-canvas="openCanvas"
         @restore-scenario="restoreScenario"
       />
-      <RuntimeLiveReply v-if="liveReply" :reply="liveReply" />
+      <RuntimeLiveReply v-if="liveReply" :reply="liveReply" :turn-id="activeTurn || ''" />
     </div>
 
     <RuntimeChatStatus

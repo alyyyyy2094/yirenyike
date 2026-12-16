@@ -107,6 +107,14 @@
     "m1": null
   },
   {
+    "id": "bst",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
     "id": "btree_insert",
     "method": null,
     "executor": true,
@@ -131,6 +139,14 @@
     "m1": null
   },
   {
+    "id": "bubble_sort",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
     "id": "circular_queue",
     "method": null,
     "executor": true,
@@ -140,6 +156,14 @@
     "examples": [
       "circular-queue-01"
     ],
+    "m1": null
+  },
+  {
+    "id": "complexity_growth",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
     "m1": null
   },
   {
@@ -444,6 +468,14 @@
     "m1": null
   },
   {
+    "id": "insertion_sort",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
+    "m1": null
+  },
+  {
     "id": "kmp",
     "method": null,
     "executor": false,
@@ -465,6 +497,14 @@
     "examples": [
       "kmp-next-01"
     ],
+    "m1": null
+  },
+  {
+    "id": "kruskal",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
     "m1": null
   },
   {
@@ -689,6 +729,14 @@
     "examples": [
       "selection-sort-01"
     ],
+    "m1": null
+  },
+  {
+    "id": "sequential_list",
+    "method": null,
+    "executor": true,
+    "inputs": [],
+    "examples": [],
     "m1": null
   },
   {

@@ -20,7 +20,7 @@ const props = defineProps<{
   turnId?: string
   visualId?: string
 }>()
-const emit = defineEmits<{ ask: [question:string, focus?:RuntimeVisualFocus]; seek: [frame:number] }>()
+const emit = defineEmits<{ ask: [question:string, focus?:RuntimeVisualFocus]; seek: [frame:number]; preview: [frame:number|null] }>()
 const root = ref<HTMLElement>()
 const mount = shallowRef<HTMLElement>()
 const current = ref<Topic>()
@@ -87,6 +87,11 @@ function activate(event: MouseEvent) {
     concept.value = target.dataset.term || ''
     top.value = target.getBoundingClientRect().bottom - root.value.getBoundingClientRect().top
   }
+}
+function hoverPreview(event: PointerEvent) {
+  if (event.type === 'pointerout' && (event.relatedTarget as Element | null)?.closest?.('[data-replay]')) return
+  const replay = (event.target as Element | null)?.closest?.<HTMLElement>('[data-replay]')
+  emit('preview', replay ? Number(replay.dataset.replay) : null)
 }
 function ask(action: string) {
   stopTracking()
@@ -230,7 +235,8 @@ const html = computed(() => {
 
 <template>
   <div class="runtime-markdown" @keydown.esc="close">
-    <div ref="root" @click="activate" @selectstart="trackSelection" @pointerup="selectText" @keyup.shift="selectText" v-html="html" />
+    <div ref="root" @click="activate" @selectstart="trackSelection" @pointerup="selectText" @keyup.shift="selectText"
+      @pointerover="hoverPreview" @pointerout="hoverPreview" @pointerleave="emit('preview', null)" v-html="html" />
     <Teleport v-if="mount && current" :to="mount">
       <div class="lab-inline" @pointerup.stop @click.stop>
         <small>独立示例 · {{ topics[current][1] }}</small>

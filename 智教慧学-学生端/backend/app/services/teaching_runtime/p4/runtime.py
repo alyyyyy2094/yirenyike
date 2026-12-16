@@ -107,6 +107,7 @@ from app.services.teaching_runtime.capabilities import (
     tools_for,
 )
 from app.services.teaching_runtime.capabilities.live import LiveCapabilityRouter
+from app.services.teaching_runtime.frame_checkpoint import field_for, looks_like_quick_sort_guess
 from app.services.teaching_runtime.p4 import course_checkpoints, pilot, practice_selection
 from app.services.learning_exercise_features import partition_case
 from app.services.learning_two_evidence import evidence_family, form_key
@@ -182,7 +183,6 @@ _CRITICAL_PATH_GUIDE = (
     "AOV 网用顶点表示活动，两种表示的含义需要区分。"
 )
 _DEMO_ACTION = re.compile(r"演示|演练|跑一遍|走一遍|逐步展示|看.{0,6}(?:流程|过程)|流程图")
-_GUESS_CHECKPOINT = re.compile(r"让我猜|猜一次|先猜|先别告诉|别告诉|不要告诉|我想自己")
 _TOPIC_CONTINUATION = re.compile(
     r"(?:能|可以|请)?(?:给我?|来|出|换|做|练|再来|随机来|随机出)(?:一)?道(?:题|练习)?(?:吗|吧|呢)?[？?。！!]*"
 )
@@ -569,8 +569,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         state = await self._sync_task_context(turn, state)
         user_message = str((turn.input or {}).get("message") or "")
         if (not state.get("resume") and not state.get("steps")
-                and _GUESS_CHECKPOINT.search(user_message)
-                and re.search(r"快排|快速排序", user_message)):
+                and looks_like_quick_sort_guess(user_message)):
             try:
                 problem = pilot.parse_prompt("quick_partition", user_message)
             except ValueError:
@@ -579,7 +578,10 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 checkpoint_state = {**state, "current_action": None, "pending_actions": [],
                                     "message": user_message}
                 if await self._checkpoint_pilot_allowed(turn, checkpoint_state):
-                    return await self._start_frame_checkpoint(turn, checkpoint_state, problem.model_dump())
+                    return await self._start_frame_checkpoint(
+                        turn, checkpoint_state, problem.model_dump(),
+                        field=field_for(user_message),
+                    )
         if (focus := (state.get("task_context") or {}).get("reading_focus")) and not (
             _REFERENCE_REQUEST.search(str(state.get("message") or ""))
             or (state.get("decision") or {}).get("name") == "find_reference"

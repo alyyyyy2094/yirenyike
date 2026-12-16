@@ -14,13 +14,25 @@ from app.services.teaching_runtime.lesson import project_lesson
 TARGET = ROOT / "tests/fixtures/teaching_visuals/v1"
 
 
-def case(message, text, **params):
+def case(message, reply, **params):
     data = simulate_example(ExampleInput(**params)) if params else None
     artifacts = [{
         "artifact_id": "source-1", "status": "validated", "type": "simulate_example",
         "version": "1.0.0", "source_refs": [], "dependency_refs": [],
         "data": {**data, "parameters": params},
     }] if data else []
+    result = project_lesson({"response_text": reply, "artifacts": artifacts}, message)
+    return {"message": message, "result": result}
+
+
+def method_case(message, text, method):
+    from app.services.learning_method_visuals import build_visualization
+
+    data = build_visualization(method)
+    artifacts = [{
+        "artifact_id": "method-1", "status": "validated", "type": "demonstrate_method",
+        "version": "1.0.0", "source_refs": [], "dependency_refs": [], "data": data,
+    }]
     result = project_lesson({"response_text": text, "artifacts": artifacts}, message)
     return {"message": message, "result": result}
 
@@ -55,6 +67,58 @@ def samples():
         "quicksort_changed": case(
             "对 [5,3,8,4,2] 做完整快速排序", "首元素 5 为枢轴。\n\n递归区间继续划分，直到全部就位。",
             algorithm="quick_sort", values=[5, 3, 8, 4, 2],
+        ),
+        "sequential": case(
+            "演示顺序表插入删除", "先在第 2 位插入 25。\n\n再删除第 3 位元素 30。",
+            algorithm="sequential_list", values=[20, 30, 40, 50],
+            list_operations=["insert:2:25", "delete:3"],
+        ),
+        "sequential_changed": case(
+            "在第 1 位插入 99 的顺序表", "在第 1 位插入 99。\n\n后续元素后移一格。",
+            algorithm="sequential_list", values=[20, 30, 40, 50],
+            list_operations=["insert:2:25", "delete:3", "insert:1:99"],
+        ),
+        "complexity": case(
+            "比较 O(log n)、O(n)、O(n log n)、O(n²) 的增长", "比较四种增长阶。\n\nlog 以 2 为底，数值是量级估算。",
+            algorithm="complexity_growth", values=[8, 16],
+        ),
+        "bubble": case(
+            "对 [3, 1, 2] 做冒泡排序", "第一趟把最大的元素下沉到末尾。\n\n第二趟确认剩余部分已经有序。",
+            algorithm="bubble_sort", values=[3, 1, 2],
+        ),
+        "method_space": method_case(
+            "比较递归、BFS、DFS 的辅助空间", "先比较递归与 BFS。\n\n再看 DFS。", "traversal_space",
+        ),
+        "kruskal": case(
+            "用 Kruskal 求最小生成树", "按权值从小到大检查边。\n\n会成环的边跳过。",
+            algorithm="kruskal", weighted_edges=[["A", "B", 4], ["B", "D", 2], ["A", "C", 5], ["C", "D", 3]],
+        ),
+        "bst": case(
+            "按顺序插入二叉排序树并查找", "先插入根结点 50。\n\n再查找 35。",
+            algorithm="bst", values=[50, 20, 35, 70], target=35,
+        ),
+        "search": case(
+            "在有序数组 [1,3,5,7,9] 中折半查找 7",
+            "第 1 步比较中点 5。\n\n第 2 步确认区间 [3,4]，继续比较 7。",
+            algorithm="binary_search", values=[1, 3, 5, 7, 9], target=7,
+        ),
+        "stack": case(
+            "演示栈的入栈和出栈", "先把 A 入栈。\n\n再把 B 入栈，最后出栈 B。",
+            algorithm="stack", stack_operations=["push:A", "push:B", "pop"],
+        ),
+        "tree": case(
+            "中序遍历这棵二叉树", "先访问左子树 B。\n\n再访问根 A，最后访问右子树 C。",
+            algorithm="tree_inorder", root="A", children={"A": {"left": "B", "right": "C"}},
+        ),
+        "kmp": case(
+            "演示 KMP 匹配主串 ababcabc 和模式串 abc",
+            "从主串位置 0 与模式串位置 0 比较。\n\n失配时按 next 数组回退。",
+            algorithm="kmp_next", text="ababcabc", pattern="abc",
+        ),
+        "search_changed": case(
+            "在有序数组 [1,3,5,7,9] 中折半查找 3",
+            "第 1 步比较中点 5。\n\n第 2 步比较 3，查找成功。",
+            algorithm="binary_search", values=[1, 3, 5, 7, 9], target=3,
         ),
     }
 

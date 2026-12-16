@@ -4,6 +4,8 @@ import StepPlayer from '../../learning-runs/StepPlayer.vue'
 import LessonCheckpoint from './LessonCheckpoint.vue'
 import LessonCode from './LessonCode.vue'
 import LessonEdit from './LessonEdit.vue'
+import LessonModeBar from './LessonModeBar.vue'
+import { useLessonMode } from './mode'
 import { previewPath } from './preview'
 import type { EditField, PathScene } from './layout'
 
@@ -21,12 +23,26 @@ const preview = ref<PathScene | null>(null)
 const previewError = ref('')
 const previewing = computed(() => preview.value !== null)
 const scene = computed(() => preview.value ?? props.scene)
-function seek(index: number) {
+function applySeek(index: number) {
   player.value?.seek(index)
   host.value?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
-defineExpose({ seek, frameId: () => frame.value.id })
+const mode = useLessonMode(applySeek)
+const { follow, previewIndex, manual, resume, toggle } = mode
+function seek(index: number) {
+  mode.anchorSeek(index)
+}
+function hoverPreview(index: number | null) {
+  mode.preview(index)
+}
+defineExpose({ seek, preview: hoverPreview, frameId: () => frame.value.id })
 const frame = computed(() => scene.value.frames[Math.min(step.value, Math.max(0, scene.value.frames.length - 1))])
+const previewLabel = computed(() => {
+  const index = previewIndex.value
+  if (index === null || index < 0 || index >= scene.value.frames.length) return ''
+  const target = scene.value.frames[index]
+  return `第 ${index + 1} 步 · ${target.label}`
+})
 watch(step, () => {
   selected.value = ''
   emit('frame', frame.value.id)
@@ -144,7 +160,8 @@ function askSelected() {
       <button type="button" @click="askSelected">问这个顶点</button>
       <button type="button" @click="selected = ''">取消</button>
     </div>
-    <StepPlayer ref="player" v-model="step" :count="scene.frames.length" />
+    <StepPlayer ref="player" v-model="step" :count="scene.frames.length" @manual="manual" />
+    <LessonModeBar :follow="follow" :preview-label="previewLabel" @toggle="toggle" @resume="resume" />
     <LessonCheckpoint v-if="checkpoint" :prompt="checkpoint.prompt" :options="checkpoint.options" :answer="checkpoint.answer" />
     <LessonCode v-if="scene.code" :code="scene.code" :line="frame.line" />
     <LessonEdit :fields="fields" :disabled="!canAct" @preview="onPreview" @apply="applyScene" />
