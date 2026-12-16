@@ -510,6 +510,10 @@ class NodesMixin:
         _, artifact = self._artifact("simulate_example", data, state, {})
         artifact["data"] = {
             **data, "parameters": interactive.public_parameters(graded["parameters"]),
+            "frame_checkpoint": {
+                "correct": correct, "expected": list(expected),
+                "parsed": list(graded["parsed"]), "field": checkpoint.get("field"),
+            },
         }
         return {**state, "phase": "decided", "capability": "practice", "text": reply,
                 "artifact": artifact,

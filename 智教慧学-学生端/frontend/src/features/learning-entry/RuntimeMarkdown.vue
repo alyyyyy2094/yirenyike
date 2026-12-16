@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Diagram } from './lesson/layout'
 import type { RuntimeVisualFocus } from '@/api/teachingRuntime'
-import { matchFrame } from './lesson/anchor'
-import { terms } from './labs/models'
+import { terms } from './glossaryTerms'
 import { placeSelectionPopover } from './selectionPopover'
 
 import { Marked, Renderer } from 'marked'
@@ -13,17 +11,12 @@ import { stripInternalLabels } from './runtimeChat'
 const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
 const props = defineProps<{
   text: string
-  scene?: Diagram
   courseId?: number | null
-  preview?: boolean
   canAsk?: boolean
   turnId?: string
-  visualId?: string
 }>()
 const emit = defineEmits<{
   ask: [question: string, focus?: RuntimeVisualFocus]
-  seek: [frame: number]
-  preview: [frame: number | null]
   'generate-visual': [payload: { anchor_quote: string; selected_text?: string }]
 }>()
 
@@ -170,11 +163,6 @@ function onDocumentKeyup(event: KeyboardEvent) {
 
 function activate(event: MouseEvent) {
   if (selecting || selectionTimer !== undefined) return
-  const replay = (event.target as Element).closest<HTMLElement>('[data-replay]')
-  if (replay) {
-    emit('seek', Number(replay.dataset.replay))
-    return
-  }
   const target = (event.target as Element).closest<HTMLElement>('[data-term]')
   if (!target) {
     if (!(event.target as Element).closest('.reading-pop')) closePopover()
@@ -187,20 +175,9 @@ function activate(event: MouseEvent) {
   })
 }
 
-function hoverPreview(event: PointerEvent) {
-  if (event.type === 'pointerout' && (event.relatedTarget as Element | null)?.closest?.('[data-replay]')) return
-  const replay = (event.target as Element | null)?.closest?.<HTMLElement>('[data-replay]')
-  emit('preview', replay ? Number(replay.dataset.replay) : null)
-}
-
 function ask(action: string) {
   const quoteText = quote.value || concept.value
-  const frame = props.scene ? matchFrame(props.scene, quoteText) : undefined
-  const focus: RuntimeVisualFocus | undefined = props.visualId ? {
-    artifact_id: props.visualId,
-    ...(frame !== undefined && props.scene ? { frame_id: props.scene.frames[frame]?.id } : {}),
-  } : undefined
-  emit('ask', '关于「' + quoteText + '」，' + action, focus)
+  emit('ask', '关于「' + quoteText + '」，' + action)
   window.getSelection()?.removeAllRanges()
   closePopover()
 }
@@ -220,15 +197,6 @@ function generateVisual() {
   window.getSelection()?.removeAllRanges()
   closePopover()
 }
-
-function focusFrame(frameId: string) {
-  const target = root.value?.querySelector<HTMLElement>(`[data-frame="${frameId.replace(/"/g, '\\"')}"]`)
-  if (!target) return
-  target.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  target.classList.add('frame-focus')
-  window.setTimeout(() => target.classList.remove('frame-focus'), 1800)
-}
-defineExpose({ focusFrame })
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, char => ({
@@ -310,19 +278,6 @@ const html = computed(() => {
       }
     }
   }
-  if (props.scene) {
-    for (const item of template.content.querySelectorAll('p,li')) {
-      if (item.querySelector('pre,code,li,a,.katex') || item.closest('.inline-flow')) continue
-      const index = matchFrame(props.scene, item.textContent || '')
-      if (index === undefined) continue
-      const replay = document.createElement('button')
-      replay.type = 'button'
-      replay.dataset.replay = String(index)
-      replay.dataset.frame = props.scene.frames[index]?.id ?? ''
-      replay.textContent = '↶ 回看这步'
-      item.append(replay)
-    }
-  }
   return template.innerHTML
 })
 
@@ -338,8 +293,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="runtime-markdown" @keydown.esc="closePopover">
-    <div ref="root" @click="activate" @pointerdown="startSelection"
-      @pointerover="hoverPreview" @pointerout="hoverPreview" @pointerleave="emit('preview', null)" v-html="html" />
+    <div ref="root" @click="activate" @pointerdown="startSelection" v-html="html" />
     <Teleport to="body">
       <aside v-if="concept || quote" ref="popover" class="reading-pop"
         :style="{ left: position.left + 'px', top: position.top + 'px', visibility: popoverSize.width ? 'visible' : 'hidden' }"
