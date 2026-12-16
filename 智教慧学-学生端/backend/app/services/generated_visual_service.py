@@ -114,35 +114,44 @@ async def generate_visual(
     turn = await _owned_turn(db, student, turn_id)
     result = dict(turn.result or {})
     mode = request.mode
+    effective_mode = mode
+    prompt_tokens = 0
+    completion_tokens = 0
+
+    def skip(reason: str) -> RuntimeVisualGenerationResult:
+        _log("skipped", turn_id=turn_id, mode=effective_mode, reason=reason,
+             prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
+        return _skipped(reason)
+
     if turn.status != "finished" or not result:
-        return _skipped("turn_not_finished")
+        return skip("turn_not_finished")
     hints = result.get("render_hints") if isinstance(result.get("render_hints"), dict) else {}
     if hints.get("text_only") is True or is_text_only(str((turn.input or {}).get("message") or "")):
-        return _skipped("text_only")
+        return skip("text_only")
     if result.get("formal_effect") or result.get("error"):
-        return _skipped("formal_or_error_turn")
+        return skip("formal_or_error_turn")
     if await _independent_guard(db, student, turn):
-        return _skipped("independent_check")
+        return skip("independent_check")
 
     switch = settings.TEACHING_RUNTIME_GENERATED_VISUALS
     if switch == "off":
-        return _skipped("disabled")
+        return skip("disabled")
     message = str((turn.input or {}).get("message") or "")
     explicit = request.mode == "explicit" or (
         request.mode == "auto" and visual_expectation(message) == "explicit"
     )
     effective_mode = "explicit" if explicit else request.mode
     if effective_mode == "auto" and not settings.TEACHING_RUNTIME_GENERATED_VISUAL_AUTO_ENABLED:
-        return _skipped("auto_disabled")
+        return skip("auto_disabled")
     if switch == "shadow":
-        return _skipped("shadow_mode")
+        return skip("shadow_mode")
 
     answer_text = str(result.get("response_text") or result.get("text") or "").strip()
     if not answer_text:
-        return _skipped("empty_answer")
+        return skip("empty_answer")
     if len(answer_text) > 8000:
         reason = "回答超过 8000 字，暂不能生成互动图" if mode == "manual" else "answer_too_long"
-        return _skipped(reason)
+        return skip(reason)
 
     artifacts = list(result.get("artifacts") or [])
     stored_payload = result.get("generated_visual_requests")
@@ -165,20 +174,18 @@ async def generate_visual(
         if isinstance(item, dict) and item.get("type") == "generated_visual"
     ]
     if len(generated) >= settings.TEACHING_RUNTIME_GENERATED_VISUAL_MAX_PER_TURN:
-        return _skipped("max_per_turn")
+        return skip("max_per_turn")
     if effective_mode == "auto":
         auto_count = sum(
             1 for item in generated
             if isinstance(item.get("data"), dict) and item["data"].get("mode") == "auto"
         )
         if auto_count >= settings.TEACHING_RUNTIME_GENERATED_VISUAL_MAX_AUTO_PER_ANSWER:
-            return _skipped("max_auto_per_answer")
+            return skip("max_auto_per_answer")
 
     client = client or PlanningClient()
     authoritative = public_authoritative_data(result)
     existing_kinds = _existing_kinds(result)
-    prompt_tokens = 0
-    completion_tokens = 0
     plan: dict[str, Any] | None = None
     validated: dict[str, Any]
     try:
@@ -201,9 +208,9 @@ async def generate_visual(
             completion_tokens += c_tokens
             plan = validate_plan(raw_plan, answer_text)
             if not plan.get("needed"):
-                return _skipped("not_needed")
+                return skip("not_needed")
             if effective_mode == "auto" and plan.get("illustrative"):
-                return _skipped("illustrative_not_auto")
+                return skip("illustrative_not_auto")
 
         generate_input: dict[str, Any] = {
             "student_id": str(student),
@@ -238,7 +245,7 @@ async def generate_visual(
             max_html_bytes=settings.TEACHING_RUNTIME_GENERATED_VISUAL_MAX_HTML_BYTES,
         )
         if effective_mode == "auto" and validated.get("illustrative"):
-            return _skipped("illustrative_not_auto")
+            return skip("illustrative_not_auto")
     except HTTPException as exc:
         _log("failed", turn_id=turn_id, mode=effective_mode, reason=str(exc.detail)[:200])
         return RuntimeVisualGenerationResult(status="failed", reason="模型服务暂不可用")
