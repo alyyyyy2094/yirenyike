@@ -220,6 +220,72 @@ describe('runtime chat adapter', () => {
     expect(JSON.stringify(reply.tools[0])).not.toContain('Dijkstra')
   })
 
+  it('extracts a prerequisite gap card without answer keys', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'gap-1', type: 'diagnosis_report', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [],
+        data: {
+          probe_issued: true,
+          prerequisite_gap: {
+            status: 'ok',
+            current: { node_name: '广度优先搜索' },
+            gaps: [{
+              node_uid: 'uid-matrix', node_name: '邻接矩阵', depth: 1, relation: '使用',
+              strength: 'soft', mastery: { degree: 1.2, answered: 2, status: 'weak' },
+              evidence: { text: '邻接矩阵' },
+              why: { available: true, text: '邻接矩阵' },
+              where: { available: false, text: '' },
+              what_if_missing: { available: false, text: '' },
+              probe: { available: false },
+            }, {
+              node_uid: 'uid-traversal', node_name: '图的遍历', depth: 1, relation: '依赖',
+              strength: 'hard', mastery: { degree: 2.21, answered: 4, status: 'weak' },
+              evidence: { text: '先理解图的遍历与访问标记。' },
+              why: { available: true, text: '先理解图的遍历与访问标记。' },
+              where: { available: false, text: '' },
+              what_if_missing: { available: true, text: '会出现 D 重复入队。' },
+              probe: { available: true },
+            }],
+            decision: { recommended: 'probe_prerequisite', node_uid: 'uid-traversal' },
+          },
+        },
+      }],
+    }))
+    expect(reply.tools).toHaveLength(1)
+    expect(reply.tools[0]).toMatchObject({
+      type: 'diagnosis_report', label: '先修检查',
+      prerequisite: {
+        kind: 'gap', currentName: '广度优先搜索', prerequisiteName: '图的遍历',
+        masteryDegree: 2.21, masteryStatus: 'weak', answered: 4,
+        why: '先理解图的遍历与访问标记。', whatIf: '会出现 D 重复入队。',
+        recommended: 'probe_prerequisite', probeAvailable: true, probeIssued: true,
+      },
+    })
+    expect(reply.tools[0]?.prerequisite?.where).toBeUndefined()
+  })
+
+  it('extracts a prerequisite probe result card', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'probe-1', type: 'practice_feedback', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [],
+        data: {
+          prerequisite_probe: true, current_node: '广度优先搜索', prerequisite: '图的遍历',
+          mastery: { degree: 2.21, answered: 4, status: 'weak' },
+          correct: false, recorded_grade: false, branch: 'remediate_prerequisite',
+          recommended: 'remediate_prerequisite',
+        },
+      }],
+    }))
+    expect(reply.tools[0]?.label).toBe('先修检查')
+    expect(reply.tools[0]?.prerequisite).toMatchObject({
+      kind: 'probe_result', currentName: '广度优先搜索', prerequisiteName: '图的遍历',
+      masteryDegree: 2.21, masteryStatus: 'weak', answered: 4, correct: false,
+      branch: 'remediate_prerequisite', recordedGrade: false,
+    })
+  })
+
   it('keeps shortest path graph and trace for drawing', () => {
     const reply = extractRuntimeReply(snapshot({
       artifacts: [{

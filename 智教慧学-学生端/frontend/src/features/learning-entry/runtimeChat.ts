@@ -45,6 +45,27 @@ export interface RuntimeTaskContext {
   methods?: string[]
 }
 
+export interface RuntimePrerequisiteCard {
+  kind: 'gap' | 'probe_result'
+  status?: string
+  currentName?: string
+  prerequisiteName?: string
+  masteryDegree?: number
+  masteryStatus?: string
+  answered?: number
+  relation?: string
+  evidence?: string
+  why?: string
+  where?: string
+  whatIf?: string
+  recommended?: string
+  probeAvailable?: boolean
+  probeIssued?: boolean
+  correct?: boolean
+  branch?: string
+  recordedGrade?: boolean
+}
+
 export interface RuntimeToolResult {
   id: string
   type: string
@@ -65,6 +86,7 @@ export interface RuntimeToolResult {
   trace?: ShortestStep[]
   raw?: Record<string, unknown>
   process?: AlgorithmProcess
+  prerequisite?: RuntimePrerequisiteCard
 }
 
 export interface AlgorithmProcess {
@@ -204,14 +226,105 @@ const toolLabels: Record<string, string> = {
   list_resumable_runs: '可续接任务',
 }
 
+function textValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function numberValue(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function recordValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined
+}
+
+function masteryFields(mastery: unknown) {
+  const record = recordValue(mastery)
+  return {
+    masteryDegree: numberValue(record?.degree),
+    masteryStatus: textValue(record?.status),
+    answered: numberValue(record?.answered),
+  }
+}
+
+function availableText(value: unknown): string | undefined {
+  const record = recordValue(value)
+  return record?.available === true ? textValue(record.text) : undefined
+}
+
+function prerequisiteCard(artifact: RuntimeTurnSnapshot['artifacts'][number]): RuntimePrerequisiteCard | undefined {
+  const data = recordValue(artifact.data) || {}
+  if (artifact.type === 'practice_feedback' && data.prerequisite_probe === true) {
+    return {
+      kind: 'probe_result',
+      currentName: textValue(data.current_node),
+      prerequisiteName: textValue(data.prerequisite),
+      ...masteryFields(data.mastery),
+      evidence: textValue(recordValue(data.evidence)?.text),
+      why: availableText(data.why),
+      where: availableText(data.where),
+      whatIf: availableText(data.what_if_missing),
+      correct: typeof data.correct === 'boolean' ? data.correct : undefined,
+      branch: textValue(data.branch),
+      recommended: textValue(data.recommended),
+      recordedGrade: typeof data.recorded_grade === 'boolean' ? data.recorded_grade : undefined,
+    }
+  }
+  const gap = recordValue(data.prerequisite_gap)
+  if (artifact.type === 'diagnosis_report' && gap) {
+    const gaps = Array.isArray(gap.gaps)
+      ? gap.gaps.map(recordValue).filter((item): item is Record<string, unknown> => !!item)
+      : []
+    const current = recordValue(gap.current)
+    const decision = recordValue(gap.decision)
+    const decisionUid = textValue(decision?.node_uid)
+    const top = (decisionUid ? gaps.find(row => textValue(row.node_uid) === decisionUid) : undefined)
+      || gaps[0]
+    if (!top) {
+      return {
+        kind: 'gap',
+        status: textValue(gap.status),
+        currentName: textValue(current?.node_name),
+        recommended: textValue(decision?.recommended),
+        probeIssued: data.probe_issued === true,
+      }
+    }
+    const probe = recordValue(top.probe)
+    return {
+      kind: 'gap',
+      status: textValue(gap.status),
+      currentName: textValue(current?.node_name),
+      prerequisiteName: textValue(top.node_name),
+      ...masteryFields(top.mastery),
+      relation: textValue(top.relation),
+      evidence: textValue(recordValue(top.evidence)?.text),
+      why: availableText(top.why),
+      where: availableText(top.where),
+      whatIf: availableText(top.what_if_missing),
+      recommended: textValue(decision?.recommended),
+      probeAvailable: probe?.available === true,
+      probeIssued: data.probe_issued === true,
+    }
+  }
+  return undefined
+}
+
 function artifactTools(snapshot: RuntimeTurnSnapshot): RuntimeToolResult[] {
   const seen = new Set<string>()
   const seenUrls = new Set<string>()
   const tools: RuntimeToolResult[] = []
   for (const artifact of snapshot.artifacts || []) {
-    if (!Object.prototype.hasOwnProperty.call(toolLabels, artifact.type) || seen.has(artifact.artifact_id)) continue
+    const prerequisite = prerequisiteCard(artifact)
+    if (!prerequisite && !Object.prototype.hasOwnProperty.call(toolLabels, artifact.type)) continue
+    if (seen.has(artifact.artifact_id)) continue
     seen.add(artifact.artifact_id)
-    tools.push(artifactTool(artifact, seenUrls))
+    const tool = artifactTool(artifact, seenUrls)
+    if (prerequisite) {
+      tool.label = '先修检查'
+      tool.prerequisite = prerequisite
+    }
+    tools.push(tool)
   }
   return tools
 }

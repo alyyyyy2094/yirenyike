@@ -152,6 +152,21 @@ function askMarkdown(block: LessonBlock, question:string, focus?: RuntimeVisualF
   emit('ask', question)
 }
 
+const prerequisiteStatusLabels: Record<string, string> = {
+  weak: '薄弱', unseen: '未确认', developing: '发展中', mastered: '已掌握', ambiguous: '身份待核对',
+}
+const prerequisiteDecisionLabels: Record<string, string> = {
+  probe_prerequisite: '先做一道前置检查题',
+  review_prerequisite: '先回看或补练前置',
+  explain_only: '只解释，先确认前置是否空白',
+  keep_current: '继续当前知识点',
+}
+function prerequisiteStatusLabel(value: string) {
+  return prerequisiteStatusLabels[value] || value
+}
+function prerequisiteDecisionLabel(value: string) {
+  return prerequisiteDecisionLabels[value] || value
+}
 </script>
 
 <template>
@@ -171,11 +186,47 @@ function askMarkdown(block: LessonBlock, question:string, focus?: RuntimeVisualF
           :graph-name="block.graphName" :node-name="block.nodeName" :can-ask="interactive"
           @ask="(question, focus) => emit('ask', question, focus)" />
         <div v-for="tool in block.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw || tool.process }">
-          <template v-if="!tool.raw && !tool.process">
+          <template v-if="!tool.raw && !tool.process && !tool.prerequisite">
             <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
             <span v-if="tool.title || tool.sectionName">{{ tool.title || tool.sectionName }}</span>
             <span v-if="tool.runCount != null">{{ tool.runCount }} 条可续接</span>
           </template>
+          <div v-if="tool.prerequisite" class="runtime-chat-prerequisite">
+            <div class="prerequisite-head">
+              <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
+              <span v-if="tool.prerequisite.currentName || tool.prerequisite.prerequisiteName">
+                {{ tool.prerequisite.currentName || '当前知识点' }}
+                <span aria-hidden="true"> → </span>
+                {{ tool.prerequisite.prerequisiteName || '前置知识点' }}
+              </span>
+              <span v-if="tool.prerequisite.correct === true" class="prerequisite-ok">检查通过</span>
+              <span v-else-if="tool.prerequisite.correct === false" class="prerequisite-warn">检查未通过</span>
+              <span v-else-if="tool.prerequisite.probeIssued" class="prerequisite-pending">已发一道检查题</span>
+            </div>
+            <div v-if="tool.prerequisite.masteryStatus" class="prerequisite-line">
+              前置掌握度 {{ tool.prerequisite.masteryDegree ?? 0 }}/5
+              <template v-if="tool.prerequisite.answered != null">（答过 {{ tool.prerequisite.answered }} 次）</template>
+              · {{ prerequisiteStatusLabel(tool.prerequisite.masteryStatus) }}
+            </div>
+            <div v-if="tool.prerequisite.evidence" class="prerequisite-line">证据：{{ tool.prerequisite.evidence }}</div>
+            <div v-if="tool.prerequisite.why" class="prerequisite-line">为什么：{{ tool.prerequisite.why }}</div>
+            <div v-else-if="tool.prerequisite.kind === 'gap' && tool.prerequisite.prerequisiteName" class="prerequisite-line">
+              教材未登记这条依赖的用法说明，不补写。
+            </div>
+            <div v-if="tool.prerequisite.where" class="prerequisite-line">在哪一步：{{ tool.prerequisite.where }}</div>
+            <div v-if="tool.prerequisite.whatIf" class="prerequisite-line">不补会怎样：{{ tool.prerequisite.whatIf }}</div>
+            <div v-if="tool.prerequisite.recommended" class="prerequisite-line">
+              建议：{{ prerequisiteDecisionLabel(tool.prerequisite.recommended) }}
+            </div>
+            <div v-if="tool.prerequisite.branch" class="prerequisite-line">
+              {{ tool.prerequisite.branch === 'return_to_current'
+                ? '已回到当前知识点继续补练'
+                : '先补这个前置，再回到当前知识点' }}
+            </div>
+            <div v-if="tool.prerequisite.recordedGrade === false" class="prerequisite-note">
+              检查不计分、不写掌握度。
+            </div>
+          </div>
           <ul v-if="tool.links?.length" class="runtime-chat-sources">
             <li v-for="source in tool.links" :key="source.url">
               <strong v-if="tool.type === 'find_reference'">{{ source.title }}</strong>
@@ -318,4 +369,16 @@ function askMarkdown(block: LessonBlock, question:string, focus?: RuntimeVisualF
 .pit-question { display:flex; gap:4px; overflow-x:auto; padding:4px 0; }
 .pit-question span { flex:1; padding:6px; min-width:34px; max-width:70px; font-weight:600; text-align:center; background:var(--bg-content); border-radius:8px; }
 .pit-question .pivot { color:var(--color-primary); background:var(--accent-soft); }
+.runtime-chat-prerequisite {
+  flex: 1 1 100%; min-width: 0; margin-top: 2px; padding: 8px 10px;
+  border: 1px solid var(--bg-divider, #313244); border-radius: 8px;
+  background: var(--bg-container, var(--bg-secondary)); color: var(--text-primary);
+  font-size: 12.5px; line-height: 1.6;
+}
+.prerequisite-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.prerequisite-line { overflow-wrap: anywhere; }
+.prerequisite-ok { color: var(--color-success, #a6e3a1); font-weight: 600; }
+.prerequisite-warn { color: var(--color-warning, #f9e2af); font-weight: 600; }
+.prerequisite-pending { color: var(--color-primary, #f5c2e7); font-weight: 600; }
+.prerequisite-note { color: var(--text-secondary, #a6adc8); }
 </style>

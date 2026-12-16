@@ -1,10 +1,13 @@
 """AgentArts 代理和入站适配共用原 FastAPI 工作台的端到端测试。"""
 from datetime import timedelta
+import json
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from pydantic import SecretStr
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.agentarts_entrypoint import app as cloud_app
@@ -20,6 +23,12 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
     def test_only_workspace_proxy_is_registered(self):
         paths = {route.path for route in app.routes if "/agentarts/" in getattr(route, "path", "")}
         self.assertEqual(paths, {"/api/agentarts/workspace/runtime/{path:path}"})
+
+    def test_workspace_session_prefix_is_configurable(self):
+        from app.core.agentarts_workspace import workspace_session
+        self.assertEqual(workspace_session(7), "workspace-exec1-u7")
+        with patch.object(settings, "AGENTARTS_WORKSPACE_SESSION_PREFIX", "workspace-exec2-u"):
+            self.assertEqual(workspace_session(7), "workspace-exec2-u7")
 
     async def asyncSetUp(self):
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -129,6 +138,130 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
         foreign = await self.client.get(resumed_path, headers=self.authorization(102))
         self.assertEqual(foreign.status_code, 404, foreign.text)
         self.assertEqual(self.agentarts_requests[-1], "workspace-exec1-u102")
+
+    async def test_prerequisite_probe_wait_resume_through_agentarts(self):
+        from app.models.learning_run import LearningPreviewExposure
+        from app.models.teaching_runtime import LearningTurn
+        from app.services.teaching_runtime.p4 import course_checkpoints
+        from app.services.teaching_runtime.p4.roles import RolesMixin
+
+        question = course_checkpoints.select_question("section:3.3", "", "probe", set())
+        self.assertIsNotNone(question)
+        gap = {
+            "schema_version": "prerequisite-gap.v1",
+            "status": "ok",
+            "message": "",
+            "current": {
+                "node_uid": "uid-bfs", "node_name": "广度优先搜索",
+                "section_uid": "uid-6.3", "focus": "fifo",
+            },
+            "gaps": [{
+                "node_uid": "uid-fifo", "node_name": "先进先出", "depth": 2,
+                "mastery": {"degree": 2.33, "answered": 3, "status": "weak"},
+                "evidence": {"text": "先进先出 FIFO"},
+                "why": {"available": True, "text": "先进先出 FIFO"},
+                "where": {"available": False, "text": ""},
+                "what_if_missing": {"available": True, "text": "只看入队顺序会先出 D。"},
+                "probe": {"available": True, "topic_key": "section:3.3", "section_code": "3.3",
+                          "kind": "queue_fifo", "question_hint": "判断队列顺序。"},
+            }],
+            "decision": {
+                "recommended": "probe_prerequisite", "reason": "测试",
+                "current_action": "keep_current", "fallback": "继续当前补练。",
+                "node_uid": "uid-fifo", "node_name": "先进先出",
+            },
+            "writes_mastery": False,
+        }
+        report = SimpleNamespace(model_dump=lambda mode="json": {
+            "status": "resolved", "section_name": "6.3 图的遍历",
+            "recent_errors": [], "stuck_points": [], "mistake_patterns": [],
+        })
+        with patch.multiple(
+            settings,
+            TEACHING_RUNTIME_TEACHING_ENABLED=True,
+            TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on",
+            TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=False,
+            TEACHING_RUNTIME_CANARY_PERCENT=100,
+        ), patch.object(
+            RolesMixin, "_resolve_node_context",
+            new=AsyncMock(return_value=("uid-bfs", "uid-6.3")),
+        ), patch(
+            "app.services.learning_section_service.LearningSectionService.diagnose",
+            new=AsyncMock(return_value=report),
+        ), patch(
+            "app.services.prerequisite_gap_service.PrerequisiteGapService.build",
+            new=AsyncMock(return_value=gap),
+        ), patch(
+            "app.services.prerequisite_probe.select_probe",
+            new=lambda *args, **kwargs: question,
+        ):
+            conversation = await self.client.post(
+                f"{self.prefix}/conversations", headers=self.auth, json={"course_id": 10},
+            )
+            self.assertEqual(conversation.status_code, 200, conversation.text)
+            created = await self.client.post(
+                f"{self.prefix}/turns", headers=self.auth, json={
+                    "course_id": 10, "conversation_id": conversation.json()["id"],
+                    "request_id": "cloud-prereq-diagnose",
+                    "message": "我 BFS 广度优先搜索第 3 步队首搞反了，是不是前面没学好、前置的知识没掌握？",
+                    "capability": "diagnose",
+                    "command": {"kind": "auto", "arguments": {}},
+                },
+            )
+            self.assertEqual(created.status_code, 200, created.text)
+            turn_id = created.json()["turn_id"]
+            snapshot_path = f"{self.prefix}/turns/{turn_id}"
+            snapshot = (await self.client.get(snapshot_path, headers=self.auth)).json()
+            self.assertEqual(snapshot["status"], "waiting")
+            self.assertTrue(snapshot["wait"]["binding"]["prerequisite_probe"])
+            self.assertNotIn('"key"', json.dumps(snapshot["wait"], ensure_ascii=False))
+            artifact = next(
+                item for item in snapshot["artifacts"] if item["type"] == "diagnosis_report")
+            self.assertTrue(artifact["data"].get("probe_issued"))
+            self.assertEqual(
+                artifact["data"]["prerequisite_gap"]["decision"]["recommended"],
+                "probe_prerequisite",
+            )
+            trace = await self.client.get(snapshot_path + "/trace", headers=self.auth)
+            self.assertEqual(trace.json()["accepted_site"], "agentarts")
+            events = await self.client.get(
+                f"{snapshot_path}/events?after_seq=0&follow=true",
+                headers={**self.auth, "Accept": "text/event-stream"},
+            )
+            self.assertEqual(events.status_code, 200, events.text)
+            self.assertIn("prerequisite_gap", events.text)
+
+            async with self.sessions() as db:
+                row = await db.get(LearningTurn, turn_id)
+                key = row.wait_payload["prerequisite_probe"]["question"]["key"]
+                exposure = (await db.execute(select(LearningPreviewExposure).where(
+                    LearningPreviewExposure.source_id == f"probe:{turn_id}",
+                ))).scalars().first()
+                self.assertIsNotNone(exposure)
+                self.assertEqual(exposure.source_kind, "runtime_preview")
+                self.assertEqual(exposure.variant_signature, question.shape)
+            self.assertEqual(snapshot["wait"]["prompt"], question.prompt())
+
+            resume = await self.client.post(
+                f"{self.prefix}/waits/{snapshot['wait']['wait_id']}/resume",
+                headers=self.auth,
+                json={"request_id": "cloud-prereq-resume", "selected_option": key,
+                      "answer_kind": "choice"},
+            )
+            self.assertEqual(resume.status_code, 200, resume.text)
+            resumed_path = f"{self.prefix}/turns/{resume.json()['turn_id']}"
+            finished = (await self.client.get(resumed_path, headers=self.auth)).json()
+            self.assertEqual(finished["status"], "finished")
+            feedback = next(
+                item for item in finished["artifacts"] if item["type"] == "practice_feedback")
+            self.assertEqual(feedback["data"]["branch"], "return_to_current")
+            self.assertTrue(feedback["data"]["correct"])
+            self.assertFalse(feedback["data"]["recorded_grade"])
+            resumed_trace = (
+                await self.client.get(resumed_path + "/trace", headers=self.auth)
+            ).json()
+            self.assertEqual(resumed_trace["accepted_site"], "agentarts")
+            self.assertEqual(resumed_trace["steps"][0]["site"], "agentarts")
 
     async def test_cloud_scope_and_short_lived_credential(self):
         health = await self.cloud.get("/ping")

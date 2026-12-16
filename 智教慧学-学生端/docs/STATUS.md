@@ -1,7 +1,8 @@
 # STATUS — 项目当前状态
 > 口径速查（2026-12-14）：学生端更新学习空间与交互动效。竞赛入口在 AgentArts 中直接运行原工作台和学习 Agent。旧高代码 v21 的独立前端、任务桥和会话服务已从代码中移除。工作台对齐复合请求的子动作，并接续待答时的换题型与联网请求。修复学生端 12 处路由链接，复验练习页和 404 页的返回入口。练习页切题后隔离旧题的 OCR、AI 分析和问答响应，开始提交后也丢弃迟到的 OCR。OI Wiki 撤回规则覆盖正式站和预览站。微知识点逐项检查误区，迁移继续校验单一 head 与已登记的版本链。当前课程覆盖清单同步 DFS、Dijkstra 的证据路径。历史 Agent 模型链路修复见[状态快照](engineering/STATUS历史快照-截至-2026-12-04.md)。
-> - A 层：47/47 小节各有至少一个可判分检查点。
-> - 方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0；47×10 能力矩阵 ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
+> - A 层：47/47 小节各有至少一个可判分检查点；方法级：47 个方法级行 = 45 个方法项 + 2 个细目标；`trace_ready` 44，`not_applicable` 3，`missing` 0；47×10 能力矩阵 ready 269 / partial 137 / review 49 / n/a 15，`missing` 0；工程闸门 PASS，完整发布就绪 NO。
+## 先修诊断与前置检查（2026-12-14～15，负责人：CommandCode，分支 `feat/prerequisite-gap-20261214`）
+- [x] R0+R1+R2：计划入库并完成纯函数与 M1 接线。真实图 **358/941**，247 条先修边全部 trusted，缺 `layer`/`review_status` 0、同名节点 0，掌握度 456 行中 2 行无 UID；**发现真实图没有“BFS→队列 FIFO”直接先修边**，最接近 `图→图的遍历→广度优先搜索` 与 `队列→先进先出`，M2 场景需再确认。R2 新增 `prerequisite_gap_service.py`、`trace_prerequisite_gap`（仅 P4）、P4 诊断 `off/shadow/on`、G9 可信边/UID 优先/`ambiguous` 与接口文档；定向 **64 项**通过。 R3+R4：主场景 `广度优先搜索` + `discovery` + 学生 67 → `图的遍历`（2.21/5、weak、direct、hard）；软先修 `使用/基于` 已接入（方向反向、置信上限 medium、硬先修优先），真实库 `广度优先搜索` + `fifo` 学生 67 → `先进先出`（depth 2、soft、weak、direct、medium，probe `section:3.3`）；学生 66 discovery 仍 `explain_only`、掌握度哈希不变。真实模型 E2E（学生 67，`auto→diagnose(llm)`）：BFS+fifo 出 `section:3.3` 检查题，答对回当前/答错转 3.3 前置练习，`compare_trace→where`、浏览器先修小卡与真实等待题均通过；修复真实回合 focus/节点解析、预览曝光 `source_kind`、同错因 `queue` 别名。后端 **91 项**、前端 `runtimeChat` **24 项**、`vue-tsc` 与文档自检通过；M4 未做。AgentArts 移植分支 `feat/agentarts-prerequisite-gap-20261215` 复用同一 backend/前端，补 AgentArts 入口等待/恢复 E2E（10 passed）、可配置 `AGENTARTS_WORKSPACE_SESSION_PREFIX` 与云端开关/发布步骤；未推送 SWR/未更新云端运行时。
 ## 学生端空间、交互动效与算法实验室（2026-12-14，负责人 Codex）
 - [x] P0～P3 分级留白、导航与反馈动效、工作台专注学习、练习收起辅导、方法演示变速播放与三档动效。三轮复核已对齐工作台标题、输入、工具栏和练习操作，调整书桌首屏。新增 P1～P3 九项独立实验、段落内展开、术语与划词追问，使用本地样例和概念关系。405 项单测、生产构建和 21 项模拟接口浏览器回归通过，未调用真实模型。修正热力图日期格粘连，工作台按原文展示重点、易错点与顺序图，支持按段落插入分步演示，已移除固定 BFS 示例。已登录 Edge 实测桌面和 390px 展示，未提交真实练习或学习任务。已整理[动态教学交互计划](plans/一人一课-对话工作台动态可视化与教学交互-计划-2026-12-14.md)，M0/M1 接入原题快排、同图遍历和课程子图，见[接口](interfaces/对话工作台动态教学视图-接口-2026-12-14.md)及[验收](verification/对话工作台动态教学视图-验收-2026-12-14.md)。阶段 A 已补真实模型/双账号/真实图谱链路与帧级正式检查点，见下条。
 - [x] 2026-12-14 阶段 1～3（负责人：Codex，分支 `codex/learning-labs-20261214`）：工作台新增 `visual_focus` 图上选点契约与回合/产物/帧/实体校验；快排 pit/swap/lomuto 身份轨迹、完整快排和 Dijkstra 并列路径；v2 多段锚点与 `blocks/links`；图上改条件 V2/V3 应用与恢复、唯一上一版“那改成 6 呢”；分区/遍历/路径/快排局部自测（不计分）、实体追问、代码行联动；课程邻居先修事实门禁、作答证据、列表键盘和已验证节点引用。后端相关 **239 passed / 115 subtests**、AI **14 passed**、前端 **413 项**、`vue-tsc`、生产构建和 **32 项**模拟浏览器回归通过。未调用真实模型，正式服务端预测状态机、流式、W2/W3 全量、真实双账号和 AgentArts 云端仍待验；见[接口](interfaces/对话工作台动态教学视图-接口-2026-12-14.md)与[验收](verification/对话工作台动态教学视图-验收-2026-12-14.md)。
@@ -12,7 +13,6 @@
 ## AgentArts v21 退场（2026-12-12，负责人：Codex）
 - [x] 清理旧版独立入口、会话与任务桥。后端定向 25 项、前端 392 项、类型检查、竞赛构建与接口基线通过。[退场验证](verification/AgentArts竞赛学生网页验收-2026-12-11.md#v21-退场验证2026-12-12)
 > 以下高代码和竞赛页 v21 条目仅为历史记录，不再作为部署指引。
-
 ## AgentArts 云端部署、真实 MCP 与高代码运行时（2026-12-10，负责人：项目维护者）
 - [x] ECS `ecs-ff19`（2C4G，贵阳一，公网 IP 见部署环境）部署 PostgreSQL 16 + AGE 1.5 + pgvector 0.5、Redis 7、backend、最小 AGE 只读服务与 Caddy HTTPS；恢复 `chuma` 060（75 学生 / 512 题 / 403 切片 / 8 任务）。未备案域名被 80/443 的 Host/SNI 拦截，改用 Let's Encrypt IP 证书（shortlived + `default_sni`）；公网 MCP 走随机能力路径，由 Caddy 注入 30 天学生令牌。
 - [x] 低代码应用 `yirenyike-teaching-agent` 接入 7 工具 MCP，版本 `v21261210142355` 部署成功；网页分享范围已改回“所有租户可用”，但网页渠道仍报 `AgentArts.11010304`。**高代码运行时 `yirenyike-highcode`（ARM64 镜像 `teaching-agent:v3`、API Key 入站）已部署**，底层为 ECS 完整 `agents/learning_agent` 服务 + backend `/sections/tutor`；API Key 调用 6.3 证据、BFS 演算、6.3/7.2 全量辅导均 200。

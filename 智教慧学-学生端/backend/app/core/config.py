@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     AGENTARTS_WORKSPACE_INVOKE_URL: str = ""
     AGENTARTS_WORKSPACE_API_KEY: SecretStr = SecretStr("")
     AGENTARTS_WORKSPACE_RUNTIME: bool = False
+    AGENTARTS_WORKSPACE_SESSION_PREFIX: str = Field(
+        default="workspace-exec1-u", pattern=r"^[A-Za-z0-9-]{1,32}$",
+    )
     AGENTARTS_TIMEOUT_SECONDS: float = Field(default=120.0, ge=5, le=300)
 
     # 图快照：按 KgGraph 版本缓存 AI 全量图，普通学情读取不再每次拉全图。
@@ -120,6 +123,8 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_TEACHING_ENABLED: bool = False
     # 全课程带练默认用固定题，影子和主动选题仅在原双专题记录或对照。
     TEACHING_RUNTIME_CHECKPOINT_PILOT: Literal["off", "fixed", "shadow", "active"] = "fixed"
+    # 先修诊断：off=关闭；shadow=只计算记录不展示；on=展示并允许建议前置检查。
+    TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS: Literal["off", "shadow", "on"] = "off"
     TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS: int = Field(default=3, ge=1, le=8)
     TEACHING_RUNTIME_EXPERT_CALLS: int = Field(default=1, ge=0, le=3)
     TEACHING_RUNTIME_TOOL_CALLS: int = Field(default=4, ge=0, le=10)

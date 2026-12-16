@@ -29,6 +29,7 @@ function toggle(event: Event) {
 const names: Record<string, string> = {
   agentarts: 'AgentArts', ecs: 'ECS', turn_started: '开始执行', capability_selected: '选择教学能力',
   tool_finished: '工具返回', artifact_validated: '校验结果', turn_finished: '回合结束',
+  prerequisite_gap: '先修缺口', prerequisite_probe_observed: '前置检查结果',
   turn_failed: '执行失败', turn_cancelled: '执行已停止', wait_created: '等待学生回复',
   formal_effect_applied: '学习记录已更新', '/route-capability': '意图路由', '/v2/plan': '学习规划',
   '/replan-local': '调整计划', '/choose-learning-tool': '选择工具', '/workspace/step': '工作台决策',

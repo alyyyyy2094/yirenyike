@@ -3,8 +3,13 @@ from __future__ import annotations
 
 from typing import Any
 from uuid import uuid4
+import json
+import re
 
+from app.core.config import settings
+from app.services.teaching_runtime.capabilities import FREE_TEXT_OPTION
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState
+from app.services.teaching_runtime.p4.actions import consecutive_misses
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.state import TeachingState
 
@@ -22,8 +27,17 @@ class RolesMixin:
     async def _diagnose_turn(self, turn, state: RuntimeGraphState,
                              message: str) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
-        section_uid = str((state.get("task_context") or {}).get("section_uid") or "") or (
+        task_context = state.get("task_context") or {}
+        section_uid = str(task_context.get("section_uid") or "") or (
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else "")
+        node_uid = str(task_context.get("node_uid") or teaching.goal.node_uid or "").strip()
+        if not node_uid and teaching.goal.scope.startswith("node:"):
+            node_uid = teaching.goal.scope[5:]
+        if not node_uid:
+            resolved_uid, resolved_section = await self._resolve_node_context(state, message)
+            node_uid = resolved_uid or ""
+            if not section_uid and resolved_section:
+                section_uid = resolved_section
         facts: list[str] = []
         hypotheses: list[str] = []
         unknowns: list[str] = []
@@ -67,12 +81,454 @@ class RolesMixin:
                 data["section_name"] = "整课"
             except Exception as exc:
                 unknowns.append(f"学情证据暂不可用：{str(exc)[:120]}")
+        prerequisite_mode = settings.TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS
+        focus = self._resolve_focus(teaching, state, str(message or ""))
+        trigger = bool(re.search(
+            r"为什么|是不是|基础|先修|前置|卡在哪|诊断|总错|没学好", str(message or ""),
+        ))
+        if not trigger and focus:
+            evidence_focus = "queue" if focus == "fifo" else focus
+            trigger = consecutive_misses(teaching.strategy_attempts, focus=evidence_focus) >= 2
+        deviation = self._first_deviation(teaching, state)
+        gap: dict[str, Any] | None = None
+        if prerequisite_mode != "off" and node_uid:
+            try:
+                from app.services.prerequisite_gap_service import (
+                    PrerequisiteGapRequest,
+                    PrerequisiteGapService,
+                )
+
+                gap = await PrerequisiteGapService().build(
+                    self.db, int(state["student_id"]),
+                    PrerequisiteGapRequest(
+                        course_id=int(state["course_id"]),
+                        node_uid=node_uid,
+                        section_uid=section_uid or None,
+                        focus=focus,
+                        step=deviation.get("step"),
+                        field=deviation.get("field"),
+                        chosen=deviation.get("chosen"),
+                        expected=deviation.get("expected"),
+                        max_depth=2,
+                    ),
+                )
+                await self._event(turn, "prerequisite_gap", gap, commit=False)
+                if prerequisite_mode == "on" and trigger:
+                    if deviation:
+                        data["first_deviation"] = deviation
+                    data["prerequisite_gap"] = gap
+                    top_top = self._gap_top(gap)
+                    if gap.get("status") == "ok" and top_top:
+                        top = top_top
+                        mastery = top.get("mastery") or {}
+                        facts.append(
+                            f"前置：{top.get('node_name')}；掌握度 {mastery.get('degree')}/5；"
+                            f"答过 {mastery.get('answered')} 次；状态 {mastery.get('status')}；"
+                            f"证据：{str((top.get('evidence') or {}).get('text') or '')[:100]}"
+                        )
+                        decision = gap.get("decision") or {}
+                        hypotheses.append(
+                            f"可能与前置“{top.get('node_name')}”未稳住有关；"
+                            f"建议 {decision.get('recommended')}，需检查题验证。"
+                        )
+                        unknowns.append("是否为前置缺口尚未验证；本诊断不写掌握度。")
+                    else:
+                        unknowns.append(
+                            f"先修诊断状态：{gap.get('status')}；{gap.get('message') or ''}"
+                        )
+            except Exception as exc:
+                unknowns.append(f"先修诊断暂不可用：{str(exc)[:120]}")
+
         text_lines = ["诊断（只读，不写掌握度）"]
         text_lines += [f"事实：{item}" for item in facts[:5]] or ["事实：暂时没有可核验的本人证据。"]
         text_lines += [f"暂定假设：{item}" for item in hypotheses[:4]]
         text_lines += [f"未知：{item}" for item in unknowns[:4]]
         text_lines.append("下一步：先做一道独立验证或补先修，再根据结果更新判断。")
-        return self._finish_with_artifact(state, "\n".join(text_lines), "diagnosis_report", data)
+        text = "\n".join(text_lines)
+        top = self._gap_top(gap) if (
+            prerequisite_mode == "on" and trigger and gap
+            and gap.get("status") == "ok"
+        ) else None
+        if top:
+            decision = gap.get("decision") or {}
+            recommended = str(decision.get("recommended") or "keep_current")
+            mastery_status = (top.get("mastery") or {}).get("status")
+            if recommended == "probe_prerequisite" and (top.get("probe") or {}).get("available"):
+                issued = await self._issue_prerequisite_probe(turn, state, data, text, gap, top)
+                if issued is not None:
+                    return issued
+                text += (
+                    f"\n\n暂时没有可用的前置检查题，建议先回看或补练前置"
+                    f"“{top.get('node_name')}”。"
+                )
+            elif recommended == "explain_only" and mastery_status == "unseen":
+                text += (
+                    f"\n\n前置“{top.get('node_name')}”还没有作答记录，只能算“未确认”，不判薄弱。"
+                    "要不要先做一道检查题确认？"
+                )
+            elif recommended in {"review_prerequisite", "probe_prerequisite"}:
+                text += f"\n\n建议先回看或补练前置“{top.get('node_name')}”，再回到当前知识点。"
+        return self._finish_with_artifact(state, text, "diagnosis_report", data)
+
+
+    async def _resolve_node_context(self, state: RuntimeGraphState,
+                                    message: str) -> tuple[str | None, str | None]:
+        from app.services.course_scope import load_scope
+        from app.services.learning_target_service import build_index, direct_sections
+        from app.services.prerequisite_gap import resolve_node_by_text
+
+        try:
+            _, graph_data, _ = await load_scope(self.db, int(state["course_id"]))
+        except Exception:
+            return None, None
+        nodes = graph_data.get("nodes") or []
+        node = resolve_node_by_text(nodes, message)
+        if node is None:
+            return None, None
+        node_uid = str(node.get("uid") or "").strip() or None
+        section_uid = None
+        try:
+            sections = direct_sections(build_index(graph_data), node)
+            if len(sections) == 1:
+                section_uid = str(sections[0].get("uid") or "").strip() or None
+        except Exception:
+            pass
+        return node_uid, section_uid
+
+    @staticmethod
+    def _focus_from_text(value: str) -> str | None:
+        text = str(value or "").strip().lower()
+        if not text:
+            return None
+        if any(key in text for key in ("队首", "出队", "先进先出", "front", "next_vertex", "queue_state")):
+            return "fifo"
+        if any(key in text for key in (
+            "重复入队", "标记", "发现", "visited", "duplicate_enqueue", "访问序列",
+        )):
+            return "discovery"
+        if any(key in text for key in ("方向", "队尾")):
+            return "orientation"
+        if any(key in text for key in ("枢轴", "pivot")):
+            return "pivot"
+        if any(key in text for key in ("扫描", "指针")):
+            return "scan"
+        if any(key in text for key in ("坑", "填")):
+            return "hole"
+        return None
+
+    def _resolve_focus(self, teaching: TeachingState, state: RuntimeGraphState,
+                       message: str) -> str | None:
+        explicit = str(
+            (state.get("current_action") or {}).get("focus") or state.get("focus") or ""
+        ).strip()
+        if explicit:
+            return explicit
+        from_message = self._focus_from_text(message)
+        if from_message:
+            return from_message
+        for item in reversed(teaching.evidence):
+            data = item.data or {}
+            if item.kind == "first_deviation":
+                raw = str(data.get("focus") or "").strip()
+                if raw in {"queue", "fifo"}:
+                    return "fifo"
+                if raw in {"discovery", "orientation", "scan", "hole", "pivot"}:
+                    return raw
+            if item.kind == "practice_feedback":
+                difference = data.get("difference")
+                values = [
+                    data.get("form"), data.get("field"),
+                    difference.get("label") if isinstance(difference, dict) else None,
+                ]
+                for value in values:
+                    focus = self._focus_from_text(str(value or ""))
+                    if focus:
+                        return focus
+            if item.kind in {"compare_trace", "first_deviation"} and (
+                data.get("status") == "difference" or data.get("step") is not None
+            ):
+                field = str(data.get("field") or "").strip()
+                if field in {"queue", "front", "rear", "count", "next_vertex", "queue_state"}:
+                    return "fifo"
+                if field in {"visited", "node", "stack"}:
+                    return "discovery"
+        return None
+
+    @staticmethod
+    def _gap_top(gap: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not isinstance(gap, dict):
+            return None
+        gaps = gap.get("gaps") or []
+        if not gaps:
+            return None
+        uid = (gap.get("decision") or {}).get("node_uid")
+        if uid:
+            for item in gaps:
+                if isinstance(item, dict) and item.get("node_uid") == uid:
+                    return item
+        return gaps[0] if isinstance(gaps[0], dict) else None
+
+    @staticmethod
+    def _deviation_text(value: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, (list, tuple)):
+            text = " ".join(str(item) for item in value)
+        elif isinstance(value, dict):
+            text = json.dumps(value, ensure_ascii=False)
+        else:
+            text = str(value)
+        text = " ".join(text.split())
+        return text[:120] or None
+
+    def _deviation_payload(self, data: dict[str, Any]) -> dict[str, Any]:
+        raw_step = data.get("step")
+        try:
+            step = int(raw_step) if raw_step is not None else None
+        except (TypeError, ValueError):
+            step = None
+        field = str(data.get("field") or "").strip()[:40] or None
+        return {
+            "step": step,
+            "field": field,
+            "chosen": self._deviation_text(data.get("chosen")),
+            "expected": self._deviation_text(data.get("expected")),
+        }
+
+    def _first_deviation(self, teaching: TeachingState, state: RuntimeGraphState) -> dict[str, Any]:
+        tool = state.get("tool_result") or {}
+        if isinstance(tool, dict) and tool.get("status") == "difference":
+            payload = self._deviation_payload(tool)
+            if any(payload.values()):
+                return payload
+        for item in reversed(teaching.evidence):
+            data = item.data or {}
+            if item.kind in {"compare_trace", "first_deviation"} and (
+                data.get("status") == "difference" or data.get("step") is not None
+            ):
+                payload = self._deviation_payload(data)
+                if any(payload.values()):
+                    return payload
+        for item in reversed(teaching.evidence):
+            if item.kind != "practice_feedback":
+                continue
+            difference = (item.data or {}).get("difference")
+            if not isinstance(difference, dict) or difference.get("chosen") is None:
+                continue
+            label = str(difference.get("label") or "").strip()
+            step = None
+            field = label[:40] or None
+            matched = re.fullmatch(r"第\s*(\d+)\s*步\s*(.+)", label)
+            if matched:
+                step = int(matched.group(1))
+                field = matched.group(2).strip()[:40] or None
+            return {
+                "step": step,
+                "field": field,
+                "chosen": self._deviation_text(difference.get("chosen")),
+                "expected": self._deviation_text(difference.get("expected")),
+            }
+        return {}
+
+
+    async def _issue_prerequisite_probe(self, turn, state: RuntimeGraphState,
+                                        data: dict[str, Any], text: str,
+                                        gap: dict[str, Any], top: dict[str, Any]) -> RuntimeGraphState | None:
+        from app.services.learning_general_resources import exposed_rule_variants
+        from app.services.learning_preview_exposure import record_preview_exposure
+        from app.services.prerequisite_probe import select_probe
+
+        student = int(state["student_id"])
+        course_id = int(state["course_id"])
+        try:
+            seen = await exposed_rule_variants(self.db, student, course_id)
+        except Exception:
+            seen = set()
+        question = select_probe(top.get("node_name"), seen=seen)
+        if question is None:
+            return None
+        try:
+            exposure = await record_preview_exposure(
+                self.db, student=student, course_id=course_id,
+                source_kind="runtime_preview", source_id=f"probe:{getattr(turn, 'id', '')}",
+                variant_signature=question.shape,
+            )
+            if exposure is None:
+                return None
+        except Exception:
+            # 曝光记录失败不阻断诊断；题目仍带结构签名，后续判分不写掌握度。
+            pass
+        probe_descriptor = top.get("probe") or {}
+        prerequisite = {
+            "node_uid": top.get("node_uid"),
+            "node_name": top.get("node_name"),
+            "depth": top.get("depth"),
+            "mastery": top.get("mastery"),
+            "why": top.get("why"),
+            "where": top.get("where"),
+            "what_if_missing": top.get("what_if_missing"),
+            "evidence": top.get("evidence"),
+            "decision": gap.get("decision"),
+        }
+        payload = {
+            "version": 1,
+            "prerequisite": prerequisite,
+            "current": gap.get("current"),
+            "question": question.model_dump(mode="json"),
+            "section_code": str(probe_descriptor.get("section_code") or ""),
+            "topic_key": str(probe_descriptor.get("topic_key") or ""),
+            "recorded_grade": False,
+        }
+        lines = [text]
+        why = top.get("why") or {}
+        where = top.get("where") or {}
+        what_if = top.get("what_if_missing") or {}
+        if why.get("available"):
+            lines.append(f"为什么：{why.get('text')}")
+        if where.get("available"):
+            lines.append(f"在哪一步：{where.get('text')}")
+        if what_if.get("available"):
+            lines.append(f"不补会怎样：{what_if.get('text')}")
+        lines.append("下面是一道前置检查题（不计分、不写掌握度）。答对回当前知识点，答错先补这个前置。")
+        diagnosis_text = "\n".join(lines)
+        options = [
+            {"id": key, "label": key, "description": str(value)[:200]}
+            for key, value in (question.choices or {}).items()
+        ]
+        artifact = {
+            "artifact_id": f"artifact-{uuid4().hex[:20]}",
+            "type": "diagnosis_report", "version": "1.0.0", "status": "validated",
+            "source_refs": ["prerequisite_gap:v1"], "dependency_refs": [],
+            "data": {**data, "probe_issued": True},
+        }
+        next_state = {
+            **state,
+            "partial_replies": [diagnosis_text],
+            "artifacts": [*(state.get("artifacts") or []), artifact],
+        }
+        return await self._wait_state(turn, next_state, {
+            "wait_kind": "learner_answer",
+            "prompt": question.prompt(),
+            "binding": {"capability": "diagnose", "prerequisite_probe": True},
+            "wait_payload": {
+                "prerequisite_probe": payload,
+                "current_action": state.get("current_action"),
+            },
+            "options": options[:4],
+            "allow_free_text": True,
+            "free_text_label": "输入作答",
+        })
+
+
+    async def _prerequisite_probe_wait(self, turn, state: RuntimeGraphState,
+                                       probe: dict[str, Any], feedback: str = "") -> RuntimeGraphState:
+        from app.services.teaching_runtime.p4 import course_checkpoints
+
+        try:
+            question = course_checkpoints.RuleQuestion.model_validate(probe.get("question") or {})
+        except Exception:
+            return self._finish_with_artifact(
+                state, "这道前置检查题已失效，可以继续当前知识点。", "teaching_response", {},
+            )
+        prompt = question.prompt()
+        if feedback:
+            prompt = f"{feedback}\n\n{prompt}"
+        options = [
+            {"id": key, "label": key, "description": str(value)[:200]}
+            for key, value in (question.choices or {}).items()
+        ]
+        return await self._wait_state(turn, state, {
+            "wait_kind": "learner_answer",
+            "prompt": prompt,
+            "binding": {"capability": "diagnose", "prerequisite_probe": True},
+            "wait_payload": {
+                "prerequisite_probe": probe,
+                "current_action": state.get("current_action"),
+            },
+            "options": options[:4],
+            "allow_free_text": True,
+            "free_text_label": "输入作答",
+        })
+
+
+    async def _resume_prerequisite_probe(self, turn, state: RuntimeGraphState,
+                                         resume: dict[str, Any],
+                                         probe: dict[str, Any]) -> RuntimeGraphState:
+        from app.services.teaching_runtime.p4 import course_checkpoints
+
+        try:
+            question = course_checkpoints.RuleQuestion.model_validate(probe.get("question") or {})
+        except Exception:
+            return self._finish_with_artifact(
+                state, "这道前置检查题已失效，可以继续当前知识点。", "teaching_response", {},
+            )
+        selected = str(resume.get("selected_option") or "").strip()
+        raw = selected if selected and selected != FREE_TEXT_OPTION else str(resume.get("answer") or "").strip()
+        if not raw:
+            return await self._prerequisite_probe_wait(turn, state, probe, "请选择一个选项，或输入答案。")
+        parsed = question.answer(raw)
+        if parsed is None:
+            return await self._prerequisite_probe_wait(
+                turn, state, probe, "请按题面要求作答：选择一个选项，或按顺序填写答案。",
+            )
+        expected = tuple(question.key.split(",")) if question.answer_fields else (question.key,)
+        correct = parsed == expected
+        prerequisite = probe.get("prerequisite") or {}
+        current = probe.get("current") or {}
+        branch = "return_to_current" if correct else "remediate_prerequisite"
+        result_data = {
+            "prerequisite_probe": True,
+            "prerequisite": prerequisite.get("node_name"),
+            "prerequisite_uid": prerequisite.get("node_uid"),
+            "current_node": current.get("node_name"),
+            "mastery": prerequisite.get("mastery"),
+            "evidence": prerequisite.get("evidence"),
+            "why": prerequisite.get("why"),
+            "where": prerequisite.get("where"),
+            "what_if_missing": prerequisite.get("what_if_missing"),
+            "correct": correct,
+            "recorded_grade": False,
+            "branch": branch,
+            "recommended": "keep_current" if correct else "remediate_prerequisite",
+        }
+        await self._event(turn, "prerequisite_probe_observed", {
+            "prerequisite": prerequisite.get("node_name"),
+            "prerequisite_uid": prerequisite.get("node_uid"),
+            "correct": correct,
+            "recorded_grade": False,
+            "branch": branch,
+            "question_shape": question.shape,
+        }, commit=False)
+        if correct:
+            text = (
+                f"前置“{prerequisite.get('node_name')}”检查通过。"
+                f"回到当前知识点“{current.get('node_name') or '当前知识点'}”继续补练；"
+                "本题不计分、不写掌握度。"
+            )
+            return self._finish_with_artifact(state, text, "practice_feedback", result_data)
+        feedback = (
+            f"前置“{prerequisite.get('node_name')}”这一步还没稳住。"
+            f"先补这个前置，再回到“{current.get('node_name') or '当前知识点'}”。"
+            "本题不计分、不写掌握度。"
+        )
+        artifact = {
+            "artifact_id": f"artifact-{uuid4().hex[:20]}",
+            "type": "practice_feedback", "version": "1.0.0", "status": "validated",
+            "source_refs": ["prerequisite_probe:v1"], "dependency_refs": [],
+            "data": result_data,
+        }
+        state = {
+            **state,
+            "partial_replies": [feedback],
+            "artifacts": [*(state.get("artifacts") or []), artifact],
+        }
+        section_code = str(probe.get("section_code") or "").strip()
+        if section_code:
+            state = await self._switch_capability(turn, state, "practice")
+            return await self._reviewed_practice(turn, state, section_code)
+        return self._finish_with_artifact(
+            {**state, "partial_replies": []}, feedback, "practice_feedback", result_data,
+        )
 
 
     async def _plan_turn(self, turn, state: RuntimeGraphState,

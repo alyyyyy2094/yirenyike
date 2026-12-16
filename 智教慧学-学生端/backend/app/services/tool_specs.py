@@ -120,6 +120,14 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         action="按学生已记录的步号核对 BFS 队列（起点入队=第1步、每次扩展=下一步）、循环队列 front/rear/count 或二叉树中序 node/stack/visited；只核对已记录步骤。",
         arguments='{"algorithm":"bfs","edges":[["A","B"],["A","C"]],"start":"A","checkpoints":[{"step":3,"queue":["D"]}]}；中序用 {"algorithm":"tree_inorder","root":"A","children":{"A":{"left":"B","right":"C"},"B":{"left":"D","right":null}},"checkpoints":[{"step":2,"node":"B","stack":["A","B"],"visited":[]}]}',
     ),
+    "trace_prerequisite_gap": _spec(
+        "trace_prerequisite_gap",
+        "沿可信先修边回溯当前知识点的前置缺口，返回掌握度、why/where 和是否建议检查；只读，不写掌握度。",
+        "先修诊断", scope=COURSE, allow=False, personalization=True, course=True, timeout=8.0,
+        surfaces=("p4",),
+        action="沿可信先修边回溯当前节点的 2–3 层先修，join 本人掌握度；只读，不写掌握度、不发题。",
+        arguments='{"course_id":"由服务端注入","node_uid":"当前知识节点 UID","section_uid":"可选小节 UID","focus":"fifo","step":3,"field":"next_vertex","chosen":"D","expected":"C","max_depth":2}',
+    ),
     "read_learning_evidence": _spec(
         "read_learning_evidence",
         "读取本人指定课程小节的错答证据、卡点与学习进度；不返回题面或标准答案。",

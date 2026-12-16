@@ -82,10 +82,11 @@ DIAGNOSE = CapabilitySpec(
     label="诊断",
     description="学情、错因、卡点和先修诊断；只读，不写掌握度。",
     prompt_pack="diagnose",
-    tools=("read_learning_evidence", "read_learning_history", "read_learning_memory"),
+    tools=("read_learning_evidence", "read_learning_history", "read_learning_memory",
+           "trace_prerequisite_gap"),
     required_context=("course_id",),
     answer_policy="full",
-    artifact_types=("diagnosis_report", "teaching_response"),
+    artifact_types=("diagnosis_report", "practice_feedback", "teaching_response"),
 )
 
 PLAN = CapabilitySpec(

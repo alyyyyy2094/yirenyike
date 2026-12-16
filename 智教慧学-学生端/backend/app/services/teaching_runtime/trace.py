@@ -21,6 +21,8 @@ _STAGE_LABELS = {
     "expert_started": ("专家", "开始按需专家"),
     "expert_finished": ("专家", "专家返回"),
     "expert_error": ("专家", "专家失败"),
+    "prerequisite_gap": ("先修", "已计算先修缺口候选"),
+    "prerequisite_probe_observed": ("先修", "前置检查题已核对"),
     "formal_effect_applied": ("正式命令", "正式命令已应用"),
     "formal_effect_failed": ("正式命令", "正式命令失败"),
     "wait": ("等待", "等待学生补充"),
@@ -48,6 +50,17 @@ def trace_entries(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             summary = str(data.get("intent") or "")
         elif event_type in {"tool_started", "tool_finished", "tool_error"}:
             summary = tool or ""
+        elif event_type == "prerequisite_gap":
+            decision = data.get("decision") or {}
+            gaps = data.get("gaps") or []
+            top = str((gaps[0] or {}).get("node_name") or "") if gaps and isinstance(gaps[0], dict) else ""
+            summary = f"{data.get('status') or ''}：{decision.get('recommended') or ''}"
+            if top:
+                summary += f"（{top}）"
+        elif event_type == "prerequisite_probe_observed":
+            summary = f"{data.get('prerequisite') or ''}：{'通过' if data.get('correct') else '未通过'}"
+            if data.get("branch"):
+                summary += f" / {data.get('branch')}"
         elif event_type == "artifact_validated":
             summary = str(data.get("type") or "")
         elif event_type == "lesson_view_ready":

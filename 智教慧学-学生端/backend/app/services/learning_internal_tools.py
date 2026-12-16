@@ -3,7 +3,10 @@ from typing import Annotated
 
 from pydantic import Field
 
+from app.core.config import settings
+
 from app.schemas.learning_run import PositiveId
+from app.services.kg_relations import PREREQ_RELATIONS, SOFT_PREREQUISITE_RELATIONS
 from app.schemas.learning_section import DiagnoseSectionRequest
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
 from app.services.learning_run_service import LearningRunService
@@ -28,6 +31,20 @@ class LearningMemoryInput(ToolInput):
     detail_key: Annotated[str, Field(min_length=1, max_length=120)] | None = None
     node_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
     limit: Annotated[int, Field(ge=1, le=20)] = 8
+
+
+class PrerequisiteGapInput(ToolInput):
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: PositiveId
+    node_uid: Annotated[str, Field(min_length=1, max_length=160)]
+    section_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
+    focus: Annotated[str, Field(min_length=1, max_length=40)] | None = None
+    step: Annotated[int, Field(ge=1, le=200)] | None = None
+    field: Annotated[str, Field(min_length=1, max_length=40)] | None = None
+    chosen: Annotated[str, Field(max_length=120)] | None = None
+    expected: Annotated[str, Field(max_length=120)] | None = None
+    max_depth: Annotated[int, Field(ge=1, le=3)] = 2
 
 
 async def read_learning_evidence(args, db, student):
@@ -56,6 +73,41 @@ async def read_learning_memory(args, db, student):
         db, student, args.course_id, section_uid=args.section_uid,
         method=args.method, detail_key=args.detail_key,
         node_uid=args.node_uid, limit=args.limit,
+    )
+
+
+async def trace_prerequisite_gap(args, db, student):
+    """P4 诊断专用；不注册到助手 MCP，避免把教学上下文下放到工作台。"""
+    if settings.TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS == "off":
+        return {
+            "schema_version": "prerequisite-gap.v1",
+            "course_id": args.course_id,
+            "status": "disabled",
+            "message": "先修诊断未开启。",
+            "current": {
+                "node_uid": args.node_uid, "node_name": None,
+                "section_uid": args.section_uid, "focus": args.focus,
+                "step": args.step, "field": args.field,
+            },
+            "gaps": [],
+            "decision": {
+                "recommended": "keep_current", "reason": "先修诊断未开启。",
+                "current_action": "keep_current", "fallback": "继续当前教学动作。",
+            },
+            "graph": {},
+            "writes_mastery": False,
+            "limits": {
+                "max_depth": args.max_depth,
+                "trusted_edges_only": True,
+                "unseen_is_not_weak": True,
+                "hard_relations": sorted(PREREQ_RELATIONS),
+                "soft_relations": sorted(SOFT_PREREQUISITE_RELATIONS),
+            },
+        }
+    from app.services.prerequisite_gap_service import PrerequisiteGapRequest, PrerequisiteGapService
+
+    return await PrerequisiteGapService().build(
+        db, student, PrerequisiteGapRequest(**args.model_dump()),
     )
 
 
