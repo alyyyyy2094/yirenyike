@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { layout, type LessonBlock, LEGACY_VISUAL_TOOLS } from './lesson/layout'
-import type { RuntimeTurnSnapshot, RuntimeVisualFocus } from '@/api/teachingRuntime'
+import type { RuntimeTurnSnapshot, RuntimeVisualFallback, RuntimeVisualFocus } from '@/api/teachingRuntime'
 import type { RuntimeChatMessage, RuntimeToolResult } from './runtimeChat'
 import { formatUtcDateTime } from '@/utils/datetime'
 import RuntimeMarkdown from './RuntimeMarkdown.vue'
 import ExecutionTracePanel from './ExecutionTracePanel.vue'
 import RuntimeTracePanel from './RuntimeTracePanel.vue'
 import GeneratedVisual from './generated/GeneratedVisual.vue'
+import GeneratedFallback from './generated/GeneratedFallback.vue'
 import CheckpointResult from './CheckpointResult.vue'
 
 const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
@@ -23,6 +24,7 @@ const props = defineProps<{
   canActivateWait: (snapshot: RuntimeTurnSnapshot) => boolean
   visualPending?: boolean
   visualError?: string
+  visualFallback?: RuntimeVisualFallback | null
 }>()
 const emit = defineEmits<{
   ask: [question: string, focus?: RuntimeVisualFocus]
@@ -190,6 +192,8 @@ function prerequisiteDecisionLabel(value: string) {
         </div>
       </template>
       <p v-if="props.visualPending" class="runtime-visual-pending" role="status">正在生成互动图示…</p>
+      <GeneratedFallback v-if="props.visualFallback" :fallback="props.visualFallback"
+        @retry="emit('retryVisual', props.item.scenarioTurn || '')" />
       <p v-if="props.visualError" class="runtime-visual-error" role="alert">
         {{ props.visualError }}
         <button type="button" @click="emit('retryVisual', props.item.scenarioTurn || '')">重试生成</button>

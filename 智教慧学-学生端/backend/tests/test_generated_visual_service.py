@@ -32,7 +32,7 @@ GENERATED = {
     "title": "动手试试：用 ababa 推 next 数组",
     "anchor_quote": ANCHOR,
     "height": 360,
-    "html": "<div class='next'>ababa</div><script>document.body.dataset.ready='1'</script>",
+    "html": "<div class='gv-canvas'><span>ababa</span></div><script>document.body.dataset.ready='1'</script>",
     "parameters": {"pattern": "ababa", "i": 4},
     "illustrative": False,
     "claims": ["next[4]=3"],
@@ -41,18 +41,24 @@ GENERATED = {
 
 
 class FakeClient:
-    def __init__(self, plan=None, generated=None):
+    def __init__(self, plan=None, generated=None, plans=None, generateds=None):
         self.plan = plan
         self.generated = generated
+        self.plans = list(plans) if plans is not None else None
+        self.generateds = list(generateds) if generateds is not None else None
         self.plan_calls = []
         self.generate_calls = []
 
     async def visual_plan(self, student, payload):
         self.plan_calls.append(payload)
+        if self.plans is not None:
+            return self.plans.pop(0) if self.plans else self.plan
         return self.plan
 
     async def visual_generate(self, student, payload):
         self.generate_calls.append(payload)
+        if self.generateds is not None:
+            return self.generateds.pop(0) if self.generateds else self.generated
         return self.generated
 
 
@@ -153,7 +159,7 @@ class GeneratedVisualServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second.status, "skipped")
         self.assertEqual(second.reason, "max_auto_per_answer")
 
-    async def test_explicit_skips_plan_and_manual_overrides_anchor(self):
+    async def test_explicit_plans_and_manual_overrides_anchor(self):
         turn_id = await self._turn(message="画一个 KMP 匹配流程图")
         client = FakeClient(plan=PLAN, generated=GENERATED)
         async with self.sessions() as db:
@@ -162,7 +168,7 @@ class GeneratedVisualServiceTests(unittest.IsolatedAsyncioTestCase):
                 client=client,
             )
         self.assertEqual(result.status, "generated")
-        self.assertEqual(client.plan_calls, [])
+        self.assertEqual(len(client.plan_calls), 1)
         self.assertEqual(len(client.generate_calls), 1)
         turn = await self._read(turn_id)
         self.assertTrue(turn.result["artifacts"][0]["data"]["default_open"])
@@ -209,6 +215,106 @@ class GeneratedVisualServiceTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(long_result.status, "skipped")
         self.assertIn("8000", long_result.reason)
+
+    async def test_steps_layout_skips_generator_and_saves_structured_steps(self):
+        steps_plan = dict(
+            PLAN,
+            kind="flowchart",
+            presentation="steps",
+            title="KMP 求 next 流程",
+            steps=[
+                {"title": "初始化", "detail": "i=1，j=0，next[0]=-1", "state": ["i=1", "j=0"]},
+                {"title": "比较", "detail": "P[i] == P[j] 时 i、j 同时前进", "branch": "相等 → 前进"},
+                {"title": "失配回退", "detail": "j = next[j]，i 不动", "branch": "不相等 → 回退"},
+            ],
+        )
+        turn_id = await self._turn()
+        client = FakeClient(plan=steps_plan, generated=GENERATED)
+        async with self.sessions() as db:
+            result = await generate_visual(
+                db, 101, turn_id, GenerateRuntimeVisualRequest(mode="auto", request_id="steps-1"),
+                client=client,
+            )
+        self.assertEqual(result.status, "generated")
+        self.assertEqual(len(client.plan_calls), 1)
+        self.assertEqual(client.generate_calls, [])
+        turn = await self._read(turn_id)
+        data = turn.result["artifacts"][0]["data"]
+        self.assertEqual(data["presentation"], "steps")
+        self.assertEqual(len(data["steps"]), 3)
+        visual = turn.result["render_hints"]["lesson"]["visuals"][0]
+        self.assertEqual(visual["presentation"], "steps")
+        self.assertEqual(visual["steps"][1]["branch"], "相等 → 前进")
+
+    async def test_plan_retry_uses_feedback_and_invalid_steps_fall_back_to_text(self):
+        bad_plan = dict(
+            PLAN,
+            kind="flowchart",
+            presentation="canvas",
+            steps=[],
+        )
+        good_plan = dict(
+            PLAN,
+            kind="flowchart",
+            presentation="steps",
+            title="KMP 第二版流程",
+            steps=[
+                {"title": "初始化", "detail": "设置初始指针"},
+                {"title": "比较", "detail": "比较当前字符"},
+                {"title": "推进", "detail": "匹配时同时右移"},
+            ],
+        )
+        turn_id = await self._turn()
+        client = FakeClient(plans=[bad_plan, good_plan], generated=GENERATED)
+        async with self.sessions() as db:
+            result = await generate_visual(
+                db, 101, turn_id, GenerateRuntimeVisualRequest(mode="auto", request_id="retry-plan"),
+                client=client,
+            )
+        self.assertEqual(result.status, "generated")
+        self.assertEqual(len(client.plan_calls), 2)
+        self.assertIn("feedback", client.plan_calls[1])
+
+        failing_client = FakeClient(
+            plans=[bad_plan, bad_plan],
+            generated=GENERATED,
+        )
+        fallback_turn = await self._turn(turn_id="turn-retry-fail")
+        async with self.sessions() as db:
+            failed = await generate_visual(
+                db, 101, fallback_turn,
+                GenerateRuntimeVisualRequest(mode="auto", request_id="retry-plan-fail"),
+                client=failing_client,
+            )
+        self.assertEqual(failed.status, "failed")
+        self.assertIsNone(failed.fallback)
+
+    async def test_canvas_retry_then_fallback_with_text_steps(self):
+        canvas_plan = dict(
+            PLAN,
+            presentation="canvas",
+            steps=[
+                {"title": "比较", "detail": "比较 i 与 j 指向的字符"},
+                {"title": "回退", "detail": "失配时 j 回到 next[j]"},
+                {"title": "完成", "detail": "j 到达模式串末尾"},
+            ],
+        )
+        bad_canvas = dict(GENERATED, html="<div>没有标准画布容器</div>")
+        turn_id = await self._turn()
+        client = FakeClient(plan=canvas_plan, generateds=[bad_canvas, bad_canvas])
+        async with self.sessions() as db:
+            result = await generate_visual(
+                db, 101, turn_id, GenerateRuntimeVisualRequest(mode="auto", request_id="canvas-fallback"),
+                client=client,
+            )
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(len(client.generate_calls), 2)
+        self.assertIn("feedback", client.generate_calls[1])
+        self.assertIsNotNone(result.fallback)
+        self.assertEqual(result.fallback.title, "用 ababa 推 next 数组")
+        self.assertEqual(len(result.fallback.steps), 3)
+        turn = await self._read(turn_id)
+        self.assertEqual(turn.result["artifacts"], [])
 
     async def test_snapshot_exposes_generated_capability_flag(self):
         turn_id = await self._turn()

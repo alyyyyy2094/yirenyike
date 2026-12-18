@@ -9,11 +9,26 @@ export interface KnowledgeVisual {
   node_name?: string
 }
 
+export interface GeneratedSubStep {
+  detail: string
+  state?: string[]
+}
+
+export interface GeneratedStep {
+  title: string
+  detail: string
+  state?: string[]
+  branch?: string
+  substeps?: GeneratedSubStep[]
+}
+
 export interface GeneratedScene {
   kind: 'generated'
   artifact_id: string
   title: string
-  html: string
+  presentation?: 'steps' | 'canvas'
+  steps?: GeneratedStep[]
+  html?: string
   height: number
   defaultOpen: boolean
   illustrative: boolean
@@ -28,6 +43,8 @@ export interface GeneratedVisualRef {
   default_open?: boolean
   anchor_quote?: string
   illustrative?: boolean
+  presentation?: 'steps' | 'canvas'
+  steps?: unknown
 }
 
 export interface LessonBlock extends Block {
@@ -48,10 +65,66 @@ const LEGACY_VISUAL_KINDS = new Set(['partition', 'traversal', 'path', 'quicksor
 
 const MAX_GENERATED_HTML_BYTES = 24576
 const GENERATED_DOC_TAG = /<!doctype\b|<\/?(?:html|head|body)\b/i
+const PLACEHOLDER_TITLES = new Set(['开始', '读取输入', '执行核心计算', '输出结果', '结束', '处理'])
 
 function htmlByteLength(html: string) {
   if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(html).length
   return new Blob([html]).size
+}
+
+function recordValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined
+}
+
+function cleanState(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > 4) return undefined
+  const out: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || !item.trim() || item.trim().length > 60) return undefined
+    out.push(item.trim())
+  }
+  return out.length ? out : undefined
+}
+
+export function normalizeGeneratedSteps(value: unknown): GeneratedStep[] | undefined {
+  if (!Array.isArray(value) || !value.length || value.length > 24) return undefined
+  const result: GeneratedStep[] = []
+  for (const raw of value) {
+    const item = recordValue(raw)
+    if (!item) return undefined
+    const title = typeof item.title === 'string' ? item.title.trim() : ''
+    if (!title || title.length > 40) return undefined
+    const detail = typeof item.detail === 'string' ? item.detail.trim() : ''
+    if (detail.length > 160) return undefined
+    const branch = typeof item.branch === 'string' ? item.branch.trim() : ''
+    if (branch.length > 40) return undefined
+    const state = cleanState(item.state)
+    const rawSubs = item.substeps
+    if (rawSubs !== undefined && (!Array.isArray(rawSubs) || rawSubs.length > 4)) return undefined
+    const substeps: GeneratedSubStep[] = []
+    for (const subRaw of (rawSubs ?? [])) {
+      const sub = recordValue(subRaw)
+      if (!sub) return undefined
+      const subDetail = typeof sub.detail === 'string' ? sub.detail.trim() : ''
+      if (!subDetail || subDetail.length > 100) return undefined
+      const subState = cleanState(sub.state)
+      if (sub.state !== undefined && !subState) return undefined
+      substeps.push({ detail: subDetail, ...(subState ? { state: subState } : {}) })
+    }
+    if (!detail && !substeps.length) return undefined
+    if (state === undefined && item.state !== undefined && !(Array.isArray(item.state) && item.state.length === 0)) return undefined
+    result.push({
+      title,
+      detail,
+      ...(state ? { state } : {}),
+      ...(branch ? { branch } : {}),
+      ...(substeps.length ? { substeps } : {}),
+    })
+  }
+  if (result.every(step => PLACEHOLDER_TITLES.has(step.title))) return undefined
+  return result
 }
 
 function buildGeneratedVisual(v: GeneratedVisualRef, tools: RuntimeToolResult[],
@@ -60,12 +133,35 @@ function buildGeneratedVisual(v: GeneratedVisualRef, tools: RuntimeToolResult[],
   if (!tool || used.has(tool.id) || !tool.raw || typeof tool.raw !== 'object') return undefined
   const raw = tool.raw as Record<string, unknown>
   if (raw.schema_version !== 'generated-visual.v1') return undefined
-  const html = raw.html
   const title = raw.title
+  if (typeof title !== 'string' || !title.trim() || title.length > 80) return undefined
+  const presentation = raw.presentation === 'steps' || (raw.presentation === undefined && Array.isArray(raw.steps) && raw.steps.length)
+    ? 'steps' : 'canvas'
+  if (presentation === 'steps') {
+    const steps = normalizeGeneratedSteps(raw.steps)
+    if (!steps) return undefined
+    const height = typeof raw.height === 'number' && Number.isFinite(raw.height) ? raw.height : 360
+    used.add(tool.id)
+    return [{
+      key: 'generated-' + tool.id,
+      generated: {
+        kind: 'generated',
+        artifact_id: tool.id,
+        title,
+        presentation: 'steps',
+        steps,
+        height,
+        defaultOpen: raw.default_open === true,
+        illustrative: raw.illustrative === true,
+        anchor_quote: typeof raw.anchor_quote === 'string' ? raw.anchor_quote : undefined,
+      },
+      tools: [],
+    }]
+  }
+  const html = raw.html
   const height = raw.height
   if (typeof html !== 'string' || !html.trim() || htmlByteLength(html) > MAX_GENERATED_HTML_BYTES
     || GENERATED_DOC_TAG.test(html)) return undefined
-  if (typeof title !== 'string' || !title.trim() || title.length > 80) return undefined
   if (typeof height !== 'number' || !Number.isInteger(height) || height < 180 || height > 640) return undefined
   used.add(tool.id)
   return [{
@@ -74,6 +170,7 @@ function buildGeneratedVisual(v: GeneratedVisualRef, tools: RuntimeToolResult[],
       kind: 'generated',
       artifact_id: tool.id,
       title,
+      presentation: 'canvas',
       html,
       height,
       defaultOpen: raw.default_open === true,

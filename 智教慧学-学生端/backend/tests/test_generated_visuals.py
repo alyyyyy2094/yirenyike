@@ -7,8 +7,10 @@ from app.services.generated_visuals import (
     is_text_only,
     locate_anchor,
     public_authoritative_data,
+    validate_canvas_contract,
     validate_generated,
     validate_plan,
+    validate_steps_plan,
     visual_expectation,
 )
 
@@ -145,6 +147,59 @@ def test_process_authoritative_data_and_markdown_grounding():
 
     payload["parameters"] = {"pattern": "ZZZZ"}
     assert validate_generated(payload, answer, mode="explicit", authoritative_data=data)["illustrative"] is True
+
+
+def test_steps_plan_validation_and_substeps():
+    plan = {
+        "needed": True,
+        "kind": "flowchart",
+        "presentation": "steps",
+        "title": "KMP 求 next 流程",
+        "anchor_quote": "第三步结束",
+        "parameters": {"pattern": "ababa"},
+        "illustrative": False,
+        "reason": "ok",
+        "steps": [
+            {
+                "title": "准备",
+                "detail": "",
+                "substeps": [
+                    {"detail": "设置 next[0] = -1", "state": ["next[0]=-1"]},
+                    {"detail": "从右向左比较字符"},
+                ],
+            },
+            {"title": "比较", "detail": "比较当前字符", "state": ["i=4", "j=2"], "branch": "相等 → 前进"},
+            {"title": "回退", "detail": "失配时 j 回到 next[j]", "branch": "不相等 → 回退"},
+        ],
+    }
+    validated = validate_plan(plan, ANSWER)
+    assert validated["presentation"] == "steps"
+    assert len(validated["steps"]) == 3
+    assert len(validated["steps"][0]["substeps"]) == 2
+    assert validated["steps"][1]["branch"] == "相等 → 前进"
+    steps_payload = validate_steps_plan(validated, ANSWER)
+    assert steps_payload["presentation"] == "steps"
+    assert steps_payload["html"] == ""
+
+    with pytest.raises(ValueError):
+        validate_plan({**plan, "presentation": "canvas"}, ANSWER)
+    with pytest.raises(ValueError):
+        validate_plan({**plan, "steps": [{"title": "步骤", "detail": ""}]}, ANSWER)
+    with pytest.raises(ValueError):
+        validate_plan({**plan, "kind": "chart"}, ANSWER)
+
+
+def test_canvas_contract_rejects_bad_style_and_external_content():
+    validate_canvas_contract('<div class="gv-canvas"><div class="gv-card"><p>ok</p></div></div>')
+    with pytest.raises(ValueError):
+        validate_canvas_contract("<div>missing canvas</div>")
+    with pytest.raises(ValueError):
+        validate_canvas_contract('<div class="gv-canvas"><a href="https://example.com">x</a></div>')
+    with pytest.raises(ValueError):
+        validate_canvas_contract('<div class="gv-canvas"><script>fetch("/x")</script></div>')
+    with pytest.raises(ValueError):
+        validate_canvas_contract('<div class="gv-canvas" style="color:#123456">x</div>')
+    validate_canvas_contract('<div class="gv-canvas" style="color:var(--color-primary)">x</div>')
 
 
 def test_public_authoritative_data():

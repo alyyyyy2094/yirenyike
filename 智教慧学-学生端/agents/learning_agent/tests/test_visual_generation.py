@@ -52,6 +52,35 @@ class VisualGenerationRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent["retries"], 0)
         self.assertNotIn("101", fake.complete.await_args.args[0][1]["content"])
 
+    async def test_plan_accepts_structured_steps_and_rejects_flow_without_steps(self):
+        flow_plan = {
+            **PLAN,
+            "kind": "flowchart",
+            "presentation": "steps",
+            "title": "KMP 流程",
+            "steps": [
+                {"title": "初始化", "detail": "", "substeps": [
+                    {"detail": "设置 next[0] = -1"},
+                    {"detail": "设置 i = 0，j = -1"},
+                ]},
+                {"title": "比较", "detail": "比较当前字符", "state": ["i=4", "j=2"], "branch": "相等 → 前进"},
+                {"title": "回退", "detail": "失配时 j 回到 next[j]"},
+            ],
+        }
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps(flow_plan, ensure_ascii=False), 10, 10)
+        payload = VisualPlanInput(student_id="101", answer_text=ANSWER, user_message="画流程图", feedback="补全步骤")
+        result = await run_visual_plan(self.settings, payload, transport=fake)
+        self.assertEqual(result["presentation"], "steps")
+        self.assertEqual(len(result["steps"]), 3)
+        self.assertEqual(len(result["steps"][0]["substeps"]), 2)
+        self.assertIn("上次失败原因", fake.complete.await_args.args[0][1]["content"])
+
+        canvas_flow = {**flow_plan, "presentation": "canvas", "steps": []}
+        fake.complete.return_value = Completion(json.dumps(canvas_flow, ensure_ascii=False), 1, 1)
+        with self.assertRaises(ValueError):
+            await run_visual_plan(self.settings, VisualPlanInput(student_id="101", answer_text=ANSWER), transport=fake)
+
     async def test_generate_rejects_document_tags_and_oversized_html(self):
         base = VisualGenerateInput(student_id="101", answer_text=ANSWER)
         bad_doc = dict(GENERATED, html="<!doctype html><div>x</div>")

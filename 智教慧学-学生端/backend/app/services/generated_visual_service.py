@@ -1,6 +1,7 @@
 """互动图示生成服务：权限、开关、上限、幂等、Agent 调用、保存与重投影。"""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -20,8 +21,10 @@ from app.schemas.generated_visual import GenerateRuntimeVisualRequest, RuntimeVi
 from app.services.generated_visuals import (
     is_text_only,
     public_authoritative_data,
+    validate_canvas_contract,
     validate_generated,
     validate_plan,
+    validate_steps_plan,
     visual_expectation,
 )
 from app.services.learning_tool_registry import guard_independent
@@ -183,81 +186,191 @@ async def generate_visual(
         if auto_count >= settings.TEACHING_RUNTIME_GENERATED_VISUAL_MAX_AUTO_PER_ANSWER:
             return skip("max_auto_per_answer")
 
+    deadline = started_at + float(settings.TEACHING_RUNTIME_GENERATED_VISUAL_TOTAL_TIMEOUT_SECONDS)
+    retries_left = 1
+
+    def remaining() -> float:
+        return deadline - time.perf_counter()
+
+    async def bounded(coro):
+        left = remaining()
+        if left <= 0.2:
+            raise asyncio.TimeoutError()
+        return await asyncio.wait_for(coro, timeout=left)
+
+    def fallback_payload() -> dict[str, Any] | None:
+        if not plan:
+            return None
+        steps = plan.get("steps") or []
+        if not steps:
+            return None
+        return {
+            "title": str(plan.get("title") or "互动图示")[:80],
+            "steps": steps,
+            "message": "互动图示生成失败，已改用文字步骤",
+        }
+
+    def failed(reason: str) -> RuntimeVisualGenerationResult:
+        return RuntimeVisualGenerationResult(
+            status="failed", reason=reason, fallback=fallback_payload(),
+        )
+
     client = client or PlanningClient()
     authoritative = public_authoritative_data(result)
     existing_kinds = _existing_kinds(result)
     plan: dict[str, Any] | None = None
-    validated: dict[str, Any]
-    try:
-        if effective_mode != "explicit":
-            plan_input: dict[str, Any] = {
-                "student_id": str(student),
-                "user_message": message[:4000],
-                "answer_text": answer_text,
-                "existing_visual_kinds": existing_kinds,
-                "explicit": False,
-                "mode": "manual" if mode == "manual" else "auto",
-            }
-            if authoritative:
-                plan_input["authoritative_data"] = authoritative
-            if request.selected_text:
-                plan_input["selected_text"] = request.selected_text[:4000]
-            raw_plan = await client.visual_plan(student, plan_input)
+    validated: dict[str, Any] | None = None
+    feedback: str | None = None
+    plan_input_base: dict[str, Any] = {
+        "student_id": str(student),
+        "user_message": message[:4000],
+        "answer_text": answer_text,
+        "existing_visual_kinds": existing_kinds,
+        "explicit": effective_mode == "explicit",
+        "mode": effective_mode,
+    }
+    if authoritative:
+        plan_input_base["authoritative_data"] = authoritative
+    if request.selected_text:
+        plan_input_base["selected_text"] = request.selected_text[:4000]
+
+    while plan is None:
+        try:
+            plan_input = dict(plan_input_base)
+            if feedback:
+                plan_input["feedback"] = feedback[:400]
+            raw_plan = await bounded(client.visual_plan(student, plan_input))
             p_tokens, c_tokens = _tokens(raw_plan)
             prompt_tokens += p_tokens
             completion_tokens += c_tokens
-            plan = validate_plan(raw_plan, answer_text)
-            if not plan.get("needed"):
-                return skip("not_needed")
-            if effective_mode == "auto" and plan.get("illustrative"):
-                return skip("illustrative_not_auto")
+            candidate_plan = dict(raw_plan) if isinstance(raw_plan, dict) else {}
+            if request.mode == "manual":
+                override = request.anchor_quote or request.selected_text
+                if override:
+                    candidate_plan["anchor_quote"] = override[:4000]
+            try:
+                plan = validate_plan(
+                    candidate_plan,
+                    answer_text,
+                    authoritative_data=authoritative,
+                    selected_quote=request.selected_text if request.mode == "manual" else None,
+                )
+            except (ValueError, TypeError, KeyError) as exc:
+                if retries_left > 0 and remaining() > 1:
+                    retries_left -= 1
+                    feedback = (str(exc) or "请按字段与规则重新输出")[:400]
+                    _log("retry", turn_id=turn_id, mode=effective_mode, stage="plan", reason=feedback[:120])
+                    continue
+                _log("failed", turn_id=turn_id, mode=effective_mode, reason=(str(exc) or "plan invalid")[:200])
+                return failed("生成结果校验失败")
+        except asyncio.TimeoutError:
+            _log("failed", turn_id=turn_id, mode=effective_mode, reason="timeout")
+            return failed("生成超时，请重试")
+        except HTTPException as exc:
+            if retries_left > 0 and remaining() > 1 and "未返回有效" in str(exc.detail):
+                retries_left -= 1
+                feedback = "上次输出未通过校验，请严格按字段、步骤和样式规则重新输出"
+                _log("retry", turn_id=turn_id, mode=effective_mode, stage="plan", reason=str(exc.detail)[:120])
+                continue
+            _log("failed", turn_id=turn_id, mode=effective_mode, reason=str(exc.detail)[:200])
+            return failed("模型服务暂不可用")
+        except (ValueError, TypeError, KeyError) as exc:
+            if retries_left > 0 and remaining() > 1:
+                retries_left -= 1
+                feedback = "上次规划输出未通过校验，请严格按字段和规则输出"
+                _log("retry", turn_id=turn_id, mode=effective_mode, stage="plan", reason=str(exc)[:120])
+                continue
+            _log("failed", turn_id=turn_id, mode=effective_mode, reason=str(exc)[:200])
+            return failed("生成结果校验失败")
 
-        generate_input: dict[str, Any] = {
-            "student_id": str(student),
-            "user_message": message[:4000],
-            "answer_text": answer_text,
-            "explicit": effective_mode == "explicit",
-            "mode": mode,
-            "plan": plan,
-        }
-        if authoritative:
-            generate_input["authoritative_data"] = authoritative
-        if request.selected_text:
-            generate_input["selected_text"] = request.selected_text[:4000]
-        if request.anchor_quote:
-            generate_input["anchor_quote"] = request.anchor_quote[:4000]
-        raw_generated = await client.visual_generate(student, generate_input)
-        p_tokens, c_tokens = _tokens(raw_generated)
-        prompt_tokens += p_tokens
-        completion_tokens += c_tokens
-        payload = dict(raw_generated) if isinstance(raw_generated, dict) else {}
-        if request.mode == "manual":
-            if request.anchor_quote:
-                payload["anchor_quote"] = request.anchor_quote[:4000]
-            elif request.selected_text:
-                payload["anchor_quote"] = request.selected_text[:4000]
-        validated = validate_generated(
-            payload,
-            answer_text,
-            selected_quote=request.selected_text if request.mode == "manual" else None,
-            mode=request.mode,
-            authoritative_data=authoritative,
-            max_html_bytes=settings.TEACHING_RUNTIME_GENERATED_VISUAL_MAX_HTML_BYTES,
-        )
+    if not plan.get("needed"):
+        return skip("not_needed")
+    if effective_mode == "auto" and plan.get("illustrative"):
+        return skip("illustrative_not_auto")
+
+    if plan.get("presentation") == "steps":
+        try:
+            validated = validate_steps_plan(
+                plan,
+                answer_text,
+                selected_quote=request.selected_text if request.mode == "manual" else None,
+                authoritative_data=authoritative,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            _log("failed", turn_id=turn_id, mode=effective_mode, reason=(str(exc) or "steps invalid")[:200])
+            return failed("生成结果校验失败")
         if effective_mode == "auto" and validated.get("illustrative"):
             return skip("illustrative_not_auto")
-    except HTTPException as exc:
-        _log("failed", turn_id=turn_id, mode=effective_mode, reason=str(exc.detail)[:200])
-        return RuntimeVisualGenerationResult(status="failed", reason="模型服务暂不可用")
-    except (ValueError, TypeError, KeyError) as exc:
-        _log("failed", turn_id=turn_id, mode=effective_mode, reason=str(exc)[:200])
-        return RuntimeVisualGenerationResult(status="failed", reason="生成结果校验失败")
+    else:
+        feedback = None
+        while validated is None:
+            try:
+                generate_input: dict[str, Any] = {
+                    "student_id": str(student),
+                    "user_message": message[:4000],
+                    "answer_text": answer_text,
+                    "explicit": effective_mode == "explicit",
+                    "mode": mode,
+                    "plan": plan,
+                }
+                if authoritative:
+                    generate_input["authoritative_data"] = authoritative
+                if request.selected_text:
+                    generate_input["selected_text"] = request.selected_text[:4000]
+                if request.anchor_quote:
+                    generate_input["anchor_quote"] = request.anchor_quote[:4000]
+                if feedback:
+                    generate_input["feedback"] = feedback[:400]
+                raw_generated = await bounded(client.visual_generate(student, generate_input))
+                p_tokens, c_tokens = _tokens(raw_generated)
+                prompt_tokens += p_tokens
+                completion_tokens += c_tokens
+                payload = dict(raw_generated) if isinstance(raw_generated, dict) else {}
+                if request.mode == "manual":
+                    if request.anchor_quote:
+                        payload["anchor_quote"] = request.anchor_quote[:4000]
+                    elif request.selected_text:
+                        payload["anchor_quote"] = request.selected_text[:4000]
+                candidate = validate_generated(
+                    payload,
+                    answer_text,
+                    selected_quote=request.selected_text if request.mode == "manual" else None,
+                    mode=request.mode,
+                    authoritative_data=authoritative,
+                    max_html_bytes=settings.TEACHING_RUNTIME_GENERATED_VISUAL_MAX_HTML_BYTES,
+                )
+                validate_canvas_contract(candidate["html"])
+                candidate["presentation"] = "canvas"
+                validated = candidate
+            except asyncio.TimeoutError:
+                _log("failed", turn_id=turn_id, mode=effective_mode, reason="timeout")
+                return failed("生成超时，请重试")
+            except HTTPException as exc:
+                if retries_left > 0 and remaining() > 1 and "未返回有效" in str(exc.detail):
+                    retries_left -= 1
+                    feedback = "上次画面输出未通过校验，请严格遵守样式和布局规则重新输出"
+                    _log("retry", turn_id=turn_id, mode=effective_mode, stage="canvas", reason=str(exc.detail)[:120])
+                    continue
+                _log("failed", turn_id=turn_id, mode=effective_mode, reason=str(exc.detail)[:200])
+                return failed("模型服务暂不可用")
+            except (ValueError, TypeError, KeyError) as exc:
+                if retries_left > 0 and remaining() > 1:
+                    retries_left -= 1
+                    feedback = (str(exc) or "上次画面未通过校验，请严格遵守样式和布局规则")[:400]
+                    _log("retry", turn_id=turn_id, mode=effective_mode, stage="canvas", reason=feedback[:120])
+                    continue
+                _log("failed", turn_id=turn_id, mode=effective_mode, reason=str(exc)[:200])
+                return failed("生成结果校验失败")
+        if effective_mode == "auto" and validated.get("illustrative"):
+            return skip("illustrative_not_auto")
 
     artifact_id = f"gv-{uuid4().hex[:20]}"
-    artifact_data = {
+    presentation = validated.get("presentation") or "canvas"
+    artifact_data: dict[str, Any] = {
         "schema_version": "generated-visual.v1",
         "title": validated["title"],
         "kind": plan.get("kind", "interaction") if plan else "interaction",
+        "presentation": presentation,
         "html": validated["html"],
         "height": validated["height"],
         "default_open": effective_mode != "auto",
@@ -270,6 +383,8 @@ async def generate_visual(
         "mode": effective_mode,
         "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens},
     }
+    if presentation == "steps":
+        artifact_data["steps"] = validated.get("steps") or []
     artifact = {
         "artifact_id": artifact_id,
         "type": "generated_visual",

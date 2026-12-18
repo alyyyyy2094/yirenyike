@@ -180,8 +180,8 @@ const generatedVisual = useGeneratedVisual({
   refreshTurn,
 })
 const visualPending = generatedVisual.pending
+const visualFallbacks = generatedVisual.fallbacks
 const visualErrors = ref<Record<string, string>>({})
-const lastManualVisual = ref<Record<string, { anchor_quote: string; selected_text?: string }>>({})
 
 function maybeAutoVisual(snapshot: RuntimeTurnSnapshot) {
   if (snapshot.status !== 'finished') return
@@ -190,10 +190,9 @@ function maybeAutoVisual(snapshot: RuntimeTurnSnapshot) {
 
 async function onManualVisual(turnId: string, payload: { anchor_quote: string; selected_text?: string }) {
   if (!turnId) return
-  lastManualVisual.value = { ...lastManualVisual.value, [turnId]: payload }
   const result = await generatedVisual.manual(turnId, payload)
   const next = { ...visualErrors.value }
-  if (result?.status === 'failed') next[turnId] = result.reason || '互动图生成失败，请重试'
+  if (result?.status === 'failed' && !result.fallback) next[turnId] = result.reason || '互动图生成失败，请重试'
   else if (result?.status === 'skipped' && result.reason === 'unsupported') {
     next[turnId] = '当前环境暂不支持互动图示'
   } else delete next[turnId]
@@ -201,8 +200,8 @@ async function onManualVisual(turnId: string, payload: { anchor_quote: string; s
 }
 
 function retryManualVisual(turnId: string) {
-  const payload = lastManualVisual.value[turnId]
-  if (payload) void onManualVisual(turnId, payload)
+  if (!turnId) return
+  void generatedVisual.retry(turnId)
 }
 const draft = ref('')
 const askFocus = ref<RuntimeVisualFocus | null>(null)
@@ -544,7 +543,6 @@ function reset(keepComposer = false) {
   resetTurns()
   error.value = ''
   visualErrors.value = {}
-  lastManualVisual.value = {}
   if (!keepComposer) {
     referenceQuery.value = ''
     referenceSearch.value?.close()
@@ -734,6 +732,7 @@ watch(() => props.taskContext?.attemptId, () => {
         :can-activate-wait="canActivateWait"
         :visual-pending="!!visualPending[item.scenarioTurn || '']"
         :visual-error="visualErrors[item.scenarioTurn || ''] || ''"
+        :visual-fallback="visualFallbacks[item.scenarioTurn || ''] || null"
         @ask="quoteQuestion"
         @verify-bfs="emit('verifyBfs')"
         @activate-wait="activateWait"

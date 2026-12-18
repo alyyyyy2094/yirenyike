@@ -183,3 +183,80 @@ test('云端旧后端缺少互动图接口时静默降级，手动入口提示�
   await page.locator('.reading-pop').getByRole('button', { name: '画图说明' }).click()
   await expect(answer.getByRole('alert')).toContainText('当前环境暂不支持互动图示')
 })
+
+test('步骤型互动图使用统一积木展示，可逐步操作且不超框', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const steps = [
+    { title: '初始化', detail: '设置 i=0，j=-1', state: ['i=0', 'j=-1'] },
+    { title: '比较字符', detail: '比较 P[i] 与 P[j]', branch: '相等 → 前进' },
+    { title: '失配回退', detail: 'j = next[j]，i 不动', branch: '不相等 → 回退' },
+  ]
+  const artifact = {
+    artifact_id: 'gv-steps', type: 'generated_visual', version: '1.0.0', status: 'validated',
+    source_refs: [], dependency_refs: [],
+    data: {
+      schema_version: 'generated-visual.v1', title: 'KMP 求 next 流程', kind: 'flowchart',
+      presentation: 'steps', steps, height: 360, default_open: true, anchor_quote: ANCHOR,
+      illustrative: false, html: '',
+    },
+  }
+  const visual = {
+    kind: 'generated', artifact_id: 'gv-steps', title: 'KMP 求 next 流程',
+    presentation: 'steps', steps, height: 360, default_open: true,
+    anchor_quote: ANCHOR, illustrative: false,
+  }
+  const snapshot = {
+    turn_id: 't-steps', conversation_id: 'chat-steps', course_id: 1, status: 'finished', revision: 1,
+    artifacts: [artifact],
+    result: {
+      response_text: TEXT, text: TEXT, artifacts: [artifact],
+      render_hints: {
+        lesson: { version: 1, after: Array.from(TEXT).length, length: Array.from(TEXT).length, visuals: [visual] },
+        generated_visual_enabled: true,
+      },
+    },
+  }
+  await mockApi(page, {
+    [runtime + '/conversations/chat-steps']: { id: 'chat-steps', title: '步骤图', revision: 1, course_id: 1 },
+    [runtime + '/turns']: [{ message: '推 next 数组', revision: 1, snapshot }],
+  })
+  await page.goto('/student/plan?conversation_id=chat-steps')
+  const answer = page.locator('.runtime-chat-message.assistant')
+  await expect(answer.getByLabel('互动步骤')).toBeVisible()
+  await expect(answer.locator('iframe')).toHaveCount(0)
+  await expect(answer).toContainText('初始化')
+  await expect(answer).toContainText('设置 i=0，j=-1')
+  await answer.getByRole('button', { name: '下一步' }).click()
+  await expect(answer.locator('.gv-step-card.is-current')).toContainText('比较字符')
+  await expect(answer.locator('.gv-step-card.is-current')).toContainText('相等 → 前进')
+  await answer.getByRole('button', { name: '重置' }).click()
+  await expect(answer.locator('.gv-step-card.is-current')).toContainText('初始化')
+  const overflow = await answer.getByLabel('互动步骤').evaluate(el => (el as HTMLElement).scrollWidth - (el as HTMLElement).clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test('生成失败时在原位置显示文字步骤兜底和重试按钮', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 844 })
+  const fallback = {
+    title: 'KMP 求 next 流程',
+    message: '互动图示生成失败，已改用文字步骤',
+    steps: [
+      { title: '初始化', detail: '设置 i=0，j=-1' },
+      { title: '比较', detail: '比较当前字符' },
+      { title: '回退', detail: '失配时 j = next[j]' },
+    ],
+  }
+  await openHistory(page, generatedSnapshot({ open: false }), {
+    [`POST ${runtime}/turns/t-gen/visuals`]: async route => {
+      await route.fulfill({ json: { status: 'failed', reason: '生成结果校验失败', fallback } })
+    },
+  })
+  const answer = page.locator('.runtime-chat-message.assistant')
+  await dragSentence(page, answer.getByText(TEXT, { exact: true }))
+  await page.locator('.reading-pop').getByRole('button', { name: '画图说明' }).click()
+  const card = answer.getByLabel('互动图示生成失败')
+  await expect(card).toBeVisible()
+  await expect(card).toContainText('已改用文字步骤')
+  await expect(card).toContainText('比较当前字符')
+  await expect(card.getByRole('button', { name: '重试生成' })).toBeVisible()
+})
