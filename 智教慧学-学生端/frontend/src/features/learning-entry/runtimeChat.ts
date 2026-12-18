@@ -95,6 +95,38 @@ export interface AlgorithmProcess {
   steps: { title: string; detail: string; state: { label: string; items: string[]; highlight: number[] }[] }[]
 }
 
+export type RuntimeAnswerBasisMode =
+  | 'graph_verified'
+  | 'unregistered_relation_general_knowledge'
+  | 'no_basis'
+
+export interface RuntimeAnswerBasis {
+  mode: RuntimeAnswerBasisMode
+  note?: string
+}
+
+const ANSWER_BASIS_LABELS: Record<RuntimeAnswerBasisMode, string> = {
+  graph_verified: '图谱有据',
+  unregistered_relation_general_knowledge: '图谱未登记 · 通用知识说明',
+  no_basis: '暂无依据',
+}
+
+export function answerBasisLabel(mode?: string | null): string {
+  if (!mode || !(mode in ANSWER_BASIS_LABELS)) return ''
+  return ANSWER_BASIS_LABELS[mode as RuntimeAnswerBasisMode]
+}
+
+export function parseAnswerBasis(value: unknown): RuntimeAnswerBasis | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  const mode = typeof record.mode === 'string' ? record.mode : ''
+  if (!(mode in ANSWER_BASIS_LABELS)) return undefined
+  return {
+    mode: mode as RuntimeAnswerBasisMode,
+    ...(typeof record.note === 'string' && record.note ? { note: record.note } : {}),
+  }
+}
+
 export interface RuntimeChatMessage {
   id: string
   role: 'user' | 'assistant'
@@ -108,6 +140,7 @@ export interface RuntimeChatMessage {
   offerBfsVerification?: boolean
   scenarioTurn?: string
   visualMode?: string
+  answerBasis?: RuntimeAnswerBasis
   suspendedWait?: RuntimeTurnSnapshot
 }
 
@@ -125,6 +158,7 @@ export interface RuntimeChatReply {
   capability: string
   usage: RuntimeUsage | null
   trace: RuntimeTraceEntry[]
+  answerBasis?: RuntimeAnswerBasis
 }
 
 /**
@@ -421,10 +455,12 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
   const effect = result.formal_effect as Record<string, unknown> | undefined
   const error = snapshot.error
   const waiting = snapshot.status === 'waiting' && !!snapshot.wait
+  const answerBasis = parseAnswerBasis(result.answer_basis)
   const meta = {
     capability: snapshot.capability || String(result.capability || 'tutor'),
     usage: (result.usage as RuntimeUsage | undefined) || null,
     trace: Array.isArray(result.trace) ? result.trace as RuntimeTraceEntry[] : [],
+    ...(answerBasis ? { answerBasis } : {}),
   }
   if (effect) {
     const status = String(effect.status || 'unknown')

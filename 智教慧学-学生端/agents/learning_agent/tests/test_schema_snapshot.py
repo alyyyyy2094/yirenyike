@@ -15,7 +15,7 @@ class SchemaSnapshotTests(unittest.TestCase):
             generated = Path(directory)
             export_schemas(generated)
             names = sorted(path.name for path in generated.iterdir())
-            self.assertEqual(len(names), 63)
+            self.assertEqual(len(names), 64)
             self.assertEqual(names, sorted(path.name for path in SNAPSHOT.iterdir()))
             for name in names:
                 self.assertEqual(

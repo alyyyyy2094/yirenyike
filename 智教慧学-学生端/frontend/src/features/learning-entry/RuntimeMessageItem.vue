@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { layout, type LessonBlock, LEGACY_VISUAL_TOOLS } from './lesson/layout'
 import type { RuntimeTurnSnapshot, RuntimeVisualFallback, RuntimeVisualFocus } from '@/api/teachingRuntime'
 import type { RuntimeChatMessage, RuntimeToolResult } from './runtimeChat'
+import { answerBasisLabel } from './runtimeChat'
 import { formatUtcDateTime } from '@/utils/datetime'
 import RuntimeMarkdown from './RuntimeMarkdown.vue'
 import ExecutionTracePanel from './ExecutionTracePanel.vue'
@@ -91,6 +92,7 @@ function prerequisiteStatusLabel(value: string) {
 function prerequisiteDecisionLabel(value: string) {
   return prerequisiteDecisionLabels[value] || value
 }
+const answerBasisText = computed(() => answerBasisLabel(props.item.answerBasis?.mode))
 </script>
 
 <template>
@@ -98,6 +100,9 @@ function prerequisiteDecisionLabel(value: string) {
     <div class="runtime-chat-bubble">
       <time v-if="props.item.role === 'user' && props.item.at" class="runtime-message-time" :datetime="props.item.at">{{ formatUtcDateTime(props.item.at) }}</time>
       <p v-if="props.item.role === 'user'">{{ props.item.text }}</p>
+      <p v-else-if="answerBasisText" class="runtime-answer-basis" data-testid="answer-basis">
+        {{ answerBasisText }}
+      </p>
       <template v-for="block in blocks" :key="block.key">
         <RuntimeMarkdown v-if="block.text" :text="block.text"
           :course-id="courseId" :turn-id="props.item.scenarioTurn" :can-ask="interactive"
@@ -243,6 +248,11 @@ function prerequisiteDecisionLabel(value: string) {
   border: 1px solid var(--bg-divider, #313244); border-radius: 8px;
   background: var(--bg-container, var(--bg-secondary)); color: var(--text-primary);
   font-size: 12.5px; line-height: 1.6;
+}
+.runtime-answer-basis {
+  display: inline-block; margin: 0 0 6px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--bg-divider, #313244); background: var(--bg-secondary);
+  color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5;
 }
 .prerequisite-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .prerequisite-line { overflow-wrap: anywhere; }

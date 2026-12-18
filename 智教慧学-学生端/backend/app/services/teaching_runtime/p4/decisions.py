@@ -18,6 +18,18 @@ StrategyIntent = Literal[
     "prerequisite", "practice", "reflect", "verify", "finish",
 ]
 HypothesisStatus = Literal["proposed", "testing", "supported", "refuted", "stale"]
+AnswerBasisMode = Literal[
+    "graph_verified",
+    "unregistered_relation_general_knowledge",
+    "no_basis",
+]
+
+
+class AnswerBasis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: AnswerBasisMode
+    note: str = Field(default="", max_length=240)
 
 
 class HypothesisUpdate(BaseModel):
@@ -102,6 +114,7 @@ class TeachingDecision(BaseModel):
     reply: str = Field(default="", max_length=3000)
     artifact: ArtifactDraft | None = None
     expected_observation: str = Field(default="", max_length=300)
+    answer_basis: AnswerBasis | None = None
 
     @field_validator("wait", mode="before")
     @classmethod

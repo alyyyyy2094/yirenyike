@@ -24,6 +24,22 @@ def _report():
     })
 
 
+def _pack():
+    return {
+        "schema_version": "knowledge-pack.v1",
+        "status": "ok",
+        "course_id": 1,
+        "graph": {"name": "data_structures", "snapshot_version": "sha256:test", "stale": None},
+        "current": {"node_uid": "uid-bfs", "node_name": "广度优先搜索"},
+        "prerequisites": [],
+        "neighbors": [],
+        "allowed_actions": ["explain", "contrast", "prerequisite", "practice"],
+        "evidence_refs": [],
+        "personal": None,
+        "limits": {"max_json_bytes": 6144},
+    }
+
+
 def _gap(with_probe=False):
     top = {
         "node_uid": "uid-fifo",
@@ -102,8 +118,8 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         runtime = DummyRuntime()
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build",
-                   new=AsyncMock(return_value=_gap())), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap",
+                   new=AsyncMock(return_value=(_pack(), _gap()))), \
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
             result = await runtime._diagnose_turn(None, _state(), "诊断一下")
@@ -115,8 +131,8 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         runtime = DummyRuntime()
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build",
-                   new=AsyncMock(return_value=_gap())), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap",
+                   new=AsyncMock(return_value=(_pack(), _gap()))), \
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="shadow")):
             result = await runtime._diagnose_turn(None, _state(), "诊断一下")
@@ -125,22 +141,22 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime.events[0][0], "prerequisite_gap")
 
     async def test_off_does_not_call_gap_service(self):
-        build = AsyncMock(return_value=_gap())
+        build = AsyncMock(return_value=(_pack(), _gap()))
         runtime = DummyRuntime()
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build", new=build), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap", new=build), \
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="off")):
             await runtime._diagnose_turn(None, _state(), "诊断一下")
         build.assert_not_awaited()
 
     async def test_missing_node_uid_does_not_call_gap_service(self):
-        build = AsyncMock(return_value=_gap())
+        build = AsyncMock(return_value=(_pack(), _gap()))
         runtime = DummyRuntime()
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build", new=build), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap", new=build), \
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
             await runtime._diagnose_turn(None, _state(node_uid=""), "诊断一下")
@@ -151,8 +167,8 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         question = course_checkpoints.select_question("section:6.3", "", "probe", set())
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build",
-                   new=AsyncMock(return_value=_gap(with_probe=True))), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap",
+                   new=AsyncMock(return_value=(_pack(), _gap(with_probe=True)))), \
              patch("app.services.prerequisite_probe.select_probe",
                    new=lambda *args, **kwargs: question), \
              patch("app.services.learning_general_resources.exposed_rule_variants",
@@ -180,8 +196,8 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         gap["decision"]["recommended"] = "explain_only"
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build",
-                   new=AsyncMock(return_value=gap)), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap",
+                   new=AsyncMock(return_value=(_pack(), gap))), \
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
             result = await runtime._diagnose_turn(None, _state(), "帮我诊断 BFS 卡在哪")
@@ -193,8 +209,8 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         runtime = DummyRuntime()
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build",
-                   new=AsyncMock(return_value=_gap(with_probe=True))), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap",
+                   new=AsyncMock(return_value=(_pack(), _gap(with_probe=True)))), \
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
             result = await runtime._diagnose_turn(None, _state(), "看看我最近学得怎么样")
@@ -215,8 +231,8 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
         state["teaching"] = dump_state(teaching)
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build",
-                   new=AsyncMock(return_value=_gap())), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap",
+                   new=AsyncMock(return_value=(_pack(), _gap()))), \
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
             result = await runtime._diagnose_turn(None, state, "继续")
@@ -275,11 +291,11 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
             "text": "第 3 步的 next_vertex 记为 D，按复算应为 C；"
                     "这里用到的是“队列：先进先出”。",
         }
-        build = AsyncMock(return_value=gap)
+        build = AsyncMock(return_value=(_pack(), gap))
         question = course_checkpoints.select_question("section:6.3", "", "probe", set())
         with patch("app.services.learning_section_service.LearningSectionService.diagnose",
                    new=AsyncMock(return_value=_report())), \
-             patch("app.services.prerequisite_gap_service.PrerequisiteGapService.build", new=build), \
+             patch("app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap", new=build), \
              patch("app.services.prerequisite_probe.select_probe",
                    new=lambda *args, **kwargs: question), \
              patch("app.services.learning_general_resources.exposed_rule_variants",
@@ -289,9 +305,9 @@ class DiagnosePrerequisiteTests(unittest.IsolatedAsyncioTestCase):
              patch("app.services.teaching_runtime.p4.roles.settings",
                    SimpleNamespace(TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS="on")):
             result = await runtime._diagnose_turn(None, state, "帮我诊断 BFS 卡在哪")
-        request = build.await_args.args[-1]
+        kwargs = build.await_args.kwargs
         self.assertEqual(
-            (request.step, request.field, request.chosen, request.expected),
+            (kwargs.get("step"), kwargs.get("field"), kwargs.get("chosen"), kwargs.get("expected")),
             (3, "next_vertex", "D", "C"),
         )
         artifact = result["state"]["artifacts"][-1]

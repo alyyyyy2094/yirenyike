@@ -1,0 +1,19 @@
+{
+ "turn_status": "finished",
+ "capability": "diagnose",
+ "has_prerequisite_gap": false,
+ "has_prerequisite_wait": false,
+ "event_types": [
+  "turn_accepted",
+  "capability_selected",
+  "turn_started",
+  "teaching_state_updated",
+  "teaching_state_updated",
+  "capability_selected",
+  "text_delta",
+  "lesson_view_ready",
+  "capability_finished",
+  "turn_finished"
+ ],
+ "text": "诊断（只读，不写掌握度）\n事实：小节：4.1 串；状态：resolved。\n事实：最近错题 0 条；卡点 0 条；错题共性 0 条。\n未知：是否真正掌握仍需独立验证；本诊断不写掌握度。\n下一步：先做一道独立验证或补先修，再根据结果更新判断。"
+}

@@ -91,6 +91,7 @@ def build_step_input(
     allowed_action_names: set[str] | None = None,
     allow_experts: bool = True,
     turn_context: dict[str, Any] | None = None,
+    knowledge_pack: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     allowed_tools = set(tools_for(capability, independent=independent_check))
     if not has_material:
@@ -147,6 +148,8 @@ def build_step_input(
     }
     if repair_error:
         payload["repair_error"] = repair_error[:500]
+    if knowledge_pack is not None:
+        payload["knowledge_pack"] = knowledge_pack
     if turn_context:
         from app.services.teaching_runtime.p4.turn_context import add_tool_outcomes, bound_turn_context
         add_tool_outcomes(turn_context, payload["available_actions"] if not finalize_only else [])
@@ -241,6 +244,90 @@ def _asks_for_complete_answer(message: str) -> bool:
     return bool(_ASK_COMPLETE.search(text)) and not bool(_ALLOW_PREDICTION.search(text))
 
 
+def _pack_evidence_ids(pack: dict[str, Any] | None) -> set[str]:
+    if not isinstance(pack, dict) or pack.get("status") != "ok":
+        return set()
+    return {
+        str(item.get("id"))
+        for item in (pack.get("evidence_refs") or [])
+        if isinstance(item, dict) and str(item.get("id") or "").strip()
+    }
+
+
+def _unregistered_counterpart(pack: dict[str, Any] | None, message: str) -> bool:
+    if not isinstance(pack, dict) or pack.get("status") != "ok":
+        return False
+    counterparts = [item for item in (pack.get("counterparts") or []) if isinstance(item, dict)]
+    if not counterparts:
+        return False
+    mentioned = [
+        item for item in counterparts
+        if str(item.get("node_name") or "").strip() and str(item.get("node_name")) in (message or "")
+    ]
+    target = mentioned or counterparts
+    # 只要提问涉及的对照节点全都没有登记关系，就不能标 graph_verified。
+    return bool(target) and all(not item.get("relation") for item in target)
+
+
+def _validate_answer_basis(
+    decision: TeachingDecision, pack: dict[str, Any] | None, message: str = "",
+) -> None:
+    """对比/解释/先修回答的结构化依据声明硬校验。"""
+    pack_ok = isinstance(pack, dict) and pack.get("status") == "ok"
+    pack_refs = _pack_evidence_ids(pack)
+    required = (
+        pack_ok
+        and decision.kind in {"respond", "finish"}
+        and decision.strategy in {"contrast", "explain", "prerequisite"}
+    )
+    basis = decision.answer_basis
+    if basis is None:
+        if required:
+            raise CoordinatorError(
+                "ANSWER_BASIS: 需要 answer_basis 声明回答依据（graph_verified / "
+                "unregistered_relation_general_knowledge / no_basis）"
+            )
+        return
+    if basis.mode == "graph_verified":
+        if not pack_ok:
+            # 无图谱降级时不允许假装图谱有据。
+            raise CoordinatorError("ANSWER_BASIS: 小包不可用时不能声明 graph_verified")
+        if not (set(decision.evidence_refs) & pack_refs):
+            raise CoordinatorError(
+                "ANSWER_BASIS: graph_verified 必须引用 knowledge_pack.evidence_refs 中存在的证据 ID"
+            )
+        if _unregistered_counterpart(pack, message):
+            raise CoordinatorError(
+                "ANSWER_BASIS: 当前提问的 counterpart 在图上没有登记关系，"
+                "应改用 unregistered_relation_general_knowledge 并说明“图谱未登记”"
+            )
+        return
+    if basis.mode == "unregistered_relation_general_knowledge":
+        if "图谱未登记" not in (decision.reply or ""):
+            raise CoordinatorError(
+                "ANSWER_BASIS: 通用知识回答必须包含“图谱未登记”字样"
+            )
+        if pack_ok and any(
+            isinstance(item, dict) and item.get("relation")
+            and item.get("evidence_status") == "quoted"
+            and (not (message or "") or str(item.get("node_name") or "") in (message or ""))
+            for item in (pack.get("counterparts") or [])
+        ):
+            raise CoordinatorError(
+                "ANSWER_BASIS: 图上已登记该关系且有原句，应改用 graph_verified"
+            )
+        return
+    if basis.mode == "no_basis":
+        if decision.kind not in {"refuse", "wait"} and decision.strategy != "clarify":
+            safe_text = decision.reply or ""
+            if not any(word in safe_text for word in (
+                "无法确认", "没有依据", "暂无依据", "图谱未登记", "缺少依据",
+            )):
+                raise CoordinatorError(
+                    "ANSWER_BASIS: no_basis 只能用于拒绝、澄清或明确说明暂无依据"
+                )
+
+
 def validate_decision(
     decision: TeachingDecision,
     *,
@@ -251,6 +338,8 @@ def validate_decision(
     independent_check: bool,
     section_uid: str | None = None,
     finalize_only: bool = False,
+    knowledge_pack: dict[str, Any] | None = None,
+    answer_basis_message: str | None = None,
 ) -> None:
     """所有模型输出在此收口；不通过就不执行、不写教学状态。"""
     try:
@@ -260,7 +349,7 @@ def validate_decision(
         raise CoordinatorError(str(exc)[:300]) from exc
     if finalize_only and decision.kind not in ("finish", "respond", "refuse"):
         raise CoordinatorError("最后一次协调者调用只能收尾，不能继续调用工具、专家或等待")
-    evidence_ids = {item.id for item in state.evidence}
+    evidence_ids = {item.id for item in state.evidence} | _pack_evidence_ids(knowledge_pack)
     if any(ref not in evidence_ids for ref in decision.evidence_refs):
         raise CoordinatorError("决策引用了当前状态中不存在的证据")
     hypothesis_ids = {item.id for item in state.hypotheses}
@@ -305,6 +394,10 @@ def validate_decision(
             raise CoordinatorError("学生要求完整过程时不能只等待预测；请直接解释/演算或收尾")
     if remaining.get("steps", 0) <= 0:
         raise CoordinatorError("回合步数已用完", "BUDGET_EXHAUSTED")
+    _validate_answer_basis(
+        decision, knowledge_pack,
+        answer_basis_message if answer_basis_message is not None else message,
+    )
 
 
 def expert_selection(decision: TeachingDecision) -> ExpertSelection | None:

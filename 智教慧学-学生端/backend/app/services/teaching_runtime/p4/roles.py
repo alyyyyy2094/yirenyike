@@ -30,14 +30,18 @@ class RolesMixin:
         task_context = state.get("task_context") or {}
         section_uid = str(task_context.get("section_uid") or "") or (
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else "")
-        node_uid = str(task_context.get("node_uid") or teaching.goal.node_uid or "").strip()
-        if not node_uid and teaching.goal.scope.startswith("node:"):
-            node_uid = teaching.goal.scope[5:]
+        task_node_uid = str(task_context.get("node_uid") or "").strip()
+        node_uid = task_node_uid
         if not node_uid:
             resolved_uid, resolved_section = await self._resolve_node_context(state, message)
-            node_uid = resolved_uid or ""
-            if not section_uid and resolved_section:
-                section_uid = resolved_section
+            if resolved_uid:
+                node_uid = resolved_uid
+                if not section_uid and resolved_section:
+                    section_uid = resolved_section
+        if not node_uid:
+            node_uid = str(teaching.goal.node_uid or "").strip()
+        if not node_uid and teaching.goal.scope.startswith("node:"):
+            node_uid = teaching.goal.scope[5:]
         facts: list[str] = []
         hypotheses: list[str] = []
         unknowns: list[str] = []
@@ -93,27 +97,30 @@ class RolesMixin:
         gap: dict[str, Any] | None = None
         if prerequisite_mode != "off" and node_uid:
             try:
-                from app.services.prerequisite_gap_service import (
-                    PrerequisiteGapRequest,
-                    PrerequisiteGapService,
+                builder = getattr(self, "_knowledge_pack_bundle", None)
+                request_kwargs = dict(
+                    course_id=int(state["course_id"]), node_uid=node_uid,
+                    section_uid=section_uid or None, focus=focus, message=str(message or ""),
+                    step=deviation.get("step"), field=deviation.get("field"),
+                    chosen=deviation.get("chosen"), expected=deviation.get("expected"),
+                    capability="diagnose", diagnostic=True, max_depth=2,
                 )
-
-                gap = await PrerequisiteGapService().build(
-                    self.db, int(state["student_id"]),
-                    PrerequisiteGapRequest(
-                        course_id=int(state["course_id"]),
-                        node_uid=node_uid,
-                        section_uid=section_uid or None,
-                        focus=focus,
-                        step=deviation.get("step"),
-                        field=deviation.get("field"),
-                        chosen=deviation.get("chosen"),
-                        expected=deviation.get("expected"),
-                        max_depth=2,
-                    ),
-                )
-                await self._event(turn, "prerequisite_gap", gap, commit=False)
-                if prerequisite_mode == "on" and trigger:
+                if builder is not None:
+                    pack, gap = await builder(
+                        turn, state, str(message or ""),
+                        node_uid=node_uid, section_uid=section_uid or None,
+                        focus=focus, capability="diagnose", diagnostic=True,
+                        step=deviation.get("step"), field=deviation.get("field"),
+                        chosen=deviation.get("chosen"), expected=deviation.get("expected"),
+                    )
+                else:
+                    from app.services.kg_knowledge_pack import KnowledgePackService
+                    _, gap = await KnowledgePackService().build_with_gap(
+                        self.db, int(state["student_id"]), **request_kwargs,
+                    )
+                if gap is not None:
+                    await self._event(turn, "prerequisite_gap", gap, commit=False)
+                if prerequisite_mode == "on" and trigger and gap is not None:
                     if deviation:
                         data["first_deviation"] = deviation
                     data["prerequisite_gap"] = gap
@@ -174,15 +181,15 @@ class RolesMixin:
     async def _resolve_node_context(self, state: RuntimeGraphState,
                                     message: str) -> tuple[str | None, str | None]:
         from app.services.course_scope import load_scope
+        from app.services.kg_knowledge_pack import _resolve_message_node
         from app.services.learning_target_service import build_index, direct_sections
-        from app.services.prerequisite_gap import resolve_node_by_text
 
         try:
             _, graph_data, _ = await load_scope(self.db, int(state["course_id"]))
         except Exception:
             return None, None
         nodes = graph_data.get("nodes") or []
-        node = resolve_node_by_text(nodes, message)
+        node = _resolve_message_node(graph_data, message)
         if node is None:
             return None, None
         node_uid = str(node.get("uid") or "").strip() or None
@@ -528,6 +535,168 @@ class RolesMixin:
             return await self._reviewed_practice(turn, state, section_code)
         return self._finish_with_artifact(
             {**state, "partial_replies": []}, feedback, "practice_feedback", result_data,
+        )
+
+
+    async def _issue_misconception_probe(
+        self, turn, state: RuntimeGraphState, message: str, *,
+        prefix_text: str = "", artifact_data: dict[str, Any] | None = None,
+        artifact_type: str = "practice_feedback",
+    ) -> RuntimeGraphState | None:
+        """从已核验小包挑一道不计分误区检查；无来源或独立验证期返回 None。"""
+        from app.services.learning_misconception_probe import select_probe
+
+        try:
+            if await self._independent_check(
+                int(state["student_id"]), int(state["course_id"]), state=state,
+            ):
+                return None
+        except Exception:  # noqa: BLE001 — 判定异常按保护处理
+            return None
+        builder = getattr(self, "_knowledge_pack_bundle", None)
+        pack = None
+        if builder is not None:
+            try:
+                pack, _ = await builder(
+                    turn, state, message, capability=str(state.get("capability") or "practice"),
+                )
+            except Exception:  # noqa: BLE001
+                pack = None
+        else:
+            try:
+                from app.services.kg_knowledge_pack import KnowledgePackService
+                pack = await KnowledgePackService().build_for_turn(
+                    self.db, int(state["student_id"]), course_id=int(state["course_id"]),
+                    node_uid=str((state.get("task_context") or {}).get("node_uid") or "") or None,
+                    section_uid=(state.get("task_context") or {}).get("section_uid"),
+                    message=message, capability=str(state.get("capability") or "practice"),
+                )
+            except Exception:  # noqa: BLE001
+                pack = None
+        if not pack:
+            return None
+        from app.services.learning_misconception_probe import (
+            candidates_from_pack, select_probe,
+        )
+        if not candidates_from_pack(pack):
+            # 预算裁剪可能去掉卡片扩展/微知识点；检查题需要完整白名单来源，
+            # 只在内部重建同样经核验的只读来源，不改变发给模型的小包。
+            try:
+                from app.services.kg_knowledge_pack import KnowledgePackService
+                teaching = TeachingState.model_validate(state["teaching"])
+                task_context = state.get("task_context") or {}
+                node_uid = (
+                    str(task_context.get("node_uid") or "").strip()
+                    or str(teaching.goal.node_uid or "").strip()
+                    or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else "")
+                ) or None
+                full_pack = await KnowledgePackService().build_for_probe(
+                    self.db, int(state["student_id"]), course_id=int(state["course_id"]),
+                    node_uid=node_uid,
+                    section_uid=task_context.get("section_uid") or self._section_uid,
+                    message=message, focus=str((state.get("current_action") or {}).get("focus") or "") or None,
+                )
+                if candidates_from_pack(full_pack):
+                    pack = full_pack
+            except Exception:  # noqa: BLE001 — 来源重建失败则跳过检查题
+                pass
+        try:
+            selected = await select_probe(
+                self.db, int(state["student_id"]), int(state["course_id"]), pack,
+            )
+        except Exception:  # noqa: BLE001 — 曝光失败不阻断教学
+            selected = None
+        if selected is None:
+            return None
+        candidate, probe = selected
+        await self._event(turn, "misconception_probe_issued", {
+            "probe_id": candidate.item_id,
+            "source": candidate.source,
+            "item_id": candidate.item_id,
+            "scored": False,
+        }, commit=False)
+        next_state: RuntimeGraphState = {**state}
+        if prefix_text:
+            next_state["partial_replies"] = [
+                *(state.get("partial_replies") or []), prefix_text,
+            ]
+        if artifact_data is not None:
+            from uuid import uuid4
+            artifact = {
+                "artifact_id": f"artifact-{uuid4().hex[:20]}",
+                "type": artifact_type, "version": "1.0.0", "status": "validated",
+                "source_refs": [], "dependency_refs": [], "data": artifact_data,
+            }
+            next_state["artifacts"] = [*(state.get("artifacts") or []), artifact]
+        return await self._misconception_probe_wait(turn, next_state, probe)
+
+
+    async def _misconception_probe_wait(
+        self, turn, state: RuntimeGraphState, probe: dict[str, Any], feedback: str = "",
+    ) -> RuntimeGraphState:
+        choices = probe.get("choices") if isinstance(probe.get("choices"), dict) else {
+            "A": "正确", "B": "错误",
+        }
+        options = [
+            {"id": key, "label": f"{key}. {value}", "description": ""}
+            for key, value in choices.items()
+        ]
+        prompt = str(probe.get("prompt") or "判断以下说法是否正确。")
+        if feedback:
+            prompt = f"{feedback}\n\n{prompt}"
+        return await self._wait_state(turn, state, {
+            "wait_kind": "learner_answer",
+            "prompt": prompt[:500],
+            "binding": {
+                "kind": "misconception_probe",
+                "source": probe.get("source"),
+                "item_id": probe.get("item_id"),
+                "scored": False,
+            },
+            "wait_payload": {
+                "misconception_probe": probe,
+                "current_action": state.get("current_action"),
+            },
+            "options": options[:4],
+            "allow_free_text": True,
+            "free_text_label": "选择 A/B，或输入 正确/错误",
+        })
+
+
+    async def _resume_misconception_probe(
+        self, turn, state: RuntimeGraphState, resume: dict[str, Any],
+        probe: dict[str, Any],
+    ) -> RuntimeGraphState:
+        from app.services.learning_misconception_probe import feedback_text, grade_probe
+
+        selected = str(resume.get("selected_option") or "").strip()
+        answer = str(resume.get("answer") or "").strip()
+        correct = grade_probe(probe, answer, selected)
+        if correct is None:
+            return await self._misconception_probe_wait(
+                turn, state, probe, "请选择 A 或 B，或直接回答“正确/错误”。",
+            )
+        await self._event(turn, "misconception_probe_observed", {
+            "probe_id": probe.get("probe_id") or probe.get("item_id"),
+            "source": probe.get("source"),
+            "item_id": probe.get("item_id"),
+            "correct": correct,
+            "recorded_grade": False,
+            "scored": False,
+        }, commit=False)
+        data = {
+            "misconception_probe": True,
+            "probe_id": probe.get("probe_id") or probe.get("item_id"),
+            "source": probe.get("source"),
+            "item_id": probe.get("item_id"),
+            "node_name": probe.get("node_name"),
+            "correct": correct,
+            "recorded_grade": False,
+            "scored": False,
+            "branch": "acknowledged" if correct else "recheck_claim",
+        }
+        return self._finish_with_artifact(
+            state, feedback_text(probe, correct), "practice_feedback", data,
         )
 
 

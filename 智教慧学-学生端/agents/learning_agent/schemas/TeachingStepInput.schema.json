@@ -149,6 +149,19 @@
       ],
       "default": null,
       "title": "Repair Error"
+    },
+    "knowledge_pack": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Knowledge Pack"
     }
   },
   "required": [

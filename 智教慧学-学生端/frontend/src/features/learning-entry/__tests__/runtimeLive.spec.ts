@@ -16,6 +16,18 @@ function view(artifactId: string, kind = 'partition') {
 }
 
 describe('流式气泡事件合并', () => {
+  it('answer_basis 事件更新固定标签并在新回合清空', () => {
+    const live = createLiveReply()
+    applyLiveEvent(live, event('answer_basis_selected', {
+      mode: 'unregistered_relation_general_knowledge', note: '',
+    }))
+    expect(live.answerBasis?.mode).toBe('unregistered_relation_general_knowledge')
+    applyLiveEvent(live, event('answer_basis_selected', { mode: 'freeform' }, 2))
+    expect(live.answerBasis?.mode).toBe('unregistered_relation_general_knowledge')
+    applyLiveEvent(live, event('turn_started', {}, 3))
+    expect(live.answerBasis).toBeUndefined()
+  })
+
   it('文本预览整体替换，不影响已就绪视图', () => {
     const live = createLiveReply()
     applyLiveEvent(live, event('text_preview', { text: '先看数组。' }))

@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('../RuntimeMarkdown.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      props: ['text'],
+      setup(props) { return () => h('div', { class: 'runtime-markdown' }, props.text) },
+    }),
+  }
+})
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
@@ -6,10 +15,13 @@ import RuntimeTracePanel from '../RuntimeTracePanel.vue'
 import { summarizeRuntimeTrace } from '../runtimeActivity'
 import { runtimeHttpError, type RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
-  capabilityLabel,
-  extractRuntimeReply, formalCommandForAction, isEchoedAnswer, runtimeChatCommand, runtimeStatusLabel,
-  runtimeSubmitAnswer, stripInternalLabels,
+  answerBasisLabel, capabilityLabel,
+  extractRuntimeReply, formalCommandForAction, isEchoedAnswer, parseAnswerBasis,
+  runtimeChatCommand, runtimeStatusLabel, runtimeSubmitAnswer, stripInternalLabels,
 } from '../runtimeChat'
+import RuntimeLiveReply from '../RuntimeLiveReply.vue'
+import RuntimeMessageItem from '../RuntimeMessageItem.vue'
+import { createLiveReply } from '../runtimeLive'
 
 function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnapshot {
   return {
@@ -447,5 +459,58 @@ describe('runtime chat adapter', () => {
   it('strips internal untrusted wrapper metadata from rendered replies', () => {
     const text = '[UNTRUSTED_DATA] source=visible_excerpt ref=199\n**8.3 交换排序**\n[/UNTRUSTED_DATA]'
     expect(stripInternalLabels(text).trim()).toBe('**8.3 交换排序**')
+  })
+
+  it('extracts structured answer_basis and maps fixed labels', () => {
+    const verified = extractRuntimeReply(snapshot({
+      result: {
+        response_text: '两者区别在于……', capability: 'tutor',
+        answer_basis: { mode: 'graph_verified', note: '卡片证据' },
+      },
+    }))
+    expect(verified.answerBasis).toEqual({ mode: 'graph_verified', note: '卡片证据' })
+    expect(answerBasisLabel(verified.answerBasis?.mode)).toBe('图谱有据')
+
+    const unregistered = extractRuntimeReply(snapshot({
+      result: {
+        response_text: '图谱未登记，按通用知识说明区别。', capability: 'tutor',
+        answer_basis: { mode: 'unregistered_relation_general_knowledge', note: '' },
+      },
+    }))
+    expect(unregistered.answerBasis?.mode).toBe('unregistered_relation_general_knowledge')
+    expect(answerBasisLabel(unregistered.answerBasis?.mode)).toBe('图谱未登记 · 通用知识说明')
+    expect(answerBasisLabel('no_basis')).toBe('暂无依据')
+
+    const invalid = extractRuntimeReply(snapshot({
+      result: { response_text: '回答', answer_basis: { mode: 'freeform', note: '' } },
+    }))
+    expect(invalid.answerBasis).toBeUndefined()
+    expect(parseAnswerBasis('bad')).toBeUndefined()
+  })
+
+  it('renders the fixed answer_basis badge in live replies', async () => {
+    const live = createLiveReply()
+    live.text = '图谱未登记，以下为通用知识说明。'
+    live.answerBasis = { mode: 'unregistered_relation_general_knowledge' }
+    const html = await renderToString(h(RuntimeLiveReply, { reply: live, turnId: 't1' }))
+    expect(html).toContain('data-testid="answer-basis"')
+    expect(html).toContain('图谱未登记 · 通用知识说明')
+    const verified = { ...live, answerBasis: { mode: 'graph_verified' as const } }
+    expect(await renderToString(h(RuntimeLiveReply, { reply: verified, turnId: 't1' })))
+      .toContain('图谱有据')
+  })
+
+  it('renders the fixed answer_basis badge in completed message items', async () => {
+    const html = await renderToString(h(RuntimeMessageItem, {
+      courseId: 1,
+      item: {
+        id: 'm1', role: 'assistant', text: '图谱未登记，按通用知识说明。', at: '',
+        answerBasis: { mode: 'unregistered_relation_general_knowledge' },
+      },
+      waitId: '', busy: false, historyBusy: false, archived: false, taskMode: false,
+      canStartGoal: false, canActivateWait: () => false,
+    }))
+    expect(html).toContain('data-testid="answer-basis"')
+    expect(html).toContain('图谱未登记 · 通用知识说明')
   })
 })

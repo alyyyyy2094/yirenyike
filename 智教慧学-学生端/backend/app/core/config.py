@@ -124,7 +124,8 @@ class Settings(BaseSettings):
     # 全课程带练默认用固定题，影子和主动选题仅在原双专题记录或对照。
     TEACHING_RUNTIME_CHECKPOINT_PILOT: Literal["off", "fixed", "shadow", "active"] = "fixed"
     # 先修诊断：off=关闭；shadow=只计算记录不展示；on=展示并允许建议前置检查。
-    TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS: Literal["off", "shadow", "on"] = "off"
+    # 2026-12-18 PR2 试点验收通过后默认打开；设置 off 可一键回退。
+    TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS: Literal["off", "shadow", "on"] = "on"
     # 开放式互动图示：仅在 on 时生成展示；shadow 只记录；默认关闭。
     TEACHING_RUNTIME_GENERATED_VISUALS: Literal["off", "shadow", "on"] = "off"
     TEACHING_RUNTIME_GENERATED_VISUAL_AUTO_ENABLED: bool = True

@@ -177,6 +177,61 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             await decide_teaching_step(self.settings, inputs, fake)
 
+    async def test_knowledge_pack_is_optional_and_forwarded_without_student_id(self):
+        pack = {
+            "schema_version": "knowledge-pack.v1", "status": "ok", "course_id": 10,
+            "current": {"node_uid": "u-bfs", "node_name": "广度优先搜索"},
+            "prerequisites": [{"node_uid": "u-queue", "node_name": "队列"}],
+            "neighbors": [], "allowed_actions": ["explain", "contrast"],
+            "evidence_refs": [{"id": "ev:1", "kind": "card_quote",
+                               "node_uid": "u-bfs", "quote": "实现依赖队列",
+                               "chunk_id": "151"}],
+            "personal": None,
+        }
+        inputs = TeachingStepInput.model_validate(dict(PAYLOAD, knowledge_pack=pack))
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(__import__("json").dumps(DECISION), 30, 12)
+        await decide_teaching_step(self.settings, inputs, fake)
+        sent = fake.complete.await_args.args[0][1]["content"]
+        self.assertIn("knowledge_pack", sent)
+        self.assertIn("u-queue", sent)
+        self.assertNotIn('"student_id"', sent)
+        # 旧请求不带 knowledge_pack 仍兼容，且不向模型发送该字段。
+        legacy = TeachingStepInput.model_validate(PAYLOAD)
+        fake2 = AsyncMock()
+        fake2.complete.return_value = Completion(__import__("json").dumps(DECISION), 30, 12)
+        await decide_teaching_step(self.settings, legacy, fake2)
+        self.assertNotIn('"knowledge_pack"', fake2.complete.await_args.args[0][1]["content"])
+
+    def test_invalid_or_oversized_knowledge_pack_rejected(self):
+        with self.assertRaises(ValidationError):
+            TeachingStepInput.model_validate(dict(PAYLOAD, knowledge_pack="bad"))
+        with self.assertRaises(ValidationError):
+            TeachingStepInput.model_validate(dict(PAYLOAD, knowledge_pack={"big": "乙" * 4000}))
+
+    async def test_answer_basis_modes_and_strict_fields(self):
+        from learning_agent.teaching_step import AnswerBasis, TeachingStepDecision
+        for mode in ("graph_verified", "unregistered_relation_general_knowledge", "no_basis"):
+            decision = TeachingStepDecision.model_validate(dict(
+                DECISION, kind="respond", strategy="contrast", wait=None,
+                reply="图谱未登记，以下为通用知识说明。" if mode.startswith("unregistered") else "回答。",
+                evidence_refs=["ev:1"] if mode == "graph_verified" else [],
+                answer_basis={"mode": mode, "note": "测试"},
+            ))
+            self.assertEqual(decision.answer_basis.mode, mode)
+        with self.assertRaises(ValidationError):
+            TeachingStepDecision.model_validate(dict(
+                DECISION, kind="respond", strategy="contrast", wait=None, reply="回答。",
+                answer_basis={"mode": "freeform", "note": ""},
+            ))
+        with self.assertRaises(ValidationError):
+            TeachingStepDecision.model_validate(dict(
+                DECISION, kind="respond", strategy="contrast", wait=None, reply="回答。",
+                answer_basis={"mode": "no_basis", "note": "", "extra": True},
+            ))
+        self.assertEqual(AnswerBasis.model_fields["mode"].annotation.__args__,
+                         ("graph_verified", "unregistered_relation_general_knowledge", "no_basis"))
+
     async def test_delegation_rejects_wrong_service_or_student_before_model(self):
         app = create_app(self.settings, SecretStr("fixture-service"))
 
@@ -201,3 +256,11 @@ class PromptScopeTests(unittest.TestCase):
             "用 cards 的 conditions/complexity/steps/invariants/common_errors 组织回答",
             PROMPT,
         )
+
+    def test_kg_fusion_prompt_rules_are_present(self):
+        self.assertIn("knowledge_pack 是后端已核验的小包", PROMPT)
+        self.assertIn("不得创造包外的节点、关系、原句或动作", PROMPT)
+        self.assertIn("relation_only 只能说", PROMPT)
+        self.assertIn("unseen 不得说", PROMPT)
+        self.assertIn("answer_basis", PROMPT)
+        self.assertIn("图谱未登记", PROMPT)

@@ -53,6 +53,85 @@ PROBE_TOPICS: dict[str, dict[str, str]] = {
         "method": "",
         "question_hint": "给定二叉树，判断层序遍历序列。",
     },
+    # 2026-12-17 试点三场景补可用映射：只映射 select_question 真有题源的
+    # section/topic；无独立题源的宽泛概念（分治/递归调用栈等）不硬编。
+    "邻接矩阵": {
+        "topic_key": "section:6.2",
+        "section_code": "6.2",
+        "kind": "graph_storage",
+        "method": "",
+        "question_hint": "给定图，判断邻接矩阵/邻接表的存储或非零元个数。",
+    },
+    "邻接表": {
+        "topic_key": "section:6.2",
+        "section_code": "6.2",
+        "kind": "graph_storage",
+        "method": "",
+        "question_hint": "给定图，判断邻接矩阵/邻接表的存储或非零元个数。",
+    },
+    "访问标记数组": {
+        "topic_key": "section:6.3",
+        "section_code": "6.3",
+        "kind": "graph_traversal",
+        "method": "",
+        "question_hint": "给定图与起点，判断访问标记下的遍历序列。",
+    },
+    "排序": {
+        "topic_key": "section:8.1",
+        "section_code": "8.1",
+        "kind": "sorting_basics",
+        "method": "",
+        "question_hint": "判断排序算法的稳定性或复杂度基本概念。",
+    },
+    "交换排序": {
+        "topic_key": "section:8.3",
+        "section_code": "8.3",
+        "kind": "exchange_sort",
+        "method": "",
+        "question_hint": "给定序列，判断交换排序（冒泡/快速）一趟后的结果。",
+    },
+    "快速排序": {
+        "topic_key": "quick_partition",
+        "section_code": "8.3",
+        "kind": "quick_partition",
+        "method": "quick_partition",
+        "question_hint": "给定序列与枢轴，判断一趟快速排序划分结果。",
+    },
+    "枢轴": {
+        "topic_key": "quick_partition",
+        "section_code": "8.3",
+        "kind": "quick_partition",
+        "method": "quick_partition",
+        "question_hint": "给定序列，判断枢轴归位与划分结果。",
+    },
+    "划分": {
+        "topic_key": "quick_partition",
+        "section_code": "8.3",
+        "kind": "quick_partition",
+        "method": "quick_partition",
+        "question_hint": "给定序列，判断一趟划分后两侧元素与枢轴位置。",
+    },
+    "KMP算法": {
+        "topic_key": "section:4.1",
+        "section_code": "4.1",
+        "kind": "kmp_next",
+        "method": "kmp_next",
+        "question_hint": "按教材口径推断 next 数组或失配后的跳转位置。",
+    },
+    "模式匹配": {
+        "topic_key": "section:4.1",
+        "section_code": "4.1",
+        "kind": "pattern_match",
+        "method": "",
+        "question_hint": "判断朴素匹配或 KMP 的失配处理与复杂度。",
+    },
+    "串": {
+        "topic_key": "section:4.1",
+        "section_code": "4.1",
+        "kind": "string_basics",
+        "method": "",
+        "question_hint": "判断串的模式匹配与 next 数组相关结论。",
+    },
 }
 
 

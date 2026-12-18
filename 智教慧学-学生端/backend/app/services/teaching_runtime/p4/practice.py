@@ -72,6 +72,10 @@ class PracticeMixin:
     async def _practice_turn(self, turn, state: RuntimeGraphState, message: str, *,
                              force_random: bool = False) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
+        if re.search(r"易错点|常见错误|误区|错因检查|易混淆", message):
+            probe_state = await self._issue_misconception_probe(turn, state, message)
+            if probe_state is not None:
+                return probe_state
         if re.search(r"随机(?:来|出|给|选)?一|随便(?:来|出|给)?一|题目你定", message):
             force_random = True
         if await self._independent_check(turn.stu_id, state["course_id"], state=state):
@@ -396,7 +400,14 @@ class PracticeMixin:
                                      grade=None, recent=()) -> RuntimeGraphState | None:
         external = question.get("checkpoint_pilot") or {}
         if grade and await self._checkpoint_pilot_allowed(turn, state):
-            if target := self._next_practice_target(question, grade, recent):
+            pack = None
+            builder = getattr(self, "_knowledge_pack_bundle", None)
+            if builder is not None:
+                try:
+                    pack, _ = await builder(turn, state, str(state.get("message") or ""))
+                except Exception:  # noqa: BLE001 — 小包异常回退原选题
+                    pack = None
+            if target := self._next_practice_target(question, grade, recent, pack=pack):
                 return await self._adaptive_chat_practice(turn, state, target)
         if external.get("standalone") and await self._checkpoint_pilot_allowed(turn, state):
             record = pilot.PilotWait.model_validate(external)
@@ -441,7 +452,7 @@ class PracticeMixin:
         return question
 
 
-    def _next_practice_target(self, payload, grade, recent):
+    def _next_practice_target(self, payload, grade, recent, *, pack=None):
         method = form = case = shape = ""
         external = payload.get("checkpoint_pilot") or {}
         if external:
@@ -508,7 +519,10 @@ class PracticeMixin:
                 skill.topic, chosen.next_form or skill.form, reason,
                 field=chosen.next_field, previous_shape=shape,
             )
-        target = practice_selection.next_practice(method, form, case, grade, successful)
+        focus_hints = practice_selection.focus_hints_from_pack(pack, method)
+        target = practice_selection.next_practice(
+            method, form, case, grade, successful, focus_hints=focus_hints,
+        )
         return replace(target, previous_shape=shape)
 
 
@@ -897,16 +911,26 @@ class PracticeMixin:
             bound = question.option_misconceptions.get(answer, {})
             if bound.get("id") and diagnostic.candidate(str(bound["id"])):
                 matched_candidates = (str(bound["id"]),)
+        feedback_text = f"{reply}\n\n{grade['explanation']}" if grade["explanation"] else reply
+        result_data = {
+            "question_id": question.question_id, "section_code": question.section_code,
+            "correct": grade["correct"], "assisted": assisted, "recorded_grade": False,
+            **({"diagnostic": skills.observation(
+                diagnostic, correct=grade["correct"], assisted=assisted,
+                rule_version=str(question.source.get("rule_version", question.rule_id)),
+                shape=f"rule:{question.structure_signature}",
+                matched_candidates=matched_candidates,
+            )} if diagnostic else {}),
+        }
+        if not grade["correct"]:
+            probe_state = await self._issue_misconception_probe(
+                turn, state, f"{state.get('message') or ''} {question.description}",
+                prefix_text=feedback_text, artifact_data=result_data,
+            )
+            if probe_state is not None:
+                return probe_state
         return self._finish_with_artifact(
-            state, f"{reply}\n\n{grade['explanation']}" if grade["explanation"] else reply,
-            "practice_feedback", {"question_id": question.question_id, "section_code": question.section_code,
-                                  "correct": grade["correct"], "assisted": assisted, "recorded_grade": False,
-                                  **({"diagnostic": skills.observation(
-                                      diagnostic, correct=grade["correct"], assisted=assisted,
-                                      rule_version=str(question.source.get("rule_version", question.rule_id)),
-                                      shape=f"rule:{question.structure_signature}",
-                                      matched_candidates=matched_candidates,
-                                  )} if diagnostic else {})},
+            state, feedback_text, "practice_feedback", result_data,
         )
 
 

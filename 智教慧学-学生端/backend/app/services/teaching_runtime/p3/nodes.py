@@ -737,6 +737,14 @@ class NodesMixin:
                 "source_refs": [], "dependency_refs": [], "data": {},
             })
         turn.result = {"text": text, "artifacts": artifacts, "submitted": False}
+        basis = decision.get("answer_basis")
+        if isinstance(basis, dict) and basis.get("mode") in {
+            "graph_verified", "unregistered_relation_general_knowledge", "no_basis",
+        }:
+            turn.result["answer_basis"] = {
+                "mode": str(basis.get("mode")),
+                "note": str(basis.get("note") or "")[:240],
+            }
         from app.services.teaching_runtime.result import build_result, merge_result
 
         envelope = build_result(

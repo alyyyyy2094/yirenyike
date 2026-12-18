@@ -34,15 +34,20 @@ async def load_scope(db, course_id=None, *, lock=False):
     try:
         # 写入口（lock=True）强制回源，避免把旧快照借给需要新鲜身份的写入；
         # 普通读取允许旧快照降级，AI 不可用时仍可展示已知学情。
-        data = (await load_graph_snapshot(
+        snapshot = await load_graph_snapshot(
             graph,
             svc._fetch_graph_data,
             refresh=lock,
             allow_stale=not lock,
-        )).data
+        )
+        data = snapshot.data
     except GraphUnavailable:
         raise RuntimeError("graph_unavailable") from None
     nodes = ScopeNodes(GraphIdentityIndex(data.get("nodes", [])))
+    # 供知识小包等读取标记快照来源；旧调用方的三返回值和 nodes.get(name) 不变。
+    nodes.snapshot_version = snapshot.version
+    nodes.snapshot_source = snapshot.source
+    nodes.snapshot_stale = snapshot.source == "stale"
     return course, data, nodes
 
 

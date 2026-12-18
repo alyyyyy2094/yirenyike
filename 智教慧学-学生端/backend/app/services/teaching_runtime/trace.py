@@ -23,6 +23,9 @@ _STAGE_LABELS = {
     "expert_error": ("专家", "专家失败"),
     "prerequisite_gap": ("先修", "已计算先修缺口候选"),
     "prerequisite_probe_observed": ("先修", "前置检查题已核对"),
+    "knowledge_pack_built": ("图谱", "已构建知识小包"),
+    "answer_basis_selected": ("依据", "已声明回答依据"),
+    "answer_basis_degraded": ("依据", "回答依据校验失败已降级"),
     "formal_effect_applied": ("正式命令", "正式命令已应用"),
     "formal_effect_failed": ("正式命令", "正式命令失败"),
     "wait": ("等待", "等待学生补充"),
@@ -61,6 +64,10 @@ def trace_entries(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             summary = f"{data.get('prerequisite') or ''}：{'通过' if data.get('correct') else '未通过'}"
             if data.get("branch"):
                 summary += f" / {data.get('branch')}"
+        elif event_type == "knowledge_pack_built":
+            summary = f"{data.get('status') or ''}：先修 {data.get('prerequisites') or 0}，邻居 {data.get('neighbors') or 0}"
+        elif event_type == "answer_basis_selected":
+            summary = str(data.get("mode") or "")
         elif event_type == "artifact_validated":
             summary = str(data.get("type") or "")
         elif event_type == "lesson_view_ready":

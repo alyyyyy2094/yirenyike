@@ -202,6 +202,7 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
       renderHints: snapshot.status === "finished" ? snapshot.result?.render_hints : undefined,
       activity: summarizeRuntimeTrace(reply.trace),
       tokens: reply.usage?.tokens,
+      answerBasis: reply.answerBasis,
       offerBfsVerification: snapshot.status === 'finished' && snapshot.artifacts.some(artifact =>
         artifact.type === 'practice_feedback' && artifact.data?.coaching_verification === 'bfs'
         && artifact.data?.independent_passed === 2),
@@ -236,6 +237,7 @@ export function useRuntimeTurns(options: RuntimeTurnsOptions) {
       renderHints: snapshot.status === 'finished' ? snapshot.result?.render_hints : existing.renderHints,
       activity: summarizeRuntimeTrace(reply.trace),
       tokens: reply.usage?.tokens,
+      answerBasis: reply.answerBasis,
       visualMode: typeof snapshot.result?.visual_mode === 'string'
         ? snapshot.result.visual_mode : existing.visualMode,
     })

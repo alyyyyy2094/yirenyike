@@ -1,5 +1,6 @@
 import type { RuntimeEvent } from '@/api/teachingRuntime'
 import { activityFromEvent, recordActivity, type RuntimeActivity } from './runtimeActivity'
+import { parseAnswerBasis, type RuntimeAnswerBasis } from './runtimeChat'
 
 export interface RuntimeLiveView {
   kind: 'partition' | 'traversal' | 'path' | 'quicksort' | 'steps'
@@ -22,6 +23,7 @@ export interface RuntimeLiveReply {
   pendingViews: RuntimeLiveView[]
   anchors: LessonAnchor[]
   notice?: string
+  answerBasis?: RuntimeAnswerBasis
 }
 
 export const MAX_LIVE_VIEWS = 2
@@ -119,6 +121,7 @@ export function applyLiveEvent(live: RuntimeLiveReply, event: RuntimeEvent) {
     live.pendingViews = []
     live.anchors = []
     live.notice = undefined
+    live.answerBasis = undefined
   } else if (event.type === 'model_started') {
     live.text = typeof event.data.completed_text === 'string' ? event.data.completed_text : ''
   } else if (event.type === 'text_preview' || event.type === 'text_delta') {
@@ -154,6 +157,14 @@ export function applyLiveEvent(live: RuntimeLiveReply, event: RuntimeEvent) {
     live.views = remove(live.views, id)
     live.pendingViews = remove(live.pendingViews, id)
     live.anchors = live.anchors.filter(anchor => anchor.artifact_id !== id)
+  } else if (event.type === 'answer_basis_selected') {
+    const basis = parseAnswerBasis({ mode: event.data.mode, note: event.data.note })
+    if (basis) live.answerBasis = basis
+  } else if (event.type === 'strategy_selected' && event.data.answer_basis) {
+    const basis = parseAnswerBasis(event.data.answer_basis)
+    if (basis) live.answerBasis = basis
+  } else if (event.type === 'answer_basis_degraded') {
+    live.answerBasis = undefined
   } else if (event.type === 'wait' || event.type === 'turn_failed' || event.type === 'turn_cancelled') {
     live.pendingViews = []
     live.views = live.views.filter(view => !view.provisional)
