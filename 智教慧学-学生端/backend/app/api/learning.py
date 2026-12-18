@@ -27,6 +27,14 @@ from app.schemas.ability import (
     AbilityProfileResponse,
 )
 from app.services.ability_mastery_service import AbilityMasteryService
+from app.schemas.misconception import (
+    MisconceptionCandidate,
+    MisconceptionFeedbackRequest,
+    MisconceptionFeedbackResponse,
+    MisconceptionMatchRequest,
+    MisconceptionMatchResponse,
+)
+from app.services.misconception_service import MisconceptionService
 
 router = APIRouter()
 ReceiptPath = Annotated[str, Path(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9._:-]+$")]
@@ -194,3 +202,26 @@ async def check_ability_dimension(
         data.kg_node_name, result,
     )
     return result
+
+
+@router.post("/misconception/match", response_model=MisconceptionMatchResponse)
+async def match_misconception_candidates(
+    data: MisconceptionMatchRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """只读匹配错误做法候选（最多 3 条）；一条对不上返回 none 和证据不够，不写能力档。"""
+    return await MisconceptionService().match(
+        method=data.method, kg_node_uid=data.kg_node_uid,
+        kg_node_name=data.kg_node_name, observation=data.observation,
+    )
+
+
+@router.post("/misconception/feedback", response_model=MisconceptionFeedbackResponse)
+async def submit_misconception_feedback(
+    data: MisconceptionFeedbackRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """学生对候选选“对/不对/都不是”；只写本人 misconception_feedback 事件，不改公共规则。"""
+    return await MisconceptionService().feedback(current_user["id"], data, db)

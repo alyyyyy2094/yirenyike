@@ -108,3 +108,74 @@ export function emitProcessEvent(input: ProcessEventInput) {
     /* 安静丢弃 */
   }
 }
+
+export interface MisconceptionCandidate {
+  rule_id: string
+  method: string
+  kg_node_uid?: string | null
+  kg_node_name?: string | null
+  title: string
+  kind: 'simulate' | 'misconception'
+  guess: string
+  wrong_behavior: string
+  observable: string
+  support: string
+  refutation: string
+  probe: string
+  source: string
+  basis?: Record<string, unknown>
+}
+
+export interface MisconceptionMatchResult {
+  status: 'candidates' | 'none'
+  message: string
+  candidates: MisconceptionCandidate[]
+}
+
+export async function matchMisconception(params: {
+  method?: string | null
+  kg_node_uid?: string | null
+  kg_node_name?: string | null
+  observation?: unknown
+}): Promise<MisconceptionMatchResult> {
+  const token = typeof localStorage === 'undefined' ? null : localStorage.getItem('token')
+  const response = await fetch('/api/learning/misconception/match', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(params),
+  })
+  if (!response.ok) throw new Error('错误做法候选读取失败')
+  return response.json()
+}
+
+export async function submitMisconceptionFeedback(params: {
+  course_id?: number | null
+  kg_id?: number | null
+  kg_node_uid?: string | null
+  kg_node_name?: string | null
+  method?: string | null
+  rule_ids: string[]
+  choice: 'confirmed' | 'rejected' | 'other'
+  own_words?: string | null
+}): Promise<{ recorded: boolean; message: string; own_words_saved?: boolean }> {
+  if (!isProcessRecordingEnabled()) {
+    return { recorded: false, message: '学习过程记录已关闭，反馈未保存。' }
+  }
+  const token = typeof localStorage === 'undefined' ? null : localStorage.getItem('token')
+  const response = await fetch('/api/learning/misconception/feedback', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(params),
+  })
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null)
+    throw new Error(detail?.detail || '反馈提交失败')
+  }
+  return response.json()
+}

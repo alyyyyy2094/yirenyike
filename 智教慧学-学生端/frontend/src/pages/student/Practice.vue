@@ -113,6 +113,14 @@
               </div>
 
               <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverPracticeReceipt" />
+              <MisconceptionFeedbackCard
+                v-if="misconceptionCandidates.length"
+                :candidates="misconceptionCandidates"
+                :course-id="currentQuestion?.course_id ?? null"
+                :kg-id="currentQuestion?.kg_id ?? null"
+                :kg-node-uid="currentQuestion?.kg_node_uid ?? null"
+                :kg-node-name="currentQuestion?.kg_node_name ?? null"
+              />
               
               <!-- 单选题 -->
               <div v-if="currentQuestion.question_type === 'single_choice' || currentQuestion.question_type === 'choice'">
@@ -284,7 +292,8 @@ import {
 } from '@/features/learning-runs/learningReceipt'
 import { useAuthStore } from '@/stores/auth'
 import { useStudyTimer } from '@/composables/useStudyTimer'
-import { emitProcessEvent, type ProcessEventType } from '@/api/learningProcess'
+import { emitProcessEvent, type ProcessEventType, type MisconceptionCandidate } from '@/api/learningProcess'
+import MisconceptionFeedbackCard from '@/features/practice/MisconceptionFeedbackCard.vue'
 import { bumpStreak, isStreakMilestone, crossedMasteryLine } from '@/utils/shaderMilestones'
 import PracticeAskPanel from './PracticeAskPanel.vue'
 import { usePracticeFlow } from './usePracticeFlow'
@@ -382,6 +391,27 @@ const {
   isAnswerSubmitted,
   submittedAnswer,
   lastRecord,
+})
+
+const misconceptionCandidates = computed<MisconceptionCandidate[]>(() => {
+  const record = lastRecord.value
+  const question = currentQuestion.value
+  if (!record?.misconception || !question) return []
+  return [{
+    rule_id: record.misconception_id || `option:${question.question_id}`,
+    method: '',
+    kg_node_uid: question.kg_node_uid ?? null,
+    kg_node_name: question.kg_node_name ?? null,
+    title: '选项可能误区',
+    kind: 'misconception',
+    guess: `我猜你可能是这么想的：${record.misconception}`,
+    wrong_behavior: record.misconception,
+    observable: '本题选项对应的可能误区',
+    support: '来自题目选项的误区映射',
+    refutation: '请确认是否确实这样想',
+    probe: '',
+    source: 'question.option_misconceptions',
+  }]
 })
 
 const verdictClass = computed(() => {
