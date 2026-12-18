@@ -101,6 +101,8 @@ export interface MergeConfirmResponse {
   annexation_blocked?: number
   /** 预览中用户剔除的节点数（不落库，相关边一并丢弃） */
   excluded_nodes?: number
+  /** 确认后自动生成的挂接建议条数 */
+  attachment_suggestions?: number
 }
 
 export interface MergeSubmitResponse extends TaskSubmitResponse {
@@ -115,6 +117,16 @@ export async function submitMergeUpload(file: File, targetGraphId?: number): Pro
     formData.append('target_graph_id', String(targetGraphId))
   }
   return request.post('/kg/merge/upload', formData) as unknown as MergeSubmitResponse
+}
+
+export async function submitMergeText(
+  filename: string,
+  content: string,
+  targetGraphId?: number,
+): Promise<MergeSubmitResponse> {
+  const body: Record<string, unknown> = { filename, content }
+  if (targetGraphId != null) body.target_graph_id = targetGraphId
+  return request.post('/kg/merge/upload-text', body) as unknown as MergeSubmitResponse
 }
 
 export async function getMergePreview(taskId: string): Promise<MergePreviewResponse> {

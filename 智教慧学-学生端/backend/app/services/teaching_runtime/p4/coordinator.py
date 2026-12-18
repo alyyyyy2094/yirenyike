@@ -269,6 +269,47 @@ def _unregistered_counterpart(pack: dict[str, Any] | None, message: str) -> bool
     return bool(target) and all(not item.get("relation") for item in target)
 
 
+def _validate_personal_claims(
+    decision: TeachingDecision, pack: dict[str, Any] | None,
+) -> None:
+    """个人资料引用边界：无资料不提及，引用片段只能来自本人已确认资料。"""
+    reply = decision.reply or ""
+    mentions_personal = any(word in reply for word in ("你的资料", "你的笔记", "你的个人资料"))
+    mentions_wrong = "你的错题" in reply
+    if not mentions_personal and not mentions_wrong:
+        return
+    personal = (pack or {}).get("personal") if isinstance(pack, dict) else None
+    status = str((personal or {}).get("status") or "none") if isinstance(personal, dict) else "none"
+    if status != "ok":
+        raise CoordinatorError(
+            "PERSONAL: 当前没有可用的本人已确认资料/错题记录，不能声称引用“你的资料/笔记/错题”"
+        )
+    attachments = [item for item in (personal.get("attachments") or []) if isinstance(item, dict)]
+    wrong_nodes = [item for item in (personal.get("wrong_nodes") or []) if isinstance(item, dict)]
+    if mentions_personal:
+        if not attachments:
+            raise CoordinatorError("PERSONAL: 当前没有已确认挂接的个人资料片段，不能声称引用你的资料")
+        allowed_quotes = [
+            str(item.get("quote") or "") for item in attachments if str(item.get("quote") or "")
+        ]
+        allowed_quotes.extend(
+            str(item.get("quote") or "")
+            for item in ((pack or {}).get("evidence_refs") or [])
+            if isinstance(item, dict) and str(item.get("quote") or "")
+        )
+        if not any(quote and (quote in reply or quote[:16] in reply) for quote in allowed_quotes[:len(attachments)]):
+            raise CoordinatorError("PERSONAL: 引用个人资料时必须逐字引用 personal.attachments[].quote")
+        for match in re.finditer(r"你的(?:资料|笔记|个人资料)[^。\n]{0,100}", reply):
+            for quoted in re.findall(r"[“\"「『]([^”\"」』]{2,})[”\"」』]", match.group(0)):
+                if not any(
+                    quoted in quote or quote in quoted
+                    for quote in allowed_quotes if quote
+                ):
+                    raise CoordinatorError("PERSONAL: 个人资料引文与 personal.attachments 中的原文不一致")
+    if mentions_wrong and not wrong_nodes:
+        raise CoordinatorError("PERSONAL: 当前没有本人真实错题统计，不能声称你的错题记录")
+
+
 def _validate_answer_basis(
     decision: TeachingDecision, pack: dict[str, Any] | None, message: str = "",
 ) -> None:
@@ -398,6 +439,8 @@ def validate_decision(
         decision, knowledge_pack,
         answer_basis_message if answer_basis_message is not None else message,
     )
+    if decision.kind in ("respond", "finish", "refuse", "propose"):
+        _validate_personal_claims(decision, knowledge_pack)
 
 
 def expert_selection(decision: TeachingDecision) -> ExpertSelection | None:

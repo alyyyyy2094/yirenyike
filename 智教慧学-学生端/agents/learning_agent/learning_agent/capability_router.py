@@ -778,7 +778,9 @@ async def decide_capability_route(settings, inputs: RouteCapabilityInput, transp
         system += ('\nknowledge_pack 是后端核验过的小包。status 不是 ok 时按无图谱降级；'
                    '只在包内列出的节点/关系/动作与能力 ID 中选择，不创造包外内容，不扩大正式写权限。'
                    'status=ok 时先看 prerequisites 的掌握度、current.card.common_errors 与微知识点误区，'
-                   '据此选择讲解/先修/练习/诊断等能力；输出结构保持原 Schema，不得添加自由字段。')
+                   '据此选择讲解/先修/练习/诊断等能力；输出结构保持原 Schema，不得添加自由字段。'
+                   'personal 是后端核验的本人资料/错题：status=ok 且 attachments 非空时可解释“你的资料”，'
+                   '否则不得提及个人资料或错题。')
     raw = await (transport or DeepSeekTransport(settings)).complete([
         {"role": "system", "content": system},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},

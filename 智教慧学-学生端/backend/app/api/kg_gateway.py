@@ -20,7 +20,8 @@ import tempfile
 import httpx
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from sqlalchemy import select
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import or_, select
 
 from app.core.config import settings
 from app.schemas.learning_gateway_out import DynamicJSON, GraphNodeStates, KgBuildQuality
@@ -467,21 +468,22 @@ def _apply_state_counts(nodes: list[dict], counts: dict[str, dict[str, int]]) ->
 STATE_LIST_LIMIT = 50
 
 
-async def _personal_state_details(stu_id: int, kg_id: int | None, node_name: str, db) -> dict:
-    """按节点名取本人三类学习状态的**条目明细**（图谱节点详情展开用）。
+async def _personal_state_details(
+    stu_id: int, kg_id: int | None, node_name: str, db, *, node_uid: str | None = None,
+) -> dict:
+    """按节点取本人三类学习状态的**条目明细**（图谱节点详情展开用）。
 
     与 `_personal_state_counts` 同口径：卡点 open / 共性 active / 复习到期；
-    卡点·共性按图过滤（本图或未标图），复习项表无图列按名统计。
-    复习项额外联表取题干供展示（概念卡带 card_meta）。只读，不改账本。
+    传入 node_uid 时卡点/共性严格 UID 优先、旧数据无 UID 才按唯一名字回退；
+    复习项表无 UID 列按名统计。只读，不改账本。
     """
     from datetime import datetime, timezone
-
-    from sqlalchemy import or_
 
     from app.models.consolidation import ReviewItem
     from app.models.mistake_pattern import MistakePattern
     from app.models.question import Question
     from app.models.stuck_point import StuckPoint
+    from app.services.kg_identity import identity_clause
 
     def graph_scope(model):
         if kg_id is None:
@@ -491,14 +493,14 @@ async def _personal_state_details(stu_id: int, kg_id: int | None, node_name: str
     stuck_rows = (await db.execute(
         select(StuckPoint).where(
             StuckPoint.stu_id == stu_id, StuckPoint.status == "open",
-            StuckPoint.kg_node_name == node_name, *graph_scope(StuckPoint))
+            identity_clause(StuckPoint, node_name, node_uid), *graph_scope(StuckPoint))
         .order_by(StuckPoint.created_at.desc(), StuckPoint.id.desc())
         .limit(STATE_LIST_LIMIT)
     )).scalars().all()
     mistake_rows = (await db.execute(
         select(MistakePattern).where(
             MistakePattern.stu_id == stu_id, MistakePattern.status == "active",
-            MistakePattern.kg_node_name == node_name, *graph_scope(MistakePattern))
+            identity_clause(MistakePattern, node_name, node_uid), *graph_scope(MistakePattern))
         .order_by(MistakePattern.created_at.desc(), MistakePattern.id.desc())
         .limit(STATE_LIST_LIMIT)
     )).scalars().all()
@@ -546,6 +548,7 @@ async def get_graph_data(
     request: Request,
     with_mastery: bool = Query(False, description="按当前学生合入节点掌握度（0~1；null=未学过）"),
     with_states: bool = Query(False, description="按当前学生合入学习状态角标计数（未解决卡点/活跃共性/到期复习）"),
+    with_personal: bool = Query(False, description="按当前学生合入个人资料挂接与 UID 优先错题统计"),
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
@@ -558,11 +561,12 @@ async def get_graph_data(
 
     with_states=true（图谱节点多状态角标）时合入本人未解决卡点数 stuck_open、
     活跃错题共性数 mistake_active、到期复习数 review_due（仅 >0 才挂，只读聚合）。
-    两项都为 false 时直接原样返回，不多查库。
+    with_personal=true 时额外合入已确认个人资料数 personal_attachment_count 与
+    UID 优先的错题计数 wrong_count（仅本人、失败降级 personal_status=unavailable）。
     """
     data = await _proxy(request, "GET", "/kg/graph/data",
-                        exclude_params={"with_mastery", "with_states"})
-    if not (with_mastery or with_states):
+                        exclude_params={"with_mastery", "with_states", "with_personal"})
+    if not (with_mastery or with_states or with_personal):
         return data
 
     graph_name = request.query_params.get("graph_name")
@@ -576,6 +580,40 @@ async def get_graph_data(
             _apply_state_counts(data.get("nodes", []), counts)
         except Exception:
             logger.warning("graph personal state counts failed graph_name=%s", graph_name, exc_info=True)
+
+    if with_personal:
+        try:
+            from app.services.personal_state_service import PersonalStateService
+
+            kg_id = await _get_kg_id_by_graph_name(graph_name, db)
+            course_id = await _get_course_id_by_graph_name(graph_name, db)
+            if course_id is None:
+                data["personal_status"] = "unavailable"
+            else:
+                service = PersonalStateService()
+                stats = await service.wrong_node_stats(
+                    db, current_user.get("id"), course_id, graph_data=data, kg_id=kg_id,
+                )
+                attachment_counts = await service.attachment_counts(
+                    db, current_user.get("id"), course_id,
+                )
+                for node in data.get("nodes") or []:
+                    uid = str(node.get("uid") or "").strip()
+                    if not uid:
+                        continue
+                    if attachment_counts.get(uid, 0):
+                        node["personal_attachment_count"] = attachment_counts[uid]
+                    stat = stats.get(uid)
+                    if stat:
+                        node["wrong_count"] = int(stat.get("wrong_count") or 0)
+                        node["mistake_active"] = int(stat.get("mistake_active") or 0)
+                        node["stuck_open"] = int(stat.get("stuck_open") or 0)
+                    elif with_states:
+                        node.pop("wrong_count", None)
+                data["personal_status"] = "ok"
+        except Exception:
+            logger.warning("graph personal states failed graph_name=%s", graph_name, exc_info=True)
+            data["personal_status"] = "unavailable"
 
     if not with_mastery:
         return data
@@ -620,6 +658,7 @@ async def get_graph_data(
 @router.get("/graph/node-states", response_model=GraphNodeStates)
 async def get_graph_node_states(
     node_name: str = Query(..., min_length=1, description="知识点名（图谱节点规范名）"),
+    node_uid: str | None = Query(None, min_length=1, description="稳定节点 UID（优先）"),
     graph_name: str | None = Query(None, min_length=1, description="图谱名（用于按图过滤同名条目，可省）"),
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
@@ -627,10 +666,62 @@ async def get_graph_node_states(
     """节点学习状态明细：未解决卡点（描述/证据）、活跃错题共性（误区/补救）、到期复习（题干/概念卡）。
 
     与 `with_states` 同口径、严格学生登录；只读聚合，不进账本、不影响判分与排序。
-    节点名不在图中时返回空列表（不做图谱核对，避免读操作触发上游 503）。
+    传入 node_uid 时 UID 优先，旧数据无 UID 才按唯一名字回退。
     """
     kg_id = await _get_kg_id_by_graph_name(graph_name, db) if graph_name else None
-    return await _personal_state_details(current_user.get("id"), kg_id, node_name, db)
+    return await _personal_state_details(
+        current_user.get("id"), kg_id, node_name, db, node_uid=node_uid,
+    )
+
+
+@router.get("/graph/personal-states")
+async def get_personal_states(
+    node_uid: str | None = Query(None, min_length=1),
+    node_name: str | None = Query(None, min_length=1),
+    course_id: int | None = Query(None),
+    graph_name: str | None = Query(None, min_length=1),
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """节点详情：本人已确认资料片段 + UID 优先错题/卡点统计（只读且仅本人）。"""
+    from app.models.course import Course
+    from app.services.course_scope import load_scope
+    from app.services.personal_state_service import PersonalStateService
+
+    if not node_uid and not node_name:
+        raise HTTPException(status_code=422, detail="需要 node_uid 或 node_name")
+    resolved_course = course_id
+    if resolved_course is None and graph_name:
+        kg_id = await _get_kg_id_by_graph_name(graph_name, db)
+        if kg_id is not None:
+            resolved_course = (await db.execute(
+                select(Course.course_id).where(Course.kg_id == kg_id)
+            )).scalar_one_or_none()
+    if resolved_course is None:
+        raise HTTPException(status_code=404, detail="图谱未绑定课程，无法读取个人状态")
+    graph_data = None
+    try:
+        _, graph_data, _ = await load_scope(db, resolved_course)
+    except Exception:
+        graph_data = None
+    try:
+        return await PersonalStateService().node_personal_states(
+            db, current_user.get("id"), resolved_course,
+            node_uid=node_uid, node_name=node_name, graph_data=graph_data,
+        )
+    except Exception as exc:  # noqa: BLE001 — 图暂不可用不阻断详情，显式降级
+        logger.warning("graph personal-states failed course=%s", resolved_course, exc_info=True)
+        return {
+            "status": "unavailable",
+            "node_uid": node_uid,
+            "node_name": node_name,
+            "attachments": [],
+            "wrong_count": 0,
+            "mistake_active": 0,
+            "stuck_open": 0,
+            "last_wrong_at": None,
+            "detail": str(exc)[:120],
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -724,62 +815,74 @@ async def delete_edge(request: Request, current_user: dict = Depends(get_current
 # ---------------------------------------------------------------------------
 
 
-@router.post("/merge/upload")
-async def start_kg_merge(
-    file: UploadFile = File(...),
-    target_graph_id: int | None = Form(None),
-    current_user: dict = Depends(get_current_user),
-):
-    """上传笔记/讲义 → 追加合并进基准图（抽取后出预览，用户确认才落库）"""
-    original_name = file.filename or "upload"
-    safe_suffix = os.path.splitext(original_name)[1].lower()
-    if safe_suffix not in KG_UPLOAD_ALLOWED_SUFFIXES:
-        raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}")
+class MergeTextBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    file_path = await save_upload_to_temp(
-        file, KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix, max_bytes=KG_UPLOAD_MAX_BYTES,
-    )
-    text_content = read_text_if_text(file_path, safe_suffix)
+    filename: str = "粘贴笔记.md"
+    content: str
+    target_graph_id: int | None = None
 
-    # 解析目标基准图：显式指定，否则取最近一张完成的图
-    async with async_session() as db:
-        kg_service = KgGraphService()
-        target = None
-        if target_graph_id is not None:
-            target = await kg_service.get_graph_by_id(target_graph_id, db)
-            if target is None:
-                raise HTTPException(status_code=404, detail=f"目标图谱 {target_graph_id} 不存在")
-        else:
-            graphs = await kg_service.list_graphs(db)
-            completed = [g for g in graphs if g.status == "completed"]
-            target = completed[0] if completed else None
+
+MAX_PERSONAL_TEXT_CHARS = 20000
+
+
+async def _resolve_merge_target(db, current_user: dict, target_graph_id: int | None):
+    kg_service = KgGraphService()
+    target = None
+    user_id = current_user.get("id")
+    if target_graph_id is not None:
+        target = await kg_service.get_graph_by_id(target_graph_id, db)
         if target is None:
-            raise HTTPException(404, '没有可写的个人图谱，请先构建个人图谱')
-        target = await require_graph(db, graph_id=target.id, write=True)
+            raise HTTPException(status_code=404, detail=f"目标图谱 {target_graph_id} 不存在")
+        if target.owner_id != user_id or target.is_public:
+            raise HTTPException(status_code=404, detail="目标图谱不存在或不属于当前账号；共享图谱只读")
+    else:
+        graphs = await kg_service.list_graphs(db, owner_id=user_id, private_only=True)
+        completed = [g for g in graphs if g.status == "completed"]
+        material = [g for g in completed if g.scope == "material"]
+        target = (material or completed)[0] if completed else None
+    if target is None:
+        raise HTTPException(404, "没有可写的个人图谱，请先构建个人图谱")
+    if target.status != "completed":
+        raise HTTPException(409, "目标个人图谱尚未构建完成，不能合并资料")
+    target = await require_graph(db, graph_id=target.id, write=True)
+    return target
+
+
+async def _archive_source_document(
+    db, current_user: dict, target_id: int, original_name: str, text_content: str | None,
+) -> None:
+    user_id = current_user.get("id")
+    existing = (await db.execute(
+        select(SourceDocument).where(
+            SourceDocument.kg_graph_id == target_id,
+            SourceDocument.filename == original_name,
+            SourceDocument.owner_id == user_id,
+        )
+    )).scalar_one_or_none()
+    if existing is not None:
+        existing.content = text_content
+    else:
+        db.add(SourceDocument(
+            owner_id=user_id, is_public=False, kg_graph_id=target_id,
+            filename=original_name, content=text_content,
+        ))
+    await commit_or_flush(db)
+
+
+async def _start_merge_job(
+    *, file_path: str, original_name: str, text_content: str | None,
+    target_graph_id: int | None, current_user: dict,
+):
+    async with async_session() as db:
+        target = await _resolve_merge_target(db, current_user, target_graph_id)
         target_id = target.id
         target_name = target.graph_name
-        target_chunks = target.chunk_count
-    if target_id is None:
-        raise HTTPException(status_code=404, detail="没有可用的基准图，请先构建基准图谱")
-
-    # 资料原文存档（查看原版 / deep 指定问答的数据地基）：文本类资料存全文，
-    # 同图同文件名视为同一份资料（重传刷新存档，与切片同源幂等对齐）；
-    # PDF/图片为二进制不存 content。存档失败安静降级——不阻断合并主流程。
     try:
         async with async_session() as db:
-            existing = (await db.execute(
-                select(SourceDocument).where(
-                    SourceDocument.kg_graph_id == target_id,
-                    SourceDocument.filename == original_name,
-                )
-            )).scalar_one_or_none()
-            if existing is not None:
-                existing.content = text_content
-            else:
-                db.add(SourceDocument(
-                    kg_graph_id=target_id, filename=original_name, content=text_content,
-                ))
-            await commit_or_flush(db)
+            await _archive_source_document(
+                db, current_user, target_id, original_name, text_content,
+            )
     except Exception as exc:
         logger.warning(f"资料原文存档失败（合并不受影响）: {exc}")
 
@@ -810,12 +913,60 @@ async def start_kg_merge(
         try:
             await r.set(f"kg:task_map:{task_id}", str(target_id), ex=86400)
             await r.set(f"kg:graph_task:{target_id}", task_id, ex=86400)
+            await r.set(f"kg:task_source:{task_id}", original_name, ex=86400)
         finally:
             await r.aclose()
 
     result["kg_graph_id"] = target_id
     result["target_graph_name"] = target_name
     return result
+
+
+@router.post("/merge/upload")
+async def start_kg_merge(
+    file: UploadFile = File(...),
+    target_graph_id: int | None = Form(None),
+    current_user: dict = Depends(get_current_user),
+):
+    """上传笔记/讲义 → 追加合并进本人私有图（抽取后出预览，用户确认才落库）"""
+    original_name = file.filename or "upload"
+    safe_suffix = os.path.splitext(original_name)[1].lower()
+    if safe_suffix not in KG_UPLOAD_ALLOWED_SUFFIXES:
+        raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}")
+
+    file_path = await save_upload_to_temp(
+        file, KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix, max_bytes=KG_UPLOAD_MAX_BYTES,
+    )
+    text_content = read_text_if_text(file_path, safe_suffix)
+    return await _start_merge_job(
+        file_path=file_path, original_name=original_name, text_content=text_content,
+        target_graph_id=target_graph_id, current_user=current_user,
+    )
+
+
+@router.post("/merge/upload-text")
+async def start_kg_merge_text(
+    body: MergeTextBody,
+    current_user: dict = Depends(get_current_user),
+):
+    """粘贴文字/Markdown 作为个人资料 → 与文件上传共用同一入库/预览确认流程。"""
+    content = body.content or ""
+    if not content.strip():
+        raise HTTPException(status_code=422, detail="粘贴内容不能为空")
+    if len(content) > MAX_PERSONAL_TEXT_CHARS:
+        raise HTTPException(status_code=422, detail=f"粘贴内容不能超过 {MAX_PERSONAL_TEXT_CHARS} 字")
+    original_name = (body.filename or "粘贴笔记.md").strip() or "粘贴笔记.md"
+    safe_suffix = os.path.splitext(original_name)[1].lower()
+    if safe_suffix not in {".md", ".txt"}:
+        original_name = f"{original_name}.md"
+        safe_suffix = ".md"
+    fd, file_path = tempfile.mkstemp(prefix="kg_text_", suffix=safe_suffix, dir=KG_UPLOAD_DIR)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(content)
+    return await _start_merge_job(
+        file_path=file_path, original_name=original_name, text_content=content,
+        target_graph_id=body.target_graph_id, current_user=current_user,
+    )
 
 
 @router.get("/merge/preview/{task_id}", response_model=DynamicJSON)
@@ -827,18 +978,21 @@ async def get_merge_preview(task_id: str, request: Request):
 
 @router.post("/merge/confirm/{task_id}")
 async def confirm_kg_merge(task_id: str, request: Request):
-    """确认合并落库，并把合并后的全图总数回写 kg_graphs 行"""
+    """确认合并落库，回写全图总数，并尝试为最近一份资料生成挂接建议。"""
     await require_task('kg_merge', task_id)
     result = await _proxy(request, "POST", f"/kg/merge/confirm/{task_id}")
 
     r = aioredis.from_url(settings.REDIS_URL)
     try:
         kg_graph_id_raw = await r.get(f"kg:task_map:{task_id}")
+        source_name_raw = await r.get(f"kg:task_source:{task_id}")
     finally:
         await r.aclose()
 
     if result.get("status") == "completed" and kg_graph_id_raw:
         kg_graph_id = int(kg_graph_id_raw)
+        from app.core.account_scope import actor_id
+        actor = actor_id.get()
         async with async_session() as db:
             kg_service = KgGraphService()
             existing = await kg_service.get_graph_by_id(kg_graph_id, db)
@@ -850,6 +1004,22 @@ async def confirm_kg_merge(task_id: str, request: Request):
                 status="completed",
                 db=db,
             )
+            if actor is not None:
+                try:
+                    from app.services.personal_attach_service import suggest_for_material
+                    query = select(SourceDocument).where(
+                        SourceDocument.kg_graph_id == kg_graph_id,
+                        SourceDocument.owner_id == actor,
+                    )
+                    if source_name_raw:
+                        query = query.where(SourceDocument.filename == str(source_name_raw))
+                    material = (await db.execute(
+                        query.order_by(SourceDocument.created_at.desc(), SourceDocument.id.desc())
+                    )).scalars().first()
+                    if material is not None:
+                        result["attachment_suggestions"] = len(await suggest_for_material(db, actor, material.id))
+                except Exception:
+                    logger.warning("merge attachment suggest failed task=%s", task_id, exc_info=True)
     return result
 
 

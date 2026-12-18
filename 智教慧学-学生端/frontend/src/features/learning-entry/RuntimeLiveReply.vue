@@ -5,7 +5,7 @@ import RuntimeLiveViewItem from './RuntimeLiveViewItem.vue'
 import {
   activeLiveViews, deferredLiveViews, type RuntimeLiveReply, type RuntimeLiveView,
 } from './runtimeLive'
-import { answerBasisLabel } from './runtimeChat'
+import { answerBasisLabel, replySourceLabels } from './runtimeChat'
 
 const props = defineProps<{ reply: RuntimeLiveReply; turnId?: string }>()
 interface Segment {
@@ -26,6 +26,7 @@ function segmentDeferred(segment: Segment) {
 const activeViews = computed(() => activeLiveViews(props.reply))
 const deferredViews = computed(() => deferredLiveViews(props.reply))
 const answerBasisText = computed(() => answerBasisLabel(props.reply.answerBasis?.mode))
+const sourceLabels = computed(() => replySourceLabels(props.reply.text))
 const activeIds = computed(() => new Set(activeViews.value.map(artifactId)))
 const segments = computed<Segment[] | null>(() => {
   const anchors = [...props.reply.anchors].sort((left, right) => left.end - right.end || left.start - right.start)
@@ -70,6 +71,9 @@ const segments = computed<Segment[] | null>(() => {
       <p v-if="answerBasisText" class="runtime-answer-basis" data-testid="answer-basis">
         {{ answerBasisText }}
       </p>
+      <div v-if="sourceLabels.length" class="runtime-source-labels" data-testid="personal-source-labels">
+        <span v-for="label in sourceLabels" :key="label" class="runtime-source-label">{{ label }}</span>
+      </div>
       <p v-if="props.reply.notice" class="runtime-chat-live-notice" role="status">{{ props.reply.notice }}</p>
       <template v-if="segments">
         <template v-for="segment in segments" :key="segment.key">
@@ -103,6 +107,12 @@ const segments = computed<Segment[] | null>(() => {
   display: inline-block; margin: 0 0 6px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--bg-divider, #313244); background: var(--bg-secondary);
   color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5;
+}
+.runtime-source-labels { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.runtime-source-label {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--accent-border, #313244); background: var(--accent-soft, var(--bg-secondary));
+  color: var(--color-primary, #f5c2e7); font-size: 11.5px; line-height: 1.5;
 }
 .runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.85; margin-block-start: 10px; }
 .runtime-chat-live-deferred { margin-block-start: 10px; color: var(--text-secondary); font-size: 13px; }

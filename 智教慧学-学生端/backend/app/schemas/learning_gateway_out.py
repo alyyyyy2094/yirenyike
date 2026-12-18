@@ -58,6 +58,8 @@ class MaterialSummary(BaseModel):
     filename: str
     has_content: bool
     created_at: str | None = None
+    attached_count: int = 0
+    pending_attachment_count: int = 0
 
 
 class MaterialList(BaseModel):

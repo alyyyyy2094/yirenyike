@@ -127,6 +127,14 @@ export function parseAnswerBasis(value: unknown): RuntimeAnswerBasis | undefined
   }
 }
 
+/** 个人资料 + 教材双来源回复的固定来源标签（仅回复确实引用“你的资料/笔记”时显示）。 */
+export function replySourceLabels(text: string): string[] {
+  if (!/你的(?:资料|笔记)/.test(text)) return []
+  const labels = ['你的资料（本人确认）']
+  if (text.includes('教材')) labels.unshift('教材原文')
+  return labels
+}
+
 export interface RuntimeChatMessage {
   id: string
   role: 'user' | 'assistant'

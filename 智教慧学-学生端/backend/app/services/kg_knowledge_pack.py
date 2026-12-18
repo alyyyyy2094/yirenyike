@@ -312,8 +312,29 @@ class KnowledgePackService:
                 chunk_texts = {}
             # 明确传入了校验集合（即使为空）时，不把未核验文本算 quoted。
             pack, gap = build_knowledge_pack_and_gap(**{**kwargs, "chunk_texts": chunk_texts})
-        pack["personal"] = None
+        personal = await self._personal_block(db, student, course_id, pack, graph_data, kg_id=course.kg_id)
+        final_kwargs = {**kwargs, "personal": personal}
+        if chunk_texts is not None:
+            final_kwargs["chunk_texts"] = chunk_texts
+        pack, gap = build_knowledge_pack_and_gap(**final_kwargs)
         return pack, gap
+
+    async def _personal_block(
+        self, db, student: int, course_id: int, pack: dict[str, Any],
+        graph_data: dict[str, Any], *, kg_id: int | None = None,
+    ) -> dict[str, Any]:
+        try:
+            from app.services.personal_state_service import PersonalStateService
+            return await PersonalStateService().personal_for_pack(
+                db, student, course_id, pack, graph_data, kg_id=kg_id,
+            )
+        except Exception:  # noqa: BLE001 — 个人资料失败不阻断图谱小包
+            return {
+                "status": "unavailable",
+                "attachments": [],
+                "wrong_nodes": [],
+                "limits": {"max_attachments": 3, "max_wrong_nodes": 5},
+            }
 
 
 def _unavailable_pack(

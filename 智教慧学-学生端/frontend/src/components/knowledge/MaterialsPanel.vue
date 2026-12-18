@@ -4,14 +4,19 @@
  * 合并上传时自动存档原文；这里可回看原版（markdown 渲染）、删除资料。
  * 删除语义：删原文存档 + 删该资料的检索切片；已并入图谱的知识保留。
  */
-import { onMounted, ref } from 'vue'
+import { onActivated, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'
 import { privateImageHtml } from '@/utils/accountSession'
 import {
+  confirmAttachment,
   deleteMaterial,
+  fetchAttachments,
   fetchMaterials,
   getMaterial,
+  rejectAttachment,
+  suggestAttachments,
+  type MaterialAttachment,
   type MaterialItem,
 } from '@/api/materials'
 
@@ -19,6 +24,10 @@ const items = ref<MaterialItem[]>([])
 const loading = ref(false)
 const viewLoading = ref(false)
 const viewing = ref<{ filename: string; html: string } | null>(null)
+const attachmentMaterial = ref<MaterialItem | null>(null)
+const attachments = ref<MaterialAttachment[]>([])
+const attachmentLoading = ref(false)
+const attachmentBusyId = ref<number | null>(null)
 
 async function load() {
   loading.value = true
@@ -32,6 +41,73 @@ async function load() {
   }
 }
 onMounted(load)
+onActivated(load)
+
+async function loadAttachments(item: MaterialItem) {
+  attachmentMaterial.value = item
+  attachmentLoading.value = true
+  try {
+    const resp = await fetchAttachments(item.id)
+    attachments.value = resp.items
+  } catch (e: any) {
+    attachments.value = []
+    ElMessage.error(e?.response?.data?.detail || e?.message || '读取挂接失败')
+  } finally {
+    attachmentLoading.value = false
+  }
+}
+
+async function onSuggest(item: MaterialItem) {
+  attachmentMaterial.value = item
+  attachmentLoading.value = true
+  try {
+    await suggestAttachments(item.id)
+    const resp = await fetchAttachments(item.id)
+    attachments.value = resp.items
+    ElMessage.success('已生成挂接建议，请逐条确认或拒绝')
+    load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '生成挂接建议失败')
+  } finally {
+    attachmentLoading.value = false
+  }
+}
+
+async function onConfirmAttachment(row: MaterialAttachment) {
+  attachmentBusyId.value = row.id
+  try {
+    await confirmAttachment(row.id)
+    ElMessage.success(`已挂接到「${row.base_node_name}」`)
+    if (attachmentMaterial.value) await loadAttachments(attachmentMaterial.value)
+    load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '确认挂接失败')
+  } finally {
+    attachmentBusyId.value = null
+  }
+}
+
+async function onRejectAttachment(row: MaterialAttachment) {
+  attachmentBusyId.value = row.id
+  try {
+    await rejectAttachment(row.id)
+    ElMessage.info('已拒绝该挂接建议')
+    if (attachmentMaterial.value) await loadAttachments(attachmentMaterial.value)
+    load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '拒绝挂接失败')
+  } finally {
+    attachmentBusyId.value = null
+  }
+}
+
+function attachmentStatusLabel(status: string): string {
+  if (status === 'confirmed') return '已挂接'
+  if (status === 'suggested') return '待确认'
+  if (status === 'rejected') return '已拒绝'
+  if (status === 'stale') return '已失效'
+  return status
+}
 
 function fmtTime(iso: string | null): string {
   if (!iso) return '—'
@@ -69,6 +145,7 @@ async function onDelete(item: MaterialItem) {
     const resp = await deleteMaterial(item.id)
     ElMessage.success(`已删除资料（移除检索切片 ${resp.deleted_chunks} 条，图谱知识保留）`)
     if (viewing.value?.filename === item.filename) viewing.value = null
+    if (attachmentMaterial.value?.id === item.id) { attachmentMaterial.value = null; attachments.value = [] }
     load()
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || e?.message || '删除失败')
@@ -93,10 +170,46 @@ async function onDelete(item: MaterialItem) {
           <span :class="item.has_content ? 'aly-badge aly-badge-green' : 'aly-badge aly-badge-accent'">
             {{ item.has_content ? '原文可查看' : '二进制不可预览' }}
           </span>
+          <span class="aly-badge" :class="(item.attached_count ?? 0) > 0 ? 'aly-badge-green' : ''">
+            {{ (item.attached_count ?? 0) > 0 ? `已挂接 ${item.attached_count}` : '未挂接' }}
+            <template v-if="(item.pending_attachment_count ?? 0) > 0"> · 待确认 {{ item.pending_attachment_count }}</template>
+          </span>
           <span class="p-detail">并入时间 {{ fmtTime(item.created_at) }}</span>
           <span class="row-actions">
             <button class="aly-btn-ghost" :disabled="viewLoading" @click="onView(item)">查看原文</button>
+            <button class="aly-btn-ghost" :disabled="attachmentLoading" @click="onSuggest(item)">生成挂接建议</button>
+            <button class="aly-btn-ghost" :disabled="attachmentLoading" @click="loadAttachments(item)">查看挂接</button>
             <button class="aly-btn-ghost danger" @click="onDelete(item)">删除</button>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="attachmentMaterial" class="section" data-testid="material-attachments">
+      <div class="aly-section-title">
+        挂接建议 —— {{ attachmentMaterial.filename }}
+      </div>
+      <p class="hint-text">
+        只有你确认后的标准知识点才会进入对话个人资料引用；拒绝、未确认或失效都不会被引用。
+      </p>
+      <div class="preview-card">
+        <div v-if="attachmentLoading" class="preview-row"><span class="p-detail">读取中…</span></div>
+        <div v-else-if="!attachments.length" class="preview-row">
+          <span class="p-detail">未挂接——没有可挂接的标准知识点建议。</span>
+        </div>
+        <div v-for="row in attachments" v-else :key="row.id" class="preview-row attach-row">
+          <span class="p-name mono">{{ row.base_node_name }}</span>
+          <span
+            class="aly-badge"
+            :class="row.status === 'confirmed' ? 'aly-badge-green' : (row.status === 'suggested' ? 'aly-badge-accent' : '')"
+          >{{ attachmentStatusLabel(row.status) }}</span>
+          <span class="p-detail attach-quote">
+            {{ row.entity_text }} · {{ row.match_type }}
+            <template v-if="row.quote"> · 原文：{{ row.quote }}</template>
+          </span>
+          <span v-if="row.status === 'suggested'" class="row-actions">
+            <button class="aly-btn-ghost" :disabled="attachmentBusyId === row.id" @click="onConfirmAttachment(row)">确认挂接</button>
+            <button class="aly-btn-ghost danger" :disabled="attachmentBusyId === row.id" @click="onRejectAttachment(row)">拒绝</button>
           </span>
         </div>
       </div>
@@ -149,6 +262,17 @@ async function onDelete(item: MaterialItem) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .attach-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .attach-quote {
+    white-space: normal;
+    overflow: visible;
+    line-height: 1.6;
   }
 
   .p-detail {

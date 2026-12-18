@@ -111,6 +111,7 @@
           </div>
           <div class="kg-controls">
             <span v-if="drillPath.length || overviewMode" class="current-scope-summary">{{ currentScopeSummary }}</span>
+            <el-tag v-if="hasPersonalMarks" type="warning" plain size="small" data-testid="personal-legend">橙色描边：我的资料 / 错题</el-tag>
             <el-tooltip content="单击查看详情；双击章节进入下一级；双击知识点查看关联子图">
               <el-tag type="info" plain size="small">双击进入下一级</el-tag>
             </el-tooltip>
@@ -436,6 +437,9 @@ const { showLabels, handleSearch } = useGraph()
 useStudyTimer('knowledge')
 const selectedGraphId = ref<number | null>(null)
 const sharedGraph = computed(() => Boolean(store.graphList.find(g => g.id === selectedGraphId.value)?.is_public))
+const hasPersonalMarks = computed(() => (store.graphData?.nodes ?? []).some(
+  node => (node.personal_attachment_count ?? 0) > 0 || (node.wrong_count ?? 0) > 0,
+))
 const courses = ref<Course[]>([])
 // "只看薄弱"过滤器（知识点层视图生效）：仅显示有记录且掌握度 <0.3 的知识点
 const weakOnly = ref(false)

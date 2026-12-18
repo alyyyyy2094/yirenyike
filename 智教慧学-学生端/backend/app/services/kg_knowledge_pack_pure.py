@@ -681,6 +681,19 @@ def _trim_to_budget(pack: dict[str, Any]) -> dict[str, Any]:
                 prerequisites.remove(item)
             prune_refs()
     if pack_bytes(pack) > MAX_JSON_BYTES:
+        personal = pack.get("personal")
+        if isinstance(personal, dict):
+            attachments = personal.get("attachments")
+            if isinstance(attachments, list):
+                while attachments and pack_bytes(pack) > MAX_JSON_BYTES:
+                    attachments.pop()
+            wrong_nodes = personal.get("wrong_nodes")
+            if isinstance(wrong_nodes, list):
+                while wrong_nodes and pack_bytes(pack) > MAX_JSON_BYTES:
+                    wrong_nodes.pop()
+            if personal.get("status") == "ok" and not attachments and not wrong_nodes:
+                personal["status"] = "none"
+    if pack_bytes(pack) > MAX_JSON_BYTES:
         # 卡片扩展与上游项都裁完后仍超限时，只保留当前点最小信息与最少引用。
         pack["evidence_refs"] = [
             ref for ref in pack["evidence_refs"] if ref.get("kind") == "edge_quote"
@@ -727,6 +740,7 @@ def _build_pack_and_gap(
     max_depth: int = MAX_DEPTH,
     micro_topics: Iterable[Any] | None = None,
     apply_budget: bool = True,
+    personal: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     node_list = [node for node in (nodes or []) if isinstance(node, dict)]
     edge_list = [edge for edge in (edges or []) if isinstance(edge, dict)]
@@ -844,7 +858,7 @@ def _build_pack_and_gap(
         "counterparts": counterparts,
         "allowed_actions": _allowed_actions(capability, allowed_action_names),
         "evidence_refs": evidence_refs,
-        "personal": None,
+        "personal": personal,
         "limits": {
             "max_depth": MAX_DEPTH,
             "max_upstream": MAX_UPSTREAM,

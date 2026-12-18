@@ -10,6 +10,7 @@ import {
   confirmMerge,
   discardMerge,
   getMergePreview,
+  submitMergeText,
   submitMergeUpload,
   type MergePlan,
 } from '@/api/kgPipeline'
@@ -18,6 +19,8 @@ import { fetchGraphList, type KgGraphInfo } from '@/api/knowledge'
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const pickedFile = ref<File | null>(null)
+const textFilename = ref('粘贴笔记.md')
+const textContent = ref('')
 
 // 目标基准图
 const graphs = ref<KgGraphInfo[]>([])
@@ -27,10 +30,11 @@ const targetLoading = ref(false)
 async function loadGraphs() {
   targetLoading.value = true
   try {
-    // 合并目标是基准图（改善项 3 分级）：无 base 图时回退全量清单，避免入口死路
+    // 个人资料是本人私有图（is_public=False）：优先资料图，避免误选共享/基准图
     const personal = (await fetchGraphList()).filter(g => !g.is_public)
-    const baseGraphs = personal.filter(g => g.scope === 'base')
-    graphs.value = baseGraphs.length ? baseGraphs : personal
+    const materialGraphs = personal.filter(g => g.scope === 'material' && g.status === 'completed')
+    const completedPersonal = personal.filter(g => g.status === 'completed')
+    graphs.value = materialGraphs.length ? materialGraphs : (completedPersonal.length ? completedPersonal : personal)
     const completed = graphs.value.filter(g => g.status === 'completed')
     if (completed.length && targetGraphId.value == null) {
       targetGraphId.value = completed[0].id
@@ -61,6 +65,7 @@ const resultSummary = ref<{
   aliases_written: number
   annexation_blocked: number
   excluded_nodes: number
+  attachment_suggestions?: number
 } | null>(null)
 const errorMsg = ref('')
 let pollTimer: number | null = null
@@ -123,6 +128,7 @@ function restoreExcluded() {
 }
 
 const canSubmit = computed(() => !!pickedFile.value && !!targetGraphId.value && phase.value === 'idle')
+const canSubmitText = computed(() => !!textContent.value.trim() && !!targetGraphId.value && phase.value === 'idle')
 
 function pick() {
   if (phase.value === 'idle') fileInput.value?.click()
@@ -153,6 +159,29 @@ async function startMerge() {
   processingSeconds.value = 0
   try {
     const resp = await submitMergeUpload(pickedFile.value, targetGraphId.value ?? undefined)
+    taskId.value = resp.task_id
+    pollTimer = window.setInterval(pollPreview, 3000)
+    pollPreview()
+  } catch (e: any) {
+    phase.value = 'idle'
+    errorMsg.value = e?.response?.data?.detail || e?.message || '提交失败'
+    ElMessage.error(errorMsg.value)
+  }
+}
+
+async function startTextMerge() {
+  if (!canSubmitText.value) return
+  errorMsg.value = ''
+  resultSummary.value = null
+  pickedFile.value = null
+  phase.value = 'processing'
+  processingSeconds.value = 0
+  try {
+    const resp = await submitMergeText(
+      textFilename.value.trim() || '粘贴笔记.md',
+      textContent.value,
+      targetGraphId.value ?? undefined,
+    )
     taskId.value = resp.task_id
     pollTimer = window.setInterval(pollPreview, 3000)
     pollPreview()
@@ -209,6 +238,7 @@ async function onConfirm() {
       aliases_written: resp.aliases_written ?? 0,
       annexation_blocked: resp.annexation_blocked ?? 0,
       excluded_nodes: resp.excluded_nodes ?? 0,
+      attachment_suggestions: resp.attachment_suggestions,
     }
     phase.value = 'done'
     ElMessage.success('合并已落库')
@@ -236,6 +266,7 @@ function resetFlow() {
   taskId.value = ''
   plan.value = null
   pickedFile.value = null
+  textContent.value = ''
   errorMsg.value = ''
   excludedNames.value = new Set()
   phase.value = 'idle'
@@ -291,6 +322,25 @@ onUnmounted(stopPoll)
           {{ phase === 'processing' ? `抽取中…（${processingSeconds}s）` : '开始合并预览' }}
         </button>
         <button v-if="phase === 'processing'" class="aly-btn-ghost" @click="resetFlow">取消等待</button>
+      </div>
+
+      <div class="paste-box">
+        <div class="paste-head">
+          <span class="aly-section-title">粘贴文字 / Markdown</span>
+          <input v-model="textFilename" class="paste-name" placeholder="文件名，例如 第6章笔记.md" :disabled="phase !== 'idle'" />
+        </div>
+        <textarea
+          v-model="textContent"
+          class="paste-area"
+          rows="4"
+          maxlength="20000"
+          placeholder="粘贴你的课堂笔记或 Markdown 内容（最多 20000 字）；确认后才合并，不会自动挂接"
+          :disabled="phase !== 'idle'"
+        />
+        <div class="action-row">
+          <button class="aly-btn" :disabled="!canSubmitText" @click="startTextMerge">粘贴内容合并预览</button>
+          <span class="up-sub">{{ textContent.length }} / 20000 字</span>
+        </div>
       </div>
       <p v-if="errorMsg" class="err-text">{{ errorMsg }}</p>
     </section>
@@ -382,6 +432,11 @@ onUnmounted(stopPoll)
             笔记章节不再"收编"图谱已有知识点进自己的章节子树——已归属其他章节的知识点保持原归属（防题库跨章串味）
           </span>
         </div>
+        <div v-if="resultSummary.attachment_suggestions !== undefined" class="preview-row">
+          <span class="p-name">挂接建议</span>
+          <span class="aly-badge aly-badge-green">{{ resultSummary.attachment_suggestions }} 条</span>
+          <span class="p-detail">已生成待确认建议，请到「我的资料」逐条确认或拒绝；未确认不会挂接</span>
+        </div>
         <div class="preview-actions">
           <button class="aly-btn-ghost" @click="resetFlow">再合并一份</button>
         </div>
@@ -392,6 +447,39 @@ onUnmounted(stopPoll)
 </template>
 
 <style scoped lang="scss">
+.paste-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+.paste-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.paste-name {
+  flex: 1;
+  min-width: 180px;
+  padding: 5px 8px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 6px;
+  background: var(--bg-container, transparent);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.paste-area {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 8px;
+  background: var(--bg-container, transparent);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
 .section {
   display: flex;
   flex-direction: column;
