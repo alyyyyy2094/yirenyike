@@ -74,7 +74,8 @@ class LearningTool:
         required = {"find_reference": ["sources"], "find_exercise": ["exercises"],
                     "simulate_example": ["algorithm", "description"], "read_learning_evidence": ["course_id", "status"],
                     "read_learning_memory": ["course_id", "found"],
-                    "list_resumable_runs": ["course_id", "runs"], "resolve_learning_target": ["status", "candidates"]}
+                    "list_resumable_runs": ["course_id", "runs"], "resolve_learning_target": ["status", "candidates"],
+                    "trace_prerequisite_gap": ["course_id", "status", "gaps", "decision", "writes_mastery"]}
         return dict(name=self.name, description=self.description, inputSchema=schema,
                     outputSchema=dict(type="object", required=required.get(self.name, []), additionalProperties=True),
                     annotations=dict(readOnlyHint=True, destructiveHint=False, openWorldHint=False),
@@ -125,7 +126,8 @@ class AssistantToolOutput(BaseModel):
 def _assistant_access_check(definition: ToolDefinition, arguments: dict, ctx: ToolContext):
     """助手入口的额外范围检查；P4 不共享这些入口特有约束。"""
     if ctx.course_id is not None:
-        if arguments.get("node_uid") is not None and not ctx.node_uids:
+        if (arguments.get("node_uid") is not None and not ctx.node_uids
+                and definition.name != "trace_prerequisite_gap"):
             return (ErrorCode.FORBIDDEN_SCOPE, ErrorCategory.PERMISSION,
                     "工具调用超出已授权节点范围", "action")
         if definition.name == "resolve_learning_target" and not arguments.get("node_uid"):

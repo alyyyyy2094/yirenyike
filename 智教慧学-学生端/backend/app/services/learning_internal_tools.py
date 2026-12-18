@@ -77,7 +77,7 @@ async def read_learning_memory(args, db, student):
 
 
 async def trace_prerequisite_gap(args, db, student):
-    """P4 诊断专用；不注册到助手 MCP，避免把教学上下文下放到工作台。"""
+    """只读先修诊断工具：P4 与助手 MCP 共用；不写掌握度、不发题。"""
     if settings.TEACHING_RUNTIME_PREREQUISITE_DIAGNOSIS == "off":
         return {
             "schema_version": "prerequisite-gap.v1",
@@ -135,5 +135,9 @@ INTERNAL_TOOLS = {
     "read_learning_memory": (
         "按小节/方法/检查点读取本人在该坐标上的细节记忆；无记录时不推断学生不会。",
         LearningMemoryInput, read_learning_memory,
+    ),
+    "trace_prerequisite_gap": (
+        "沿可信先修边回溯指定知识点的上游先修候选与本人掌握度；只读，不写掌握度、不发题。",
+        PrerequisiteGapInput, trace_prerequisite_gap,
     ),
 }

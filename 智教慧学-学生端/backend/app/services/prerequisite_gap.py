@@ -1,25 +1,19 @@
-"""先修缺口纯函数：可信边、上游闭包、掌握度状态、why/where 与决策。
+"""先修缺口纯函数：掌握度状态、why/where 与决策。
 
-只依赖标准库和 ``kg_relations``；不连数据库、不读配置、不写账本、不发题。
-输入是图谱节点/边和掌握度行，输出可直接 JSON 序列化为
-``prerequisite-gap.v1``。IO 编排在 ``prerequisite_gap_service.py``（M1）。
+上游闭包与可信边判定已迁到 AI 服务 ``/kg/prerequisite-gap``
+（``ai/app/kg_pipeline/prerequisite_gap.py`` + ``one_hop_context``）；
+本模块只消费闭包结果并 join 掌握度、生成相关性/置信度/why/where/决策。
+不连数据库、不读配置、不写账本、不发题；输入输出可 JSON 序列化。
 """
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Iterable
+from typing import Any
 
-from app.services.kg_relations import (
-    PREREQ_RELATIONS,
-    SOFT_PREREQUISITE_RELATIONS,
-    edge_layer_of,
-    evidence_of,
-    is_trusted_prerequisite_edge,
-    prerequisite_endpoints,
-    review_status_of,
-)
+from app.services.kg_relations import PREREQ_RELATIONS, SOFT_PREREQUISITE_RELATIONS
 
 SCHEMA_VERSION = "prerequisite-gap.v1"
 MAX_DEPTH = 3
@@ -27,7 +21,6 @@ MAX_DEPTH = 3
 STATUS_ORDER = {"weak": 0, "unseen": 1, "developing": 2, "mastered": 3, "ambiguous": 4}
 RELEVANCE_ORDER = {"direct": 0, "related": 1, "unknown": 2}
 CONFIDENCE_ORDER = {"high": 0, "medium": 1, "low": 2}
-RELATION_PRIORITY = {"依赖": 0, "前提": 1, "使用": 2, "基于": 2}
 STRENGTH_ORDER = {"hard": 0, "soft": 1}
 
 EXCLUDED_NODE_TYPES = frozenset({
@@ -126,12 +119,6 @@ def _node_maps(nodes: Iterable[dict]) -> tuple[dict[str, dict], dict[str, list[d
     return by_id, by_uid, by_name
 
 
-def _is_gap_node(node: dict) -> bool:
-    if str(node.get("type") or "").strip().lower() in EXCLUDED_NODE_TYPES:
-        return False
-    return bool(str(node.get("uid") or "").strip())
-
-
 def _resolve_current(nodes: Iterable[dict], uid: str | None, name: str | None) -> tuple[dict | None, str]:
     _, by_uid, by_name = _node_maps(nodes)
     clean_uid = str(uid or "").strip()
@@ -218,87 +205,27 @@ def mastery_for_node(
     return mastery_for(item, by_uid, by_name)
 
 
-def trusted_prerequisite_edges(edges: Iterable[dict]) -> list[dict]:
-    return [
-        edge for edge in edges or []
-        if isinstance(edge, dict) and is_trusted_prerequisite_edge(edge)
-    ]
-
-
-def upstream_closure(
-    current_node_id: str,
-    edges: Iterable[dict],
-    nodes_by_id: dict[str, dict],
-    *,
-    max_depth: int = 2,
-) -> list[ClosureItem]:
-    """从当前节点沿可信先修边 BFS。
-
-    硬先修 ``依赖/前提`` 方向是“先修 → 依赖方”，从当前节点向上取 source；
-    软先修 ``使用/基于`` 方向是“依赖方 → 用到的前置”，从当前节点向上取 target。
-    软先修路径保留 ``path_soft=True``，置信度展示层封顶 medium。
-    """
-    depth_limit = max(1, min(MAX_DEPTH, int(max_depth or 2)))
-    incoming: dict[str, list[tuple[dict, str, str]]] = defaultdict(list)
-    for edge in edges or []:
-        if not isinstance(edge, dict):
+def closure_from_result(closure_result: dict[str, Any]) -> list[ClosureItem]:
+    """把 AI 闭包响应的 closure 列表转换为本模块的 ClosureItem。"""
+    items: list[ClosureItem] = []
+    for raw in (closure_result or {}).get("closure") or []:
+        if not isinstance(raw, dict):
             continue
-        endpoints = prerequisite_endpoints(edge)
-        if endpoints is None:
-            continue
-        dependent_id, prereq_id, strength = endpoints
-        if dependent_id and prereq_id and dependent_id != prereq_id:
-            incoming[dependent_id].append((edge, prereq_id, strength))
-
-    best: dict[str, ClosureItem] = {}
-    queue = deque([(str(current_node_id), 0, False)])
-    while queue:
-        dependent_id, depth, path_soft = queue.popleft()
-        if depth >= depth_limit:
-            continue
-        for edge, prereq_id, strength in incoming.get(dependent_id, []):
-            if prereq_id == str(current_node_id):
-                continue
-            node = nodes_by_id.get(prereq_id)
-            if node is None or not _is_gap_node(node):
-                continue
-            item_depth = depth + 1
-            item_soft = bool(path_soft or strength == "soft")
-            relation = str(edge.get("relationship_name") or "").strip()
-            item = ClosureItem(
-                node_id=prereq_id,
-                node_uid=str(node.get("uid") or "").strip(),
-                node_name=str(node.get("name") or "").strip() or prereq_id,
-                depth=item_depth,
-                relation=relation,
-                layer=edge_layer_of(edge),
-                review_status=review_status_of(edge),
-                description=str(edge.get("description") or "").strip(),
-                evidence_text=evidence_of(edge),
-                evidence_chunk_id=str(edge.get("source_chunk_id") or "").strip(),
-                relation_kind=strength,
-                path_soft=item_soft,
-            )
-            existing = best.get(prereq_id)
-            better = (
-                existing is None
-                or item_depth < existing.depth
-                or (
-                    item_depth == existing.depth
-                    and existing.path_soft
-                    and not item_soft
-                )
-                or (
-                    item_depth == existing.depth
-                    and existing.path_soft == item_soft
-                    and RELATION_PRIORITY.get(relation, 9)
-                    < RELATION_PRIORITY.get(existing.relation, 9)
-                )
-            )
-            if better:
-                best[prereq_id] = item
-                queue.append((prereq_id, item_depth, item_soft))
-    return sorted(best.values(), key=lambda item: (item.depth, item.path_soft, item.node_name))
+        items.append(ClosureItem(
+            node_id=str(raw.get("node_id") or raw.get("node_uid") or raw.get("node_name") or ""),
+            node_uid=str(raw.get("node_uid") or "").strip(),
+            node_name=str(raw.get("node_name") or "").strip(),
+            depth=int(raw.get("depth") or 1),
+            relation=str(raw.get("relation") or "").strip(),
+            layer=str(raw.get("layer") or "").strip(),
+            review_status=str(raw.get("review_status") or "").strip(),
+            description=str(raw.get("description") or "").strip(),
+            evidence_text=str(raw.get("evidence_text") or "").strip(),
+            evidence_chunk_id=str(raw.get("evidence_chunk_id") or "").strip(),
+            relation_kind=str(raw.get("relation_kind") or "hard").strip() or "hard",
+            path_soft=bool(raw.get("path_soft")),
+        ))
+    return items
 
 
 def classify_mastery(degree: float, answered: int) -> str:
@@ -536,26 +463,25 @@ def decide(gaps: list[dict], focus: str | None) -> dict[str, Any]:
 
 def build_prerequisite_gap(
     *,
-    current_uid: str | None,
-    current_name: str | None = None,
+    closure_result: dict[str, Any],
     section_uid: str | None = None,
     focus: str | None = None,
     step: int | None = None,
     field: str | None = None,
     chosen: str | None = None,
     expected: str | None = None,
-    nodes: Iterable[dict],
-    edges: Iterable[dict],
     mastery_rows: Iterable[Any],
     max_depth: int = 2,
     probes: dict[str, dict] | None = None,
 ) -> dict[str, Any]:
-    """构建先修缺口结果；返回可直接 JSON 序列化的字典。"""
+    """消费 AI 返回的闭包结果，join 掌握度并生成决策（只读）。"""
     depth_limit = max(1, min(MAX_DEPTH, int(max_depth or 2)))
-    by_id, _, _ = _node_maps(nodes)
-    current, status = _resolve_current(nodes, current_uid, current_name)
-    current_name_text = str((current or {}).get("name") or current_name or "").strip()
-    current_uid_text = str((current or {}).get("uid") or current_uid or "").strip()
+    raw_current = closure_result.get("current") if isinstance(closure_result, dict) else {}
+    current = raw_current if isinstance(raw_current, dict) else {}
+    current_name_text = str(current.get("node_name") or "").strip()
+    current_uid_text = str(current.get("node_uid") or "").strip()
+    status = str((closure_result or {}).get("status") or "identity_unresolved")
+    message = str((closure_result or {}).get("message") or "")
     current_payload = {
         "node_uid": current_uid_text or None,
         "node_name": current_name_text,
@@ -568,7 +494,7 @@ def build_prerequisite_gap(
         "schema_version": SCHEMA_VERSION,
         "current": current_payload,
         "status": status,
-        "message": "",
+        "message": message,
         "gaps": [],
         "decision": {
             "recommended": "keep_current",
@@ -585,22 +511,24 @@ def build_prerequisite_gap(
             "soft_relations": sorted(SOFT_PREREQUISITE_RELATIONS),
         },
     }
-    if status == "ambiguous":
-        result["message"] = "图谱里有同名节点或 UID 冲突，先核对是哪一个，不推断先修。"
-        result["decision"]["reason"] = result["message"]
-        return result
-    if status != "ok" or current is None:
-        result["status"] = "identity_unresolved"
-        result["message"] = "当前知识点的身份待核对，先不推断先修。"
+    status_messages = {
+        "ambiguous": "图谱里有同名节点或 UID 冲突，先核对是哪一个，不推断先修。",
+        "identity_unresolved": "当前知识点的身份待核对，先不推断先修。",
+        "no_prerequisite_edges": "教材里没有登记这条先修关系，不推断。",
+        "graph_unavailable": "图谱暂不可用，先按当前错因继续。",
+    }
+    if status != "ok":
+        if status not in status_messages:
+            status = "identity_unresolved"
+            result["status"] = status
+        result["message"] = message or status_messages[status]
         result["decision"]["reason"] = result["message"]
         return result
 
-    closure = upstream_closure(
-        str(current.get("id") or ""), edges, by_id, max_depth=depth_limit,
-    )
+    closure = closure_from_result(closure_result)
     if not closure:
         result["status"] = "no_prerequisite_edges"
-        result["message"] = "教材里没有登记这条先修关系，不推断。"
+        result["message"] = message or status_messages["no_prerequisite_edges"]
         result["decision"]["reason"] = result["message"]
         return result
 

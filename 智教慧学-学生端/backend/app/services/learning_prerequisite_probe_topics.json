@@ -1,0 +1,2121 @@
+{
+  "version": "1",
+  "graph_name": "kg_ds_textbook_f1504950",
+  "note": "非章节图谱知识点到现有课程题源的只读探针映射（含 232 个完整卡与轻卡知识点）；显式 PROBE_TOPICS 优先覆盖。",
+  "topics": {
+    "A* 启发式搜索": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“A* 启发式搜索”的同一知识点检查题。"
+    },
+    "A* 算法": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“A* 算法”的同一知识点检查题。"
+    },
+    "AOE网": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“AOE网”的同一知识点检查题。"
+    },
+    "AOV网": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“AOV网”的同一知识点检查题。"
+    },
+    "AVL树": {
+      "topic_key": "section:7.5",
+      "section_code": "7.5 查找结构小结",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“AVL树”的同一知识点检查题。"
+    },
+    "B+树": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“B+树”的同一知识点检查题。"
+    },
+    "BFS": {
+      "topic_key": "bfs",
+      "section_code": "BFS 手推",
+      "kind": "node_topic",
+      "method": "bfs",
+      "question_hint": "围绕“BFS”的同一知识点检查题。"
+    },
+    "Bellman-Ford 算法": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“Bellman-Ford 算法”的同一知识点检查题。"
+    },
+    "Bellman-Ford算法": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“Bellman-Ford算法”的同一知识点检查题。"
+    },
+    "B树": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“B树”的同一知识点检查题。"
+    },
+    "DFS生成树": {
+      "topic_key": "section:6.3",
+      "section_code": "6.3 图的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“DFS生成树”的同一知识点检查题。"
+    },
+    "Dijkstra 算法": {
+      "topic_key": "method:dijkstra",
+      "section_code": "Dijkstra",
+      "kind": "node_topic",
+      "method": "dijkstra",
+      "question_hint": "围绕“Dijkstra 算法”的同一知识点检查题。"
+    },
+    "Dijkstra算法": {
+      "topic_key": "method:dijkstra",
+      "section_code": "Dijkstra",
+      "kind": "node_topic",
+      "method": "dijkstra",
+      "question_hint": "围绕“Dijkstra算法”的同一知识点检查题。"
+    },
+    "FirstChild指针": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“FirstChild指针”的同一知识点检查题。"
+    },
+    "Floyd算法": {
+      "topic_key": "method:floyd",
+      "section_code": "Floyd 距离矩阵",
+      "kind": "node_topic",
+      "method": "floyd",
+      "question_hint": "围绕“Floyd算法”的同一知识点检查题。"
+    },
+    "Johnson 全源最短路": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“Johnson 全源最短路”的同一知识点检查题。"
+    },
+    "Johnson 算法": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“Johnson 算法”的同一知识点检查题。"
+    },
+    "KMP算法": {
+      "topic_key": "section:4.1",
+      "section_code": "4.1 串",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“KMP算法”的同一知识点检查题。"
+    },
+    "Kruskal算法": {
+      "topic_key": "section:5.7",
+      "section_code": "5.7 并查集",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“Kruskal算法”的同一知识点检查题。"
+    },
+    "Morris 遍历": {
+      "topic_key": "section:5.3",
+      "section_code": "5.3 二叉树的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“Morris 遍历”的同一知识点检查题。"
+    },
+    "NextSibling指针": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“NextSibling指针”的同一知识点检查题。"
+    },
+    "Prim算法": {
+      "topic_key": "method:prim",
+      "section_code": "Prim 最小生成树",
+      "kind": "node_topic",
+      "method": "prim",
+      "question_hint": "围绕“Prim算法”的同一知识点检查题。"
+    },
+    "一致性哈希": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“一致性哈希”的同一知识点检查题。"
+    },
+    "一般树": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“一般树”的同一知识点检查题。"
+    },
+    "三元组表": {
+      "topic_key": "section:4.2",
+      "section_code": "4.2 数组与特殊矩阵的压缩存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“三元组表”的同一知识点检查题。"
+    },
+    "三路快排": {
+      "topic_key": "quick_partition",
+      "section_code": "快速排序划分",
+      "kind": "node_topic",
+      "method": "quick_partition",
+      "question_hint": "围绕“三路快排”的同一知识点检查题。"
+    },
+    "下沉调整": {
+      "topic_key": "method:heap_sort",
+      "section_code": "堆排序",
+      "kind": "node_topic",
+      "method": "heap_sort",
+      "question_hint": "围绕“下沉调整”的同一知识点检查题。"
+    },
+    "中序线索二叉树": {
+      "topic_key": "section:5.4",
+      "section_code": "5.4 线索二叉树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“中序线索二叉树”的同一知识点检查题。"
+    },
+    "中序遍历": {
+      "topic_key": "method:inorder",
+      "section_code": "中序遍历",
+      "kind": "node_topic",
+      "method": "inorder",
+      "question_hint": "围绕“中序遍历”的同一知识点检查题。"
+    },
+    "中缀转后缀": {
+      "topic_key": "section:3.2",
+      "section_code": "3.2 栈的应用",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“中缀转后缀”的同一知识点检查题。"
+    },
+    "串": {
+      "topic_key": "section:4.1",
+      "section_code": "4.1 串",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“串”的同一知识点检查题。"
+    },
+    "串的存储结构": {
+      "topic_key": "section:4.1",
+      "section_code": "4.1 串",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“串的存储结构”的同一知识点检查题。"
+    },
+    "二叉排序树": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉排序树”的同一知识点检查题。"
+    },
+    "二叉搜索树": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉搜索树”的同一知识点检查题。"
+    },
+    "二叉树": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树”的同一知识点检查题。"
+    },
+    "二叉树删除节点": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树删除节点”的同一知识点检查题。"
+    },
+    "二叉树基本操作": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树基本操作”的同一知识点检查题。"
+    },
+    "二叉树常见术语": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树常见术语”的同一知识点检查题。"
+    },
+    "二叉树插入节点": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树插入节点”的同一知识点检查题。"
+    },
+    "二叉树的性质": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树的性质”的同一知识点检查题。"
+    },
+    "二叉树的核心地位": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树的核心地位”的同一知识点检查题。"
+    },
+    "二叉树的退化": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树的退化”的同一知识点检查题。"
+    },
+    "二叉树的高度": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树的高度”的同一知识点检查题。"
+    },
+    "二叉树节点": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树节点”的同一知识点检查题。"
+    },
+    "二叉树节点删除": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树节点删除”的同一知识点检查题。"
+    },
+    "二叉树节点插入": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树节点插入”的同一知识点检查题。"
+    },
+    "二叉树退化": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树退化”的同一知识点检查题。"
+    },
+    "二叉树遍历": {
+      "topic_key": "section:5.3",
+      "section_code": "5.3 二叉树的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉树遍历”的同一知识点检查题。"
+    },
+    "二叉链表": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二叉链表”的同一知识点检查题。"
+    },
+    "二路归并": {
+      "topic_key": "section:8.5",
+      "section_code": "8.5 归并排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“二路归并”的同一知识点检查题。"
+    },
+    "交换排序": {
+      "topic_key": "section:8.3",
+      "section_code": "8.3 交换排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“交换排序”的同一知识点检查题。"
+    },
+    "优先队列": {
+      "topic_key": "section:8.4",
+      "section_code": "8.4 选择排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“优先队列”的同一知识点检查题。"
+    },
+    "位数组": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“位数组”的同一知识点检查题。"
+    },
+    "假溢出": {
+      "topic_key": "section:3.3",
+      "section_code": "3.3 队列的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“假溢出”的同一知识点检查题。"
+    },
+    "健壮性": {
+      "topic_key": "section:1.3",
+      "section_code": "1.3 算法及其特性",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“健壮性”的同一知识点检查题。"
+    },
+    "儿子-兄弟表示法": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“儿子-兄弟表示法”的同一知识点检查题。"
+    },
+    "儿子-兄弟表示法实例": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“儿子-兄弟表示法实例”的同一知识点检查题。"
+    },
+    "兄弟结点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“兄弟结点”的同一知识点检查题。"
+    },
+    "先序遍历": {
+      "topic_key": "method:preorder",
+      "section_code": "先序遍历",
+      "kind": "node_topic",
+      "method": "preorder",
+      "question_hint": "围绕“先序遍历”的同一知识点检查题。"
+    },
+    "先进先出": {
+      "topic_key": "section:3.4",
+      "section_code": "3.4 栈与队列的比较",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“先进先出”的同一知识点检查题。"
+    },
+    "全源最短路径": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“全源最短路径”的同一知识点检查题。"
+    },
+    "共享栈": {
+      "topic_key": "section:3.1",
+      "section_code": "3.1 栈的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“共享栈”的同一知识点检查题。"
+    },
+    "关键字": {
+      "topic_key": "section:7.1",
+      "section_code": "7.1 查找的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“关键字”的同一知识点检查题。"
+    },
+    "关键活动": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“关键活动”的同一知识点检查题。"
+    },
+    "关键路径": {
+      "topic_key": "method:critical_path",
+      "section_code": "关键路径",
+      "kind": "node_topic",
+      "method": "critical_path",
+      "question_hint": "围绕“关键路径”的同一知识点检查题。"
+    },
+    "内部排序": {
+      "topic_key": "section:8.1",
+      "section_code": "8.1 排序的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“内部排序”的同一知识点检查题。"
+    },
+    "再哈希法": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“再哈希法”的同一知识点检查题。"
+    },
+    "冒泡排序": {
+      "topic_key": "section:8.3",
+      "section_code": "8.3 交换排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“冒泡排序”的同一知识点检查题。"
+    },
+    "冲突": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“冲突”的同一知识点检查题。"
+    },
+    "分块查找": {
+      "topic_key": "section:7.2",
+      "section_code": "7.2 线性表上的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“分块查找”的同一知识点检查题。"
+    },
+    "分治": {
+      "topic_key": "section:8.3",
+      "section_code": "8.3 交换排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“分治”的同一知识点检查题。"
+    },
+    "分配—收集": {
+      "topic_key": "section:8.6",
+      "section_code": "8.6 基数排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“分配—收集”的同一知识点检查题。"
+    },
+    "切分定理": {
+      "topic_key": "section:6.4",
+      "section_code": "6.4 最小生成树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“切分定理”的同一知识点检查题。"
+    },
+    "划分": {
+      "topic_key": "section:8.3",
+      "section_code": "8.3 交换排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“划分”的同一知识点检查题。"
+    },
+    "初始化二叉树": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“初始化二叉树”的同一知识点检查题。"
+    },
+    "删除": {
+      "topic_key": "section:2.1",
+      "section_code": "2.1 线性表的定义与基本运算",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“删除”的同一知识点检查题。"
+    },
+    "判定树": {
+      "topic_key": "section:7.2",
+      "section_code": "7.2 线性表上的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“判定树”的同一知识点检查题。"
+    },
+    "前缀码": {
+      "topic_key": "section:5.6",
+      "section_code": "5.6 哈夫曼树与哈夫曼编码",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“前缀码”的同一知识点检查题。"
+    },
+    "前驱结点": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“前驱结点”的同一知识点检查题。"
+    },
+    "动态查找表": {
+      "topic_key": "section:7.1",
+      "section_code": "7.1 查找的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“动态查找表”的同一知识点检查题。"
+    },
+    "十字链表": {
+      "topic_key": "section:4.2",
+      "section_code": "4.2 数组与特殊矩阵的压缩存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“十字链表”的同一知识点检查题。"
+    },
+    "单链表": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“单链表”的同一知识点检查题。"
+    },
+    "单链表插入删除运算": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“单链表插入删除运算”的同一知识点检查题。"
+    },
+    "原地工作": {
+      "topic_key": "section:1.5",
+      "section_code": "1.5 空间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“原地工作”的同一知识点检查题。"
+    },
+    "原子": {
+      "topic_key": "section:4.3",
+      "section_code": "4.3 广义表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“原子”的同一知识点检查题。"
+    },
+    "双亲表示法": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“双亲表示法”的同一知识点检查题。"
+    },
+    "双向链表": {
+      "topic_key": "section:2.4",
+      "section_code": "2.4 双链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“双向链表”的同一知识点检查题。"
+    },
+    "双端队列": {
+      "topic_key": "section:3.3",
+      "section_code": "3.3 队列的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“双端队列”的同一知识点检查题。"
+    },
+    "双链表": {
+      "topic_key": "section:2.4",
+      "section_code": "2.4 双链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“双链表”的同一知识点检查题。"
+    },
+    "双链表删除": {
+      "topic_key": "section:2.4",
+      "section_code": "2.4 双链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“双链表删除”的同一知识点检查题。"
+    },
+    "双链表插入": {
+      "topic_key": "section:2.4",
+      "section_code": "2.4 双链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“双链表插入”的同一知识点检查题。"
+    },
+    "取表头": {
+      "topic_key": "section:4.3",
+      "section_code": "4.3 广义表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“取表头”的同一知识点检查题。"
+    },
+    "取表尾": {
+      "topic_key": "section:4.3",
+      "section_code": "4.3 广义表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“取表尾”的同一知识点检查题。"
+    },
+    "可行性": {
+      "topic_key": "section:1.3",
+      "section_code": "1.3 算法及其特性",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“可行性”的同一知识点检查题。"
+    },
+    "可采纳性": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“可采纳性”的同一知识点检查题。"
+    },
+    "叶结点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“叶结点”的同一知识点检查题。"
+    },
+    "叶结点、父结点、子结点与兄弟结点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“叶结点、父结点、子结点与兄弟结点”的同一知识点检查题。"
+    },
+    "叶节点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“叶节点”的同一知识点检查题。"
+    },
+    "后序遍历": {
+      "topic_key": "method:postorder",
+      "section_code": "后序遍历",
+      "kind": "node_topic",
+      "method": "postorder",
+      "question_hint": "围绕“后序遍历”的同一知识点检查题。"
+    },
+    "后进先出": {
+      "topic_key": "section:3.1",
+      "section_code": "3.1 栈的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“后进先出”的同一知识点检查题。"
+    },
+    "启发式函数": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“启发式函数”的同一知识点检查题。"
+    },
+    "哈夫曼树": {
+      "topic_key": "section:5.6",
+      "section_code": "5.6 哈夫曼树与哈夫曼编码",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“哈夫曼树”的同一知识点检查题。"
+    },
+    "哈夫曼算法": {
+      "topic_key": "section:5.6",
+      "section_code": "5.6 哈夫曼树与哈夫曼编码",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“哈夫曼算法”的同一知识点检查题。"
+    },
+    "哈夫曼编码": {
+      "topic_key": "method:huffman_code",
+      "section_code": "哈夫曼编码",
+      "kind": "node_topic",
+      "method": "huffman_code",
+      "question_hint": "围绕“哈夫曼编码”的同一知识点检查题。"
+    },
+    "哈希冲突": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“哈希冲突”的同一知识点检查题。"
+    },
+    "哈希环": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“哈希环”的同一知识点检查题。"
+    },
+    "哈希表": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“哈希表”的同一知识点检查题。"
+    },
+    "哨兵": {
+      "topic_key": "section:8.2",
+      "section_code": "8.2 插入排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“哨兵”的同一知识点检查题。"
+    },
+    "图": {
+      "topic_key": "section:6.1",
+      "section_code": "6.1 图的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“图”的同一知识点检查题。"
+    },
+    "图形结构": {
+      "topic_key": "section:1.2",
+      "section_code": "1.2 逻辑结构与存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“图形结构”的同一知识点检查题。"
+    },
+    "图的最短路径补充": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“图的最短路径补充”的同一知识点检查题。"
+    },
+    "图的遍历": {
+      "topic_key": "section:6.3",
+      "section_code": "6.3 图的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“图的遍历”的同一知识点检查题。"
+    },
+    "基数排序": {
+      "topic_key": "section:8.6",
+      "section_code": "8.6 基数排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“基数排序”的同一知识点检查题。"
+    },
+    "堆": {
+      "topic_key": "section:8.4",
+      "section_code": "8.4 选择排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“堆”的同一知识点检查题。"
+    },
+    "堆排序": {
+      "topic_key": "method:heap_sort",
+      "section_code": "堆排序",
+      "kind": "node_topic",
+      "method": "heap_sort",
+      "question_hint": "围绕“堆排序”的同一知识点检查题。"
+    },
+    "堆排序的建堆细节": {
+      "topic_key": "method:heap_sort",
+      "section_code": "堆排序",
+      "kind": "node_topic",
+      "method": "heap_sort",
+      "question_hint": "围绕“堆排序的建堆细节”的同一知识点检查题。"
+    },
+    "外部排序": {
+      "topic_key": "section:8.7",
+      "section_code": "8.7 外部排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“外部排序”的同一知识点检查题。"
+    },
+    "多指针域结构": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“多指针域结构”的同一知识点检查题。"
+    },
+    "多路归并": {
+      "topic_key": "method:multiway_merge",
+      "section_code": "多路归并",
+      "kind": "node_topic",
+      "method": "multiway_merge",
+      "question_hint": "围绕“多路归并”的同一知识点检查题。"
+    },
+    "大顶堆": {
+      "topic_key": "section:8.4",
+      "section_code": "8.4 选择排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“大顶堆”的同一知识点检查题。"
+    },
+    "头尾链表表示法": {
+      "topic_key": "section:4.3",
+      "section_code": "4.3 广义表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“头尾链表表示法”的同一知识点检查题。"
+    },
+    "头插法建表": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“头插法建表”的同一知识点检查题。"
+    },
+    "头结点": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“头结点”的同一知识点检查题。"
+    },
+    "头结点·线索二叉树": {
+      "topic_key": "section:5.4",
+      "section_code": "5.4 线索二叉树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“头结点·线索二叉树”的同一知识点检查题。"
+    },
+    "子串": {
+      "topic_key": "section:4.1",
+      "section_code": "4.1 串",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“子串”的同一知识点检查题。"
+    },
+    "子孙结点": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“子孙结点”的同一知识点检查题。"
+    },
+    "子树": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“子树”的同一知识点检查题。"
+    },
+    "子树的划分示例": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“子树的划分示例”的同一知识点检查题。"
+    },
+    "子结点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“子结点”的同一知识点检查题。"
+    },
+    "子表": {
+      "topic_key": "section:4.3",
+      "section_code": "4.3 广义表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“子表”的同一知识点检查题。"
+    },
+    "存储密度": {
+      "topic_key": "section:2.7",
+      "section_code": "2.7 顺序表与链表的比较",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“存储密度”的同一知识点检查题。"
+    },
+    "存储结构": {
+      "topic_key": "section:1.2",
+      "section_code": "1.2 逻辑结构与存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“存储结构”的同一知识点检查题。"
+    },
+    "孩子兄弟表示法": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“孩子兄弟表示法”的同一知识点检查题。"
+    },
+    "孩子表示法": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“孩子表示法”的同一知识点检查题。"
+    },
+    "完全二叉树": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“完全二叉树”的同一知识点检查题。"
+    },
+    "完全图": {
+      "topic_key": "section:6.1",
+      "section_code": "6.1 图的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“完全图”的同一知识点检查题。"
+    },
+    "完满二叉树": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“完满二叉树”的同一知识点检查题。"
+    },
+    "完美二叉树": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“完美二叉树”的同一知识点检查题。"
+    },
+    "对称矩阵": {
+      "topic_key": "section:4.2",
+      "section_code": "4.2 数组与特殊矩阵的压缩存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“对称矩阵”的同一知识点检查题。"
+    },
+    "小顶堆": {
+      "topic_key": "method:heap_sort",
+      "section_code": "堆排序",
+      "kind": "node_topic",
+      "method": "heap_sort",
+      "question_hint": "围绕“小顶堆”的同一知识点检查题。"
+    },
+    "尾指针": {
+      "topic_key": "section:2.5",
+      "section_code": "2.5 循环链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“尾指针”的同一知识点检查题。"
+    },
+    "尾插法建表": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“尾插法建表”的同一知识点检查题。"
+    },
+    "层序遍历": {
+      "topic_key": "method:levelorder",
+      "section_code": "层次遍历",
+      "kind": "node_topic",
+      "method": "levelorder",
+      "question_hint": "围绕“层序遍历”的同一知识点检查题。"
+    },
+    "层序遍历的锯齿形变体": {
+      "topic_key": "section:5.3",
+      "section_code": "5.3 二叉树的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“层序遍历的锯齿形变体”的同一知识点检查题。"
+    },
+    "层次遍历": {
+      "topic_key": "method:levelorder",
+      "section_code": "层次遍历",
+      "kind": "node_topic",
+      "method": "levelorder",
+      "question_hint": "围绕“层次遍历”的同一知识点检查题。"
+    },
+    "布隆过滤器": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“布隆过滤器”的同一知识点检查题。"
+    },
+    "希尔排序": {
+      "topic_key": "method:shell_sort",
+      "section_code": "希尔排序",
+      "kind": "node_topic",
+      "method": "shell_sort",
+      "question_hint": "围绕“希尔排序”的同一知识点检查题。"
+    },
+    "带权路径长度": {
+      "topic_key": "section:5.6",
+      "section_code": "5.6 哈夫曼树与哈夫曼编码",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“带权路径长度”的同一知识点检查题。"
+    },
+    "常见二叉树类型": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“常见二叉树类型”的同一知识点检查题。"
+    },
+    "平均时间复杂度": {
+      "topic_key": "section:1.4",
+      "section_code": "1.4 时间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“平均时间复杂度”的同一知识点检查题。"
+    },
+    "平均查找长度": {
+      "topic_key": "section:7.1",
+      "section_code": "7.1 查找的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“平均查找长度”的同一知识点检查题。"
+    },
+    "平衡二叉树": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“平衡二叉树”的同一知识点检查题。"
+    },
+    "并查集": {
+      "topic_key": "section:5.7",
+      "section_code": "5.7 并查集",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“并查集”的同一知识点检查题。"
+    },
+    "广义表": {
+      "topic_key": "section:4.3",
+      "section_code": "4.3 广义表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“广义表”的同一知识点检查题。"
+    },
+    "广度优先搜索": {
+      "topic_key": "bfs",
+      "section_code": "BFS 手推",
+      "kind": "node_topic",
+      "method": "bfs",
+      "question_hint": "围绕“广度优先搜索”的同一知识点检查题。"
+    },
+    "度": {
+      "topic_key": "section:6.1",
+      "section_code": "6.1 图的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“度”的同一知识点检查题。"
+    },
+    "建立公共溢出区": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“建立公共溢出区”的同一知识点检查题。"
+    },
+    "开放定址法": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“开放定址法”的同一知识点检查题。"
+    },
+    "归并排序": {
+      "topic_key": "section:8.5",
+      "section_code": "8.5 归并排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“归并排序”的同一知识点检查题。"
+    },
+    "循环单链表": {
+      "topic_key": "section:2.5",
+      "section_code": "2.5 循环链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“循环单链表”的同一知识点检查题。"
+    },
+    "循环双链表": {
+      "topic_key": "section:2.5",
+      "section_code": "2.5 循环链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“循环双链表”的同一知识点检查题。"
+    },
+    "循环队列": {
+      "topic_key": "section:3.3",
+      "section_code": "3.3 队列的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“循环队列”的同一知识点检查题。"
+    },
+    "快速排序": {
+      "topic_key": "quick_partition",
+      "section_code": "快速排序划分",
+      "kind": "node_topic",
+      "method": "quick_partition",
+      "question_hint": "围绕“快速排序”的同一知识点检查题。"
+    },
+    "快速排序的优化技巧": {
+      "topic_key": "quick_partition",
+      "section_code": "快速排序划分",
+      "kind": "node_topic",
+      "method": "quick_partition",
+      "question_hint": "围绕“快速排序的优化技巧”的同一知识点检查题。"
+    },
+    "性质一：第 $i$ 层最多结点数": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“性质一：第 $i$ 层最多结点数”的同一知识点检查题。"
+    },
+    "性质三的证明（边的角度）": {
+      "topic_key": "section:3.3",
+      "section_code": "3.3 队列的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“性质三的证明（边的角度）”的同一知识点检查题。"
+    },
+    "性质二：深度为 $k$ 的最大结点总数": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“性质二：深度为 $k$ 的最大结点总数”的同一知识点检查题。"
+    },
+    "折半插入排序": {
+      "topic_key": "method:binary_insert",
+      "section_code": "折半插入排序",
+      "kind": "node_topic",
+      "method": "binary_insert",
+      "question_hint": "围绕“折半插入排序”的同一知识点检查题。"
+    },
+    "折半查找": {
+      "topic_key": "section:7.2",
+      "section_code": "7.2 线性表上的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“折半查找”的同一知识点检查题。"
+    },
+    "拓扑排序": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“拓扑排序”的同一知识点检查题。"
+    },
+    "括号匹配": {
+      "topic_key": "method:bracket_match",
+      "section_code": "括号匹配",
+      "kind": "node_topic",
+      "method": "bracket_match",
+      "question_hint": "围绕“括号匹配”的同一知识点检查题。"
+    },
+    "指针": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“指针”的同一知识点检查题。"
+    },
+    "按值查找": {
+      "topic_key": "section:2.1",
+      "section_code": "2.1 线性表的定义与基本运算",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“按值查找”的同一知识点检查题。"
+    },
+    "按秩合并": {
+      "topic_key": "section:5.7",
+      "section_code": "5.7 并查集",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“按秩合并”的同一知识点检查题。"
+    },
+    "排序": {
+      "topic_key": "section:8.1",
+      "section_code": "8.1 排序的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“排序”的同一知识点检查题。"
+    },
+    "插入": {
+      "topic_key": "section:2.1",
+      "section_code": "2.1 线性表的定义与基本运算",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“插入”的同一知识点检查题。"
+    },
+    "插入与删除节点": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“插入与删除节点”的同一知识点检查题。"
+    },
+    "插入排序": {
+      "topic_key": "section:8.2",
+      "section_code": "8.2 插入排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“插入排序”的同一知识点检查题。"
+    },
+    "散列函数": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“散列函数”的同一知识点检查题。"
+    },
+    "数制转换": {
+      "topic_key": "section:3.2",
+      "section_code": "3.2 栈的应用",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“数制转换”的同一知识点检查题。"
+    },
+    "数据": {
+      "topic_key": "section:1.1",
+      "section_code": "1.1 数据结构的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“数据”的同一知识点检查题。"
+    },
+    "数据元素": {
+      "topic_key": "section:1.1",
+      "section_code": "1.1 数据结构的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“数据元素”的同一知识点检查题。"
+    },
+    "数据项": {
+      "topic_key": "section:1.1",
+      "section_code": "1.1 数据结构的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“数据项”的同一知识点检查题。"
+    },
+    "数组": {
+      "topic_key": "section:4.2",
+      "section_code": "4.2 数组与特殊矩阵的压缩存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“数组”的同一知识点检查题。"
+    },
+    "旋转 45° 得到二叉树": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“旋转 45° 得到二叉树”的同一知识点检查题。"
+    },
+    "无向图": {
+      "topic_key": "section:6.1",
+      "section_code": "6.1 图的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“无向图”的同一知识点检查题。"
+    },
+    "时间复杂度": {
+      "topic_key": "section:1.4",
+      "section_code": "1.4 时间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“时间复杂度”的同一知识点检查题。"
+    },
+    "普通取模哈希": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“普通取模哈希”的同一知识点检查题。"
+    },
+    "最低位优先法": {
+      "topic_key": "section:8.6",
+      "section_code": "8.6 基数排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“最低位优先法”的同一知识点检查题。"
+    },
+    "最佳归并树": {
+      "topic_key": "section:8.7",
+      "section_code": "8.7 外部排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“最佳归并树”的同一知识点检查题。"
+    },
+    "最坏时间复杂度": {
+      "topic_key": "section:1.4",
+      "section_code": "1.4 时间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“最坏时间复杂度”的同一知识点检查题。"
+    },
+    "最好时间复杂度": {
+      "topic_key": "section:1.4",
+      "section_code": "1.4 时间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“最好时间复杂度”的同一知识点检查题。"
+    },
+    "最小生成树": {
+      "topic_key": "section:6.4",
+      "section_code": "6.4 最小生成树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“最小生成树”的同一知识点检查题。"
+    },
+    "最小连通性": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“最小连通性”的同一知识点检查题。"
+    },
+    "最短路径": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“最短路径”的同一知识点检查题。"
+    },
+    "有向图": {
+      "topic_key": "section:6.1",
+      "section_code": "6.1 图的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“有向图”的同一知识点检查题。"
+    },
+    "有序数组": {
+      "topic_key": "section:7.5",
+      "section_code": "7.5 查找结构小结",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“有序数组”的同一知识点检查题。"
+    },
+    "有序表合并": {
+      "topic_key": "section:2.8",
+      "section_code": "2.8 线性表的应用：有序表合并",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“有序表合并”的同一知识点检查题。"
+    },
+    "有穷性": {
+      "topic_key": "section:1.3",
+      "section_code": "1.3 算法及其特性",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“有穷性”的同一知识点检查题。"
+    },
+    "松弛操作": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“松弛操作”的同一知识点检查题。"
+    },
+    "枢轴": {
+      "topic_key": "section:8.3",
+      "section_code": "8.3 交换排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“枢轴”的同一知识点检查题。"
+    },
+    "查找": {
+      "topic_key": "section:7.1",
+      "section_code": "7.1 查找的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“查找”的同一知识点检查题。"
+    },
+    "查找与排序": {
+      "topic_key": "section:8.1",
+      "section_code": "8.1 排序的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“查找与排序”的同一知识点检查题。"
+    },
+    "查找表": {
+      "topic_key": "section:7.1",
+      "section_code": "7.1 查找的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“查找表”的同一知识点检查题。"
+    },
+    "栈": {
+      "topic_key": "section:3.1",
+      "section_code": "3.1 栈的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“栈”的同一知识点检查题。"
+    },
+    "栈和队列": {
+      "topic_key": "section:3.4",
+      "section_code": "3.4 栈与队列的比较",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“栈和队列”的同一知识点检查题。"
+    },
+    "树": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树”的同一知识点检查题。"
+    },
+    "树与非树": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树与非树”的同一知识点检查题。"
+    },
+    "树形结构": {
+      "topic_key": "section:1.2",
+      "section_code": "1.2 逻辑结构与存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树形结构”的同一知识点检查题。"
+    },
+    "树的判定": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的判定”的同一知识点检查题。"
+    },
+    "树的度": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的度”的同一知识点检查题。"
+    },
+    "树的性质": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的性质”的同一知识点检查题。"
+    },
+    "树的深度": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的深度”的同一知识点检查题。"
+    },
+    "树的结构性质": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的结构性质”的同一知识点检查题。"
+    },
+    "树的表示": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的表示”的同一知识点检查题。"
+    },
+    "树的表示：能否用数组实现": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的表示：能否用数组实现”的同一知识点检查题。"
+    },
+    "树的边数性质": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的边数性质”的同一知识点检查题。"
+    },
+    "树的遍历": {
+      "topic_key": "section:5.3",
+      "section_code": "5.3 二叉树的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的遍历”的同一知识点检查题。"
+    },
+    "树的链式存储": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的链式存储”的同一知识点检查题。"
+    },
+    "树的顺序存储": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树的顺序存储”的同一知识点检查题。"
+    },
+    "树转换为二叉树": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“树转换为二叉树”的同一知识点检查题。"
+    },
+    "根结点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“根结点”的同一知识点检查题。"
+    },
+    "根节点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“根节点”的同一知识点检查题。"
+    },
+    "森林": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“森林”的同一知识点检查题。"
+    },
+    "森林转换为二叉树": {
+      "topic_key": "section:5.5",
+      "section_code": "5.5 树、森林与二叉树的转换",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“森林转换为二叉树”的同一知识点检查题。"
+    },
+    "模式匹配": {
+      "topic_key": "section:4.1",
+      "section_code": "4.1 串",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“模式匹配”的同一知识点检查题。"
+    },
+    "深度优先搜索": {
+      "topic_key": "method:dfs",
+      "section_code": "DFS",
+      "kind": "node_topic",
+      "method": "dfs",
+      "question_hint": "围绕“深度优先搜索”的同一知识点检查题。"
+    },
+    "渐近时间复杂度": {
+      "topic_key": "section:1.4",
+      "section_code": "1.4 时间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“渐近时间复杂度”的同一知识点检查题。"
+    },
+    "游标": {
+      "topic_key": "section:2.6",
+      "section_code": "2.6 静态链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“游标”的同一知识点检查题。"
+    },
+    "满二叉树": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“满二叉树”的同一知识点检查题。"
+    },
+    "父结点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“父结点”的同一知识点检查题。"
+    },
+    "父节点": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“父节点”的同一知识点检查题。"
+    },
+    "生成树": {
+      "topic_key": "section:6.1",
+      "section_code": "6.1 图的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“生成树”的同一知识点检查题。"
+    },
+    "直接插入排序": {
+      "topic_key": "section:8.2",
+      "section_code": "8.2 插入排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“直接插入排序”的同一知识点检查题。"
+    },
+    "确定性": {
+      "topic_key": "section:1.3",
+      "section_code": "1.3 算法及其特性",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“确定性”的同一知识点检查题。"
+    },
+    "祖先结点": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“祖先结点”的同一知识点检查题。"
+    },
+    "稀疏矩阵": {
+      "topic_key": "section:4.2",
+      "section_code": "4.2 数组与特殊矩阵的压缩存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“稀疏矩阵”的同一知识点检查题。"
+    },
+    "稳定排序": {
+      "topic_key": "section:8.1",
+      "section_code": "8.1 排序的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“稳定排序”的同一知识点检查题。"
+    },
+    "空树": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“空树”的同一知识点检查题。"
+    },
+    "空间复杂度": {
+      "topic_key": "section:1.5",
+      "section_code": "1.5 空间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“空间复杂度”的同一知识点检查题。"
+    },
+    "空间浪费": {
+      "topic_key": "section:5.4",
+      "section_code": "5.4 线索二叉树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“空间浪费”的同一知识点检查题。"
+    },
+    "简单选择排序": {
+      "topic_key": "section:8.4",
+      "section_code": "8.4 选择排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“简单选择排序”的同一知识点检查题。"
+    },
+    "算法": {
+      "topic_key": "section:1.3",
+      "section_code": "1.3 算法及其特性",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“算法”的同一知识点检查题。"
+    },
+    "红黑树": {
+      "topic_key": "section:7.3",
+      "section_code": "7.3 树形结构的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“红黑树”的同一知识点检查题。"
+    },
+    "线性结构": {
+      "topic_key": "section:1.2",
+      "section_code": "1.2 逻辑结构与存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“线性结构”的同一知识点检查题。"
+    },
+    "线性表": {
+      "topic_key": "section:2.1",
+      "section_code": "2.1 线性表的定义与基本运算",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“线性表”的同一知识点检查题。"
+    },
+    "线索": {
+      "topic_key": "section:5.4",
+      "section_code": "5.4 线索二叉树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“线索”的同一知识点检查题。"
+    },
+    "线索二叉树": {
+      "topic_key": "section:5.4",
+      "section_code": "5.4 线索二叉树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“线索二叉树”的同一知识点检查题。"
+    },
+    "结点的层次": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“结点的层次”的同一知识点检查题。"
+    },
+    "结点的层次与树的深度": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“结点的层次与树的深度”的同一知识点检查题。"
+    },
+    "结点的度": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“结点的度”的同一知识点检查题。"
+    },
+    "结点的度与树的度": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“结点的度与树的度”的同一知识点检查题。"
+    },
+    "结点结构不一致问题": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“结点结构不一致问题”的同一知识点检查题。"
+    },
+    "统一结点结构": {
+      "topic_key": "section:5.4",
+      "section_code": "5.4 线索二叉树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“统一结点结构”的同一知识点检查题。"
+    },
+    "统一结点结构的空间代价": {
+      "topic_key": "section:5.4",
+      "section_code": "5.4 线索二叉树",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“统一结点结构的空间代价”的同一知识点检查题。"
+    },
+    "缓存穿透防护": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“缓存穿透防护”的同一知识点检查题。"
+    },
+    "置换—选择排序": {
+      "topic_key": "section:8.7",
+      "section_code": "8.7 外部排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“置换—选择排序”的同一知识点检查题。"
+    },
+    "自底向上建堆": {
+      "topic_key": "method:heap_sort",
+      "section_code": "堆排序",
+      "kind": "node_topic",
+      "method": "heap_sort",
+      "question_hint": "围绕“自底向上建堆”的同一知识点检查题。"
+    },
+    "节点度": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“节点度”的同一知识点检查题。"
+    },
+    "节点的度": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“节点的度”的同一知识点检查题。"
+    },
+    "表达式求值": {
+      "topic_key": "method:expression_eval",
+      "section_code": "表达式求值",
+      "kind": "node_topic",
+      "method": "expression_eval",
+      "question_hint": "围绕“表达式求值”的同一知识点检查题。"
+    },
+    "计数型布隆过滤器": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“计数型布隆过滤器”的同一知识点检查题。"
+    },
+    "访问标记数组": {
+      "topic_key": "section:6.3",
+      "section_code": "6.3 图的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“访问标记数组”的同一知识点检查题。"
+    },
+    "败者树": {
+      "topic_key": "method:loser_tree",
+      "section_code": "败者树",
+      "kind": "node_topic",
+      "method": "loser_tree",
+      "question_hint": "围绕“败者树”的同一知识点检查题。"
+    },
+    "贪心策略": {
+      "topic_key": "section:6.5",
+      "section_code": "6.5 最短路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“贪心策略”的同一知识点检查题。"
+    },
+    "路径": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“路径”的同一知识点检查题。"
+    },
+    "路径、路径长度与祖先/子孙": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“路径、路径长度与祖先/子孙”的同一知识点检查题。"
+    },
+    "路径压缩": {
+      "topic_key": "section:5.7",
+      "section_code": "5.7 并查集",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“路径压缩”的同一知识点检查题。"
+    },
+    "路径长度": {
+      "topic_key": "section:6.6",
+      "section_code": "6.6 拓扑排序与关键路径",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“路径长度”的同一知识点检查题。"
+    },
+    "连通分量": {
+      "topic_key": "section:6.3",
+      "section_code": "6.3 图的遍历",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“连通分量”的同一知识点检查题。"
+    },
+    "连通图": {
+      "topic_key": "section:6.1",
+      "section_code": "6.1 图的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“连通图”的同一知识点检查题。"
+    },
+    "逆邻接表": {
+      "topic_key": "section:6.2",
+      "section_code": "6.2 图的存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“逆邻接表”的同一知识点检查题。"
+    },
+    "选择排序": {
+      "topic_key": "section:8.4",
+      "section_code": "8.4 选择排序",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“选择排序”的同一知识点检查题。"
+    },
+    "递归": {
+      "topic_key": "section:3.2",
+      "section_code": "3.2 栈的应用",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“递归”的同一知识点检查题。"
+    },
+    "递归与非递归转换": {
+      "topic_key": "section:3.5",
+      "section_code": "3.5 队列与栈的综合应用",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“递归与非递归转换”的同一知识点检查题。"
+    },
+    "递归拆分": {
+      "topic_key": "section:5.1",
+      "section_code": "5.1 树的定义与基本术语",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“递归拆分”的同一知识点检查题。"
+    },
+    "递归调用栈": {
+      "topic_key": "section:1.5",
+      "section_code": "1.5 空间复杂度",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“递归调用栈”的同一知识点检查题。"
+    },
+    "逻辑结构": {
+      "topic_key": "section:1.1",
+      "section_code": "1.1 数据结构的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“逻辑结构”的同一知识点检查题。"
+    },
+    "邻接多重表": {
+      "topic_key": "section:6.2",
+      "section_code": "6.2 图的存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“邻接多重表”的同一知识点检查题。"
+    },
+    "邻接矩阵": {
+      "topic_key": "section:6.2",
+      "section_code": "6.2 图的存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“邻接矩阵”的同一知识点检查题。"
+    },
+    "邻接表": {
+      "topic_key": "section:6.2",
+      "section_code": "6.2 图的存储结构",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“邻接表”的同一知识点检查题。"
+    },
+    "链地址法": {
+      "topic_key": "method:hash_chain",
+      "section_code": "链地址法散列",
+      "kind": "node_topic",
+      "method": "hash_chain",
+      "question_hint": "围绕“链地址法”的同一知识点检查题。"
+    },
+    "链式存储结构": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“链式存储结构”的同一知识点检查题。"
+    },
+    "链式队列": {
+      "topic_key": "section:3.3",
+      "section_code": "3.3 队列的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“链式队列”的同一知识点检查题。"
+    },
+    "链栈": {
+      "topic_key": "section:3.1",
+      "section_code": "3.1 栈的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“链栈”的同一知识点检查题。"
+    },
+    "链表": {
+      "topic_key": "section:2.1",
+      "section_code": "2.1 线性表的定义与基本运算",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“链表”的同一知识点检查题。"
+    },
+    "链表实现：多指针域结构": {
+      "topic_key": "section:2.3",
+      "section_code": "2.3 单链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“链表实现：多指针域结构”的同一知识点检查题。"
+    },
+    "锯齿形层序遍历": {
+      "topic_key": "method:levelorder",
+      "section_code": "层次遍历",
+      "kind": "node_topic",
+      "method": "levelorder",
+      "question_hint": "围绕“锯齿形层序遍历”的同一知识点检查题。"
+    },
+    "队列": {
+      "topic_key": "section:3.4",
+      "section_code": "3.4 栈与队列的比较",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“队列”的同一知识点检查题。"
+    },
+    "除留余数法": {
+      "topic_key": "section:7.4",
+      "section_code": "7.4 哈希表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“除留余数法”的同一知识点检查题。"
+    },
+    "随机存取": {
+      "topic_key": "section:2.2",
+      "section_code": "2.2 顺序表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“随机存取”的同一知识点检查题。"
+    },
+    "静态查找表": {
+      "topic_key": "section:7.1",
+      "section_code": "7.1 查找的基本概念",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“静态查找表”的同一知识点检查题。"
+    },
+    "静态链表": {
+      "topic_key": "section:2.6",
+      "section_code": "2.6 静态链表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“静态链表”的同一知识点检查题。"
+    },
+    "顺序存储": {
+      "topic_key": "section:5.2",
+      "section_code": "5.2 二叉树的定义、性质与存储",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序存储”的同一知识点检查题。"
+    },
+    "顺序存储结构": {
+      "topic_key": "section:2.2",
+      "section_code": "2.2 顺序表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序存储结构”的同一知识点检查题。"
+    },
+    "顺序存取": {
+      "topic_key": "section:2.7",
+      "section_code": "2.7 顺序表与链表的比较",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序存取”的同一知识点检查题。"
+    },
+    "顺序查找": {
+      "topic_key": "section:7.2",
+      "section_code": "7.2 线性表上的查找",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序查找”的同一知识点检查题。"
+    },
+    "顺序栈": {
+      "topic_key": "section:3.1",
+      "section_code": "3.1 栈的定义与实现",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序栈”的同一知识点检查题。"
+    },
+    "顺序表": {
+      "topic_key": "section:2.2",
+      "section_code": "2.2 顺序表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序表”的同一知识点检查题。"
+    },
+    "顺序表删除运算": {
+      "topic_key": "section:2.2",
+      "section_code": "2.2 顺序表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序表删除运算”的同一知识点检查题。"
+    },
+    "顺序表按值查找": {
+      "topic_key": "section:2.2",
+      "section_code": "2.2 顺序表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序表按值查找”的同一知识点检查题。"
+    },
+    "顺序表插入运算": {
+      "topic_key": "section:2.2",
+      "section_code": "2.2 顺序表",
+      "kind": "node_topic",
+      "method": "",
+      "question_hint": "围绕“顺序表插入运算”的同一知识点检查题。"
+    }
+  }
+}

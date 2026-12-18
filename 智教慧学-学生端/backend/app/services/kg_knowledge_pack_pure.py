@@ -1,8 +1,9 @@
 """知识图谱小包 ``knowledge-pack.v1`` 纯函数构建器。
 
-输入是已从当前图取出的节点/边/掌握度/检查题描述，不连数据库、不读配置、
-不调用模型。先修闭包直接复用 :func:`prerequisite_gap.build_prerequisite_gap`，
-关系可信判定复用 :mod:`kg_relations`；本模块不另写第二套过滤或归一化。
+输入是已从当前图取出的节点/边/掌握度/检查题描述与 AI 先修闭包结果，
+不连数据库、不读配置、不调用模型。先修闭包由 AI ``/kg/prerequisite-gap``
+计算后传入 :func:`prerequisite_gap.build_prerequisite_gap`；关系展示复用
+:mod:`kg_relations`，本模块不另写第二套闭包或归一化。
 """
 from __future__ import annotations
 
@@ -733,6 +734,7 @@ def _build_pack_and_gap(
     message: str = "",
     mastery_rows: Iterable[dict[str, Any]] | None = None,
     probes: dict[str, dict[str, Any]] | None = None,
+    prerequisite_closure: dict[str, Any] | None = None,
     resolved_links: dict[str, list[dict[str, Any]]] | None = None,
     chunk_texts: dict[str, str] | None = None,
     capability: str | None = None,
@@ -765,11 +767,19 @@ def _build_pack_and_gap(
     mastery_by_uid, mastery_by_name = mastery_index(mastery_rows or [])
     depth_limit = max(1, min(MAX_DEPTH, int(max_depth or MAX_DEPTH)))
 
+    closure_result = prerequisite_closure
+    if not isinstance(closure_result, dict):
+        closure_result = {
+            "schema_version": "prerequisite-closure.v1",
+            "status": "ok" if uid else "identity_unresolved",
+            "message": "",
+            "current": {"node_id": current_id, "node_uid": uid, "node_name": name},
+            "closure": [],
+        }
     gap = build_prerequisite_gap(
-        current_uid=uid, current_name=name, section_uid=section_uid_value, focus=focus,
+        closure_result=closure_result, section_uid=section_uid_value, focus=focus,
         step=step, field=field, chosen=chosen, expected=expected,
-        nodes=node_list, edges=edge_list, mastery_rows=mastery_rows or [],
-        max_depth=depth_limit, probes=probes or {},
+        mastery_rows=mastery_rows or [], max_depth=depth_limit, probes=probes or {},
     )
     gap["course_id"] = course_id
     gap["graph"] = dict(graph or {"name": "", "snapshot_version": "", "stale": None})

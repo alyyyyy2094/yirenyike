@@ -1,4 +1,4 @@
-"""先修缺口纯函数：闭包、掌握度状态、why/where、相关性与决策。"""
+"""先修缺口纯函数：消费 AI 闭包结果后的掌握度、why/where、相关性与决策。"""
 import unittest
 
 from app.services.prerequisite_gap import (
@@ -6,51 +6,57 @@ from app.services.prerequisite_gap import (
     build_prerequisite_gap,
     build_why_where,
     classify_mastery,
+    closure_from_result,
     mastery_confidence,
     resolve_node_by_text,
 )
 
 
-def _node(node_id, uid, name, node_type="Algorithm"):
-    return {"id": node_id, "uid": uid, "name": name, "type": node_type}
-
-
-def _edge(source, target, relationship_name="依赖", **overrides):
-    base = {
-        "source": source,
-        "target": target,
-        "relationship_name": relationship_name,
-        "layer": "fact",
-        "review_status": "reviewed",
-        "evidence_text": "教材原文证据",
-        "confidence": "high",
+def _closure_item(
+    uid, name, *, depth=1, relation="依赖", relation_kind="hard",
+    path_soft=False, evidence_text="教材原文证据", layer="fact",
+    review_status="reviewed", chunk_id="",
+):
+    return {
+        "node_id": uid,
+        "node_uid": uid,
+        "node_name": name,
+        "depth": depth,
+        "relation": relation,
+        "layer": layer,
+        "review_status": review_status,
+        "description": "",
+        "evidence_text": evidence_text,
+        "evidence_chunk_id": chunk_id,
+        "relation_kind": relation_kind,
+        "path_soft": path_soft,
     }
-    base.update(overrides)
-    return base
+
+
+def _closure_result(
+    *,
+    status="ok",
+    message="",
+    current_uid="uid-bfs",
+    current_name="广度优先搜索",
+    closure=None,
+):
+    return {
+        "schema_version": "prerequisite-closure.v1",
+        "status": status,
+        "message": message,
+        "current": {
+            "node_id": current_uid,
+            "node_uid": current_uid,
+            "node_name": current_name,
+        },
+        "closure": list(closure or []),
+    }
 
 
 def _mastery(uid, name, degree, answered):
     return {"node_uid": uid, "node_name": name, "degree": degree, "answered": answered}
 
-
-NODES = [
-    _node("bfs", "uid-bfs", "广度优先搜索"),
-    _node("fifo", "uid-fifo", "队列：先进先出", "Concept"),
-    _node("linear", "uid-linear", "线性表", "DataStructure"),
-    _node("chapter", "uid-6.3", "6.3 图的遍历", "Chapter"),
-    _node("dup1", "uid-dup1", "队列", "DataStructure"),
-    _node("dup2", "uid-dup2", "队列", "DataStructure"),
-    _node("same1", "uid-same", "同名一", "DataStructure"),
-    _node("same2", "uid-same", "同名二", "DataStructure"),
-]
-
-EDGES = [
-    _edge("fifo", "bfs", evidence_text="BFS 用队列保存待访问节点，队首出队决定访问顺序。"),
-    _edge("linear", "fifo", evidence_text="先理解线性表，再学队列。"),
-    _edge("chapter", "bfs", evidence_text="章节包含关系，不应进入先修闭包。"),
-    _edge("linear", "bfs", layer="pedagogy", evidence_text="教学提示，不应作为硬先修。"),
-    _edge("linear", "bfs", review_status="draft", evidence_text="未复核，不应作为硬先修。"),
-]
 
 PROBES = {
     "uid-fifo": {
@@ -61,17 +67,21 @@ PROBES = {
     },
 }
 
+BASE_CLOSURE = [
+    _closure_item("uid-fifo", "队列：先进先出",
+                  evidence_text="BFS 用队列保存待访问节点，队首出队决定访问顺序。"),
+    _closure_item("uid-linear", "线性表", depth=2, evidence_text="先理解线性表，再学队列。"),
+]
+
 
 def _build(**overrides):
     values = {
-        "current_uid": "uid-bfs",
+        "closure_result": _closure_result(closure=BASE_CLOSURE),
         "focus": "fifo",
         "step": 3,
         "field": "next_vertex",
         "chosen": "D",
         "expected": "C",
-        "nodes": NODES,
-        "edges": EDGES,
         "mastery_rows": [],
         "probes": PROBES,
     }
@@ -81,6 +91,18 @@ def _build(**overrides):
 
 def _gap(result, uid):
     return next(gap for gap in result["gaps"] if gap["node_uid"] == uid)
+
+
+def _soft_closure():
+    return [
+        _closure_item("uid-traversal", "图的遍历", evidence_text="先理解图的遍历与访问标记。"),
+        _closure_item("uid-queue", "队列", relation="使用", relation_kind="soft",
+                      path_soft=True, evidence_text="BFS 使用队列保存待访问元素。"),
+        _closure_item("uid-fifo", "先进先出", depth=2, relation="基于", relation_kind="soft",
+                      path_soft=True, evidence_text="队列遵循先进先出（FIFO）原则。"),
+        _closure_item("uid-mark", "访问标记数组", relation="使用", relation_kind="soft",
+                      path_soft=True, evidence_text="遍历需设访问标记数组防止重复访问。"),
+    ]
 
 
 class PrerequisiteGapTests(unittest.TestCase):
@@ -119,15 +141,20 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertEqual(result["decision"]["recommended"], "explain_only")
         self.assertIn("未确认", result["decision"]["reason"])
 
-    def test_ambiguous_current_by_name(self):
-        result = _build(current_uid=None, current_name="队列")
-        self.assertEqual(result["status"], "ambiguous")
-        self.assertEqual(result["gaps"], [])
-
-    def test_ambiguous_current_by_uid(self):
-        result = _build(current_uid="uid-same", current_name=None)
-        self.assertEqual(result["status"], "ambiguous")
-        self.assertEqual(result["gaps"], [])
+    def test_status_passthrough_and_empty_closure(self):
+        ambiguous = _build(closure_result=_closure_result(status="ambiguous"))
+        self.assertEqual(ambiguous["status"], "ambiguous")
+        self.assertEqual(ambiguous["gaps"], [])
+        self.assertIn("同名", ambiguous["message"])
+        unresolved = _build(closure_result=_closure_result(status="identity_unresolved"))
+        self.assertEqual(unresolved["status"], "identity_unresolved")
+        self.assertIn("身份", unresolved["message"])
+        no_edges = _build(closure_result=_closure_result(status="no_prerequisite_edges"))
+        self.assertEqual(no_edges["status"], "no_prerequisite_edges")
+        empty = _build(closure_result=_closure_result(closure=[]))
+        self.assertEqual(empty["status"], "no_prerequisite_edges")
+        unavailable = _build(closure_result=_closure_result(status="graph_unavailable"))
+        self.assertEqual(unavailable["status"], "graph_unavailable")
 
     def test_ambiguous_mastery_is_not_guessed(self):
         result = _build(mastery_rows=[
@@ -146,52 +173,6 @@ class PrerequisiteGapTests(unittest.TestCase):
         ])
         self.assertEqual(_gap(result, "uid-fifo")["mastery"]["status"], "weak")
 
-    def test_pedagogy_and_unreviewed_edges_are_excluded(self):
-        result = _build(mastery_rows=[_mastery("uid-fifo", "队列：先进先出", 1.2, 2)])
-        linear = _gap(result, "uid-linear")
-        self.assertEqual(linear["depth"], 2)
-        self.assertFalse(any(gap["node_uid"] == "uid-6.3" for gap in result["gaps"]))
-
-    def test_direction_is_upstream_only(self):
-        nodes = [_node("a", "uid-a", "A"), _node("b", "uid-b", "B")]
-        forward = build_prerequisite_gap(
-            current_uid="uid-b", nodes=nodes,
-            edges=[_edge("a", "b")], mastery_rows=[],
-        )
-        self.assertEqual([gap["node_uid"] for gap in forward["gaps"]], ["uid-a"])
-        reverse = build_prerequisite_gap(
-            current_uid="uid-a", nodes=nodes,
-            edges=[_edge("a", "b")], mastery_rows=[],
-        )
-        self.assertEqual(reverse["status"], "no_prerequisite_edges")
-
-    def test_depth_limit(self):
-        nodes = [
-            _node("top", "uid-top", "Top"),
-            _node("mid", "uid-mid", "Mid"),
-            _node("deep", "uid-deep", "Deep"),
-            _node("root", "uid-root", "Root"),
-        ]
-        edges = [_edge("mid", "top"), _edge("deep", "mid"), _edge("root", "deep")]
-        shallow = build_prerequisite_gap(
-            current_uid="uid-top", nodes=nodes, edges=edges, mastery_rows=[], max_depth=2,
-        )
-        self.assertEqual({gap["node_uid"]: gap["depth"] for gap in shallow["gaps"]},
-                         {"uid-mid": 1, "uid-deep": 2})
-        deeper = build_prerequisite_gap(
-            current_uid="uid-top", nodes=nodes, edges=edges, mastery_rows=[], max_depth=3,
-        )
-        self.assertEqual({gap["node_uid"]: gap["depth"] for gap in deeper["gaps"]},
-                         {"uid-mid": 1, "uid-deep": 2, "uid-root": 3})
-
-    def test_cycle_does_not_loop(self):
-        nodes = [_node("a", "uid-a", "A"), _node("b", "uid-b", "B")]
-        result = build_prerequisite_gap(
-            current_uid="uid-a", nodes=nodes,
-            edges=[_edge("a", "b"), _edge("b", "a")], mastery_rows=[],
-        )
-        self.assertEqual([gap["node_uid"] for gap in result["gaps"]], ["uid-b"])
-
     def test_relevance_gate_discovery(self):
         result = _build(focus="discovery", mastery_rows=[_mastery("uid-fifo", "队列：先进先出", 1.2, 2)])
         fifo = _gap(result, "uid-fifo")
@@ -199,52 +180,18 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertEqual(result["decision"]["recommended"], "keep_current")
 
     def test_depth_two_confidence_medium(self):
-        nodes = [
-            _node("top", "uid-top", "Top"),
-            _node("mid", "uid-mid", "Mid"),
-            _node("deep", "uid-deep", "Deep"),
-        ]
-        result = build_prerequisite_gap(
-            current_uid="uid-top", nodes=nodes,
-            edges=[_edge("mid", "top"), _edge("deep", "mid")],
+        closure = [_closure_item("uid-deep", "Deep", depth=2)]
+        result = _build(
+            closure_result=_closure_result(closure=closure),
             mastery_rows=[_mastery("uid-deep", "Deep", 1.0, 2)],
         )
         deep = _gap(result, "uid-deep")
         self.assertEqual(deep["depth"], 2)
         self.assertEqual(deep["confidence"], "medium")
 
-    def test_no_prerequisite_edges(self):
-        result = _build(current_uid="uid-dup1")
-        self.assertEqual(result["status"], "no_prerequisite_edges")
-
-    def test_identity_unresolved(self):
-        result = _build(current_uid="uid-missing")
-        self.assertEqual(result["status"], "identity_unresolved")
-
-    def _soft_graph(self):
-        nodes = [
-            _node("bfs", "uid-bfs", "广度优先搜索"),
-            _node("queue", "uid-queue", "队列", "DataStructure"),
-            _node("fifo", "uid-fifo", "先进先出", "Principle"),
-            _node("traversal", "uid-traversal", "图的遍历", "Concept"),
-            _node("mark", "uid-mark", "访问标记数组", "DataStructure"),
-        ]
-        edges = [
-            _edge("traversal", "bfs",
-                  evidence_text="先理解图的遍历与访问标记，再学按层入队的广度优先搜索。"),
-            _edge("bfs", "queue", relationship_name="使用",
-                  evidence_text="层次遍历依赖队列保存待访问元素。"),
-            _edge("queue", "fifo", relationship_name="基于",
-                  evidence_text="队列遵循先进先出（FIFO）原则。"),
-            _edge("bfs", "mark", relationship_name="使用",
-                  evidence_text="遍历需设访问标记数组防止重复访问。"),
-        ]
-        return nodes, edges
-
     def test_soft_usage_and_base_chain_from_bfs_to_fifo(self):
-        nodes, edges = self._soft_graph()
-        result = build_prerequisite_gap(
-            current_uid="uid-bfs", focus="fifo", nodes=nodes, edges=edges,
+        result = _build(
+            closure_result=_closure_result(closure=_soft_closure()),
             mastery_rows=[
                 _mastery("uid-queue", "队列", 2.34, 4),
                 _mastery("uid-fifo", "先进先出", 2.34, 3),
@@ -266,27 +213,13 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertEqual(result["decision"]["node_uid"], "uid-fifo")
         self.assertEqual(result["gaps"][0]["node_uid"], "uid-fifo")
 
-    def test_soft_direction_does_not_reverse(self):
-        nodes, edges = self._soft_graph()
-        result = build_prerequisite_gap(
-            current_uid="uid-queue", focus=None, nodes=nodes, edges=edges, mastery_rows=[],
-        )
-        names = {gap["node_uid"] for gap in result["gaps"]}
-        self.assertIn("uid-fifo", names)
-        self.assertNotIn("uid-bfs", names)
-        fifo = _gap(result, "uid-fifo")
-        self.assertEqual(fifo["depth"], 1)
-        self.assertEqual(fifo["relation"], "基于")
-        self.assertTrue(fifo["path_soft"])
-
     def test_soft_confidence_capped_medium(self):
-        nodes, _ = self._soft_graph()
-        edges = [_edge(
-            "bfs", "queue", relationship_name="使用",
-            evidence_text="队列按队首出队，先进先出。",
+        closure = [_closure_item(
+            "uid-queue", "队列", relation="使用", relation_kind="soft",
+            path_soft=True, evidence_text="队列按队首出队，先进先出。",
         )]
-        result = build_prerequisite_gap(
-            current_uid="uid-bfs", focus="fifo", nodes=nodes, edges=edges,
+        result = _build(
+            closure_result=_closure_result(closure=closure),
             mastery_rows=[_mastery("uid-queue", "队列", 2.34, 4)],
         )
         queue = _gap(result, "uid-queue")
@@ -295,9 +228,9 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertEqual(queue["relation"], "使用")
 
     def test_hard_preferred_over_soft_same_depth(self):
-        nodes, edges = self._soft_graph()
-        result = build_prerequisite_gap(
-            current_uid="uid-bfs", focus="discovery", nodes=nodes, edges=edges,
+        result = _build(
+            closure_result=_closure_result(closure=_soft_closure()),
+            focus="discovery",
             mastery_rows=[
                 _mastery("uid-traversal", "图的遍历", 2.21, 4),
                 _mastery("uid-mark", "访问标记数组", 2.14, 4),
@@ -312,13 +245,14 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertEqual(result["decision"]["node_uid"], "uid-traversal")
 
     def test_hard_unseen_not_overridden_by_soft_weak(self):
-        nodes, _ = self._soft_graph()
-        edges = [
-            _edge("traversal", "bfs", evidence_text="先理解访问标记。"),
-            _edge("bfs", "mark", relationship_name="使用", evidence_text="访问标记数组。"),
+        closure = [
+            _closure_item("uid-traversal", "图的遍历", evidence_text="先理解访问标记。"),
+            _closure_item("uid-mark", "访问标记数组", relation="使用", relation_kind="soft",
+                          path_soft=True, evidence_text="访问标记数组。"),
         ]
-        result = build_prerequisite_gap(
-            current_uid="uid-bfs", focus="discovery", nodes=nodes, edges=edges,
+        result = _build(
+            closure_result=_closure_result(closure=closure),
+            focus="discovery",
             mastery_rows=[_mastery("uid-mark", "访问标记数组", 2.14, 4)],
             probes={"uid-mark": {"kind": "graph_traversal", "section_code": "6.3"}},
         )
@@ -326,11 +260,13 @@ class PrerequisiteGapTests(unittest.TestCase):
         self.assertIn("未确认", result["decision"]["reason"])
         self.assertEqual(result["decision"]["node_uid"], "uid-traversal")
 
-    def test_resolve_node_by_text_prefers_longest_unique_name(self):
+    def test_closure_from_result_and_resolve_node_by_text(self):
+        items = closure_from_result(_closure_result(closure=BASE_CLOSURE))
+        self.assertEqual([item.node_uid for item in items], ["uid-fifo", "uid-linear"])
         nodes = [
-            _node("short", "uid-short", "BFS"),
-            _node("long", "uid-long", "广度优先搜索"),
-            _node("chapter", "uid-ch", "6.3 图的遍历", "Chapter"),
+            {"id": "short", "uid": "uid-short", "name": "BFS", "type": "Algorithm"},
+            {"id": "long", "uid": "uid-long", "name": "广度优先搜索", "type": "Algorithm"},
+            {"id": "chapter", "uid": "uid-ch", "name": "6.3 图的遍历", "type": "Chapter"},
         ]
         node = resolve_node_by_text(nodes, "我 BFS 广度优先搜索第 3 步错了")
         self.assertEqual(node["uid"], "uid-long")

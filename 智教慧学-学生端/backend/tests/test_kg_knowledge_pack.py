@@ -25,6 +25,35 @@ def _cards(name="广度优先搜索", *, tier="full", common_errors=None, exam_t
     }], ensure_ascii=False)
 
 
+def _closure_item(
+    node_id, uid, name, *, depth=1, relation="依赖", relation_kind="hard",
+    path_soft=False, evidence_text="", chunk_id="", layer="fact",
+):
+    return {
+        "node_id": node_id, "node_uid": uid, "node_name": name, "depth": depth,
+        "relation": relation, "layer": layer, "review_status": "reviewed",
+        "description": "", "evidence_text": evidence_text, "evidence_chunk_id": chunk_id,
+        "relation_kind": relation_kind, "path_soft": path_soft,
+    }
+
+
+def _closure_result(items=None):
+    return {
+        "schema_version": "prerequisite-closure.v1",
+        "status": "ok",
+        "message": "",
+        "current": {"node_id": "bfs", "node_uid": "u-bfs", "node_name": "广度优先搜索"},
+        "closure": list(items or [
+            _closure_item("traversal", "u-traversal", "图的遍历",
+                          evidence_text="先理解图的遍历与访问标记", chunk_id="149"),
+            _closure_item("queue", "u-queue", "队列",
+                          evidence_text="实现依赖队列", chunk_id="151"),
+            _closure_item("adj", "u-adj", "邻接表",
+                          evidence_text="广度优先搜索按邻接表访问邻点", chunk_id="150"),
+        ]),
+    }
+
+
 def _fixture():
     nodes = [
         {"id": "bfs", "uid": "u-bfs", "name": "广度优先搜索", "type": "Algorithm",
@@ -126,6 +155,7 @@ def _fixture():
         course_id=1, graph=graph, nodes=nodes, edges=edges,
         current_uid="u-bfs", focus="discovery", step=3, field="next_vertex",
         chosen="D", expected="C", mastery_rows=mastery_rows, probes=probes,
+        prerequisite_closure=_closure_result(),
         resolved_links=resolved_links, micro_topics=micro_topics, chunk_texts=chunk_texts,
         capability="tutor",
     )
@@ -174,6 +204,21 @@ class KnowledgePackPureTests(unittest.TestCase):
             "id": "extra", "uid": "u-extra", "name": "额外先修", "type": "Concept",
             "primary_section_uid": "6.3 图的遍历",
         })
+        data["prerequisite_closure"] = _closure_result([
+            _closure_item("traversal", "u-traversal", "图的遍历",
+                          evidence_text="先理解图的遍历与访问标记", chunk_id="149"),
+            _closure_item("queue", "u-queue", "队列",
+                          evidence_text="实现依赖队列", chunk_id="151"),
+            _closure_item("adj", "u-adj", "邻接表",
+                          evidence_text="广度优先搜索按邻接表访问邻点", chunk_id="150"),
+            _closure_item("extra", "u-extra", "额外先修",
+                          evidence_text="额外先修", chunk_id="58"),
+            _closure_item("linear", "u-linear", "线性表", depth=2,
+                          evidence_text="这句不在切片里", chunk_id="58"),
+            _closure_item("fifo", "u-fifo", "先进先出", depth=2, relation="基于",
+                          relation_kind="soft", path_soft=True,
+                          evidence_text="队列遵循先进先出", chunk_id="79"),
+        ])
         data["resolved_links"] = {}
         # 清掉卡片引文与邻居，让重点落在先修闭包与数量上限。
         data["micro_topics"] = []
@@ -201,6 +246,19 @@ class KnowledgePackPureTests(unittest.TestCase):
             {"source": "linear", "target": "queue", "relationship_name": "依赖",
              "layer": "fact", "review_status": "reviewed", "confidence": "high",
              "evidence_text": "这句不在切片里", "source_chunk_id": "58"},
+        ])
+        data["prerequisite_closure"] = _closure_result([
+            _closure_item("traversal", "u-traversal", "图的遍历",
+                          evidence_text="先理解图的遍历与访问标记", chunk_id="149"),
+            _closure_item("queue", "u-queue", "队列",
+                          evidence_text="实现依赖队列", chunk_id="151"),
+            _closure_item("adj", "u-adj", "邻接表",
+                          evidence_text="广度优先搜索按邻接表访问邻点", chunk_id="150"),
+            _closure_item("linear", "u-linear", "线性表", depth=2,
+                          evidence_text="这句不在切片里", chunk_id="58"),
+            _closure_item("fifo", "u-fifo", "先进先出", depth=2, relation="基于",
+                          relation_kind="soft", path_soft=True,
+                          evidence_text="队列遵循先进先出", chunk_id="79"),
         ])
         data["resolved_links"] = {}
         data["micro_topics"] = []
@@ -377,6 +435,9 @@ class KnowledgePackPureTests(unittest.TestCase):
             if edge["relationship_name"] in {"依赖", "基于", "使用"} and edge["target"] in {"bfs", "fifo"}:
                 edge["evidence_text"] = long_quote
                 edge["source_chunk_id"] = "151"
+        for item in data["prerequisite_closure"]["closure"]:
+            item["evidence_text"] = long_quote
+            item["evidence_chunk_id"] = "151"
         pack = build_knowledge_pack(**data)
         self.assertLessEqual(pack_bytes(pack), MAX_JSON_BYTES)
         for item in pack["prerequisites"]:
@@ -476,6 +537,8 @@ class KnowledgePackServiceTests(unittest.IsolatedAsyncioTestCase):
                    new=AsyncMock(return_value=self._course())), \
              patch("app.services.kg_knowledge_pack.load_scope",
                    new=AsyncMock(return_value=(self._course(), graph_data, scope))), \
+             patch("app.services.kg_knowledge_pack.fetch_prerequisite_closure",
+                   new=AsyncMock(return_value=data["prerequisite_closure"])), \
              patch("app.services.prerequisite_gap_service.PrerequisiteGapService._mastery_rows",
                    new=AsyncMock(return_value=data["mastery_rows"])), \
              patch("app.services.kg_knowledge_pack.available_probes",
@@ -505,6 +568,8 @@ class KnowledgePackServiceTests(unittest.IsolatedAsyncioTestCase):
                    new=AsyncMock(return_value=self._course())), \
              patch("app.services.kg_knowledge_pack.load_scope",
                    new=AsyncMock(return_value=(self._course(), graph_data, scope))), \
+             patch("app.services.kg_knowledge_pack.fetch_prerequisite_closure",
+                   new=AsyncMock(return_value=data["prerequisite_closure"])), \
              patch("app.services.prerequisite_gap_service.PrerequisiteGapService._mastery_rows",
                    new=AsyncMock(return_value=data["mastery_rows"])), \
              patch("app.services.kg_knowledge_pack.available_probes",

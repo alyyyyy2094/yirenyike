@@ -1,7 +1,7 @@
 """先修缺口工具：注册、P4 权限、执行器路由与开关。"""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from app.services.learning_internal_tools import PrerequisiteGapInput, trace_prerequisite_gap
 from app.services.teaching_runtime.capabilities.spec import DIAGNOSE
@@ -57,19 +57,44 @@ def _call():
 
 
 class PrerequisiteGapToolTests(unittest.IsolatedAsyncioTestCase):
-    def test_spec_is_p4_only_and_protected(self):
+    def test_spec_is_assistant_and_p4_protected(self):
         spec = TOOL_SPECS["trace_prerequisite_gap"]
-        self.assertEqual(spec.surfaces, frozenset({"p4"}))
+        self.assertEqual(spec.surfaces, frozenset({"assistant", "p4"}))
         self.assertFalse(spec.allow_during_independent_check)
         self.assertTrue(spec.requires_personalization)
         self.assertTrue(spec.requires_course)
+        self.assertTrue(spec.assistant_description)
 
     def test_registry_and_strategy_include_tool(self):
         self.assertIn("trace_prerequisite_gap", REGISTRATIONS)
         self.assertIn("trace_prerequisite_gap", names_for("p4"))
-        self.assertNotIn("trace_prerequisite_gap", names_for("assistant"))
+        self.assertIn("trace_prerequisite_gap", names_for("assistant"))
         self.assertIn("trace_prerequisite_gap", STRATEGIES["prerequisite"].allowed_tools)
         self.assertIn("trace_prerequisite_gap", DIAGNOSE.tools)
+
+    async def test_mcp_assistant_path_allows_course_scoped_node_uid(self):
+        from app.services.learning_tool_registry import execute_tool
+        from app.services.prerequisite_gap_service import PrerequisiteGapService
+
+        class _Db:
+            async def get(self, model, ident):
+                return SimpleNamespace(personalization=True)
+
+        payload = {
+            "schema_version": "prerequisite-gap.v1", "course_id": 1, "status": "ok",
+            "message": "", "current": {"node_uid": "uid-bfs"},
+            "gaps": [], "graph": {},
+            "decision": {"recommended": "keep_current", "reason": "",
+                         "current_action": "keep_current", "fallback": ""},
+            "writes_mastery": False, "limits": {"max_depth": 2},
+        }
+        with patch("app.services.learning_tool_registry.guard_independent", new=AsyncMock()), \
+             patch.object(PrerequisiteGapService, "build", new=AsyncMock(return_value=payload)):
+            result = await execute_tool(
+                "trace_prerequisite_gap", {"course_id": 1, "node_uid": "uid-bfs"}, _Db(), 1,
+            )
+        self.assertEqual(result["status"], "ok")
+        self.assertFalse(result["writes_mastery"])
 
     async def test_executor_routes_to_port(self):
         port = FakeGapPort()
