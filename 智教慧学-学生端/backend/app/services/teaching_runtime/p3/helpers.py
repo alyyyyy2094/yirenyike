@@ -56,6 +56,15 @@ def missing_fields(kind: str, arguments: dict[str, Any]) -> list[str]:
     return missing
 
 
+def answer_basis_payload(decision: dict[str, Any]) -> dict[str, str] | None:
+    basis = decision.get("answer_basis")
+    if not isinstance(basis, dict) or basis.get("mode") not in {
+        "graph_verified", "unregistered_relation_general_knowledge", "no_basis",
+    }:
+        return None
+    return {"mode": str(basis.get("mode")), "note": str(basis.get("note") or "")[:240]}
+
+
 def missing_prompt(missing: list[str]) -> str:
     names = {
         "section_uid": "小节稳定 UID（例如 6.3 节点）",

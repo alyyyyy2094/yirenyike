@@ -46,7 +46,7 @@ from app.services.teaching_runtime.p3.common import (
     RuntimeGraphState,
     utcnow,
 )
-from app.services.teaching_runtime.p3.helpers import missing_fields, missing_prompt
+from app.services.teaching_runtime.p3.helpers import answer_basis_payload, missing_fields, missing_prompt
 
 
 logger = logging.getLogger(__name__)
@@ -737,16 +737,8 @@ class NodesMixin:
                 "source_refs": [], "dependency_refs": [], "data": {},
             })
         turn.result = {"text": text, "artifacts": artifacts, "submitted": False}
-        basis = decision.get("answer_basis")
-        if isinstance(basis, dict) and basis.get("mode") in {
-            "graph_verified", "unregistered_relation_general_knowledge", "no_basis",
-        }:
-            turn.result["answer_basis"] = {
-                "mode": str(basis.get("mode")),
-                "note": str(basis.get("note") or "")[:240],
-            }
+        if basis := answer_basis_payload(decision): turn.result["answer_basis"] = basis
         from app.services.teaching_runtime.result import build_result, merge_result
-
         envelope = build_result(
             capability=str(state.get("capability") or "tutor"),
             status="finished", text=text, artifacts=artifacts,
