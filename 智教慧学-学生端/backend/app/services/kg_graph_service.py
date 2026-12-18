@@ -69,11 +69,18 @@ class KgGraphService:
         self,
         db: AsyncSession,
         scope: str | None = None,
+        *,
+        owner_id: int | None = None,
+        private_only: bool = False,
     ) -> list[KgGraphResponse]:
-        """查询图谱列表，按创建时间降序；scope 可选过滤（base 基准 / material 资料）"""
+        """查询图谱列表，按创建时间降序；scope/归属可选过滤（base 基准 / material 资料）"""
         query = select(KgGraph).order_by(KgGraph.created_at.desc())
         if scope in ("base", "material"):
             query = query.where(KgGraph.scope == scope)
+        if owner_id is not None:
+            query = query.where(KgGraph.owner_id == owner_id)
+        if private_only:
+            query = query.where(KgGraph.is_public.is_(False))
         result = await db.scalars(query)
         graphs = result.all()
         return [KgGraphResponse.model_validate(g) for g in graphs]

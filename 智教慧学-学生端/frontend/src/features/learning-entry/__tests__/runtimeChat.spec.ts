@@ -17,7 +17,7 @@ import { runtimeHttpError, type RuntimeTurnSnapshot } from '@/api/teachingRuntim
 import {
   answerBasisLabel, capabilityLabel,
   extractRuntimeReply, formalCommandForAction, isEchoedAnswer, parseAnswerBasis,
-  runtimeChatCommand, runtimeStatusLabel, runtimeSubmitAnswer, stripInternalLabels,
+  replySourceLabels, runtimeChatCommand, runtimeStatusLabel, runtimeSubmitAnswer, stripInternalLabels,
 } from '../runtimeChat'
 import RuntimeLiveReply from '../RuntimeLiveReply.vue'
 import RuntimeMessageItem from '../RuntimeMessageItem.vue'
@@ -512,5 +512,29 @@ describe('runtime chat adapter', () => {
     }))
     expect(html).toContain('data-testid="answer-basis"')
     expect(html).toContain('图谱未登记 · 通用知识说明')
+  })
+
+  it('replySourceLabels only labels confirmed personal + textbook replies', () => {
+    expect(replySourceLabels('教材：BFS 用队列。')).toEqual([])
+    expect(replySourceLabels('你的资料（a.md）：BFS 用队列。')).toEqual(['你的资料（本人确认）'])
+    expect(replySourceLabels('教材：BFS 用队列。你的资料（a.md）：BFS 用队列。'))
+      .toEqual(['教材原文', '你的资料（本人确认）'])
+  })
+
+  it('renders personal source labels in live and completed messages', async () => {
+    const live = createLiveReply()
+    live.text = '教材：BFS 用队列。\n你的资料（a.md）：BFS 用队列。'
+    const liveHtml = await renderToString(h(RuntimeLiveReply, { reply: live, turnId: 't1' }))
+    expect(liveHtml).toContain('data-testid="personal-source-labels"')
+    expect(liveHtml).toContain('教材原文')
+    expect(liveHtml).toContain('你的资料（本人确认）')
+    const messageHtml = await renderToString(h(RuntimeMessageItem, {
+      courseId: 1,
+      item: { id: 'm1', role: 'assistant', text: live.text, at: '' },
+      waitId: '', busy: false, historyBusy: false, archived: false, taskMode: false,
+      canStartGoal: false, canActivateWait: () => false,
+    }))
+    expect(messageHtml).toContain('data-testid="personal-source-labels"')
+    expect(messageHtml).toContain('你的资料（本人确认）')
   })
 })

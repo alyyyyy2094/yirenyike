@@ -26,11 +26,14 @@ async def get_material(db: AsyncSession, material_id: int) -> SourceDocument | N
 
 
 async def delete_material(db: AsyncSession, material_id: int) -> dict | None:
-    """删除资料：删原文存档 + 删检索切片。资料不存在返回 None。"""
+    """删除资料：删原文存档 + 删检索切片；个人挂接标记 stale。资料不存在返回 None。"""
     row = await get_material(db, material_id)
     if row is None:
         return None
+    from app.core.account_scope import actor_id
+    from app.services.personal_attach_service import mark_material_stale
+    stale_count = await mark_material_stale(db, actor_id.get(), material_id)
     deleted_chunks = await delete_chunks_for_source(db, row.kg_graph_id, row.filename)
     await db.delete(row)
     await commit_or_flush(db)
-    return {"id": material_id, "deleted_chunks": deleted_chunks}
+    return {"id": material_id, "deleted_chunks": deleted_chunks, "stale_attachments": stale_count}

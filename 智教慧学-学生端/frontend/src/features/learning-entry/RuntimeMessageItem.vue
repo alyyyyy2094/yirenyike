@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { layout, type LessonBlock, LEGACY_VISUAL_TOOLS } from './lesson/layout'
 import type { RuntimeTurnSnapshot, RuntimeVisualFallback, RuntimeVisualFocus } from '@/api/teachingRuntime'
 import type { RuntimeChatMessage, RuntimeToolResult } from './runtimeChat'
-import { answerBasisLabel } from './runtimeChat'
+import { answerBasisLabel, replySourceLabels } from './runtimeChat'
 import { formatUtcDateTime } from '@/utils/datetime'
 import RuntimeMarkdown from './RuntimeMarkdown.vue'
 import ExecutionTracePanel from './ExecutionTracePanel.vue'
@@ -93,6 +93,7 @@ function prerequisiteDecisionLabel(value: string) {
   return prerequisiteDecisionLabels[value] || value
 }
 const answerBasisText = computed(() => answerBasisLabel(props.item.answerBasis?.mode))
+const sourceLabels = computed(() => props.item.role === 'assistant' ? replySourceLabels(props.item.text) : [])
 </script>
 
 <template>
@@ -103,6 +104,9 @@ const answerBasisText = computed(() => answerBasisLabel(props.item.answerBasis?.
       <p v-else-if="answerBasisText" class="runtime-answer-basis" data-testid="answer-basis">
         {{ answerBasisText }}
       </p>
+      <div v-if="sourceLabels.length" class="runtime-source-labels" data-testid="personal-source-labels">
+        <span v-for="label in sourceLabels" :key="label" class="runtime-source-label">{{ label }}</span>
+      </div>
       <template v-for="block in blocks" :key="block.key">
         <RuntimeMarkdown v-if="block.text" :text="block.text"
           :course-id="courseId" :turn-id="props.item.scenarioTurn" :can-ask="interactive"
@@ -253,6 +257,12 @@ const answerBasisText = computed(() => answerBasisLabel(props.item.answerBasis?.
   display: inline-block; margin: 0 0 6px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--bg-divider, #313244); background: var(--bg-secondary);
   color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5;
+}
+.runtime-source-labels { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.runtime-source-label {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--accent-border, #313244); background: var(--accent-soft, var(--bg-secondary));
+  color: var(--color-primary, #f5c2e7); font-size: 11.5px; line-height: 1.5;
 }
 .prerequisite-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .prerequisite-line { overflow-wrap: anywhere; }

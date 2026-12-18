@@ -8,6 +8,7 @@ from sqlalchemy import BigInteger, Integer, MetaData, create_engine
 from sqlalchemy.orm import Session
 
 from app.models.source_document import SourceDocument
+from app.models.personal_attachment import PersonalKgAttachment
 from app.services import material_service
 
 
@@ -30,6 +31,7 @@ def _create_table(engine, model):
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
     _create_table(engine, SourceDocument)
+    _create_table(engine, PersonalKgAttachment)
     return engine
 
 
@@ -76,7 +78,7 @@ class MaterialServiceTests(unittest.IsolatedAsyncioTestCase):
         ) as fake_delete:
             result = await material_service.delete_material(self.db, row.id)
 
-        self.assertEqual(result, {"id": row.id, "deleted_chunks": 5})
+        self.assertEqual(result, {"id": row.id, "deleted_chunks": 5, "stale_attachments": 0})
         fake_delete.assert_awaited_once_with(self.db, 7, "笔记A.md")  # 切片删除按 (图, 文件名) 对齐
         self.assertIsNone(self.session.query(SourceDocument).filter_by(id=row.id).first())
 

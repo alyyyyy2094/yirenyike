@@ -18,6 +18,7 @@ from app.models.course import Course
 from app.models.question import Question
 from app.models.exam import ExamPaper, ExamQuestion
 from app.models.source_document import SourceDocument
+from app.models.personal_attachment import PersonalKgAttachment
 from app.models.account_task import AccountTask
 from app.services.account_access import remember_task, require_task
 
@@ -32,7 +33,7 @@ def async_db(session):
 class AccountIsolationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = create_engine('sqlite:///:memory:')
-        for model in (KgGraph, Course, Question, ExamPaper, ExamQuestion, SourceDocument, AccountTask):
+        for model in (KgGraph, Course, Question, ExamPaper, ExamQuestion, SourceDocument, PersonalKgAttachment, AccountTask):
             model.__table__.create(self.engine)
         with Session(self.engine) as db:
             db.add_all([KgGraph(id=i, graph_name='g' + str(i), original_filename='book.md',

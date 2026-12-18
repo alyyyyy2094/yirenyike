@@ -151,12 +151,19 @@ function updateChart() {
   })
 
   const textColor = themeTextColor()
+  const personalNotes = new Map<string, string>()
   const nodes: ChartNodePayload[] = filteredNodes.map(node => {
     const payload = buildChartNode(node, currentLabelTier, {
       showLabels: props.showLabels,
       showMasteryWave: Boolean(props.showMasteryWave),
       textColor,
     })
+    const attachments = (node as any).personal_attachment_count || 0
+    const wrong = (node as any).wrong_count || 0
+    if (attachments || wrong) {
+      payload.itemStyle = { ...(payload.itemStyle || {}), borderColor: '#f59e0b', borderWidth: 3 }
+      personalNotes.set(node.name, `我的资料 ${attachments} / 错题 ${wrong}`)
+    }
     const position = layoutPositions?.get(node.id)
     return position ? { ...payload, x: position.x, y: position.y } : payload
   })
@@ -188,9 +195,13 @@ function updateChart() {
     backgroundColor: 'transparent',
     tooltip: {
       trigger: 'item',
-      formatter: (params: any) => (
-        params.dataType === 'node' ? params.data.name : (params.data.value || '')
-      ),
+      formatter: (params: any) => {
+        if (params.dataType === 'node') {
+          const note = personalNotes.get(params.data.name)
+          return note ? `${params.data.name}<br/>${note}` : params.data.name
+        }
+        return params.data.value || ''
+      },
     },
     series: [
       {

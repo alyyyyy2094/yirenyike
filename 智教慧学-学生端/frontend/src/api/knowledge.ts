@@ -22,6 +22,11 @@ export interface GraphNode {
   stuck_open?: number
   mistake_active?: number
   review_due?: number
+  /** 个人资料已确认挂接数（with_personal=true，UID 优先） */
+  personal_attachment_count?: number
+  /** 本人真实错题记录数（with_personal=true，UID 优先） */
+  wrong_count?: number
+  personal_status?: string
   /** 课程邻居补学情时返回的本人作答证据；未作答节点不返回。 */
   answered_count?: number
   correct_count?: number
@@ -140,13 +145,19 @@ export async function fetchBuildQuality(graphId: number): Promise<BuildQualityRe
   return request.get(`/kg/build/quality/${graphId}`)
 }
 
-export async function fetchGraphData(graphName?: string, withStates = false): Promise<GraphData> {
+export async function fetchGraphData(
+  graphName?: string,
+  withStates = false,
+  withPersonal = false,
+): Promise<GraphData> {
   const params: Record<string, string> = {}
   if (graphName) params.graph_name = graphName
   // with_mastery：后端按当前学生合入节点掌握度（0~1；null=未学过），图未绑课程时安静降级
   params.with_mastery = 'true'
   // with_states：合入本人学习状态角标计数（未解决卡点/活跃共性/到期复习）；仅图谱页需要
   if (withStates) params.with_states = 'true'
+  // with_personal：合入本人已确认个人资料挂接数与 UID 优先错题统计
+  if (withPersonal) params.with_personal = 'true'
   return request.get('/kg/graph/data', { params })
 }
 
@@ -207,10 +218,45 @@ export interface NodeStateDetails {
 export async function fetchNodeStateDetails(
   graphName: string | undefined,
   nodeName: string,
+  nodeUid?: string | null,
 ): Promise<NodeStateDetails> {
   const params: Record<string, string> = { node_name: nodeName }
+  if (nodeUid) params.node_uid = nodeUid
   if (graphName) params.graph_name = graphName
   return request.get('/kg/graph/node-states', { params })
+}
+
+export interface PersonalAttachmentState {
+  material_id: number
+  filename: string
+  quote: string
+  chunk_id: string
+  base_node_uid: string | null
+  base_node_name: string
+  confirmed_at?: string | null
+}
+
+export interface PersonalNodeStates {
+  status: 'ok' | 'unavailable'
+  node_uid?: string | null
+  node_name?: string | null
+  attachments: PersonalAttachmentState[]
+  wrong_count: number
+  mistake_active: number
+  stuck_open: number
+  last_wrong_at?: string | null
+}
+
+/** 节点详情：本人已确认资料片段 + UID 优先错题/卡点统计（只读且仅本人） */
+export async function fetchPersonalStates(
+  params: { nodeUid?: string | null; nodeName?: string | null; courseId?: number | null; graphName?: string | null },
+): Promise<PersonalNodeStates> {
+  const query: Record<string, string | number> = {}
+  if (params.nodeUid) query.node_uid = params.nodeUid
+  if (params.nodeName) query.node_name = params.nodeName
+  if (params.courseId != null) query.course_id = params.courseId
+  if (params.graphName) query.graph_name = params.graphName
+  return request.get('/kg/graph/personal-states', { params: query }) as unknown as PersonalNodeStates
 }
 
 export async function searchNodes(query: string, graphName?: string): Promise<SearchResult> {

@@ -9,6 +9,33 @@
       <div class="panel-body">
         <p class="description">{{ node.description || '暂无描述' }}</p>
 
+        <div v-if="personalLoading || personalStates || nodePersonalBadge" class="personal-section" data-testid="personal-section">
+          <div class="mastery-heading">
+            <span>我的资料与错题</span>
+            <span v-if="personalLoading" class="state-loading">读取中…</span>
+            <span v-else-if="personalStates?.status === 'unavailable' || node.personal_status === 'unavailable'" class="personal-empty">暂不可用</span>
+          </div>
+          <template v-if="personalStates?.status === 'ok'">
+            <div class="personal-badges">
+              <span class="personal-badge">已挂接资料 {{ personalStates.attachments.length }}</span>
+              <span class="personal-badge">错题 {{ personalStates.wrong_count }}</span>
+              <span v-if="personalStates.mistake_active" class="personal-badge">活跃错因 {{ personalStates.mistake_active }}</span>
+              <span v-if="personalStates.stuck_open" class="personal-badge">未解决卡点 {{ personalStates.stuck_open }}</span>
+            </div>
+            <div v-if="personalStates.attachments.length" class="personal-attachments">
+              <div v-for="att in personalStates.attachments" :key="`${att.material_id}-${att.chunk_id}`" class="personal-attachment">
+                <div class="pa-head">
+                  <span class="pa-file">你的资料（{{ att.filename }}）</span>
+                  <span class="pa-node">{{ att.base_node_name }}</span>
+                </div>
+                <blockquote class="pa-quote">{{ att.quote }}</blockquote>
+              </div>
+            </div>
+            <p v-else class="personal-empty">未挂接本人资料片段；错题统计只来自你的真实记录。</p>
+          </template>
+          <p v-else-if="personalStates?.status === 'unavailable'" class="personal-empty">个人资料与错题暂不可用（不影响图谱教材查看）。</p>
+        </div>
+
         <div class="mastery-section">
           <div class="mastery-heading">
             <span>掌握度</span>
@@ -173,7 +200,7 @@ import { useRouter } from 'vue-router'
 import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { GraphNode, GraphEdge } from '@/api/knowledge'
-import { analyzeNodeSplit, confirmNodeSplit, fetchNodeStateDetails, type SplitAnalyzeResponse, type NodeStateDetails } from '@/api/knowledge'
+import { analyzeNodeSplit, confirmNodeSplit, fetchNodeStateDetails, fetchPersonalStates, type SplitAnalyzeResponse, type NodeStateDetails, type PersonalNodeStates } from '@/api/knowledge'
 import { generateReviewCards } from '@/api/consolidation'
 import { buildNodeBadges } from '@/utils/nodeBadges'
 import { overdueText, reviewItemTitle, stateSourceLabel, stateTypeLabel } from '@/utils/stateDetails'
@@ -269,6 +296,40 @@ interface StateSection {
 const stateDetails = ref<NodeStateDetails | null>(null)
 const stateLoading = ref(false)
 let stateSeq = 0
+const personalStates = ref<PersonalNodeStates | null>(null)
+const personalLoading = ref(false)
+let personalSeq = 0
+const nodePersonalBadge = computed(() => Boolean(
+  (props.node as any).personal_attachment_count || (props.node as any).wrong_count,
+))
+
+async function loadPersonalStates(node: GraphNode) {
+  const seq = ++personalSeq
+  personalLoading.value = true
+  personalStates.value = null
+  try {
+    const result = await fetchPersonalStates({
+      nodeUid: node.uid,
+      nodeName: node.name,
+      courseId: props.courseId,
+      graphName: store.currentGraphName,
+    })
+    if (seq === personalSeq) personalStates.value = result
+  } catch {
+    if (seq === personalSeq) personalStates.value = { status: 'unavailable', attachments: [], wrong_count: 0, mistake_active: 0, stuck_open: 0 }
+  } finally {
+    if (seq === personalSeq) personalLoading.value = false
+  }
+}
+
+watch(() => [props.node?.uid, props.node?.name, props.courseId, store.currentGraphName], () => {
+  personalSeq += 1
+  personalStates.value = null
+  personalLoading.value = false
+  if (props.node && props.node.type !== 'Chapter' && props.courseId != null) {
+    loadPersonalStates(props.node)
+  }
+}, { immediate: true })
 
 /** 明细 → 各状态块的展示行（字段与后端 _personal_state_details 对齐） */
 const stateSections = computed<StateSection[]>(() => {
@@ -302,7 +363,7 @@ async function loadStateDetails(nodeName: string) {
   stateLoading.value = true
   stateDetails.value = null
   try {
-    const result = await fetchNodeStateDetails(store.currentGraphName || undefined, nodeName)
+    const result = await fetchNodeStateDetails(store.currentGraphName || undefined, nodeName, props.node?.uid)
     if (seq === stateSeq) stateDetails.value = result
   } catch {
     if (seq === stateSeq) stateDetails.value = null
@@ -468,6 +529,23 @@ const doConfirmSplit = async () => {
 .close-btn { color: var(--text-tertiary); }
 .panel-body { padding: 16px; }
 .description { font-size: 13px; color: var(--text-secondary); line-height: 1.6; margin: 0 0 16px; }
+.personal-section {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; margin: 0 0 16px;
+  border: 1px solid var(--bg-divider); border-radius: 10px;
+  background: var(--bg-secondary);
+}
+.personal-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.personal-badge, .personal-empty { font-size: 12px; color: var(--text-secondary); }
+.personal-badge {
+  padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--bg-divider); background: var(--bg-container, transparent);
+}
+.personal-attachments { display: flex; flex-direction: column; gap: 8px; }
+.personal-attachment { padding: 8px; border-radius: 8px; background: var(--bg-container, var(--bg-secondary)); }
+.pa-head { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.pa-file { font-weight: 600; color: var(--color-primary, #f5c2e7); }
+.pa-node { color: var(--text-tertiary); }
+.pa-quote { margin: 6px 0 0; padding-left: 8px; border-left: 2px solid var(--accent-border, var(--bg-divider)); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
 .mastery-section { margin: 0 0 18px; }
 .mastery-heading { display: flex; justify-content: space-between; margin-bottom: 7px; color: var(--text-secondary); font-size: 12px; }
 .mastery-heading strong { font-size: 16px; }

@@ -486,7 +486,7 @@ class KnowledgePackServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pack["status"], "ok")
         self.assertTrue(pack["graph"]["stale"])
         self.assertTrue(pack["graph"]["snapshot_version"].startswith("sha256:"))
-        self.assertIsNone(pack["personal"])
+        self.assertEqual(pack["personal"]["status"], "unavailable")
 
     async def test_build_with_gap_returns_same_gap(self):
         data = _fixture()
