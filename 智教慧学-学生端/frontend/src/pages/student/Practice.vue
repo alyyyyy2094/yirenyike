@@ -86,7 +86,7 @@
                 <h4 class="title-red answer-title mb-0">答题区：</h4>
                 <div class="answer-head-actions">
                   <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" :disabled="flowLoading || submitting" @click="skipFlowQuestion">暂时跳过</el-button>
-                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="askPanel?.setGuidedMode(true); showKnowledge = true">先看提示</el-button>
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="viewHint">先看提示</el-button>
                   <el-button
                     type="primary"
                     size="small"
@@ -284,6 +284,7 @@ import {
 } from '@/features/learning-runs/learningReceipt'
 import { useAuthStore } from '@/stores/auth'
 import { useStudyTimer } from '@/composables/useStudyTimer'
+import { emitProcessEvent, type ProcessEventType } from '@/api/learningProcess'
 import { bumpStreak, isStreakMilestone, crossedMasteryLine } from '@/utils/shaderMilestones'
 import PracticeAskPanel from './PracticeAskPanel.vue'
 import { usePracticeFlow } from './usePracticeFlow'
@@ -294,7 +295,7 @@ import { usePracticeReceipt } from './usePracticeReceipt'
 import { renderMathText } from './practiceMath'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
-useStudyTimer('practice')
+// 题目级有效计时在 currentQuestion 定义后挂载（见下方 useStudyTimer 调用）
 
 const showHelp = ref(true)
 const route = useRoute()
@@ -318,6 +319,27 @@ const submittedAnswer = ref('')
 const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || null
 })
+
+const studyTimer = useStudyTimer('practice', {
+  questionId: () => currentQuestion.value?.question_id ?? null,
+})
+let answerChangeCount = 0
+let answerQuestionId: number | null = null
+
+function emitPracticeEvent(eventType: ProcessEventType, payload: Record<string, unknown>, q?: Question | null) {
+  const question = q ?? currentQuestion.value
+  if (!question) return
+  emitProcessEvent({
+    event_type: eventType,
+    source_type: 'practice',
+    source_id: question.question_id,
+    course_id: question.course_id ?? null,
+    kg_id: question.kg_id ?? null,
+    kg_node_uid: question.kg_node_uid ?? null,
+    kg_node_name: question.kg_node_name ?? null,
+    payload,
+  })
+}
 
 const askPanel = ref<InstanceType<typeof PracticeAskPanel>>()
 
@@ -409,8 +431,17 @@ function fireMilestone(kind: 'leak' | 'sparkle', note: string, durationMs: numbe
 watch(
   () => currentQuestion.value?.question_id,
   (qid) => {
+    studyTimer.setQuestion(qid ?? null)
+    answerChangeCount = 0
+    answerQuestionId = qid ?? null
     masteryBefore.value = null
     const q = currentQuestion.value
+    if (qid && q) {
+      emitPracticeEvent('question_opened', {
+        question_id: qid,
+        view: route.query.randomIndex ? 'flow' : 'practice',
+      }, q)
+    }
     if (!qid || !q?.kg_node_name || !q.course_id) return
     const nodeName = q.kg_node_name
     fetchMasteryBatch(q.course_id, [nodeName])
@@ -460,6 +491,18 @@ const fillAnswers = ref<string[]>([])
 const isFillAnswerReady = computed(() =>
   isFillBlank.value && fillAnswers.value.some(a => (a ?? '').trim() !== '')
 )
+const answerSignature = computed(() => {
+  if (!currentQuestion.value || isAnswerSubmitted.value) return ''
+  if (isFillBlank.value) return fillAnswers.value.map(v => (v ?? '').trim()).join('|')
+  if (userAnswerArray.value.length > 0) return [...userAnswerArray.value].sort().join(',')
+  return userAnswer.value
+})
+watch(answerSignature, (value) => {
+  const q = currentQuestion.value
+  if (!q || isAnswerSubmitted.value || !value || q.question_id !== answerQuestionId) return
+  answerChangeCount += 1
+  emitPracticeEvent('answer_changed', { change_count: answerChangeCount }, q)
+})
 watch(() => currentQuestion.value?.question_id, () => {
   fillAnswers.value = []
   lastRecord.value = null
@@ -609,6 +652,7 @@ const submitAnswer = async () => {
     }, requestId)
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
+    emitPracticeEvent('explanation_viewed', { kind: 'submission_explanation' }, question)
     if (record?.receipt && receiptNeedsAttention(record.receipt)) {
       receiptNotice.value = record.receipt
     } else {
@@ -716,6 +760,13 @@ const { cachedIdList, cachedIndex, prevQuestion, nextQuestion } = usePracticeQue
   captureAskForStuck,
   resetAnswer,
 })
+
+function viewHint() {
+  askPanel.value?.setGuidedMode(true)
+  showKnowledge.value = true
+  const q = currentQuestion.value
+  if (q) emitPracticeEvent('hint_viewed', { level: 1 }, q)
+}
 
 const goBack = () => {
   if (skillGoal.value) router.push(skillReturnRoute(skillGoal.value))

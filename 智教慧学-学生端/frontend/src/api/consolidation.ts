@@ -164,6 +164,7 @@ export interface Preference {
   examples_first: boolean
   pace: 'slow' | 'normal' | 'fast'
   personalization: boolean
+  process_recording_enabled: boolean
 }
 
 export const fetchPreferences = (): Promise<Preference> => {

@@ -16,6 +16,7 @@ import {
 } from '@/features/learning-runs/learningReceipt'
 import { useWriteReceipt } from '@/composables/useWriteReceipt'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+import { emitProcessEvent } from '@/api/learningProcess'
 import {
   DUE_PAGE_SIZE,
   FORECAST_DAYS,
@@ -182,6 +183,13 @@ export function useReviewQueue(options: UseReviewQueueOptions) {
       })
       receiptState.track(updated.receipt, scope)
       gradeRequest.value = null
+      emitProcessEvent({
+        event_type: 'review_rated',
+        source_type: 'review',
+        source_id: item.id,
+        kg_node_name: item.kg_node_name,
+        payload: { rating, item_id: item.id, target_type: item.target_type },
+      })
       ElMessage.success(reviewGradeSuccessMessage(rating))
       await load()
       return true

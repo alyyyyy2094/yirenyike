@@ -92,6 +92,8 @@ class UserPreference(Base):
     answer_policy = Column(String(16), nullable=False, default="full", server_default="full")
     examples_first = Column(Boolean, nullable=False, default=False, server_default=false())
     pace = Column(String(16), nullable=False, default="normal", server_default="normal")
+    # 学习过程记录开关（默认开）：关闭后不落新过程事件/有效时间，原有判分账本不受影响。
+    process_recording_enabled = Column(Boolean, nullable=False, default=True, server_default=true())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (

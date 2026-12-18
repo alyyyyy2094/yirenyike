@@ -9,6 +9,7 @@ from app.models.learning_run import (LearningTutoring, LearningDiagnosis, Learni
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
                                      LearningAgentCall, LearningAgentDecision, LearningWorkspaceContext,
                                      LearningReflection, LearningStrategyAttempt)
+from app.models.learning_process_event import LearningProcessEvent
 from app.services.learning_run.common import now, uid
 from app.services.learning_confirmed_goal import route_for_version
 from app.services.learning_run_source import validate
@@ -116,6 +117,9 @@ class LearningRunControlMixin:
             LearningReflection.stu_id == student, LearningReflection.run_id == run.id))
         await db.execute(delete(LearningStrategyAttempt).where(
             LearningStrategyAttempt.stu_id == student, LearningStrategyAttempt.run_id == run.id))
+        # 过程事件按同一任务范围联动删除；其他任务/账号的事件保留。
+        await db.execute(delete(LearningProcessEvent).where(
+            LearningProcessEvent.stu_id == student, LearningProcessEvent.source_id == run.id))
         if activity_ids:
             await db.execute(delete(LearningExposure).where(LearningExposure.activity_id.in_(activity_ids)))
         await db.execute(delete(LearningAttempt).where(LearningAttempt.run_id == run.id))

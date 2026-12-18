@@ -8,6 +8,7 @@
 import { computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStudyTimer } from '@/composables/useStudyTimer'
+import { emitProcessEvent } from '@/api/learningProcess'
 import type { ReviewItem } from '@/api/consolidation'
 import LearningReceiptNotice from '@/features/learning-runs/LearningReceiptNotice.vue'
 import ReviewRecallCard from '@/features/learning-runs/ReviewRecallCard.vue'
@@ -27,8 +28,7 @@ import { useAuthStore } from '@/stores/auth'
 import { reviewTaskRoute } from '@/utils/learningSourceRoutes'
 import { queryList } from '@/features/study-plan/model'
 
-// 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
-useStudyTimer('review')
+// 学习时长埋点在 useReviewStudy 下方挂载（读取当前打开的复习题 id）
 
 const route = useRoute()
 const router = useRouter()
@@ -66,6 +66,28 @@ const {
   studyOpen, studyItem, study, studyLoading, studyError, studyReveal,
   openStudy, loadStudy, closeStudy, gradeFromStudy,
 } = useReviewStudy({ grade })
+
+const studyTimer = useStudyTimer('review', {
+  questionId: () => (studyOpen.value && studyItem.value
+    ? (studyItem.value.question_id ?? studyItem.value.id) : null),
+})
+watch(
+  () => (studyOpen.value && studyItem.value
+    ? (studyItem.value.question_id ?? studyItem.value.id) : null),
+  (qid) => {
+    studyTimer.setQuestion(qid)
+    const item = studyItem.value
+    if (qid && item) {
+      emitProcessEvent({
+        event_type: 'question_opened',
+        source_type: 'review',
+        source_id: qid,
+        kg_node_name: item.kg_node_name,
+        payload: { question_id: qid, view: 'review' },
+      })
+    }
+  },
+)
 
 function clearFocus() {
   void router.replace({

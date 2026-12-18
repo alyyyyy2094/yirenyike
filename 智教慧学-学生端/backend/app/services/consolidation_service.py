@@ -119,6 +119,7 @@ class PreferenceService:
         pref.examples_first = False
         pref.pace = "normal"
         pref.personalization = True
+        pref.process_recording_enabled = True
         return pref
 
 

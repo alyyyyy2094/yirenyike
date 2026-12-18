@@ -1,6 +1,7 @@
 /** 先回忆 → 核对 → 自评弹层的状态；评分的重试与回执仍由 useReviewQueue 负责。 */
 import { ref } from 'vue'
 import { readReviewStudy, type ReviewItem, type ReviewStudy } from '@/api/consolidation'
+import { emitProcessEvent } from '@/api/learningProcess'
 import type { ReviewRating } from './model'
 
 interface UseReviewStudyOptions {
@@ -25,7 +26,18 @@ export function useReviewStudy(options: UseReviewStudyOptions) {
     studyReveal.value = reveal
     try {
       const result = await readReviewStudy(item.id, reveal)
-      if (version === studyVersion) study.value = result
+      if (version === studyVersion) {
+        study.value = result
+        if (reveal) {
+          emitProcessEvent({
+            event_type: 'review_recalled',
+            source_type: 'review',
+            source_id: item.id,
+            kg_node_name: item.kg_node_name,
+            payload: { result: 'revealed', item_id: item.id },
+          })
+        }
+      }
     } catch (error: any) {
       if (version === studyVersion) {
         studyError.value = error?.response?.data?.detail || '复习内容读取失败，请重试'

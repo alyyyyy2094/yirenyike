@@ -8,7 +8,7 @@ import test_mastery_batch  # noqa: F401
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models.consolidation import ReviewGradeLog, StuckPoint
+from app.models.consolidation import ReviewGradeLog, StuckPoint, UserPreference
 from app.models.course import Course
 from app.models.exercise_record import ExerciseRecord
 from app.models.kg_graph import KgGraph
@@ -20,7 +20,7 @@ from app.services.insights_service import InsightsService, _monday_of, _utcnow
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
     for table in (Course, KgGraph, ExerciseRecord, StudentKnowledgeMastery,
-                  StuckPoint, ReviewGradeLog, StudyTimeLog):
+                  StuckPoint, ReviewGradeLog, StudyTimeLog, UserPreference):
         table.__table__.create(engine)
     return engine
 

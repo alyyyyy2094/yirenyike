@@ -15,6 +15,12 @@ from app.services.mastery_service import MasteryService
 from app.services.graph_snapshot import GraphUnavailable
 from app.services.learning_receipt_service import LearningReceiptService
 from app.schemas.learning_run import RunBody
+from app.schemas.learning_process import (
+    ProcessEventBatchRequest,
+    ProcessEventBatchResponse,
+    ProcessSummaryResponse,
+)
+from app.services.learning_process_service import LearningProcessService
 
 router = APIRouter()
 ReceiptPath = Annotated[str, Path(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9._:-]+$")]
@@ -113,3 +119,23 @@ async def get_mastery_batch(
     stu_id = current_user.get("id")
     service = MasteryService()
     return await service.get_mastery_batch(stu_id, data.course_id, data.node_names, db)
+
+
+@router.post("/process-events", response_model=ProcessEventBatchResponse)
+async def submit_process_events(
+    data: ProcessEventBatchRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """学习过程事件批量上报：白名单校验、client_event_id 幂等；失败安静丢弃。"""
+    return await LearningProcessService().submit_events(current_user["id"], db, data.events)
+
+
+@router.get("/process-summary", response_model=ProcessSummaryResponse)
+async def get_process_summary(
+    course_id: int | None = Query(default=None, gt=0, lt=2**63),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """本人过程事件只读汇总：只返回计数与最近时间，不返回原话/payload。"""
+    return await LearningProcessService().summary(current_user["id"], db, course_id)

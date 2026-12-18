@@ -1,7 +1,7 @@
 # STATUS — 项目当前状态
 ## 学习地基实施（2026-12-18，负责人：CommandCode，分支 `feat/learning-foundation-20261218`）
 - [x] EP-0 五个老毛病修复：复习新题错今天/对明天、已有答对不动/答错提前今天（事务与非事务一致）；跳过 `__skipped__` 不计入学情 answered/correct/streak/weekly/mastered_nodes；`CardSkipItem.reason` 补 `ambiguous_or_missing_node`（后端 schema + 前端类型）；推荐/下一题统一未做/错题/跳过判断并保留响应差异（`skipped_retry`）；未新增表/迁移、未改判分/掌握度/复习公式。后端定向 69 项通过、`import app.main` 与文档自检通过；见[接口](interfaces/一人一课-学习地基-接口-2026-12-18.md)与[验收](verification/一人一课-学习地基-验收-2026-12-18.md)。
-- [ ] EP-1 过程记录与有效计时（迁移 063）
+- [x] EP-1 过程记录与有效计时（迁移 063）：新表 `learning_process_events`（白名单/幂等/账号隔离/payload≤1024B/own_words≤500 字/未来≤5 分钟）；`study_time_log` 增 `question_id/effective_seconds/effective_capped`（600 秒封顶，总停留保留）；`user_preferences.process_recording_enabled` 默认开 + 设置页开关 + 全局 `LEARNING_FOUNDATION_ENABLED`；`POST /api/learning/process-events`、`GET /api/learning/process-summary`、时间上报兼容旧请求；删除任务联动删过程事件；前端有效计时/空闲暂停/题目级计时挂练习/操作/复习页与事件上报。后端定向 37 项 + 删除联动 1 项、`import app.main`、`alembic heads` 单头 063、前端 `vue-tsc` 与 16 项单测通过；真实 PostgreSQL 迁移与浏览器验收留 EP-5。
 - [ ] EP-2 统一证据总线
 - [ ] EP-3 五个能力格（迁移 064）
 - [ ] EP-4 45 方法错误做法与反例

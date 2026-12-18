@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { enterReviewRecall, submitReviewRecall, type RecallQuestion, type RecallReceipt, type ReviewItem } from '@/api/consolidation'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 import { formatUtcDate } from '@/utils/datetime'
+import { emitProcessEvent } from '@/api/learningProcess'
 
 const { item } = defineProps<{ item: ReviewItem }>()
 const emit = defineEmits<{ done: [] }>()
@@ -28,13 +29,29 @@ async function act(submit = false) {
     const account = accountSnapshot()
     if (submit && question.value) {
       const response = await submitReviewRecall(item.id, question.value.attempt_id, answer.value)
-      if (isCurrentAccount(account)) receipt.value = response
+      if (isCurrentAccount(account)) {
+        receipt.value = response
+        emitProcessEvent({
+          event_type: 'review_recalled',
+          source_type: 'review',
+          source_id: item.id,
+          kg_node_name: item.kg_node_name,
+          payload: { result: response.correct ? 'correct' : 'incorrect', item_id: item.id },
+        })
+      }
     } else {
       const response = await enterReviewRecall(item.id)
       if (isCurrentAccount(account)) {
         question.value = response
         choice.value = ''
         fields.value = {}
+        emitProcessEvent({
+          event_type: 'question_opened',
+          source_type: 'review',
+          source_id: item.id,
+          kg_node_name: item.kg_node_name,
+          payload: { item_id: item.id, view: 'review_recall' },
+        })
       }
     }
   } catch (err) {
