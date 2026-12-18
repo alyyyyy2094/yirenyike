@@ -1,0 +1,2866 @@
+[
+  {
+    "node": "三路快排",
+    "node_id": "三路快排",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.589672+00:00"
+  },
+  {
+    "node": "下沉调整",
+    "node_id": "下沉调整",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.589672+00:00"
+  },
+  {
+    "node": "前驱结点",
+    "node_id": "前驱结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "子树",
+    "node_id": "子树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "小顶堆",
+    "node_id": "小顶堆",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "数据结构",
+    "node_id": "数据结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "查找与排序",
+    "node_id": "查找与排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "栈和队列",
+    "node_id": "栈和队列",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "父节点",
+    "node_id": "父节点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "自底向上建堆",
+    "node_id": "自底向上建堆",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "连通分量",
+    "node_id": "连通分量",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "锯齿形层序遍历",
+    "node_id": "锯齿形层序遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "1.1 数据结构的基本概念",
+    "node_id": "1.1 数据结构的基本概念",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "数据",
+    "node_id": "数据",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "数据元素",
+    "node_id": "数据元素",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "数据项",
+    "node_id": "数据项",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "逻辑结构",
+    "node_id": "逻辑结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "1.2 逻辑结构与存储结构",
+    "node_id": "1.2 逻辑结构与存储结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "图形结构",
+    "node_id": "图形结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "存储结构",
+    "node_id": "存储结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "树形结构",
+    "node_id": "树形结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "线性结构",
+    "node_id": "线性结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "1.3 算法及其特性",
+    "node_id": "1.3 算法及其特性",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "健壮性",
+    "node_id": "健壮性",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "可行性",
+    "node_id": "可行性",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "有穷性",
+    "node_id": "有穷性",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "确定性",
+    "node_id": "确定性",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "算法",
+    "node_id": "算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "1.4 时间复杂度",
+    "node_id": "1.4 时间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "平均时间复杂度",
+    "node_id": "平均时间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "时间复杂度",
+    "node_id": "时间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "最坏时间复杂度",
+    "node_id": "最坏时间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "最好时间复杂度",
+    "node_id": "最好时间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "渐近时间复杂度",
+    "node_id": "渐近时间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "1.5 空间复杂度",
+    "node_id": "1.5 空间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "原地工作",
+    "node_id": "原地工作",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "空间复杂度",
+    "node_id": "空间复杂度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "第1章 绪论",
+    "node_id": "第1章 绪论",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.1 线性表的定义与基本运算",
+    "node_id": "2.1 线性表的定义与基本运算",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "删除",
+    "node_id": "删除",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "按值查找",
+    "node_id": "按值查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "插入",
+    "node_id": "插入",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "线性表",
+    "node_id": "线性表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "链表",
+    "node_id": "链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "顺序表",
+    "node_id": "顺序表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.2 顺序表",
+    "node_id": "2.2 顺序表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "随机存取",
+    "node_id": "随机存取",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "顺序表删除运算",
+    "node_id": "顺序表删除运算",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "顺序表按值查找",
+    "node_id": "顺序表按值查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "顺序表插入运算",
+    "node_id": "顺序表插入运算",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.3 单链表",
+    "node_id": "2.3 单链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "单链表",
+    "node_id": "单链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "单链表插入删除运算",
+    "node_id": "单链表插入删除运算",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "多指针域结构",
+    "node_id": "多指针域结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "头插法建表",
+    "node_id": "头插法建表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "头结点",
+    "node_id": "头结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "尾插法建表",
+    "node_id": "尾插法建表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "结点结构不一致问题",
+    "node_id": "结点结构不一致问题",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "链表实现：多指针域结构",
+    "node_id": "链表实现：多指针域结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.4 双链表",
+    "node_id": "2.4 双链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "双链表",
+    "node_id": "双链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "双链表删除",
+    "node_id": "双链表删除",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "双链表插入",
+    "node_id": "双链表插入",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.5 循环链表",
+    "node_id": "2.5 循环链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "尾指针",
+    "node_id": "尾指针",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "循环单链表",
+    "node_id": "循环单链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "循环双链表",
+    "node_id": "循环双链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.6 静态链表",
+    "node_id": "2.6 静态链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "游标",
+    "node_id": "游标",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "静态链表",
+    "node_id": "静态链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.7 顺序表与链表的比较",
+    "node_id": "2.7 顺序表与链表的比较",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "存储密度",
+    "node_id": "存储密度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "顺序存取",
+    "node_id": "顺序存取",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "2.8 线性表的应用：有序表合并",
+    "node_id": "2.8 线性表的应用：有序表合并",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "有序表合并",
+    "node_id": "有序表合并",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "双向链表",
+    "node_id": "双向链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "第2章 线性表",
+    "node_id": "第2章 线性表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "链式存储结构",
+    "node_id": "链式存储结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "顺序存储结构",
+    "node_id": "顺序存储结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "3.1 栈的定义与实现",
+    "node_id": "3.1 栈的定义与实现",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "共享栈",
+    "node_id": "共享栈",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "后进先出",
+    "node_id": "后进先出",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "栈",
+    "node_id": "栈",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "链栈",
+    "node_id": "链栈",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "顺序栈",
+    "node_id": "顺序栈",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "3.2 栈的应用",
+    "node_id": "3.2 栈的应用",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "中缀转后缀",
+    "node_id": "中缀转后缀",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "括号匹配",
+    "node_id": "括号匹配",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "数制转换",
+    "node_id": "数制转换",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "表达式求值",
+    "node_id": "表达式求值",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "递归",
+    "node_id": "递归",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "递归调用栈",
+    "node_id": "递归调用栈",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "3.3 队列的定义与实现",
+    "node_id": "3.3 队列的定义与实现",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "假溢出",
+    "node_id": "假溢出",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "双端队列",
+    "node_id": "双端队列",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "循环队列",
+    "node_id": "循环队列",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "性质三的证明（边的角度）",
+    "node_id": "性质三的证明（边的角度）",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "链式队列",
+    "node_id": "链式队列",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "队列",
+    "node_id": "队列",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "3.4 栈与队列的比较",
+    "node_id": "3.4 栈与队列的比较",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "先进先出",
+    "node_id": "先进先出",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "3.5 队列与栈的综合应用",
+    "node_id": "3.5 队列与栈的综合应用",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "递归与非递归转换",
+    "node_id": "递归与非递归转换",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "第3章 栈和队列",
+    "node_id": "第3章 栈和队列",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "4.1 串",
+    "node_id": "4.1 串",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "KMP算法",
+    "node_id": "KMP算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "串",
+    "node_id": "串",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "串的存储结构",
+    "node_id": "串的存储结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "子串",
+    "node_id": "子串",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "模式匹配",
+    "node_id": "模式匹配",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "4.2 数组与特殊矩阵的压缩存储",
+    "node_id": "4.2 数组与特殊矩阵的压缩存储",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "三元组表",
+    "node_id": "三元组表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "对称矩阵",
+    "node_id": "对称矩阵",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "数组",
+    "node_id": "数组",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "稀疏矩阵",
+    "node_id": "稀疏矩阵",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "4.3 广义表",
+    "node_id": "4.3 广义表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590188+00:00"
+  },
+  {
+    "node": "原子",
+    "node_id": "原子",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "取表头",
+    "node_id": "取表头",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "取表尾",
+    "node_id": "取表尾",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "头尾链表表示法",
+    "node_id": "头尾链表表示法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "子表",
+    "node_id": "子表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "广义表",
+    "node_id": "广义表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "第4章 串、数组和广义表",
+    "node_id": "第4章 串、数组和广义表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "5.1 树的定义与基本术语",
+    "node_id": "5.1 树的定义与基本术语",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "树",
+    "node_id": "树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "树的性质",
+    "node_id": "树的性质",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "树的深度",
+    "node_id": "树的深度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "根结点",
+    "node_id": "根结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "森林",
+    "node_id": "森林",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "空树",
+    "node_id": "空树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "结点的度",
+    "node_id": "结点的度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.590667+00:00"
+  },
+  {
+    "node": "5.2 二叉树的定义、性质与存储",
+    "node_id": "5.2 二叉树的定义、性质与存储",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树",
+    "node_id": "二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉链表",
+    "node_id": "二叉链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "完全二叉树",
+    "node_id": "完全二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "满二叉树",
+    "node_id": "满二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "顺序存储",
+    "node_id": "顺序存储",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "5.3 二叉树的遍历",
+    "node_id": "5.3 二叉树的遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "Morris 遍历",
+    "node_id": "Morris 遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "中序遍历",
+    "node_id": "中序遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树遍历",
+    "node_id": "二叉树遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "先序遍历",
+    "node_id": "先序遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "后序遍历",
+    "node_id": "后序遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "层序遍历的锯齿形变体",
+    "node_id": "层序遍历的锯齿形变体",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "层次遍历",
+    "node_id": "层次遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "5.4 线索二叉树",
+    "node_id": "5.4 线索二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "中序线索二叉树",
+    "node_id": "中序线索二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "线索",
+    "node_id": "线索",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "线索二叉树",
+    "node_id": "线索二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "5.5 树、森林与二叉树的转换",
+    "node_id": "5.5 树、森林与二叉树的转换",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "FirstChild指针",
+    "node_id": "FirstChild指针",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "NextSibling指针",
+    "node_id": "NextSibling指针",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "一般树",
+    "node_id": "一般树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "儿子-兄弟表示法",
+    "node_id": "儿子-兄弟表示法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "双亲表示法",
+    "node_id": "双亲表示法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "孩子兄弟表示法",
+    "node_id": "孩子兄弟表示法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "孩子表示法",
+    "node_id": "孩子表示法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "旋转 45° 得到二叉树",
+    "node_id": "旋转 45° 得到二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "树转换为二叉树",
+    "node_id": "树转换为二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "森林转换为二叉树",
+    "node_id": "森林转换为二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "5.6 哈夫曼树与哈夫曼编码",
+    "node_id": "5.6 哈夫曼树与哈夫曼编码",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "前缀码",
+    "node_id": "前缀码",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "哈夫曼树",
+    "node_id": "哈夫曼树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "哈夫曼算法",
+    "node_id": "哈夫曼算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "哈夫曼编码",
+    "node_id": "哈夫曼编码",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "带权路径长度",
+    "node_id": "带权路径长度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "5.7 并查集",
+    "node_id": "5.7 并查集",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "并查集",
+    "node_id": "并查集",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "按秩合并",
+    "node_id": "按秩合并",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "路径压缩",
+    "node_id": "路径压缩",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉搜索树",
+    "node_id": "二叉搜索树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树删除节点",
+    "node_id": "二叉树删除节点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树基本操作",
+    "node_id": "二叉树基本操作",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树常见术语",
+    "node_id": "二叉树常见术语",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树插入节点",
+    "node_id": "二叉树插入节点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树的性质",
+    "node_id": "二叉树的性质",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树的核心地位",
+    "node_id": "二叉树的核心地位",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树的退化",
+    "node_id": "二叉树的退化",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树的高度",
+    "node_id": "二叉树的高度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树节点",
+    "node_id": "二叉树节点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树节点删除",
+    "node_id": "二叉树节点删除",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树节点插入",
+    "node_id": "二叉树节点插入",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "二叉树退化",
+    "node_id": "二叉树退化",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "儿子-兄弟表示法实例",
+    "node_id": "儿子-兄弟表示法实例",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "兄弟结点",
+    "node_id": "兄弟结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "初始化二叉树",
+    "node_id": "初始化二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "叶结点",
+    "node_id": "叶结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "叶结点、父结点、子结点与兄弟结点",
+    "node_id": "叶结点、父结点、子结点与兄弟结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "叶节点",
+    "node_id": "叶节点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "头结点·线索二叉树",
+    "node_id": "246387a5-26b9-4996-a470-0103cc13f8d3",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "子树的划分示例",
+    "node_id": "子树的划分示例",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "子结点",
+    "node_id": "子结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "完满二叉树",
+    "node_id": "完满二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "完美二叉树",
+    "node_id": "完美二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "层序遍历",
+    "node_id": "层序遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "常见二叉树类型",
+    "node_id": "常见二叉树类型",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "性质一：第 $i$ 层最多结点数",
+    "node_id": "性质一：第 $i$ 层最多结点数",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "性质二：深度为 $k$ 的最大结点总数",
+    "node_id": "性质二：深度为 $k$ 的最大结点总数",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "指针",
+    "node_id": "指针",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "插入与删除节点",
+    "node_id": "插入与删除节点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "树与非树",
+    "node_id": "树与非树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "树的判定",
+    "node_id": "树的判定",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "树的度",
+    "node_id": "树的度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "树的遍历",
+    "node_id": "树的遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "根节点",
+    "node_id": "根节点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "父结点",
+    "node_id": "父结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "空间浪费",
+    "node_id": "空间浪费",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "第5章 树和二叉树",
+    "node_id": "第5章 树和二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "结点的层次",
+    "node_id": "结点的层次",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "结点的层次与树的深度",
+    "node_id": "结点的层次与树的深度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "结点的度与树的度",
+    "node_id": "结点的度与树的度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "统一结点结构",
+    "node_id": "统一结点结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "统一结点结构的空间代价",
+    "node_id": "统一结点结构的空间代价",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "节点度",
+    "node_id": "节点度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "节点的度",
+    "node_id": "节点的度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "递归拆分",
+    "node_id": "递归拆分",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "6.1 图的定义与基本术语",
+    "node_id": "6.1 图的定义与基本术语",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "图",
+    "node_id": "图",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "完全图",
+    "node_id": "完全图",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "度",
+    "node_id": "度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "无向图",
+    "node_id": "无向图",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "有向图",
+    "node_id": "有向图",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "生成树",
+    "node_id": "生成树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "连通图",
+    "node_id": "连通图",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "6.2 图的存储结构",
+    "node_id": "6.2 图的存储结构",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "十字链表",
+    "node_id": "十字链表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "逆邻接表",
+    "node_id": "逆邻接表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "邻接多重表",
+    "node_id": "邻接多重表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "邻接矩阵",
+    "node_id": "邻接矩阵",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "邻接表",
+    "node_id": "邻接表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "6.3 图的遍历",
+    "node_id": "6.3 图的遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "DFS生成树",
+    "node_id": "DFS生成树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "图的遍历",
+    "node_id": "图的遍历",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "广度优先搜索",
+    "node_id": "广度优先搜索",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "深度优先搜索",
+    "node_id": "深度优先搜索",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "访问标记数组",
+    "node_id": "访问标记数组",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "6.4 最小生成树",
+    "node_id": "6.4 最小生成树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "Kruskal算法",
+    "node_id": "Kruskal算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "Prim算法",
+    "node_id": "Prim算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "切分定理",
+    "node_id": "切分定理",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591179+00:00"
+  },
+  {
+    "node": "最小生成树",
+    "node_id": "最小生成树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "6.5 最短路径",
+    "node_id": "6.5 最短路径",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "A* 启发式搜索",
+    "node_id": "A* 启发式搜索",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "A* 算法",
+    "node_id": "A* 算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "BFS",
+    "node_id": "BFS",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "Bellman-Ford 算法",
+    "node_id": "Bellman-Ford 算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "Bellman-Ford算法",
+    "node_id": "Bellman-Ford算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "Dijkstra 算法",
+    "node_id": "Dijkstra 算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "Dijkstra算法",
+    "node_id": "Dijkstra算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "Floyd算法",
+    "node_id": "Floyd算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "Johnson 全源最短路",
+    "node_id": "Johnson 全源最短路",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "Johnson 算法",
+    "node_id": "Johnson 算法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "全源最短路径",
+    "node_id": "全源最短路径",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "可采纳性",
+    "node_id": "可采纳性",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "启发式函数",
+    "node_id": "启发式函数",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "图的最短路径补充",
+    "node_id": "图的最短路径补充",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "最短路径",
+    "node_id": "最短路径",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.591748+00:00"
+  },
+  {
+    "node": "松弛操作",
+    "node_id": "松弛操作",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599382+00:00"
+  },
+  {
+    "node": "贪心策略",
+    "node_id": "贪心策略",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "6.6 拓扑排序与关键路径",
+    "node_id": "6.6 拓扑排序与关键路径",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "AOE网",
+    "node_id": "AOE网",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "AOV网",
+    "node_id": "AOV网",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "关键活动",
+    "node_id": "关键活动",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "关键路径",
+    "node_id": "关键路径",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "子孙结点",
+    "node_id": "子孙结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "拓扑排序",
+    "node_id": "拓扑排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "祖先结点",
+    "node_id": "祖先结点",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "路径",
+    "node_id": "路径",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "路径、路径长度与祖先/子孙",
+    "node_id": "路径、路径长度与祖先/子孙",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "路径长度",
+    "node_id": "路径长度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "第6章 图",
+    "node_id": "第6章 图",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "7.1 查找的基本概念",
+    "node_id": "7.1 查找的基本概念",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "关键字",
+    "node_id": "关键字",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "动态查找表",
+    "node_id": "动态查找表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "平均查找长度",
+    "node_id": "平均查找长度",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "查找",
+    "node_id": "查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "查找表",
+    "node_id": "查找表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "静态查找表",
+    "node_id": "静态查找表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "7.2 线性表上的查找",
+    "node_id": "7.2 线性表上的查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "分块查找",
+    "node_id": "分块查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "判定树",
+    "node_id": "判定树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "哨兵",
+    "node_id": "哨兵",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "折半查找",
+    "node_id": "折半查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "顺序查找",
+    "node_id": "顺序查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "7.3 树形结构的查找",
+    "node_id": "7.3 树形结构的查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "B+树",
+    "node_id": "B+树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "B树",
+    "node_id": "B树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "二叉排序树",
+    "node_id": "二叉排序树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "平衡二叉树",
+    "node_id": "平衡二叉树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "最小连通性",
+    "node_id": "最小连通性",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "树的结构性质",
+    "node_id": "树的结构性质",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "树的表示",
+    "node_id": "树的表示",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "树的表示：能否用数组实现",
+    "node_id": "树的表示：能否用数组实现",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "树的边数性质",
+    "node_id": "树的边数性质",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "树的链式存储",
+    "node_id": "树的链式存储",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "树的顺序存储",
+    "node_id": "树的顺序存储",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "红黑树",
+    "node_id": "红黑树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "7.4 哈希表",
+    "node_id": "7.4 哈希表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "一致性哈希",
+    "node_id": "一致性哈希",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "位数组",
+    "node_id": "位数组",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "再哈希法",
+    "node_id": "再哈希法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "冲突",
+    "node_id": "冲突",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "哈希冲突",
+    "node_id": "哈希冲突",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "哈希环",
+    "node_id": "哈希环",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "哈希表",
+    "node_id": "哈希表",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "布隆过滤器",
+    "node_id": "布隆过滤器",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "建立公共溢出区",
+    "node_id": "建立公共溢出区",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "开放定址法",
+    "node_id": "开放定址法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "散列函数",
+    "node_id": "散列函数",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "普通取模哈希",
+    "node_id": "普通取模哈希",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "缓存穿透防护",
+    "node_id": "缓存穿透防护",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "计数型布隆过滤器",
+    "node_id": "计数型布隆过滤器",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "链地址法",
+    "node_id": "链地址法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "除留余数法",
+    "node_id": "除留余数法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "7.5 查找结构小结",
+    "node_id": "7.5 查找结构小结",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "AVL树",
+    "node_id": "AVL树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "有序数组",
+    "node_id": "有序数组",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "第7章 查找",
+    "node_id": "第7章 查找",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.1 排序的基本概念",
+    "node_id": "8.1 排序的基本概念",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "内部排序",
+    "node_id": "内部排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "外部排序",
+    "node_id": "外部排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "排序",
+    "node_id": "排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "稳定排序",
+    "node_id": "稳定排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.2 插入排序",
+    "node_id": "8.2 插入排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "希尔排序",
+    "node_id": "希尔排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "折半插入排序",
+    "node_id": "折半插入排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "直接插入排序",
+    "node_id": "直接插入排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.3 交换排序",
+    "node_id": "8.3 交换排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "冒泡排序",
+    "node_id": "冒泡排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "分治",
+    "node_id": "分治",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "划分",
+    "node_id": "划分",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "快速排序",
+    "node_id": "快速排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "快速排序的优化技巧",
+    "node_id": "快速排序的优化技巧",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "枢轴",
+    "node_id": "枢轴",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.4 选择排序",
+    "node_id": "8.4 选择排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "优先队列",
+    "node_id": "优先队列",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "堆",
+    "node_id": "堆",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "堆排序",
+    "node_id": "堆排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "堆排序的建堆细节",
+    "node_id": "堆排序的建堆细节",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "大顶堆",
+    "node_id": "大顶堆",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "简单选择排序",
+    "node_id": "简单选择排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.5 归并排序",
+    "node_id": "8.5 归并排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "二路归并",
+    "node_id": "二路归并",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "多路归并",
+    "node_id": "多路归并",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "归并排序",
+    "node_id": "归并排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "败者树",
+    "node_id": "败者树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.6 基数排序",
+    "node_id": "8.6 基数排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "分配—收集",
+    "node_id": "分配—收集",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "基数排序",
+    "node_id": "基数排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "最低位优先法",
+    "node_id": "最低位优先法",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.7 外部排序",
+    "node_id": "8.7 外部排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "最佳归并树",
+    "node_id": "最佳归并树",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "置换—选择排序",
+    "node_id": "置换—选择排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "8.8 排序算法总结与选型",
+    "node_id": "8.8 排序算法总结与选型",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "交换排序",
+    "node_id": "交换排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "插入排序",
+    "node_id": "插入排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "第8章 排序",
+    "node_id": "第8章 排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "light",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  },
+  {
+    "node": "选择排序",
+    "node_id": "选择排序",
+    "action": "APPLY",
+    "cards": 1,
+    "card_tier": "full",
+    "timestamp": "2026-12-18T02:13:05.599946+00:00"
+  }
+]
