@@ -182,6 +182,42 @@ def resolve_node_by_text(nodes: Iterable[dict], text: str) -> dict | None:
     return best[0] if len(best) == 1 else None
 
 
+def node_maps(nodes: Iterable[dict]) -> tuple[dict[str, dict], dict[str, list[dict]], dict[str, list[dict]]]:
+    """公开节点索引出口，供知识小包等只读组件复用同一套 UID/名字索引。"""
+    return _node_maps(nodes)
+
+
+def resolve_current_node(
+    nodes: Iterable[dict], uid: str | None, name: str | None = None,
+) -> tuple[dict | None, str]:
+    """公开当前节点解析出口：UID 优先、同名冲突不猜。"""
+    return _resolve_current(nodes, uid, name)
+
+
+def mastery_index(
+    rows: Iterable[Any],
+) -> tuple[dict[str, list[MasteryRow]], dict[str, list[MasteryRow]]]:
+    """公开掌握度索引出口；口径与 prerequisite-gap.v1 完全一致。"""
+    return _mastery_index(rows)
+
+
+def mastery_for_node(
+    node_uid: str | None,
+    node_name: str | None,
+    by_uid: dict[str, list[MasteryRow]],
+    by_name: dict[str, list[MasteryRow]],
+) -> dict[str, Any]:
+    """按 UID 优先、唯一名字兜底读取单个节点的掌握度状态。"""
+    item = ClosureItem(
+        node_id=node_uid or node_name or "",
+        node_uid=str(node_uid or "").strip(),
+        node_name=str(node_name or "").strip(),
+        depth=1, relation="", layer="", review_status="", description="",
+        evidence_text="", evidence_chunk_id="",
+    )
+    return mastery_for(item, by_uid, by_name)
+
+
 def trusted_prerequisite_edges(edges: Iterable[dict]) -> list[dict]:
     return [
         edge for edge in edges or []

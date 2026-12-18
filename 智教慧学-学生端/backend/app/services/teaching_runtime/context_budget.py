@@ -13,6 +13,7 @@ REQUIRED_FIELDS = (
 )
 OPTIONAL_FIELDS = (
     "turn_context", "personalization_context", "available_actions", "available_experts", "repair_error",
+    "knowledge_pack",
 )
 REQUIRED_STATE_FIELDS = (
     "task", "capability", "goal", "constraints", "strategy", "scaffold",
@@ -87,6 +88,23 @@ def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str
                 for item in data["available_experts"]
             ]
             dropped.append("available_experts.details")
+        if estimate() > max_tokens and isinstance(data.get("knowledge_pack"), dict):
+            pack = data["knowledge_pack"]
+            if pack.get("status") == "ok":
+                pack = {**pack}
+                current = pack.get("current")
+                if isinstance(current, dict):
+                    current = {**current, "micro_topics": []}
+                    pack["current"] = current
+                pack["neighbors"] = []
+                data["knowledge_pack"] = pack
+                dropped.append("knowledge_pack.micro_topics_neighbors")
+                if estimate() > max_tokens:
+                    data.pop("knowledge_pack", None)
+                    dropped.append("knowledge_pack")
+            else:
+                data.pop("knowledge_pack", None)
+                dropped.append("knowledge_pack")
         # 可选上下文都已丢弃仍超预算时，最后才裁剪本轮题面，保留开头和结尾。
         if estimate() > max_tokens and isinstance(data.get("message"), str):
             trimmed = trim_text(data["message"], max(200, max_tokens // 4))

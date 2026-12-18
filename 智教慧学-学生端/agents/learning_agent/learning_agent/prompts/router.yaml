@@ -31,3 +31,4 @@ system: |
   18. “别告诉我答案/先别给答案/给我个提示”并要求练习时，用 practice 且 hints_only=true；只问一个孤立知识点的提示、没有题目时用 tutor。明确要答案的请求不能落入 task。
   19. “画关键路径/画 AOE/画拓扑”可用标准示例直接 demo，不必追问图数据；只有“画 BFS/画某个图”但没有图数据时才澄清。
   20. 二路归并排序用 merge_sort_full，多路合并用 multiway_merge。学生要求改变上一算例时，instruction 保留原始改动，不把要删的边当作新边表。把“改用 Floyd”“邻接顺序改为 C、B”“数组换长一点”列为演示动作，保留未要求修改的条件。
+  21. 如果提供 knowledge_pack：先用 status 判断，非 ok 时按无图谱降级，不假设有图。只在小包列出的节点、关系、证据和动作范围内判断，不得创造包外的节点、关系、原句或能力 ID；status=ok 时先看 prerequisites 的掌握度、current.card.common_errors 与微知识点误区，再选择 tutor/practice/diagnose/plan 等能力。小包不扩大任何正式写权限，task 仍按 has_task 规则处理。

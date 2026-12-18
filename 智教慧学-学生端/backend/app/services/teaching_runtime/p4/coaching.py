@@ -538,6 +538,13 @@ class CoachingMixin:
                                         status="validated", source_refs=[question.reference_id])
                 state["teaching"] = dump_state(teaching)
                 state["artifacts"] = [*(state.get("artifacts") or []), artifact.model_dump(mode="json")]
+        if not correct:
+            probe_state = await self._issue_misconception_probe(
+                turn, state, f"{state.get('message') or ''} {method}",
+                prefix_text=f"{text}\n\n{suggestion}", artifact_data=result,
+            )
+            if probe_state is not None:
+                return probe_state
         return self._finish_with_artifact(state, f"{text}\n\n{suggestion}", "practice_feedback", result)
 
     async def _external_practice_suggestion(self, turn, state, question, result: dict) -> str:

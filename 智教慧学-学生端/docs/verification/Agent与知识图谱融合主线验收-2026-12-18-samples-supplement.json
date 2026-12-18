@@ -1,0 +1,1225 @@
+{
+  "samples": [
+    {
+      "label": "extra2:bfs_complexity",
+      "text": "BFS 本身的过程是固定的：用队列按层扩展，每个顶点出队一次，出队时检查它的所有邻接点。所以时间花在“检查邻接点”上，而检查一次邻接点要多久、总共检查多少次，取决于图怎么存。\n\n邻接表：每个顶点挂一条单链表存它的邻接点。出队一个顶点，就沿它的链表走一遍，每条边只被检查常数次（无向图每条边在两个端点的链表中各出现一次，共 2e 次）。加上每个顶点入队/出队一次，总时间 O(n+e)。\n\n邻接矩阵：出队一个顶点，要扫描它对应的整行 n 个位置，才能找出所有邻接点。每个顶点都扫一行，共 n 行，总时间 O(n²)，与边数 e 无关。\n\n所以差别在于：邻接表只访问真实存在的边，代价随 e 增长；邻接矩阵对每个顶点都固定扫 n 个位置，稀疏图里大量位置是 0，白扫了。n 个顶点、e 条边时，稀疏图（e 远小于 n²）用邻接表更省，稠密图两者同阶。\n\n补充：图谱未登记“广度优先搜索”与“存储结构”之间的关系，以上是按通用知识做的对比说明。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "图谱未登记广度优先搜索与存储结构的关系，用通用知识对比两种存储下的检查次数；BFS 队列扩展与复杂度结论引用事实卡证据。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:bfs_queue",
+      "text": "广度优先搜索的队列操作可以概括为“起点入队，循环出队并扩展邻接点”：\n\n1. 起点入队并标记已访问。\n2. 队列非空时，取队头元素出队并访问它。\n3. 把该顶点所有尚未访问的邻接点依次入队，并立即标记为已访问。\n4. 重复第 2、3 步，直到队列为空。\n\n队列是先进先出（FIFO）的：先入队的顶点先出队扩展，因此 BFS 会按“离起点由近到远”的层次推进，类似树的层次遍历。每个顶点入队、出队各一次；用邻接表存储时，每条边被检查常数次，总复杂度为 O(n+e)，用邻接矩阵则为 O(n²)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据课程事实卡与讲义中 BFS 依赖队列、按入队次序扩展及复杂度说明。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:bfs_dfs",
+      "text": "两者都是图的遍历，区别在于“扩展的次序”。\n\n**广度优先搜索（BFS）**：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。实现依赖**队列**，复杂度同为邻接表 O(n + e)、矩阵 O(n²)。因为按层扩展，在无权图中首次到达某顶点时得到的就是最短路径（边数最少）。\n\n**深度优先搜索（DFS）**：沿一条分支尽可能深入，走不通再回退到上一个分叉点换分支，用栈或递归实现。它不保证按层到达，因此不能直接给出无权图最短路径，但适合连通性判断、拓扑排序、找环等。\n\n一句话对照：BFS 用队列、按层扩展、先到即最短；DFS 用栈/递归、沿分支深入再回退。\n\n（说明：BFS 与 DFS 的对照关系图谱未登记，DFS 部分为通用知识补充。）",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "BFS 的队列与按层扩展有课程讲义原句；DFS 与 BFS 的对照关系图谱未登记，用通用知识说明。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:quick_stack",
+      "text": "快速排序的递归调用栈用来“记住还没处理完的子表”。每次对一段区间调用快排时，系统把返回地址、参数（如 low、high）和局部变量压入栈帧；一趟划分把枢轴放到最终位置后，先递归处理左子表，此时右子表的区间信息仍留在栈里，左子表返回后弹出栈帧，再取出右子表继续递归。这样划分产生的左右子表都能被依次处理，直到区间为空或只剩一个元素。栈的深度就是递归深度：平均情况下每次大致对半分，深度约 O(log₂n)；最坏情况（如已有序且取首元素为枢轴）每次只分出一个元素，深度达 O(n)，这也是快排空间复杂度的来源。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "引用知识包中递归调用栈与快速排序的课程讲义原句，说明栈帧保存返回地址、参数、局部变量及空间复杂度与递归深度的关系。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:quick_pivot",
+      "text": "枢轴选得稳，核心是让划分尽量把表分成两半，避免每次只切掉一个元素。\n\n- **固定取首元素**：实现最简单，但表基本有序或基本逆序时，首元素往往就是最小或最大，划分后一边为空、另一边 n-1 个元素，递归深度变成 O(n)，时间退化为 O(n²)。\n- **随机取枢轴**：在待排区间里随机选一个位置，再与首元素交换后划分。它不能保证每次都分得均匀，但让“最坏情况”不再由输入顺序决定，期望复杂度为 O(n log₂n)，对有序输入也稳。\n- **三数取中**：取首、中、尾三个元素的中位数作枢轴。对基本有序或逆序的输入，中位数通常接近中间值，能明显降低退化为 O(n²) 的概率，且不引入随机性，结果可复现。\n\n联系递归调用栈：每次划分后对左右子表递归，栈深度等于递归层数。划分越均匀，层数约 log₂n，空间 O(log₂n)；划分极不平衡时层数接近 n，空间 O(n)。所以选枢轴不只是为了快，也是在控制递归深度。\n\n实践上，三数取中或随机化都常用；若数据有大量重复元素，还需要配合三路划分等策略，否则仍可能划分不均。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据快速排序事实卡与图谱中划分、递归调用栈的引用证据。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:quick_insert",
+      "text": "两者最核心的区别是“怎么缩小问题”：快速排序是分治——每趟选枢轴做一次划分，把枢轴放到最终位置，再递归处理左右子表；插入排序是增量——把待排元素逐个插入前面已排好的有序区。\n\n| 角度 | 快速排序 | 插入排序 |\n|---|---|---|\n| 基本思想 | 分治 + 划分交换 | 逐个插入已排序区 |\n| 每趟操作 | 选枢轴，low/high 指针交替移动完成划分，枢轴归位，再递归左右子表 | 取一个元素，在有序区中从后向前比较并后移，找到位置插入 |\n| 平均时间 | O(n log₂n) | O(n²) |\n| 最坏时间 | O(n²)，表基本有序/逆序且取首元素为枢轴时 | O(n²)，逆序时 |\n| 最好时间 | O(n log₂n) | O(n)，表已基本有序时 |\n| 空间 | 递归调用栈，平均 O(log₂n)，最坏 O(n) | 原地，O(1) |\n| 稳定性 | 不稳定 | 稳定 |\n| 适用场景 | n 大、分布随机时表现最佳 | n 小或基本有序时很快 |\n\n补充两点：快速排序的空间开销来自递归调用栈深度，划分本身是原地的；插入排序没有递归，空间是常数。图谱未登记“快速排序—插入排序”这条对比关系，上表中插入排序一列按通用知识给出，快速排序一列依据课程讲义。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "快速排序与插入排序的对比关系图谱未登记，插入排序部分用通用知识补充；快速排序部分引用课程讲义证据。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:kmp_next",
+      "text": "先约定下标：模式串从 0 开始编号，next[j] 表示“模式串前 j 个字符（即 p[0..j-1]）的最长相等前后缀长度”，next[0] = -1。\n\n失配时的跳转规则：设主串指针 i、模式串指针 j，当 s[i] ≠ p[j] 时，主串指针 i 不动（不回溯），令 j = next[j]，再比较 s[i] 与 p[j]。\n\n关键点：\n1. 主串指针不回溯——这是 KMP 的核心，失配后只移动模式串。\n2. 可能连续跳转：若 j = next[j] 后仍失配，就继续 j = next[j]，直到 j = -1（此时 i 前进一位、j 回到 0）或匹配成功。不是只回退一位。\n3. 为什么能这样跳：next[j] 保证 p[0..next[j]-1] 与 p[j-next[j]..j-1] 相等，而这段已经和主串匹配过，所以模式串可以直接滑到该位置继续比较。\n\n约定差异：若模式串从 1 开始编号，next[1] = 0，next[j] 为“前 j-1 个字符的最长相等前后缀长度 + 1”，跳转仍是 j = next[j]，只是数值整体差 1，混用会导致错位。\n\nnextval 是 next 的改进：当 p[j] = p[next[j]] 时，跳到 next[j] 后必然再次失配，故 nextval[j] = nextval[next[j]]，跳过无效比较；跳转方式不变，只是跳得更远。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中 KMP 节点与模式匹配依赖边的引文：失配时主串不回溯、用 next 指示模式串下一比较位置。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:kmp_string",
+      "text": "串是内容受限的线性表：它仍是有限序列，只是每个元素限定为字符，因此线性表上的运算思路可以迁移到串上。模式匹配是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题。实现上，BF（朴素匹配）逐位对齐比较，最坏 O(n·m)；KMP 利用已匹配部分的信息，失配时主串指针不回溯，只让模式串按 next 数组跳转，总复杂度 O(n+m)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中串、线性表与模式匹配的引文及事实卡复杂度说明。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:kmp_string2",
+      "text": "**串**是由零个或多个字符组成的有限序列，记作 s = \"a₁a₂…aₙ\"；含零个字符的是空串，只含空格的是空格串（不是空串）。\n\n**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题。**KMP 算法**是模式匹配的一种高效实现：失配时主串指针**不回溯**，而是利用 **next 数组**指示模式串下一个参与比较的位置。\n\nnext 数组建立在**模式串自身的前后缀结构**上：next[j] 的含义是模式串前 j−1 个字符中最长相等前后缀的长度加 1（视约定）。所以失配时不是把模式串整体后移一位重来，而是沿 next 跳到“已匹配部分的最长相等前后缀”处继续比较。\n\n**易错提醒**：next[0] 用 -1 还是 0、next[j] 是长度还是长度+1，不同约定不要混用；模式串下标从 0 开始时需整体调整；失配时不要错误地回退主串指针；next 与 nextval 也不要混用。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中串、模式匹配与 KMP 的引文及 next 数组要点讲解。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "extra2:kmp_quick",
+      "text": "两者解决的是完全不同的问题，图谱未登记它们之间的关系，下面用通用知识对比。\n\n**解决的问题不同**\n- KMP 是串的模式匹配算法：在主串中找模式串首次出现的位置，输入是字符序列，输出是匹配位置。\n- 快速排序是排序算法：把一组元素按大小排好序，输入是待排序序列，输出是有序序列。\n\n**核心思想不同**\n- KMP 靠 next 数组（前缀函数）：匹配失配时，模式串指针按 next 跳转，主串指针不回溯，从而避免重复比较，时间复杂度 O(n+m)。\n- 快速排序靠分治与划分：每趟选枢轴，通过一趟划分使枢轴左侧都不大于它、右侧都不小于它，枢轴归位，再递归左右子表。平均 O(n log n)，最坏 O(n²)。\n\n**空间开销不同**\n- KMP 需要 next 数组，空间 O(m)。\n- 快速排序的额外空间主要来自递归调用栈，平均 O(log n)，最坏 O(n)。\n\n一句话：KMP 是“在串里找子串”，快排是“把序列排好序”，一个用失配跳转，一个用划分递归。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "知识包中 KMP算法 与 快速排序 的 relation 为 null，图谱未登记两者关系；快速排序的划分与递归栈描述引用当前节点证据，KMP 部分为通用知识。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    }
+  ],
+  "turns": [
+    {
+      "label": "extra2:bfs_complexity",
+      "stu_id": 66,
+      "message": "广度优先搜索的复杂度为什么和存储结构有关？请讲讲。",
+      "turn_id": "turn-f5e5080140534f82b513604c",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "BFS 本身的过程是固定的：用队列按层扩展，每个顶点出队一次，出队时检查它的所有邻接点。所以时间花在“检查邻接点”上，而检查一次邻接点要多久、总共检查多少次，取决于图怎么存。\n\n邻接表：每个顶点挂一条单链表存它的邻接点。出队一个顶点，就沿它的链表走一遍，每条边只被检查常数次（无向图每条边在两个端点的链表中各出现一次，共 2e 次）。加上每个顶点入队/出队一次，总时间 O(n+e)。\n\n邻接矩阵：出队一个顶点，要扫描它对应的整行 n 个位置，才能找出所有邻接点。每个顶点都扫一行，共 n 行，总时间 O(n²)，与边数 e 无关。\n\n所以差别在于：邻接表只访问真实存在的边，代价随 e 增长；邻接矩阵对每个顶点都固定扫 n 个位置，稀疏图里大量位置是 0，白扫了。n 个顶点、e 条边时，稀疏图（e 远小于 n²）用邻接表更省，稠密图两者同阶。\n\n补充：图谱未登记“广度优先搜索”与“存储结构”之间的关系，以上是按通用知识做的对比说明。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "图谱未登记广度优先搜索与存储结构的关系，用通用知识对比两种存储下的检查次数；BFS 队列扩展与复杂度结论引用事实卡证据。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1328,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:13:26.890615+00:00",
+                "route_path": "model",
+                "duration_ms": 1145
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生问 BFS 复杂度为何依赖存储结构；已有事实卡与邻接表证据，可直接对比两种存储下每条边/每个顶点的检查次数。",
+            "expected_observation": "学生能说出邻接表按边检查、邻接矩阵按行扫描的区别",
+            "answer_basis": {
+              "mode": "unregistered_relation_general_knowledge",
+              "note": "图谱未登记广度优先搜索与存储结构的关系，用通用知识对比两种存储下的检查次数；BFS 队列扩展与复杂度结论引用事实卡证据。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "unregistered_relation_general_knowledge",
+            "note": "图谱未登记广度优先搜索与存储结构的关系，用通用知识对比两种存储下的检查次数；BFS 队列扩展与复杂度结论引用事实卡证据。",
+            "evidence_refs": [
+              "ev:3",
+              "ev:6",
+              "ev:9"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:bfs_queue",
+      "stu_id": 66,
+      "message": "广度优先搜索的队列操作是什么样的？请讲讲。",
+      "turn_id": "turn-c03b571aaad0440090e993f7",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "广度优先搜索的队列操作可以概括为“起点入队，循环出队并扩展邻接点”：\n\n1. 起点入队并标记已访问。\n2. 队列非空时，取队头元素出队并访问它。\n3. 把该顶点所有尚未访问的邻接点依次入队，并立即标记为已访问。\n4. 重复第 2、3 步，直到队列为空。\n\n队列是先进先出（FIFO）的：先入队的顶点先出队扩展，因此 BFS 会按“离起点由近到远”的层次推进，类似树的层次遍历。每个顶点入队、出队各一次；用邻接表存储时，每条边被检查常数次，总复杂度为 O(n+e)，用邻接矩阵则为 O(n²)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据课程事实卡与讲义中 BFS 依赖队列、按入队次序扩展及复杂度说明。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 8,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1828,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:13:37.518181+00:00",
+                "route_path": "model",
+                "duration_ms": 1678
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问 BFS 队列操作，属概念讲解；已有事实卡与课程讲义证据，可直接说明入队/出队流程、FIFO 作用与复杂度。",
+            "expected_observation": "学生能复述入队/出队流程并说明 FIFO 与按层扩展的关系",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据课程事实卡与讲义中 BFS 依赖队列、按入队次序扩展及复杂度说明。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据课程事实卡与讲义中 BFS 依赖队列、按入队次序扩展及复杂度说明。",
+            "evidence_refs": [
+              "ev:5",
+              "ev:12",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:bfs_dfs",
+      "stu_id": 66,
+      "message": "广度优先搜索和深度优先搜索有什么区别？",
+      "turn_id": "turn-7b482efde9364e7cab79afb6",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "两者都是图的遍历，区别在于“扩展的次序”。\n\n**广度优先搜索（BFS）**：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。实现依赖**队列**，复杂度同为邻接表 O(n + e)、矩阵 O(n²)。因为按层扩展，在无权图中首次到达某顶点时得到的就是最短路径（边数最少）。\n\n**深度优先搜索（DFS）**：沿一条分支尽可能深入，走不通再回退到上一个分叉点换分支，用栈或递归实现。它不保证按层到达，因此不能直接给出无权图最短路径，但适合连通性判断、拓扑排序、找环等。\n\n一句话对照：BFS 用队列、按层扩展、先到即最短；DFS 用栈/递归、沿分支深入再回退。\n\n（说明：BFS 与 DFS 的对照关系图谱未登记，DFS 部分为通用知识补充。）",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "BFS 的队列与按层扩展有课程讲义原句；DFS 与 BFS 的对照关系图谱未登记，用通用知识说明。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1389,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:13:43.132609+00:00",
+                "route_path": "model",
+                "duration_ms": 1182
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生问 BFS 与 DFS 的区别，属对比讲解；知识包中 BFS 有课程讲义原句，DFS 与 BFS 的对照关系图上未登记，需用通用知识说明并标注。",
+            "expected_observation": "学生能说出 BFS 用队列按层扩展、DFS 用栈或递归深入回退，并指出无权图最短路径用 BFS。",
+            "answer_basis": {
+              "mode": "unregistered_relation_general_knowledge",
+              "note": "BFS 的队列与按层扩展有课程讲义原句；DFS 与 BFS 的对照关系图谱未登记，用通用知识说明。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "unregistered_relation_general_knowledge",
+            "note": "BFS 的队列与按层扩展有课程讲义原句；DFS 与 BFS 的对照关系图谱未登记，用通用知识说明。",
+            "evidence_refs": [
+              "ev:6"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:quick_stack",
+      "stu_id": 66,
+      "message": "快速排序的递归调用栈起什么作用？请讲讲。",
+      "turn_id": "turn-b3d32418033c439d9ea9629d",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "快速排序的递归调用栈用来“记住还没处理完的子表”。每次对一段区间调用快排时，系统把返回地址、参数（如 low、high）和局部变量压入栈帧；一趟划分把枢轴放到最终位置后，先递归处理左子表，此时右子表的区间信息仍留在栈里，左子表返回后弹出栈帧，再取出右子表继续递归。这样划分产生的左右子表都能被依次处理，直到区间为空或只剩一个元素。栈的深度就是递归深度：平均情况下每次大致对半分，深度约 O(log₂n)；最坏情况（如已有序且取首元素为枢轴）每次只分出一个元素，深度达 O(n)，这也是快排空间复杂度的来源。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "引用知识包中递归调用栈与快速排序的课程讲义原句，说明栈帧保存返回地址、参数、局部变量及空间复杂度与递归深度的关系。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 1,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 4,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1327,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:13:49.476391+00:00",
+                "route_path": "model",
+                "duration_ms": 1162
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问快速排序递归调用栈的作用，属概念讲解；已有知识包给出递归调用栈与快速排序的引用证据，可直接解释。",
+            "expected_observation": "学生理解递归调用栈保存待处理子表区间并决定空间复杂度",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "引用知识包中递归调用栈与快速排序的课程讲义原句，说明栈帧保存返回地址、参数、局部变量及空间复杂度与递归深度的关系。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "引用知识包中递归调用栈与快速排序的课程讲义原句，说明栈帧保存返回地址、参数、局部变量及空间复杂度与递归深度的关系。",
+            "evidence_refs": [
+              "ev:9",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:quick_pivot",
+      "stu_id": 66,
+      "message": "快速排序的枢轴怎么选更稳？请讲讲。",
+      "turn_id": "turn-39f181dfe2d042888398f06c",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "枢轴选得稳，核心是让划分尽量把表分成两半，避免每次只切掉一个元素。\n\n- **固定取首元素**：实现最简单，但表基本有序或基本逆序时，首元素往往就是最小或最大，划分后一边为空、另一边 n-1 个元素，递归深度变成 O(n)，时间退化为 O(n²)。\n- **随机取枢轴**：在待排区间里随机选一个位置，再与首元素交换后划分。它不能保证每次都分得均匀，但让“最坏情况”不再由输入顺序决定，期望复杂度为 O(n log₂n)，对有序输入也稳。\n- **三数取中**：取首、中、尾三个元素的中位数作枢轴。对基本有序或逆序的输入，中位数通常接近中间值，能明显降低退化为 O(n²) 的概率，且不引入随机性，结果可复现。\n\n联系递归调用栈：每次划分后对左右子表递归，栈深度等于递归层数。划分越均匀，层数约 log₂n，空间 O(log₂n)；划分极不平衡时层数接近 n，空间 O(n)。所以选枢轴不只是为了快，也是在控制递归深度。\n\n实践上，三数取中或随机化都常用；若数据有大量重复元素，还需要配合三路划分等策略，否则仍可能划分不均。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据快速排序事实卡与图谱中划分、递归调用栈的引用证据。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "read_fact_card"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 6,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1233,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:13:56.768904+00:00",
+                "route_path": "model",
+                "duration_ms": 1064
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问快速排序枢轴选择策略，属具体算法概念；先读课程事实卡获取规范内容与讲义证据。",
+            "expected_observation": "返回快速排序事实卡（含枢轴选择相关字段与讲义证据）"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 6,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "已读取快速排序事实卡，学生问枢轴选择策略，直接对比固定首元素、随机、三数取中并联系递归栈深度。",
+            "expected_observation": "学生理解三种枢轴策略的差异及其对递归深度的影响",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据快速排序事实卡与图谱中划分、递归调用栈的引用证据。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据快速排序事实卡与图谱中划分、递归调用栈的引用证据。",
+            "evidence_refs": [
+              "ev:2",
+              "ev:3",
+              "ev:5"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:quick_insert",
+      "stu_id": 66,
+      "message": "快速排序和插入排序有什么区别？",
+      "turn_id": "turn-738645e9aca44c31ae7f4220",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "两者最核心的区别是“怎么缩小问题”：快速排序是分治——每趟选枢轴做一次划分，把枢轴放到最终位置，再递归处理左右子表；插入排序是增量——把待排元素逐个插入前面已排好的有序区。\n\n| 角度 | 快速排序 | 插入排序 |\n|---|---|---|\n| 基本思想 | 分治 + 划分交换 | 逐个插入已排序区 |\n| 每趟操作 | 选枢轴，low/high 指针交替移动完成划分，枢轴归位，再递归左右子表 | 取一个元素，在有序区中从后向前比较并后移，找到位置插入 |\n| 平均时间 | O(n log₂n) | O(n²) |\n| 最坏时间 | O(n²)，表基本有序/逆序且取首元素为枢轴时 | O(n²)，逆序时 |\n| 最好时间 | O(n log₂n) | O(n)，表已基本有序时 |\n| 空间 | 递归调用栈，平均 O(log₂n)，最坏 O(n) | 原地，O(1) |\n| 稳定性 | 不稳定 | 稳定 |\n| 适用场景 | n 大、分布随机时表现最佳 | n 小或基本有序时很快 |\n\n补充两点：快速排序的空间开销来自递归调用栈深度，划分本身是原地的；插入排序没有递归，空间是常数。图谱未登记“快速排序—插入排序”这条对比关系，上表中插入排序一列按通用知识给出，快速排序一列依据课程讲义。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "快速排序与插入排序的对比关系图谱未登记，插入排序部分用通用知识补充；快速排序部分引用课程讲义证据。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1733,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:14:04.280319+00:00",
+                "route_path": "model",
+                "duration_ms": 1564
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生问两种排序的区别，属对比类；已有快速排序事实卡与图谱证据，插入排序在图中无登记关系，按通用知识补充并标注。",
+            "expected_observation": "学生理解两者在思想、复杂度、空间与稳定性上的差异",
+            "answer_basis": {
+              "mode": "unregistered_relation_general_knowledge",
+              "note": "快速排序与插入排序的对比关系图谱未登记，插入排序部分用通用知识补充；快速排序部分引用课程讲义证据。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "unregistered_relation_general_knowledge",
+            "note": "快速排序与插入排序的对比关系图谱未登记，插入排序部分用通用知识补充；快速排序部分引用课程讲义证据。",
+            "evidence_refs": [
+              "ev:4",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:kmp_next",
+      "stu_id": 66,
+      "message": "KMP 的 next 数组失配时怎么跳转？请讲讲。",
+      "turn_id": "turn-6708f9b2329642c9915ac046",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "先约定下标：模式串从 0 开始编号，next[j] 表示“模式串前 j 个字符（即 p[0..j-1]）的最长相等前后缀长度”，next[0] = -1。\n\n失配时的跳转规则：设主串指针 i、模式串指针 j，当 s[i] ≠ p[j] 时，主串指针 i 不动（不回溯），令 j = next[j]，再比较 s[i] 与 p[j]。\n\n关键点：\n1. 主串指针不回溯——这是 KMP 的核心，失配后只移动模式串。\n2. 可能连续跳转：若 j = next[j] 后仍失配，就继续 j = next[j]，直到 j = -1（此时 i 前进一位、j 回到 0）或匹配成功。不是只回退一位。\n3. 为什么能这样跳：next[j] 保证 p[0..next[j]-1] 与 p[j-next[j]..j-1] 相等，而这段已经和主串匹配过，所以模式串可以直接滑到该位置继续比较。\n\n约定差异：若模式串从 1 开始编号，next[1] = 0，next[j] 为“前 j-1 个字符的最长相等前后缀长度 + 1”，跳转仍是 j = next[j]，只是数值整体差 1，混用会导致错位。\n\nnextval 是 next 的改进：当 p[j] = p[next[j]] 时，跳到 next[j] 后必然再次失配，故 nextval[j] = nextval[next[j]]，跳过无效比较；跳转方式不变，只是跳得更远。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中 KMP 节点与模式匹配依赖边的引文：失配时主串不回溯、用 next 指示模式串下一比较位置。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1281,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:14:11.049126+00:00",
+                "route_path": "model",
+                "duration_ms": 1119
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问 KMP 失配跳转机制，属概念讲解；知识包已给出 next 含义与主串不回溯的引文，可直接解释并说明约定差异。",
+            "expected_observation": "学生理解失配时主串不回溯、模式串按 next 连续跳转，并能区分下标约定与 nextval",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中 KMP 节点与模式匹配依赖边的引文：失配时主串不回溯、用 next 指示模式串下一比较位置。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中 KMP 节点与模式匹配依赖边的引文：失配时主串不回溯、用 next 指示模式串下一比较位置。",
+            "evidence_refs": [
+              "ev:1",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:kmp_string",
+      "stu_id": 66,
+      "message": "模式匹配和串有什么关系？请讲讲。",
+      "turn_id": "turn-733b1dec8c104b8e9eca7850",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "串是内容受限的线性表：它仍是有限序列，只是每个元素限定为字符，因此线性表上的运算思路可以迁移到串上。模式匹配是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题。实现上，BF（朴素匹配）逐位对齐比较，最坏 O(n·m)；KMP 利用已匹配部分的信息，失配时主串指针不回溯，只让模式串按 next 数组跳转，总复杂度 O(n+m)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中串、线性表与模式匹配的引文及事实卡复杂度说明。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 2,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "b0187f8d-f574-4771-af9b-4aa76c7ec9c2",
+            "node_name": "模式匹配"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1483,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:14:18.351355+00:00",
+                "route_path": "model",
+                "duration_ms": 1293
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问模式匹配与串的关系，知识包已给出串、线性表与模式匹配的引文及 BF/KMP 复杂度，可直接讲解。",
+            "expected_observation": "学生能说出串与线性表的关系，以及 BF 与 KMP 在失配处理与复杂度上的区别",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中串、线性表与模式匹配的引文及事实卡复杂度说明。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中串、线性表与模式匹配的引文及事实卡复杂度说明。",
+            "evidence_refs": [
+              "ev:1",
+              "ev:2",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:kmp_string2",
+      "stu_id": 66,
+      "message": "KMP算法和串有什么关系？请讲讲。",
+      "turn_id": "turn-5203436d591f45069c646fda",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "**串**是由零个或多个字符组成的有限序列，记作 s = \"a₁a₂…aₙ\"；含零个字符的是空串，只含空格的是空格串（不是空串）。\n\n**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题。**KMP 算法**是模式匹配的一种高效实现：失配时主串指针**不回溯**，而是利用 **next 数组**指示模式串下一个参与比较的位置。\n\nnext 数组建立在**模式串自身的前后缀结构**上：next[j] 的含义是模式串前 j−1 个字符中最长相等前后缀的长度加 1（视约定）。所以失配时不是把模式串整体后移一位重来，而是沿 next 跳到“已匹配部分的最长相等前后缀”处继续比较。\n\n**易错提醒**：next[0] 用 -1 还是 0、next[j] 是长度还是长度+1，不同约定不要混用；模式串下标从 0 开始时需整体调整；失配时不要错误地回退主串指针；next 与 nextval 也不要混用。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中串、模式匹配与 KMP 的引文及 next 数组要点讲解。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1219,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:14:24.800827+00:00",
+                "route_path": "model",
+                "duration_ms": 1057
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问 KMP 与串的关系，知识包已给出串、模式匹配、KMP 的引文与 next 数组要点，可直接讲解并提醒下标约定。",
+            "expected_observation": "学生能说出串与模式匹配的关系，以及 KMP 失配时主串不回溯、沿 next 跳转的要点",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中串、模式匹配与 KMP 的引文及 next 数组要点讲解。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中串、模式匹配与 KMP 的引文及 next 数组要点讲解。",
+            "evidence_refs": [
+              "ev:1",
+              "ev:2",
+              "ev:3",
+              "ev:5"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "extra2:kmp_quick",
+      "stu_id": 66,
+      "message": "KMP算法和快速排序有什么区别？",
+      "turn_id": "turn-8154821662de457e99502f8b",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "两者解决的是完全不同的问题，图谱未登记它们之间的关系，下面用通用知识对比。\n\n**解决的问题不同**\n- KMP 是串的模式匹配算法：在主串中找模式串首次出现的位置，输入是字符序列，输出是匹配位置。\n- 快速排序是排序算法：把一组元素按大小排好序，输入是待排序序列，输出是有序序列。\n\n**核心思想不同**\n- KMP 靠 next 数组（前缀函数）：匹配失配时，模式串指针按 next 跳转，主串指针不回溯，从而避免重复比较，时间复杂度 O(n+m)。\n- 快速排序靠分治与划分：每趟选枢轴，通过一趟划分使枢轴左侧都不大于它、右侧都不小于它，枢轴归位，再递归左右子表。平均 O(n log n)，最坏 O(n²)。\n\n**空间开销不同**\n- KMP 需要 next 数组，空间 O(m)。\n- 快速排序的额外空间主要来自递归调用栈，平均 O(log n)，最坏 O(n)。\n\n一句话：KMP 是“在串里找子串”，快排是“把序列排好序”，一个用失配跳转，一个用划分递归。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "知识包中 KMP算法 与 快速排序 的 relation 为 null，图谱未登记两者关系；快速排序的划分与递归栈描述引用当前节点证据，KMP 部分为通用知识。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1641,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T04:14:30.169080+00:00",
+                "route_path": "model",
+                "duration_ms": 1414
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生问两个算法的区别，知识包中 KMP 与快速排序的图上关系为 null，需用通用知识对比并声明图谱未登记。",
+            "expected_observation": "学生能说出两者解决的问题不同，以及 KMP 失配跳转与快排划分递归的核心差异",
+            "answer_basis": {
+              "mode": "unregistered_relation_general_knowledge",
+              "note": "知识包中 KMP算法 与 快速排序 的 relation 为 null，图谱未登记两者关系；快速排序的划分与递归栈描述引用当前节点证据，KMP 部分为通用知识。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "unregistered_relation_general_knowledge",
+            "note": "知识包中 KMP算法 与 快速排序 的 relation 为 null，图谱未登记两者关系；快速排序的划分与递归栈描述引用当前节点证据，KMP 部分为通用知识。",
+            "evidence_refs": [
+              "ev:4",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "mastery_before": {
+      "66": "102|be81d3d87ef6fc3efb2e951df9fd6cbf",
+      "67": "268|9f256238c78aeac319854c869faf7c9d"
+    },
+    "mastery_after": {
+      "66": "102|be81d3d87ef6fc3efb2e951df9fd6cbf",
+      "67": "268|9f256238c78aeac319854c869faf7c9d"
+    },
+    "mastery_unchanged": true
+  }
+}

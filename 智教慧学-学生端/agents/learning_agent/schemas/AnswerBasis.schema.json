@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "mode": {
+      "enum": [
+        "graph_verified",
+        "unregistered_relation_general_knowledge",
+        "no_basis"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "maxLength": 240,
+      "title": "Note",
+      "type": "string"
+    }
+  },
+  "required": [
+    "mode"
+  ],
+  "title": "AnswerBasis",
+  "type": "object"
+}

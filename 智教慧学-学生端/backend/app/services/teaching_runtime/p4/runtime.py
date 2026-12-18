@@ -242,6 +242,102 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
 
     # ------------------------------------------------------------------ 状态
 
+    async def _knowledge_pack_bundle(
+        self,
+        turn,
+        state: RuntimeGraphState,
+        message: str,
+        *,
+        node_uid: str | None = None,
+        section_uid: str | None = None,
+        focus: str | None = None,
+        capability: str | None = None,
+        diagnostic: bool = False,
+        step: int | None = None,
+        field: str | None = None,
+        chosen: str | None = None,
+        expected: str | None = None,
+        allowed_action_names: list[str] | None = None,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """本轮知识小包只算一次；独立验证/提示受限时完全不提供小包。"""
+        if state.get("hints_only"):
+            return None, None
+        try:
+            independent = await self._independent_check(
+                int(state["student_id"]), int(state["course_id"]), state=state,
+            )
+        except Exception:  # noqa: BLE001 — 独立验证判定异常按不泄露处理
+            independent = True
+        if independent:
+            return None, None
+        task_context = state.get("task_context") or {}
+        teaching = TeachingState.model_validate(state["teaching"])
+        resolved_node = (
+            node_uid
+            or str(task_context.get("node_uid") or "").strip()
+            or str(teaching.goal.node_uid or "").strip()
+            or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else "")
+        ) or None
+        resolved_section = (
+            section_uid
+            or task_context.get("section_uid")
+            or self._section_uid
+            or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
+        )
+        cache_key = (
+            getattr(turn, "id", None) or state.get("turn_id"),
+            str(focus or ""),
+            step,
+            field,
+            chosen,
+            expected,
+            diagnostic,
+        )
+        cached = state.get("_knowledge_pack_bundle")
+        if isinstance(cached, dict) and cached.get("key") == cache_key:
+            cached_pack = cached.get("pack")
+            if isinstance(cached_pack, dict) and capability is not None:
+                from app.services.kg_knowledge_pack_pure import allowed_actions_for
+                cached_pack = {
+                    **cached_pack,
+                    "allowed_actions": allowed_actions_for(capability, allowed_action_names),
+                }
+            return cached_pack, cached.get("gap")
+        from app.services.kg_knowledge_pack import KnowledgePackService
+        from app.services.kg_knowledge_pack_pure import empty_knowledge_pack
+
+        course_id = int(state["course_id"])
+        try:
+            pack, gap = await KnowledgePackService().build_with_gap(
+                self.db, int(state["student_id"]), course_id=course_id,
+                node_uid=resolved_node, section_uid=resolved_section, focus=focus,
+                message=message, step=step, field=field, chosen=chosen, expected=expected,
+                capability=capability, allowed_action_names=allowed_action_names, max_depth=2,
+            )
+        except Exception:  # noqa: BLE001 — 任何小包异常都降级为 graph_unavailable，不阻断回合
+            pack, gap = empty_knowledge_pack(course_id, "graph_unavailable"), None
+        state["_knowledge_pack_bundle"] = {"key": cache_key, "pack": pack, "gap": gap}
+        try:
+            graph = pack.get("graph") if isinstance(pack.get("graph"), dict) else {}
+            await self._event(turn, "knowledge_pack_built", {
+                "schema_version": pack.get("schema_version"),
+                "status": pack.get("status"),
+                "snapshot_version": graph.get("snapshot_version") or "",
+                "stale": bool(graph.get("stale")),
+                "prerequisites": len(pack.get("prerequisites") or []),
+                "neighbors": len(pack.get("neighbors") or []),
+                "counterparts": len(pack.get("counterparts") or []),
+                "actions": len(pack.get("allowed_actions") or []),
+                "evidence_refs": len(pack.get("evidence_refs") or []),
+                "node_uid": (pack.get("current") or {}).get("node_uid")
+                if isinstance(pack.get("current"), dict) else None,
+                "node_name": (pack.get("current") or {}).get("node_name")
+                if isinstance(pack.get("current"), dict) else None,
+            }, commit=False)
+        except Exception:  # noqa: BLE001 — 测试替身/无事件通道时不阻断
+            pass
+        return pack, gap
+
     async def _initial_state(self, turn) -> RuntimeGraphState:
         state = await super()._initial_state(turn)
         context = await self._turn_context(turn, lock=False)
@@ -690,6 +786,8 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             return await self._resume_scenario_practice(turn, state, practice, learner_text, resume_selected)
         if resume and (probe := wait_payload.get("prerequisite_probe")):
             return await self._resume_prerequisite_probe(turn, state, resume, probe)
+        if resume and (misconception := wait_payload.get("misconception_probe")):
+            return await self._resume_misconception_probe(turn, state, resume, misconception)
         if not resume and command.get("kind") == "practice_example":
             options = command.get("arguments") or {}
             return await self._start_scenario_practice(
@@ -761,7 +859,21 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                     turn, state, f"{pilot.TOPICS[method]}核对 {learner_text}", clarification_retry=True,
                 )
             return self._checkpoint_pilot_result(state, "已结束题面补充，可以继续原有学习流程。", method)
-        if (not resume and command.get("kind") in (None, "auto") and state.get("capability") in ("auto", "practice")
+        if (not resume and command.get("kind") in (None, "auto")
+                and turn.conversation_id.startswith("chat-")
+                and not state.get("current_action") and not state.get("pending_actions")
+                and not state.get("hints_only")
+                and re.search(r"易错点|常见错误|误区|错因检查|易混淆", learner_text)
+                and (state.get("capability") in (None, "auto", "practice", "tutor")
+                     or re.search(r"检查|一道|出题|考考", learner_text))):
+            probe_state = await self._issue_misconception_probe(
+                turn, {**state, "capability": "practice", "capability_source": "explicit"},
+                learner_text,
+            )
+            if probe_state is not None:
+                return probe_state
+        if (not resume and command.get("kind") in (None, "auto")
+                and state.get("capability") in ("auto", "practice")
                 and turn.conversation_id.startswith("chat-") and _NEXT_PRACTICE.fullmatch(learner_text.strip())
                 and not self._has_started_task(state)
                 and not ((turn.input or {}).get("material") or state.get("visual_spec") or state.get("example_id"))):
@@ -948,7 +1060,9 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                     message = original
                 state["message"] = message
             topic = await self._remember_topic(turn, state, message)
-            if (capability in {"tutor", "diagnose", "practice"} and topic.get("algorithm") == "bfs"
+            if (((capability in {"tutor", "practice"})
+                 or (capability == "diagnose" and re.search(r"卡在|卡哪|错在|错哪|核对|定向补练", message)))
+                    and topic.get("algorithm") == "bfs"
                     and BFS_COACH_REQUEST.search(message)
                     and not await self._independent_check(turn.stu_id, state["course_id"], state=state)):
                 teaching = TeachingState.model_validate(state["teaching"])
@@ -1306,6 +1420,31 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             set() if focus or clarification_only else
             {"demonstrate_process"} if generic_demo else {"simulate_example"} if repair_demo else None
         )
+        knowledge_pack = None
+        builder = getattr(self, "_knowledge_pack_bundle", None)
+        if builder is None:
+            from app.services.kg_knowledge_pack import KnowledgePackService
+            try:
+                knowledge_pack, _ = await KnowledgePackService().build_with_gap(
+                    self.db, int(state["student_id"]), course_id=int(state["course_id"]),
+                    node_uid=str((state.get("task_context") or {}).get("node_uid") or "") or None,
+                    section_uid=section_uid, focus=focus, message=message,
+                    capability=capability,
+                    allowed_action_names=sorted(allowed_action_names) if allowed_action_names is not None else None,
+                )
+            except Exception:  # noqa: BLE001
+                knowledge_pack = None
+        else:
+            try:
+                knowledge_pack, _ = await builder(
+                    turn, state, message, node_uid=str(
+                        (state.get("task_context") or {}).get("node_uid") or ""
+                    ) or None, section_uid=section_uid, focus=focus,
+                    capability=capability,
+                    allowed_action_names=sorted(allowed_action_names) if allowed_action_names is not None else None,
+                )
+            except Exception:  # noqa: BLE001 — 小包异常不阻断协调者
+                knowledge_pack = None
         payload = build_step_input(
             state=teaching, message=message, last_observation=observation,
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
@@ -1321,6 +1460,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
             allowed_action_names=allowed_action_names,
             allow_experts=not (focus or generic_demo or repair_demo or clarification_only),
             turn_context=addons,
+            knowledge_pack=knowledge_pack,
         )
         if payload["context_budget"].get("fits") is False:
             if focus:
@@ -1446,8 +1586,29 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 independent_check=independent_check or bool(state.get("hints_only")),
                 section_uid=section_uid,
                 finalize_only=finalize_only,
+                knowledge_pack=knowledge_pack,
+                answer_basis_message=str((turn.input or {}).get("message") or message),
             )
         except CoordinatorError as exc:
+            if str(exc).startswith("ANSWER_BASIS:"):
+                if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
+                    return await self._coordinator_decision(
+                        turn, state, repair_error=make_repair_error(exc),
+                        model_attempts=model_attempts + 1)
+                await self._event(turn, "answer_basis_degraded", {
+                    "reason": "validation_failure",
+                    "error": str(exc)[:300],
+                }, commit=False)
+                return await self._apply_decision(turn, state, TeachingDecision(
+                    kind="wait", strategy="clarify",
+                    rationale="图谱依据声明不合法，降级为澄清，不展示假的图谱依据。",
+                    expected_observation="学生补充具体知识点或问题后，再用可核验依据回答。",
+                    wait=WaitDirective(
+                        kind="clarification",
+                        prompt="图上暂时没有可核验的依据，我先不展开关系判断。请补充你指的是哪两个知识点或具体问题。",
+                        expected_fields=["question"],
+                    ),
+                ))
             if focus:
                 return await self._reading_fallback(state, focus)
             if state.get("stream_published"):
@@ -1503,6 +1664,7 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                         state=teaching, message=message, available_tool_names=set(),
                         remaining=self._remaining(state), independent_check=False,
                         section_uid=section_uid, finalize_only=finalize_only,
+                        knowledge_pack=payload.get("knowledge_pack"),
                     )
                 except ValueError:
                     return
@@ -1570,7 +1732,15 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         await self._event(turn, "strategy_selected", {
             "intent": decision.strategy, "rationale": decision.rationale[:300],
             "expected_observation": decision.expected_observation[:300],
+            **({"answer_basis": decision.answer_basis.model_dump(mode="json")}
+               if decision.answer_basis is not None else {}),
         })
+        if decision.answer_basis is not None:
+            await self._event(turn, "answer_basis_selected", {
+                "mode": decision.answer_basis.mode,
+                "note": decision.answer_basis.note[:240],
+                "evidence_refs": list(decision.evidence_refs)[:8],
+            }, commit=False)
         for artifact_id in stale.get("artifacts", []):
             await self._event(turn, "artifact_stale", {"artifact_id": artifact_id})
         await self._event(turn, "budget_updated", self._remaining(state))
@@ -1633,12 +1803,15 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
                 "source_refs": artifact.source_refs, "dependency_refs": artifact.dependency_refs,
                 "data": artifact.data,
             }
-        return {**state, "phase": "decided", "decision": {
+        base_decision: dict[str, Any] = {
             "kind": "finish", "text": text,
             "artifact_type": artifact.type if artifact else
             ("teaching_response" if decision.kind in ("respond", "refuse") else "teaching_finish"),
             "artifact_status": "draft", "artifact": result_artifact,
-        }}
+        }
+        if decision.answer_basis is not None:
+            base_decision["answer_basis"] = decision.answer_basis.model_dump(mode="json")
+        return {**state, "phase": "decided", "decision": base_decision}
 
     # ------------------------------------------------------------------ 工具/专家
 

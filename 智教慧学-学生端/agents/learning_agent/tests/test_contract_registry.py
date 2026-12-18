@@ -19,6 +19,8 @@ class ContractRegistryTests(unittest.TestCase):
         self.assertIn("personalization_context", TeachingStepInput.model_fields)
         self.assertIn("teaching_policy", TeachingStepInput.model_fields)
         self.assertIn("context_budget", TeachingStepInput.model_fields)
+        self.assertIn("knowledge_pack", TeachingStepInput.model_fields)
+        self.assertIn("knowledge_pack", RouteCapabilityInput.model_fields)
         self.assertIn("messages", WorkspaceStepInput.model_fields)
         self.assertIn("message", RouteCapabilityInput.model_fields)
 

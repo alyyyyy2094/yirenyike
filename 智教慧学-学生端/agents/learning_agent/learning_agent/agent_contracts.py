@@ -1,6 +1,6 @@
 """Agent 对外合同统一导出；避免注册表与实际 Schema 漂移。"""
 from .capability_router import CapabilityRouteDecision, RouteCapabilityInput
-from .teaching_step import TeachingStepDecision, TeachingStepInput
+from .teaching_step import AnswerBasis, TeachingStepDecision, TeachingStepInput
 from .workspace_step import WorkspaceDecision, WorkspaceStepInput
 
 # 命名对齐合同文档；实际类名保留历史兼容。
@@ -31,6 +31,7 @@ AGENT_ROUTES: tuple[tuple[str, str], ...] = (
 
 __all__ = [
     "AGENT_ROUTES",
+    "AnswerBasis",
     "CapabilityRouteDecision",
     "RouteCapabilityInput",
     "RouteCapabilityDecision",

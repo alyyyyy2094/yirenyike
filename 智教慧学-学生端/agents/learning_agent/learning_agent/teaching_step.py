@@ -32,6 +32,19 @@ class TeachingStepInput(BaseModel):
     context_budget: dict = Field(default_factory=dict)
     turn_context: dict | None = Field(default=None, max_length=12)
     repair_error: str | None = Field(default=None, max_length=500)
+    knowledge_pack: dict | None = Field(default=None)
+
+    @field_validator("knowledge_pack", mode="before")
+    @classmethod
+    def validate_knowledge_pack(cls, value):
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise ValueError("knowledge_pack 必须是对象")
+        size = len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+        if size > 8192:
+            raise ValueError("knowledge_pack 超过大小上限")
+        return value
 
 
 class HypothesisUpdate(BaseModel):
@@ -146,6 +159,17 @@ class ArtifactDraft(BaseModel):
                 "data": data}
 
 
+class AnswerBasis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal[
+        "graph_verified",
+        "unregistered_relation_general_knowledge",
+        "no_basis",
+    ]
+    note: str = Field(default="", max_length=240)
+
+
 class TeachingStepDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -165,6 +189,7 @@ class TeachingStepDecision(BaseModel):
     reply: str = Field(default="", max_length=3000)
     artifact: ArtifactDraft | None = None
     expected_observation: str = Field(default="", max_length=300)
+    answer_basis: AnswerBasis | None = None
 
     @field_validator("wait", mode="before")
     @classmethod
@@ -261,7 +286,11 @@ condition_update 的 source_quote 必须逐字出现在本轮 message 中；new_
 不要输出正确答案、选项字母、标准解析或“已掌握/已通过”；不要创建任务、提交作答或写账本。
 如果 permissions.finalize_only 为 true，这是最后一次协调者调用：只能输出 finish、respond 或 refuse，不能再调用工具/专家或等待；请基于已有观测给出可核实结果与缺口。
 如果 repair_error 非空，只修正该结构/校验错误，不改变教学意图。
-输出示例：{"schema_version":"teaching-step/1.0.0","kind":"wait","strategy":"predict","rationale":"已有第 3 步错答证据，先让学生预测下一次出队节点","evidence_refs":["ev1"],"hypothesis_updates":[],"condition_update":null,"action":null,"expert":null,"wait":{"kind":"learner_answer","prompt":"下一次出队的是谁？队列里还剩谁？","expected_fields":["node","queue"],"binding":{}},"reply":"","artifact":null,"expected_observation":"学生给出下一次出队节点与队列内容"}"""
+knowledge_pack 是后端已核验的小包：只在包中列出的 current、prerequisites、neighbors、counterparts、micro_topics、evidence_refs、allowed_actions 内选择；不得创造包外的节点、关系、原句或动作。status 不是 ok 时按无图谱降级，不得引用包内内容，也不得声明 graph_verified。evidence.status=quoted 才允许引用 quote 与原句；relation_only 只能说“图上登记了这条关系，没有原句”，不得补写原句。card.tier=none 不得引用卡片字段；card.tier=light 时空数组不代表“没有易错点”；mastery.status=unseen 不得说“薄弱/没学会”，ambiguous 不猜。先修、对比、出题时先看 prerequisites、counterparts（relation=null 表示图上未登记两者关系）、current.card.common_errors 与 micro_topics.misconceptions；allowed_actions 之外的策略动作不选。独立验证期不提供小包或答案。
+answer_basis 是结构化依据声明：当 knowledge_pack.status=ok、kind 为 respond/finish 且 strategy 为 contrast/explain/prerequisite 时必须填写 {"mode":"graph_verified|unregistered_relation_general_knowledge|no_basis","note":""}。graph_verified 必须把 knowledge_pack.evidence_refs 中至少一个 id 放进顶层 evidence_refs；unregistered_relation_general_knowledge 表示图上确无该关系证据、用通用知识说明，reply 必须包含“图谱未登记”，可引用当前知识点事实卡作为概念背景但不能把未登记关系标为图谱有据；no_basis 只用于拒绝、澄清或明确说明暂无依据。小包不可用时答案依据可省略，不显示假标签。
+如果提问对比/询问两个知识点的关系，且 counterparts 中提到的节点 relation=null，必须使用 unregistered_relation_general_knowledge 并在 reply 写“图谱未登记”，不要因为 current 自身的卡片证据就标 graph_verified；若该 counterpart 的 relation 非空并有 quoted 原句，则用 graph_verified 并引用对应 evidence_refs id。
+回复正文优先只使用 knowledge_pack 里的节点、关系和证据；不要主动引入小包外的其他图谱知识点/算法名称（如 DFS、栈、BF 等）做对比或延伸。通用知识只用于解释包内概念的步骤、公式或复杂度推导，不得写成图谱原句或图谱登记关系；如确需对比小包外概念，须明确标注“通用知识补充，图谱未登记”并仅用于背景说明。
+输出示例：{"schema_version":"teaching-step/1.0.0","kind":"wait","strategy":"predict","rationale":"已有第 3 步错答证据，先让学生预测下一次出队节点","evidence_refs":["ev1"],"hypothesis_updates":[],"condition_update":null,"action":null,"expert":null,"wait":{"kind":"learner_answer","prompt":"下一次出队的是谁？队列里还剩谁？","expected_fields":["node","queue"],"binding":{}},"reply":"","artifact":null,"expected_observation":"学生给出下一次出队节点与队列内容","answer_basis":null}"""
 
 
 def _system_prompt(capability: str) -> str:
@@ -278,6 +307,8 @@ def _messages(inputs: TeachingStepInput, *, stream: bool = False) -> list[dict]:
     excluded = {"student_id", "role"}
     if not inputs.turn_context:
         excluded.add("turn_context")
+    if inputs.knowledge_pack is None:
+        excluded.add("knowledge_pack")
     data = json.dumps(inputs.model_dump(exclude=excluded), ensure_ascii=False)
     if len(data) > 24000:
         raise ValueError("协调者委托内容过长")

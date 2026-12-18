@@ -275,7 +275,7 @@ learning_agent/
 
 局部规划仍只允许learn/practice；提示词及双端校验拒绝把补习练习称作“做/充当/算作独立验证”的已观察错误，原完成策略保持冻结。这类有限文本守卫不能证明所有理由都正确，真实模型建议仍需复核。
 
-`schemas/` 当前共 63 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图、教学协调者/能力路由/工作台副驾合同及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。2026-12-02 已删除 `DiagnosisInput`、`DiagnosisResult`、`TutoringInput`、`TutoringResult` 四份旧角色契约快照，数量由 67 降到 63。用 `python -m learning_agent.cli export-schemas` 重新生成；`tests/test_schema_snapshot.py` 会阻止仓库快照漂移。2026-12-01 小节问答/辅导新增可选 `checkpoint_feedback`（`label/hint/submitted_at`），只作为上一次检查点偏差的待核对线索，不写成确定错因或掌握结论。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+`schemas/` 当前共 64 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解、小节自由问答、BFS 绘图意图、教学协调者/能力路由/工作台副驾合同及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。2026-12-02 已删除 `DiagnosisInput`、`DiagnosisResult`、`TutoringInput`、`TutoringResult` 四份旧角色契约快照，数量由 67 降到 63；2026-12-18 新增 `AnswerBasis.schema.json`，数量为 64。用 `python -m learning_agent.cli export-schemas` 重新生成；`tests/test_schema_snapshot.py` 会阻止仓库快照漂移。2026-12-01 小节问答/辅导新增可选 `checkpoint_feedback`（`label/hint/submitted_at`），只作为上一次检查点偏差的待核对线索，不写成确定错因或掌握结论。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `local_replanning.py` 的 `LlmLocalReplanner` 只消费后端提供的已提交证据摘要、冻结策略、原活动锚点和合法候选，输出 `LocalDraft`（proposed/no_change/needs_resources）。最多选择两个 learn/practice，不生成试题或独立验证，不降低通过要求；校验总时间、版本和身份。`/replan-local` 与其他真实接口使用相同服务令牌/学生委托检查，缺 Key 零调用，非法输出不修补重发。完整 JSON 外壳与字段见关联接口。
 
@@ -285,6 +285,8 @@ learning_agent/
 ## 教学动作路由
 
 `/route-capability` 与 `/teaching/step` 支持可选 `turn_context`。后端负责投影同会话引用、公开等待、实际结果、授权工具及预算，默认启用的后端需要配合支持该字段的 Agent。滚动升级时先更新 Agent，或暂设 `TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED=false`。关闭时两端使用原输入，详见[内部接口](../../docs/interfaces/工作台ReAct上下文投影-接口-2026-12-08.md)。
+
+2026-12-18 起 `/route-capability` 与 `/teaching/step` 新增可选 `knowledge_pack`（`knowledge-pack.v1`，dict，`json.dumps(ensure_ascii=False).encode()` ≤ 8192 字节；旧请求不传时字段不发送且行为不变）；`/teaching/step` 输出新增可选 `answer_basis`（`graph_verified | unregistered_relation_general_knowledge | no_basis` + ≤240 字符 `note`，严格 `extra="forbid"`）。小包不可用、无 `knowledge_pack` 的旧路径不要求该字段。提示词只允许使用包内节点/关系/动作，`quoted` 才可写原句/`chunk_id`，`relation_only` 不补原句，`unseen` 不说薄弱，`counterparts.relation=null` 时对比须标“图谱未登记”并用 `unregistered_relation_general_knowledge`；回复正文优先只使用包内节点/关系，通用知识补充不得冒充图谱证据。接口见[知识图谱小包与 Agent 融合](../../docs/interfaces/知识图谱小包与Agent融合-接口-2026-12-18.md)。
 
 工作台演示使用已有 `actions[].instruction` 和 `method`，保留学生对旧算例的原始修改。遇到后端拦截的演示，`/teaching/step` 可在 `last_observation.kind=demo_mismatch` 中收到预期、实参和差异，在本轮权限内补救一次。如果执行层无法核验演示引用，协调者通过 `last_observation.kind=demo_reference_unavailable` 收到原因，只能澄清原始数据或询问是否换新例。题型约束没有匹配候选时通过 `last_observation.kind=practice_constraint_unmet` 反馈；解释已校验的归并演示时可引用 `turn_context.reference.first_split`。详见[演示约束与结果校验](../../docs/interfaces/工作台意图执行与结果校验-接口-2026-12-08.md)。
 

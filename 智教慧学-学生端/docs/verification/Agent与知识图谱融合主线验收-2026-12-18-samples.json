@@ -1,0 +1,3323 @@
+{
+  "samples": [
+    {
+      "label": "bfs:diagnose",
+      "text": "诊断（只读，不写掌握度）\n事实：作答 7 次，正确 0 次\n事实：作答 10 次，正确 1 次\n事实：作答 11 次，正确 0 次\n事实：作答 12 次，正确 0 次\n事实：作答 9 次，正确 1 次\n暂定假设：主要问题集中在「下列属于数据的逻辑结构（而非存储结构）的是？」；错题 3；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「顺序存储和链式存储总是分不清」；错题 3；开放卡点 1；掌握度 0.7/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「算法具有哪些特性？」；错题 1；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「不会估算法的时间复杂度，O(n) 和 O(n²) 分不清」；错题 4；开放卡点 1；掌握度 0.4/5（薄弱）；近期无判分作答。\n未知：\n未知：是否为前置缺口尚未验证；本诊断不写掌握度。\n下一步：先做一道独立验证或补先修，再根据结果更新判断。",
+      "answer_basis": null,
+      "strategy": "clarify",
+      "capability": "diagnose"
+    },
+    {
+      "label": "bfs:route",
+      "text": "广度优先搜索（BFS）像树的层次遍历：访问起点后，把它全部未访问的邻接点依次入队，再按入队次序逐个出队扩展。实现依赖队列，复杂度同为邻接表 O(n + e)、矩阵 O(n²)。\n\n队列是只允许一端插入、另一端删除的线性表，遵循先进先出（FIFO）。正因为先入队的先出队，同一层的顶点会先于下一层被扩展，从而保证先访问完当前层再进入下一层。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "引用知识包中 BFS 依赖队列的教材原句与队列 FIFO 定义。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "bfs:contrast_unregistered",
+      "text": "两者是不同类别的算法，图谱未登记它们之间的关系，下面用通用知识对比。\n\n- 问题对象：广度优先搜索（BFS）处理图，从某顶点出发访问图中所有顶点且各访问一次；冒泡排序处理线性序列，把元素排成有序。\n- 目标：BFS 是遍历，按层扩展访问顶点，无权图中首次到达即最短路径；冒泡排序是排序，通过相邻元素比较交换消除逆序。\n- 核心数据结构：BFS 依赖队列，访问起点后把全部未访问邻接点入队，再按入队次序扩展；冒泡排序只用数组本身，靠相邻比较与交换。\n- 基本操作：BFS 是出队、扫描邻接点、入队；冒泡排序是相邻两元素比较、必要时交换，多趟扫描。\n- 复杂度：BFS 邻接表 O(n+e)、邻接矩阵 O(n²)；冒泡排序平均与最坏 O(n²)，最好 O(n)（已有序且带提前结束标志）。\n\n一句话：BFS 是“按层扩展的图遍历”，冒泡排序是“相邻交换的序列排序”。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "知识包中冒泡排序与广度优先搜索的 relation 为 null，图上未登记两者关系；BFS 的队列与复杂度要点来自课程事实卡，冒泡排序部分为通用知识补充。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "bfs:contrast_graph",
+      "text": "广度优先搜索（BFS）按层扩展，而“按层”的顺序正好由队列的先进先出保证：访问起点后，把它的全部未访问邻接点依次入队；之后每次从队头取出一个顶点，再把它未访问的邻接点入队。这样先入队的顶点先被扩展，同一层的顶点会先于下一层被处理完，所以 BFS 实现依赖队列。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "知识包中广度优先搜索与队列登记为“使用”关系，并有课程讲义原句。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "bfs:misconception:resume",
+      "text": "判断正确：这确实是「广度优先搜索」登记过的易错点。接下来先避开它，再回到当前学习内容。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "bfs:extra_mark",
+      "text": "因为图可能非连通且存在回路，遍历要求每个顶点只访问一次，所以需要访问标记数组防止重复访问。\n\n具体来说：BFS 访问起点后，把它的全部未访问邻接点入队，再按入队次序逐个扩展。如果没有标记，一个顶点可能被多个邻接点再次发现并入队，队列里出现重复顶点，扩展次数失控，遇到回路甚至会无限循环。\n\n做法是：顶点入队（或访问）时就在标记数组中置位，之后发现它已被标记就跳过。这样每个顶点只入队、只扩展一次，BFS 才能按层推进，复杂度保持为邻接表 O(n+e)、邻接矩阵 O(n²)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中“广度优先搜索”使用“访问标记数组”的课程讲义原句及 BFS 步骤原句。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "bfs:extra_fifo",
+      "text": "队列的先进先出（FIFO）是它的操作原则：最先进入队列的元素最先被删除，入队在队尾、出队在队头。\n\n与栈对比：栈是后进先出（LIFO），入栈和出栈都在表尾同一端进行；队列则限制一端进、另一端出，队尾入队、队头出队。\n\n常见误区有两个：一是把队列的 FIFO 和栈的 LIFO 混淆；二是误以为队列的入队和出队在同一端进行。记住“队尾进、队头出”，就能和栈的“同一端进出”区分开。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中“先进先出”事实卡及队列、线性表相关 quoted 证据说明。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "bfs:practice_select",
+      "text": "为你选了一道BFS 手推新题。",
+      "answer_basis": null,
+      "strategy": "contrast",
+      "capability": "practice"
+    },
+    {
+      "label": "quick:diagnose",
+      "text": "诊断（只读，不写掌握度）\n事实：作答 7 次，正确 0 次\n事实：作答 10 次，正确 1 次\n事实：作答 11 次，正确 0 次\n事实：作答 12 次，正确 0 次\n事实：作答 9 次，正确 1 次\n暂定假设：主要问题集中在「下列属于数据的逻辑结构（而非存储结构）的是？」；错题 3；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「顺序存储和链式存储总是分不清」；错题 3；开放卡点 1；掌握度 0.7/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「算法具有哪些特性？」；错题 1；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「不会估算法的时间复杂度，O(n) 和 O(n²) 分不清」；错题 4；开放卡点 1；掌握度 0.4/5（薄弱）；近期无判分作答。\n未知：\n未知：是否为前置缺口尚未验证；本诊断不写掌握度。\n下一步：先做一道独立验证或补先修，再根据结果更新判断。",
+      "answer_basis": null,
+      "strategy": "clarify",
+      "capability": "diagnose"
+    },
+    {
+      "label": "quick:route",
+      "text": "一趟划分常取首元素作枢轴，先把它暂存，空出 low 位置。然后交替移动两个指针：high 从右向左找第一个小于枢轴的元素，放到 low 处；low 从左向右找第一个大于枢轴的元素，放到 high 处。重复直到 low 与 high 相遇，此时相遇位置就是枢轴应放的位置，把暂存的枢轴填入即可。这样枢轴左侧元素都不大于它、右侧都不小于它，枢轴就归位到最终位置，之后再递归处理左右两个子表。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中快速排序与划分的逐字说明，讲解枢轴归位机制。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "quick:contrast_unregistered",
+      "text": "核心区别在“怎么动元素”和“每趟得到什么”。\n\n**快速排序**：基于分治的划分交换排序。每趟选一个枢轴（常取首元素），通过一趟划分（交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；再对左右两个子表递归执行。平均时间复杂度 O(nlog₂n)，但递归调用栈带来平均 O(log₂n) 的空间开销。\n\n**冒泡排序**：只比较相邻元素，逆序就交换，每趟把最大（或最小）元素“冒”到一端，下一趟范围缩小一个。时间复杂度 O(n²)，通常原地 O(1) 空间。\n\n一句话：快速排序是“选枢轴、一趟划分归位、再递归左右子表”，冒泡排序是“相邻比较交换、逐趟冒泡”。（快速排序与冒泡排序的对比关系图谱未登记，冒泡部分为通用知识补充。）",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "快速排序有逐字证据；冒泡排序与快速排序的对比关系图谱未登记，冒泡部分用通用知识说明。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "quick:contrast_graph",
+      "text": "划分是快速排序的核心步骤，快速排序就是“划分 + 递归”的分治过程。每趟先选一个枢轴（常取首元素），通过一趟划分（交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；再对左右两个子表递归执行同样的划分，直到子表只剩一个元素或为空。所以划分负责“把枢轴放到最终位置并分成两半”，快速排序负责“对两半反复划分”，两者是步骤与整体算法的关系。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "知识包中快速排序与划分登记为“使用”关系，并有逐字证据。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "quick:misconception:resume",
+      "text": "先纠正一下：这确实是「快速排序」登记过的易错点，不是正确做法。后续练习里注意核对这一点。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "quick:extra_worst",
+      "text": "快速排序每趟划分把枢轴放到最终位置，再递归左右子表。若每次选的枢轴恰好是当前子表的最小或最大元素，划分就极不平衡：一侧为空，另一侧有 n-1 个元素，递归深度达到 n 层。每层划分都要扫描当前子表，比较次数约为 n+(n-1)+…+1≈n²/2，所以最坏时间复杂度是 O(n²)。当输入基本有序或基本逆序、又固定取首元素作枢轴时，最容易触发这种情况；可用随机选枢轴或三者取中规避。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中快速排序与划分关系的课程讲义原文，说明枢轴归位与递归左右子表。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "quick:extra_stable",
+      "text": "快速排序通常是不稳定排序。原因在划分过程：一趟划分通过交替移动 low/high 指针，把枢轴左侧元素变为不大于它、右侧不小于它，过程中枢轴会与远处元素交换位置；当存在相等元素时，这种跨距离交换可能把原本在前的相等元素换到后面，从而打乱它们的相对次序。即使划分规则允许相等元素落在枢轴两侧，递归后也无法保证相等元素保持原顺序。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "引用快速排序事实卡中关于划分与枢轴归位的课程讲义原文，说明划分交换导致不稳定。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "quick:practice_select",
+      "text": "先核对一个步骤。可以直接回答，也可以说「结束小测」。",
+      "answer_basis": null,
+      "strategy": "explain",
+      "capability": "practice"
+    },
+    {
+      "label": "kmp:diagnose",
+      "text": "诊断（只读，不写掌握度）\n事实：小节：4.1 串；状态：resolved。\n事实：最近错题 0 条；卡点 0 条；错题共性 0 条。\n事实：前置：模式匹配；掌握度 1.4/5；答过 6 次；状态 weak；证据：2. **KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置。\n暂定假设：可能与前置“模式匹配”未稳住有关；建议 probe_prerequisite，需检查题验证。\n未知：是否真正掌握仍需独立验证；本诊断不写掌握度。\n未知：是否为前置缺口尚未验证；本诊断不写掌握度。\n下一步：先做一道独立验证或补先修，再根据结果更新判断。\n为什么：2. **KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置。\n不补会怎样：扫描指针停位不准，会跳过待比较元素。\n下面是一道前置检查题（不计分、不写掌握度）。答对回当前知识点，答错先补这个前置。",
+      "answer_basis": null,
+      "strategy": "clarify",
+      "capability": "diagnose"
+    },
+    {
+      "label": "kmp:diagnose:resume",
+      "text": "前置“模式匹配”这一步还没稳住。先补这个前置，再回到“KMP算法”。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "strategy": "clarify",
+      "capability": "practice"
+    },
+    {
+      "label": "kmp:route",
+      "text": "## 一、先约定下标\n\n讲 next 之前必须先声明模式串下标从 0 还是从 1 开始，否则同一个 next 数组会整体错位。\n\n- **下标从 1 开始（教材常见）**：模式串 T[1..m]，next[j] 表示 T[1..j-1] 的最长相等前后缀长度 **加 1**，并规定 next[1] = 0。\n- **下标从 0 开始（代码常见）**：模式串 T[0..m-1]，next[j] 表示 T[0..j-1] 的最长相等前后缀长度 **不变**，并规定 next[0] = -1。\n\n两种约定本质相同，只是整体平移了一位。手算时先找最长相等前后缀长度，再按约定加 1 或不变。\n\n## 二、next[j] 的含义\n\nnext[j] 刻画的是**模式串自身的结构信息**：在 T[j] 处失配时，模式串前 j-1 个字符中，最长的“既是前缀又是后缀”的那段有多长。\n\n例如模式串 `ababaa`（下标从 1 开始）：\n\n| j | 前 j-1 个字符 | 最长相等前后缀 | 长度 | next[j]（+1 约定） |\n|---|---|---|---|---|\n| 1 | 空 | — | 0 | 0 |\n| 2 | a | 无 | 0 | 1 |\n| 3 | ab | 无 | 0 | 1 |\n| 4 | aba | a | 1 | 2 |\n| 5 | abab | ab | 2 | 3 |\n| 6 | ababa | aba | 3 | 4 |\n\n若下标从 0 开始，同一模式串的 next 为 `[-1,0,0,1,2,3]`，即上表整体减 1。\n\n## 三、失配时为什么主串指针不回溯\n\nKMP 的核心是：**失配时主串指针 i 不回溯，只让模式串指针 j 沿 next 跳转**。\n\n原因在于：当 T[1..j-1] 已经和主串 S[i-j+1..i-1] 匹配成功时，这段主串内容就等于 T[1..j-1]。而 T[1..j-1] 的最长相等前后缀长度为 k，说明它的前 k 个字符和后 k 个字符相同。于是主串中刚匹配过的那段末尾 k 个字符，必然等于模式串开头 k 个字符——**不需要回头重新比较，直接把模式串右移，让 T[k+1] 对准当前主串位置继续比即可**。\n\n跳转规则（下标从 1 开始）：\n\n- 若 S[i] == T[j]，i++，j++；\n- 若失配，j = next[j]，i 保持不变，继续比较；\n- 若 j 变为 0，说明模式串第一个字符就不匹配，i++，j 回到 1。\n\n这样主串指针只前进不后退，总比较次数为 O(n+m)，而朴素 BF 最坏是 O(n·m)。注意 KMP 的改进点是“主串不回溯”，并不保证任何输入下比较次数都更少。\n\n## 四、next 与 nextval 的区别\n\nnextval 是对 next 的进一步修正，解决“跳过去之后仍然失配”的无效比较。\n\n规则：若 T[j] == T[next[j]]，则 nextval[j] = nextval[next[j]]；否则 nextval[j] = next[j]。\n\n例如模式串 `aaaab`（下标从 1 开始）：\n\n- next = `0 1 2 3 4`\n- nextval = `0 0 0 0 4`\n\n在 `aaaa` 段失配时，next 会逐位回退、反复比较相同的 `a`；nextval 直接跳到第一个不同字符的位置，减少无效比较。两者含义不同：next 是“最长相等前后缀长度（按约定加 1）”，nextval 是在此基础上按字符是否相同做的压缩。\n\n## 五、next[0] 取 -1 还是 0\n\n这是约定差异，不是对错问题：\n\n- 下标从 0 开始、next 存“长度不变”时，next[0] = -1，表示第一个字符就失配、模式串无法再右移，主串指针前进；\n- 下标从 1 开始、next 存“长度加 1”时，next[1] = 0，表示同样含义。\n\n混用这两种约定是手算和写代码时最常见的错误：next 数组会整体错位一位，导致跳转位置错误。写代码前先声明下标起点，再决定 next[0] 取 -1 还是 0。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据 KMP 事实卡与课程讲义摘录讲解 next 含义及主串不回溯原理"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "kmp:contrast_graph",
+      "text": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题；**KMP 算法**是解决这个问题的算法之一，属于模式匹配的一种实现。\n\nKMP 的关键在于失配时的处理：失配时主串指针**不回溯**，利用 **next 数组**指示模式串下一个参与比较的位置。next 数组记录的是模式串自身的最长相等前后缀信息，所以失配后可以直接把模式串右移到合适位置继续比较，而不必像朴素 BF 那样把主串指针退回去重比。\n\n因此 KMP 的最坏时间复杂度为 O(n+m)，优于 BF 的 O(n·m)。注意 KMP 的改进点是“主串不回溯”，并不保证任何情况下比较次数都更少。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "模式匹配定义与KMP失配时主串不回溯、用next数组指示模式串下一比较位置，均有课程讲义逐字证据。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    },
+    {
+      "label": "kmp:contrast_unregistered",
+      "text": "两者是不同类别的算法，图谱未登记它们之间的关系，下面按你列的维度对比（KMP部分有课程依据，冒泡排序为通用知识补充）。\n\n1. 问题类型：KMP是串的模式匹配算法，在主串中找模式串首次出现的位置；冒泡排序是排序算法，把序列排成有序。\n2. 处理对象：KMP处理字符序列（主串与模式串）；冒泡排序处理可比较大小的元素序列。\n3. 核心机制：KMP用next数组记录模式串最长相等前后缀信息，失配时主串指针不回溯，只移动模式串；冒泡排序反复比较相邻元素并交换，每趟把最大（或最小）元素“冒”到末端。\n4. 时间复杂度：KMP最坏O(n+m)（n为主串长，m为模式串长）；冒泡排序最坏O(n²)，最好O(n)（带提前退出标志时）。\n5. 改进点：KMP的改进是“主串不回溯”，不是比较次数一定更少，还可进一步用nextval优化；冒泡排序的改进是设置交换标志提前结束、记录最后交换位置缩小下一趟范围。\n\n一句话：KMP解决“找子串”，冒泡排序解决“排顺序”，前者靠next数组避免主串回溯，后者靠相邻交换逐步有序。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "KMP与冒泡排序的对比关系图谱未登记；KMP部分引用课程证据，冒泡排序为通用知识补充。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "kmp:misconception:resume",
+      "text": "判断正确：这确实是「KMP算法」登记过的易错点。接下来先避开它，再回到当前学习内容。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "kmp:extra_backtrack",
+      "text": "## 一、核心结论\n\nKMP 失配时主串指针不回溯，是因为：**已经匹配的那段模式串前缀，其最长相等前后缀保证了模式串右移后，主串当前字符之前的部分仍然匹配**，所以主串指针只需停在当前位置继续比较，只需把模式串指针按 next 数组跳到合适位置。\n\n## 二、next 数组的含义\n\n设模式串为 P，下标从 0 开始。next[j] 记录的是：**P[0..j-1] 这段前缀中，最长相等前后缀的长度**（不同教材约定可能加 1 或整体错位，见易错点）。\n\n- 前缀：从 P[0] 开始的子串；后缀：以 P[j-1] 结尾的子串。\n- 例如 P = \"abab\"，P[0..2] = \"aba\"，最长相等前后缀是 \"a\"，长度 1，所以 next[3] = 1。\n\n## 三、为什么主串指针不回溯\n\n假设主串 S 与模式串 P 比较到 P[j] 时失配，即 S[i] ≠ P[j]，而此前 P[0..j-1] 已与 S[i-j..i-1] 匹配。\n\n关键事实：P[0..j-1] 的最长相等前后缀长度为 k = next[j]。这意味着：\n\n- P 的前 k 个字符 P[0..k-1] 等于 P 的后 k 个字符 P[j-k..j-1]；\n- 而 P[j-k..j-1] 已经和主串 S[i-k..i-1] 匹配；\n- 所以 P[0..k-1] 自动与 S[i-k..i-1] 匹配。\n\n因此模式串右移 j-k 位后，前 k 个字符无需再比，直接从 P[k] 与 S[i] 继续比较即可。**主串指针 i 不动**，只把模式串指针 j 改为 next[j]（或 k）。\n\n## 四、与 BF 的对比\n\n| 对比项 | BF（朴素匹配） | KMP |\n|---|---|---|\n| 失配时主串指针 | 回退到本轮起点的下一位，重新开始 | 不回溯，停在当前位置 |\n| 失配时模式串指针 | 回到 0 | 跳到 next[j] |\n| 已匹配信息 | 全部丢弃，重新比较 | 利用最长相等前后缀复用 |\n| 最坏时间复杂度 | O(n·m) | O(n+m) |\n\nBF 的问题在于：失配后把主串指针退回去重比，之前已经确认的匹配信息被浪费；KMP 用 next 数组把这些信息保留下来，所以主串指针可以一直向前。\n\n## 五、易错点提醒\n\n1. **next[0] 约定不统一**：有的教材规定 next[0] = -1，有的规定 next[0] = 0；next[j] 有的存“长度”，有的存“长度+1”。写代码或手算前必须先声明约定，不能混用。\n2. **next 与 nextval 混用**：nextval 是在 next 基础上进一步优化（避免跳到相同字符再失配），两者含义不同，不能互相替代。\n3. **失配时误回退主串指针**：这是最常见的错误，KMP 的核心就是主串指针不回溯。\n4. **下标从 0 还是从 1 开始**：模式串下标起点不同，next 数组整体会错位，需要统一调整。\n5. **KMP 的改进点是“主串不回溯”**，不是“比较次数一定更少”——某些情况下比较次数与 BF 相近，但最坏情况被优化到 O(n+m)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中KMP算法节点及模式匹配依赖边的逐字证据讲解。"
+      },
+      "strategy": "contrast",
+      "capability": "tutor"
+    },
+    {
+      "label": "kmp:extra_match",
+      "text": "**模式匹配**是在主串中寻找子串首次出现位置的运算。\n\n- **主串**：被搜索的整串，如 `\"ababcabcacbab\"`。\n- **模式串**：要查找的子串，如 `\"abcac\"`。\n- **匹配成功**：模式串在主串某位置起连续出现，返回该起始位置（首次出现）。\n- **匹配失败**：主串中不存在该模式串，返回失败标志（如 0 或 -1，按约定）。\n\n联系串的定义：串是零个或多个字符组成的有限序列。**空串**含 0 个字符（长度 0）；**空格串**只含空格（长度 ≥1），二者不是一回事，判断串相等要求长度相等且对应位置字符全部相同。\n\n简要对比实现思路：\n- **BF（朴素）**：主串指针逐位尝试，失配时主串指针回退到本轮起点的下一位、模式串回到开头，最坏 O(n·m)。\n- **KMP**：利用模式串自身的“最长相等前后缀”信息（next 数组），失配时主串指针不回退，只让模式串指针按 next 跳转，总时间 O(n+m)。\n\n易错点：把空格串当空串；误认为 KMP 失配时主串指针要回溯；求 next 时下标约定不统一导致错位。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中模式匹配定义、串定义与常见错误证据讲解。"
+      },
+      "strategy": "explain",
+      "capability": "tutor"
+    }
+  ],
+  "turns": [
+    {
+      "label": "bfs:diagnose",
+      "stu_id": 66,
+      "message": "帮我诊断一下广度优先搜索为什么总出错，是不是先修基础没学好？",
+      "turn_id": "turn-d68735f7cb324468a57c93f4",
+      "status": "finished",
+      "capability": "diagnose",
+      "strategy": "clarify",
+      "text": "诊断（只读，不写掌握度）\n事实：作答 7 次，正确 0 次\n事实：作答 10 次，正确 1 次\n事实：作答 11 次，正确 0 次\n事实：作答 12 次，正确 0 次\n事实：作答 9 次，正确 1 次\n暂定假设：主要问题集中在「下列属于数据的逻辑结构（而非存储结构）的是？」；错题 3；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「顺序存储和链式存储总是分不清」；错题 3；开放卡点 1；掌握度 0.7/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「算法具有哪些特性？」；错题 1；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「不会估算法的时间复杂度，O(n) 和 O(n²) 分不清」；错题 4；开放卡点 1；掌握度 0.4/5（薄弱）；近期无判分作答。\n未知：\n未知：是否为前置缺口尚未验证；本诊断不写掌握度。\n下一步：先做一道独立验证或补先修，再根据结果更新判断。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "diagnosis_report"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "diagnose",
+            "source": "explicit",
+            "label": "diagnose"
+          }
+        },
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "diagnose",
+            "source": "explicit",
+            "reason": "显式能力",
+            "needs_clarification": false,
+            "duration_ms": null
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 3,
+            "neighbors": 0,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 7,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "prerequisite_gap",
+          "data": {
+            "status": "ok",
+            "decision": {
+              "recommended": "keep_current",
+              "reason": "没有直接相关且薄弱的前置候选。",
+              "current_action": "keep_current",
+              "fallback": "继续当前教学动作。"
+            },
+            "gaps": [
+              {
+                "node": "图",
+                "depth": 2,
+                "strength": "hard",
+                "mastery": "weak",
+                "probe": true
+              },
+              {
+                "node": "邻接矩阵",
+                "depth": 1,
+                "strength": "soft",
+                "mastery": "weak",
+                "probe": true
+              },
+              {
+                "node": "邻接表",
+                "depth": 1,
+                "strength": "soft",
+                "mastery": "weak",
+                "probe": true
+              },
+              {
+                "node": "图的遍历",
+                "depth": 1,
+                "strength": "hard",
+                "mastery": "unseen",
+                "probe": true
+              },
+              {
+                "node": "队列",
+                "depth": 1,
+                "strength": "hard",
+                "mastery": "unseen",
+                "probe": true
+              },
+              {
+                "node": "线性表",
+                "depth": 2,
+                "strength": "hard",
+                "mastery": "unseen",
+                "probe": false
+              },
+              {
+                "node": "访问标记数组",
+                "depth": 1,
+                "strength": "soft",
+                "mastery": "unseen",
+                "probe": true
+              },
+              {
+                "node": "先进先出",
+                "depth": 2,
+                "strength": "soft",
+                "mastery": "unseen",
+                "probe": true
+              }
+            ],
+            "graph": {
+              "name": "kg_ds_textbook_f1504950",
+              "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+              "stale": null
+            }
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "diagnose",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "bfs:route",
+      "stu_id": 66,
+      "message": "请帮我讲讲广度优先搜索和队列按层扩展的关系。",
+      "turn_id": "turn-43307997ff144014b9396580",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "广度优先搜索（BFS）像树的层次遍历：访问起点后，把它全部未访问的邻接点依次入队，再按入队次序逐个出队扩展。实现依赖队列，复杂度同为邻接表 O(n + e)、矩阵 O(n²)。\n\n队列是只允许一端插入、另一端删除的线性表，遵循先进先出（FIFO）。正因为先入队的先出队，同一层的顶点会先于下一层被扩展，从而保证先访问完当前层再进入下一层。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "引用知识包中 BFS 依赖队列的教材原句与队列 FIFO 定义。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 8,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1187,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:04.710774+00:00",
+                "route_path": "model",
+                "duration_ms": 1037
+              }
+            ]
+          }
+        },
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "tutor",
+            "source": "llm",
+            "reason": "学生明确要求讲解广度优先搜索与队列按层扩展的关系，属于概念讲解；知识包中 BFS 掌握度薄弱、队列未学，适合先讲清队列 FIFO 与按层扩展的对应关系。",
+            "needs_clarification": false,
+            "duration_ms": 1187
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问的是 BFS 与队列按层扩展的关系，属概念讲解；知识包已给出 BFS 依赖队列的教材原句与队列 FIFO 定义，可直接据此解释。",
+            "expected_observation": "学生理解 BFS 依赖队列 FIFO 实现按层扩展",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "引用知识包中 BFS 依赖队列的教材原句与队列 FIFO 定义。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "引用知识包中 BFS 依赖队列的教材原句与队列 FIFO 定义。",
+            "evidence_refs": [
+              "ev:5",
+              "ev:12"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "bfs:contrast_unregistered",
+      "stu_id": 66,
+      "message": "广度优先搜索和冒泡排序有什么区别？",
+      "turn_id": "turn-315b262326f146658580f8f5",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "两者是不同类别的算法，图谱未登记它们之间的关系，下面用通用知识对比。\n\n- 问题对象：广度优先搜索（BFS）处理图，从某顶点出发访问图中所有顶点且各访问一次；冒泡排序处理线性序列，把元素排成有序。\n- 目标：BFS 是遍历，按层扩展访问顶点，无权图中首次到达即最短路径；冒泡排序是排序，通过相邻元素比较交换消除逆序。\n- 核心数据结构：BFS 依赖队列，访问起点后把全部未访问邻接点入队，再按入队次序扩展；冒泡排序只用数组本身，靠相邻比较与交换。\n- 基本操作：BFS 是出队、扫描邻接点、入队；冒泡排序是相邻两元素比较、必要时交换，多趟扫描。\n- 复杂度：BFS 邻接表 O(n+e)、邻接矩阵 O(n²)；冒泡排序平均与最坏 O(n²)，最好 O(n)（已有序且带提前结束标志）。\n\n一句话：BFS 是“按层扩展的图遍历”，冒泡排序是“相邻交换的序列排序”。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "知识包中冒泡排序与广度优先搜索的 relation 为 null，图上未登记两者关系；BFS 的队列与复杂度要点来自课程事实卡，冒泡排序部分为通用知识补充。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1407,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:07.928603+00:00",
+                "route_path": "model",
+                "duration_ms": 1300
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生问两个算法的区别，属概念对比；知识包给出 BFS 的队列与复杂度要点，冒泡排序与 BFS 的图上关系未登记，需用通用知识补充并标注。",
+            "expected_observation": "学生能说出两者在对象、目标、数据结构上的关键区别",
+            "answer_basis": {
+              "mode": "unregistered_relation_general_knowledge",
+              "note": "知识包中冒泡排序与广度优先搜索的 relation 为 null，图上未登记两者关系；BFS 的队列与复杂度要点来自课程事实卡，冒泡排序部分为通用知识补充。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "unregistered_relation_general_knowledge",
+            "note": "知识包中冒泡排序与广度优先搜索的 relation 为 null，图上未登记两者关系；BFS 的队列与复杂度要点来自课程事实卡，冒泡排序部分为通用知识补充。",
+            "evidence_refs": [
+              "ev:6",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "bfs:contrast_graph",
+      "stu_id": 66,
+      "message": "广度优先搜索和队列有什么关系？",
+      "turn_id": "turn-d7cfa14b4b964557a34d4540",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "广度优先搜索（BFS）按层扩展，而“按层”的顺序正好由队列的先进先出保证：访问起点后，把它的全部未访问邻接点依次入队；之后每次从队头取出一个顶点，再把它未访问的邻接点入队。这样先入队的顶点先被扩展，同一层的顶点会先于下一层被处理完，所以 BFS 实现依赖队列。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "知识包中广度优先搜索与队列登记为“使用”关系，并有课程讲义原句。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 8,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 233,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:33.080706+00:00",
+                "route_path": "cache",
+                "duration_ms": 4
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问 BFS 与队列的关系，属概念解释；知识包中“广度优先搜索”与“队列”有 quoted 的“使用”关系，可直接据课程讲义说明。",
+            "expected_observation": "学生能说出队列先进先出如何保证 BFS 按层扩展",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "知识包中广度优先搜索与队列登记为“使用”关系，并有课程讲义原句。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "知识包中广度优先搜索与队列登记为“使用”关系，并有课程讲义原句。",
+            "evidence_refs": [
+              "ev:5",
+              "ev:12"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "bfs:misconception",
+      "stu_id": 66,
+      "message": "广度优先搜索有什么常见错误？来一道易错点检查。",
+      "turn_id": "turn-e1a2bd80dae74ed9a111d6c9",
+      "status": "waiting",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": "wait-41db886f3e52452ca12e",
+        "kind": "learner_answer",
+        "prompt": "判断以下说法是否正确（常见错误辨析）：\n“有向图忽略边方向”\n这是「广度优先搜索」的常见错误做法或易错点。\n\nA. 正确（确实是常见错误）\nB. 错误（这不是常见错误）",
+        "binding": {
+          "kind": "misconception_probe",
+          "source": "card_common_error",
+          "item_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+          "scored": false
+        },
+        "options": [
+          {
+            "id": "A",
+            "label": "A. 正确",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "B",
+            "label": "B. 错误",
+            "description": "",
+            "recommended": false
+          }
+        ]
+      },
+      "error": null,
+      "artifact_types": [],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "practice",
+            "source": "explicit",
+            "label": "practice"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 3,
+            "neighbors": 0,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 7,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "misconception_probe_issued",
+          "data": {
+            "probe_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+            "source": "card_common_error",
+            "item_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+            "scored": false
+          }
+        },
+        {
+          "type": "wait",
+          "data": {
+            "wait_id": "wait-41db886f3e52452ca12e",
+            "kind": "learner_answer",
+            "prompt": "判断以下说法是否正确（常见错误辨析）：\n“有向图忽略边方向”\n这是「广度优先搜索」的常见错误做法或易错点。\n\nA. 正确（确实是常见错误）\nB. 错误（这不是常见错误）",
+            "binding": {
+              "kind": "misconception_probe",
+              "source": "card_common_error",
+              "item_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+              "scored": false
+            },
+            "options": [
+              {
+                "id": "A",
+                "label": "A. 正确",
+                "description": ""
+              },
+              {
+                "id": "B",
+                "label": "B. 错误",
+                "description": ""
+              }
+            ],
+            "allow_free_text": true,
+            "free_text_label": "选择 A/B，或输入 正确/错误"
+          }
+        }
+      ],
+      "resumed": {
+        "label": "bfs:misconception:resume",
+        "stu_id": 66,
+        "message": "resume wait wait-41db886f3e52452ca12e",
+        "turn_id": "turn-0ebcdd05eb97414bae4115c2",
+        "status": "finished",
+        "capability": "tutor",
+        "strategy": "explain",
+        "text": "判断正确：这确实是「广度优先搜索」登记过的易错点。接下来先避开它，再回到当前学习内容。本题不计分、不写掌握度。",
+        "answer_basis": null,
+        "wait": {
+          "wait_id": null,
+          "kind": null,
+          "prompt": null,
+          "binding": null,
+          "options": null
+        },
+        "error": null,
+        "artifact_types": [
+          "practice_feedback"
+        ],
+        "events": [
+          {
+            "type": "misconception_probe_observed",
+            "data": {
+              "probe_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+              "source": "card_common_error",
+              "item_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+              "correct": true,
+              "recorded_grade": false,
+              "scored": false
+            }
+          },
+          {
+            "type": "capability_finished",
+            "data": {
+              "capability": "practice",
+              "status": "finished"
+            }
+          },
+          {
+            "type": "turn_finished",
+            "data": {
+              "status": "finished"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "bfs:misconception:resume",
+      "stu_id": 66,
+      "message": "resume wait wait-41db886f3e52452ca12e",
+      "turn_id": "turn-0ebcdd05eb97414bae4115c2",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "判断正确：这确实是「广度优先搜索」登记过的易错点。接下来先避开它，再回到当前学习内容。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "practice_feedback"
+      ],
+      "events": [
+        {
+          "type": "misconception_probe_observed",
+          "data": {
+            "probe_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+            "source": "card_common_error",
+            "item_id": "card:c8ad4be9-3181-4c16-9e80-6c07459b97f5:3",
+            "correct": true,
+            "recorded_grade": false,
+            "scored": false
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "practice",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "bfs:extra_mark",
+      "stu_id": 66,
+      "message": "广度优先搜索为什么需要访问标记数组？请讲讲。",
+      "turn_id": "turn-faa27b36b43f4d1d9b4a1e04",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "因为图可能非连通且存在回路，遍历要求每个顶点只访问一次，所以需要访问标记数组防止重复访问。\n\n具体来说：BFS 访问起点后，把它的全部未访问邻接点入队，再按入队次序逐个扩展。如果没有标记，一个顶点可能被多个邻接点再次发现并入队，队列里出现重复顶点，扩展次数失控，遇到回路甚至会无限循环。\n\n做法是：顶点入队（或访问）时就在标记数组中置位，之后发现它已被标记就跳过。这样每个顶点只入队、只扩展一次，BFS 才能按层推进，复杂度保持为邻接表 O(n+e)、邻接矩阵 O(n²)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中“广度优先搜索”使用“访问标记数组”的课程讲义原句及 BFS 步骤原句。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 6,
+            "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+            "node_name": "广度优先搜索"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1280,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:37.581035+00:00",
+                "route_path": "model",
+                "duration_ms": 1124
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问 BFS 为何需要访问标记数组，属概念解释；知识包中“广度优先搜索”与“访问标记数组”有 quoted 的“使用”关系，可直接据课程讲义说明。",
+            "expected_observation": "学生能说出标记数组防止重复访问、避免重复入队与死循环，并联系 BFS 按层扩展",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中“广度优先搜索”使用“访问标记数组”的课程讲义原句及 BFS 步骤原句。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中“广度优先搜索”使用“访问标记数组”的课程讲义原句及 BFS 步骤原句。",
+            "evidence_refs": [
+              "ev:6",
+              "ev:7"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "bfs:extra_fifo",
+      "stu_id": 66,
+      "message": "队列的先进先出性质是什么？请讲讲。",
+      "turn_id": "turn-1ce1737b7c1b41df8a100652",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "队列的先进先出（FIFO）是它的操作原则：最先进入队列的元素最先被删除，入队在队尾、出队在队头。\n\n与栈对比：栈是后进先出（LIFO），入栈和出栈都在表尾同一端进行；队列则限制一端进、另一端出，队尾入队、队头出队。\n\n常见误区有两个：一是把队列的 FIFO 和栈的 LIFO 混淆；二是误以为队列的入队和出队在同一端进行。记住“队尾进、队头出”，就能和栈的“同一端进出”区分开。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中“先进先出”事实卡及队列、线性表相关 quoted 证据说明。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 6,
+            "node_uid": "0369fc4e-8daa-4b75-a7ef-3f60f60f01db",
+            "node_name": "先进先出"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1358,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:41.663365+00:00",
+                "route_path": "model",
+                "duration_ms": 1233
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生要求讲解队列 FIFO 并与栈对比、指出误区；知识包中“先进先出”事实卡与队列、线性表证据均为 quoted，可直接据课程内容对照说明。",
+            "expected_observation": "学生能说出队列 FIFO、队尾入队队头出队，并区分栈的 LIFO 与同端进出。",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中“先进先出”事实卡及队列、线性表相关 quoted 证据说明。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中“先进先出”事实卡及队列、线性表相关 quoted 证据说明。",
+            "evidence_refs": [
+              "ev:1",
+              "ev:2",
+              "ev:3",
+              "ev:5"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "bfs:practice_select",
+      "stu_id": 66,
+      "message": "请给我出一道广度优先搜索练习题。",
+      "turn_id": "turn-d203114b787f4833af8952ea",
+      "status": "waiting",
+      "capability": "practice",
+      "strategy": "contrast",
+      "text": "为你选了一道BFS 手推新题。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": "wait-ea8a84a04883439dad5b",
+        "kind": "learner_answer",
+        "prompt": "站内新题 · 题型参考 OpenDSA\n\n从顶点 1 开始做 BFS。取队首进行访问，把尚未标记的邻点按编号升序入队，入队时标记。无向边为 1–2、1–3、1–4、2–4、3–5、4–5。访问 1、2 并处理完它们的邻点后，队列从队首到队尾是什么？\n\nA. 3 → 4 → 2\nB. 3 → 4 → 4\nC. 3 → 4\nD. 4 → 3",
+        "binding": {
+          "capability": "practice",
+          "checkpoint_pilot": "站内新题 · 题型参考 OpenDSA"
+        },
+        "options": [
+          {
+            "id": "A",
+            "label": "A",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "B",
+            "label": "B",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "C",
+            "label": "C",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "D",
+            "label": "D",
+            "description": "",
+            "recommended": false
+          }
+        ]
+      },
+      "error": null,
+      "artifact_types": [
+        "find_reference"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "practice",
+            "source": "explicit",
+            "label": "practice"
+          }
+        },
+        {
+          "type": "wait",
+          "data": {
+            "wait_id": "wait-ea8a84a04883439dad5b",
+            "kind": "learner_answer",
+            "prompt": "站内新题 · 题型参考 OpenDSA\n\n从顶点 1 开始做 BFS。取队首进行访问，把尚未标记的邻点按编号升序入队，入队时标记。无向边为 1–2、1–3、1–4、2–4、3–5、4–5。访问 1、2 并处理完它们的邻点后，队列从队首到队尾是什么？\n\nA. 3 → 4 → 2\nB. 3 → 4 → 4\nC. 3 → 4\nD. 4 → 3",
+            "binding": {
+              "capability": "practice",
+              "checkpoint_pilot": "站内新题 · 题型参考 OpenDSA"
+            },
+            "options": [
+              {
+                "id": "A",
+                "label": "A"
+              },
+              {
+                "id": "B",
+                "label": "B"
+              },
+              {
+                "id": "C",
+                "label": "C"
+              },
+              {
+                "id": "D",
+                "label": "D"
+              }
+            ],
+            "allow_free_text": true,
+            "free_text_label": "输入答案，或说结束小测"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:diagnose",
+      "stu_id": 66,
+      "message": "帮我诊断一下快速排序为什么总出错，是不是先修基础没学好？",
+      "turn_id": "turn-bb4e34e9084f460eaa72264c",
+      "status": "finished",
+      "capability": "diagnose",
+      "strategy": "clarify",
+      "text": "诊断（只读，不写掌握度）\n事实：作答 7 次，正确 0 次\n事实：作答 10 次，正确 1 次\n事实：作答 11 次，正确 0 次\n事实：作答 12 次，正确 0 次\n事实：作答 9 次，正确 1 次\n暂定假设：主要问题集中在「下列属于数据的逻辑结构（而非存储结构）的是？」；错题 3；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「顺序存储和链式存储总是分不清」；错题 3；开放卡点 1；掌握度 0.7/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「算法具有哪些特性？」；错题 1；掌握度 0.2/5（薄弱）；近期无判分作答。\n暂定假设：主要问题集中在「不会估算法的时间复杂度，O(n) 和 O(n²) 分不清」；错题 4；开放卡点 1；掌握度 0.4/5（薄弱）；近期无判分作答。\n未知：\n未知：是否为前置缺口尚未验证；本诊断不写掌握度。\n下一步：先做一道独立验证或补先修，再根据结果更新判断。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "diagnosis_report"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "diagnose",
+            "source": "explicit",
+            "label": "diagnose"
+          }
+        },
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "diagnose",
+            "source": "explicit",
+            "reason": "显式能力",
+            "needs_clarification": false,
+            "duration_ms": null
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "prerequisite_gap",
+          "data": {
+            "status": "ok",
+            "decision": {
+              "recommended": "keep_current",
+              "reason": "没有直接相关且薄弱的前置候选。",
+              "current_action": "keep_current",
+              "fallback": "继续当前教学动作。"
+            },
+            "gaps": [
+              {
+                "node": "排序",
+                "depth": 1,
+                "strength": "hard",
+                "mastery": "weak",
+                "probe": true
+              },
+              {
+                "node": "交换排序",
+                "depth": 1,
+                "strength": "hard",
+                "mastery": "unseen",
+                "probe": true
+              },
+              {
+                "node": "分治",
+                "depth": 1,
+                "strength": "hard",
+                "mastery": "unseen",
+                "probe": false
+              },
+              {
+                "node": "划分",
+                "depth": 1,
+                "strength": "soft",
+                "mastery": "unseen",
+                "probe": true
+              },
+              {
+                "node": "递归调用栈",
+                "depth": 1,
+                "strength": "soft",
+                "mastery": "unseen",
+                "probe": false
+              },
+              {
+                "node": "枢轴",
+                "depth": 2,
+                "strength": "soft",
+                "mastery": "unseen",
+                "probe": true
+              },
+              {
+                "node": "递归",
+                "depth": 2,
+                "strength": "soft",
+                "mastery": "unseen",
+                "probe": false
+              }
+            ],
+            "graph": {
+              "name": "kg_ds_textbook_f1504950",
+              "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+              "stale": null
+            }
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "diagnose",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:route",
+      "stu_id": 66,
+      "message": "快速排序一趟划分里枢轴怎么归位？请讲讲。",
+      "turn_id": "turn-15bf89ebe9464980b7d61014",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "一趟划分常取首元素作枢轴，先把它暂存，空出 low 位置。然后交替移动两个指针：high 从右向左找第一个小于枢轴的元素，放到 low 处；low 从左向右找第一个大于枢轴的元素，放到 high 处。重复直到 low 与 high 相遇，此时相遇位置就是枢轴应放的位置，把暂存的枢轴填入即可。这样枢轴左侧元素都不大于它、右侧都不小于它，枢轴就归位到最终位置，之后再递归处理左右两个子表。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中快速排序与划分的逐字说明，讲解枢轴归位机制。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 1,
+            "neighbors": 0,
+            "counterparts": 2,
+            "actions": 6,
+            "evidence_refs": 7,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1437,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:48.442010+00:00",
+                "route_path": "model",
+                "duration_ms": 1180
+              }
+            ]
+          }
+        },
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "tutor",
+            "source": "llm",
+            "reason": "学生明确要求讲解快速排序一趟划分中枢轴如何归位，属于概念讲解；知识包中快速排序掌握度薄弱，但本轮未要求练习或诊断。",
+            "needs_clarification": false,
+            "duration_ms": 1437
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问快速排序一趟划分中枢轴如何归位，属于具体算法步骤；已有知识包中快速排序与划分的逐字说明，可直接讲解机制。",
+            "expected_observation": "学生理解枢轴暂存、low/high 交替移动以及相遇后枢轴归位的机制。",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中快速排序与划分的逐字说明，讲解枢轴归位机制。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中快速排序与划分的逐字说明，讲解枢轴归位机制。",
+            "evidence_refs": [
+              "ev:2",
+              "ev:5"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:contrast_unregistered",
+      "stu_id": 66,
+      "message": "快速排序和冒泡排序有什么区别？",
+      "turn_id": "turn-cf33b0a9cb154305998b708b",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "核心区别在“怎么动元素”和“每趟得到什么”。\n\n**快速排序**：基于分治的划分交换排序。每趟选一个枢轴（常取首元素），通过一趟划分（交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；再对左右两个子表递归执行。平均时间复杂度 O(nlog₂n)，但递归调用栈带来平均 O(log₂n) 的空间开销。\n\n**冒泡排序**：只比较相邻元素，逆序就交换，每趟把最大（或最小）元素“冒”到一端，下一趟范围缩小一个。时间复杂度 O(n²)，通常原地 O(1) 空间。\n\n一句话：快速排序是“选枢轴、一趟划分归位、再递归左右子表”，冒泡排序是“相邻比较交换、逐趟冒泡”。（快速排序与冒泡排序的对比关系图谱未登记，冒泡部分为通用知识补充。）",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "快速排序有逐字证据；冒泡排序与快速排序的对比关系图谱未登记，冒泡部分用通用知识说明。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1421,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:52.876972+00:00",
+                "route_path": "model",
+                "duration_ms": 1211
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生问两种排序的区别，属于对比讲解；知识包中快速排序有逐字证据，冒泡排序与快速排序的图上关系未登记，需用通用知识说明并标注。",
+            "expected_observation": "学生能说出两者在机制（划分递归 vs 相邻交换）与复杂度上的差异",
+            "answer_basis": {
+              "mode": "unregistered_relation_general_knowledge",
+              "note": "快速排序有逐字证据；冒泡排序与快速排序的对比关系图谱未登记，冒泡部分用通用知识说明。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "unregistered_relation_general_knowledge",
+            "note": "快速排序有逐字证据；冒泡排序与快速排序的对比关系图谱未登记，冒泡部分用通用知识说明。",
+            "evidence_refs": [
+              "ev:2",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:contrast_graph",
+      "stu_id": 66,
+      "message": "快速排序和划分有什么关系？",
+      "turn_id": "turn-ac56687fb97a4041aa609fa7",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "划分是快速排序的核心步骤，快速排序就是“划分 + 递归”的分治过程。每趟先选一个枢轴（常取首元素），通过一趟划分（交替移动 low/high 指针）使枢轴左侧元素都不大于它、右侧都不小于它，枢轴归位；再对左右两个子表递归执行同样的划分，直到子表只剩一个元素或为空。所以划分负责“把枢轴放到最终位置并分成两半”，快速排序负责“对两半反复划分”，两者是步骤与整体算法的关系。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "知识包中快速排序与划分登记为“使用”关系，并有逐字证据。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 1,
+            "neighbors": 0,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 6,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1078,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:57:56.876646+00:00",
+                "route_path": "model",
+                "duration_ms": 921
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问快速排序与划分的关系，属概念解释；知识包中快速排序与划分有“使用”关系及逐字证据，可直接讲解。",
+            "expected_observation": "学生能说出划分是快速排序的核心步骤，以及枢轴归位后递归处理左右子表",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "知识包中快速排序与划分登记为“使用”关系，并有逐字证据。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "知识包中快速排序与划分登记为“使用”关系，并有逐字证据。",
+            "evidence_refs": [
+              "ev:2",
+              "ev:8"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:misconception",
+      "stu_id": 66,
+      "message": "快速排序有哪些常见错误？来一道易错点检查。",
+      "turn_id": "turn-fafeb295b52f4dd6a0f2b3b6",
+      "status": "waiting",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": "wait-bfefee2cd67945509a30",
+        "kind": "learner_answer",
+        "prompt": "判断以下说法是否正确（误区辨析）：\n“相等元素停错一侧，导致划分区间与枢轴位置不一致”\n这是学习「快速排序」时登记的常见误区。\n\nA. 正确（确实是常见误区）\nB. 错误（这不是登记误区）",
+        "binding": {
+          "kind": "misconception_probe",
+          "source": "micro_topic_misconception",
+          "item_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+          "scored": false
+        },
+        "options": [
+          {
+            "id": "A",
+            "label": "A. 正确",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "B",
+            "label": "B. 错误",
+            "description": "",
+            "recommended": false
+          }
+        ]
+      },
+      "error": null,
+      "artifact_types": [],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "practice",
+            "source": "explicit",
+            "label": "practice"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "misconception_probe_issued",
+          "data": {
+            "probe_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+            "source": "micro_topic_misconception",
+            "item_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+            "scored": false
+          }
+        },
+        {
+          "type": "wait",
+          "data": {
+            "wait_id": "wait-bfefee2cd67945509a30",
+            "kind": "learner_answer",
+            "prompt": "判断以下说法是否正确（误区辨析）：\n“相等元素停错一侧，导致划分区间与枢轴位置不一致”\n这是学习「快速排序」时登记的常见误区。\n\nA. 正确（确实是常见误区）\nB. 错误（这不是登记误区）",
+            "binding": {
+              "kind": "misconception_probe",
+              "source": "micro_topic_misconception",
+              "item_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+              "scored": false
+            },
+            "options": [
+              {
+                "id": "A",
+                "label": "A. 正确",
+                "description": ""
+              },
+              {
+                "id": "B",
+                "label": "B. 错误",
+                "description": ""
+              }
+            ],
+            "allow_free_text": true,
+            "free_text_label": "选择 A/B，或输入 正确/错误"
+          }
+        }
+      ],
+      "resumed": {
+        "label": "quick:misconception:resume",
+        "stu_id": 66,
+        "message": "resume wait wait-bfefee2cd67945509a30",
+        "turn_id": "turn-8a7a76670d614558bbd98d7f",
+        "status": "finished",
+        "capability": "tutor",
+        "strategy": "explain",
+        "text": "先纠正一下：这确实是「快速排序」登记过的易错点，不是正确做法。后续练习里注意核对这一点。本题不计分、不写掌握度。",
+        "answer_basis": null,
+        "wait": {
+          "wait_id": null,
+          "kind": null,
+          "prompt": null,
+          "binding": null,
+          "options": null
+        },
+        "error": null,
+        "artifact_types": [
+          "practice_feedback"
+        ],
+        "events": [
+          {
+            "type": "misconception_probe_observed",
+            "data": {
+              "probe_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+              "source": "micro_topic_misconception",
+              "item_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+              "correct": false,
+              "recorded_grade": false,
+              "scored": false
+            }
+          },
+          {
+            "type": "capability_finished",
+            "data": {
+              "capability": "practice",
+              "status": "finished"
+            }
+          },
+          {
+            "type": "turn_finished",
+            "data": {
+              "status": "finished"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "quick:misconception:resume",
+      "stu_id": 66,
+      "message": "resume wait wait-bfefee2cd67945509a30",
+      "turn_id": "turn-8a7a76670d614558bbd98d7f",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "先纠正一下：这确实是「快速排序」登记过的易错点，不是正确做法。后续练习里注意核对这一点。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "practice_feedback"
+      ],
+      "events": [
+        {
+          "type": "misconception_probe_observed",
+          "data": {
+            "probe_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+            "source": "micro_topic_misconception",
+            "item_id": "quick_partition.equal:quick.equal_stops_wrong_side",
+            "correct": false,
+            "recorded_grade": false,
+            "scored": false
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "practice",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:extra_worst",
+      "stu_id": 66,
+      "message": "快速排序为什么最坏情况是 O(n²)？请讲讲。",
+      "turn_id": "turn-93696b92931d4d5387a66c8e",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "快速排序每趟划分把枢轴放到最终位置，再递归左右子表。若每次选的枢轴恰好是当前子表的最小或最大元素，划分就极不平衡：一侧为空，另一侧有 n-1 个元素，递归深度达到 n 层。每层划分都要扫描当前子表，比较次数约为 n+(n-1)+…+1≈n²/2，所以最坏时间复杂度是 O(n²)。当输入基本有序或基本逆序、又固定取首元素作枢轴时，最容易触发这种情况；可用随机选枢轴或三者取中规避。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中快速排序与划分关系的课程讲义原文，说明枢轴归位与递归左右子表。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "read_fact_card"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1953,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:58:02.404910+00:00",
+                "route_path": "model",
+                "duration_ms": 1828
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问快速排序最坏情况复杂度的原因，属具体算法复杂度问题，先读课程事实卡再讲解。",
+            "expected_observation": "取得快速排序事实卡的复杂度与步骤字段，用于解释最坏情况 O(n²) 的成因"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "已读取快速排序事实卡，学生问最坏情况 O(n²) 的成因，直接讲解划分不平衡导致的递归深度与每层比较次数。",
+            "expected_observation": "学生理解最坏情况来自极不平衡划分导致的 n 层递归与每层 O(n) 比较",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中快速排序与划分关系的课程讲义原文，说明枢轴归位与递归左右子表。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中快速排序与划分关系的课程讲义原文，说明枢轴归位与递归左右子表。",
+            "evidence_refs": [
+              "ev:2",
+              "ev:4"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:extra_stable",
+      "stu_id": 66,
+      "message": "快速排序的稳定性如何？请讲讲。",
+      "turn_id": "turn-b736597878a04380b37c14d3",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "快速排序通常是不稳定排序。原因在划分过程：一趟划分通过交替移动 low/high 指针，把枢轴左侧元素变为不大于它、右侧不小于它，过程中枢轴会与远处元素交换位置；当存在相等元素时，这种跨距离交换可能把原本在前的相等元素换到后面，从而打乱它们的相对次序。即使划分规则允许相等元素落在枢轴两侧，递归后也无法保证相等元素保持原顺序。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "引用快速排序事实卡中关于划分与枢轴归位的课程讲义原文，说明划分交换导致不稳定。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 0,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+            "node_name": "快速排序"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1217,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:58:12.107650+00:00",
+                "route_path": "model",
+                "duration_ms": 953
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "已读取快速排序事实卡，学生问稳定性，直接讲解不稳定结论及划分交换导致相等元素相对次序改变的原因。",
+            "expected_observation": "学生理解快速排序不稳定，并能说出划分交换会打乱相等元素相对次序",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "引用快速排序事实卡中关于划分与枢轴归位的课程讲义原文，说明划分交换导致不稳定。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "引用快速排序事实卡中关于划分与枢轴归位的课程讲义原文，说明划分交换导致不稳定。",
+            "evidence_refs": [
+              "ev:4"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "quick:practice_select",
+      "stu_id": 66,
+      "message": "请给我出一道快速排序练习题。",
+      "turn_id": "turn-c882e25b76144dcbb3722c09",
+      "status": "waiting",
+      "capability": "practice",
+      "strategy": "explain",
+      "text": "先核对一个步骤。可以直接回答，也可以说「结束小测」。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": "wait-bea6e1ece8cc48d5a1ba",
+        "kind": "learner_answer",
+        "prompt": "核对一步\n\n数组 [30, 46, 39, 98, 45, 28, 27, 30]，枢轴原下标 0，下标从 0 开始。按教材挖坑法，先把枢轴换到左端并保存，high 从右向左先扫。\n\nhigh 首次停在哪个下标？如果直接相遇，填相遇下标。",
+        "binding": {
+          "capability": "practice",
+          "checkpoint_pilot": "核对一步"
+        },
+        "options": [
+          {
+            "id": "0",
+            "label": "0",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "6",
+            "label": "6",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "2",
+            "label": "2",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "1",
+            "label": "1",
+            "description": "",
+            "recommended": false
+          }
+        ]
+      },
+      "error": null,
+      "artifact_types": [],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "practice",
+            "source": "explicit",
+            "label": "practice"
+          }
+        },
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "practice",
+            "source": "explicit",
+            "reason": "显式能力",
+            "needs_clarification": false,
+            "duration_ms": null
+          }
+        },
+        {
+          "type": "wait",
+          "data": {
+            "wait_id": "wait-bea6e1ece8cc48d5a1ba",
+            "kind": "learner_answer",
+            "prompt": "核对一步\n\n数组 [30, 46, 39, 98, 45, 28, 27, 30]，枢轴原下标 0，下标从 0 开始。按教材挖坑法，先把枢轴换到左端并保存，high 从右向左先扫。\n\nhigh 首次停在哪个下标？如果直接相遇，填相遇下标。",
+            "binding": {
+              "capability": "practice",
+              "checkpoint_pilot": "核对一步"
+            },
+            "options": [
+              {
+                "id": "0",
+                "label": "0"
+              },
+              {
+                "id": "6",
+                "label": "6"
+              },
+              {
+                "id": "2",
+                "label": "2"
+              },
+              {
+                "id": "1",
+                "label": "1"
+              }
+            ],
+            "allow_free_text": true,
+            "free_text_label": "输入答案，或说结束小测"
+          }
+        }
+      ]
+    },
+    {
+      "label": "kmp:diagnose",
+      "stu_id": 66,
+      "message": "帮我诊断一下KMP字符串匹配为什么总出错，指针失配是不是先修基础没学好？",
+      "turn_id": "turn-46d72991ddc341b7aeae4784",
+      "status": "waiting",
+      "capability": "diagnose",
+      "strategy": "clarify",
+      "text": "诊断（只读，不写掌握度）\n事实：小节：4.1 串；状态：resolved。\n事实：最近错题 0 条；卡点 0 条；错题共性 0 条。\n事实：前置：模式匹配；掌握度 1.4/5；答过 6 次；状态 weak；证据：2. **KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置。\n暂定假设：可能与前置“模式匹配”未稳住有关；建议 probe_prerequisite，需检查题验证。\n未知：是否真正掌握仍需独立验证；本诊断不写掌握度。\n未知：是否为前置缺口尚未验证；本诊断不写掌握度。\n下一步：先做一道独立验证或补先修，再根据结果更新判断。\n为什么：2. **KMP 算法**：失配时主串指针**不回溯**，利用**next 数组**指示模式串下一个参与比较的位置。\n不补会怎样：扫描指针停位不准，会跳过待比较元素。\n下面是一道前置检查题（不计分、不写掌握度）。答对回当前知识点，答错先补这个前置。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": "wait-0fc9f0873a744beeafbc",
+        "kind": "learner_answer",
+        "prompt": "模式串 P='ACB'，按教材口径（下标从 1 起，next[1]=0）的 next 数组是（ ）。\n\nA. 1 1 0\nB. 0 1 1\nC. 0 0 0\nD. 0 1 2",
+        "binding": {
+          "capability": "diagnose",
+          "prerequisite_probe": true
+        },
+        "options": [
+          {
+            "id": "A",
+            "label": "A",
+            "description": "1 1 0",
+            "recommended": false
+          },
+          {
+            "id": "B",
+            "label": "B",
+            "description": "0 1 1",
+            "recommended": false
+          },
+          {
+            "id": "C",
+            "label": "C",
+            "description": "0 0 0",
+            "recommended": false
+          },
+          {
+            "id": "D",
+            "label": "D",
+            "description": "0 1 2",
+            "recommended": false
+          }
+        ]
+      },
+      "error": null,
+      "artifact_types": [
+        "diagnosis_report"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "diagnose",
+            "source": "explicit",
+            "label": "diagnose"
+          }
+        },
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "diagnose",
+            "source": "explicit",
+            "reason": "显式能力",
+            "needs_clarification": false,
+            "duration_ms": null
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "prerequisite_gap",
+          "data": {
+            "status": "ok",
+            "decision": {
+              "recommended": "probe_prerequisite",
+              "reason": "直接相关的先修“模式匹配”掌握度 1.4/5，答过 6 次，状态 weak，置信 high；当前错因 scan。有一道前置检查题，先验证假设。",
+              "current_action": "keep_current",
+              "fallback": "若检查题不可用，继续当前补练。",
+              "node_uid": "b0187f8d-f574-4771-af9b-4aa76c7ec9c2",
+              "node_name": "模式匹配",
+              "strength": "hard",
+              "depth": 1,
+              "relation": "依赖"
+            },
+            "gaps": [
+              {
+                "node": "模式匹配",
+                "depth": 1,
+                "strength": "hard",
+                "mastery": "weak",
+                "probe": true
+              },
+              {
+                "node": "串",
+                "depth": 2,
+                "strength": "hard",
+                "mastery": "weak",
+                "probe": true
+              }
+            ],
+            "graph": {
+              "name": "kg_ds_textbook_f1504950",
+              "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+              "stale": null
+            }
+          }
+        },
+        {
+          "type": "wait",
+          "data": {
+            "wait_id": "wait-0fc9f0873a744beeafbc",
+            "kind": "learner_answer",
+            "prompt": "模式串 P='ACB'，按教材口径（下标从 1 起，next[1]=0）的 next 数组是（ ）。\n\nA. 1 1 0\nB. 0 1 1\nC. 0 0 0\nD. 0 1 2",
+            "binding": {
+              "capability": "diagnose",
+              "prerequisite_probe": true
+            },
+            "options": [
+              {
+                "id": "A",
+                "label": "A",
+                "description": "1 1 0"
+              },
+              {
+                "id": "B",
+                "label": "B",
+                "description": "0 1 1"
+              },
+              {
+                "id": "C",
+                "label": "C",
+                "description": "0 0 0"
+              },
+              {
+                "id": "D",
+                "label": "D",
+                "description": "0 1 2"
+              }
+            ],
+            "allow_free_text": true,
+            "free_text_label": "输入作答"
+          }
+        }
+      ],
+      "resumed": {
+        "label": "kmp:diagnose:resume",
+        "stu_id": 66,
+        "message": "resume wait wait-0fc9f0873a744beeafbc",
+        "turn_id": "turn-ac916896d3514c11a860d770",
+        "status": "waiting",
+        "capability": "practice",
+        "strategy": "clarify",
+        "text": "前置“模式匹配”这一步还没稳住。先补这个前置，再回到“KMP算法”。本题不计分、不写掌握度。",
+        "answer_basis": null,
+        "wait": {
+          "wait_id": "wait-250df6f779014711822b",
+          "kind": "learner_answer",
+          "prompt": "模式串 P='CBBAA'，按教材口径（下标从 1 起，next[1]=0）的 next 数组是（ ）。",
+          "binding": {
+            "section_code": "4.1",
+            "question_id": "p6.4.1.section.c1ca74a18d",
+            "question_type": "single_choice"
+          },
+          "options": [
+            {
+              "id": "A",
+              "label": "A",
+              "description": "0 1 2 3 4",
+              "recommended": false
+            },
+            {
+              "id": "B",
+              "label": "B",
+              "description": "0 1 1 1 1",
+              "recommended": false
+            },
+            {
+              "id": "C",
+              "label": "C",
+              "description": "0 0 0 0 0",
+              "recommended": false
+            },
+            {
+              "id": "D",
+              "label": "D",
+              "description": "1 1 1 1 0",
+              "recommended": false
+            }
+          ]
+        },
+        "error": null,
+        "artifact_types": [
+          "practice_feedback"
+        ],
+        "events": [
+          {
+            "type": "prerequisite_probe_observed",
+            "data": {
+              "prerequisite": "模式匹配",
+              "prerequisite_uid": "b0187f8d-f574-4771-af9b-4aa76c7ec9c2",
+              "correct": false,
+              "recorded_grade": false,
+              "branch": "remediate_prerequisite",
+              "question_shape": "rule:2dc5e661c7b7eb9a"
+            }
+          },
+          {
+            "type": "wait",
+            "data": {
+              "wait_id": "wait-250df6f779014711822b",
+              "kind": "learner_answer",
+              "prompt": "模式串 P='CBBAA'，按教材口径（下标从 1 起，next[1]=0）的 next 数组是（ ）。",
+              "binding": {
+                "section_code": "4.1",
+                "question_id": "p6.4.1.section.c1ca74a18d",
+                "question_type": "single_choice"
+              },
+              "options": [
+                {
+                  "id": "A",
+                  "label": "A",
+                  "description": "0 1 2 3 4"
+                },
+                {
+                  "id": "B",
+                  "label": "B",
+                  "description": "0 1 1 1 1"
+                },
+                {
+                  "id": "C",
+                  "label": "C",
+                  "description": "0 0 0 0 0"
+                },
+                {
+                  "id": "D",
+                  "label": "D",
+                  "description": "1 1 1 1 0"
+                }
+              ],
+              "allow_free_text": true,
+              "free_text_label": "输入作答或请求提示"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "kmp:diagnose:resume",
+      "stu_id": 66,
+      "message": "resume wait wait-0fc9f0873a744beeafbc",
+      "turn_id": "turn-ac916896d3514c11a860d770",
+      "status": "waiting",
+      "capability": "practice",
+      "strategy": "clarify",
+      "text": "前置“模式匹配”这一步还没稳住。先补这个前置，再回到“KMP算法”。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": "wait-250df6f779014711822b",
+        "kind": "learner_answer",
+        "prompt": "模式串 P='CBBAA'，按教材口径（下标从 1 起，next[1]=0）的 next 数组是（ ）。",
+        "binding": {
+          "section_code": "4.1",
+          "question_id": "p6.4.1.section.c1ca74a18d",
+          "question_type": "single_choice"
+        },
+        "options": [
+          {
+            "id": "A",
+            "label": "A",
+            "description": "0 1 2 3 4",
+            "recommended": false
+          },
+          {
+            "id": "B",
+            "label": "B",
+            "description": "0 1 1 1 1",
+            "recommended": false
+          },
+          {
+            "id": "C",
+            "label": "C",
+            "description": "0 0 0 0 0",
+            "recommended": false
+          },
+          {
+            "id": "D",
+            "label": "D",
+            "description": "1 1 1 1 0",
+            "recommended": false
+          }
+        ]
+      },
+      "error": null,
+      "artifact_types": [
+        "practice_feedback"
+      ],
+      "events": [
+        {
+          "type": "prerequisite_probe_observed",
+          "data": {
+            "prerequisite": "模式匹配",
+            "prerequisite_uid": "b0187f8d-f574-4771-af9b-4aa76c7ec9c2",
+            "correct": false,
+            "recorded_grade": false,
+            "branch": "remediate_prerequisite",
+            "question_shape": "rule:2dc5e661c7b7eb9a"
+          }
+        },
+        {
+          "type": "wait",
+          "data": {
+            "wait_id": "wait-250df6f779014711822b",
+            "kind": "learner_answer",
+            "prompt": "模式串 P='CBBAA'，按教材口径（下标从 1 起，next[1]=0）的 next 数组是（ ）。",
+            "binding": {
+              "section_code": "4.1",
+              "question_id": "p6.4.1.section.c1ca74a18d",
+              "question_type": "single_choice"
+            },
+            "options": [
+              {
+                "id": "A",
+                "label": "A",
+                "description": "0 1 2 3 4"
+              },
+              {
+                "id": "B",
+                "label": "B",
+                "description": "0 1 1 1 1"
+              },
+              {
+                "id": "C",
+                "label": "C",
+                "description": "0 0 0 0 0"
+              },
+              {
+                "id": "D",
+                "label": "D",
+                "description": "1 1 1 1 0"
+              }
+            ],
+            "allow_free_text": true,
+            "free_text_label": "输入作答或请求提示"
+          }
+        }
+      ]
+    },
+    {
+      "label": "kmp:route",
+      "stu_id": 66,
+      "message": "KMP字符串匹配的 next 数组有什么含义？请讲解原理。",
+      "turn_id": "turn-affc5df3c9fd43faaae8a682",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "## 一、先约定下标\n\n讲 next 之前必须先声明模式串下标从 0 还是从 1 开始，否则同一个 next 数组会整体错位。\n\n- **下标从 1 开始（教材常见）**：模式串 T[1..m]，next[j] 表示 T[1..j-1] 的最长相等前后缀长度 **加 1**，并规定 next[1] = 0。\n- **下标从 0 开始（代码常见）**：模式串 T[0..m-1]，next[j] 表示 T[0..j-1] 的最长相等前后缀长度 **不变**，并规定 next[0] = -1。\n\n两种约定本质相同，只是整体平移了一位。手算时先找最长相等前后缀长度，再按约定加 1 或不变。\n\n## 二、next[j] 的含义\n\nnext[j] 刻画的是**模式串自身的结构信息**：在 T[j] 处失配时，模式串前 j-1 个字符中，最长的“既是前缀又是后缀”的那段有多长。\n\n例如模式串 `ababaa`（下标从 1 开始）：\n\n| j | 前 j-1 个字符 | 最长相等前后缀 | 长度 | next[j]（+1 约定） |\n|---|---|---|---|---|\n| 1 | 空 | — | 0 | 0 |\n| 2 | a | 无 | 0 | 1 |\n| 3 | ab | 无 | 0 | 1 |\n| 4 | aba | a | 1 | 2 |\n| 5 | abab | ab | 2 | 3 |\n| 6 | ababa | aba | 3 | 4 |\n\n若下标从 0 开始，同一模式串的 next 为 `[-1,0,0,1,2,3]`，即上表整体减 1。\n\n## 三、失配时为什么主串指针不回溯\n\nKMP 的核心是：**失配时主串指针 i 不回溯，只让模式串指针 j 沿 next 跳转**。\n\n原因在于：当 T[1..j-1] 已经和主串 S[i-j+1..i-1] 匹配成功时，这段主串内容就等于 T[1..j-1]。而 T[1..j-1] 的最长相等前后缀长度为 k，说明它的前 k 个字符和后 k 个字符相同。于是主串中刚匹配过的那段末尾 k 个字符，必然等于模式串开头 k 个字符——**不需要回头重新比较，直接把模式串右移，让 T[k+1] 对准当前主串位置继续比即可**。\n\n跳转规则（下标从 1 开始）：\n\n- 若 S[i] == T[j]，i++，j++；\n- 若失配，j = next[j]，i 保持不变，继续比较；\n- 若 j 变为 0，说明模式串第一个字符就不匹配，i++，j 回到 1。\n\n这样主串指针只前进不后退，总比较次数为 O(n+m)，而朴素 BF 最坏是 O(n·m)。注意 KMP 的改进点是“主串不回溯”，并不保证任何输入下比较次数都更少。\n\n## 四、next 与 nextval 的区别\n\nnextval 是对 next 的进一步修正，解决“跳过去之后仍然失配”的无效比较。\n\n规则：若 T[j] == T[next[j]]，则 nextval[j] = nextval[next[j]]；否则 nextval[j] = next[j]。\n\n例如模式串 `aaaab`（下标从 1 开始）：\n\n- next = `0 1 2 3 4`\n- nextval = `0 0 0 0 4`\n\n在 `aaaa` 段失配时，next 会逐位回退、反复比较相同的 `a`；nextval 直接跳到第一个不同字符的位置，减少无效比较。两者含义不同：next 是“最长相等前后缀长度（按约定加 1）”，nextval 是在此基础上按字符是否相同做的压缩。\n\n## 五、next[0] 取 -1 还是 0\n\n这是约定差异，不是对错问题：\n\n- 下标从 0 开始、next 存“长度不变”时，next[0] = -1，表示第一个字符就失配、模式串无法再右移，主串指针前进；\n- 下标从 1 开始、next 存“长度加 1”时，next[1] = 0，表示同样含义。\n\n混用这两种约定是手算和写代码时最常见的错误：next 数组会整体错位一位，导致跳转位置错误。写代码前先声明下标起点，再决定 next[0] 取 -1 还是 0。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据 KMP 事实卡与课程讲义摘录讲解 next 含义及主串不回溯原理"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1187,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:58:21.879760+00:00",
+                "route_path": "model",
+                "duration_ms": 1079
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生要求完整讲解 next 数组含义与原理，已有 KMP 事实卡与课程讲义摘录，可直接分节讲解并对比 next/nextval 与下标约定。",
+            "expected_observation": "学生理解 next 数组含义、失配跳转原理及 next/nextval 与下标约定差异",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据 KMP 事实卡与课程讲义摘录讲解 next 含义及主串不回溯原理"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据 KMP 事实卡与课程讲义摘录讲解 next 含义及主串不回溯原理",
+            "evidence_refs": [
+              "ev:3",
+              "ev:1"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "kmp:contrast_graph",
+      "stu_id": 66,
+      "message": "KMP算法和模式匹配有什么关系？",
+      "turn_id": "turn-63275e3e04344a02bc610ffd",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "**模式匹配**是在主串中寻找子串首次出现位置的运算，是串最重要的算法问题；**KMP 算法**是解决这个问题的算法之一，属于模式匹配的一种实现。\n\nKMP 的关键在于失配时的处理：失配时主串指针**不回溯**，利用 **next 数组**指示模式串下一个参与比较的位置。next 数组记录的是模式串自身的最长相等前后缀信息，所以失配后可以直接把模式串右移到合适位置继续比较，而不必像朴素 BF 那样把主串指针退回去重比。\n\n因此 KMP 的最坏时间复杂度为 O(n+m)，优于 BF 的 O(n·m)。注意 KMP 的改进点是“主串不回溯”，并不保证任何情况下比较次数都更少。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "模式匹配定义与KMP失配时主串不回溯、用next数组指示模式串下一比较位置，均有课程讲义逐字证据。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 6,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1155,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:58:32.314762+00:00",
+                "route_path": "model",
+                "duration_ms": 1023
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生问KMP与模式匹配的关系，属概念关系讲解；知识包已给出模式匹配定义与KMP实现关系及逐字证据，可直接分点说明。",
+            "expected_observation": "学生能说出模式匹配是运算、KMP是算法，以及失配时主串不回溯、靠next数组移动模式串。",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "模式匹配定义与KMP失配时主串不回溯、用next数组指示模式串下一比较位置，均有课程讲义逐字证据。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "模式匹配定义与KMP失配时主串不回溯、用next数组指示模式串下一比较位置，均有课程讲义逐字证据。",
+            "evidence_refs": [
+              "ev:2",
+              "ev:1"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "kmp:contrast_unregistered",
+      "stu_id": 66,
+      "message": "KMP算法和冒泡排序有什么区别？",
+      "turn_id": "turn-3ea1cd1dd47b45128a5f993a",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "两者是不同类别的算法，图谱未登记它们之间的关系，下面按你列的维度对比（KMP部分有课程依据，冒泡排序为通用知识补充）。\n\n1. 问题类型：KMP是串的模式匹配算法，在主串中找模式串首次出现的位置；冒泡排序是排序算法，把序列排成有序。\n2. 处理对象：KMP处理字符序列（主串与模式串）；冒泡排序处理可比较大小的元素序列。\n3. 核心机制：KMP用next数组记录模式串最长相等前后缀信息，失配时主串指针不回溯，只移动模式串；冒泡排序反复比较相邻元素并交换，每趟把最大（或最小）元素“冒”到末端。\n4. 时间复杂度：KMP最坏O(n+m)（n为主串长，m为模式串长）；冒泡排序最坏O(n²)，最好O(n)（带提前退出标志时）。\n5. 改进点：KMP的改进是“主串不回溯”，不是比较次数一定更少，还可进一步用nextval优化；冒泡排序的改进是设置交换标志提前结束、记录最后交换位置缩小下一趟范围。\n\n一句话：KMP解决“找子串”，冒泡排序解决“排顺序”，前者靠next数组避免主串回溯，后者靠相邻交换逐步有序。",
+      "answer_basis": {
+        "mode": "unregistered_relation_general_knowledge",
+        "note": "KMP与冒泡排序的对比关系图谱未登记；KMP部分引用课程证据，冒泡排序为通用知识补充。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 1,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1155,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:58:39.670112+00:00",
+                "route_path": "model",
+                "duration_ms": 1019
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生要求对比KMP与冒泡排序；知识包中KMP有逐字证据，冒泡排序与KMP的关系图谱未登记，需用通用知识补充并标注。",
+            "expected_observation": "学生能说出两者问题类型不同，以及KMP失配时主串不回溯、冒泡靠相邻交换。",
+            "answer_basis": {
+              "mode": "unregistered_relation_general_knowledge",
+              "note": "KMP与冒泡排序的对比关系图谱未登记；KMP部分引用课程证据，冒泡排序为通用知识补充。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "unregistered_relation_general_knowledge",
+            "note": "KMP与冒泡排序的对比关系图谱未登记；KMP部分引用课程证据，冒泡排序为通用知识补充。",
+            "evidence_refs": [
+              "ev:1",
+              "ev:2"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "kmp:misconception",
+      "stu_id": 66,
+      "message": "KMP字符串匹配有哪些常见错误？来一道易错点检查。",
+      "turn_id": "turn-653a69a0befe41a8aff9248c",
+      "status": "waiting",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": "wait-4cb6fcfd93da46699d1b",
+        "kind": "learner_answer",
+        "prompt": "判断以下说法是否正确（误区辨析）：\n“next 数组整体错位，把 next[0] 当成 -1 或 0 混用”\n这是学习「KMP算法」时登记的常见误区。\n\nA. 正确（确实是常见误区）\nB. 错误（这不是登记误区）",
+        "binding": {
+          "kind": "misconception_probe",
+          "source": "micro_topic_misconception",
+          "item_id": "kmp.next:kmp.next_shifted",
+          "scored": false
+        },
+        "options": [
+          {
+            "id": "A",
+            "label": "A. 正确",
+            "description": "",
+            "recommended": false
+          },
+          {
+            "id": "B",
+            "label": "B. 错误",
+            "description": "",
+            "recommended": false
+          }
+        ]
+      },
+      "error": null,
+      "artifact_types": [],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "practice",
+            "source": "explicit",
+            "label": "practice"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "misconception_probe_issued",
+          "data": {
+            "probe_id": "kmp.next:kmp.next_shifted",
+            "source": "micro_topic_misconception",
+            "item_id": "kmp.next:kmp.next_shifted",
+            "scored": false
+          }
+        },
+        {
+          "type": "wait",
+          "data": {
+            "wait_id": "wait-4cb6fcfd93da46699d1b",
+            "kind": "learner_answer",
+            "prompt": "判断以下说法是否正确（误区辨析）：\n“next 数组整体错位，把 next[0] 当成 -1 或 0 混用”\n这是学习「KMP算法」时登记的常见误区。\n\nA. 正确（确实是常见误区）\nB. 错误（这不是登记误区）",
+            "binding": {
+              "kind": "misconception_probe",
+              "source": "micro_topic_misconception",
+              "item_id": "kmp.next:kmp.next_shifted",
+              "scored": false
+            },
+            "options": [
+              {
+                "id": "A",
+                "label": "A. 正确",
+                "description": ""
+              },
+              {
+                "id": "B",
+                "label": "B. 错误",
+                "description": ""
+              }
+            ],
+            "allow_free_text": true,
+            "free_text_label": "选择 A/B，或输入 正确/错误"
+          }
+        }
+      ],
+      "resumed": {
+        "label": "kmp:misconception:resume",
+        "stu_id": 66,
+        "message": "resume wait wait-4cb6fcfd93da46699d1b",
+        "turn_id": "turn-3a6a6c073c634abc9d597d80",
+        "status": "finished",
+        "capability": "tutor",
+        "strategy": "contrast",
+        "text": "判断正确：这确实是「KMP算法」登记过的易错点。接下来先避开它，再回到当前学习内容。本题不计分、不写掌握度。",
+        "answer_basis": null,
+        "wait": {
+          "wait_id": null,
+          "kind": null,
+          "prompt": null,
+          "binding": null,
+          "options": null
+        },
+        "error": null,
+        "artifact_types": [
+          "practice_feedback"
+        ],
+        "events": [
+          {
+            "type": "misconception_probe_observed",
+            "data": {
+              "probe_id": "kmp.next:kmp.next_shifted",
+              "source": "micro_topic_misconception",
+              "item_id": "kmp.next:kmp.next_shifted",
+              "correct": true,
+              "recorded_grade": false,
+              "scored": false
+            }
+          },
+          {
+            "type": "capability_finished",
+            "data": {
+              "capability": "practice",
+              "status": "finished"
+            }
+          },
+          {
+            "type": "turn_finished",
+            "data": {
+              "status": "finished"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "kmp:misconception:resume",
+      "stu_id": 66,
+      "message": "resume wait wait-4cb6fcfd93da46699d1b",
+      "turn_id": "turn-3a6a6c073c634abc9d597d80",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "判断正确：这确实是「KMP算法」登记过的易错点。接下来先避开它，再回到当前学习内容。本题不计分、不写掌握度。",
+      "answer_basis": null,
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "practice_feedback"
+      ],
+      "events": [
+        {
+          "type": "misconception_probe_observed",
+          "data": {
+            "probe_id": "kmp.next:kmp.next_shifted",
+            "source": "micro_topic_misconception",
+            "item_id": "kmp.next:kmp.next_shifted",
+            "correct": true,
+            "recorded_grade": false,
+            "scored": false
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "practice",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "kmp:extra_backtrack",
+      "stu_id": 66,
+      "message": "KMP算法失配时主串指针为什么不回溯？请讲讲。",
+      "turn_id": "turn-6fdd1f9a8d454c2a83610315",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "contrast",
+      "text": "## 一、核心结论\n\nKMP 失配时主串指针不回溯，是因为：**已经匹配的那段模式串前缀，其最长相等前后缀保证了模式串右移后，主串当前字符之前的部分仍然匹配**，所以主串指针只需停在当前位置继续比较，只需把模式串指针按 next 数组跳到合适位置。\n\n## 二、next 数组的含义\n\n设模式串为 P，下标从 0 开始。next[j] 记录的是：**P[0..j-1] 这段前缀中，最长相等前后缀的长度**（不同教材约定可能加 1 或整体错位，见易错点）。\n\n- 前缀：从 P[0] 开始的子串；后缀：以 P[j-1] 结尾的子串。\n- 例如 P = \"abab\"，P[0..2] = \"aba\"，最长相等前后缀是 \"a\"，长度 1，所以 next[3] = 1。\n\n## 三、为什么主串指针不回溯\n\n假设主串 S 与模式串 P 比较到 P[j] 时失配，即 S[i] ≠ P[j]，而此前 P[0..j-1] 已与 S[i-j..i-1] 匹配。\n\n关键事实：P[0..j-1] 的最长相等前后缀长度为 k = next[j]。这意味着：\n\n- P 的前 k 个字符 P[0..k-1] 等于 P 的后 k 个字符 P[j-k..j-1]；\n- 而 P[j-k..j-1] 已经和主串 S[i-k..i-1] 匹配；\n- 所以 P[0..k-1] 自动与 S[i-k..i-1] 匹配。\n\n因此模式串右移 j-k 位后，前 k 个字符无需再比，直接从 P[k] 与 S[i] 继续比较即可。**主串指针 i 不动**，只把模式串指针 j 改为 next[j]（或 k）。\n\n## 四、与 BF 的对比\n\n| 对比项 | BF（朴素匹配） | KMP |\n|---|---|---|\n| 失配时主串指针 | 回退到本轮起点的下一位，重新开始 | 不回溯，停在当前位置 |\n| 失配时模式串指针 | 回到 0 | 跳到 next[j] |\n| 已匹配信息 | 全部丢弃，重新比较 | 利用最长相等前后缀复用 |\n| 最坏时间复杂度 | O(n·m) | O(n+m) |\n\nBF 的问题在于：失配后把主串指针退回去重比，之前已经确认的匹配信息被浪费；KMP 用 next 数组把这些信息保留下来，所以主串指针可以一直向前。\n\n## 五、易错点提醒\n\n1. **next[0] 约定不统一**：有的教材规定 next[0] = -1，有的规定 next[0] = 0；next[j] 有的存“长度”，有的存“长度+1”。写代码或手算前必须先声明约定，不能混用。\n2. **next 与 nextval 混用**：nextval 是在 next 基础上进一步优化（避免跳到相同字符再失配），两者含义不同，不能互相替代。\n3. **失配时误回退主串指针**：这是最常见的错误，KMP 的核心就是主串指针不回溯。\n4. **下标从 0 还是从 1 开始**：模式串下标起点不同，next 数组整体会错位，需要统一调整。\n5. **KMP 的改进点是“主串不回溯”**，不是“比较次数一定更少”——某些情况下比较次数与 BF 相近，但最坏情况被优化到 O(n+m)。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中KMP算法节点及模式匹配依赖边的逐字证据讲解。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 1,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "095413bd-65fd-4255-9968-18b6a312fd99",
+            "node_name": "KMP算法"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1453,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:58:50.632243+00:00",
+                "route_path": "model",
+                "duration_ms": 1257
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "contrast",
+            "rationale": "学生要求完整讲解KMP失配不回溯原理、与BF对比及易错点；知识包已给出KMP定义、next含义与常见错误，可直接讲解。",
+            "expected_observation": "学生理解 next 数组含义、主串不回溯的原因及与 BF 的区别",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中KMP算法节点及模式匹配依赖边的逐字证据讲解。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中KMP算法节点及模式匹配依赖边的逐字证据讲解。",
+            "evidence_refs": [
+              "ev:1",
+              "ev:3"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    },
+    {
+      "label": "kmp:extra_match",
+      "stu_id": 66,
+      "message": "模式匹配在串里指什么？请讲讲。",
+      "turn_id": "turn-3a7f194cafcc4e3d9bef50d5",
+      "status": "finished",
+      "capability": "tutor",
+      "strategy": "explain",
+      "text": "**模式匹配**是在主串中寻找子串首次出现位置的运算。\n\n- **主串**：被搜索的整串，如 `\"ababcabcacbab\"`。\n- **模式串**：要查找的子串，如 `\"abcac\"`。\n- **匹配成功**：模式串在主串某位置起连续出现，返回该起始位置（首次出现）。\n- **匹配失败**：主串中不存在该模式串，返回失败标志（如 0 或 -1，按约定）。\n\n联系串的定义：串是零个或多个字符组成的有限序列。**空串**含 0 个字符（长度 0）；**空格串**只含空格（长度 ≥1），二者不是一回事，判断串相等要求长度相等且对应位置字符全部相同。\n\n简要对比实现思路：\n- **BF（朴素）**：主串指针逐位尝试，失配时主串指针回退到本轮起点的下一位、模式串回到开头，最坏 O(n·m)。\n- **KMP**：利用模式串自身的“最长相等前后缀”信息（next 数组），失配时主串指针不回退，只让模式串指针按 next 跳转，总时间 O(n+m)。\n\n易错点：把空格串当空串；误认为 KMP 失配时主串指针要回溯；求 next 时下标约定不统一导致错位。",
+      "answer_basis": {
+        "mode": "graph_verified",
+        "note": "依据知识包中模式匹配定义、串定义与常见错误证据讲解。"
+      },
+      "wait": {
+        "wait_id": null,
+        "kind": null,
+        "prompt": null,
+        "binding": null,
+        "options": null
+      },
+      "error": null,
+      "artifact_types": [
+        "teaching_response"
+      ],
+      "events": [
+        {
+          "type": "capability_selected",
+          "data": {
+            "capability": "auto",
+            "source": "auto",
+            "label": "自动"
+          }
+        },
+        {
+          "type": "knowledge_pack_built",
+          "data": {
+            "status": "ok",
+            "snapshot_version": "sha256:fe0b9876047af824e7d3ba1f",
+            "stale": false,
+            "prerequisites": 2,
+            "neighbors": 2,
+            "counterparts": 0,
+            "actions": 6,
+            "evidence_refs": 5,
+            "node_uid": "b0187f8d-f574-4771-af9b-4aa76c7ec9c2",
+            "node_name": "模式匹配"
+          }
+        },
+        {
+          "type": "route_finished",
+          "data": {
+            "duration_ms": 1062,
+            "context_sections": [
+              "intent",
+              "phase",
+              "remaining",
+              "version"
+            ],
+            "agent_calls": [
+              {
+                "operation": "/route-capability",
+                "site": "ecs",
+                "status": "returned",
+                "started_at": "2026-12-18T03:58:56.867816+00:00",
+                "route_path": "model",
+                "duration_ms": 957
+              }
+            ]
+          }
+        },
+        {
+          "type": "strategy_selected",
+          "data": {
+            "intent": "explain",
+            "rationale": "学生要求讲解模式匹配的含义及主串、模式串、成功/失败，并联系串定义与空串/空格串易错点、简要对比 BF 与 KMP；知识包已给出定义、串定义与常见错误，可直接讲解。",
+            "expected_observation": "学生理解模式匹配定义、主串/模式串、成功失败含义及 BF 与 KMP 的简要区别",
+            "answer_basis": {
+              "mode": "graph_verified",
+              "note": "依据知识包中模式匹配定义、串定义与常见错误证据讲解。"
+            }
+          }
+        },
+        {
+          "type": "answer_basis_selected",
+          "data": {
+            "mode": "graph_verified",
+            "note": "依据知识包中模式匹配定义、串定义与常见错误证据讲解。",
+            "evidence_refs": [
+              "ev:1",
+              "ev:3",
+              "ev:4"
+            ]
+          }
+        },
+        {
+          "type": "capability_finished",
+          "data": {
+            "capability": "tutor",
+            "status": "finished"
+          }
+        },
+        {
+          "type": "turn_finished",
+          "data": {
+            "status": "finished"
+          }
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "mastery_before": {
+      "66": "102|be81d3d87ef6fc3efb2e951df9fd6cbf",
+      "67": "268|9f256238c78aeac319854c869faf7c9d"
+    },
+    "retried": [
+      "bfs:contrast_graph#1",
+      "bfs:contrast_graph#2"
+    ],
+    "mastery_after": {
+      "66": "102|be81d3d87ef6fc3efb2e951df9fd6cbf",
+      "67": "268|9f256238c78aeac319854c869faf7c9d"
+    },
+    "mastery_unchanged": true
+  }
+}

@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "AnswerBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "graph_verified",
+            "unregistered_relation_general_knowledge",
+            "no_basis"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 240,
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "AnswerBasis",
+      "type": "object"
+    },
     "ArtifactDraft": {
       "additionalProperties": false,
       "properties": {
@@ -426,6 +451,17 @@
       "maxLength": 300,
       "title": "Expected Observation",
       "type": "string"
+    },
+    "answer_basis": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnswerBasis"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

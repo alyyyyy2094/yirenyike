@@ -5,6 +5,7 @@ import RuntimeLiveViewItem from './RuntimeLiveViewItem.vue'
 import {
   activeLiveViews, deferredLiveViews, type RuntimeLiveReply, type RuntimeLiveView,
 } from './runtimeLive'
+import { answerBasisLabel } from './runtimeChat'
 
 const props = defineProps<{ reply: RuntimeLiveReply; turnId?: string }>()
 interface Segment {
@@ -24,6 +25,7 @@ function segmentDeferred(segment: Segment) {
 }
 const activeViews = computed(() => activeLiveViews(props.reply))
 const deferredViews = computed(() => deferredLiveViews(props.reply))
+const answerBasisText = computed(() => answerBasisLabel(props.reply.answerBasis?.mode))
 const activeIds = computed(() => new Set(activeViews.value.map(artifactId)))
 const segments = computed<Segment[] | null>(() => {
   const anchors = [...props.reply.anchors].sort((left, right) => left.end - right.end || left.start - right.start)
@@ -65,6 +67,9 @@ const segments = computed<Segment[] | null>(() => {
   <article class="runtime-chat-message assistant runtime-chat-live">
     <div class="runtime-chat-bubble">
       <RuntimeTracePanel :steps="props.reply.steps" active />
+      <p v-if="answerBasisText" class="runtime-answer-basis" data-testid="answer-basis">
+        {{ answerBasisText }}
+      </p>
       <p v-if="props.reply.notice" class="runtime-chat-live-notice" role="status">{{ props.reply.notice }}</p>
       <template v-if="segments">
         <template v-for="segment in segments" :key="segment.key">
@@ -94,6 +99,11 @@ const segments = computed<Segment[] | null>(() => {
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
 .runtime-chat-bubble { min-width: 0; max-width: min(100%, 46rem); color: var(--text-primary); }
 .runtime-chat-live-notice { margin: 6px 0; color: var(--text-secondary); font-size: 13px; }
+.runtime-answer-basis {
+  display: inline-block; margin: 0 0 6px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--bg-divider, #313244); background: var(--bg-secondary);
+  color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5;
+}
 .runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.85; margin-block-start: 10px; }
 .runtime-chat-live-deferred { margin-block-start: 10px; color: var(--text-secondary); font-size: 13px; }
 .runtime-chat-live-deferred summary { cursor: pointer; }

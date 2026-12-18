@@ -23,6 +23,53 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
             fake,
         )
 
+    async def test_router_accepts_knowledge_pack_and_forwards_to_model(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.9, "reason": "对比讲解",
+        }), 1, 1)
+        pack = {
+            "schema_version": "knowledge-pack.v1", "status": "ok", "course_id": 10,
+            "current": {"node_uid": "u-bfs", "node_name": "广度优先搜索"},
+            "prerequisites": [], "neighbors": [], "allowed_actions": ["explain"],
+            "evidence_refs": [], "personal": None,
+        }
+        inputs = RouteCapabilityInput(
+            student_id="101", course_id=10, message="BFS 和 DFS 有什么区别",
+            knowledge_pack=pack,
+        )
+        result = await decide_capability_route(self.settings, inputs, fake)
+        self.assertEqual(result["capability"], "tutor")
+        sent = fake.complete.await_args.args[0]
+        self.assertIn("knowledge_pack", sent[0]["content"])
+        self.assertIn("knowledge_pack", sent[1]["content"])
+        self.assertIn("u-bfs", sent[1]["content"])
+
+    def test_router_rejects_invalid_knowledge_pack_shape_or_size(self):
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            RouteCapabilityInput(
+                student_id="101", course_id=10, message="hi", knowledge_pack="bad",
+            )
+        with self.assertRaises(ValidationError):
+            RouteCapabilityInput(
+                student_id="101", course_id=10, message="hi",
+                knowledge_pack={"padding": "甲" * 4000},
+            )
+
+    async def test_router_old_request_without_pack_does_not_send_pack_field(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.9, "reason": "讲解",
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10, message="讲讲 BFS"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+        self.assertNotIn("knowledge_pack", fake.complete.await_args.args[0][1]["content"])
+
     async def test_router_returns_structured_capability(self):
         fake = AsyncMock()
         fake.complete.return_value = Completion(json.dumps({

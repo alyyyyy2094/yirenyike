@@ -48,7 +48,66 @@ class NextPractice:
         return practice_search_term(self.focus, label)
 
 
-def next_practice(method: str, form: str, case: str, grade: dict, successful: set[str]) -> NextPractice:
+_FOCUS_HINT_RULES: dict[str, tuple[tuple[tuple[str, ...], str], ...]] = {
+    QUICK: (
+        (("基本有序", "逆序", "首元素", "枢轴选择", "枢轴", "pivot"), "pivot_index"),
+        (("low/high", "指针", "移动顺序", "覆盖", "填坑", "坑"), "high_stop"),
+        (("重复", "等值", "相等", "stable", "稳定"), "equal_scan"),
+        (("写回", "左坑", "left"), "left_fill"),
+    ),
+    BFS: (
+        (("出队时", "标记", "visited", "重复入队", "duplicate"), "duplicate_enqueue"),
+        (("连通", "分量", "非连通"), "connectivity"),
+        (("邻接顺序", "顺序", "访问序列"), "visit_order"),
+        (("队首", "出队", "下一个", "next_vertex"), "next_vertex"),
+    ),
+    QUEUE: (
+        (("判满", "队满", "full", "满时"), "full_rejection"),
+        (("回绕", "取模", "rear", "假溢出"), "wraparound"),
+        (("判空", "队空", "empty", "空时"), "empty_rejection"),
+        (("写入下标", "队尾", "插入位置", "insert"), "insert_slot"),
+    ),
+}
+
+
+def focus_hints_from_pack(pack: dict | None, method: str) -> tuple[str, ...]:
+    """从已核验小包的卡片常见错误与微知识点误区提取候选错因，不覆盖判分。
+
+    仅作已有题型候选的排序偏好；没有匹配时调用方回退原有确定性选择。
+    """
+    if not isinstance(pack, dict) or pack.get("status") != "ok":
+        return ()
+    current = pack.get("current") if isinstance(pack.get("current"), dict) else {}
+    snippets: list[str] = []
+    card = current.get("card") if isinstance(current.get("card"), dict) else {}
+    if str(card.get("tier") or "") == "full":
+        for item in card.get("common_errors") or []:
+            text = str(item or "").strip()
+            if text:
+                snippets.append(text)
+    for topic in current.get("micro_topics") or []:
+        if not isinstance(topic, dict) or str(topic.get("link_status") or "") != "ok":
+            continue
+        for misconception in topic.get("misconceptions") or []:
+            if isinstance(misconception, dict) and str(misconception.get("claim") or "").strip():
+                snippets.append(str(misconception["claim"]).strip())
+    if not snippets:
+        return ()
+    joined = "；".join(snippets).lower()
+    lowered = joined.casefold()
+    rules = _FOCUS_HINT_RULES.get(method, ())
+    hints: list[str] = []
+    for keywords, focus in rules:
+        if any(keyword.lower() in lowered or keyword.lower() in joined for keyword in keywords):
+            if focus not in hints:
+                hints.append(focus)
+    return tuple(hints)
+
+
+def next_practice(
+    method: str, form: str, case: str, grade: dict, successful: set[str],
+    *, focus_hints: tuple[str, ...] = (),
+) -> NextPractice:
     correct = grade["correct"]
     assisted = grade.get("assisted", False)
     if method not in _ORDER:
@@ -73,10 +132,15 @@ def next_practice(method: str, form: str, case: str, grade: dict, successful: se
     elif method == QUICK and form in ("partition", "result", "method:quick_partition"):
         focus = "equal_scan" if correct and not assisted and case == "split" else "high_stop"
     else:
-        # 轮到另一个观察项时，优先选择近期还没有独立完成的项。
+        # 轮到另一个观察项时，优先选择近期还没有独立完成的项；小包卡片
+        # 常见错误/误区只缩窄候选顺序，没有匹配时回退原顺序。
         start = choices.index(form) + 1 if form in choices else 0
         ordered = choices[start:] + choices[:start]
         ordered = tuple(item for item in ordered if item != form)
+        if focus_hints:
+            preferred = tuple(item for item in ordered if item in focus_hints)
+            if preferred:
+                ordered = preferred + tuple(item for item in ordered if item not in focus_hints)
         focus = next((item for item in ordered if item not in successful), ordered[0])
 
     label = _LABELS[focus]

@@ -56,6 +56,16 @@ class RoutingMixin:
             history_rows = await self._recent_chat_turns(turn) if current is None else []
             route_context = None
             protected = False
+            knowledge_pack = None
+            if current is None:
+                builder = getattr(self, "_knowledge_pack_bundle", None)
+                if builder is not None:
+                    try:
+                        knowledge_pack, _ = await builder(
+                            turn, state, message, capability=None,
+                        )
+                    except Exception:  # noqa: BLE001 — 小包异常不阻断路由
+                        knowledge_pack = None
             if settings.TEACHING_RUNTIME_CONTEXT_ENRICHMENT_ENABLED and current is None:
                 protected = bool(state.get("hints_only")) or await self._independent_check(
                     turn.stu_id, state["course_id"], state=state,
@@ -78,6 +88,7 @@ class RoutingMixin:
                 history=self._format_route_history(history_rows) if not protected else None,
                 current_example=(teaching.example_arguments or None) if not protected else None,
                 turn_context=route_context,
+                knowledge_pack=knowledge_pack,
             )
             if current is None:
                 route_ms = max(0, int((time.monotonic() - route_started) * 1000))

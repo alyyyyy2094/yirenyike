@@ -1,0 +1,17 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "applied": true,
+  "items": [
+    {
+      "source": "队列",
+      "target": "广度优先搜索",
+      "relationship_name": "依赖",
+      "description": "先理解队列的先进先出与队首扩展，再学按层入队扩展的广度优先搜索。",
+      "source_chunk_id": "151",
+      "evidence_text": "**广度优先搜索**（BFS, Breadth First Search）：类似树的层次遍历——访问起点后依次访问其全部未访问邻接点并将它们入队，再按入队次序扩展。实现依赖**队列**，复杂度同为邻接表 O(n + e)、矩阵 O(n²)。",
+      "confidence": "high",
+      "review_status": "reviewed",
+      "reason": "教材切片 151 逐字写明 BFS 实现依赖队列；切片 81/82 亦写明按层访问依赖队列保存待访问元素。PR2 计划 D5 条件审计通过，补硬先修边（依赖：先修→依赖方）。"
+    }
+  ]
+}

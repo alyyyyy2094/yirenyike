@@ -46,7 +46,7 @@ from app.services.teaching_runtime.p3.common import (
     RuntimeGraphState,
     utcnow,
 )
-from app.services.teaching_runtime.p3.helpers import missing_fields, missing_prompt
+from app.services.teaching_runtime.p3.helpers import answer_basis_payload, missing_fields, missing_prompt
 
 
 logger = logging.getLogger(__name__)
@@ -737,8 +737,8 @@ class NodesMixin:
                 "source_refs": [], "dependency_refs": [], "data": {},
             })
         turn.result = {"text": text, "artifacts": artifacts, "submitted": False}
+        if basis := answer_basis_payload(decision): turn.result["answer_basis"] = basis
         from app.services.teaching_runtime.result import build_result, merge_result
-
         envelope = build_result(
             capability=str(state.get("capability") or "tutor"),
             status="finished", text=text, artifacts=artifacts,

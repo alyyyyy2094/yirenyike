@@ -176,6 +176,7 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
             "status": "resolved", "section_name": "6.3 图的遍历",
             "recent_errors": [], "stuck_points": [], "mistake_patterns": [],
         })
+        from app.services.kg_knowledge_pack_pure import empty_knowledge_pack
         with patch.multiple(
             settings,
             TEACHING_RUNTIME_TEACHING_ENABLED=True,
@@ -189,8 +190,8 @@ class WorkspacePortTests(unittest.IsolatedAsyncioTestCase):
             "app.services.learning_section_service.LearningSectionService.diagnose",
             new=AsyncMock(return_value=report),
         ), patch(
-            "app.services.prerequisite_gap_service.PrerequisiteGapService.build",
-            new=AsyncMock(return_value=gap),
+            "app.services.kg_knowledge_pack.KnowledgePackService.build_with_gap",
+            new=AsyncMock(return_value=(empty_knowledge_pack(10), gap)),
         ), patch(
             "app.services.prerequisite_probe.select_probe",
             new=lambda *args, **kwargs: question,
