@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-12-18）：学习地基 EP-0 修复五个老毛病。复习入队新错今天/新对明天、已有项答对不改期/答错提前今天，事务与非事务路径一致，模型默认次日；新增 `learning_result_rules` 共用跳过/对错/身份判断，学情日历与周报排除 `__skipped__`、推荐与下一题统一未做/错题/跳过档并保留推荐无答案差异（新增 `skipped_retry`）；`CardSkipItem.reason` 后端 schema 与前端类型补 `ambiguous_or_missing_node`。无新表/迁移，未改判分/掌握度/SM-2；后端定向 69 项与 `import app.main`、文档自检通过；接口/验收见 `docs/interfaces/一人一课-学习地基-接口-2026-12-18.md` 与 `docs/verification/一人一课-学习地基-验收-2026-12-18.md`。
+
 - feat（2026-12-18）：先修诊断 M4 扩展。闭包迁到 AI `POST /kg/prerequisite-gap`（`ai/app/kg_pipeline/prerequisite_gap.py` 复用 `one_hop_context.select_upstream_closure`，`relation_specs` 增软先修判定；backend `prerequisite_gap.py` 删除本地闭包，只保留掌握度/why/where/决策，AI 失败降级 `graph_unavailable`）；`trace_prerequisite_gap` 纳入助手 MCP（`POST /api/learning/mcp` 8 工具，保留独立验证拒绝与个性化门禁）；44/44 `trace_ready` 方法具备可信先修路径+探针（`learning_prerequisite_coverage.json`）、302 个非章节知识点探针映射（`learning_prerequisite_probe_topics.json`）；新增 217 条节点级诊断规则覆盖 232 完整知识点中 217 个适合诊断节点（`learning_node_diagnostic_rules.json`，15 个无 `common_errors` 节点显式排除）；新增审计工具 `audit_prerequisite_m4_coverage.py`。多课程验证按用户决策废弃。AI 11 项 + AI 全量 573/3 skipped + 后端定向 137 项/601 子测试与后端全量退出码 0 通过；文档自检通过。
 
 - docs（2026-12-18）：统一先修诊断与前置检查文档口径。修正 STATUS 小节归属并补记 12-15 AgentArts 移植与 12-18 融合主线（`队列 --依赖--> 广度优先搜索` 硬边、探针映射 17 项、开关默认 `on`、KMP 前置检查真实模型分流）；接口文档更新默认开关、题源映射、硬边补充与融合接线；验收文档新增后续更新段并刷新未验边界（M4 当时未做、云端发布待部署侧）。

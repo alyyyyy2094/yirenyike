@@ -14,6 +14,11 @@ from app.models.exercise_record import ExerciseRecord
 from app.models.course import Course
 from app.models.learning import StudentKnowledgeMastery
 from app.services.kg_identity import identity_clause, same_identity
+from app.services.learning_result_rules import (
+    PASS_SCORE,
+    SKIPPED_ANSWER_SENTINEL,
+    latest_state,
+)
 from app.services.kg_node import resolve_graph_node
 from app.services.question_lint import lint_question
 from app.schemas.practice import (
@@ -29,10 +34,10 @@ logger = logging.getLogger(__name__)
 OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false"}
 FILL_TYPES = {"Fill_blanks", "fill_Blanks", "fill_blanks"}
 QA_TYPES = {"Q_A", "q_a"}
-PASS_SCORE = 6.0
+PASS_SCORE = PASS_SCORE
 # 跳过落痕哨兵（跳过沉底立项 M1）：未判分行记"已见未做"，抽题池据此沉底；
 # 不是作答——不写掌握度/不入错题与复习队列
-SKIPPED_ANSWER_SENTINEL = "__skipped__"
+SKIPPED_ANSWER_SENTINEL = SKIPPED_ANSWER_SENTINEL
 
 # AI 出题草稿入库的题型归一（ai 侧 question_gen 已净化的第二道防线——草稿经前端回传可能被改）
 _INGEST_TYPE_ALIASES = {
@@ -914,19 +919,9 @@ class PracticeService:
                 latest[r.question_id] = r
         status = {}
         for qid, r in latest.items():
-            q = by_id[qid]
-            if ((r.course_id, r.kg_id) != (q.course_id, q.kg_id)
-                    or not same_identity(r.kg_node_name, r.kg_node_uid,
-                                         q.kg_node_name, q.kg_node_uid)):
-                continue
-            # 跳过哨兵优先（最新一次交互是跳过——即使更早做过错题，也沉到跳过档）；
-            # 客观判分优先；填空/简答按既有六分线，未判分不伪装成错题。
-            if r.do_stu_answer == SKIPPED_ANSWER_SENTINEL and r.do_isTrue is None and r.do_score is None:
-                status[qid] = "skipped"
-            elif r.do_isTrue is not None:
-                status[qid] = "right" if r.do_isTrue else "wrong"
-            elif r.do_score is not None:
-                status[qid] = "right" if r.do_score >= PASS_SCORE else "wrong"
+            state = latest_state(r, by_id[qid])
+            if state != "untouched":
+                status[qid] = state
         return questions, status
 
     async def get_random_new_question(

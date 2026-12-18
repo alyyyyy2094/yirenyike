@@ -25,6 +25,7 @@ from app.models.learning import StudentKnowledgeMastery
 from app.models.study_time import SCENES, StudyTimeLog
 from app.models.course import Course
 from app.services.course_scope import load_scope, matches
+from app.services.learning_result_rules import is_skipped_record
 
 
 def _correct(record):
@@ -111,6 +112,8 @@ class InsightsService:
         )).scalars().all()
         buckets: dict[str, dict] = {}
         for record in rows:
+            if is_skipped_record(record):
+                continue
             day = buckets.setdefault(record.created_at.date().isoformat(), {"answered": 0, "correct": 0, "minutes": 0})
             day["answered"] += 1
             if _correct(record):
@@ -211,6 +214,8 @@ class InsightsService:
         nodes: set = set()
         for r in records:
             if start <= r.created_at < end:
+                if is_skipped_record(r):
+                    continue
                 answered += 1
                 if _correct(r):
                     correct += 1

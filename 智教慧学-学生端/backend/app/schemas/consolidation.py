@@ -60,7 +60,7 @@ class ReviewCardGenerateRequest(BaseModel):
 
 class CardSkipItem(BaseModel):
     kg_node_name: str
-    reason: Literal["not_in_graph", "exists", "identity_conflict"]
+    reason: Literal["not_in_graph", "exists", "identity_conflict", "ambiguous_or_missing_node"]
 
 
 class ReviewCardGenerateResponse(BaseModel):

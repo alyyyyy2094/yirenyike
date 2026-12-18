@@ -440,8 +440,10 @@ class ReviewService:
             existing = await self._get_by_target(stu_id, target, question_id, kg_node_name, db)
             if existing is None:
                 existing = ReviewItem(stu_id=stu_id, target_type=target, question_id=question_id, kg_node_name=kg_node_name)
+                now = _utcnow()
+                existing.due_date = now if wrong else now + timedelta(days=1)
                 db.add(existing)
-            if wrong:
+            elif wrong:
                 existing.due_date = _utcnow()
             await db.flush()
             return
@@ -460,8 +462,8 @@ class ReviewService:
             item.target_type = target_type
             item.question_id = qid
             item.kg_node_name = node
-            if wrong:
-                item.due_date = _utcnow()
+            now = _utcnow()
+            item.due_date = now if wrong else now + timedelta(days=1)
             db.add(item)
             await commit_or_flush(db)
         except Exception:

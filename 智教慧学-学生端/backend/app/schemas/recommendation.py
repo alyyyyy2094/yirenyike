@@ -33,7 +33,7 @@ class RecommendationResponse(BaseModel):
     course_id: int
     status: Literal["ready", "empty", "exhausted"]
     mode: Literal["new", "retry", "none"]
-    reason_code: Literal["weak_new", "mistake_new", "new_question", "wrong_retry",
+    reason_code: Literal["weak_new", "mistake_new", "new_question", "wrong_retry", "skipped_retry",
                          "no_questions", "all_excluded", "completed"]
     reason: str
     question: RecommendedQuestion | None = None
