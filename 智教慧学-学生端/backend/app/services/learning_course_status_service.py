@@ -8,22 +8,32 @@
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
-from app.models.consolidation import ReviewItem
+from app.models.consolidation import ReviewGradeLog, ReviewItem
+from app.models.exam import ExamPaper, ExamQuestion
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
-from app.models.learning_run import LearningRun
+from app.models.learning_process_event import LearningProcessEvent
+from app.models.learning_run import (
+    LearningReflection, LearningRun, LearningStrategyAttempt,
+)
 from app.models.mistake_pattern import MistakePattern
+from app.models.operation import OperationQuestion, OperationRecord
+from app.models.personal_attachment import PersonalKgAttachment
 from app.models.question import Question
+from app.models.source_document import SourceDocument
 from app.models.stuck_point import StuckPoint
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
+from app.models.study_time import StudyTimeLog
 from app.core.account_scope import visible
+from app.services.learning_result_rules import result_from_fields
 from app.core.unit_of_work import commit_or_flush, reset_session_after_error
 from app.schemas.learning_chapter import ChapterEvidence, ChapterProgress, ChapterSectionProgress
 from app.schemas.learning_course_status import (
@@ -91,10 +101,10 @@ def _iso(value: datetime | None) -> str | None:
 
 @dataclass
 class EvidenceRowSet:
-    """一次性读取的整课证据明细；按节点名字分组，保留少量可核对引用。
+    """按源读取的整课证据明细；按节点名字/小节 UID 分组，保留少量可核对引用。
 
-    `records` 为全部已判分作答（不只错题），用于近期正确率；`wrong` 等明细只保留
-    展示所需的截断标题/说明，不返回作答正文。
+    `records` 为全部已判分且非跳过的作答（不只错题），用于近期正确率；
+    `wrong` 等明细只保留展示所需的截断标题/说明，不返回作答正文。
     """
 
     mastery: dict[str, list[tuple[int, int, float, datetime | None, datetime | None, str | None]]] = field(default_factory=dict)
@@ -103,6 +113,25 @@ class EvidenceRowSet:
     mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = field(default_factory=dict)
     mistake_lifecycle: dict[str, tuple[datetime | None, datetime | None]] = field(default_factory=dict)
     review: dict[str, list[tuple[int, datetime | None, datetime | None]]] = field(default_factory=dict)
+    # EP-2 统一证据总线新增来源；均按课程/本人/节点归属，单源上限见下方常量。
+    operations: dict[str, list[tuple[int, bool, int | None, datetime | None, str]]] = field(default_factory=dict)
+    exam_questions: dict[str, list[tuple[int, int, str, datetime | None]]] = field(default_factory=dict)
+    study_time: dict[str, list[tuple[int, int, datetime | None, bool]]] = field(default_factory=dict)
+    review_grades: dict[str, list[tuple[int, str, datetime | None]]] = field(default_factory=dict)
+    reflections: dict[str, list[tuple[int, str, datetime | None]]] = field(default_factory=dict)
+    strategy_attempts: dict[str, list[tuple[int, str, str, datetime | None]]] = field(default_factory=dict)
+    process_events: dict[str, list[tuple[int, str, str, datetime | None]]] = field(default_factory=dict)
+    attachments: dict[str, list[tuple[int, str, str, datetime | None, int | None]]] = field(default_factory=dict)
+    source_counts: dict[str, int] = field(default_factory=dict)
+    truncated_sources: list[str] = field(default_factory=list)
+    source_last: dict[str, datetime | None] = field(default_factory=dict)
+    study_time_days: dict[str, int] = field(default_factory=dict)
+    study_time_seconds: int = 0
+    study_time_capped_total: int = 0
+
+    @property
+    def truncated(self) -> bool:
+        return bool(self.truncated_sources)
 
 
 @dataclass
@@ -114,14 +143,46 @@ class CourseContext:
     chapter_map: dict[str, ChapterStatus] = field(default_factory=dict)
 
 
-# 单课证据读取边界：近期明细用于展示/趋势，超大历史不整课拉入内存。
+# 单课证据读取边界：按源分别查询并设置上限，超大历史不整课拉入内存。
+# 保留原常量名；测试/调用方仍可 patch 这两个上限验证截断行为。
 EVIDENCE_RECORD_LIMIT = 5000
 EVIDENCE_LIST_LIMIT = 2000
 
+_SOURCE_KEYS = (
+    "mastery", "exercise_record", "stuck_point", "mistake_pattern", "review_item",
+    "learning_run", "operation_record", "exam_question", "study_time_log",
+    "review_grade_log", "learning_reflection", "learning_strategy_attempt",
+    "learning_process_event", "personal_kg_attachment", "source_document",
+)
+
+
+def _take_source(rows: list, limit: int, name: str, counts: dict[str, int],
+                 truncated: list[str]) -> list:
+    rows = list(rows)
+    if len(rows) > limit:
+        if name not in truncated:
+            truncated.append(name)
+        rows = rows[:limit]
+    counts[name] = len(rows)
+    return rows
+
+
+def _track_last(last: dict[str, datetime | None], name: str, value) -> None:
+    value = _naive(value)
+    if value is not None and (last.get(name) is None or value > last[name]):
+        last[name] = value
+
 
 async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
-    """只读整课证据；每个来源只取本人当前可见/所属记录，并设单课上限。"""
-    mastery_rows = (await db.execute(select(
+    """按来源只读整课证据；每个来源只取本人当前可见/所属记录，并设单源上限。"""
+    counts: dict[str, int] = {key: 0 for key in _SOURCE_KEYS}
+    truncated: list[str] = []
+    last: dict[str, datetime | None] = {}
+    days: dict[str, int] = {}
+    total_study_seconds = 0
+    capped_study_total = 0
+
+    raw_mastery = (await db.execute(select(
         StudentKnowledgeMastery.kg_node_name,
         StudentKnowledgeMastery.answered_count,
         StudentKnowledgeMastery.correct_count,
@@ -132,58 +193,75 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
     ).where(
         StudentKnowledgeMastery.stu_id == student,
         StudentKnowledgeMastery.course_id == course.course_id,
-    ))).all()
+    ).order_by(StudentKnowledgeMastery.kg_node_name).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    mastery_rows = _take_source(raw_mastery, EVIDENCE_LIST_LIMIT, "mastery", counts, truncated)
     mastery: dict[str, list[tuple[int, int, float, datetime | None, datetime | None, str | None]]] = {}
     for name, answered, correct, degree, last_answered, updated, node_uid in mastery_rows:
+        _track_last(last, "mastery", last_answered or updated)
         if name:
             mastery.setdefault(str(name), []).append(
                 (int(answered or 0), int(correct or 0), float(degree or 0),
                  _naive(last_answered), _naive(updated), str(node_uid) if node_uid else None)
             )
 
-    record_rows = (await db.execute(select(
+    raw_records = (await db.execute(select(
         ExerciseRecord.do_id, ExerciseRecord.question_id, ExerciseRecord.kg_node_name,
-        ExerciseRecord.do_isTrue, ExerciseRecord.created_at, Question.question_description,
+        ExerciseRecord.do_isTrue, ExerciseRecord.do_score, ExerciseRecord.do_stu_answer,
+        ExerciseRecord.created_at, Question.question_description,
     ).join(Question, Question.question_id == ExerciseRecord.question_id).where(
         ExerciseRecord.stu_id == student,
         ExerciseRecord.course_id == course.course_id,
         visible(Question, student),
-    ).order_by(ExerciseRecord.do_id.desc()).limit(EVIDENCE_RECORD_LIMIT))).all()
+        or_(ExerciseRecord.do_isTrue.is_not(None), ExerciseRecord.do_score.is_not(None)),
+    ).order_by(ExerciseRecord.do_id.desc()).limit(EVIDENCE_RECORD_LIMIT + 1))).all()
     records: dict[str, list[tuple[int, int, str, bool | None, datetime | None]]] = {}
-    for do_id, question_id, name, is_true, created, description in record_rows:
+    valid_record_rows = []
+    for do_id, question_id, name, is_true, score, answer, created, description in raw_records:
+        result = result_from_fields(is_true, score, answer)
+        if result not in ("right", "wrong"):
+            continue  # 跳过记录与未判分行不进入作答/正确统计
+        valid_record_rows.append((do_id, question_id, name, result == "right", created, description))
+    record_rows = _take_source(
+        valid_record_rows, EVIDENCE_RECORD_LIMIT, "exercise_record", counts, truncated)
+    for do_id, question_id, name, is_correct, created, description in record_rows:
+        _track_last(last, "exercise_record", created)
         if name:
             records.setdefault(str(name), []).append(
                 (int(do_id), int(question_id), str(description or "")[:160],
-                 is_true, _naive(created))
+                 is_correct, _naive(created))
             )
 
-    stuck_rows = (await db.execute(select(
+    raw_stuck = (await db.execute(select(
         StuckPoint.id, StuckPoint.kg_node_name, StuckPoint.description,
         StuckPoint.created_at, StuckPoint.updated_at,
     ).where(
         StuckPoint.stu_id == student,
         StuckPoint.status == "open",
-    ).order_by(StuckPoint.id.desc()).limit(EVIDENCE_LIST_LIMIT))).all()
+    ).order_by(StuckPoint.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    stuck_rows = _take_source(raw_stuck, EVIDENCE_LIST_LIMIT, "stuck_point", counts, truncated)
     stuck: dict[str, list[tuple[int, str, datetime | None, datetime | None]]] = {}
     for stuck_id, name, description, created, updated in stuck_rows:
+        _track_last(last, "stuck_point", updated or created)
         if name:
             stuck.setdefault(str(name), []).append(
                 (int(stuck_id), str(description or "")[:160], _naive(created), _naive(updated))
             )
 
     # 生命周期保留 resolved 记录；当前错题列表仍只取 active。
-    mistake_rows = (await db.execute(select(
+    raw_mistakes = (await db.execute(select(
         MistakePattern.id, MistakePattern.kg_node_name, MistakePattern.description,
         MistakePattern.suggestion, MistakePattern.created_at, MistakePattern.updated_at,
         MistakePattern.first_seen, MistakePattern.last_seen, MistakePattern.status,
     ).where(
         MistakePattern.stu_id == student,
         MistakePattern.course_id == course.course_id,
-    ).order_by(MistakePattern.id.desc()).limit(EVIDENCE_LIST_LIMIT))).all()
+    ).order_by(MistakePattern.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    mistake_rows = _take_source(raw_mistakes, EVIDENCE_LIST_LIMIT, "mistake_pattern", counts, truncated)
     mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = {}
     mistake_lifecycle: dict[str, tuple[datetime | None, datetime | None]] = {}
     for (mistake_id, name, description, suggestion, created, updated,
          first_seen, last_seen, status) in mistake_rows:
+        _track_last(last, "mistake_pattern", updated or created)
         if name:
             key = str(name)
             if status == "active":
@@ -192,24 +270,312 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
                      str(suggestion or "")[:160], _naive(created), _naive(updated))
                 )
             first = _naive(first_seen) or _naive(created)
-            last = _naive(last_seen) or _naive(updated) or first
+            l = _naive(last_seen) or _naive(updated) or first
             old = mistake_lifecycle.get(key)
             lifecycle_first = _min_dt([old[0] if old else None, first])
-            lifecycle_last = _max_dt([old[1] if old else None, last])
+            lifecycle_last = _max_dt([old[1] if old else None, l])
             mistake_lifecycle[key] = (lifecycle_first, lifecycle_last)
 
-    review_rows = (await db.execute(select(
+    raw_review = (await db.execute(select(
         ReviewItem.id, ReviewItem.kg_node_name, ReviewItem.due_date, ReviewItem.created_at,
-    ).where(ReviewItem.stu_id == student).order_by(ReviewItem.id.desc()).limit(EVIDENCE_LIST_LIMIT))).all()
+        ReviewItem.card_meta, ReviewItem.target_type, ReviewItem.question_id,
+    ).where(ReviewItem.stu_id == student).order_by(ReviewItem.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    review_filtered = []
+    for item_id, name, due, created, card_meta, target_type, question_id in raw_review:
+        meta = card_meta if isinstance(card_meta, dict) else {}
+        identity = meta.get("identity") if isinstance(meta.get("identity"), dict) else {}
+        raw_course = meta.get("course_id") if meta.get("course_id") is not None else identity.get("course_id")
+        try:
+            item_course = int(raw_course) if raw_course is not None else None
+        except (TypeError, ValueError):
+            item_course = None
+        if item_course is not None and item_course != course.course_id:
+            continue
+        review_filtered.append((item_id, name, due, created))
+    if len(raw_review) > EVIDENCE_LIST_LIMIT and "review_item" not in truncated:
+        truncated.append("review_item")
+    review_rows = _take_source(review_filtered, EVIDENCE_LIST_LIMIT, "review_item", counts, truncated)
     review: dict[str, list[tuple[int, datetime | None, datetime | None]]] = {}
     for item_id, name, due, created in review_rows:
+        _track_last(last, "review_item", created)
         if name:
             review.setdefault(str(name), []).append(
                 (int(item_id), _naive(due), _naive(created))
             )
-    return EvidenceRowSet(mastery=mastery, records=records, stuck=stuck,
-                          mistakes=mistakes, mistake_lifecycle=mistake_lifecycle,
-                          review=review)
+
+    # 操作题：按本人 + 可见操作题读取；课程归属优先 learning_source，旧记录回退题目课程。
+    raw_ops = (await db.execute(select(
+        OperationRecord.id, OperationRecord.is_correct, OperationRecord.first_wrong_idx,
+        OperationRecord.learning_source, OperationRecord.created_at,
+        OperationQuestion.kg_node_name, OperationQuestion.course_id, OperationQuestion.title,
+    ).join(OperationQuestion, OperationQuestion.id == OperationRecord.question_id).where(
+        OperationRecord.stu_id == student, visible(OperationQuestion, student),
+    ).order_by(OperationRecord.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    op_filtered = []
+    for op_id, is_correct, first_wrong, source_meta, created, q_node, q_course, title in raw_ops:
+        meta = source_meta if isinstance(source_meta, dict) else {}
+        own_course = meta.get("course_id") if meta.get("course_id") is not None else q_course
+        try:
+            own_course = int(own_course) if own_course is not None else None
+        except (TypeError, ValueError):
+            own_course = None
+        if own_course != course.course_id:
+            continue
+        node_name = meta.get("node_name") or q_node
+        op_filtered.append((int(op_id), bool(is_correct), first_wrong, _naive(created),
+                            str(title or "")[:160], str(node_name) if node_name else None))
+    if len(raw_ops) > EVIDENCE_LIST_LIMIT and "operation_record" not in truncated:
+        truncated.append("operation_record")
+    op_rows = _take_source(op_filtered, EVIDENCE_LIST_LIMIT, "operation_record", counts, truncated)
+    operations: dict[str, list[tuple[int, bool, int | None, datetime | None, str]]] = {}
+    for op_id, is_correct, first_wrong, created, title, node_name in op_rows:
+        _track_last(last, "operation_record", created)
+        if node_name:
+            operations.setdefault(node_name, []).append(
+                (op_id, is_correct, int(first_wrong) if first_wrong is not None else None,
+                 created, title)
+            )
+
+    # 试卷：只取本人可见且已确认（completed）的试卷题目；按图谱与知识点名挂接。
+    exam_rows = []
+    if course.kg_id is not None:
+        raw_exam = (await db.execute(select(
+            ExamQuestion.id, ExamQuestion.paper_id, ExamQuestion.kg_node_name,
+            ExamQuestion.content, ExamQuestion.created_at,
+        ).join(ExamPaper, ExamPaper.id == ExamQuestion.paper_id).where(
+            ExamPaper.status == "completed",
+            ExamPaper.kg_graph_id == course.kg_id,
+            visible(ExamPaper, student),
+        ).order_by(ExamQuestion.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+        exam_rows = _take_source(raw_exam, EVIDENCE_LIST_LIMIT, "exam_question", counts, truncated)
+    exam_questions: dict[str, list[tuple[int, int, str, datetime | None]]] = {}
+    for exam_id, paper_id, name, content, created in exam_rows:
+        _track_last(last, "exam_question", created)
+        if name:
+            exam_questions.setdefault(str(name), []).append(
+                (int(exam_id), int(paper_id), str(content or "")[:160], _naive(created))
+            )
+
+    # 学习时长：effective_seconds 优先，兼容旧 duration_seconds；映射不到课程的旧行保留课程级统计。
+    raw_time = (await db.execute(select(
+        StudyTimeLog.id, StudyTimeLog.question_id, StudyTimeLog.scene,
+        StudyTimeLog.duration_seconds, StudyTimeLog.effective_seconds,
+        StudyTimeLog.effective_capped, StudyTimeLog.started_at, StudyTimeLog.meta,
+    ).where(StudyTimeLog.stu_id == student).order_by(StudyTimeLog.id.desc()).limit(EVIDENCE_RECORD_LIMIT + 1))).all()
+    time_rows = _take_source(raw_time, EVIDENCE_RECORD_LIMIT, "study_time_log", counts, truncated)
+    qids = {int(row[1]) for row in time_rows if isinstance(row[1], int) and not isinstance(row[1], bool)}
+    question_course: dict[int, tuple[int | None, str | None]] = {}
+    operation_course: dict[int, tuple[int | None, str | None]] = {}
+    if qids:
+        for qid, cid, node_name in (await db.execute(select(
+            Question.question_id, Question.course_id, Question.kg_node_name,
+        ).where(Question.question_id.in_(qids)))).all():
+            question_course[int(qid)] = (cid, node_name)
+        for oid, cid, node_name in (await db.execute(select(
+            OperationQuestion.id, OperationQuestion.course_id, OperationQuestion.kg_node_name,
+        ).where(OperationQuestion.id.in_(qids)))).all():
+            operation_course[int(oid)] = (cid, node_name)
+    study_time: dict[str, list[tuple[int, int, datetime | None, bool]]] = {}
+    included_time = 0
+    for log_id, qid, scene, duration, effective, capped, started, meta in time_rows:
+        meta = meta if isinstance(meta, dict) else {}
+        meta_course = meta.get("course_id")
+        try:
+            meta_course = int(meta_course) if meta_course is not None else None
+        except (TypeError, ValueError):
+            meta_course = None
+        if meta_course is not None and meta_course != course.course_id:
+            continue
+        qkey = int(qid) if isinstance(qid, int) and not isinstance(qid, bool) else None
+        node_name = None
+        known_other_course = False
+        course_matches = False
+        if qkey is not None:
+            for mapping in (question_course, operation_course):
+                if qkey in mapping:
+                    cid, mapped_node = mapping[qkey]
+                    if cid == course.course_id:
+                        course_matches = True
+                        if mapped_node:
+                            node_name = str(mapped_node)
+                    elif cid is not None:
+                        known_other_course = True
+            if known_other_course and not course_matches:
+                continue
+        if meta_course == course.course_id and meta.get("kg_node_name"):
+            node_name = str(meta["kg_node_name"])
+        started_at = _naive(started)
+        is_capped = bool(capped)
+        if is_capped:
+            capped_study_total += 1
+            effective_seconds = 0
+        else:
+            try:
+                effective_seconds = int(effective) if effective is not None else int(duration or 0)
+            except (TypeError, ValueError):
+                effective_seconds = 0
+            effective_seconds = max(0, effective_seconds)
+        included_time += 1
+        total_study_seconds += effective_seconds if not is_capped else 0
+        if started_at is not None and not is_capped and effective_seconds > 0:
+            day_key = started_at.date().isoformat()
+            days[day_key] = days.get(day_key, 0) + effective_seconds
+        _track_last(last, "study_time_log", started_at)
+        if node_name:
+            study_time.setdefault(node_name, []).append(
+                (int(log_id), effective_seconds, started_at, is_capped)
+            )
+    counts["study_time_log"] = included_time
+
+    # 复习评分流水：按课程 + 关联复习项的节点名归属（旧流水缺课程则不入课程证据）。
+    raw_review_grades = (await db.execute(select(
+        ReviewGradeLog.id, ReviewGradeLog.grade, ReviewGradeLog.created_at,
+        ReviewItem.kg_node_name,
+    ).outerjoin(ReviewItem, (ReviewItem.id == ReviewGradeLog.review_item_id)
+                            & (ReviewItem.stu_id == student)).where(
+        ReviewGradeLog.stu_id == student,
+        ReviewGradeLog.course_id == course.course_id,
+    ).order_by(ReviewGradeLog.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    review_grade_rows = _take_source(
+        raw_review_grades, EVIDENCE_LIST_LIMIT, "review_grade_log", counts, truncated)
+    review_grades: dict[str, list[tuple[int, str, datetime | None]]] = {}
+    for grade_id, grade, created, node_name in review_grade_rows:
+        _track_last(last, "review_grade_log", created)
+        if node_name:
+            review_grades.setdefault(str(node_name), []).append(
+                (int(grade_id), str(grade or ""), _naive(created))
+            )
+
+    # 反思与策略尝试：课程级记录，按 section_uid 归到小节。
+    raw_reflections = (await db.execute(select(
+        LearningReflection.id, LearningReflection.section_uid,
+        LearningReflection.phase, LearningReflection.created_at,
+    ).where(
+        LearningReflection.stu_id == student,
+        LearningReflection.course_id == course.course_id,
+    ).order_by(LearningReflection.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    reflection_rows = _take_source(
+        raw_reflections, EVIDENCE_LIST_LIMIT, "learning_reflection", counts, truncated)
+    reflections: dict[str, list[tuple[int, str, datetime | None]]] = {}
+    for reflection_id, section_uid, phase, created in reflection_rows:
+        _track_last(last, "learning_reflection", created)
+        if section_uid:
+            reflections.setdefault(str(section_uid), []).append(
+                (int(reflection_id), str(phase or ""), _naive(created))
+            )
+
+    raw_strategy = (await db.execute(select(
+        LearningStrategyAttempt.id, LearningStrategyAttempt.section_uid,
+        LearningStrategyAttempt.strategy, LearningStrategyAttempt.outcome,
+        LearningStrategyAttempt.created_at,
+    ).where(
+        LearningStrategyAttempt.stu_id == student,
+        LearningStrategyAttempt.course_id == course.course_id,
+    ).order_by(LearningStrategyAttempt.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    strategy_rows = _take_source(
+        raw_strategy, EVIDENCE_LIST_LIMIT, "learning_strategy_attempt", counts, truncated)
+    strategy_attempts: dict[str, list[tuple[int, str, str, datetime | None]]] = {}
+    for attempt_id, section_uid, strategy, outcome, created in strategy_rows:
+        _track_last(last, "learning_strategy_attempt", created)
+        if section_uid:
+            strategy_attempts.setdefault(str(section_uid), []).append(
+                (int(attempt_id), str(strategy or ""), str(outcome or "")[:80], _naive(created))
+            )
+
+    # 过程事件：按课程 + 当前图谱归属；只保留计数/最近时间，不把 payload 放进学情。
+    raw_process = (await db.execute(select(
+        LearningProcessEvent.id, LearningProcessEvent.event_type,
+        LearningProcessEvent.source_type, LearningProcessEvent.kg_node_name,
+        LearningProcessEvent.kg_id, LearningProcessEvent.occurred_at,
+    ).where(
+        LearningProcessEvent.stu_id == student,
+        LearningProcessEvent.course_id == course.course_id,
+    ).order_by(LearningProcessEvent.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+    process_filtered = []
+    for raw_id, event_type, source_type, node_name, kg_id, occurred_at in raw_process:
+        if kg_id is not None:
+            if course.kg_id is None or int(kg_id) != int(course.kg_id):
+                continue
+        process_filtered.append((int(raw_id), str(event_type or ""), str(source_type or ""),
+                                 str(node_name) if node_name else None, _naive(occurred_at)))
+    if len(raw_process) > EVIDENCE_LIST_LIMIT and "learning_process_event" not in truncated:
+        truncated.append("learning_process_event")
+    process_rows = _take_source(
+        process_filtered, EVIDENCE_LIST_LIMIT, "learning_process_event", counts, truncated)
+    process_events: dict[str, list[tuple[int, str, str, datetime | None]]] = {}
+    for event_id, event_type, source_type, node_name, occurred_at in process_rows:
+        _track_last(last, "learning_process_event", occurred_at)
+        if node_name:
+            process_events.setdefault(node_name, []).append(
+                (event_id, event_type, source_type, occurred_at)
+            )
+
+    # 个人资料：只认本人已确认挂接 + 本人合并存档；未挂接/未合并的视频笔记不在此查询。
+    attachments: dict[str, list[tuple[int, str, str, datetime | None, int | None]]] = {}
+    if course.kg_id is not None:
+        raw_attachments = (await db.execute(select(
+            PersonalKgAttachment.id, PersonalKgAttachment.base_node_name,
+            PersonalKgAttachment.entity_text, PersonalKgAttachment.quote,
+            PersonalKgAttachment.source_document_id, PersonalKgAttachment.material_graph_id,
+            PersonalKgAttachment.confirmed_at, PersonalKgAttachment.created_at,
+        ).where(
+            PersonalKgAttachment.owner_id == student,
+            PersonalKgAttachment.course_id == course.course_id,
+            PersonalKgAttachment.base_graph_id == course.kg_id,
+            PersonalKgAttachment.status == "confirmed",
+        ).order_by(PersonalKgAttachment.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
+        attachment_rows = _take_source(
+            raw_attachments, EVIDENCE_LIST_LIMIT, "personal_kg_attachment", counts, truncated)
+        docs: dict[int, tuple[str, int, datetime | None]] = {}
+        if attachment_rows:
+            doc_ids = {int(row[4]) for row in attachment_rows if isinstance(row[4], int) and not isinstance(row[4], bool)}
+            if doc_ids:
+                for doc_id, filename, graph_id, created in (await db.execute(select(
+                    SourceDocument.id, SourceDocument.filename,
+                    SourceDocument.kg_graph_id, SourceDocument.created_at,
+                ).where(
+                    SourceDocument.id.in_(doc_ids),
+                    SourceDocument.owner_id == student,
+                ))).all():
+                    docs[int(doc_id)] = (str(filename or ""), int(graph_id), _naive(created))
+            for (att_id, node_name, entity_text, quote, doc_id, material_graph_id,
+                 confirmed_at, created_at) in attachment_rows:
+                matched_doc = None
+                doc_title = None
+                if isinstance(doc_id, int) and not isinstance(doc_id, bool):
+                    doc = docs.get(int(doc_id))
+                    if doc is not None and doc[1] == material_graph_id:
+                        # 只认已合并到该挂接材料图的原文存档。
+                        matched_doc = int(doc_id)
+                        doc_title = doc[0] or None
+                created = _naive(confirmed_at) or _naive(created_at)
+                title = (doc_title or entity_text or node_name or "个人资料")[:160]
+                detail = (str(quote or "")[:100] or str(entity_text or "")[:100]
+                          or "已确认个人资料")
+                _track_last(last, "personal_kg_attachment", created)
+                if matched_doc is not None:
+                    _track_last(last, "source_document", docs[matched_doc][2] or created)
+                if node_name:
+                    attachments.setdefault(str(node_name), []).append(
+                        (int(att_id), title, detail, created, matched_doc)
+                    )
+            counts["source_document"] = sum(
+                1 for row in attachment_rows
+                if isinstance(row[4], int) and not isinstance(row[4], bool)
+                and row[4] in docs and docs[row[4]][1] == row[5]
+            )
+
+    return EvidenceRowSet(
+        mastery=mastery, records=records, stuck=stuck, mistakes=mistakes,
+        mistake_lifecycle=mistake_lifecycle, review=review,
+        operations=operations, exam_questions=exam_questions, study_time=study_time,
+        review_grades=review_grades, reflections=reflections,
+        strategy_attempts=strategy_attempts, process_events=process_events,
+        attachments=attachments, source_counts=counts,
+        truncated_sources=truncated, source_last=last, study_time_days=days,
+        study_time_seconds=total_study_seconds,
+        study_time_capped_total=capped_study_total,
+    )
 
 
 def _mastery_band(degree: float, tracked: bool) -> tuple[str, str]:
@@ -316,8 +682,30 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
     from app.services.mastery_service import effective_degree
 
     nodes = _node_names(section, capability)
+    section_uid = str(section.get("uid") or "")
     mastery_rows = [row for name in nodes for row in rows.mastery.get(name, [])]
     records = [row for name in nodes for row in rows.records.get(name, [])]
+    operation_rows = [row for name in nodes for row in rows.operations.get(name, [])]
+    exam_rows = [row for name in nodes for row in rows.exam_questions.get(name, [])]
+    study_rows = [row for name in nodes for row in rows.study_time.get(name, [])]
+    review_grade_rows = [row for name in nodes for row in rows.review_grades.get(name, [])]
+    reflection_rows = rows.reflections.get(section_uid, [])
+    strategy_rows = rows.strategy_attempts.get(section_uid, [])
+    process_rows = [row for name in nodes for row in rows.process_events.get(name, [])]
+    personal_rows = [row for name in nodes for row in rows.attachments.get(name, [])]
+    operation_total = len(operation_rows)
+    operation_correct = sum(1 for row in operation_rows if row[1])
+    operation_wrong = operation_total - operation_correct
+    study_time_seconds = sum(row[1] for row in study_rows if not row[3])
+    study_time_capped_total = sum(1 for row in study_rows if row[3])
+    process_event_counts = dict(Counter(row[1] for row in process_rows if row[1]))
+    personal_doc_count = sum(1 for row in personal_rows if row[4] is not None)
+    personal_items = [
+        EvidenceItem(id=f"personal:{row[0]}", title=(row[1] or "个人资料")[:80],
+                     detail=(row[2] or "已确认个人资料")[:100])
+        for row in sorted(personal_rows, key=lambda item: item[3] or datetime.min,
+                          reverse=True)[:MAX_REFS_PER_KIND]
+    ]
     graded = [row for row in records if row[3] is not None]
     answered = sum(row[0] for row in mastery_rows) or len(graded)
     correct = sum(row[1] for row in mastery_rows) if mastery_rows else sum(1 for row in graded if row[3] is True)
@@ -420,11 +808,22 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
     review_due = sum(1 for _, due, _ in review_rows if due is not None and due <= captured_at)
 
     run_last = _max_dt([run.updated_at for run in runs])
+    new_first_candidates = [
+        *[row[3] for row in operation_rows],
+        *[row[3] for row in exam_rows],
+        *[row[2] for row in study_rows],
+        *[row[2] for row in review_grade_rows],
+        *[row[2] for row in reflection_rows],
+        *[row[3] for row in strategy_rows],
+        *[row[3] for row in process_rows],
+        *[row[3] for row in personal_rows],
+    ]
     first_at = _min_dt([
         *[row[4] for row in records],
         *[created for _, _, created, _ in stuck_rows],
         *[rows.mistake_lifecycle.get(name, (None, None))[0] for name in nodes],
         *[created for _, _, created in review_rows],
+        *new_first_candidates,
     ])
     last_at = _max_dt([
         *[row[4] or row[3] for row in mastery_rows],
@@ -433,6 +832,7 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         *[updated or created for _, _, _, created, updated in mistake_rows],
         *[rows.mistake_lifecycle.get(name, (None, None))[1] for name in nodes],
         *[created for _, _, created in review_rows],
+        *new_first_candidates,
         run_last,
     ])
     first_at = first_at or last_at
@@ -446,6 +846,21 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         refs.append(f"review:{item_id}")
     refs.extend(item.id for item in stuck_items)
     refs.extend(item.id for item in mistake_items)
+    for row in sorted(operation_rows, key=lambda item: item[3] or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
+        refs.append(f"operation:{row[0]}")
+    for row in sorted(exam_rows, key=lambda item: item[3] or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
+        refs.append(f"exam:{row[0]}")
+    for row in sorted(study_rows, key=lambda item: item[2] or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
+        refs.append(f"study_time:{row[0]}")
+    for row in sorted(review_grade_rows, key=lambda item: item[2] or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
+        refs.append(f"review_grade:{row[0]}")
+    for row in sorted(reflection_rows, key=lambda item: item[2] or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
+        refs.append(f"reflection:{row[0]}")
+    for row in sorted(strategy_rows, key=lambda item: item[3] or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
+        refs.append(f"strategy:{row[0]}")
+    for row in sorted(process_rows, key=lambda item: item[3] or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
+        refs.append(f"process:{row[0]}")
+    refs.extend(item.id for item in personal_items)
 
     sources = []
     if mastery_rows:
@@ -458,8 +873,58 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         sources.append("mistake_pattern")
     if review_rows:
         sources.append("review_item")
+    if operation_rows:
+        sources.append("operation_record")
+    if exam_rows:
+        sources.append("exam_question")
+    if study_rows:
+        sources.append("study_time_log")
+    if review_grade_rows:
+        sources.append("review_grade_log")
+    if reflection_rows:
+        sources.append("learning_reflection")
+    if strategy_rows:
+        sources.append("learning_strategy_attempt")
+    if process_rows:
+        sources.append("learning_process_event")
+    if personal_rows:
+        sources.append("personal_kg_attachment")
+    if personal_doc_count:
+        sources.append("source_document")
     if runs:
         sources.append("learning_run")
+
+    source_counts: dict[str, int] = {}
+    if mastery_rows:
+        source_counts["mastery"] = len(mastery_rows)
+    if records:
+        source_counts["exercise_record"] = len(records)
+    if stuck_rows:
+        source_counts["stuck_point"] = len(stuck_rows)
+    if mistake_rows:
+        source_counts["mistake_pattern"] = len(mistake_rows)
+    if review_rows:
+        source_counts["review_item"] = len(review_rows)
+    if operation_rows:
+        source_counts["operation_record"] = len(operation_rows)
+    if exam_rows:
+        source_counts["exam_question"] = len(exam_rows)
+    if study_rows:
+        source_counts["study_time_log"] = len(study_rows)
+    if review_grade_rows:
+        source_counts["review_grade_log"] = len(review_grade_rows)
+    if reflection_rows:
+        source_counts["learning_reflection"] = len(reflection_rows)
+    if strategy_rows:
+        source_counts["learning_strategy_attempt"] = len(strategy_rows)
+    if process_rows:
+        source_counts["learning_process_event"] = len(process_rows)
+    if personal_rows:
+        source_counts["personal_kg_attachment"] = len(personal_rows)
+    if personal_doc_count:
+        source_counts["source_document"] = personal_doc_count
+    if runs:
+        source_counts["learning_run"] = len(runs)
 
     evidence = SectionEvidence(
         answered=answered, correct=correct, wrong_total=wrong_total,
@@ -472,14 +937,33 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         mastery_degree=degree, mastery_band=band, mastery_label=label,
         nodes=node_entries, weak_nodes=weak_nodes, strong_nodes=strong_nodes,
         wrong_items=wrong_items, stuck_items=stuck_items, mistake_items=mistake_items,
+        operation_total=operation_total, operation_correct=operation_correct,
+        operation_wrong=operation_wrong, exam_question_total=len(exam_rows),
+        study_time_seconds=study_time_seconds,
+        study_time_capped_total=study_time_capped_total,
+        review_grade_total=len(review_grade_rows),
+        reflection_total=len(reflection_rows),
+        strategy_attempt_total=len(strategy_rows),
+        process_event_total=len(process_rows),
+        process_event_counts=process_event_counts,
+        personal_evidence_total=len(personal_rows),
+        personal_items=personal_items,
+        source_counts=source_counts,
         first_evidence_at=first_at, last_evidence_at=last_at, run_ids=[run.id for run in runs],
         refs=refs, sources=sources,
     )
     flags = EvidenceFlags(
         verified=False, in_progress=False,
-        observed_difficulty=bool(wrong_total or stuck_rows or mistake_rows or review_due),
-        pending_verification=bool(answered or runs),
-        missing_records=not bool(mastery_rows or records or stuck_rows or mistake_rows or review_rows or runs),
+        observed_difficulty=bool(wrong_total or stuck_rows or mistake_rows or review_due or operation_wrong),
+        pending_verification=bool(
+            answered or runs or operation_rows or exam_rows or study_rows
+            or review_grade_rows or reflection_rows or strategy_rows or process_rows or personal_rows
+        ),
+        missing_records=not bool(
+            mastery_rows or records or stuck_rows or mistake_rows or review_rows or runs
+            or operation_rows or exam_rows or study_rows or review_grade_rows
+            or reflection_rows or strategy_rows or process_rows or personal_rows
+        ),
     )
     priority = round((1 - min(degree / 5, 1)) * 2 + wrong_total * 2
                      + len(stuck_rows) * 3 + len(mistake_rows) * 2 + review_due, 2)
@@ -489,12 +973,23 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
 def _status_and_flags(evidence: SectionEvidence, progress: ChapterSectionProgress) -> tuple[str, EvidenceFlags]:
     verified = progress.verification_status == "verified"
     in_progress = progress.status == "in_progress"
-    difficulty = bool(evidence.wrong_total or evidence.open_stuck or evidence.active_mistakes or evidence.review_due)
+    extra_presence = bool(
+        evidence.operation_total or evidence.exam_question_total or evidence.study_time_seconds
+        or evidence.study_time_capped_total or evidence.review_grade_total
+        or evidence.reflection_total or evidence.strategy_attempt_total
+        or evidence.process_event_total or evidence.personal_evidence_total
+    )
+    difficulty = bool(
+        evidence.wrong_total or evidence.open_stuck or evidence.active_mistakes
+        or evidence.review_due or evidence.operation_wrong
+    )
     pending = (progress.status == "completed" and not verified) or (
-        bool(evidence.answered or evidence.run_ids) and not in_progress and not verified
+        bool(evidence.answered or evidence.run_ids or extra_presence)
+        and not in_progress and not verified
     )
     missing = not bool(evidence.answered or evidence.wrong_total or evidence.open_stuck
-                       or evidence.active_mistakes or evidence.review_total or evidence.run_ids)
+                       or evidence.active_mistakes or evidence.review_total or evidence.run_ids
+                       or extra_presence)
     flags = EvidenceFlags(
         verified=verified, in_progress=in_progress, observed_difficulty=difficulty,
         pending_verification=pending, missing_records=missing,
@@ -780,8 +1275,13 @@ def _course_conclusions(learner: CourseStatusLearner, chapters: list[ChapterStat
 
 
 def build_course_status(course, chapters: list[ChapterStatus], captured_at: datetime,
-                        window_days: int) -> CourseStatus:
-    """纯函数：聚合章节为整课学情；证据版本只依赖状态和计数。"""
+                        window_days: int, *, source_counts: dict[str, int] | None = None,
+                        truncated_sources: list[str] | None = None,
+                        source_last: dict[str, datetime | None] | None = None,
+                        study_time_days: dict[str, int] | None = None,
+                        study_time_seconds: int | None = None,
+                        study_time_capped_total: int | None = None) -> CourseStatus:
+    """纯函数：聚合章节为整课学情；证据版本覆盖新旧来源、计数与截断状态。"""
     sections = [section for chapter in chapters for section in chapter.sections]
     tracked = [section for section in sections if section.evidence.mastery_band != "untracked"]
     recent_answered = sum(section.evidence.recent_answered for section in sections)
@@ -792,8 +1292,24 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
     recent_accuracy = _recent_accuracy(recent_answered, recent_correct)
     review_total = sum(section.evidence.review_total for section in sections)
     review_due = sum(section.evidence.review_due for section in sections)
+    source_counts = dict(source_counts or {})
+    truncated_sources = list(truncated_sources or [])
+    source_last = dict(source_last or {})
     counts = _category_counts(sections).model_dump()
     counts.pop("verified_methods", None)
+    operation_total = sum(section.evidence.operation_total for section in sections)
+    exam_question_total = sum(section.evidence.exam_question_total for section in sections)
+    process_event_total = sum(section.evidence.process_event_total for section in sections)
+    review_grade_total = sum(section.evidence.review_grade_total for section in sections)
+    reflection_total = sum(section.evidence.reflection_total for section in sections)
+    strategy_attempt_total = sum(section.evidence.strategy_attempt_total for section in sections)
+    personal_evidence_total = sum(section.evidence.personal_evidence_total for section in sections)
+    section_study_seconds = sum(section.evidence.study_time_seconds for section in sections)
+    section_study_capped = sum(section.evidence.study_time_capped_total for section in sections)
+    total_study_seconds = (section_study_seconds if study_time_seconds is None
+                           else int(study_time_seconds))
+    total_study_capped = (section_study_capped if study_time_capped_total is None
+                          else int(study_time_capped_total))
     learner = CourseStatusLearner(
         **counts,
         verified_methods=sum(
@@ -819,7 +1335,23 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
         average_mastery=(round(sum(section.evidence.mastery_degree for section in tracked) / len(tracked), 2)
                          if tracked else None),
         mastery_sections=len(tracked),
-        has_records=any(section.evidence.sources for section in sections),
+        has_records=any(section.evidence.sources for section in sections) or any(
+            source_counts.get(key, 0) for key in (
+                "operation_record", "exam_question", "study_time_log", "learning_process_event",
+                "personal_kg_attachment", "learning_reflection", "learning_strategy_attempt",
+            )
+        ),
+        operation_total=operation_total, operation_correct=sum(
+            section.evidence.operation_correct for section in sections),
+        operation_wrong=sum(section.evidence.operation_wrong for section in sections),
+        exam_question_total=exam_question_total,
+        study_time_seconds=total_study_seconds,
+        study_time_capped_total=total_study_capped,
+        review_grade_total=review_grade_total,
+        reflection_total=reflection_total,
+        strategy_attempt_total=strategy_attempt_total,
+        process_event_total=process_event_total,
+        personal_evidence_total=personal_evidence_total,
     )
     learner.evidence_strength = _course_strength(learner)
     suggestions = _ordered_recommendations(sections)[:MAX_SUGGESTIONS]
@@ -835,6 +1367,12 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
                 section.evidence.review_total, section.evidence.review_due,
                 section.evidence.mastery_band, section.evidence.evidence_strength,
                 section.evidence.run_ids,
+                section.evidence.operation_total, section.evidence.operation_correct,
+                section.evidence.exam_question_total, section.evidence.study_time_seconds,
+                section.evidence.study_time_capped_total, section.evidence.review_grade_total,
+                section.evidence.reflection_total, section.evidence.strategy_attempt_total,
+                section.evidence.process_event_total, section.evidence.process_event_counts,
+                section.evidence.personal_evidence_total, section.evidence.source_counts,
             ],
             "checkpoint": (section.evidence.checkpoint_feedback.attempt_id
                            if section.evidence.checkpoint_feedback else None),
@@ -845,32 +1383,59 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
     evidence_version = "sha256:" + digest({
         "course_id": course.course_id, "kg_id": course.kg_id,
         "window_days": window_days, "sections": version_payload,
+        "source_counts": source_counts, "truncated_sources": truncated_sources,
+        "study_time_days": dict(sorted((study_time_days or {}).items())),
     })
+
+    def _last_for(source_id: str) -> datetime | None:
+        if source_id in source_last:
+            return _naive(source_last[source_id])
+        return _max_dt([
+            section.evidence.last_evidence_at for section in sections
+            if source_id in section.evidence.sources
+        ])
+
+    def _count_for(source_id: str, fallback: int) -> int:
+        if source_id in source_counts and source_counts[source_id]:
+            return int(source_counts[source_id])
+        return fallback
+
+    def _source(source_id: str, label: str, count: int) -> EvidenceSource:
+        return EvidenceSource(
+            id=source_id, label=label, count=count,
+            last_at=_last_for(source_id),
+            truncated=source_id in truncated_sources,
+        )
+
     sources = [
-        EvidenceSource(id="mastery", label="掌握度账本",
-                       count=learner.answered,
-                       last_at=_max_dt([section.evidence.last_evidence_at for section in sections
-                                        if "mastery" in section.evidence.sources])),
-        EvidenceSource(id="exercise_record", label="作答记录",
-                       count=learner.answered,
-                       last_at=_max_dt([section.evidence.last_evidence_at for section in sections
-                                        if "exercise_record" in section.evidence.sources])),
-        EvidenceSource(id="stuck_point", label="开放卡点",
-                       count=learner.open_stuck,
-                       last_at=_max_dt([section.evidence.last_evidence_at for section in sections
-                                        if "stuck_point" in section.evidence.sources])),
-        EvidenceSource(id="mistake_pattern", label="错题共性",
-                       count=learner.active_mistakes,
-                       last_at=_max_dt([section.evidence.last_evidence_at for section in sections
-                                        if "mistake_pattern" in section.evidence.sources])),
-        EvidenceSource(id="review_item", label="复习排期",
-                       count=sum(section.evidence.review_total for section in sections),
-                       last_at=_max_dt([section.evidence.last_evidence_at for section in sections
-                                        if "review_item" in section.evidence.sources])),
-        EvidenceSource(id="learning_run", label="学习任务",
-                       count=sum(len(section.evidence.run_ids) for section in sections),
-                       last_at=_max_dt([section.evidence.last_evidence_at for section in sections
-                                        if "learning_run" in section.evidence.sources])),
+        _source("mastery", "掌握度账本", learner.answered),
+        _source("exercise_record", "作答记录", learner.answered),
+        _source("stuck_point", "开放卡点", learner.open_stuck),
+        _source("mistake_pattern", "错题共性", learner.active_mistakes),
+        _source("review_item", "复习排期",
+                _count_for("review_item", sum(section.evidence.review_total for section in sections))),
+        _source("learning_run", "学习任务",
+                _count_for("learning_run", sum(len(section.evidence.run_ids) for section in sections))),
+        _source("operation_record", "操作题记录",
+                _count_for("operation_record", operation_total)),
+        _source("exam_question", "试卷题目",
+                _count_for("exam_question", exam_question_total)),
+        _source("study_time_log", "学习时长",
+                _count_for("study_time_log", sum(section.evidence.source_counts.get("study_time_log", 0)
+                                                  for section in sections))),
+        _source("review_grade_log", "复习评分流水",
+                _count_for("review_grade_log", review_grade_total)),
+        _source("learning_reflection", "学习反思",
+                _count_for("learning_reflection", reflection_total)),
+        _source("learning_strategy_attempt", "策略尝试",
+                _count_for("learning_strategy_attempt", strategy_attempt_total)),
+        _source("learning_process_event", "过程事件",
+                _count_for("learning_process_event", process_event_total)),
+        _source("personal_kg_attachment", "个人资料挂接",
+                _count_for("personal_kg_attachment", personal_evidence_total)),
+        _source("source_document", "个人资料存档",
+                _count_for("source_document", sum(
+                    section.evidence.source_counts.get("source_document", 0) for section in sections))),
     ]
     if not chapters:
         return CourseStatus(
@@ -878,6 +1443,8 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
             course_id=int(course.course_id), course_name=str(course.course_name),
             captured_at=captured_at, evidence_version=evidence_version,
             window_days=window_days, learner=learner, sources=sources,
+            source_counts=source_counts, truncated=bool(truncated_sources),
+            truncated_sources=truncated_sources, study_time_days=dict(study_time_days or {}),
             headline="课程图谱中没有可安排的章节。",
         )
     next_step = suggestions[0] if suggestions else None
@@ -896,6 +1463,8 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
         course_id=int(course.course_id), course_name=str(course.course_name),
         captured_at=captured_at, evidence_version=evidence_version,
         window_days=window_days, learner=learner, sources=sources,
+        source_counts=source_counts, truncated=bool(truncated_sources),
+        truncated_sources=truncated_sources, study_time_days=dict(study_time_days or {}),
         chapters=chapters, conclusions=conclusions,
         suggestions=suggestions, next_step=next_step,
         headline=headline, attention=attention,
@@ -914,6 +1483,9 @@ async def _load_context(db, student: int, course_id: int,
     data_index = await build_course_data_index(db, student, course, include_evidence=False)
     runs_by_section = await _load_runs(db, student, course, index)
     rows = await _load_evidence_rows(db, student, course)
+    all_runs = [run for section_runs in runs_by_section.values() for run in section_runs]
+    rows.source_counts["learning_run"] = len(all_runs)
+    rows.source_last["learning_run"] = _max_dt([run.updated_at for run in all_runs])
     captured_at = now()
     chapters: list[ChapterStatus] = []
     section_map: dict[str, tuple[ChapterStatus, SectionStatus]] = {}
@@ -973,7 +1545,15 @@ async def _load_context(db, student: int, course_id: int,
         for section in chapter_sections:
             section_map[section.section_uid] = (chapter_status, section)
 
-    status = build_course_status(course, chapters, captured_at, window_days)
+    status = build_course_status(
+        course, chapters, captured_at, window_days,
+        source_counts=rows.source_counts,
+        truncated_sources=rows.truncated_sources,
+        source_last=rows.source_last,
+        study_time_days=rows.study_time_days,
+        study_time_seconds=rows.study_time_seconds,
+        study_time_capped_total=rows.study_time_capped_total,
+    )
     return CourseContext(course=course, index=index, status=status,
                          section_map=section_map, chapter_map=chapter_map)
 

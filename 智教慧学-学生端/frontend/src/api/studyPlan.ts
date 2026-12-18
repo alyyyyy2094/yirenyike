@@ -69,6 +69,20 @@ export interface SectionEvidence {
   run_ids: string[]
   refs: string[]
   sources: string[]
+  operation_total?: number
+  operation_correct?: number
+  operation_wrong?: number
+  exam_question_total?: number
+  study_time_seconds?: number
+  study_time_capped_total?: number
+  review_grade_total?: number
+  reflection_total?: number
+  strategy_attempt_total?: number
+  process_event_total?: number
+  process_event_counts?: Record<string, number>
+  personal_evidence_total?: number
+  personal_items?: EvidenceItem[]
+  source_counts?: Record<string, number>
 }
 
 export interface SectionRecommendation {
@@ -157,6 +171,17 @@ export interface CourseStatusLearner extends StudyCategoryCounts {
   mastery_sections: number
   evidence_strength: EvidenceStrength
   has_records: boolean
+  operation_total?: number
+  operation_correct?: number
+  operation_wrong?: number
+  exam_question_total?: number
+  study_time_seconds?: number
+  study_time_capped_total?: number
+  review_grade_total?: number
+  reflection_total?: number
+  strategy_attempt_total?: number
+  process_event_total?: number
+  personal_evidence_total?: number
 }
 
 export interface EvidenceSource {
@@ -164,6 +189,7 @@ export interface EvidenceSource {
   label: string
   count: number
   last_at: string | null
+  truncated?: boolean
 }
 
 export interface ChapterStatus {
@@ -227,6 +253,10 @@ export interface CourseStatus {
   next_step: SectionStatus | null
   headline?: string
   attention?: CourseAttentionItem[]
+  source_counts?: Record<string, number>
+  truncated?: boolean
+  truncated_sources?: string[]
+  study_time_days?: Record<string, number>
   route_version: string
 }
 
