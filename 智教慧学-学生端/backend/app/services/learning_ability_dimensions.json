@@ -1,0 +1,40 @@
+{
+  "version": "1",
+  "note": "五个能力格的固定定义、方法族默认适用格、按 kg_node_uid 的覆盖与可选的 remember/explain 关键点配置。",
+  "dimensions": [
+    {
+      "id": "remember",
+      "label": "记得住",
+      "description": "不看选项或书，能自己回忆关键结论、定义与要点。"
+    },
+    {
+      "id": "understand",
+      "label": "看得懂/推得出",
+      "description": "看得懂过程，能推演关键步骤并判断对错。"
+    },
+    {
+      "id": "operate",
+      "label": "做得出",
+      "description": "能完成题目、操作或算例并得到正确结果。"
+    },
+    {
+      "id": "transfer",
+      "label": "换个新题还会",
+      "description": "换新题面、不同数据或隔天仍能独立做对。"
+    },
+    {
+      "id": "explain",
+      "label": "讲得清",
+      "description": "不看资料能讲出来，并能答上 1～2 句追问。"
+    }
+  ],
+  "family_defaults": {
+    "concept": ["remember", "understand", "explain", "transfer"],
+    "operation": ["understand", "operate", "transfer"],
+    "process": ["understand", "operate", "transfer", "explain"],
+    "pattern": ["remember", "understand", "operate", "transfer"]
+  },
+  "fallback": ["understand", "operate", "transfer"],
+  "overrides": {},
+  "key_points": {}
+}

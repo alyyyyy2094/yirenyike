@@ -1,5 +1,5 @@
 """学习管理路由"""
-from typing import Annotated
+from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
@@ -21,6 +21,12 @@ from app.schemas.learning_process import (
     ProcessSummaryResponse,
 )
 from app.services.learning_process_service import LearningProcessService
+from app.schemas.ability import (
+    AbilityCheckRequest,
+    AbilityCheckResponse,
+    AbilityProfileResponse,
+)
+from app.services.ability_mastery_service import AbilityMasteryService
 
 router = APIRouter()
 ReceiptPath = Annotated[str, Path(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9._:-]+$")]
@@ -139,3 +145,52 @@ async def get_process_summary(
 ):
     """本人过程事件只读汇总：只返回计数与最近时间，不返回原话/payload。"""
     return await LearningProcessService().summary(current_user["id"], db, course_id)
+
+
+@router.get("/ability-profile", response_model=AbilityProfileResponse)
+async def get_ability_profile(
+    course_id: int | None = Query(default=None, gt=0, lt=2**63),
+    kg_node_uid: str | None = Query(default=None, min_length=1, max_length=36),
+    dimension: Literal["remember", "understand", "operate", "transfer", "explain"] | None = Query(default=None),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """五格能力只读视图：只读本人，可按课程/节点/维度过滤；缺 UID 不猜。"""
+    return await AbilityMasteryService().get_profile(
+        db, current_user["id"], course_id=course_id,
+        kg_node_uid=kg_node_uid, dimension=dimension,
+    )
+
+
+@router.post("/ability-check", response_model=AbilityCheckResponse)
+async def check_ability_dimension(
+    data: AbilityCheckRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """remember/explain 能力核验：只按配置关键点与确认结果写能力状态，并记 ability_check 事件。"""
+    service = AbilityMasteryService()
+    stu_id = current_user["id"]
+    if data.dimension == "remember":
+        if not data.recalled_text or not data.recalled_text.strip():
+            raise HTTPException(422, "记得住核验需要先提交自己回忆的关键点")
+        result = await service.verify_remember(
+            db, stu_id, data.course_id, data.kg_node_uid, data.kg_node_name,
+            data.recalled_text, small_question_correct=data.small_question_correct,
+            saw_answer=data.saw_answer, kg_id=data.kg_id,
+        )
+    elif data.dimension == "explain":
+        result = await service.verify_explain(
+            db, stu_id, data.course_id, data.kg_node_uid, data.kg_node_name,
+            data.explained_text, explained_without_reference=data.explained_without_reference,
+            follow_up_available=data.follow_up_available,
+            follow_up_answered=data.follow_up_answered,
+            used_reference=data.used_reference, kg_id=data.kg_id,
+        )
+    else:
+        raise HTTPException(422, "能力核验仅支持 remember 或 explain；其余能力格由真实作答/操作写入")
+    await service.emit_check_event(
+        db, stu_id, data.course_id, data.kg_id, data.kg_node_uid,
+        data.kg_node_name, result,
+    )
+    return result

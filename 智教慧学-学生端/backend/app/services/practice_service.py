@@ -353,6 +353,8 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
                 difficulty=question_difficulty,
+                assisted=assisted,
+                question_id=data.question_id,
             )
             # 入 SM-2 复习队列（P1 巩固闭环）——放在响应序列化之后：
             # enqueue 的唯一约束冲突回滚会使 session 内实例过期，若先入队再序列化
@@ -409,6 +411,8 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
                 difficulty=question_difficulty,
+                assisted=assisted,
+                question_id=data.question_id,
             )
             # 入 SM-2 复习队列（P1 巩固闭环）——同上，先序列化响应再入队
             response = self._with_misconception(
@@ -425,6 +429,33 @@ class PracticeService:
             await self._invalidate_daily_profile(stu_id=stu_id, db=db)
             return response
 
+    @staticmethod
+    async def other_ability_problem_exists(
+        db: AsyncSession, stu_id: int, course_id: int, question_id: int | None,
+        kg_node_uid: str | None, kg_node_name: str | None,
+    ) -> bool:
+        """同一节点是否已有另一道题的独立做对证据（用于 transfer/steady 判定）。"""
+        try:
+            if question_id is None:
+                return False
+            criteria = [
+                ExerciseRecord.stu_id == stu_id,
+                ExerciseRecord.course_id == course_id,
+                ExerciseRecord.question_id != question_id,
+                ExerciseRecord.assisted.is_not(True),
+                or_(ExerciseRecord.do_isTrue.is_(True), ExerciseRecord.do_score >= PASS_SCORE),
+            ]
+            if kg_node_uid:
+                criteria.append(ExerciseRecord.kg_node_uid == kg_node_uid)
+            elif kg_node_name:
+                criteria.append(ExerciseRecord.kg_node_name == kg_node_name)
+            else:
+                return False
+            found = await db.scalar(select(ExerciseRecord.do_id).where(*criteria).limit(1))
+            return found is not None
+        except Exception:
+            return False
+
     async def _update_mastery(
         self,
         stu_id: int,
@@ -437,6 +468,8 @@ class PracticeService:
         db: AsyncSession,
         kg_node_uid: str | None = None,
         difficulty: int | None = None,
+        assisted: bool = False,
+        question_id: int | None = None,
     ) -> None:
         """做题提交后更新学生知识点掌握度（闭环：做题→知识点→小节→章节→学科）。
 
@@ -444,6 +477,12 @@ class PracticeService:
         """
         try:
             from app.services.mastery_service import MasteryService, MasteryIdentityConflictError
+            correct = (do_isTrue if isinstance(do_isTrue, bool)
+                       else bool(do_score is not None and do_score >= PASS_SCORE))
+            different_shape = False
+            if not assisted and correct:
+                different_shape = await self.other_ability_problem_exists(
+                    db, stu_id, course_id, question_id, kg_node_uid, kg_node_name)
             await MasteryService().update_knowledge_mastery(
                 stu_id=stu_id,
                 course_id=course_id,
@@ -455,6 +494,10 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
                 difficulty=difficulty,
+                ability_dimensions=("understand", "operate"),
+                ability_assisted=assisted,
+                ability_different_shape=different_shape,
+                ability_source_id=question_id,
             )
         except MasteryIdentityConflictError:
             logger.warning(

@@ -531,6 +531,27 @@ class OperationService:
                 await reset_session_after_error(db)
                 raise
 
+        if allow_mastery and identity.get("uid"):
+            try:
+                from app.services.ability_mastery_service import AbilityMasteryService
+                from app.services.learning_ability_dimensions import dimensions_for_node
+
+                course_id, _ = await self._resolve_course(db, q.course_id)
+                node_uid = identity.get("uid")
+                applicable = dimensions_for_node(node_uid, q.kg_node_name)
+                if course_id and "operate" in applicable:
+                    assisted = bool(result["is_correct"] and result["first_wrong_idx"] is not None)
+                    await AbilityMasteryService().record_evidence(
+                        db, stu_id, course_id, node_uid, q.kg_node_name, "operate",
+                        "correct" if result["is_correct"] else "wrong",
+                        independent=not assisted,
+                        kg_id=identity.get("kg_id"),
+                        occurred_at=record.created_at,
+                        commit=False,
+                    )
+            except Exception:
+                logger.warning("[OperationService] 五格能力状态写入失败，判分照常", exc_info=True)
+
         if commit:
             await commit_or_flush(db)
         else:

@@ -260,6 +260,16 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
     rating = "good" if correct else "forget"
     now = _utcnow()
     ReviewService.schedule_rating(item, rating, now)
+    try:
+        from app.services.ability_mastery_service import AbilityMasteryService
+
+        await AbilityMasteryService().record_review_evidence(
+            db, student, course_id=meta.get("course_id"), kg_id=meta.get("kg_id"),
+            kg_node_uid=meta.get("node_uid"), kg_node_name=item.kg_node_name,
+            correct=correct, independent=True, different_shape=True, occurred_at=now,
+        )
+    except Exception:
+        pass
     receipt = dict(attempt_id=attempt_id, answer=answer, correct=correct,
                    expected=(question.get("question_options") or {}).get(key, key),
                    explanation=question["question_explanation"],
@@ -330,6 +340,16 @@ async def queue_recall(db, student: int, item_id: int, *, attempt_id=None, answe
     correct = answer == key
     rating = "good" if correct else "forget"
     ReviewService.schedule_rating(item, rating, _utcnow())
+    try:
+        from app.services.ability_mastery_service import AbilityMasteryService
+
+        await AbilityMasteryService().record_review_evidence(
+            db, student, course_id=meta.get("course_id"), kg_id=meta.get("kg_id"),
+            kg_node_uid=meta.get("node_uid"), kg_node_name=item.kg_node_name,
+            correct=correct, independent=True, different_shape=True, occurred_at=_utcnow(),
+        )
+    except Exception:
+        pass
     receipt = dict(attempt_id=attempt_id, answer=answer, correct=correct,
                    expected=question["question_options"][key], explanation=question["question_explanation"],
                    due_date=item.due_date.isoformat())

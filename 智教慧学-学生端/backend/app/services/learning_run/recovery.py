@@ -40,7 +40,15 @@ class LearningRunRecoveryMixin:
                 resource = await self._resource(db, run, activity)
                 await MasteryService().update_knowledge_mastery(student, run.course_id, run.node_name, resource.content["question_type"],
                     attempt.score, attempt.correct, db, kg_id=run.kg_id, kg_node_uid=run.node_uid,
-                    difficulty=resource.difficulty, commit=False, strict=True)
+                    difficulty=resource.difficulty, commit=False, strict=True,
+                    ability_dimensions=(
+                        ("transfer",) if activity.mode == "independent_check"
+                        else (("understand", "operate") if activity.mode in ("practice", "warmup") else None)
+                    ),
+                    ability_assisted=bool(attempt.assisted),
+                    ability_different_shape=activity.mode == "independent_check",
+                    ability_source_id=attempt.question_id,
+                    ability_occurred_at=attempt.submitted_at)
                 await ReviewService().enqueue(student, db, question_id=attempt.question_id, kg_node_name=run.node_name,
                                               wrong=not attempt.correct, transactional=True)
                 await DailyService().invalidate_today(student, db, commit=False)

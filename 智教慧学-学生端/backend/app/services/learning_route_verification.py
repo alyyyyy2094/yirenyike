@@ -10,7 +10,9 @@ from __future__ import annotations
 from app.core.unit_of_work import commit_or_flush
 
 import hashlib
+import json
 from datetime import timedelta
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -345,6 +347,26 @@ class LearningRouteVerificationService:
             explanation=question.explanation if correct else question.hint,
             adjustment=adjustment,
         )
+        # 主动核验的独立结果可作为 transfer 维度证据；无方法节点 UID 时不猜不写。
+        if _method(step):
+            try:
+                from app.services.ability_mastery_service import AbilityMasteryService
+                from app.services.learning_ability_dimensions import dimensions_for_node
+
+                coverage = json.loads((Path(__file__).with_name("learning_prerequisite_coverage.json"))
+                                      .read_text(encoding="utf-8"))
+                info = (coverage.get("methods") or {}).get(_method(step)) or {}
+                node_uid = info.get("node_uid")
+                node_name = info.get("node_name")
+                if node_uid and "transfer" in dimensions_for_node(node_uid, node_name):
+                    await AbilityMasteryService().record_evidence(
+                        db, student, int(plan.course_id), node_uid, node_name, "transfer",
+                        "correct" if correct else "wrong",
+                        independent=independent, kg_id=plan.kg_id,
+                        occurred_at=_now(), different_shape=True, commit=False,
+                    )
+            except Exception:
+                pass
         row.result = result.model_dump(mode="json")
         await commit_or_flush(db)
         return result

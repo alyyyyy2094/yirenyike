@@ -23,6 +23,7 @@ from app.models.daily import DailyProfile, DailyQuestion  # noqa: F401
 from app.models.video_note import VideoNote  # noqa: F401
 from app.models.study_time import StudyTimeLog  # noqa: F401
 from app.models.learning_process_event import LearningProcessEvent  # noqa: F401
+from app.models.ability_mastery import StudentAbilityMastery  # noqa: F401
 from app.models.account_task import AccountTask  # noqa: F401
 from app.models.mistake_pattern import MistakePattern  # noqa: F401
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningTopic, LearningCatalog, LearningResource, LearnerCourseState, LearningGoalContract, LearningRun,
