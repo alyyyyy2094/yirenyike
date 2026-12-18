@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-12-17）：知识图谱 358 节点事实卡全量补全。新增合同模块 `fact_card_contract.py`、盘点脚本 `audit_fact_card_coverage.py`、生成脚本 `generate_fact_cards.py`，改造 `apply_fact_cards.py` 支持轻卡、默认保留已有卡、写前备份、dry-run 动作与 `kg_graphs.updated_at` bump；图 `kg_ds_textbook_f1504950` 从 27 张补到 **358/358**（full 232 + light 126，331 新起草 + 27 保留），871 条 evidence 逐字/`span` 校验 0 失败，`review_status` 全部 `unreviewed`；10% 抽检 36 张并修正 `路径`/`路径长度` 等 4 张卡后重新 apply；节点/边/掌握度哈希不变，AI 全量 **562 passed / 3 skipped**、后端定向 23 passed、文档自检通过；边界为模型起草+自动校验+样本抽检，不是教师审校，详见[接口](docs/interfaces/知识图谱事实卡全量补全-接口-2026-12-17.md)与[验收](docs/verification/知识图谱事实卡全量补全验收-2026-12-17.md)。
+
 - refactor（2026-12-17）：工作台旧确定性组件退场与统一检查点。删除旧 `labs/` 文件与工作台专用旧教学组件/辅助脚本及单测；术语小词典迁移到 `glossaryTerms.ts`；旧历史与新回合统一按正文与知识图谱展示、隐藏旧视觉工具行、流式视图降为文字步骤；P3/P4 检查点结果增加 `frame_checkpoint` 标记，前端用 `CheckpointResult.vue` 统一结果卡展示；后端算法与生成式链路保留。前端 `vue-tsc`、431 单测、构建通过；后端定向 44 项与能力套件 98 项/111 subtests 通过；目标 E2E 20 项与全量 E2E 38 项通过。
 
 - feat（2026-12-17）：工作台进一步垂直压缩与互动图全屏。顶栏 40px、标题区单行 39px、目标入口 25px、输入区 96px、对话记录内边距与工具行同步收紧；1366×768 同数据实测 `.runtime-chat-log` 由 419.7px 提升至 **542px（+122.3px，相对最初基线 +232.7px）**。GeneratedVisual 支持“全屏/退出全屏”（fixed 覆盖视口、Esc 退出），解决较大交互 UI 单屏放不下的问题；前端类型检查/461 单测/构建通过，目标 E2E 19/19 通过。
