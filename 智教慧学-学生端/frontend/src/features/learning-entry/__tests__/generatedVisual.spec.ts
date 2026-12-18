@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import GeneratedVisual from '../generated/GeneratedVisual.vue'
+import GeneratedFallback from '../generated/GeneratedFallback.vue'
+import { normalizeGeneratedSteps } from '../lesson/layout'
+import { paginateSteps, pageIndexForStep } from '../generated/stepsPagination'
 import {
   buildSandboxDocument,
   clampVisualHeight,
@@ -31,6 +34,12 @@ describe('sandboxDocument', () => {
     expect(doc).toContain('chan-1')
     expect(doc).toContain('ResizeObserver')
     expect(doc).toContain('postMessage')
+    expect(doc).toContain('--color-primary:#973760')
+    expect(doc).toContain('html[data-theme="dark"]')
+    expect(doc).toContain('--color-primary:#f0adc8')
+    expect(doc).toContain('.gv-canvas')
+    expect(doc).toContain('.gv-card')
+    expect(doc).toContain('d.type!=="theme"')
   })
 
   it('rejects document tags and oversized html', () => {
@@ -72,5 +81,73 @@ describe('GeneratedVisual', () => {
     const broken = await renderToString(h(GeneratedVisual, { scene: invalid, active: true }))
     expect(broken).not.toContain('<iframe')
     expect(broken).toContain('互动图内容不可用')
+  })
+
+  it('renders structured steps with standard blocks instead of iframe', async () => {
+    const stepScene = {
+      ...scene,
+      presentation: 'steps' as const,
+      html: undefined,
+      steps: [
+        { title: '初始化', detail: '设置 i=0，j=-1', state: ['i=0', 'j=-1'] },
+        { title: '比较', detail: '比较当前字符', branch: '相等 → 推进' },
+        { title: '回退', detail: '失配时 j 回到 next[j]' },
+      ],
+    }
+    const html = await renderToString(h(GeneratedVisual, { scene: stepScene, active: true }))
+    expect(html).not.toContain('<iframe')
+    expect(html).toContain('初始化')
+    expect(html).toContain('比较当前字符')
+    expect(html).toContain('相等 → 推进')
+    expect(html).toContain('上一步')
+    expect(html).toContain('下一步')
+    expect(html).toContain('重置')
+  })
+
+  it('renders a text-step fallback with retry when generation fails', async () => {
+    const html = await renderToString(h(GeneratedFallback, {
+      fallback: {
+        title: 'KMP 流程',
+        message: '互动图示生成失败，已改用文字步骤',
+        steps: [
+          { title: '初始化', detail: 'i=0，j=-1' },
+          { title: '比较', detail: '比较 P[i] 与 P[j]' },
+          { title: '回退', detail: 'j = next[j]' },
+        ],
+      },
+    }))
+    expect(html).toContain('互动图示生成失败，已改用文字步骤')
+    expect(html).toContain('比较 P[i] 与 P[j]')
+    expect(html).toContain('重试生成')
+  })
+})
+
+describe('generated steps validation and pagination', () => {
+  it('accepts merged substeps and rejects placeholder-only steps', () => {
+    const steps = normalizeGeneratedSteps([
+      { title: '准备', detail: '', substeps: [{ detail: '写入 next[0] = -1' }, { detail: '设置 j = 0' }] },
+      { title: '比较', detail: '比较字符', state: ['i=4', 'j=2'] },
+      { title: '回退', detail: '失配时 j 回到 next[j]', branch: '不相等' },
+    ])
+    expect(steps).toHaveLength(3)
+    expect(steps?.[0].substeps).toHaveLength(2)
+    expect(normalizeGeneratedSteps([{ title: '开始' }, { title: '结束' }])).toBeUndefined()
+    expect(normalizeGeneratedSteps([{ title: '步骤', detail: '' }])).toBeUndefined()
+  })
+
+  it('paginates 3 to 8 steps per page without losing steps', () => {
+    const heights = Array.from({ length: 9 }, () => 50)
+    const pages = paginateSteps(heights, 230)
+    expect(pages).toEqual([
+      { start: 0, end: 3 },
+      { start: 3, end: 6 },
+      { start: 6, end: 9 },
+    ])
+    expect(pageIndexForStep(pages, 7)).toBe(2)
+    const long = Array.from({ length: 20 }, () => 30)
+    const longPages = paginateSteps(long, 300)
+    expect(longPages.every(page => page.end - page.start >= 3 && page.end - page.start <= 8)).toBe(true)
+    expect(longPages[0].start).toBe(0)
+    expect(longPages[longPages.length - 1].end).toBe(20)
   })
 })

@@ -256,15 +256,25 @@ def _visual(artifact: dict) -> dict | None:
         quote = str(data.get("anchor_quote") or "").strip()
         if not quote:
             return None
-        return {
+        presentation = data.get("presentation")
+        steps = data.get("steps") if isinstance(data.get("steps"), list) else []
+        if presentation not in ("steps", "canvas"):
+            presentation = "steps" if steps else "canvas"
+        if presentation == "steps" and not steps:
+            return None
+        visual = {
             "kind": "generated",
             "artifact_id": artifact.get("artifact_id"),
             "title": title,
+            "presentation": presentation,
             "height": height,
             "default_open": bool(data.get("default_open")),
             "anchor_quote": quote,
             "illustrative": bool(data.get("illustrative")),
         }
+        if presentation == "steps":
+            visual["steps"] = steps
+        return visual
     if artifact.get("type") == "demonstrate_method":
         return _method_visual(artifact)
     if artifact.get("type") not in {"simulate_example", "example_comparison"}:

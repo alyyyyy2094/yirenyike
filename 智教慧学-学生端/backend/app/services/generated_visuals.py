@@ -14,6 +14,102 @@ _UNSAFE_PARAGRAPH = re.compile(r"(?m)^(?: {2}|[#>|~]|[-*+] |\d+[.)] )|[\x60$]")
 _LIST_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _HEADING_LINE = re.compile(r"^\s*#{1,6}\s")
 _KINDS = {"interaction", "flowchart", "diagram", "chart", "simulation", "other"}
+_FLOW_KINDS = frozenset({"flowchart", "simulation"})
+_PLACEHOLDER_TITLES = frozenset({"开始", "读取输入", "执行核心计算", "输出结果", "结束", "处理"})
+_ALLOWED_HEX = frozenset({
+    "#fff", "#ffffff", "#000", "#000000",
+    "#973760", "#f0adc8", "#391d2b", "#fbf9fa", "#1c1720", "#f2edf4", "#211b26",
+    "#f7f2f6", "#312735", "#f1e8ef", "#3b2f40", "#f8f4f7", "#2b2330", "#e5dce6",
+    "#493a4c", "#2d2234", "#f6edf4", "#554a5d", "#d6c8d5", "#6b5e71", "#bdacbd",
+    "#756978", "#aa97aa", "#eae1e8", "#3d3142", "#c6b4c4", "#816b81", "#396347",
+    "#a7c9aa", "#995028", "#edb389", "#b32f4f", "#f2a3b4", "#8b294b", "#f18cae",
+    "#9b5d12", "#e5ac5b", "#56728a", "#8bb9d6", "#e7f0e6", "#2a392d", "#f6e6ee",
+    "#412d3d", "#c58aa8", "#8d5b78", "#6b566b", "#1e1e2e", "#cdd6f4", "#a6adc8",
+    "#cba6f7", "#45475a", "#2b2430", "#6b6472", "#7c3aed", "#ddd4e4",
+})
+_CANVAS_FORBIDDEN = re.compile(
+    r"(?:href|src)\s*=\s*[\"']\s*(?:https?:)?//|url\(\s*[\"']?\s*(?:https?:)?//"
+    r"|@import|<\s*(?:link|iframe|object|embed|form)\b",
+    re.I,
+)
+_CANVAS_API = re.compile(
+    r"\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(|localStorage|sessionStorage|document\.cookie"
+    r"|\balert\s*\(|\bconfirm\s*\(|\bprompt\s*\(|\bwindow\.open\s*\(|\bwindow\.top\b|\bwindow\.parent\b",
+    re.I,
+)
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+
+
+def _clean_state(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > 4:
+        raise ValueError("state 必须是最多 4 条的字符串数组")
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip() or len(item.strip()) > 60:
+            raise ValueError("state 条目必须是 1–60 字文本")
+        result.append(item.strip())
+    return result
+
+
+def _validate_steps(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not value or len(value) > 24:
+        raise ValueError("steps 必须是 1–24 个步骤")
+    result: list[dict[str, Any]] = []
+    for raw in value:
+        if not isinstance(raw, dict):
+            raise ValueError("steps 每一项必须是对象")
+        title = str(raw.get("title") or "").strip()
+        if not title or len(title) > 40:
+            raise ValueError("步骤 title 必须是 1–40 字")
+        detail = str(raw.get("detail") or "").strip()
+        if len(detail) > 160:
+            raise ValueError("步骤 detail 不能超过 160 字")
+        state = _clean_state(raw.get("state"))
+        branch = str(raw.get("branch") or "").strip()
+        if len(branch) > 40:
+            raise ValueError("步骤 branch 不能超过 40 字")
+        raw_substeps = raw.get("substeps") or []
+        if not isinstance(raw_substeps, list) or len(raw_substeps) > 4:
+            raise ValueError("substeps 必须是最多 4 项的数组")
+        substeps: list[dict[str, Any]] = []
+        for sub in raw_substeps:
+            if not isinstance(sub, dict):
+                raise ValueError("子步骤必须是对象")
+            sub_detail = str(sub.get("detail") or "").strip()
+            if not sub_detail or len(sub_detail) > 100:
+                raise ValueError("子步骤 detail 必须是 1–100 字")
+            item: dict[str, Any] = {"detail": sub_detail}
+            sub_state = _clean_state(sub.get("state"))
+            if sub_state:
+                item["state"] = sub_state
+            substeps.append(item)
+        if not detail and not substeps:
+            raise ValueError("步骤缺少说明")
+        item = {"title": title, "detail": detail}
+        if state:
+            item["state"] = state
+        if branch:
+            item["branch"] = branch
+        if substeps:
+            item["substeps"] = substeps
+        result.append(item)
+    if all(step["title"] in _PLACEHOLDER_TITLES for step in result):
+        raise ValueError("步骤不能全部是空泛占位标题")
+    return result
+
+
+def _validate_canvas_html(html: str) -> None:
+    if "gv-canvas" not in html or not re.search(r"class\s*=\s*[\"'][^\"']*\bgv-canvas\b", html):
+        raise ValueError("复杂图缺少 gv-canvas 标准画布容器")
+    if _CANVAS_FORBIDDEN.search(html):
+        raise ValueError("复杂图包含外部资源或禁止标签")
+    if _CANVAS_API.search(html):
+        raise ValueError("复杂图包含禁止的网络/存储/弹窗接口")
+    bad_colors = sorted({color.lower() for color in _HEX_COLOR.findall(html) if color.lower() not in _ALLOWED_HEX})
+    if bad_colors:
+        raise ValueError("复杂图使用了标准色板之外的颜色：" + "、".join(bad_colors[:3]))
 
 
 def visual_expectation(message: str) -> str:
@@ -285,7 +381,8 @@ def _validate_authoritative(parameters: dict[str, Any], authoritative_data: Any)
             raise ValueError(f"缺少权威参数 {key}")
 
 
-def validate_plan(payload: Any, answer_text: str) -> dict[str, Any]:
+def validate_plan(payload: Any, answer_text: str, *, authoritative_data: Any = None,
+                  selected_quote: str | None = None) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("规划结果必须是对象")
     needed = payload.get("needed")
@@ -294,6 +391,9 @@ def validate_plan(payload: Any, answer_text: str) -> dict[str, Any]:
     kind = payload.get("kind", "other")
     if kind not in _KINDS:
         raise ValueError("kind 不合法")
+    raw_presentation = payload.get("presentation")
+    if raw_presentation not in (None, "steps", "canvas"):
+        raise ValueError("presentation 不合法")
     title = str(payload.get("title") or "").strip()
     if len(title) > 80:
         raise ValueError("title 超过 80 字")
@@ -305,21 +405,81 @@ def validate_plan(payload: Any, answer_text: str) -> dict[str, Any]:
     if not isinstance(illustrative, bool):
         raise ValueError("illustrative 必须是布尔值")
     parameters = _validate_parameters(payload.get("parameters") or {})
+    raw_steps = payload.get("steps") or []
+    steps = _validate_steps(raw_steps) if raw_steps else []
+    presentation = raw_presentation
+    if kind in _FLOW_KINDS:
+        if presentation == "canvas":
+            raise ValueError("流程图/过程演示必须使用步骤布局")
+        presentation = "steps"
+    if presentation is None:
+        presentation = "steps" if steps else "canvas"
+    if presentation == "steps" and needed and not steps:
+        raise ValueError("步骤布局缺少 steps")
+    if presentation == "steps" and kind in {"chart", "diagram"}:
+        raise ValueError("图表/结构图应使用 canvas 画布布局")
+    if presentation == "canvas" and kind in _FLOW_KINDS:
+        raise ValueError("流程图/过程演示不能使用 canvas")
     reason = str(payload.get("reason") or "").strip()[:500]
+    anchor = None
     if needed:
         if not title:
             raise ValueError("needed=true 时 title 不能为空")
         if not anchor_quote:
             raise ValueError("needed=true 时 anchor_quote 不能为空")
-        locate_anchor(answer_text, anchor_quote)
+        anchor = locate_anchor(answer_text, anchor_quote, selected_quote)
+    if needed:
+        _validate_authoritative(parameters, authoritative_data)
+        if not illustrative:
+            ground_text = answer_text
+            if isinstance(authoritative_data, dict):
+                ground_text += "\n" + json.dumps(authoritative_data, ensure_ascii=False)
+            if not _grounded(parameters, [], ground_text, anchor["block_text"] if anchor else ""):
+                illustrative = True
     result = {
-        "needed": needed, "kind": kind, "title": title,
-        "anchor_quote": anchor_quote, "parameters": parameters,
+        "needed": needed, "kind": kind, "presentation": presentation, "title": title,
+        "anchor_quote": anchor_quote, "parameters": parameters, "steps": steps,
         "brief": brief, "illustrative": illustrative, "reason": reason,
     }
+    if anchor:
+        result["anchor_start"] = anchor["start"]
+        result["anchor_end"] = anchor["end"]
     if isinstance(payload.get("usage"), dict):
         result["usage"] = payload["usage"]
     return result
+
+
+def validate_steps_plan(plan: dict[str, Any], answer_text: str, *,
+                        selected_quote: str | None = None, authoritative_data: Any = None) -> dict[str, Any]:
+    if plan.get("presentation") != "steps":
+        raise ValueError("不是步骤布局")
+    steps = _validate_steps(plan.get("steps"))
+    title = str(plan.get("title") or "").strip()
+    if not title or len(title) > 80:
+        raise ValueError("title 必须是 1–80 字")
+    anchor_quote = str(plan.get("anchor_quote") or "").strip()
+    if not anchor_quote:
+        raise ValueError("anchor_quote 不能为空")
+    parameters = _validate_parameters(plan.get("parameters") or {})
+    illustrative = bool(plan.get("illustrative"))
+    anchor = locate_anchor(answer_text, anchor_quote, selected_quote)
+    _validate_authoritative(parameters, authoritative_data)
+    if not illustrative:
+        ground_text = answer_text
+        if isinstance(authoritative_data, dict):
+            ground_text += "\n" + json.dumps(authoritative_data, ensure_ascii=False)
+        if not _grounded(parameters, [], ground_text, anchor["block_text"]):
+            illustrative = True
+    return {
+        "title": title, "anchor_quote": anchor_quote, "height": 360, "html": "",
+        "presentation": "steps", "steps": steps, "parameters": parameters,
+        "illustrative": illustrative, "claims": [],
+        "anchor_start": anchor["start"], "anchor_end": anchor["end"],
+    }
+
+
+def validate_canvas_contract(html: str) -> None:
+    _validate_canvas_html(html)
 
 
 def validate_generated(payload: Any, answer_text: str, selected_quote: str | None = None,

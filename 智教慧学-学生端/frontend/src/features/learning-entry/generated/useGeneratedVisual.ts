@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import {
   runtimeHttpError,
   type RuntimeTurnSnapshot,
+  type RuntimeVisualFallback,
   type RuntimeVisualGenerationRequest,
   type RuntimeVisualGenerationResult,
 } from '@/api/teachingRuntime'
@@ -22,7 +23,16 @@ function requestId(prefix: string, turnId: string) {
 export function useGeneratedVisual(options: GeneratedVisualOptions) {
   const { api } = useRuntimeTransport()
   const pending = ref<Record<string, boolean>>({})
+  const fallbacks = ref<Record<string, RuntimeVisualFallback>>({})
   const unsupported = ref(false)
+  const lastPayloads: Record<string, RuntimeVisualGenerationRequest> = {}
+
+  function clearFallback(turnId: string) {
+    if (!(turnId in fallbacks.value)) return
+    const next = { ...fallbacks.value }
+    delete next[turnId]
+    fallbacks.value = next
+  }
 
   async function request(
     turnId: string,
@@ -31,11 +41,17 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
   ): Promise<RuntimeVisualGenerationResult | null> {
     if (unsupported.value) return { status: 'skipped', reason: 'unsupported' }
     const expectedScope = options.scopeVersion()
+    lastPayloads[turnId] = payload
     pending.value = { ...pending.value, [turnId]: true }
     try {
       const result = await api.generateVisual(turnId, payload)
       if (expectedScope !== options.scopeVersion()) return null
-      if (result.status === 'generated' && result.snapshot) options.refreshTurn(result.snapshot)
+      if (result.status === 'generated' && result.snapshot) {
+        clearFallback(turnId)
+        options.refreshTurn(result.snapshot)
+      } else if (result.status === 'failed' && result.fallback) {
+        fallbacks.value = { ...fallbacks.value, [turnId]: result.fallback }
+      }
       return result
     } catch (exc) {
       const error = runtimeHttpError(exc)
@@ -50,6 +66,12 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
       delete next[turnId]
       pending.value = next
     }
+  }
+
+  async function retry(turnId: string) {
+    const payload = lastPayloads[turnId]
+    if (!payload) return null
+    return request(turnId, { ...payload }, payload.mode === 'manual')
   }
 
   async function auto(snapshot: RuntimeTurnSnapshot) {
@@ -75,5 +97,5 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
     }, true)
   }
 
-  return { pending, unsupported, auto, manual }
+  return { pending, fallbacks, unsupported, auto, manual, retry }
 }

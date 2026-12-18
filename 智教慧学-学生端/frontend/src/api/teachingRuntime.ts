@@ -108,10 +108,25 @@ export interface RuntimeVisualGenerationRequest {
   anchor_quote?: string
 }
 
+export interface RuntimeVisualStep {
+  title: string
+  detail: string
+  state?: string[]
+  branch?: string
+  substeps?: Array<{ detail: string; state?: string[] }>
+}
+
+export interface RuntimeVisualFallback {
+  title: string
+  steps: RuntimeVisualStep[]
+  message: string
+}
+
 export interface RuntimeVisualGenerationResult {
   status: 'generated' | 'skipped' | 'failed'
   reason?: string | null
   snapshot?: RuntimeTurnSnapshot | null
+  fallback?: RuntimeVisualFallback | null
 }
 
 export interface RuntimeHypothesis {
