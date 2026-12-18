@@ -6,9 +6,14 @@
 """
 from __future__ import annotations
 
+import json
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from app.services.teaching_runtime.p4 import course_checkpoints
+
+_TOPICS_FILE = Path(__file__).with_name("learning_prerequisite_probe_topics.json")
 
 PROBE_TOPICS: dict[str, dict[str, str]] = {
     "图的遍历": {
@@ -135,24 +140,44 @@ PROBE_TOPICS: dict[str, dict[str, str]] = {
 }
 
 
+@lru_cache(maxsize=1)
+def _generated_topics() -> dict[str, dict[str, str]]:
+    """232 个完整知识点的只读探针映射；显式 PROBE_TOPICS 优先覆盖。"""
+    data = json.loads(_TOPICS_FILE.read_text(encoding="utf-8"))
+    return {
+        str(name): dict(spec)
+        for name, spec in (data.get("topics") or {}).items()
+        if isinstance(spec, dict) and spec.get("topic_key")
+    }
+
+
 def descriptors() -> dict[str, dict[str, str]]:
-    return {name: dict(spec) for name, spec in PROBE_TOPICS.items()}
+    merged = {name: dict(spec) for name, spec in _generated_topics().items()}
+    merged.update({name: dict(spec) for name, spec in PROBE_TOPICS.items()})
+    return merged
 
 
 def descriptor_for(name: str | None) -> dict[str, str] | None:
-    spec = PROBE_TOPICS.get(str(name or "").strip())
+    key = str(name or "").strip()
+    if key in PROBE_TOPICS:
+        return dict(PROBE_TOPICS[key])
+    spec = _generated_topics().get(key)
     return dict(spec) if spec else None
+
+
+def _select_question(spec: dict[str, str], seen: set[str] | None) -> course_checkpoints.RuleQuestion | None:
+    return course_checkpoints.select_question(
+        spec["topic_key"], "", "probe", set(seen or ()), strict_form=False,
+    )
 
 
 def select_probe(
     name: str | None, *, seen: set[str] | None = None,
 ) -> course_checkpoints.RuleQuestion | None:
-    spec = PROBE_TOPICS.get(str(name or "").strip())
+    spec = descriptor_for(name)
     if not spec:
         return None
-    return course_checkpoints.select_question(
-        spec["topic_key"], "", "probe", set(seen or ()), strict_form=False,
-    )
+    return _select_question(spec, seen)
 
 
 async def available_probes(db, student: int, course_id: int) -> dict[str, dict[str, Any]]:
@@ -160,8 +185,13 @@ async def available_probes(db, student: int, course_id: int) -> dict[str, dict[s
     from app.services.learning_general_resources import exposed_rule_variants
 
     seen = await exposed_rule_variants(db, student, course_id)
+    all_topics = descriptors()
+    by_topic: dict[str, bool] = {}
     result: dict[str, dict[str, Any]] = {}
-    for name, spec in PROBE_TOPICS.items():
-        if select_probe(name, seen=seen) is not None:
+    for name, spec in all_topics.items():
+        key = spec["topic_key"]
+        if key not in by_topic:
+            by_topic[key] = select_probe(name, seen=seen) is not None
+        if by_topic[key]:
             result[name] = dict(spec)
     return result

@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.account_scope import current_student
 from app.db.redis import get_redis
@@ -27,6 +27,14 @@ class AliasMergeItem(BaseModel):
     """合并预览中的"疑似同义并入已有"裁决对"""
     alias: str  # 待并入节点名（预览中标为将新建）
     target: str  # 基准图已有节点名（裁决的规范名）
+
+
+class PrerequisiteGapQuery(BaseModel):
+    """先修闭包只读查询参数；闭包只在 AI 侧计算，backend 只做掌握度/决策。"""
+    graph_name: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_]+$")
+    node_uid: str | None = Field(default=None, min_length=1, max_length=160)
+    node_name: str | None = Field(default=None, min_length=1, max_length=160)
+    max_depth: int = Field(default=2, ge=1, le=3)
 
 
 class ConfirmMergeRequest(BaseModel):
@@ -132,6 +140,22 @@ async def skill_context(graph_name: str = Query(min_length=1, max_length=128, pa
         raise HTTPException(409, str(error)) from None
     except GraphQueryError:
         raise HTTPException(503, '技能树结构事实暂不可读') from None
+
+
+@router.post("/prerequisite-gap")
+async def prerequisite_gap(req: PrerequisiteGapQuery):
+    """先修上游闭包（只读）；掌握度 join、why/where 与决策仍由 backend 完成。"""
+    from app.kg_pipeline.prerequisite_gap import get_prerequisite_closure
+    if current_student.get() is None:
+        raise HTTPException(403, '缺少受信任学生上下文')
+    graph_name = await require_graph_access(req.graph_name, write=False)
+    try:
+        return await asyncio.to_thread(
+            get_prerequisite_closure, graph_name,
+            node_uid=req.node_uid, node_name=req.node_name, max_depth=req.max_depth,
+        )
+    except GraphQueryError:
+        raise HTTPException(503, '先修结构事实暂不可读') from None
 
 
 @router.get("/graph/data")

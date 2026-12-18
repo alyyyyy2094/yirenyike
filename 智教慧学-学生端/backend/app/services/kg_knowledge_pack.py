@@ -25,6 +25,7 @@ from app.services.prerequisite_gap import resolve_node_by_text
 from app.services.prerequisite_gap_service import (
     PrerequisiteGapService,
     _empty as _empty_gap,
+    fetch_prerequisite_closure,
 )
 from app.services.prerequisite_probe import available_probes
 
@@ -274,6 +275,31 @@ class KnowledgePackService:
         current_uid_arg = (
             str(message_node.get("uid") or "").strip() or None
         ) if message_node is not None else (node_uid or resolved_uid)
+        prerequisite_closure = None
+        if graph_meta["name"] and (current_uid_arg or resolved_node is not None):
+            try:
+                prerequisite_closure = await fetch_prerequisite_closure(
+                    graph_meta["name"],
+                    node_uid=current_uid_arg or str((resolved_node or {}).get("uid") or "").strip() or None,
+                    node_name=str((resolved_node or {}).get("name") or "").strip() or None,
+                    max_depth=max_depth,
+                    student_id=student,
+                )
+            except Exception:  # noqa: BLE001 — 闭包只读失败不阻断小包其余字段
+                prerequisite_closure = None
+        if prerequisite_closure is None:
+            node = resolved_node
+            prerequisite_closure = {
+                "schema_version": "prerequisite-closure.v1",
+                "status": "ok" if node is not None else "identity_unresolved",
+                "message": "",
+                "current": {
+                    "node_id": str((node or {}).get("id") or "") or None,
+                    "node_uid": str((node or {}).get("uid") or "").strip() or None,
+                    "node_name": str((node or {}).get("name") or "").strip(),
+                },
+                "closure": [],
+            }
 
         kwargs = {
             "course_id": course_id,
@@ -290,6 +316,7 @@ class KnowledgePackService:
             "message": message,
             "mastery_rows": mastery_rows,
             "probes": probes,
+            "prerequisite_closure": prerequisite_closure,
             "resolved_links": resolve_links(graph_data),
             "capability": capability,
             "allowed_action_names": allowed_action_names,

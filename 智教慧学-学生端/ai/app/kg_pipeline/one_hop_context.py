@@ -13,14 +13,24 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from collections import defaultdict, deque
 from typing import Any, Iterable
 
 from app.kg_pipeline.dependency_audit import PREREQ_RELATIONS
 from app.kg_pipeline.edge_relations import expand_edges
 from app.kg_pipeline.relation_specs import (
     edge_layer_of,
+    evidence_of,
     is_trusted_prerequisite_edge,
+    prerequisite_endpoints,
+    review_status_of,
 )
+
+EXCLUDED_CLOSURE_TYPES = frozenset({
+    "chapter", "section", "alias", "category", "external", "note", "unattached",
+})
+MAX_CLOSURE_DEPTH = 3
+CLOSURE_RELATION_PRIORITY = {"依赖": 0, "前提": 1, "使用": 2, "基于": 2}
 
 FACT_LAYERS = frozenset({"backbone", "fact"})
 RELATION_PRIORITY = {
@@ -161,4 +171,89 @@ def _rank(item: OneHopItem) -> tuple[int, int, str]:
         RELATION_PRIORITY.get(item.relationship_name, 9),
         0 if item.direction == "in" else 1,
         item.node_name,
+    )
+
+
+def _is_gap_node(node: dict[str, Any]) -> bool:
+    if str(node.get("type") or "").strip().lower() in EXCLUDED_CLOSURE_TYPES:
+        return False
+    return bool(str(node.get("uid") or "").strip())
+
+
+def select_upstream_closure(
+    nodes: Any,
+    edges: Iterable[Any],
+    center: str,
+    *,
+    max_depth: int = 2,
+) -> list[dict[str, Any]]:
+    """沿可信硬/软先修边回溯上游闭包（复用本模块的节点/边解析）。
+
+    硬先修 ``依赖/前提``：source 是先修、target 是依赖方，从当前节点取 source；
+    软先修 ``使用/基于``：source 是依赖方、target 是前置，从当前节点取 target。
+    返回按深度、硬先修优先排序的闭合列表；调用方负责掌握度/决策。
+    """
+    node_map = _node_map(nodes)
+    center_id = _resolve_center(node_map, center)
+    depth_limit = max(1, min(MAX_CLOSURE_DEPTH, int(max_depth or 2)))
+    incoming: dict[str, list[tuple[dict[str, Any], str, str]]] = defaultdict(list)
+    for edge in _edge_list(edges):
+        endpoints = prerequisite_endpoints(edge)
+        if endpoints is None:
+            continue
+        dependent_id, prereq_id, strength = endpoints
+        if dependent_id and prereq_id and dependent_id != prereq_id:
+            incoming[dependent_id].append((edge, prereq_id, strength))
+
+    best: dict[str, dict[str, Any]] = {}
+    queue: deque[tuple[str, int, bool]] = deque([(center_id, 0, False)])
+    while queue:
+        dependent_id, depth, path_soft = queue.popleft()
+        if depth >= depth_limit:
+            continue
+        for edge, prereq_id, strength in incoming.get(dependent_id, []):
+            if prereq_id == center_id:
+                continue
+            node = node_map.get(prereq_id)
+            if node is None or not _is_gap_node(node):
+                continue
+            item_depth = depth + 1
+            item_soft = bool(path_soft or strength == "soft")
+            relation = str(edge.get("relationship_name") or "").strip()
+            item = {
+                "node_id": prereq_id,
+                "node_uid": str(node.get("uid") or "").strip(),
+                "node_name": str(node.get("name") or prereq_id),
+                "depth": item_depth,
+                "relation": relation,
+                "layer": edge_layer_of(edge),
+                "review_status": review_status_of(edge),
+                "description": str(edge.get("description") or "").strip(),
+                "evidence_text": evidence_of(edge),
+                "evidence_chunk_id": str(edge.get("source_chunk_id") or "").strip(),
+                "relation_kind": strength,
+                "path_soft": item_soft,
+            }
+            existing = best.get(prereq_id)
+            better = (
+                existing is None
+                or item_depth < existing["depth"]
+                or (
+                    item_depth == existing["depth"]
+                    and existing["path_soft"]
+                    and not item_soft
+                )
+                or (
+                    item_depth == existing["depth"]
+                    and existing["path_soft"] == item_soft
+                    and CLOSURE_RELATION_PRIORITY.get(relation, 9)
+                    < CLOSURE_RELATION_PRIORITY.get(existing["relation"], 9)
+                )
+            )
+            if better:
+                best[prereq_id] = item
+                queue.append((prereq_id, item_depth, item_soft))
+    return sorted(
+        best.values(),
+        key=lambda item: (item["depth"], item["path_soft"], item["node_name"]),
     )

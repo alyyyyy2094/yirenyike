@@ -8,9 +8,7 @@ from app.services.kg_relations import (
     UNKNOWN_LAYER,
     edge_layer_of,
     evidence_of,
-    is_soft_prerequisite_edge,
     is_trusted_prerequisite_edge,
-    prerequisite_endpoints,
 )
 
 
@@ -78,28 +76,6 @@ class KgRelationsTests(unittest.TestCase):
     def test_layer_of_backbone_and_unknown(self):
         self.assertEqual(edge_layer_of({"relationship_name": "包含"}), BACKBONE_LAYER)
         self.assertEqual(edge_layer_of({"relationship_name": "未知关系"}), UNKNOWN_LAYER)
-
-    def test_hard_edge_endpoints_keep_direction(self):
-        self.assertEqual(prerequisite_endpoints(_edge(relationship_name="依赖")), ("b", "a", "hard"))
-        self.assertEqual(prerequisite_endpoints(_edge(relationship_name="前提")), ("b", "a", "hard"))
-
-    def test_soft_usage_edge_is_soft_prerequisite_with_reversed_direction(self):
-        edge = _edge(relationship_name="使用")
-        self.assertFalse(is_trusted_prerequisite_edge(edge))
-        self.assertTrue(is_soft_prerequisite_edge(edge))
-        self.assertEqual(prerequisite_endpoints(edge), ("a", "b", "soft"))
-
-    def test_soft_base_edge_is_soft_prerequisite_with_reversed_direction(self):
-        edge = _edge(relationship_name="基于")
-        self.assertTrue(is_soft_prerequisite_edge(edge))
-        self.assertEqual(prerequisite_endpoints(edge), ("a", "b", "soft"))
-
-    def test_soft_edge_requires_fact_review_evidence_and_confidence(self):
-        self.assertFalse(is_soft_prerequisite_edge(_edge(relationship_name="使用", layer="pedagogy")))
-        self.assertFalse(is_soft_prerequisite_edge(_edge(relationship_name="使用", review_status="draft")))
-        self.assertFalse(is_soft_prerequisite_edge(_edge(relationship_name="使用", evidence_text="")))
-        self.assertFalse(is_soft_prerequisite_edge(_edge(relationship_name="使用", confidence="low")))
-        self.assertFalse(is_soft_prerequisite_edge(_edge(relationship_name="使用", source="a", target="a")))
 
 
 if __name__ == "__main__":

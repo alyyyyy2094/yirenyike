@@ -124,8 +124,9 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         "trace_prerequisite_gap",
         "沿可信先修边回溯当前知识点的前置缺口，返回掌握度、why/where 和是否建议检查；只读，不写掌握度。",
         "先修诊断", scope=COURSE, allow=False, personalization=True, course=True, timeout=8.0,
-        surfaces=("p4",),
+        surfaces=("assistant", "p4"),
         action="沿可信先修边回溯当前节点的 2–3 层先修，join 本人掌握度；只读，不写掌握度、不发题。",
+        assistant="沿可信先修边回溯指定知识点的上游先修候选与本人掌握度，返回 why/where 与是否建议检查；只读。",
         arguments='{"course_id":"由服务端注入","node_uid":"当前知识节点 UID","section_uid":"可选小节 UID","focus":"fifo","step":3,"field":"next_vertex","chosen":"D","expected":"C","max_depth":2}',
     ),
     "read_learning_evidence": _spec(

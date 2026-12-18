@@ -29,6 +29,7 @@ from app.kg_pipeline.edge_relations import expand_edges
 
 SPEC_VERSION = "2"
 CHAPTER = "Chapter"
+SOFT_PREREQUISITE_RELATIONS = frozenset({"使用", "基于"})
 BACKBONE_CHAPTER_KINDS = frozenset({"root", "canonical"})
 TRUSTED_REVIEW_STATUSES = frozenset({"reviewed", "approved"})
 TRUSTED_CONFIDENCE = frozenset({"high", "medium"})
@@ -193,6 +194,40 @@ def is_trusted_prerequisite_edge(edge: dict[str, Any]) -> bool:
     if confidence and confidence not in TRUSTED_CONFIDENCE:
         return False
     return True
+
+
+def is_soft_prerequisite_edge(edge: dict[str, Any]) -> bool:
+    """使用/基于型软先修：source 是依赖方，target 是前置。
+
+    与硬先修 ``依赖/前提``（source 是先修，target 是依赖方）方向相反。
+    只在 fact 层、已复核、有证据、非低置信时成立；不改变硬先修合同。
+    """
+    relation = str(edge.get("relationship_name") or "").strip()
+    if relation not in SOFT_PREREQUISITE_RELATIONS:
+        return False
+    source = str(edge.get("source") or "")
+    target = str(edge.get("target") or "")
+    if source == target:
+        return False
+    if edge_layer_of(edge) != FACT_LAYER:
+        return False
+    if review_status_of(edge) not in TRUSTED_REVIEW_STATUSES:
+        return False
+    if not evidence_of(edge):
+        return False
+    confidence = str(edge.get("confidence") or "").strip()
+    return not confidence or confidence in TRUSTED_CONFIDENCE
+
+
+def prerequisite_endpoints(edge: dict[str, Any]) -> tuple[str, str, str] | None:
+    """返回 (依赖方 id, 前置 id, strength)；不合格边返回 None。"""
+    source = str(edge.get("source") or "")
+    target = str(edge.get("target") or "")
+    if is_trusted_prerequisite_edge(edge):
+        return target, source, "hard"
+    if is_soft_prerequisite_edge(edge):
+        return source, target, "soft"
+    return None
 
 
 def _node_type(node_map: dict[str, dict[str, Any]], node_id: str) -> str:

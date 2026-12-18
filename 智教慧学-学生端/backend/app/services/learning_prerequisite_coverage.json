@@ -1,0 +1,2002 @@
+{
+  "version": "1",
+  "graph_name": "kg_ds_textbook_f1504950",
+  "generated_at": "2026-12-18",
+  "note": "44 个 trace_ready 方法的只读先修路径与探针覆盖；路径来自可信硬/软先修边（AI 闭包口径）。",
+  "summary": {
+    "methods": 44,
+    "with_path": 44,
+    "with_probe": 44,
+    "missing_path": [],
+    "missing_probe": []
+  },
+  "methods": {
+    "bfs": {
+      "label": "BFS 手推",
+      "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+      "node_name": "广度优先搜索",
+      "path": [
+        {
+          "node_name": "图的遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "队列",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "访问标记数组",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "邻接矩阵",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "邻接表",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "先进先出",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "图的遍历",
+      "probe_topic_key": "section:6.3",
+      "probe_section_code": "6.3 图的遍历"
+    },
+    "dfs": {
+      "label": "DFS",
+      "node_uid": "10a8e675-73c6-427a-bce5-82afbfd49a0c",
+      "node_name": "深度优先搜索",
+      "path": [
+        {
+          "node_name": "图的遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "栈",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "访问标记数组",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "递归调用栈",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "邻接矩阵",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "邻接表",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "后进先出",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "递归",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "图的遍历",
+      "probe_topic_key": "section:6.3",
+      "probe_section_code": "6.3 图的遍历"
+    },
+    "floyd": {
+      "label": "Floyd 距离矩阵",
+      "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+      "node_name": "Floyd算法",
+      "path": [
+        {
+          "node_name": "最短路径",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "最短路径",
+      "probe_topic_key": "section:6.5",
+      "probe_section_code": "6.5 最短路径"
+    },
+    "dijkstra": {
+      "label": "Dijkstra",
+      "node_uid": "b1079e23-520e-46a4-8eb1-e80969d566a3",
+      "node_name": "Dijkstra算法",
+      "path": [
+        {
+          "node_name": "最短路径",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "堆",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "松弛操作",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "贪心策略",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "完全二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "二叉树节点",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "最短路径",
+      "probe_topic_key": "section:6.5",
+      "probe_section_code": "6.5 最短路径"
+    },
+    "floyd_each": {
+      "label": "Floyd 逐轮矩阵",
+      "node_uid": "14714968-5984-421e-ae2e-a6c5a7657585",
+      "node_name": "Floyd算法",
+      "path": [
+        {
+          "node_name": "最短路径",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "最短路径",
+      "probe_topic_key": "section:6.5",
+      "probe_section_code": "6.5 最短路径"
+    },
+    "preorder": {
+      "label": "先序遍历",
+      "node_uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df",
+      "node_name": "先序遍历",
+      "path": [
+        {
+          "node_name": "二叉树遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树遍历",
+      "probe_topic_key": "section:5.3",
+      "probe_section_code": "5.3 二叉树的遍历"
+    },
+    "inorder": {
+      "label": "中序遍历",
+      "node_uid": "19301622-2158-41d1-b760-396a8a8a5447",
+      "node_name": "中序遍历",
+      "path": [
+        {
+          "node_name": "二叉树遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树遍历",
+      "probe_topic_key": "section:5.3",
+      "probe_section_code": "5.3 二叉树的遍历"
+    },
+    "postorder": {
+      "label": "后序遍历",
+      "node_uid": "db80a1dd-caab-4920-ba4a-71e021803c07",
+      "node_name": "后序遍历",
+      "path": [
+        {
+          "node_name": "二叉树遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树遍历",
+      "probe_topic_key": "section:5.3",
+      "probe_section_code": "5.3 二叉树的遍历"
+    },
+    "levelorder": {
+      "label": "层次遍历",
+      "node_uid": "280fab0b-79c9-4ff1-9379-94ffe3a425c4",
+      "node_name": "层次遍历",
+      "path": [
+        {
+          "node_name": "二叉树遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树遍历",
+      "probe_topic_key": "section:5.3",
+      "probe_section_code": "5.3 二叉树的遍历"
+    },
+    "bracket_match": {
+      "label": "括号匹配",
+      "node_uid": "4812e4e4-1172-4c37-8668-1fc994b9ec1b",
+      "node_name": "括号匹配",
+      "path": [
+        {
+          "node_name": "栈",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "后进先出",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "栈",
+      "probe_topic_key": "section:3.1",
+      "probe_section_code": "3.1 栈的定义与实现"
+    },
+    "quick_partition": {
+      "label": "快速排序划分",
+      "node_uid": "7b1a6921-03e6-49c4-880d-96236aa80ec4",
+      "node_name": "快速排序",
+      "path": [
+        {
+          "node_name": "交换排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "分治",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "划分",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "递归调用栈",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "枢轴",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "递归",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "交换排序",
+      "probe_topic_key": "section:8.3",
+      "probe_section_code": "8.3 交换排序"
+    },
+    "prim": {
+      "label": "Prim 最小生成树",
+      "node_uid": "71aa76ff-06ed-404a-8c9b-f94c250b9e11",
+      "node_name": "Prim算法",
+      "path": [
+        {
+          "node_name": "最小生成树",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "切分定理",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "生成树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "最小生成树",
+      "probe_topic_key": "section:6.4",
+      "probe_section_code": "6.4 最小生成树"
+    },
+    "shell_sort": {
+      "label": "希尔排序",
+      "node_uid": "b904ace8-b061-445f-ad3a-d68b12d0fa6a",
+      "node_name": "希尔排序",
+      "path": [
+        {
+          "node_name": "插入排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "直接插入排序",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "哨兵",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "顺序查找",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "插入排序",
+      "probe_topic_key": "section:8.2",
+      "probe_section_code": "8.2 插入排序"
+    },
+    "binary_insert": {
+      "label": "折半插入排序",
+      "node_uid": "78553c9f-9d52-40cb-9ff6-9ee85e57899a",
+      "node_name": "折半插入排序",
+      "path": [
+        {
+          "node_name": "折半查找",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "插入排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "有序数组",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "直接插入排序",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "顺序表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "判定树",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "哨兵",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "顺序查找",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "折半查找",
+      "probe_topic_key": "section:7.2",
+      "probe_section_code": "7.2 线性表上的查找"
+    },
+    "heap_sort": {
+      "label": "堆排序",
+      "node_uid": "ba27b97a-7ebf-4f84-94c3-25034521d62d",
+      "node_name": "堆排序",
+      "path": [
+        {
+          "node_name": "完全二叉树",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "选择排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "堆",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "自底向上建堆",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树节点",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "下沉调整",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "指针",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "完全二叉树",
+      "probe_topic_key": "section:5.2",
+      "probe_section_code": "5.2 二叉树的定义、性质与存储"
+    },
+    "expression_eval": {
+      "label": "表达式求值",
+      "node_uid": "66e211ba-64d4-4bcb-a91b-5e907137d4cf",
+      "node_name": "表达式求值",
+      "path": [
+        {
+          "node_name": "栈",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "后进先出",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "栈",
+      "probe_topic_key": "section:3.1",
+      "probe_section_code": "3.1 栈的定义与实现"
+    },
+    "number_base_out": {
+      "label": "十进制转其他进制",
+      "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+      "node_name": "数制转换",
+      "path": [
+        {
+          "node_name": "栈",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "后进先出",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "栈",
+      "probe_topic_key": "section:3.1",
+      "probe_section_code": "3.1 栈的定义与实现"
+    },
+    "number_base_in": {
+      "label": "其他进制转十进制",
+      "node_uid": "29320c7c-e160-4ec4-9582-09f617adb873",
+      "node_name": "数制转换",
+      "path": [
+        {
+          "node_name": "栈",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "后进先出",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "栈",
+      "probe_topic_key": "section:3.1",
+      "probe_section_code": "3.1 栈的定义与实现"
+    },
+    "hash_chain": {
+      "label": "链地址法散列",
+      "node_uid": "0eec289a-f8a0-4358-81ff-7babd4de14ac",
+      "node_name": "链地址法",
+      "path": [
+        {
+          "node_name": "哈希表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "散列函数",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "哈希表",
+      "probe_topic_key": "section:7.4",
+      "probe_section_code": "7.4 哈希表"
+    },
+    "hash_quadratic": {
+      "label": "二次探测散列",
+      "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+      "node_name": "开放定址法",
+      "path": [
+        {
+          "node_name": "哈希表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "散列函数",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "哈希表",
+      "probe_topic_key": "section:7.4",
+      "probe_section_code": "7.4 哈希表"
+    },
+    "hash_double": {
+      "label": "双重散列",
+      "node_uid": "cc917c0b-c718-42c4-bc0f-93d24de5a768",
+      "node_name": "开放定址法",
+      "path": [
+        {
+          "node_name": "哈希表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "散列函数",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "哈希表",
+      "probe_topic_key": "section:7.4",
+      "probe_section_code": "7.4 哈希表"
+    },
+    "hash_rehash": {
+      "label": "再散列",
+      "node_uid": "91a195c7-835d-4383-9a76-9f09d4df8428",
+      "node_name": "再哈希法",
+      "path": [
+        {
+          "node_name": "哈希表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "散列函数",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "哈希表",
+      "probe_topic_key": "section:7.4",
+      "probe_section_code": "7.4 哈希表"
+    },
+    "inorder_iterative": {
+      "label": "非递归中序遍历",
+      "node_uid": "19301622-2158-41d1-b760-396a8a8a5447",
+      "node_name": "中序遍历",
+      "path": [
+        {
+          "node_name": "二叉树遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树遍历",
+      "probe_topic_key": "section:5.3",
+      "probe_section_code": "5.3 二叉树的遍历"
+    },
+    "preorder_iterative": {
+      "label": "非递归先序遍历",
+      "node_uid": "1c6acc0a-f922-4cd8-92c3-5895037d86df",
+      "node_name": "先序遍历",
+      "path": [
+        {
+          "node_name": "二叉树遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树遍历",
+      "probe_topic_key": "section:5.3",
+      "probe_section_code": "5.3 二叉树的遍历"
+    },
+    "huffman_decode": {
+      "label": "哈夫曼解码",
+      "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+      "node_name": "哈夫曼编码",
+      "path": [
+        {
+          "node_name": "哈夫曼树",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "带权路径长度",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "哈夫曼树",
+      "probe_topic_key": "section:5.6",
+      "probe_section_code": "5.6 哈夫曼树与哈夫曼编码"
+    },
+    "merge_sort_full": {
+      "label": "完整二路归并排序",
+      "node_uid": "f7826309-06f1-495c-becf-6a44c4f3ce92",
+      "node_name": "归并排序",
+      "path": [
+        {
+          "node_name": "排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "有序表合并",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "排序",
+      "probe_topic_key": "section:8.1",
+      "probe_section_code": "8.1 排序的基本概念"
+    },
+    "radix_sort_full": {
+      "label": "基数排序多趟",
+      "node_uid": "c64798cd-d4c1-4211-a852-72350ec2c439",
+      "node_name": "基数排序",
+      "path": [
+        {
+          "node_name": "排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "分配—收集",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "排序",
+      "probe_topic_key": "section:8.1",
+      "probe_section_code": "8.1 排序的基本概念"
+    },
+    "sparse_triple": {
+      "label": "稀疏矩阵三元组",
+      "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+      "node_name": "稀疏矩阵",
+      "path": [
+        {
+          "node_name": "数组",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "三元组表",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "数组",
+      "probe_topic_key": "section:4.2",
+      "probe_section_code": "4.2 数组与特殊矩阵的压缩存储"
+    },
+    "sparse_cross": {
+      "label": "稀疏矩阵十字链表",
+      "node_uid": "ef33d9d7-8498-4328-bd2e-f807049cde54",
+      "node_name": "稀疏矩阵",
+      "path": [
+        {
+          "node_name": "数组",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "三元组表",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "数组",
+      "probe_topic_key": "section:4.2",
+      "probe_section_code": "4.2 数组与特殊矩阵的压缩存储"
+    },
+    "threaded_inorder": {
+      "label": "中序线索化",
+      "node_uid": "57704c36-1d38-44ce-b965-034a7ef4fadb",
+      "node_name": "中序线索二叉树",
+      "path": [
+        {
+          "node_name": "二叉树",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "递归",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树",
+      "probe_topic_key": "section:5.2",
+      "probe_section_code": "5.2 二叉树的定义、性质与存储"
+    },
+    "postorder_iterative": {
+      "label": "非递归后序遍历",
+      "node_uid": "db80a1dd-caab-4920-ba4a-71e021803c07",
+      "node_name": "后序遍历",
+      "path": [
+        {
+          "node_name": "二叉树遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "二叉树遍历",
+      "probe_topic_key": "section:5.3",
+      "probe_section_code": "5.3 二叉树的遍历"
+    },
+    "critical_path": {
+      "label": "关键路径",
+      "node_uid": "09efccdc-f30f-46ef-ac1c-53b038769bb4",
+      "node_name": "关键路径",
+      "path": [
+        {
+          "node_name": "拓扑排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "AOE网",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "队列",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "先进先出",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "线性表",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "拓扑排序",
+      "probe_topic_key": "section:6.6",
+      "probe_section_code": "6.6 拓扑排序与关键路径"
+    },
+    "avl_rotate": {
+      "label": "AVL 旋转",
+      "node_uid": "76fad29e-d4af-4f46-819b-dcbd39472211",
+      "node_name": "平衡二叉树",
+      "path": [
+        {
+          "node_name": "二叉排序树",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "二叉排序树",
+      "probe_topic_key": "section:7.3",
+      "probe_section_code": "7.3 树形结构的查找"
+    },
+    "btree_order": {
+      "label": "B 树阶与关键字",
+      "node_uid": "06e5792a-6ab6-4f9b-84c6-fb00e9691183",
+      "node_name": "B树",
+      "path": [
+        {
+          "node_name": "查找",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "递归",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "查找",
+      "probe_topic_key": "section:7.1",
+      "probe_section_code": "7.1 查找的基本概念"
+    },
+    "bplus_order": {
+      "label": "B+ 树阶与关键字",
+      "node_uid": "b3d63a36-1e2b-41a0-81da-db21ddca7503",
+      "node_name": "B+树",
+      "path": [
+        {
+          "node_name": "查找",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "B树",
+          "depth": 1,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "查找表",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "递归",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "查找",
+      "probe_topic_key": "section:7.1",
+      "probe_section_code": "7.1 查找的基本概念"
+    },
+    "multiway_merge": {
+      "label": "多路归并",
+      "node_uid": "807716b0-4556-49eb-b81e-9b4622595fc5",
+      "node_name": "多路归并",
+      "path": [
+        {
+          "node_name": "外部排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "最佳归并树",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "败者树",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "归并排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "哈夫曼树",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "带权路径长度",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "有序表合并",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "外部排序",
+      "probe_topic_key": "section:8.7",
+      "probe_section_code": "8.7 外部排序"
+    },
+    "replacement_selection": {
+      "label": "置换—选择",
+      "node_uid": "c7ca4b57-a4a0-4e7f-a156-398e85ba53c4",
+      "node_name": "置换—选择排序",
+      "path": [
+        {
+          "node_name": "外部排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "多路归并",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "归并排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "哈夫曼树",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "最佳归并树",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "败者树",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "带权路径长度",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "有序表合并",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "外部排序",
+      "probe_topic_key": "section:8.7",
+      "probe_section_code": "8.7 外部排序"
+    },
+    "loser_tree": {
+      "label": "败者树",
+      "node_uid": "b0901d5d-27a9-45ba-b9d7-c57c6b66c1ea",
+      "node_name": "败者树",
+      "path": [
+        {
+          "node_name": "外部排序",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "归并排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "排序",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "哈夫曼树",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "多路归并",
+          "depth": 2,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": true
+        },
+        {
+          "node_name": "带权路径长度",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "最佳归并树",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "有序表合并",
+          "depth": 3,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "外部排序",
+      "probe_topic_key": "section:8.7",
+      "probe_section_code": "8.7 外部排序"
+    },
+    "huffman_code": {
+      "label": "哈夫曼编码",
+      "node_uid": "6256ae22-e9cd-426c-a836-086817a58d84",
+      "node_name": "哈夫曼编码",
+      "path": [
+        {
+          "node_name": "哈夫曼树",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "二叉树",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "带权路径长度",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "树",
+          "depth": 3,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "哈夫曼树",
+      "probe_topic_key": "section:5.6",
+      "probe_section_code": "5.6 哈夫曼树与哈夫曼编码"
+    },
+    "doubly_insert": {
+      "label": "双链表插入指针",
+      "node_uid": "0e61025e-4b56-4ce0-b0e4-f4b86198d6a5",
+      "node_name": "双链表插入",
+      "path": [
+        {
+          "node_name": "双链表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "单链表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "双链表",
+      "probe_topic_key": "section:2.4",
+      "probe_section_code": "2.4 双链表"
+    },
+    "doubly_delete": {
+      "label": "双链表删除指针",
+      "node_uid": "1d6a6b2e-c6b4-42f6-82b1-606262a6e1f0",
+      "node_name": "双链表删除",
+      "path": [
+        {
+          "node_name": "双链表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "单链表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "双链表",
+      "probe_topic_key": "section:2.4",
+      "probe_section_code": "2.4 双链表"
+    },
+    "doubly_links": {
+      "label": "双链表插入和删除指针",
+      "node_uid": "ef73eafb-7bf0-40ae-9cc2-aa61269efa9f",
+      "node_name": "双链表",
+      "path": [
+        {
+          "node_name": "单链表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "单链表",
+      "probe_topic_key": "section:2.3",
+      "probe_section_code": "2.3 单链表"
+    },
+    "tree.forest.traversal": {
+      "label": "一般树与森林遍历",
+      "node_uid": "655d7e14-a2ea-436c-9ab1-f3a1a9e7c472",
+      "node_name": "一般树",
+      "path": [
+        {
+          "node_name": "树",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "儿子-兄弟表示法",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "递归",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        }
+      ],
+      "probe_node": "树",
+      "probe_topic_key": "section:5.1",
+      "probe_section_code": "5.1 树的定义与基本术语"
+    },
+    "graph.bfs.unweighted_shortest_path": {
+      "label": "用 BFS 求无权图最短路径",
+      "node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+      "node_name": "广度优先搜索",
+      "path": [
+        {
+          "node_name": "图的遍历",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "队列",
+          "depth": 1,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "访问标记数组",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "邻接矩阵",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "邻接表",
+          "depth": 1,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "图",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "线性表",
+          "depth": 2,
+          "relation": "依赖",
+          "strength": "hard",
+          "path_soft": false
+        },
+        {
+          "node_name": "先进先出",
+          "depth": 2,
+          "relation": "基于",
+          "strength": "soft",
+          "path_soft": true
+        },
+        {
+          "node_name": "十字链表",
+          "depth": 3,
+          "relation": "使用",
+          "strength": "soft",
+          "path_soft": true
+        }
+      ],
+      "probe_node": "图的遍历",
+      "probe_topic_key": "section:6.3",
+      "probe_section_code": "6.3 图的遍历"
+    }
+  }
+}
