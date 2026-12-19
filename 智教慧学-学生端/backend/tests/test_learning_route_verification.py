@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
+from app.models.ability_mastery import StudentAbilityMastery
+from app.models.learning_process_event import LearningProcessEvent
 from app.models.learning_route_verification import LearningRouteVerification
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.schemas.learning_chapter import ChapterProgress, ChapterSectionProgress
@@ -262,6 +264,26 @@ class RouteVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(second_result.adjustment)
         draft_steps = second_result.adjustment.steps
         self.assertEqual({item.section_uid for item in draft_steps}, {"u-3.3", "u-8.3"})
+
+    async def test_method_step_transfer_ability_write(self):
+        from app.services.learning_route_verification import LearningRouteVerificationService
+        question = await self.issue(request_id="rv-method-transfer")
+        answer = await self.correct_answer(question.verification_id)
+        plan_read = SimpleNamespace(steps=[SimpleNamespace(id=self.steps[1].id, method="bfs")])
+        with patch.object(LearningRouteVerificationService, "_plan_step_read",
+                          new=AsyncMock(return_value=plan_read)):
+            result = await LearningRouteVerificationService().submit(
+                self.db, 101, self.plan.id, question.verification_id,
+                RouteVerificationSubmitRequest(request_id="submit-method-transfer", answer=answer),
+            )
+        self.assertEqual(result.status, "passed")
+        rows = (await self.db.execute(select(StudentAbilityMastery).where(
+            StudentAbilityMastery.stu_id == 101,
+            StudentAbilityMastery.dimension == "transfer",
+        ))).scalars().all()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].independent_count, 1)
+        self.assertEqual(rows[0].status, "just_learned")
 
     async def test_duplicate_submit_returns_same_result_without_second_write(self):
         question = await self.issue(request_id="rv-repeat")

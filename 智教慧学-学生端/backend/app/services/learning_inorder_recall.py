@@ -97,7 +97,7 @@ async def inorder_recall(db, student, item, meta, course, *, attempt_id, answer)
 
         await AbilityMasteryService().record_review_evidence(
             db, student, course_id=meta.get("course_id"), kg_id=meta.get("kg_id"),
-            kg_node_uid=meta.get("node_uid"), kg_node_name=meta.get("title"),
+            kg_node_uid=meta.get("node_uid"), kg_node_name=None,
             correct=correct, independent=True, different_shape=True, occurred_at=_utcnow(),
         )
     except Exception:

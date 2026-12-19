@@ -209,6 +209,53 @@ class AbilityServiceTests(unittest.IsolatedAsyncioTestCase):
         missing = await self.svc.get_profile(self.db, 7, course_id=1, kg_node_uid="unknown-uid")
         self.assertEqual(missing["items"], [])
 
+    async def test_review_recall_uses_uid_resolution_and_rejects_non_applicable_dimensions(self):
+        # 回忆/复测卡常见只带 UID、没有 kg_node_name；必须按 UID 解析规范节点名再判定 remember
+        row = await self.svc.record_review_evidence(
+            self.db, 7, course_id=1, kg_id=6, kg_node_uid=NODE_UID,
+            kg_node_name=None, correct=True, independent=True, different_shape=True)
+        self.assertIsNotNone(row)
+        self.assertEqual(row.dimension, "remember")
+        self.assertEqual(row.status, "just_learned")
+        self.assertEqual(row.kg_node_name, NODE_NAME)
+        self.assertEqual(row.independent_count, 1)
+
+        non_remember_uid, non_remember_name = next(
+            (uid, name) for uid, name in known_complete_nodes().items()
+            if "remember" not in dimensions_for_node(uid, name))
+        self.assertIsNone(await self.svc.record_evidence(
+            self.db, 8, 2, non_remember_uid, non_remember_name, "remember", "correct",
+            independent=True))
+        non_operate_uid, non_operate_name = next(
+            (uid, name) for uid, name in known_complete_nodes().items()
+            if "operate" not in dimensions_for_node(uid, name))
+        self.assertIsNone(await self.svc.record_evidence(
+            self.db, 8, 2, non_operate_uid, non_operate_name, "operate", "correct",
+            independent=True))
+        # 未知 UID 走回退适用格（understand/operate/transfer），不点亮 remember/explain
+        self.assertIsNone(await self.svc.record_evidence(
+            self.db, 8, 2, "unknown-uid", "未知节点", "remember", "correct", independent=True))
+
+    async def test_remember_and_explain_without_key_points_do_not_fake_independent(self):
+        with patch("app.services.ability_mastery_service.key_points_for_node", return_value=[]):
+            remember = await self.svc.verify_remember(
+                self.db, 7, 1, NODE_UID, NODE_NAME, "随便说点什么",
+                small_question_correct=True, saw_answer=False)
+        self.assertEqual((remember["recorded"], remember["independent"], remember["status"]),
+                         ("helped", False, "helped"))
+        with patch("app.services.ability_mastery_service.key_points_for_node", return_value=[]):
+            explain = await self.svc.verify_explain(
+                self.db, 7, 1, EXPLAIN_UID, EXPLAIN_NAME, "随便讲一遍",
+                explained_without_reference=True, follow_up_available=True,
+                follow_up_answered=True)
+        self.assertEqual((explain["recorded"], explain["independent"]), ("practiced", False))
+        # 未知 UID 不适用 remember/explain：忽略且不写
+        ignored = await self.svc.verify_remember(
+            self.db, 8, 2, "unknown-uid", "未知节点", "入队标记",
+            small_question_correct=True, required_key_points=["入队标记"])
+        self.assertEqual((ignored["recorded"], ignored["independent"]), ("ignored", False))
+        self.assertEqual(self.session.query(StudentAbilityMastery).filter_by(stu_id=8).count(), 0)
+
     async def test_remember_and_explain_do_not_fake_independent_pass(self):
         required = ["入队时标记", ["队列", "入队"]]
         independent = await self.svc.verify_remember(

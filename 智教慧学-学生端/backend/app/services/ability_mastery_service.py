@@ -109,7 +109,10 @@ class AbilityMasteryService:
         if not allowed:
             return None
         when = _naive(occurred_at) or _utcnow()
-        name = (str(kg_node_name).strip() if kg_node_name else None) or known_complete_nodes().get(uid)
+        known_name = known_complete_nodes().get(uid)
+        name = known_name or ((str(kg_node_name).strip() if kg_node_name else None) or None)
+        if dimension not in dimensions_for_node(uid, name):
+            return None
         row = (await db.execute(select(StudentAbilityMastery).where(
             StudentAbilityMastery.stu_id == stu_id,
             StudentAbilityMastery.course_id == course_id,
@@ -158,11 +161,12 @@ class AbilityMasteryService:
     ) -> StudentAbilityMastery | None:
         if not course_id or not kg_node_uid:
             return None
-        from app.services.learning_ability_dimensions import dimensions_for_node
-        if "remember" not in dimensions_for_node(kg_node_uid, kg_node_name):
+        uid = str(kg_node_uid).strip()
+        name = known_complete_nodes().get(uid) or (str(kg_node_name).strip() if kg_node_name else None)
+        if "remember" not in dimensions_for_node(uid, name):
             return None
         return await self.record_evidence(
-            db, stu_id, course_id, kg_node_uid, kg_node_name, "remember",
+            db, stu_id, course_id, kg_node_uid, name, "remember",
             "correct" if correct else "wrong", independent=independent,
             kg_id=kg_id, occurred_at=occurred_at, different_shape=different_shape,
             commit=commit,
@@ -300,12 +304,20 @@ class AbilityMasteryService:
         commit: bool = True,
     ) -> dict:
         """remember 验证：自己回忆关键点 + 一道小题确认；看过答案后说对不算独立通过。"""
-        required = list(required_key_points) if required_key_points else key_points_for_node(kg_node_uid, kg_node_name)
-        match = match_key_points(recalled_text or "", required)
-        key_ok = match["all_hit"] if required else True
-        when = _naive(occurred_at) or _utcnow()
         uid = str(kg_node_uid or "").strip()
-        if uid in known_complete_nodes() and "remember" not in dimensions_for_node(uid, kg_node_name):
+        resolved_name = known_complete_nodes().get(uid) or (
+            str(kg_node_name).strip() if kg_node_name else None) or None
+        required = list(required_key_points) if required_key_points else key_points_for_node(uid, resolved_name)
+        match = match_key_points(recalled_text or "", required)
+        key_ok = bool(required) and match["all_hit"]
+        when = _naive(occurred_at) or _utcnow()
+        if not uid:
+            return {
+                "dimension": "remember", "recorded": "ignored", "independent": False,
+                "status": None, "reason": "缺少知识点 UID，未写入",
+                "matched_key_points": match["matched"], "missing_key_points": match["missing"],
+            }
+        if "remember" not in dimensions_for_node(uid, resolved_name):
             return {
                 "dimension": "remember", "recorded": "ignored", "independent": False,
                 "status": None, "reason": "该知识点不适用 remember 能力格",
@@ -314,11 +326,12 @@ class AbilityMasteryService:
         if saw_answer:
             if small_question_correct or key_ok:
                 row = await self._record_check_outcome(
-                    db, stu_id, course_id, kg_id, kg_node_uid, kg_node_name, "remember",
+                    db, stu_id, course_id, kg_id, kg_node_uid, resolved_name, "remember",
                     independent=False, outcome="correct", occurred_at=when, commit=commit,
                 )
                 return {
-                    "dimension": "remember", "recorded": "helped", "independent": False,
+                    "dimension": "remember", "recorded": "helped" if row else "practiced",
+                    "independent": False,
                     "status": row.status if row else None,
                     "reason": "看过答案后说对不算独立通过，只记带帮助",
                     "matched_key_points": match["matched"], "missing_key_points": match["missing"],
@@ -336,17 +349,18 @@ class AbilityMasteryService:
             }
         if not key_ok:
             row = await self._record_check_outcome(
-                db, stu_id, course_id, kg_id, kg_node_uid, kg_node_name, "remember",
+                db, stu_id, course_id, kg_id, kg_node_uid, resolved_name, "remember",
                 independent=False, outcome="correct", occurred_at=when, commit=commit,
             )
             return {
-                "dimension": "remember", "recorded": "helped", "independent": False,
+                "dimension": "remember", "recorded": "helped" if row else "practiced",
+                "independent": False,
                 "status": row.status if row else None,
-                "reason": "关键点未全部覆盖，只记带帮助",
+                "reason": "关键点未全部覆盖或缺少可核对关键点，只记带帮助",
                 "matched_key_points": match["matched"], "missing_key_points": match["missing"],
             }
         row = await self._record_check_outcome(
-            db, stu_id, course_id, kg_id, kg_node_uid, kg_node_name, "remember",
+            db, stu_id, course_id, kg_id, kg_node_uid, resolved_name, "remember",
             independent=True, outcome="correct", occurred_at=when,
             different_shape=different_shape, commit=commit,
         )
@@ -369,12 +383,20 @@ class AbilityMasteryService:
         commit: bool = True,
     ) -> dict:
         """explain 验证：讲一遍 + Agent 追问；未接上 AI 追问前不伪造独立通过。"""
-        required = list(required_key_points) if required_key_points else key_points_for_node(kg_node_uid, kg_node_name)
-        match = match_key_points(explained_text or "", required)
-        key_ok = match["all_hit"] if required else True
-        when = _naive(occurred_at) or _utcnow()
         uid = str(kg_node_uid or "").strip()
-        if uid in known_complete_nodes() and "explain" not in dimensions_for_node(uid, kg_node_name):
+        resolved_name = known_complete_nodes().get(uid) or (
+            str(kg_node_name).strip() if kg_node_name else None) or None
+        required = list(required_key_points) if required_key_points else key_points_for_node(uid, resolved_name)
+        match = match_key_points(explained_text or "", required)
+        key_ok = bool(required) and match["all_hit"]
+        when = _naive(occurred_at) or _utcnow()
+        if not uid:
+            return {
+                "dimension": "explain", "recorded": "ignored", "independent": False,
+                "status": None, "reason": "缺少知识点 UID，未写入",
+                "matched_key_points": match["matched"], "missing_key_points": match["missing"],
+            }
+        if "explain" not in dimensions_for_node(uid, resolved_name):
             return {
                 "dimension": "explain", "recorded": "ignored", "independent": False,
                 "status": None, "reason": "该知识点不适用 explain 能力格",
@@ -385,7 +407,7 @@ class AbilityMasteryService:
         )
         if independent:
             row = await self._record_check_outcome(
-                db, stu_id, course_id, kg_id, kg_node_uid, kg_node_name, "explain",
+                db, stu_id, course_id, kg_id, kg_node_uid, resolved_name, "explain",
                 independent=True, outcome="correct", occurred_at=when,
                 different_shape=different_shape, commit=commit,
             )
@@ -397,7 +419,7 @@ class AbilityMasteryService:
             }
         if key_ok and (explained_without_reference or used_reference):
             row = await self._record_check_outcome(
-                db, stu_id, course_id, kg_id, kg_node_uid, kg_node_name, "explain",
+                db, stu_id, course_id, kg_id, kg_node_uid, resolved_name, "explain",
                 independent=False, outcome="correct", occurred_at=when, commit=commit,
             )
             reason = (
@@ -430,9 +452,7 @@ class AbilityMasteryService:
             payload = {
                 "dimension": result.get("dimension"),
                 "result": result.get("recorded"),
-                "independent": bool(result.get("independent")),
                 "hit_key_points": len(result.get("matched_key_points") or []),
-                "missing_key_points": len(result.get("missing_key_points") or []),
             }
             event = ProcessEventIn(
                 event_type="ability_check", client_event_id=f"ability-{uuid4().hex}"[:64],
@@ -542,7 +562,8 @@ class AbilityMasteryService:
                     "key": (int(row.stu_id), int(row.course_id), 10**9 + int(row.id)),
                     "stu_id": int(row.stu_id), "course_id": int(row.course_id),
                     "kg_id": meta.get("kg_id") or identity.get("kg_id") or getattr(item, "kg_id", None),
-                    "kg_node_uid": uid, "kg_node_name": item.kg_node_name,
+                    "kg_node_uid": uid,
+                    "kg_node_name": known_complete_nodes().get(str(uid)) or item.kg_node_name,
                     "question_id": item.question_id or item.id,
                     "outcome": "correct", "independent": False,
                     "occurred_at": _naive(row.created_at), "dims": ("remember",),
@@ -556,10 +577,14 @@ class AbilityMasteryService:
 
         desired: dict[tuple, dict] = {}
         seen_questions: dict[tuple, set[int]] = {}
+        known_nodes = known_complete_nodes()
         for ev in events:
-            dims = [dim for dim in ev["dims"] if dim in dimensions_for_node(ev["kg_node_uid"], ev["kg_node_name"])]
+            canonical_name = ev["kg_node_name"] or known_nodes.get(ev["kg_node_uid"])
+            dims = [dim for dim in ev["dims"]
+                    if dim in dimensions_for_node(ev["kg_node_uid"], canonical_name)]
             if not dims:
                 continue
+            ev["kg_node_name"] = canonical_name
             qkey = (ev["stu_id"], ev["course_id"], ev["kg_node_uid"])
             prev_questions = seen_questions.setdefault(qkey, set())
             different_shape = bool(prev_questions and ev["question_id"] not in prev_questions)

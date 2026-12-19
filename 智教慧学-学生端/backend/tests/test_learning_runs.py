@@ -186,6 +186,13 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)), 3)
         # 三道原题复习项，加一张次日中序独立复测卡。
         self.assertEqual(self.session.scalar(select(func.count()).select_from(ReviewItem)), 4)
+        # 独立验证（learning_two_evidence）写入 transfer 能力证据
+        transfer_rows = self.session.execute(select(StudentAbilityMastery).where(
+            StudentAbilityMastery.stu_id == 101,
+            StudentAbilityMastery.dimension == "transfer",
+        )).scalars().all()
+        self.assertTrue(transfer_rows)
+        self.assertTrue(all(row.independent_count >= 1 for row in transfer_rows))
         self.assertTrue(all(a["attempt"]["status"] == "synced" for a in run["activities"] if a["attempt"]))
         self.assertEqual(len(self.model.calls), 1)
         restored = await LearningRunService(self.model).read(self.db, 101, run["id"])
