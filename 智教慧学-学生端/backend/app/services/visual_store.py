@@ -69,6 +69,8 @@ def event(job, stage, code=None):
 async def prepare(db, uid, payload, lock=False):
     data = await source_data(db, uid, payload["source"])
     previous = None
+    if payload.get("mode") == "edit" and not payload.get("app_id"):
+        raise HTTPException(409, "修改需要指定原应用")
     if payload.get("app_id"):
         app = await owned(db, uid, payload["app_id"], lock)
         base = payload.get("base_version")
@@ -76,7 +78,7 @@ async def prepare(db, uid, payload, lock=False):
                 or (app.head != base and not payload.get("force_new"))):
             raise HTTPException(409, "来源或版本冲突")
         v = await version_of(db, app, base)
-        if payload.get("state_revision") not in (None, (v.state or {}).get("revision", 0)):
+        if payload.get("state_revision") != (v.state or {}).get("revision", 0):
             raise HTTPException(409, "状态冲突")
         previous = detail(app, v)
     prefs = await db.get(Preference, uid)

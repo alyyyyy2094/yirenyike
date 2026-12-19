@@ -106,6 +106,9 @@ async def _private_lifecycle_impl(monkeypatch):
         branch = dict(body, app_id=result["slots"][0]["app_id"], base_version=1,
                       mode="edit", request_id="branch", state_revision=1)
         assert (await client.post("/a/jobs", json=branch)).status_code == 409
+        for invalid in (dict(branch, force_new=True, state_revision=None),
+                        dict(branch, force_new=True, state_revision=0), dict(branch, app_id=None)):
+            assert (await client.post("/a/jobs", json=invalid)).status_code == 409
         fork = await client.post("/a/jobs", json=dict(branch, force_new=True))
         assert await store.run_one()
         product = (await client.get("/a/jobs/"+fork.json()["job_id"])).json()

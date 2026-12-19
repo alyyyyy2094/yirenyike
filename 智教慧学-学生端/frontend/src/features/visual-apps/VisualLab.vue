@@ -154,6 +154,11 @@ async function start(auto=false,edit?:Detail,force=false){
     if(auto&&prefs.value.trigger==='explicit'){expanded.value=busy.value=false;return}
     const revision=edit?await frames.get(edit.app_id)?.flush():undefined
     if(!alive())return
+    if(edit && revision===undefined){
+      busy.value=false
+      error.value='应用状态尚未加载，请打开原版本后再修改。'
+      return
+    }
     const data=await request.post(base+'/jobs',{
       source,request_id:auto?'auto:'+props.kind+':'+props.id:crypto.randomUUID(),
       mode:edit?'edit':auto?'auto':selection.value?'manual':'explicit',
