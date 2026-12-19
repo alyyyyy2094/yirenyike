@@ -84,3 +84,47 @@ def test_reference_scope():
     assert reference_cases("共享栈和普通队列", {}, slot={"form": "普通队列"}, multi=True) == []
     with pytest.raises(ValueError):
         reference_cases("容量改为12", {}, slot={"state_schema": "shared.stack.v1"})
+
+
+def test_frozen_suite_is_stable_and_limited_without_reference():
+    from app.services.visual_oracle import freeze_cases
+
+    cases = [dict(name="无专用工具", steps=[dict(action="click", selector="#run")],
+                  expected={"result": [1, 2]})]
+    frozen = freeze_cases([], cases)
+    assert frozen.evidence["basis"] == "observations_only"
+    assert frozen.evidence["scope"] == "limited"
+    assert frozen.evidence == freeze_cases([], cases).evidence
+    cases[0]["expected"]["result"].reverse()
+    frozen.cases[0]["expected"].clear()
+    assert frozen.cases[0]["expected"] == {"result": [1, 2]}
+    assert frozen.evidence != freeze_cases([], cases).evidence
+
+
+def test_reference_checks_intermediate_results_and_input_identity():
+    from app.services.visual_oracle import OracleConflict, freeze_cases
+
+    refs = reference_cases("共享栈", dict(shared_stack=SPEC))
+    test = dict(name="入栈", steps=[dict(action="fill", selector="#v", value="1"),
+                                  dict(action="click", selector="#pl")], expected={"l": 9})
+    with pytest.raises(OracleConflict, match="独立参考"):
+        freeze_cases(refs, [test])
+    test["expected"] = {"l": 0, "ok": True}
+    assert freeze_cases(refs, [test]).evidence["reference_count"] == 3
+    test["expected"] = {"ok": 1}
+    with pytest.raises(OracleConflict):
+        freeze_cases(refs, [test])
+    test["steps"][0]["value"] = "7"
+    freeze_cases(refs, [test])
+
+
+def test_conflicting_dynamic_cases_and_static_boundary():
+    from app.services.visual_oracle import OracleConflict, freeze_cases
+
+    case = dict(name="终态", steps=[dict(action="advance", selector=".next")], expected={"x": [True]})
+    with pytest.raises(OracleConflict, match="动态用例"):
+        freeze_cases([], [case, dict(case, expected={"x": [1]})])
+    static = dict(name="静态", steps=[], expected={})
+    with pytest.raises(OracleConflict):
+        freeze_cases([], [static])
+    assert freeze_cases([], [static], static=True).cases == [static]

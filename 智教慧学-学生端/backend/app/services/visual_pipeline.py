@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import PlanningClient
-from app.services.visual_oracle import TRAVERSAL_SCHEMAS, reference_cases, traversal_cases
+from app.services.visual_oracle import TRAVERSAL_SCHEMAS, OracleConflict, freeze_cases, reference_cases, traversal_cases
 
 _ROOT = Path(__file__).resolve().parents[3] / "frontend"
 _FORBIDDEN = re.compile(
@@ -313,6 +313,7 @@ async def generate(payload, progress=None):
             return await call("repair", artifact=current,
                               issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
 
+        frozen = None
         cases = None
         reference = None
         seen = set()
@@ -362,8 +363,11 @@ async def generate(payload, progress=None):
                         # 在观察执行结果之前冻结独立复算后的用例，修复不得改动它。
                         cases = (await call("tests", artifact=product, observations=initial,
                                             issues={"candidate_cases": cases}, **common))["cases"]
+            if frozen is None:
+                frozen = freeze_cases(reference, cases, static=(
+                    slot["delivery"] == "static" and not slot.get("required_actions")))
             try:
-                suite = reference + cases
+                suite = frozen.cases
                 runs = await inspect_browser(html, suite)
                 evidence = dict(cases=suite, runs=runs)
                 if all(row["ok"] for row in runs):
@@ -381,7 +385,7 @@ async def generate(payload, progress=None):
                         if payload.get("on_evidence"):
                             await payload["on_evidence"](slot["id"], {**evidence, "review": audit})
                         return dict(slot_id=slot["id"], title=product["title"], artifact=product,
-                                    verification=dict(scope="limited", validator="browser-v2",
+                                    verification=dict(scope="limited", validator="browser-v2", oracle=frozen.evidence,
                                                       digest=digest(product), checks=checks,
                                                       plan_hash=plan_hash, slot=slot, intent=plan["intent"],
                                                       tested=[c["name"] for c in suite],
@@ -406,7 +410,7 @@ async def generate(payload, progress=None):
     await stage("composing")
     results = await asyncio.gather(*(build(slot) for slot in slots), return_exceptions=True)
     for result in results:
-        if isinstance(result, VerificationUnavailable):
+        if isinstance(result, (VerificationUnavailable, OracleConflict)):
             raise result
     good = [r for r in results if isinstance(r, dict)]
     if usage["tokens"] > 100000:

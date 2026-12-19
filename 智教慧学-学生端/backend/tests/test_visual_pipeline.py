@@ -30,7 +30,7 @@ def test_repair_retains_original_oracle(monkeypatch):
         if phase == "plan":
             return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
         if phase == "tests":
-            return dict(cases=[dict(name="边界", expected={"x": 1})])
+            return dict(cases=[dict(name="边界", steps=[dict(action="click", selector="#go")], expected={"x": 1})])
         if phase == "review":
             return dict(verdict="pass", checks=[dict(id="c", status="pass")])
         return dict(html="<script>function run(){}</script>"+phase, runtime_version="2",
@@ -47,6 +47,7 @@ def test_repair_retains_original_oracle(monkeypatch):
     results = asyncio.run(pipeline.generate(dict(stu_id=1, instruction="实验", context={})))
     assert calls == ["plan", "compose", "tests", "repair", "review"]
     assert runs[0] == runs[1]
+    assert results[0]["verification"]["oracle"]["basis"] == "observations_only"
     assert results[0]["verification"]["usage"]["repairs"] == 1
 
 
@@ -133,7 +134,7 @@ def test_repair_faults(monkeypatch, fault):
         if phase == "plan":
             return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
         if phase == "tests":
-            return dict(cases=[dict(name="验证", expected={"n": 1})])
+            return dict(cases=[dict(name="验证", steps=[dict(action="click", selector="#go")], expected={"n": 1})])
         if phase == "review":
             reject = not repairs and fault in ("流程图变步骤卡", "动画与数据不同步")
             verdict = "fail" if reject else "pass"

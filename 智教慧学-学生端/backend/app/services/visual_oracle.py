@@ -1,5 +1,88 @@
 """共享栈、同图遍历和二叉树编辑的独立参考演算。"""
+import hashlib
+import json
 import re
+from dataclasses import dataclass
+
+
+class OracleConflict(RuntimeError):
+    """运行前测试本身不一致，不应驱动制品修复。"""
+
+
+@dataclass(frozen=True)
+class FrozenCases:
+    _payload: str
+    _references: int
+
+    @property
+    def cases(self):
+        # 每次向运行器交付独立副本，重试不能继承上一次的写入。
+        return json.loads(self._payload)
+
+    @property
+    def evidence(self):
+        raw = f"v1:{self._references}:{self._payload}".encode("utf-8")
+        return dict(scope="limited", sha256=hashlib.sha256(raw).hexdigest(),
+                    reference_count=self._references, case_count=len(self.cases),
+                    basis="independent_reference" if self._references else "observations_only")
+
+
+def _same_value(left, right):
+    # 浏览器数值不区分整数和浮点，但布尔值不能充当数字。
+    if type(left) is not type(right):
+        return type(left) in (int, float) and type(right) in (int, float) and left == right
+    if isinstance(left, list):
+        return len(left) == len(right) and all(_same_value(a, b) for a, b in zip(left, right))
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(_same_value(left[k], right[k]) for k in left)
+    return left == right
+
+
+def freeze_cases(reference: list[dict], cases: list[dict], *, static=False) -> FrozenCases:
+    """按实际动作前缀核对独立参考、动态用例的交集，绝不取制品输出当作预期。"""
+    if not isinstance(reference, list) or not isinstance(cases, list) or not (reference or cases):
+        raise OracleConflict("验证用例缺失")
+    try:
+        payload = json.dumps(reference + cases, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise OracleConflict("验证用例不能安全序列化") from exc
+    assertions = {}
+
+    def check(path, expected, index):
+        if not isinstance(expected, dict):
+            raise OracleConflict("预期必须为对象")
+        for field, value in expected.items():
+            key = (tuple(path), field)
+            if key in assertions:
+                previous, other = assertions[key]
+                if not _same_value(value, other):
+                    origin = "独立参考" if previous < len(reference) else "动态用例"
+                    raise OracleConflict(f"{origin}与用例预期冲突：第{previous+1}和{index+1}例，第{len(path)}步")
+            else:
+                assertions[key] = index, value
+
+    for index, case in enumerate(json.loads(payload)):
+        if not isinstance(case, dict) or not isinstance(case.get("name"), str) or not case["name"].strip():
+            raise OracleConflict("用例缺少名称")
+        steps = case.get("steps")
+        if not isinstance(steps, list) or (not static and (not steps or not case.get("expected"))):
+            raise OracleConflict("交互用例缺少动作或预期")
+        path = []
+        for position, step in enumerate(steps, 1):
+            if not isinstance(step, dict):
+                raise OracleConflict("动作格式无效")
+            action, selector = step.get("action"), step.get("selector")
+            value = step.get("value", "") if action in ("select", "fill") else ""
+            if (action not in ("click", "advance", "select", "fill") or not isinstance(value, str)
+                    or not isinstance(selector, str) or not re.fullmatch(r"[#.][a-zA-Z_][\w-]{0,79}", selector, re.ASCII)):
+                raise OracleConflict("动作或控件不符合运行器要求")
+            path.append((action, selector, value))
+            if "expected" in step:
+                check(path, step["expected"], index)
+                if position == case.get("restoreAfter"):
+                    path.append(("restore",))
+        check(path, case.get("expected"), index)
+    return FrozenCases(payload, len(reference))
 
 
 def reference_cases(instruction: str, product: dict, *, slot=None, multi=False) -> list[dict]:
