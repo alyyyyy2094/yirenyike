@@ -78,19 +78,19 @@ async def _run_browser(html, cases):
         "PROGRAMFILES(X86)", "COMSPEC", "USERPROFILE", "PATHEXT",
     }}
     proc = subprocess.Popen([
-        shutil.which("node") or "node", "tools/visual-check.mjs"], cwd=_ROOT, env=env,
+        shutil.which("node") or "node", "tools/visual-isolation/run.mjs"], cwd=_ROOT, env=env,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     # Windows 的 SelectorEventLoop 不支持 asyncio 子进程。管道读写放在线程，取消仍终止进程。
     data = json.dumps(dict(html=html, cases=[{}] if discover else cases, discover=discover)).encode()
     try:
-        raw, _ = await asyncio.wait_for(asyncio.to_thread(proc.communicate, data), timeout=80)
+        raw, _ = await asyncio.wait_for(asyncio.to_thread(proc.communicate, data), timeout=100)
     finally:
         if proc.poll() is None:
             proc.kill()
             await asyncio.to_thread(proc.wait)
-    if proc.returncode or not raw or len(raw) > 200000:
+    if proc.returncode or not raw or len(raw) > 2097152:
         raise VerificationUnavailable("浏览器未返回有效报告")
     observations = json.loads(raw)
     if isinstance(observations, dict) and observations.get("failed"):
@@ -101,9 +101,10 @@ async def _run_browser(html, cases):
         if len(observations) != 1 or not ({"error", "controls"} & observations[0].keys()):
             raise VerificationUnavailable("缺少初始化证据")
         return observations[0]
-    if not cases or len(observations) != 2 * len(cases):
+    widths = (960, 360, 390, 768)
+    if not cases or len(observations) != len(widths) * len(cases):
         raise VerificationUnavailable("缺少实际运行记录")
-    for width_index, width in enumerate((960, 360)):
+    for width_index, width in enumerate(widths):
         for index, case in enumerate(cases):
             row = observations[width_index * len(cases) + index]
             if (row.get("name") != case["name"] or row.get("width") != width

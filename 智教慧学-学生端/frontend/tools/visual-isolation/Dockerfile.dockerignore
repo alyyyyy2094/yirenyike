@@ -1,0 +1,11 @@
+*
+!tools/
+tools/*
+!tools/visual-check.mjs
+!src/
+src/*
+!src/features/
+src/features/*
+!src/features/visual-apps/
+src/features/visual-apps/*
+!src/features/visual-apps/runtime.ts

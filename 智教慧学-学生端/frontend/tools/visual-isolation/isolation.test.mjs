@@ -1,0 +1,40 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {randomUUID} from 'node:crypto'
+import {Readable} from 'node:stream'
+import {command,validate} from './run.mjs'
+
+function docker(args){
+  return execFileSync('docker',args,{windowsHide:true,timeout:15000,encoding:'utf8'}).trim()
+}
+
+test('受限进程只有回环网卡，不能写根目录或接触业务凭据',()=>{
+  const args=command('gui-check-'+randomUUID())
+  args.splice(-1,0,'--entrypoint=node')
+  const probe=`
+    const assert=require('node:assert/strict')
+    assert.ok(process.getuid()>0)
+    assert.deepEqual(Object.keys(require('node:os').networkInterfaces()),['lo'])
+    assert.throws(()=>require('node:fs').writeFileSync('/check/probe','x'))
+    for(const key of ['DATABASE_URL','AI_SERVICE_TOKEN','SERVICE_TOKEN','DEEPSEEK_API_KEY'])
+      assert.equal(process.env[key],undefined)
+    const socket=require('node:net').connect(443,'192.0.2.1')
+    socket.on('connect',()=>process.exit(1))
+    socket.on('error',err=>{assert.equal(err.code,'ENETUNREACH');console.log('ok')})
+  `
+  assert.equal(docker([...args,'-e',probe]),'ok')
+})
+
+test('受控延时任务超限后回收本次容器',async()=>{
+  const input=Buffer.from(JSON.stringify({html:'<div>测试</div>',cases:Array(20).fill({name:'静态',steps:[],expected:{}})}))
+  const list=()=>docker(['ps','-a','--filter','name=gui-check-','--format','{{.Names}}']).split('\n')
+  const before=new Set(list())
+  const result=validate(Readable.from([input]),3500)
+  const rejected=assert.rejects(result,/timeout/)
+  await new Promise(resolve=>setTimeout(resolve,1800))
+  const running=list().filter(name=>name&&!before.has(name))
+  await rejected
+  assert.ok(running.length>0)
+  assert.ok(running.every(name=>!list().includes(name)))
+})

@@ -26,7 +26,7 @@ async def replay(path):
     step["expected"][key] = ["错误标识"] + step["expected"][key]
     bad["name"] = "错误中间值必须被拒绝"
     rows = await inspect_browser(html, cases + [bad])
-    for width in (960, 360):
+    for width in (960, 360, 390, 768):
         runs = [r for r in rows if r["width"] == width]
         if len(runs) != len(cases) + 1 or not all(r["ok"] for r in runs[:-1]):
             raise ValueError("正确操作未通过")

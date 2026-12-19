@@ -1,8 +1,7 @@
 # STATUS — 项目当前状态
 ## 生成式 UI V1.0 主控（2026-12-20，Codex，feature/generated-ui-v1）
-- 2026-12-20 feat: 冻结运行用例并阻止矛盾测试驱动制品修复。
-- 2026-12-20 feat: 规划单目标联动视图并核对跨轮替代项和算法约定。
-- 2026-12-20 feat: 继承应用需求并按任务期限和多槽复验预留生成预算。
+- 2026-12-20 feat: 在无网受限容器中执行四屏宽教学应用验证。
+- [x] 首批已接入需求继承、预算预留、多视图规划和冻结用例。
 - [ ] 已集成窗口二并补编辑修订、阶段计量与验证异常保护。静态样例通过，真实四入口和模型验收未完成。详见[任务表](engineering/AI开发任务管理表-2026-12-20.md)。
 ## 学习地基实施（2026-12-18～19，负责人：CommandCode，分支 `feat/learning-foundation-20261218`）
 - [x] EP-0 五个老毛病修复：复习新题错今天/对明天、已有答对不动/答错提前今天（事务与非事务一致）；跳过 `__skipped__` 不计入学情 answered/correct/streak/weekly/mastered_nodes；`CardSkipItem.reason` 补 `ambiguous_or_missing_node`（后端 schema + 前端显式导出 `CardSkipReason`/`CardSkipItem` 类型与单测）；推荐/下一题统一未做/错题/跳过判断并保留响应差异（`skipped_retry`）；未新增表/迁移、未改判分/掌握度/复习公式。后端定向 69 项通过、`import app.main` 与文档自检通过；接口/验收见文末。

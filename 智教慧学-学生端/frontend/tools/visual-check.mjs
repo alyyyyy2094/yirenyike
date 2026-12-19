@@ -14,7 +14,7 @@ try {
   const context = await browser.newContext({offline:true, serviceWorkers:'block', acceptDownloads:false})
   let unsafe = false
   await context.route('**/*', route => { unsafe=true; return route.abort() })
-  for (const width of discover ? [960] : [960, 360]) {
+  for (const width of discover ? [960] : [960, 360, 390, 768]) {
     for (const test of cases) {
       const page = await context.newPage()
       page.setDefaultTimeout(2000)

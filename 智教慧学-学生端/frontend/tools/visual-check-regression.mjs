@@ -15,9 +15,10 @@ test('保留最后一次操作前后的独立观测，终态仍按冻结预期�
   const cases = [6,7].map(n=>({name:String(n),steps,expected:{n}}))
   cases.push({name:'连续推进',steps:[{action:'advance',selector:'#next'}],expected:{n:6}})
   const rows = JSON.parse(execFileSync(process.execPath, [
-    fileURLToPath(new URL('./visual-check.mjs',import.meta.url))
-  ], {input:JSON.stringify({html,cases}),windowsHide:true,timeout:80000}))
-  assert.deepEqual(rows.map(row=>row.ok),[true,false,true,true,false,true])
+    fileURLToPath(new URL('./visual-isolation/run.mjs',import.meta.url))
+  ], {input:JSON.stringify({html,cases}),windowsHide:true,timeout:100000}))
+  assert.deepEqual(rows.map(row=>row.width),[960,360,390,768].flatMap(w=>[w,w,w]))
+  assert.deepEqual(rows.map(row=>row.ok),Array(4).fill([true,false,true]).flat())
   const frames=rows[2].trace.filter(entry=>entry.clickNumber)
   assert.deepEqual(frames.map(entry=>JSON.parse(entry.snapshot).n),[1,2,3,4,5,6])
   for(const index of [0,5,6]){
@@ -43,8 +44,8 @@ test('复位前确有可见状态改变才允许回到首帧', () => {
     name:first,steps:[first,'#reset'].map(selector=>({action:'click',selector})),expected:{n:0}
   }))
   const rows = JSON.parse(execFileSync(process.execPath, [
-    fileURLToPath(new URL('./visual-check.mjs',import.meta.url))
-  ], {input:JSON.stringify({html,cases}),windowsHide:true,timeout:80000}))
+    fileURLToPath(new URL('./visual-isolation/run.mjs',import.meta.url))
+  ], {input:JSON.stringify({html,cases}),windowsHide:true,timeout:100000}))
   for(const row of rows){
     assert.equal(row.before,row.after)
     assert.equal(row.ok,row.name==='#go')
