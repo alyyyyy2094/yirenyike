@@ -233,6 +233,9 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
             [c.id for c in slot.acceptance])
     if phase == "plan":
         prompt += """
+对照 context.original、selection 和本轮 instruction，区分要求、举例、否定及纠正。局部否定只排除指定操作或形式，写入 excluded，不因否定某个视图取消整个目标。
+编辑时逐项继承 context.previous_requirements 的 required、excluded、required_actions 和 convention，未变条目逐字保留。supersedes 只列本轮明确替代的旧条目原文（含被替换的旧约定全文），不得写修改理由。仅调整参数或外观时不得取消原有操作。编辑保持单槽。
+同一目标的多视图共享一份算法状态，验收须检查操作后图形、代码定位与文字解释一致。逐槽核实工具支持的输入、操作和输出，缺少专用工具时仍用 canvas 自由编写 HTML/CSS/JS，设计独立可复算的验收条件，不可伪称已运行。自拟例子记入 assumptions 并标明来源，givens 只录原题条件。
 严格使用示例中的全部字段和层次，不重复键，不附加推理草稿。数组无内容用 []，不可填空字符串或 null。
 id、section_id、state_schema、evidence_refs 每项仅用 1 至 96 位英文字母、数字、点、横线、下划线或冒号，知识点名称和数学符号放入中文描述。
 goal、convention、form、check 等每条文本必须非空且不超过 600 字。无特殊约定也需写清默认规则。每槽 1 至 16 个验收项，各 id 唯一。
@@ -289,6 +292,19 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         plan = parsed.plan
         if plan.needed != bool(plan.slots) or (plan.slots and plan.clarification):
             raise ValueError("计划状态矛盾")
+        previous = request.context.get("previous_requirements") if isinstance(request.context, dict) else None
+        if plan.slots and isinstance(previous, dict):
+            if len(plan.slots) != 1:
+                raise ValueError("编辑只允许一个完整应用")
+            old = previous.get("convention")
+            known = {item for key in ("required", "excluded", "required_actions")
+                     for item in previous.get(key, []) if isinstance(item, str)}
+            if isinstance(old, str) and old:
+                known.add(old)
+                if parsed.intent.convention != old and old not in parsed.intent.supersedes:
+                    raise ValueError("未明确替代原算法约定")
+            if set(parsed.intent.supersedes) - known:
+                raise ValueError("替代项不属于基版")
         _unique(plan.slots)
         for item in plan.slots:
             _unique(item.acceptance)

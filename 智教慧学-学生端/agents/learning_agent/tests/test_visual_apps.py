@@ -111,3 +111,32 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("不可删去目标", self.prompt)
         invalid = dict(SLOT, state_schema="非法标识")
         await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[invalid])), 503)
+
+    async def test_edit_plan_inheritance(self):
+        previous = dict(required=["保留操作"], excluded=["自动播放"],
+                        required_actions=["入栈"], convention="下标从零开始")
+        self.body.update(mode="edit", instruction="增加代码视图，不要自动播放",
+                         context={"previous_requirements": previous})
+        plan = dict(needed=True, dominance="ui", slots=[SLOT])
+        intent = dict(INTENT, required=previous["required"], excluded=previous["excluded"])
+        await self.call("plan", dict(intent=intent, plan=plan))
+        self.assertIn("context.previous_requirements", self.prompt)
+        self.assertIn("多视图共享一份算法状态", self.prompt)
+        await self.call("plan", dict(intent=dict(intent, supersedes=["不存在"]), plan=plan), 503)
+        await self.call("plan", dict(intent=intent, plan=dict(plan, slots=[SLOT, dict(SLOT, id="s2")])), 503)
+        changed = dict(intent, convention="下标从一开始")
+        await self.call("plan", dict(intent=changed, plan=plan), 503)
+        self.body["instruction"] = "改为下标从一开始"
+        changed["supersedes"] = [previous["convention"]]
+        await self.call("plan", dict(intent=changed, plan=plan))
+
+    async def test_free_canvas_without_tools(self):
+        self.body.update(instruction="双栈实现队列，联动展示转移和出队，不共享数组", context={})
+        slot = dict(SLOT, required_actions=["转移", "出队"], state_schema="custom.queue.v1",
+                    acceptance=[dict(id="order", check="转移后先入先出")])
+        intent = dict(INTENT, goal="双栈队列", required=["先入先出"], excluded=["共享数组"])
+        result = await self.call("plan", dict(intent=intent, plan=dict(needed=True, dominance="ui", slots=[slot])))
+        self.assertIn("缺少专用工具时仍用 canvas", self.prompt)
+        self.body.update(slot=result["plan"]["slots"][0], plan_hash="abc", intent=result["intent"])
+        await self.call("compose", dict(title="转移", html="<button id='dequeue'>出队并联动展示转移</button>"))
+        self.assertNotIn("本次必须首先输出 shared_stack", self.prompt)
