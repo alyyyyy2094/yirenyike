@@ -17,7 +17,9 @@ import {
   EFFECTIVE_CAP_SECONDS, IDLE_PAUSE_SECONDS, type TimeLogPayload,
 } from '@/utils/studyTime'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
-import { isProcessRecordingEnabled } from '@/utils/processRecording'
+import {
+  isProcessRecordingEnabled, isProcessRecordingReady, subscribeProcessRecording,
+} from '@/utils/processRecording'
 
 const HEARTBEAT_MS = 60_000
 const ACTIVITY_EVENTS = ['pointerdown', 'mousemove', 'keydown', 'touchstart', 'wheel', 'scroll'] as const
@@ -27,7 +29,10 @@ const pending: { log: TimeLogPayload; account: ReturnType<typeof accountSnapshot
 
 async function sendPending() {
   if (!pending.length) return
-  const entries = pending.splice(0, pending.length).filter(item => isCurrentAccount(item.account))
+  const entries = pending.splice(0, pending.length).filter(
+    item => isCurrentAccount(item.account)
+      && (isProcessRecordingEnabled() || item.log.question_id == null),
+  )
   if (!entries.length) return
   const batch = entries.map(item => item.log)
   try {
@@ -52,7 +57,8 @@ export interface StudyTimerOptions {
 }
 
 export interface StudyTimerHandle {
-  setQuestion: (questionId: number | null | undefined) => void
+  setQuestion: (questionId: number | null | undefined, options?: { reset?: boolean }) => void
+  pauseQuestion: () => void
   flush: () => void
 }
 
@@ -68,6 +74,7 @@ export function useStudyTimer(
   let visibleSince: number | null = null
   let heartbeat: number | null = null
   let currentQuestionId: number | null = null
+  let questionPaused = false
   let lastReportedEffectiveMs = 0
   let questionCapped = false
   const effective = new EffectiveTimeAccumulator({
@@ -89,11 +96,13 @@ export function useStudyTimer(
     if (!isCurrentAccount(account)) { visibleSince = null; return }
     if (visibleSince === null) return
     const started = visibleSince
+    const effectiveAllowed = currentQuestionId !== null && !questionPaused
+      && isProcessRecordingEnabled() && isProcessRecordingReady()
     let log: TimeLogPayload | null
-    if (currentQuestionId !== null && isProcessRecordingEnabled()) {
+    if (effectiveAllowed) {
       const snap = effective.snapshot(now)
       const deltaMs = Math.max(0, snap.effectiveMs - lastReportedEffectiveMs)
-      log = buildQuestionTimeLog(scene, currentQuestionId, started, now, deltaMs, {
+      log = buildQuestionTimeLog(scene, currentQuestionId as number, started, now, deltaMs, {
         capped: questionCapped || snap.capped,
       })
       if (log) {
@@ -108,18 +117,30 @@ export function useStudyTimer(
     if (pending.length >= 3) sendPending()
   }
 
-  function setQuestion(questionId: number | null | undefined) {
+  function setQuestion(questionId: number | null | undefined, options: { reset?: boolean } = {}) {
     const next = normalizeQuestionId(questionId)
-    if (next === currentQuestionId) return
+    if (next === currentQuestionId && !options.reset) return
     const now = Date.now()
     settle(now)
     currentQuestionId = next
+    questionPaused = false
     lastReportedEffectiveMs = 0
     questionCapped = false
     effective.reset(now)
-    if (document.hidden) effective.pause(now)
-    else effective.resume(now)
+    if (document.hidden || !isProcessRecordingEnabled() || !isProcessRecordingReady()) {
+      effective.pause(now)
+    } else {
+      effective.resume(now)
+    }
     if (visibleSince !== null) visibleSince = now
+  }
+
+  function pauseQuestion() {
+    if (currentQuestionId === null) return
+    const now = Date.now()
+    settle(now)
+    questionPaused = true
+    effective.pause(now)
   }
 
   function syncQuestion() {
@@ -127,7 +148,8 @@ export function useStudyTimer(
   }
 
   function onActivity() {
-    if (document.hidden) return
+    if (document.hidden || questionPaused) return
+    if (!isProcessRecordingEnabled() || !isProcessRecordingReady()) return
     effective.activity(Date.now())
   }
 
@@ -140,7 +162,9 @@ export function useStudyTimer(
       visibleSince = null // 隐藏期间不计时，回可见重新起段
     } else if (visibleSince === null) {
       visibleSince = now
-      effective.resume(now)
+      if (!questionPaused && isProcessRecordingEnabled() && isProcessRecordingReady()) {
+        effective.resume(now)
+      }
     }
   }
 
@@ -159,7 +183,12 @@ export function useStudyTimer(
       effective.pause(now)
     } else {
       visibleSince = now
-      effective.resume(now)
+      if (isProcessRecordingEnabled() && isProcessRecordingReady()) {
+        effective.resume(now)
+      } else {
+        effective.reset(now)
+        effective.pause(now)
+      }
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     for (const name of ACTIVITY_EVENTS) {
@@ -173,17 +202,38 @@ export function useStudyTimer(
     }, HEARTBEAT_MS)
   })
 
+  const unsubscribe = subscribeProcessRecording((enabledNow) => {
+    const now = Date.now()
+    if (!enabledNow) {
+      effective.reset(now)
+      effective.pause(now)
+      lastReportedEffectiveMs = 0
+      questionCapped = false
+      for (let i = pending.length - 1; i >= 0; i -= 1) {
+        if (pending[i].log.question_id != null) pending.splice(i, 1)
+      }
+      return
+    }
+    if (!document.hidden && !questionPaused && currentQuestionId !== null) {
+      effective.reset(now)
+      effective.pause(now)
+      effective.resume(now)
+    }
+  })
+
   onUnmounted(() => {
     const now = Date.now()
     effective.pause(now)
     settle(now)
     clearListeners()
+    unsubscribe()
     if (heartbeat !== null) window.clearInterval(heartbeat)
     sendPending()
   })
 
   return {
     setQuestion,
+    pauseQuestion,
     flush: () => { settle(); sendPending() },
   }
 }

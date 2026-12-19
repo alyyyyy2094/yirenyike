@@ -188,7 +188,7 @@ export function useReviewQueue(options: UseReviewQueueOptions) {
         source_type: 'review',
         source_id: item.id,
         kg_node_name: item.kg_node_name,
-        payload: { rating, item_id: item.id, target_type: item.target_type },
+        payload: { rating },
       })
       ElMessage.success(reviewGradeSuccessMessage(rating))
       await load()

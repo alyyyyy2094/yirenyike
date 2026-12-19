@@ -67,13 +67,16 @@ const {
   openStudy, loadStudy, closeStudy, gradeFromStudy,
 } = useReviewStudy({ grade })
 
+function studyQuestionId(item: ReviewItem | null): number | null {
+  if (!item) return null
+  return item.target_type === 'question' && item.question_id ? item.question_id : null
+}
+
 const studyTimer = useStudyTimer('review', {
-  questionId: () => (studyOpen.value && studyItem.value
-    ? (studyItem.value.question_id ?? studyItem.value.id) : null),
+  questionId: () => (studyOpen.value ? studyQuestionId(studyItem.value) : null),
 })
 watch(
-  () => (studyOpen.value && studyItem.value
-    ? (studyItem.value.question_id ?? studyItem.value.id) : null),
+  () => (studyOpen.value ? studyQuestionId(studyItem.value) : null),
   (qid) => {
     studyTimer.setQuestion(qid)
     const item = studyItem.value

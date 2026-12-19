@@ -32,6 +32,21 @@ MAX_CLIENT_EVENT_ID_LENGTH = 64
 MAX_NODE_UID_LENGTH = 36
 MAX_NODE_NAME_LENGTH = 128
 
+# 计划 3.2.2 的事件载荷白名单：只允许学习动作小字段，不放原题/按键/剪贴板；
+# 学生自写想法 own_words 仅限 misconception_feedback 且 choice=other（≤500 字）。
+EVENT_PAYLOAD_KEYS = {
+    "question_opened": frozenset({"question_id", "view"}),
+    "answer_changed": frozenset({"change_count"}),
+    "hint_viewed": frozenset({"level"}),
+    "explanation_viewed": frozenset({"kind"}),
+    "self_assessment": frozenset({"value"}),
+    "ability_check": frozenset({"dimension", "result", "hit_key_points"}),
+    "misconception_feedback": frozenset({"rule_ids", "choice", "own_words"}),
+    "review_recalled": frozenset({"result"}),
+    "review_rated": frozenset({"rating"}),
+}
+FEEDBACK_CHOICES = frozenset({"confirmed", "rejected", "other"})
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -100,9 +115,25 @@ def validate_event(item) -> tuple[bool, dict | None]:
     if payload is not None:
         if not isinstance(payload, dict):
             return False, None
+        allowed_keys = EVENT_PAYLOAD_KEYS.get(event_type, frozenset())
+        if set(payload) - allowed_keys:
+            return False, None
+        if event_type == "misconception_feedback":
+            choice = payload.get("choice")
+            if choice not in FEEDBACK_CHOICES:
+                return False, None
+            rule_ids = payload.get("rule_ids")
+            if rule_ids is not None:
+                if not isinstance(rule_ids, list) or len(rule_ids) > 3:
+                    return False, None
+                if any(not isinstance(rule_id, str) or not rule_id.strip() or len(rule_id) > 80
+                       for rule_id in rule_ids):
+                    return False, None
+            if "own_words" in payload and choice != "other":
+                return False, None
         if "own_words" in payload:
             own_words = payload["own_words"]
-            if not isinstance(own_words, str) or len(own_words) > MAX_OWN_WORDS:
+            if not isinstance(own_words, str) or not own_words.strip() or len(own_words) > MAX_OWN_WORDS:
                 return False, None
         try:
             encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

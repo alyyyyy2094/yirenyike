@@ -34,7 +34,7 @@ export function useReviewStudy(options: UseReviewStudyOptions) {
             source_type: 'review',
             source_id: item.id,
             kg_node_name: item.kg_node_name,
-            payload: { result: 'revealed', item_id: item.id },
+            payload: { result: 'revealed' },
           })
         }
       }

@@ -107,22 +107,22 @@ class ProcessEventServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_payload_size_own_words_and_future_boundaries(self):
         # <=1024 字节、own_words<=500 字、未来<=5分钟接受；恰好边界
         ok = make_event(
-            client_event_id="e-bound",
+            client_event_id="e-bound", event_type="misconception_feedback",
             occurred_at=_utcnow() + timedelta(minutes=4),
-            payload={"own_words": "a" * 500},
+            payload={"choice": "other", "rule_ids": [], "own_words": "a" * 500},
         )
         result = await self.svc.submit_events(7, self.db, [ok])
         self.assertEqual(result["accepted"], 1)
         # 500 个汉字超过 1024 字节 payload 上限，同样拒绝（两个限制都成立才算合法）
         long_cn = make_event(
-            client_event_id="e-cn",
-            payload={"own_words": "字" * 500},
+            client_event_id="e-cn", event_type="misconception_feedback",
+            payload={"choice": "other", "rule_ids": [], "own_words": "字" * 500},
         )
         result = await self.svc.submit_events(7, self.db, [long_cn])
         self.assertEqual(result["rejected"], 1)
         too_big_just_over = make_event(
-            client_event_id="e-size",
-            payload={"x": "a" * 1050},
+            client_event_id="e-size", event_type="misconception_feedback",
+            payload={"choice": "other", "rule_ids": [], "own_words": "字" * 400},
         )
         self.assertGreater(
             len(json.dumps(too_big_just_over.payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")),
@@ -130,6 +130,37 @@ class ProcessEventServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         result = await self.svc.submit_events(7, self.db, [too_big_just_over])
         self.assertEqual(result["rejected"], 1)
+
+    async def test_payload_key_whitelist_and_own_words_only_for_other(self):
+        items = [
+            # 非白名单键：不放答案/原题/按键内容等任意字段
+            make_event(client_event_id="p-extra", payload={"question_id": 1, "answer": "A"}),
+            make_event(client_event_id="p-raw", event_type="answer_changed",
+                       payload={"change_count": 1, "raw_key": "x"}),
+            # own_words 只允许 misconception_feedback 且 choice=other
+            make_event(client_event_id="p-words-open", event_type="misconception_feedback",
+                       payload={"choice": "other", "rule_ids": [], "own_words": "我的想法"}),
+            make_event(client_event_id="p-words-confirmed", event_type="misconception_feedback",
+                       payload={"choice": "confirmed", "rule_ids": [], "own_words": "我的想法"}),
+            make_event(client_event_id="p-words-question", payload={"own_words": "我的想法"}),
+            make_event(client_event_id="p-bad-choice", event_type="misconception_feedback",
+                       payload={"choice": "maybe", "rule_ids": []}),
+            make_event(client_event_id="p-bad-rules", event_type="misconception_feedback",
+                       payload={"choice": "confirmed", "rule_ids": ["a", "b", "c", "d"]}),
+            # 白名单小字段接受
+            make_event(client_event_id="p-review-ok", event_type="review_rated",
+                       source_type="review", payload={"rating": "good"}),
+            make_event(client_event_id="p-check-ok", event_type="ability_check",
+                       source_type="study", payload={"dimension": "remember", "result": "helped",
+                                                     "hit_key_points": 1}),
+        ]
+        result = await self.svc.submit_events(7, self.db, items)
+        self.assertEqual(result, {"accepted": 3, "ignored": 0, "rejected": 6})
+        rows = {row.client_event_id: row for row in self.session.query(LearningProcessEvent).all()}
+        self.assertEqual(set(rows), {"p-words-open", "p-review-ok", "p-check-ok"})
+        self.assertEqual(rows["p-words-open"].payload["own_words"], "我的想法")
+        self.assertEqual(rows["p-review-ok"].payload, {"rating": "good"})
+        self.assertEqual(rows["p-check-ok"].payload["hit_key_points"], 1)
 
     async def test_preference_off_ignores_events_and_effective_time(self):
         self.session.add(UserPreference(stu_id=7, process_recording_enabled=False))
@@ -200,7 +231,7 @@ class ProcessEventServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_summary_scoped_and_no_payload_leak(self):
         await self.svc.submit_events(7, self.db, [
             make_event(client_event_id="s1", event_type="question_opened", source_type="practice", course_id=1,
-                       payload={"own_words": "我的隐私想法"}),
+                       payload={"question_id": 101}),
             make_event(client_event_id="s2", event_type="hint_viewed", source_type="practice", course_id=2,
                        payload={"level": 1}),
         ])

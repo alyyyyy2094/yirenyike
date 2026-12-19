@@ -3,7 +3,9 @@
  * 身份只由登录令牌决定；不缓存、不重试、不弹错。
  */
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
-import { isProcessRecordingEnabled } from '@/utils/processRecording'
+import {
+  isProcessRecordingEnabled, whenProcessRecordingReady,
+} from '@/utils/processRecording'
 
 export type ProcessEventType =
   | 'question_opened'
@@ -98,15 +100,18 @@ export async function postProcessEvents(events: ProcessEventOut[]): Promise<{
   }
 }
 
-/** 单条上报：不阻塞、不重试、失败安静丢弃。 */
+/** 单条上报：等待本人偏好就绪后发送；关闭/切号/失败安静丢弃，不重试。 */
 export function emitProcessEvent(input: ProcessEventInput) {
-  if (!isProcessRecordingEnabled()) return
-  try {
-    const event = buildProcessEvent(input)
-    void postProcessEvents([event])
-  } catch {
-    /* 安静丢弃 */
-  }
+  const account = accountSnapshot()
+  whenProcessRecordingReady(() => {
+    if (!isProcessRecordingEnabled() || !isCurrentAccount(account)) return
+    try {
+      const event = buildProcessEvent(input)
+      void postProcessEvents([event])
+    } catch {
+      /* 安静丢弃 */
+    }
+  })
 }
 
 export interface MisconceptionCandidate {

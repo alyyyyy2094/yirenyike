@@ -36,7 +36,7 @@ async function act(submit = false) {
           source_type: 'review',
           source_id: item.id,
           kg_node_name: item.kg_node_name,
-          payload: { result: response.correct ? 'correct' : 'incorrect', item_id: item.id },
+          payload: { result: response.correct ? 'correct' : 'incorrect' },
         })
       }
     } else {
@@ -50,7 +50,9 @@ async function act(submit = false) {
           source_type: 'review',
           source_id: item.id,
           kg_node_name: item.kg_node_name,
-          payload: { item_id: item.id, view: 'review_recall' },
+          payload: item.question_id
+            ? { question_id: item.question_id, view: 'review_recall' }
+            : { view: 'review_recall' },
         })
       }
     }

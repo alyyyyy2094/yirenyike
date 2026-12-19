@@ -121,7 +121,7 @@ function startQuestion(idx: number) {
   pickedRecorded.value = false
   selectedValue.value = question.values_pool[0] ?? ''
   selectedPos.value = 1
-  studyTimer.setQuestion(question.id)
+  studyTimer.setQuestion(question.id, { reset: true })
   answerChangeCount = 0
   emitOperationEvent('question_opened', { question_id: question.id, view: 'operation' }, question)
 }
@@ -220,6 +220,7 @@ async function submit() {
   rememberPendingReceipt('operation', question.id, requestId)
   try {
     result.value = await submitOperation(question.id, log.value.map(entry => entry.action), requestId)
+    studyTimer.pauseQuestion()
     receiptState.track(result.value?.receipt, question.id)
     emitOperationEvent('explanation_viewed', { kind: 'operation_settlement' }, question)
     // 高光时刻：一次通过 → 结算面板星芒微闪一次（低频成就场景，1.8s 即熄）
