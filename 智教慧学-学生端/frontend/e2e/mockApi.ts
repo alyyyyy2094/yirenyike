@@ -20,6 +20,7 @@ const preferences = {
   examples_first: true,
   pace: 'normal',
   personalization: true,
+  process_recording_enabled: true,
 }
 const status = {
   status: 'resolved',
@@ -83,6 +84,31 @@ const defaults: Record<string, unknown> = {
   '/operation/status': { total: 0, right: 0, wrong: 0, untouched: 0, per_question: {} },
   '/learning/mastery/batch': { masteries: {} },
   '/learning/time-log': { recorded: 0 },
+  '/learning/process-events': { accepted: 1, ignored: 0, rejected: 0 },
+  '/learning/ability-profile': {
+    items: [],
+    summary: { total_items: 0, by_status: {}, by_dimension: {} },
+    dimensions: [],
+  },
+  '/learning/evidence/snapshot': {
+    course_id: 1,
+    captured_at: now,
+    evidence_version: 'ev-e2e',
+    personalization_enabled: true,
+    facts: [],
+    hypotheses: [],
+    unknowns: [],
+    counts: {
+      verified_sections: 0, verified_methods: 0, learned_methods: 0,
+      observed_difficulty: 0, pending_verification: 0, unknown_sections: 0,
+    },
+    note: 'E2E 证据快照',
+  },
+  '/learning/misconception/match': { status: 'none', message: '证据不够', candidates: [] },
+  '/learning/misconception/feedback': {
+    recorded: true, choice: 'confirmed', rule_ids: [], own_words_saved: false,
+    message: '已记录你的确认；仅作为本人错因反馈。',
+  },
   '/practice/questions': [],
   '/practice/next-question': {
     question: null,
