@@ -217,3 +217,35 @@ def test_concurrent_slot_overrun_cannot_publish_partial(monkeypatch):
     monkeypatch.setattr(pipeline, "inspect_browser", browser)
     with pytest.raises(pipeline.BudgetExceeded):
         asyncio.run(pipeline.generate(dict(stu_id=1, instruction="分组", context={})))
+
+
+@pytest.mark.parametrize("raw", [b"", b"invalid", b"[]", b"{}", b'[{},{}]'])
+def test_browser_report_incomplete(monkeypatch, raw):
+    from types import SimpleNamespace
+
+    proc = SimpleNamespace(returncode=0, communicate=lambda data: (raw, None), poll=lambda: 0)
+    monkeypatch.setattr(pipeline.subprocess, "Popen", lambda *args, **kwargs: proc)
+    with pytest.raises(pipeline.VerificationUnavailable):
+        asyncio.run(pipeline.inspect_browser("<div>示例</div>", [{"name": "初始"}]))
+
+
+def test_browser_unavailable_never_repairs(monkeypatch):
+    phases = []
+
+    async def call(self, path, payload, **kwargs):
+        phases.append(path.split("/")[-1])
+        if phases[-1] == "plan":
+            slot = dict(id="a", delivery="static", state_schema="v1", required_actions=[],
+                        acceptance=[dict(id="display")])
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        return dict(html="<div>示例</div>", runtime_version="2", title="示例", slot_id="a",
+                    state_schema="v1", plan_hash=payload["plan_hash"])
+
+    async def unavailable(*args):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "_run_browser", unavailable)
+    with pytest.raises(pipeline.VerificationUnavailable):
+        asyncio.run(pipeline.generate(dict(stu_id=1, instruction="示例", context={})))
+    assert phases == ["plan", "compose"]

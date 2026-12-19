@@ -59,7 +59,18 @@ def check_html(html):
             raise ValueError(f"禁止标签或接口 {match[0][:30]}，位置 {match.start()}，请使用本地安全实现")
 
 
+class VerificationUnavailable(RuntimeError):
+    """执行器未提供可判定的证据，不能据此修改制品。"""
+
+
 async def inspect_browser(html, cases):
+    try:
+        return await _run_browser(html, cases)
+    except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise VerificationUnavailable("浏览器验证不可用") from exc
+
+
+async def _run_browser(html, cases):
     check_html(html)
     discover = cases is None
     env = {k: v for k, v in os.environ.items() if k.upper() in {
@@ -80,14 +91,24 @@ async def inspect_browser(html, cases):
             proc.kill()
             await asyncio.to_thread(proc.wait)
     if proc.returncode or not raw or len(raw) > 200000:
-        raise ValueError("浏览器检查未完成，请核对控件选择器与加载状态")
+        raise VerificationUnavailable("浏览器未返回有效报告")
     observations = json.loads(raw)
     if isinstance(observations, dict) and observations.get("failed"):
         raise ValueError("浏览器动作未完成：" + str(observations.get("lastAction")))
+    if not isinstance(observations, list) or not all(isinstance(row, dict) for row in observations):
+        raise VerificationUnavailable("浏览器报告格式错误")
     if discover:
+        if len(observations) != 1 or not ({"error", "controls"} & observations[0].keys()):
+            raise VerificationUnavailable("缺少初始化证据")
         return observations[0]
     if not cases or len(observations) != 2 * len(cases):
-        raise ValueError("缺少实际运行记录")
+        raise VerificationUnavailable("缺少实际运行记录")
+    for width_index, width in enumerate((960, 360)):
+        for index, case in enumerate(cases):
+            row = observations[width_index * len(cases) + index]
+            if (row.get("name") != case["name"] or row.get("width") != width
+                    or type(row.get("ok")) is not bool or not row.get("after")):
+                raise VerificationUnavailable("运行记录与用例不匹配")
     return observations
 
 
@@ -325,6 +346,9 @@ async def generate(payload, progress=None):
 
     await stage("composing")
     results = await asyncio.gather(*(build(slot) for slot in slots), return_exceptions=True)
+    for result in results:
+        if isinstance(result, VerificationUnavailable):
+            raise result
     good = [r for r in results if isinstance(r, dict)]
     if usage["tokens"] > 100000:
         raise BudgetExceeded("用量超过预算")
