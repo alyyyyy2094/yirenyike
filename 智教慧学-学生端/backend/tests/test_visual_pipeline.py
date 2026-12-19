@@ -249,3 +249,45 @@ def test_browser_unavailable_never_repairs(monkeypatch):
     with pytest.raises(pipeline.VerificationUnavailable):
         asyncio.run(pipeline.generate(dict(stu_id=1, instruction="示例", context={})))
     assert phases == ["plan", "compose"]
+
+
+def test_inherit_ten_edits():
+    previous = {"verification": {"intent": {"excluded": ["固定分区"], "convention": "从零开始"},
+                                 "slot": {"required_actions": ["复位"]}}}
+    for index in range(10):
+        intent = dict(required=[str(index)], convention="从零开始")
+        slot = {}
+        pipeline.inherit_requirements(pipeline.previous_requirements(previous), intent, slot)
+        previous = {"verification": {"intent": intent, "slot": slot}}
+    assert intent["required"] == list(map(str, range(10)))
+    assert intent["excluded"] == ["固定分区"]
+    assert slot["required_actions"] == ["复位"]
+
+
+def test_inherit_requires_explicit_replacement():
+    previous = dict(required=["动画"], excluded=["声音"], convention="升序", required_actions=["暂停"])
+    with pytest.raises(ValueError, match="约定"):
+        pipeline.inherit_requirements(previous, dict(convention="降序"), {})
+    with pytest.raises(ValueError, match="冲突"):
+        pipeline.inherit_requirements(previous, dict(required=["声音"], convention="升序"), {})
+    intent = dict(convention="降序", supersedes=["升序", "动画", "暂停"])
+    slot = {}
+    pipeline.inherit_requirements(previous, intent, slot)
+    assert intent["required"] == slot["required_actions"] == []
+    assert intent["excluded"] == ["声音"]
+
+
+def test_review_reservation_and_deadline(monkeypatch):
+    calls = []
+
+    async def call(self, path, payload, **kwargs):
+        calls.append(path)
+        return dict(intent={}, plan={"slots": [{"id": "new"}]})
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    for limits in (dict(deadline=pipeline.time() + 5),
+                   dict(usage=dict(tokens=86000, calls=1, repairs=0))):
+        with pytest.raises(ValueError, match="无可安全发布") as caught:
+            asyncio.run(pipeline.generate(dict(stu_id=1, instruction="演示", context={}, **limits)))
+        assert isinstance(caught.value.__cause__, pipeline.BudgetExceeded)
+    assert calls == ["/visual-apps/plan"] * 2

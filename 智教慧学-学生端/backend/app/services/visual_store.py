@@ -183,7 +183,7 @@ async def run_one():
                 row.events[-1].update(usage=counts, pending=inflight+delta)
                 await db.commit()
 
-        payload.update(usage=usage, record_usage=record_usage)
+        payload.update(usage=usage, record_usage=record_usage, deadline=job.deadline)
 
         async def progress(stage):
             if stage not in ACTIVE:

@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from time import monotonic_ns
+from time import monotonic_ns, time
 from html.parser import HTMLParser
 
 from fastapi import HTTPException
@@ -130,6 +130,37 @@ class BudgetExceeded(ValueError):
     """耗尽额度时不得再安排修复。"""
 
 
+def previous_requirements(previous):
+    """从已授权的基版凭证投影需求，不复制历史代码与操作明细。"""
+    verification = previous.get("verification") or {}
+    intent = verification.get("intent") or {}
+    slot = verification.get("slot") or {}
+    return dict(required=intent.get("required", []), excluded=intent.get("excluded", []),
+                convention=intent.get("convention", ""), required_actions=slot.get("required_actions", []))
+
+
+def inherit_requirements(previous, intent, slot):
+    """合并前先检查替代项，超出协议容量时拒绝静默截断。"""
+    removed = set(intent.get("supersedes", []))
+    known = {previous["convention"]}
+    for key in ("required", "excluded", "required_actions"):
+        known.update(previous[key])
+    if removed - known:
+        raise ValueError("替代项不属于基版")
+    for key in ("required", "excluded", "required_actions"):
+        target = slot if key == "required_actions" else intent
+        kept = [item for item in previous[key] if item not in removed]
+        merged = list(dict.fromkeys(kept + target.get(key, [])))
+        if len(merged) > 24:
+            raise ValueError("合并后需求超过协议容量")
+        target[key] = merged
+    if set(intent["excluded"]) & (set(intent["required"]) | set(slot["required_actions"])):
+        raise ValueError("保留与排除要求冲突")
+    old = previous["convention"]
+    if old and old not in removed and old != intent.get("convention"):
+        raise ValueError("未明确替代原算法约定")
+
+
 async def generate(payload, progress=None):
     client = PlanningClient()
     uid = payload["stu_id"]
@@ -142,6 +173,7 @@ async def generate(payload, progress=None):
     if payload.get("mode") == "auto" and context.get("original"):
         base["instruction"] = context["original"]
     if payload.get("previous"):
+        context["previous_requirements"] = previous_requirements(payload["previous"])
         base["previous"] = {k: payload["previous"].get(k) for k in ("title", "artifact", "state")}
     usage = dict(payload.get("usage") or dict(calls=0, tokens=0, repairs=0))
 
@@ -154,15 +186,32 @@ async def generate(payload, progress=None):
             await progress(name)
 
     reserved = 0
+    review_holds = {}
+    deadline = payload.get("deadline")
+
+    def remaining():
+        return deadline - time() if deadline is not None else 600
 
     async def call(phase, **kwargs):
         nonlocal reserved
         # 多槽并发前同步预占，按载荷字节估算，修复必须给随后的审查留出空间。
-        size = len(json.dumps({**base, **kwargs}, ensure_ascii=False).encode())
+        request = {**base, **kwargs}
+        if phase in {"tests", "review", "repair"} and request.get("previous"):
+            # 已有当前候选制品，旧版只需需求投影和状态，不再重复发送旧 HTML。
+            request["previous"] = {k: v for k, v in request["previous"].items() if k != "artifact"}
+        size = len(json.dumps(request, ensure_ascii=False).encode())
         estimate = size // 3 + (6000 if phase in {"compose", "repair"} else 3000)
-        followup = 1 if phase == "repair" else 0
+        slot_id = kwargs.get("slot", {}).get("id")
+        if phase == "review":
+            review_holds.pop(slot_id, None)
+        hold = phase in {"compose", "repair"} and slot_id not in review_holds
+        followup = len(review_holds) + int(hold)
+        if remaining() <= (10 if followup else 0):
+            raise BudgetExceeded("剩余时间不足以完成复验")
         if usage["calls"] + followup >= 16 or usage["tokens"] + reserved + estimate + followup * 9000 > 100000:
             raise BudgetExceeded("调用预算耗尽")
+        if hold:
+            review_holds[slot_id] = True
         reserved += estimate
         usage["calls"] += 1
         def add(key, value):
@@ -174,8 +223,8 @@ async def generate(payload, progress=None):
         cost = None
         cancelled = False
         try:
-            result = await client._post("/visual-apps/" + phase, {**base, **kwargs},
-                                        student=uid, timeout=150, max_bytes=240000, label="教学应用")
+            result = await client._post("/visual-apps/" + phase, request,
+                                        student=uid, timeout=min(150, max(1, remaining())), max_bytes=240000, label="教学应用")
             cost = result.pop("usage", None)
         except asyncio.CancelledError:
             # 本地取消不能证明远端停止，保留在途标记，阻止重领后重复计费。
@@ -219,9 +268,19 @@ async def generate(payload, progress=None):
     allowed_refs = set(context.get("evidence_index", {}))
     if any(set(s.get("evidence_refs", ())) - allowed_refs for s in slots):
         raise ValueError("计划引用未知证据")
+    if payload.get("previous"):
+        inherit_requirements(context["previous_requirements"], plan["intent"], slots[0])
     plan_hash = digest(plan)
 
+    repair_limit = 3 if any(slot.get("risk") == "high" for slot in slots) else 2
+
     async def build(slot):
+        try:
+            return await build_candidate(slot)
+        finally:
+            review_holds.pop(slot["id"], None)
+
+    async def build_candidate(slot):
         common = dict(intent=plan["intent"], slot=slot, plan_hash=plan_hash)
         # 首次响应不符合制品协议时没有可供补丁使用的完整代码，按原计划重建。
         while True:
@@ -229,7 +288,7 @@ async def generate(payload, progress=None):
                 product = await call("compose", **common)
                 break
             except HTTPException as exc:
-                if exc.status_code != 503 or usage["repairs"] >= 2:
+                if exc.status_code != 503 or usage["repairs"] >= repair_limit:
                     raise
                 usage["repairs"] += 1
                 await stage("repairing")
@@ -237,7 +296,7 @@ async def generate(payload, progress=None):
         common.pop("issues", None)
 
         async def repair(current, issues):
-            if usage["repairs"] >= 2:
+            if usage["repairs"] >= repair_limit:
                 raise ValueError("修复预算耗尽")
             usage["repairs"] += 1
             await stage("repairing")
@@ -248,7 +307,7 @@ async def generate(payload, progress=None):
             except HTTPException as exc:
                 if exc.status_code != 503:
                     raise
-            if usage["repairs"] >= 2:
+            if usage["repairs"] >= repair_limit:
                 raise ValueError("修复未产生有效变更")
             usage["repairs"] += 1
             return await call("repair", artifact=current,
