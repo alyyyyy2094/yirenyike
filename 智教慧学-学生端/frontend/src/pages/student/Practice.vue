@@ -86,7 +86,7 @@
                 <h4 class="title-red answer-title mb-0">答题区：</h4>
                 <div class="answer-head-actions">
                   <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" :disabled="flowLoading || submitting" @click="skipFlowQuestion">暂时跳过</el-button>
-                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="askPanel?.setGuidedMode(true); showKnowledge = true">先看提示</el-button>
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="viewHint">先看提示</el-button>
                   <el-button
                     type="primary"
                     size="small"
@@ -113,6 +113,16 @@
               </div>
 
               <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverPracticeReceipt" />
+              <MisconceptionFeedbackCard
+                v-if="misconceptionCandidates.length || matchMessage"
+                :candidates="misconceptionCandidates"
+                :message="matchMessage"
+                :method="misconceptionMethod"
+                :course-id="currentQuestion?.course_id ?? null"
+                :kg-id="currentQuestion?.kg_id ?? null"
+                :kg-node-uid="currentQuestion?.kg_node_uid ?? null"
+                :kg-node-name="currentQuestion?.kg_node_name ?? null"
+              />
               
               <!-- 单选题 -->
               <div v-if="currentQuestion.question_type === 'single_choice' || currentQuestion.question_type === 'choice'">
@@ -284,6 +294,11 @@ import {
 } from '@/features/learning-runs/learningReceipt'
 import { useAuthStore } from '@/stores/auth'
 import { useStudyTimer } from '@/composables/useStudyTimer'
+import {
+  emitProcessEvent, matchMisconception,
+  type ProcessEventType, type MisconceptionCandidate,
+} from '@/api/learningProcess'
+import MisconceptionFeedbackCard from '@/features/practice/MisconceptionFeedbackCard.vue'
 import { bumpStreak, isStreakMilestone, crossedMasteryLine } from '@/utils/shaderMilestones'
 import PracticeAskPanel from './PracticeAskPanel.vue'
 import { usePracticeFlow } from './usePracticeFlow'
@@ -294,7 +309,7 @@ import { usePracticeReceipt } from './usePracticeReceipt'
 import { renderMathText } from './practiceMath'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
-useStudyTimer('practice')
+// 题目级有效计时在 currentQuestion 定义后挂载（见下方 useStudyTimer 调用）
 
 const showHelp = ref(true)
 const route = useRoute()
@@ -318,6 +333,27 @@ const submittedAnswer = ref('')
 const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || null
 })
+
+const studyTimer = useStudyTimer('practice', {
+  questionId: () => currentQuestion.value?.question_id ?? null,
+})
+let answerChangeCount = 0
+let answerQuestionId: number | null = null
+
+function emitPracticeEvent(eventType: ProcessEventType, payload: Record<string, unknown>, q?: Question | null) {
+  const question = q ?? currentQuestion.value
+  if (!question) return
+  emitProcessEvent({
+    event_type: eventType,
+    source_type: 'practice',
+    source_id: question.question_id,
+    course_id: question.course_id ?? null,
+    kg_id: question.kg_id ?? null,
+    kg_node_uid: question.kg_node_uid ?? null,
+    kg_node_name: question.kg_node_name ?? null,
+    payload,
+  })
+}
 
 const askPanel = ref<InstanceType<typeof PracticeAskPanel>>()
 
@@ -361,6 +397,81 @@ const {
   submittedAnswer,
   lastRecord,
 })
+
+const matchedCandidates = ref<MisconceptionCandidate[]>([])
+const matchMessage = ref('')
+let matchRequestSeq = 0
+
+const optionCandidates = computed<MisconceptionCandidate[]>(() => {
+  const record = lastRecord.value
+  const question = currentQuestion.value
+  if (!record?.misconception || !question) return []
+  return [{
+    rule_id: record.misconception_id || `option:${question.question_id}`,
+    method: '',
+    kg_node_uid: question.kg_node_uid ?? null,
+    kg_node_name: question.kg_node_name ?? null,
+    title: '选项可能误区',
+    kind: 'misconception',
+    guess: `我猜你可能是这么想的：${record.misconception}`,
+    wrong_behavior: record.misconception,
+    observable: '本题选项对应的可能误区',
+    support: '来自题目选项的误区映射',
+    refutation: '请确认是否确实这样想',
+    probe: '',
+    source: 'question.option_misconceptions',
+  }]
+})
+
+const misconceptionCandidates = computed<MisconceptionCandidate[]>(() => {
+  const merged = [...matchedCandidates.value]
+  for (const item of optionCandidates.value) {
+    if (merged.length >= 3) break
+    if (!merged.some(existing => existing.rule_id === item.rule_id)) merged.push(item)
+  }
+  return merged.slice(0, 3)
+})
+
+const misconceptionMethod = computed(() => {
+  const method = matchedCandidates.value[0]?.method || optionCandidates.value[0]?.method || ''
+  return method || null
+})
+
+function clearMisconceptionState() {
+  matchRequestSeq += 1
+  matchedCandidates.value = []
+  matchMessage.value = ''
+}
+
+async function requestMisconceptionMatch(
+  question: Question,
+  answer: string,
+  record: { misconception?: string | null } | null,
+) {
+  const seq = ++matchRequestSeq
+  matchedCandidates.value = []
+  matchMessage.value = ''
+  if (!question.kg_node_uid && !question.kg_node_name) return
+  try {
+    const result = await matchMisconception({
+      kg_node_uid: question.kg_node_uid ?? null,
+      kg_node_name: question.kg_node_name ?? null,
+      observation: {
+        question_id: question.question_id,
+        answer,
+        student_answer: answer,
+        wrong_behavior: record?.misconception ?? '',
+        text: record?.misconception ?? '',
+        result: { answer, correct: false },
+      },
+    })
+    if (seq !== matchRequestSeq || currentQuestion.value?.question_id !== question.question_id) return
+    matchMessage.value = result.message || ''
+    matchedCandidates.value = Array.isArray(result.candidates) ? result.candidates.slice(0, 3) : []
+  } catch {
+    /* 候选匹配失败安静丢弃，不影响判分与反馈 */
+  }
+}
 
 const verdictClass = computed(() => {
   if (!lastRecord.value) return ''
@@ -409,8 +520,18 @@ function fireMilestone(kind: 'leak' | 'sparkle', note: string, durationMs: numbe
 watch(
   () => currentQuestion.value?.question_id,
   (qid) => {
+    clearMisconceptionState()
+    studyTimer.setQuestion(qid ?? null)
+    answerChangeCount = 0
+    answerQuestionId = qid ?? null
     masteryBefore.value = null
     const q = currentQuestion.value
+    if (qid && q) {
+      emitPracticeEvent('question_opened', {
+        question_id: qid,
+        view: route.query.randomIndex ? 'flow' : 'practice',
+      }, q)
+    }
     if (!qid || !q?.kg_node_name || !q.course_id) return
     const nodeName = q.kg_node_name
     fetchMasteryBatch(q.course_id, [nodeName])
@@ -460,9 +581,22 @@ const fillAnswers = ref<string[]>([])
 const isFillAnswerReady = computed(() =>
   isFillBlank.value && fillAnswers.value.some(a => (a ?? '').trim() !== '')
 )
+const answerSignature = computed(() => {
+  if (!currentQuestion.value || isAnswerSubmitted.value) return ''
+  if (isFillBlank.value) return fillAnswers.value.map(v => (v ?? '').trim()).join('|')
+  if (userAnswerArray.value.length > 0) return [...userAnswerArray.value].sort().join(',')
+  return userAnswer.value
+})
+watch(answerSignature, (value) => {
+  const q = currentQuestion.value
+  if (!q || isAnswerSubmitted.value || !value || q.question_id !== answerQuestionId) return
+  answerChangeCount += 1
+  emitPracticeEvent('answer_changed', { change_count: answerChangeCount }, q)
+})
 watch(() => currentQuestion.value?.question_id, () => {
   fillAnswers.value = []
   lastRecord.value = null
+  clearMisconceptionState()
 })
 
 onMounted(() => {
@@ -609,6 +743,11 @@ const submitAnswer = async () => {
     }, requestId)
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
+    studyTimer.pauseQuestion()
+    emitPracticeEvent('explanation_viewed', { kind: 'submission_explanation' }, question)
+    if (record && (record.do_isTrue === false || (record.do_isTrue == null && (record.do_score ?? 0) < 6))) {
+      void requestMisconceptionMatch(question, answerStr, record)
+    }
     if (record?.receipt && receiptNeedsAttention(record.receipt)) {
       receiptNotice.value = record.receipt
     } else {
@@ -674,6 +813,7 @@ const resetAnswer = () => {
   fillAnswers.value = []
   lastRecord.value = null
   isAnswerSubmitted.value = false
+  clearMisconceptionState()
   clearReceipt()
   submittedAnswer.value = ''
   askPanel.value?.resetAsk()
@@ -716,6 +856,13 @@ const { cachedIdList, cachedIndex, prevQuestion, nextQuestion } = usePracticeQue
   captureAskForStuck,
   resetAnswer,
 })
+
+function viewHint() {
+  askPanel.value?.setGuidedMode(true)
+  showKnowledge.value = true
+  const q = currentQuestion.value
+  if (q) emitPracticeEvent('hint_viewed', { level: 1 }, q)
+}
 
 const goBack = () => {
   if (skillGoal.value) router.push(skillReturnRoute(skillGoal.value))

@@ -6,7 +6,7 @@
 - 上报失败安静丢弃（非关键路径），数据为下界非精确值；
 - 时钟 UTC（与全库 DateTime 列同纪律）。
 """
-from sqlalchemy import JSON, BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, false, func
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.core.database import Base
@@ -30,6 +30,9 @@ class StudyTimeLog(Base):
     stu_id = Column(BigInteger, ForeignKey("students.stu_id"), nullable=False)
     scene = Column(String(16), nullable=False)
     duration_seconds = Column(Integer, nullable=False)
+    question_id = Column(BigInteger, nullable=True)
+    effective_seconds = Column(Integer, nullable=True)
+    effective_capped = Column(Boolean, nullable=False, default=False, server_default=false())
     started_at = Column(DateTime, nullable=False)
     ended_at = Column(DateTime, nullable=False)
     meta = Column(_JSONB, nullable=True)

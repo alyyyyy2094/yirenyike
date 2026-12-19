@@ -10,7 +10,9 @@ from __future__ import annotations
 from app.core.unit_of_work import commit_or_flush
 
 import hashlib
+import json
 from datetime import timedelta
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -345,6 +347,35 @@ class LearningRouteVerificationService:
             explanation=question.explanation if correct else question.hint,
             adjustment=adjustment,
         )
+        # 主动核验的独立结果可作为 transfer 维度证据；无方法节点 UID 时不猜不写。
+        # 持久化步骤只存 capability_id，方法名从当前路线读取投影解析（与 issue 同源）。
+        method_name = _method(step)
+        if not method_name:
+            try:
+                plan_read = await self._plan_step_read(db, student, plan)
+                target = next((item for item in plan_read.steps if item.id == step.id), None)
+                method_name = str(getattr(target, "method", "") or "")
+            except Exception:
+                method_name = ""
+        if method_name:
+            try:
+                from app.services.ability_mastery_service import AbilityMasteryService
+                from app.services.learning_ability_dimensions import dimensions_for_node
+
+                coverage = json.loads((Path(__file__).with_name("learning_prerequisite_coverage.json"))
+                                      .read_text(encoding="utf-8"))
+                info = (coverage.get("methods") or {}).get(method_name) or {}
+                node_uid = info.get("node_uid")
+                node_name = info.get("node_name")
+                if node_uid and "transfer" in dimensions_for_node(node_uid, node_name):
+                    await AbilityMasteryService().record_evidence(
+                        db, student, int(plan.course_id), node_uid, node_name, "transfer",
+                        "correct" if correct else "wrong",
+                        independent=independent, kg_id=plan.kg_id,
+                        occurred_at=_now(), different_shape=True, commit=False,
+                    )
+            except Exception:
+                pass
         row.result = result.model_dump(mode="json")
         await commit_or_flush(db)
         return result

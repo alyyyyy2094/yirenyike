@@ -12,6 +12,7 @@
 
 聚合模式与 daily_service 同款：拉明细行 + Python 分桶（跨 SQLite/PG 可复算）。
 """
+from app.core.config import settings
 from app.core.unit_of_work import commit_or_flush
 from datetime import date, datetime, time, timedelta, timezone
 import math
@@ -25,6 +26,8 @@ from app.models.learning import StudentKnowledgeMastery
 from app.models.study_time import SCENES, StudyTimeLog
 from app.models.course import Course
 from app.services.course_scope import load_scope, matches
+from app.services.learning_process_service import process_recording_allowed
+from app.services.learning_result_rules import is_skipped_record
 
 
 def _correct(record):
@@ -62,6 +65,8 @@ class InsightsService:
         上报是锦上添花的非关键路径，任何单条非法都不影响其余条目落库。
         """
         clean = []
+        recording = await process_recording_allowed(db, student_id)
+        effective_cap = int(getattr(settings, "LEARNING_EFFECTIVE_TIME_CAP_SECONDS", 600) or 600)
         for raw in items[:MAX_TIME_BATCH]:
             scene = (raw.get("scene") or "").strip()
             if scene not in SCENES:
@@ -81,10 +86,29 @@ class InsightsService:
                 started_at = started_at.astimezone(timezone.utc).replace(tzinfo=None)
             if ended_at.tzinfo is not None:
                 ended_at = ended_at.astimezone(timezone.utc).replace(tzinfo=None)
+            question_id = None
+            effective_seconds = None
+            effective_capped = False
+            if recording:
+                raw_qid = raw.get("question_id")
+                if isinstance(raw_qid, int) and not isinstance(raw_qid, bool) and 0 < raw_qid < 2**63:
+                    question_id = raw_qid
+                raw_effective = raw.get("effective_seconds")
+                if raw_effective is not None:
+                    try:
+                        eff = int(raw_effective)
+                    except (TypeError, ValueError):
+                        eff = None
+                    if eff is not None:
+                        effective_capped = bool(raw.get("effective_capped")) or eff > effective_cap
+                        effective_seconds = max(0, min(eff, effective_cap))
             clean.append(StudyTimeLog(
                 stu_id=student_id,
                 scene=scene,
                 duration_seconds=duration,
+                question_id=question_id,
+                effective_seconds=effective_seconds,
+                effective_capped=effective_capped,
                 started_at=started_at,
                 ended_at=ended_at,
                 meta=raw.get("meta") if isinstance(raw.get("meta"), dict) else None,
@@ -111,6 +135,8 @@ class InsightsService:
         )).scalars().all()
         buckets: dict[str, dict] = {}
         for record in rows:
+            if is_skipped_record(record):
+                continue
             day = buckets.setdefault(record.created_at.date().isoformat(), {"answered": 0, "correct": 0, "minutes": 0})
             day["answered"] += 1
             if _correct(record):
@@ -211,6 +237,8 @@ class InsightsService:
         nodes: set = set()
         for r in records:
             if start <= r.created_at < end:
+                if is_skipped_record(r):
+                    continue
                 answered += 1
                 if _correct(r):
                     correct += 1

@@ -135,6 +135,25 @@ class SectionEvidence(BaseModel):
     refs: list[str] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
     checkpoint_feedback: CheckpointFeedback | None = None
+    # EP-2 统一证据总线：新来源统一投影到单节证据，旧字段保持兼容。
+    operation_total: int = Field(default=0, ge=0)
+    operation_correct: int = Field(default=0, ge=0)
+    operation_wrong: int = Field(default=0, ge=0)
+    operation_independent_correct: int = Field(default=0, ge=0)
+    operation_helped_correct: int = Field(default=0, ge=0)
+    operation_first_wrong_total: int = Field(default=0, ge=0)
+    operation_last_at: datetime | None = None
+    exam_question_total: int = Field(default=0, ge=0)
+    study_time_seconds: int = Field(default=0, ge=0)
+    study_time_capped_total: int = Field(default=0, ge=0)
+    review_grade_total: int = Field(default=0, ge=0)
+    reflection_total: int = Field(default=0, ge=0)
+    strategy_attempt_total: int = Field(default=0, ge=0)
+    process_event_total: int = Field(default=0, ge=0)
+    process_event_counts: dict[str, int] = Field(default_factory=dict)
+    personal_evidence_total: int = Field(default=0, ge=0)
+    personal_items: list[EvidenceItem] = Field(default_factory=list)
+    source_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class SectionRecommendation(BaseModel):
@@ -209,6 +228,20 @@ class CourseStatusLearner(StudyCategoryCounts):
     mastery_sections: int = Field(default=0, ge=0)
     evidence_strength: EvidenceStrength = "insufficient"
     has_records: bool = False
+    operation_total: int = Field(default=0, ge=0)
+    operation_correct: int = Field(default=0, ge=0)
+    operation_wrong: int = Field(default=0, ge=0)
+    operation_independent_correct: int = Field(default=0, ge=0)
+    operation_helped_correct: int = Field(default=0, ge=0)
+    operation_first_wrong_total: int = Field(default=0, ge=0)
+    exam_question_total: int = Field(default=0, ge=0)
+    study_time_seconds: int = Field(default=0, ge=0)
+    study_time_capped_total: int = Field(default=0, ge=0)
+    review_grade_total: int = Field(default=0, ge=0)
+    reflection_total: int = Field(default=0, ge=0)
+    strategy_attempt_total: int = Field(default=0, ge=0)
+    process_event_total: int = Field(default=0, ge=0)
+    personal_evidence_total: int = Field(default=0, ge=0)
 
 
 class EvidenceSource(BaseModel):
@@ -218,6 +251,7 @@ class EvidenceSource(BaseModel):
     label: str
     count: int = Field(default=0, ge=0)
     last_at: datetime | None = None
+    truncated: bool = False
 
 
 class ChapterStatus(BaseModel):
@@ -283,6 +317,10 @@ class CourseStatus(BaseModel):
     next_step: SectionStatus | None = None
     headline: str = ""
     attention: list[CourseAttentionItem] = Field(default_factory=list)
+    source_counts: dict[str, int] = Field(default_factory=dict)
+    truncated: bool = False
+    truncated_sources: list[str] = Field(default_factory=list)
+    study_time_days: dict[str, int] = Field(default_factory=dict)
     route_version: str = "course-status-v2"
 
 

@@ -147,6 +147,11 @@ class MasteryService:
         retried: bool = False,
         commit: bool = True,
         strict: bool = False,
+        ability_dimensions: tuple[str, ...] | list[str] | None = None,
+        ability_assisted: bool = False,
+        ability_different_shape: bool = False,
+        ability_source_id: str | int | None = None,
+        ability_occurred_at: datetime | None = None,
     ) -> None:
         """Update one knowledge unit after an exercise submission.
 
@@ -208,6 +213,17 @@ class MasteryService:
 
         await db.flush()
 
+        if ability_dimensions:
+            await self._record_ability_evidence(
+                stu_id, course_id, kg_node_name, kg_node_uid, kg_id,
+                question_type, do_score, do_isTrue, db,
+                dimensions=ability_dimensions,
+                assisted=ability_assisted,
+                different_shape=ability_different_shape,
+                source_id=ability_source_id,
+                occurred_at=ability_occurred_at,
+            )
+
         try:
             await self.sync_course_mastery(stu_id, course_id, db)
         except Exception as exc:
@@ -223,6 +239,52 @@ class MasteryService:
 
         if commit:
             await commit_or_flush(db)
+
+    async def _record_ability_evidence(
+        self, stu_id: int, course_id: int, kg_node_name: str | None,
+        kg_node_uid: str | None, kg_id: int | None, question_type: str,
+        do_score: float | None, do_isTrue: bool | None, db: AsyncSession, *,
+        dimensions: tuple[str, ...] | list[str], assisted: bool,
+        different_shape: bool, source_id: str | int | None,
+        occurred_at: datetime | None,
+    ) -> None:
+        """五格能力写入挂点：判分结果/受助信号作为同一事务里的维度证据，不写第二套分数。"""
+        try:
+            if not kg_node_uid or not kg_node_name:
+                return
+            graded = isinstance(do_isTrue, bool) or do_score is not None
+            if not graded:
+                return
+            correct = (do_isTrue if isinstance(do_isTrue, bool)
+                       else bool(do_score is not None and do_score >= 6.0))
+            from app.services.learning_ability_dimensions import dimensions_for_node
+            from app.services.ability_mastery_service import AbilityMasteryService
+
+            applicable = dimensions_for_node(kg_node_uid, kg_node_name)
+            chosen = [dim for dim in dimensions if dim in applicable]
+            if not chosen:
+                return
+            service = AbilityMasteryService()
+            effective_assisted = bool(assisted)
+            if not effective_assisted and source_id is not None:
+                try:
+                    effective_assisted = await service.has_hint_signal(
+                        db, stu_id, course_id, source_id=source_id, kg_node_uid=kg_node_uid,
+                    )
+                except Exception:
+                    effective_assisted = False
+            outcome = "correct" if correct else "wrong"
+            for dimension in chosen:
+                await service.record_evidence(
+                    db, stu_id, course_id, kg_node_uid, kg_node_name, dimension, outcome,
+                    independent=not effective_assisted, kg_id=kg_id,
+                    occurred_at=occurred_at, different_shape=different_shape, commit=False,
+                )
+        except Exception:
+            logger.warning(
+                "[MasteryService] 五格能力状态写入失败，判分/掌握度照常 stu_id=%s course_id=%s node=%s",
+                stu_id, course_id, kg_node_name, exc_info=True,
+            )
 
     async def apply_review_feedback(self, stu_id: int, kg_node_name: str | None, rating: str,
                                     db: AsyncSession, *, identity: tuple[int, int, str] | None = None) -> int:

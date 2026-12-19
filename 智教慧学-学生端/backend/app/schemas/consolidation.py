@@ -60,7 +60,7 @@ class ReviewCardGenerateRequest(BaseModel):
 
 class CardSkipItem(BaseModel):
     kg_node_name: str
-    reason: Literal["not_in_graph", "exists", "identity_conflict"]
+    reason: Literal["not_in_graph", "exists", "identity_conflict", "ambiguous_or_missing_node"]
 
 
 class ReviewCardGenerateResponse(BaseModel):
@@ -117,6 +117,7 @@ class PreferenceOut(BaseModel):
     examples_first: bool = False
     pace: Literal["slow", "normal", "fast"] = "normal"
     personalization: bool
+    process_recording_enabled: bool = True
 
     class Config:
         from_attributes = True
@@ -131,3 +132,4 @@ class PreferenceUpdate(BaseModel):
     examples_first: Optional[bool] = None
     pace: Optional[Literal["slow", "normal", "fast"]] = None
     personalization: Optional[bool] = None
+    process_recording_enabled: Optional[bool] = None

@@ -53,6 +53,9 @@ class TimeLogItem(BaseModel):
     started_at: datetime
     ended_at: datetime
     meta: Optional[dict] = None
+    question_id: Optional[int] = None
+    effective_seconds: Optional[int] = None
+    effective_capped: bool = False
 
 
 class TimeLogBatchRequest(BaseModel):

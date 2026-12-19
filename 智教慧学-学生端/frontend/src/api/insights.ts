@@ -52,6 +52,10 @@ export interface TimeLogPayload {
   duration_seconds: number
   started_at: string
   ended_at: string
+  /** 题目级有效计时（EP-1）：总停留仍为 duration_seconds，有效时间另记。 */
+  question_id?: number
+  effective_seconds?: number
+  effective_capped?: boolean
 }
 
 /** 时长批量上报（合批心跳 + 页面卸载 keepalive 两通道；失败安静丢弃）

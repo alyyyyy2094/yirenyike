@@ -6,6 +6,7 @@ from app.models.course import Course
 from app.models.question import Question
 from app.models.learning import StudentKnowledgeMastery as Mastery
 from app.models.exercise_record import ExerciseRecord as Record
+from app.services.learning_result_rules import state_from_fields
 
 
 class RecommendationService:
@@ -19,7 +20,8 @@ class RecommendationService:
         # 与错题统计相同：先按学生每道题取最大do_id，改对后不重试旧错行。
         ranked = select(
             Record.question_id, Record.do_id, Record.course_id, Record.kg_id,
-            Record.kg_node_name, Record.do_isTrue.label("is_correct"), Record.do_score,
+            Record.kg_node_name, Record.kg_node_uid,
+            Record.do_isTrue.label("is_correct"), Record.do_score, Record.do_stu_answer,
             func.row_number().over(partition_by=Record.question_id,
                                    order_by=Record.do_id.desc()).label("rank"),
         ).where(Record.stu_id == student_id).subquery()
@@ -34,7 +36,8 @@ class RecommendationService:
         rows = (await db.execute(select(
             Question, Mastery.kg_degree, Mastery.answered_count, Mastery.last_answered_at,
             latest.c.do_id, latest.c.course_id, latest.c.kg_id, latest.c.kg_node_name,
-            latest.c.is_correct, latest.c.do_score,
+            latest.c.kg_node_uid, latest.c.is_correct, latest.c.do_score,
+            latest.c.do_stu_answer,
         ).outerjoin(Mastery, and_(
             Mastery.stu_id == student_id, Mastery.course_id == Question.course_id,
             Mastery.kg_node_name == Question.kg_node_name, Mastery.answered_count > 0,
@@ -46,19 +49,22 @@ class RecommendationService:
         now = _utcnow()
         candidates = []
         wrong_by_node = Counter()
-        for q, degree, count, last, record_id, record_course, record_graph, record_node, correct, score in rows:
-            # 与刷题流一致：最新行身份有效且已判分才算已做，不能回退旧成绩。
-            graded = (record_id is not None and record_course == course_id and
-                      record_graph == q.kg_id and record_node == q.kg_node_name and
-                      (correct is not None or score is not None))
-            wrong = graded and (correct is False or (correct is None and score < 6))
+        for (q, degree, count, last, record_id, record_course, record_graph, record_node,
+             record_uid, correct, score, answer) in rows:
+            # 与刷题流一致：最新行身份有效才算已见；跳过独立成档，不当未做或错题。
+            state = state_from_fields(
+                record_id, record_course, record_graph, record_node, record_uid,
+                correct, score, answer, q,
+            )
+            wrong = state == "wrong"
             if wrong and q.kg_node_name:
                 wrong_by_node[q.kg_node_name] += 1
             candidates.append({"question": q,
                                "mastery": round(effective_degree(
                                    degree, count, last, now,
                                ) / 5, 2) if degree is not None else None,
-                               "count": int(count or 0), "seen": graded, "wrong": wrong})
+                               "count": int(count or 0), "state": state, "seen": state != "untouched",
+                               "wrong": wrong})
 
         def empty(status, code, reason):
             return {"course_id": course_id, "status": status, "mode": "none",
@@ -80,7 +86,7 @@ class RecommendationService:
                     mastery if mastery is not None else .5, -wrong_count,
                     c["question"].question_difficulty, c["question"].question_id)
 
-        fresh = [c for c in available if not c["seen"]]
+        fresh = [c for c in available if c["state"] == "untouched"]
         if fresh:
             chosen = min(fresh, key=rank)
             mode = "new"
@@ -91,12 +97,18 @@ class RecommendationService:
             else:
                 code, reason = "new_question", "推荐一道未做题继续学习；没有可靠记录时不推断薄弱。"
         else:
-            retries = [c for c in available if c["wrong"]]
-            if not retries:
-                return empty("exhausted", "completed", "没有可用未做题或当前错题，请补充题库或结束本轮。")
-            chosen = min(retries, key=rank)
-            mode, code = "retry", "wrong_retry"
-            reason = "可用未做题已用完，建议重做这道仍然答错的题；已改对的题不会进入此项。"
+            retries = [c for c in available if c["state"] == "wrong"]
+            if retries:
+                chosen = min(retries, key=rank)
+                mode, code = "retry", "wrong_retry"
+                reason = "可用未做题已用完，建议重做这道仍然答错的题；已改对的题不会进入此项。"
+            else:
+                skipped = [c for c in available if c["state"] == "skipped"]
+                if not skipped:
+                    return empty("exhausted", "completed", "没有可用未做题、当前错题或跳过题，请补充题库或结束本轮。")
+                chosen = min(skipped, key=rank)
+                mode, code = "retry", "skipped_retry"
+                reason = "可用未做题和当前错题已用完，建议回顾之前跳过的题；跳过不计入作答与正确统计。"
 
         mastery = chosen["mastery"]
         return {"course_id": course_id, "status": "ready", "mode": mode, "reason_code": code,

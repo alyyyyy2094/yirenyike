@@ -7,6 +7,7 @@ import {
   Archive, ArrowLeft, Brain, ChartNoAxesCombined, FileText, RefreshCw, Sparkles, Target,
 } from 'lucide-vue-next'
 import ContractRoutePanel from '@/features/study-plan/ContractRoutePanel.vue'
+import AbilityProfilePanel from '@/features/study-plan/AbilityProfilePanel.vue'
 import EvidenceSnapshotPanel from '@/features/study-plan/EvidenceSnapshotPanel.vue'
 import LearningMemoryPanel from '@/features/study-plan/LearningMemoryPanel.vue'
 import StrategyAttributionPanel from '@/features/study-plan/StrategyAttributionPanel.vue'
@@ -135,6 +136,7 @@ onMounted(async () => {
               :error="evidenceError"
               @retry="loadEvidence"
             />
+            <AbilityProfilePanel :course-id="courseId" />
           </template>
           <WeaknessProfilePanel v-else-if="activeTab === 'weakness'" :course-id="courseId" />
           <StrategyAttributionPanel v-else-if="activeTab === 'strategy'" :course-id="courseId" />

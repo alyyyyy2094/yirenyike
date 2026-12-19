@@ -119,6 +119,7 @@ class PreferenceService:
         pref.examples_first = False
         pref.pace = "normal"
         pref.personalization = True
+        pref.process_recording_enabled = True
         return pref
 
 
@@ -238,10 +239,14 @@ class ReviewService:
                 select(Question.kg_node_name).where(Question.question_id == item.question_id))
         from app.services.mastery_service import MasteryService
         affected = 0
+        ability_identity = None
+        try:
+            ability_identity = await self._feedback_identity(stu_id, item, db)
+        except Exception:
+            ability_identity = None
         if scoped:
-            identity = await self._feedback_identity(stu_id, item, db)
-            if identity is not None:
-                node_name, anchor = identity
+            if ability_identity is not None:
+                node_name, anchor = ability_identity
                 affected = await MasteryService().apply_review_feedback(stu_id, node_name, data.rating, db, identity=anchor)
         else:
             try:
@@ -249,6 +254,20 @@ class ReviewService:
             except Exception:
                 logger.warning("[Review] 复习自评回流掌握度失败，评分照常 stu_id=%s node=%s",
                                stu_id, node_name, exc_info=True)
+        # 复习自评成功只记 remember 带帮助证据（看参考后自评不伪造独立通过）；失败不阻断评分主链路
+        if ability_identity is not None and data.rating == "good":
+            try:
+                from app.services.ability_mastery_service import AbilityMasteryService
+
+                name, (ability_course, ability_kg, ability_uid) = ability_identity
+                await AbilityMasteryService().record_review_evidence(
+                    db, stu_id, course_id=ability_course, kg_id=ability_kg,
+                    kg_node_uid=ability_uid, kg_node_name=name, correct=True,
+                    independent=False, occurred_at=_utcnow(),
+                )
+            except Exception:
+                logger.warning("[Review] 五格能力 remember 自评证据写入失败，评分照常",
+                               stu_id=stu_id, exc_info=True)
         # 评分流水（学习周报"复习完成数"数据源）：与评分同一事务，原子落库
         db.add(ReviewGradeLog(
             stu_id=stu_id,
@@ -440,8 +459,10 @@ class ReviewService:
             existing = await self._get_by_target(stu_id, target, question_id, kg_node_name, db)
             if existing is None:
                 existing = ReviewItem(stu_id=stu_id, target_type=target, question_id=question_id, kg_node_name=kg_node_name)
+                now = _utcnow()
+                existing.due_date = now if wrong else now + timedelta(days=1)
                 db.add(existing)
-            if wrong:
+            elif wrong:
                 existing.due_date = _utcnow()
             await db.flush()
             return
@@ -460,8 +481,8 @@ class ReviewService:
             item.target_type = target_type
             item.question_id = qid
             item.kg_node_name = node
-            if wrong:
-                item.due_date = _utcnow()
+            now = _utcnow()
+            item.due_date = now if wrong else now + timedelta(days=1)
             db.add(item)
             await commit_or_flush(db)
         except Exception:

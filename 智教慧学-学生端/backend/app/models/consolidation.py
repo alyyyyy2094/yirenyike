@@ -4,6 +4,7 @@
 review_items 的卡片扩展（target_type='card' + card_meta）与评分流水表
 review_grade_log 对应 alembic 016/017（知识点闪卡 + 学习日历周报）。
 """
+from datetime import datetime, timedelta, timezone
 from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func, CheckConstraint, Index, true, false, text
 from sqlalchemy.dialects.postgresql import JSONB
 from app.core.database import Base
@@ -35,7 +36,7 @@ class ReviewItem(Base):
     ease_factor = Column(Float, nullable=False, default=2.5, server_default="2.5")
     interval_days = Column(Integer, nullable=False, default=0, server_default="0")
     reps = Column(Integer, nullable=False, default=0, server_default="0")
-    due_date = Column(DateTime, nullable=False, server_default=func.now())
+    due_date = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1), server_default=func.now())
     last_result = Column(String(16), nullable=True)
     # 闪卡内容快照（生成时定格：图谱描述 / 教材章节路径 / 教材文件名）；非卡行为 NULL
     card_meta = Column(_JSONB, nullable=True)
@@ -91,6 +92,8 @@ class UserPreference(Base):
     answer_policy = Column(String(16), nullable=False, default="full", server_default="full")
     examples_first = Column(Boolean, nullable=False, default=False, server_default=false())
     pace = Column(String(16), nullable=False, default="normal", server_default="normal")
+    # 学习过程记录开关（默认开）：关闭后不落新过程事件/有效时间，原有判分账本不受影响。
+    process_recording_enabled = Column(Boolean, nullable=False, default=True, server_default=true())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (

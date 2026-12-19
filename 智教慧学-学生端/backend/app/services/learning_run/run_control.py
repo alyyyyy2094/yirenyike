@@ -4,11 +4,13 @@ from app.core.unit_of_work import checkpoint_or_commit
 
 from datetime import timedelta
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
                                      LearningAgentCall, LearningAgentDecision, LearningWorkspaceContext,
                                      LearningReflection, LearningStrategyAttempt)
+from app.models.learning_process_event import LearningProcessEvent
+from app.models.ability_mastery import StudentAbilityMastery
 from app.services.learning_run.common import now, uid
 from app.services.learning_confirmed_goal import route_for_version
 from app.services.learning_run_source import validate
@@ -116,6 +118,19 @@ class LearningRunControlMixin:
             LearningReflection.stu_id == student, LearningReflection.run_id == run.id))
         await db.execute(delete(LearningStrategyAttempt).where(
             LearningStrategyAttempt.stu_id == student, LearningStrategyAttempt.run_id == run.id))
+        # 过程事件按同一任务范围联动删除；其他任务/账号的事件保留。
+        await db.execute(delete(LearningProcessEvent).where(
+            LearningProcessEvent.stu_id == student, LearningProcessEvent.source_id == run.id))
+        # 能力状态联动：删除该任务所属课程/节点的维度状态（其他节点/账号保留）。
+        ability_scope = [
+            StudentAbilityMastery.stu_id == student,
+            StudentAbilityMastery.course_id == run.course_id,
+        ]
+        if getattr(run, "node_uid", None):
+            ability_scope.append(StudentAbilityMastery.kg_node_uid == run.node_uid)
+        else:
+            ability_scope.append(StudentAbilityMastery.kg_node_name == run.node_name)
+        await db.execute(delete(StudentAbilityMastery).where(*ability_scope))
         if activity_ids:
             await db.execute(delete(LearningExposure).where(LearningExposure.activity_id.in_(activity_ids)))
         await db.execute(delete(LearningAttempt).where(LearningAttempt.run_id == run.id))

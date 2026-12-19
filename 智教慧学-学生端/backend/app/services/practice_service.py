@@ -14,6 +14,11 @@ from app.models.exercise_record import ExerciseRecord
 from app.models.course import Course
 from app.models.learning import StudentKnowledgeMastery
 from app.services.kg_identity import identity_clause, same_identity
+from app.services.learning_result_rules import (
+    PASS_SCORE,
+    SKIPPED_ANSWER_SENTINEL,
+    latest_state,
+)
 from app.services.kg_node import resolve_graph_node
 from app.services.question_lint import lint_question
 from app.schemas.practice import (
@@ -29,10 +34,10 @@ logger = logging.getLogger(__name__)
 OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false"}
 FILL_TYPES = {"Fill_blanks", "fill_Blanks", "fill_blanks"}
 QA_TYPES = {"Q_A", "q_a"}
-PASS_SCORE = 6.0
+PASS_SCORE = PASS_SCORE
 # 跳过落痕哨兵（跳过沉底立项 M1）：未判分行记"已见未做"，抽题池据此沉底；
 # 不是作答——不写掌握度/不入错题与复习队列
-SKIPPED_ANSWER_SENTINEL = "__skipped__"
+SKIPPED_ANSWER_SENTINEL = SKIPPED_ANSWER_SENTINEL
 
 # AI 出题草稿入库的题型归一（ai 侧 question_gen 已净化的第二道防线——草稿经前端回传可能被改）
 _INGEST_TYPE_ALIASES = {
@@ -348,6 +353,8 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
                 difficulty=question_difficulty,
+                assisted=assisted,
+                question_id=data.question_id,
             )
             # 入 SM-2 复习队列（P1 巩固闭环）——放在响应序列化之后：
             # enqueue 的唯一约束冲突回滚会使 session 内实例过期，若先入队再序列化
@@ -404,6 +411,8 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
                 difficulty=question_difficulty,
+                assisted=assisted,
+                question_id=data.question_id,
             )
             # 入 SM-2 复习队列（P1 巩固闭环）——同上，先序列化响应再入队
             response = self._with_misconception(
@@ -420,6 +429,33 @@ class PracticeService:
             await self._invalidate_daily_profile(stu_id=stu_id, db=db)
             return response
 
+    @staticmethod
+    async def other_ability_problem_exists(
+        db: AsyncSession, stu_id: int, course_id: int, question_id: int | None,
+        kg_node_uid: str | None, kg_node_name: str | None,
+    ) -> bool:
+        """同一节点是否已有另一道题的独立做对证据（用于 transfer/steady 判定）。"""
+        try:
+            if question_id is None:
+                return False
+            criteria = [
+                ExerciseRecord.stu_id == stu_id,
+                ExerciseRecord.course_id == course_id,
+                ExerciseRecord.question_id != question_id,
+                ExerciseRecord.assisted.is_not(True),
+                or_(ExerciseRecord.do_isTrue.is_(True), ExerciseRecord.do_score >= PASS_SCORE),
+            ]
+            if kg_node_uid:
+                criteria.append(ExerciseRecord.kg_node_uid == kg_node_uid)
+            elif kg_node_name:
+                criteria.append(ExerciseRecord.kg_node_name == kg_node_name)
+            else:
+                return False
+            found = await db.scalar(select(ExerciseRecord.do_id).where(*criteria).limit(1))
+            return found is not None
+        except Exception:
+            return False
+
     async def _update_mastery(
         self,
         stu_id: int,
@@ -432,6 +468,8 @@ class PracticeService:
         db: AsyncSession,
         kg_node_uid: str | None = None,
         difficulty: int | None = None,
+        assisted: bool = False,
+        question_id: int | None = None,
     ) -> None:
         """做题提交后更新学生知识点掌握度（闭环：做题→知识点→小节→章节→学科）。
 
@@ -439,6 +477,12 @@ class PracticeService:
         """
         try:
             from app.services.mastery_service import MasteryService, MasteryIdentityConflictError
+            correct = (do_isTrue if isinstance(do_isTrue, bool)
+                       else bool(do_score is not None and do_score >= PASS_SCORE))
+            different_shape = False
+            if not assisted and correct:
+                different_shape = await self.other_ability_problem_exists(
+                    db, stu_id, course_id, question_id, kg_node_uid, kg_node_name)
             await MasteryService().update_knowledge_mastery(
                 stu_id=stu_id,
                 course_id=course_id,
@@ -450,6 +494,10 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
                 difficulty=difficulty,
+                ability_dimensions=("understand", "operate"),
+                ability_assisted=assisted,
+                ability_different_shape=different_shape,
+                ability_source_id=question_id,
             )
         except MasteryIdentityConflictError:
             logger.warning(
@@ -914,19 +962,9 @@ class PracticeService:
                 latest[r.question_id] = r
         status = {}
         for qid, r in latest.items():
-            q = by_id[qid]
-            if ((r.course_id, r.kg_id) != (q.course_id, q.kg_id)
-                    or not same_identity(r.kg_node_name, r.kg_node_uid,
-                                         q.kg_node_name, q.kg_node_uid)):
-                continue
-            # 跳过哨兵优先（最新一次交互是跳过——即使更早做过错题，也沉到跳过档）；
-            # 客观判分优先；填空/简答按既有六分线，未判分不伪装成错题。
-            if r.do_stu_answer == SKIPPED_ANSWER_SENTINEL and r.do_isTrue is None and r.do_score is None:
-                status[qid] = "skipped"
-            elif r.do_isTrue is not None:
-                status[qid] = "right" if r.do_isTrue else "wrong"
-            elif r.do_score is not None:
-                status[qid] = "right" if r.do_score >= PASS_SCORE else "wrong"
+            state = latest_state(r, by_id[qid])
+            if state != "untouched":
+                status[qid] = state
         return questions, status
 
     async def get_random_new_question(

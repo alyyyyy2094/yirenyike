@@ -139,10 +139,21 @@ export const removeReviewItem = (id: number): Promise<{ deleted: boolean }> => {
   return request.delete(`/review/${id}`)
 }
 
+export type CardSkipReason =
+  | 'not_in_graph'
+  | 'exists'
+  | 'identity_conflict'
+  | 'ambiguous_or_missing_node'
+
+export interface CardSkipItem {
+  kg_node_name: string
+  reason: CardSkipReason
+}
+
 /** 知识点闪卡批量生成（单次上限 10；节点存在性以 ai 图数据为准，模板组卡零 LLM） */
 export interface CardGenerateResult {
   created: string[]
-  skipped: { kg_node_name: string; reason: 'not_in_graph' | 'exists' | 'identity_conflict' }[]
+  skipped: CardSkipItem[]
   omitted: number
 }
 
@@ -164,6 +175,7 @@ export interface Preference {
   examples_first: boolean
   pace: 'slow' | 'normal' | 'fast'
   personalization: boolean
+  process_recording_enabled: boolean
 }
 
 export const fetchPreferences = (): Promise<Preference> => {

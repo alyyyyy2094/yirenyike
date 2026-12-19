@@ -92,6 +92,16 @@ async def inorder_recall(db, student, item, meta, course, *, attempt_id, answer)
     correct = answer == content["question_answer"]
     rating = "good" if correct else "forget"
     ReviewService.schedule_rating(item, rating, _utcnow())
+    try:
+        from app.services.ability_mastery_service import AbilityMasteryService
+
+        await AbilityMasteryService().record_review_evidence(
+            db, student, course_id=meta.get("course_id"), kg_id=meta.get("kg_id"),
+            kg_node_uid=meta.get("node_uid"), kg_node_name=None,
+            correct=correct, independent=True, different_shape=True, occurred_at=_utcnow(),
+        )
+    except Exception:
+        pass
     receipt = dict(attempt_id=attempt_id, answer=answer, correct=correct,
                    expected=options[content["question_answer"]], explanation=content["question_explanation"],
                    due_date=item.due_date.isoformat())

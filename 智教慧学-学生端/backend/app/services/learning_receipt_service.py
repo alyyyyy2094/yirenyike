@@ -133,10 +133,19 @@ class LearningReceiptService:
             row.effects = {name: "blocked" if value == "pending" else value for name, value in effects.items()}
             row.context = dict(row.context, reason="source_changed")
             return
+        different_shape = False
+        if correct is True or (correct is None and score is not None and score >= 6):
+            if not bool(result.get("assisted")):
+                different_shape = await PracticeService.other_ability_problem_exists(
+                    db, student, course_id, question_id, node_uid, node)
         operations = {
             "mastery": lambda: MasteryService().update_knowledge_mastery(
                 student, course_id, node, result["question_type"], score, correct, db,
-                kg_id=graph, kg_node_uid=node_uid, difficulty=result["question_difficulty"], commit=False, strict=True),
+                kg_id=graph, kg_node_uid=node_uid, difficulty=result["question_difficulty"], commit=False, strict=True,
+                ability_dimensions=("understand", "operate"),
+                ability_assisted=bool(result.get("assisted")),
+                ability_different_shape=bool(different_shape),
+                ability_source_id=question_id),
             "review": lambda: ReviewService().enqueue(
                 student, db, question_id=question_id, kg_node_name=node,
                 wrong=correct is False or (score is not None and score < 6), transactional=True),

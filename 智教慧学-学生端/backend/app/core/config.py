@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     MASTERY_DECAY_HALF_LIFE_DAYS: float = Field(default=30.0, gt=0)
     MASTERY_DECAY_FLOOR: float = Field(default=1.5, ge=0, le=5)
 
+    # 学习地基：默认开启；关闭只停新过程记录/有效时间/能力/错误规则运行时写入。
+    LEARNING_FOUNDATION_ENABLED: bool = True
+    LEARNING_PROCESS_IDLE_SECONDS: int = Field(default=60, ge=1, le=600)
+    LEARNING_EFFECTIVE_TIME_CAP_SECONDS: int = Field(default=600, ge=1, le=3600)
+
     # 数据库
     DATABASE_URL: str = "postgresql+asyncpg://chuma:chuma@localhost:5432/chuma"
 

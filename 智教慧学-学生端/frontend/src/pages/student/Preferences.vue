@@ -7,6 +7,7 @@ import { motionChoices, motionMode, quietMode, systemMotion } from '@/motion'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { fetchPreferences, updatePreferences } from '@/api/consolidation'
+import { setProcessRecordingEnabled } from '@/utils/processRecording'
 
 const saving = ref(false)
 const loaded = ref(false)
@@ -20,6 +21,7 @@ const form = reactive({
   examplesFirst: false,
   pace: 'normal' as 'slow' | 'normal' | 'fast',
   personalization: true,
+  processRecording: true,
 })
 
 const styleOptions = [
@@ -55,6 +57,8 @@ onMounted(async () => {
     form.examplesFirst = Boolean(pref.examples_first)
     form.pace = pref.pace || 'normal'
     form.personalization = pref.personalization
+    form.processRecording = pref.process_recording_enabled !== false
+    setProcessRecordingEnabled(form.processRecording)
     loaded.value = true
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '偏好读取失败（走默认档）')
@@ -74,9 +78,12 @@ async function save() {
       examples_first: form.examplesFirst,
       pace: form.pace,
       personalization: form.personalization,
+      process_recording_enabled: form.processRecording,
     })
     form.examDate = pref.exam_date ? pref.exam_date.slice(0, 10) : ''
     form.goal = pref.goal || ''
+    form.processRecording = pref.process_recording_enabled !== false
+    setProcessRecordingEnabled(form.processRecording)
     ElMessage.success(pref.personalization
       ? '偏好已保存，后续对话和新生成的规划会参考设置'
       : '偏好已保存，AI个性化已关闭')
@@ -196,6 +203,16 @@ const capabilityNotes: { name: string; note: string }[] = [
                 <span class="switch-knob" />
               </button>
               <span class="form-hint">关闭后，AI对话使用普通讲法，不注入掌握度与历史卡点；备考日期和目标也不用于新规划</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">学习过程记录</label>
+            <div class="form-body">
+              <button class="switch" type="button" role="switch" aria-label="学习过程记录" :aria-checked="form.processRecording" :class="{ on: form.processRecording }" @click="form.processRecording = !form.processRecording">
+                <span class="switch-knob" />
+              </button>
+              <span class="form-hint">关闭后不再上报过程事件与有效思考时间；原有判分、错题、复习与掌握度照常记录。不记录鼠标轨迹、按键内容或剪贴板。</span>
             </div>
           </div>
         </div>

@@ -16,6 +16,8 @@ from app.models import Student, Course, KgGraph, Question, ExerciseRecord, Stude
 from app.models.consolidation import ReviewItem, UserPreference
 from app.models.daily import DailyProfile
 from app.models.learning_receipt import LearningReviewExposure
+from app.models.learning_process_event import LearningProcessEvent
+from app.models.ability_mastery import StudentAbilityMastery
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic,
                                      LearningWorkspaceContext, LearningReflection, LearningStrategyAttempt,
@@ -69,7 +71,7 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
                   LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt,
                   LearningCommand, LearningTopic, LearningReviewExposure, LearningWorkspaceContext,
                   LearningReflection, LearningStrategyAttempt, LearningMemoryNode,
-                  LearningWeaknessContest)
+                  LearningWeaknessContest, LearningProcessEvent, StudentAbilityMastery)
         for model in models:
             model.__table__.create(self.engine)
         self.session = Session(self.engine, expire_on_commit=False)
@@ -184,6 +186,13 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)), 3)
         # 三道原题复习项，加一张次日中序独立复测卡。
         self.assertEqual(self.session.scalar(select(func.count()).select_from(ReviewItem)), 4)
+        # 独立验证（learning_two_evidence）写入 transfer 能力证据
+        transfer_rows = self.session.execute(select(StudentAbilityMastery).where(
+            StudentAbilityMastery.stu_id == 101,
+            StudentAbilityMastery.dimension == "transfer",
+        )).scalars().all()
+        self.assertTrue(transfer_rows)
+        self.assertTrue(all(row.independent_count >= 1 for row in transfer_rows))
         self.assertTrue(all(a["attempt"]["status"] == "synced" for a in run["activities"] if a["attempt"]))
         self.assertEqual(len(self.model.calls), 1)
         restored = await LearningRunService(self.model).read(self.db, 101, run["id"])
@@ -326,6 +335,7 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
             **self.body(run).model_dump(), action="end"))
         activity_ids = [row.id for row in self.session.query(LearningActivity).filter(
             LearningActivity.run_id == run["id"]).all()]
+        run_row = self.session.get(LearningRun, run["id"])
         self.session.add_all([
             LearningReflection(stu_id=101, course_id=10, run_id=run["id"], phase="after",
                                response="本次任务反思", feedback={}),
@@ -336,6 +346,27 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
             LearningMemoryNode(id="memory-1", stu_id=101, course_id=10, node_type="fact",
                                claim="课程级记忆节点"),
             LearningWeaknessContest(stu_id=101, course_id=10, weakness_id="weak-1"),
+            LearningProcessEvent(stu_id=101, source_type="runtime", source_id=run["id"],
+                                 event_type="question_opened", client_event_id="run-evt-1",
+                                 occurred_at=__import__("datetime").datetime(2026, 12, 18, 2, 0, 0)),
+            LearningProcessEvent(stu_id=101, source_type="practice", source_id="other-run",
+                                 event_type="hint_viewed", client_event_id="other-evt",
+                                 occurred_at=__import__("datetime").datetime(2026, 12, 18, 2, 0, 0)),
+            LearningProcessEvent(stu_id=102, source_type="runtime", source_id=run["id"],
+                                 event_type="question_opened", client_event_id="other-stu-evt",
+                                 occurred_at=__import__("datetime").datetime(2026, 12, 18, 2, 0, 0)),
+            StudentAbilityMastery(stu_id=101, course_id=10, kg_id=20,
+                                  kg_node_uid=run_row.node_uid, kg_node_name=run_row.node_name,
+                                  dimension="operate", status="just_learned",
+                                  evidence_count=1, independent_count=1),
+            StudentAbilityMastery(stu_id=101, course_id=10, kg_id=20,
+                                  kg_node_uid="other-node-uid", kg_node_name="别的节点",
+                                  dimension="operate", status="just_learned",
+                                  evidence_count=1, independent_count=1),
+            StudentAbilityMastery(stu_id=102, course_id=10, kg_id=20,
+                                  kg_node_uid=run_row.node_uid, kg_node_name=run_row.node_name,
+                                  dimension="operate", status="just_learned",
+                                  evidence_count=1, independent_count=1),
         ])
         self.session.commit()
 
@@ -356,6 +387,20 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
             LearningReflection.run_id.is_(None))).scalar_one(), 1)
         self.assertEqual(self.session.execute(select(func.count()).select_from(LearningStrategyAttempt).where(
             LearningStrategyAttempt.run_id.is_(None))).scalar_one(), 1)
+        # 过程事件按同一任务与账号删除；其他任务/其他账号事件保留。
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningProcessEvent).where(
+            LearningProcessEvent.source_id == run["id"], LearningProcessEvent.stu_id == 101)).scalar_one(), 0)
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningProcessEvent).where(
+            LearningProcessEvent.source_id == "other-run")).scalar_one(), 1)
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningProcessEvent).where(
+            LearningProcessEvent.stu_id == 102)).scalar_one(), 1)
+        # 能力状态按同课程/同节点删除，其他节点与其他账号保留。
+        self.assertEqual(self.session.execute(select(func.count()).select_from(StudentAbilityMastery).where(
+            StudentAbilityMastery.stu_id == 101, StudentAbilityMastery.kg_node_uid == run_row.node_uid)).scalar_one(), 0)
+        self.assertEqual(self.session.execute(select(func.count()).select_from(StudentAbilityMastery).where(
+            StudentAbilityMastery.stu_id == 101, StudentAbilityMastery.kg_node_uid == "other-node-uid")).scalar_one(), 1)
+        self.assertEqual(self.session.execute(select(func.count()).select_from(StudentAbilityMastery).where(
+            StudentAbilityMastery.stu_id == 102)).scalar_one(), 1)
         self.assertIsNotNone(self.session.get(LearningMemoryNode, "memory-1"))
         self.assertEqual(self.session.execute(select(func.count()).select_from(LearningWeaknessContest).where(
             LearningWeaknessContest.weakness_id == "weak-1")).scalar_one(), 1)

@@ -12,7 +12,7 @@ import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models.consolidation import ReviewGradeLog, StuckPoint
+from app.models.consolidation import ReviewGradeLog, StuckPoint, UserPreference
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
 from app.models.course import Course
@@ -23,7 +23,7 @@ from app.services.insights_service import InsightsService, _monday_of, _utcnow
 
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
-    for table in (Course, KgGraph, ExerciseRecord, StudentKnowledgeMastery, StuckPoint, ReviewGradeLog, StudyTimeLog):
+    for table in (Course, KgGraph, ExerciseRecord, StudentKnowledgeMastery, StuckPoint, ReviewGradeLog, StudyTimeLog, UserPreference):
         table.__table__.create(engine)
     return engine
 

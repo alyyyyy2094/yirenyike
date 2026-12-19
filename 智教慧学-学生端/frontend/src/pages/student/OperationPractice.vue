@@ -38,9 +38,7 @@ import OperationTopBar from '@/features/operation/OperationTopBar.vue'
 import OperationSettlePanel from '@/features/operation/OperationSettlePanel.vue'
 import OperationLogPanel from '@/features/operation/OperationLogPanel.vue'
 import OperationAiDialog from '@/features/operation/OperationAiDialog.vue'
-
-// 学习时长埋点：归属 practice 场景（与练习页同口径）
-useStudyTimer('practice')
+import { emitProcessEvent, type ProcessEventType } from '@/api/learningProcess'
 
 const router = useRouter()
 
@@ -50,6 +48,26 @@ const statusMap = ref<OperationStatus['per_question']>({})
 const currentIdx = ref(0)
 
 const q = computed(() => questions.value[currentIdx.value] ?? null)
+
+// 学习时长埋点：归属 practice 场景（与练习页同口径），挂题目级有效计时
+const studyTimer = useStudyTimer('practice', { questionId: () => q.value?.id ?? null })
+let answerChangeCount = 0
+
+function emitOperationEvent(
+  eventType: ProcessEventType,
+  payload: Record<string, unknown>,
+  question: OperationQuestionItem | null = q.value,
+) {
+  if (!question) return
+  emitProcessEvent({
+    event_type: eventType,
+    source_type: 'operation',
+    source_id: String(question.id),
+    course_id: question.course_id ?? null,
+    kg_node_name: question.kg_node_name ?? null,
+    payload,
+  })
+}
 
 // ---------- 单题作答状态 ----------
 const state = ref<OperationState | null>(null)
@@ -103,6 +121,9 @@ function startQuestion(idx: number) {
   pickedRecorded.value = false
   selectedValue.value = question.values_pool[0] ?? ''
   selectedPos.value = 1
+  studyTimer.setQuestion(question.id, { reset: true })
+  answerChangeCount = 0
+  emitOperationEvent('question_opened', { question_id: question.id, view: 'operation' }, question)
 }
 
 function advance(action: OpAction, matches: boolean) {
@@ -125,6 +146,8 @@ function advance(action: OpAction, matches: boolean) {
 function doAction(op: string) {
   const question = q.value
   if (!question || !state.value || finished.value || submitting.value) return
+  answerChangeCount += 1
+  emitOperationEvent('answer_changed', { change_count: answerChangeCount }, question)
   const isInsert = op === 'push' || op === 'enqueue' || op === 'insert_at'
   const action: OpAction = isInsert
     ? { op, value: selectedValue.value, pos: isList.value ? selectedPos.value : undefined }
@@ -148,6 +171,8 @@ function doAction(op: string) {
 function onPick(value: string) {
   const question = q.value
   if (!question || !state.value || finished.value || submitting.value) return
+  answerChangeCount += 1
+  emitOperationEvent('answer_changed', { change_count: answerChangeCount }, question)
   const action: OpAction = { op: 'pick', value }
   const check = stepCheck(state.value, question.expected_ops[ei.value], action)
   if (check.matches) {
@@ -195,7 +220,9 @@ async function submit() {
   rememberPendingReceipt('operation', question.id, requestId)
   try {
     result.value = await submitOperation(question.id, log.value.map(entry => entry.action), requestId)
+    studyTimer.pauseQuestion()
     receiptState.track(result.value?.receipt, question.id)
+    emitOperationEvent('explanation_viewed', { kind: 'operation_settlement' }, question)
     // 高光时刻：一次通过 → 结算面板星芒微闪一次（低频成就场景，1.8s 即熄）
     if (result.value?.perfect) {
       perfectFlash.value = true
@@ -255,6 +282,11 @@ async function retryQuestion() {
     return
   }
   startQuestion(currentIdx.value)
+}
+
+function toggleHint() {
+  showHint.value = !showHint.value
+  if (showHint.value) emitOperationEvent('hint_viewed', { level: 1 })
 }
 
 function skipQuestion() {
@@ -353,7 +385,7 @@ onMounted(async () => {
             />
 
             <p v-if="q.hint" class="hint-line">
-              <button class="hint-toggle" @click="showHint = !showHint">{{ showHint ? '收起提示' : '看提示' }}</button>
+              <button class="hint-toggle" @click="toggleHint">{{ showHint ? '收起提示' : '看提示' }}</button>
               <span v-if="showHint" class="hint-text">{{ q.hint }}</span>
             </p>
 
