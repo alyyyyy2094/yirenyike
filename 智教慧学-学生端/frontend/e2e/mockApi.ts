@@ -115,6 +115,7 @@ const defaults: Record<string, unknown> = {
     stats: { total: 0, untouched: 0, wrong: 0, skipped: 0, done_right: 0, served_tier: 'untouched' },
     reason_code: 'session_exhausted',
   },
+  '/visual-apps/preferences': json({}, 404),
   '/review/due': { items: [], total: 0 },
   '/review/forecast': [],
 }
@@ -125,6 +126,7 @@ function normalizePath(path: string): string {
 
 export async function mockApi(page: Page, handlers: Record<string, Handler> = {}) {
   await page.addInitScript(() => {
+    if (window !== window.top) return
     // 带 sub 的测试 JWT，便于账号隔离缓存按 student:1 分区；接口仍全部由 mock 提供。
     localStorage.setItem('token', 'eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.')
     localStorage.setItem('userRole', 'student')

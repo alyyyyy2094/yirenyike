@@ -124,6 +124,10 @@ class DemoMixin:
         teaching = TeachingState.model_validate(state["teaching"])
         task_method = (state.get("task_context") or {}).get("method")
         algorithm = topic.get("algorithm", "")
+        from app.services.visual_fit import conflicts
+        if conflicts(original, {"algorithm": algorithm}) == ["structure_scope"]:
+            # 结构不同，禁止从单结构目录补入预设例题或复用上一题参数。
+            return await self._generic_demo(turn, state, {"topic": original[:160]})
         presentation = presentation_request(original)
         supplied = self._problem_data_supplied(message, topic_algorithm=algorithm)
         explicit_reuse = self._explicit_reuse(state, original)
@@ -352,7 +356,7 @@ class DemoMixin:
             )
         return await self._coordinator_decision(turn, {
             **state, "steps": int(state.get("steps", 0)) + 1,
-            "last_observation": {"kind": "process_demo_request", "topic": self._topic_label(topic, ""),
+            "last_observation": {"kind": "process_demo_request", "topic": topic.get("topic") or self._topic_label(topic, ""),
                                  "example": example or {},
                                  "instruction": "按学生指定的算法和变体使用 demonstrate_process。"},
         })
@@ -361,6 +365,11 @@ class DemoMixin:
     async def _demo_from_arguments(self, turn, state: RuntimeGraphState,
                                    arguments: dict[str, Any], *,
                                    example_id: str | None = None) -> RuntimeGraphState:
+        from app.services.visual_fit import conflicts
+        original = str((state.get("current_action") or {}).get("source_message")
+                       or (turn.input or {}).get("message") or "")
+        if conflicts(original, arguments):
+            return await self._generic_demo(turn, state, {"topic": original[:160]})
         args = dict(arguments)
         args["mode"] = "demonstrate"
         args.pop("prediction", None)

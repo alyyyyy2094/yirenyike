@@ -120,7 +120,7 @@ test('流中断开后按游标续流，不重复提交', async ({ page }) => {
     },
   ))
   await open(page)
-  expect(streamQueries).toHaveLength(2)
+  await expect.poll(()=>streamQueries.length).toBe(2)
   expect(streamQueries[0]).toContain('after_seq=5')
   expect(streamQueries[1]).toContain('after_seq=6')
   expect(posts).toHaveLength(0)
@@ -167,7 +167,7 @@ test('CURSOR_EXPIRED 后从新 event_floor 自动续流', async ({ page }) => {
   }
   await mockApi(page, handlers)
   await open(page)
-  expect(streamQueries).toHaveLength(2)
+  await expect.poll(()=>streamQueries.length).toBe(2)
   expect(streamQueries[0]).toContain('after_seq=5')
   expect(streamQueries[1]).toContain('after_seq=9')
   expect(posts).toHaveLength(0)

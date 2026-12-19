@@ -2,6 +2,68 @@
 // Generated from backend OpenAPI by backend/tools/export_openapi.py.
 // Do not edit by hand; run `python tools/export_openapi.py --write`.
 
+export interface AbilityCheckRequest {
+  course_id: number;
+  kg_id?: number | null;
+  kg_node_uid: string;
+  kg_node_name?: string | null;
+  dimension: "remember" | "understand" | "operate" | "transfer" | "explain";
+  recalled_text?: string | null;
+  small_question_correct?: boolean;
+  saw_answer?: boolean;
+  explained_text?: string | null;
+  explained_without_reference?: boolean;
+  follow_up_available?: boolean;
+  follow_up_answered?: boolean;
+  used_reference?: boolean;
+}
+
+export interface AbilityCheckResponse {
+  dimension: "remember" | "understand" | "operate" | "transfer" | "explain";
+  recorded: "independent" | "helped" | "practiced" | "ignored";
+  independent?: boolean;
+  status?: "unseen" | "helped" | "just_learned" | "steady" | null;
+  reason?: string;
+  matched_key_points?: string[];
+  missing_key_points?: string[];
+}
+
+export interface AbilityDimensionOut {
+  id: "remember" | "understand" | "operate" | "transfer" | "explain";
+  label: string;
+  description?: string;
+}
+
+export interface AbilityMasteryItem {
+  id?: number | null;
+  course_id: number;
+  kg_id?: number | null;
+  kg_node_uid: string;
+  kg_node_name?: string | null;
+  dimension: "remember" | "understand" | "operate" | "transfer" | "explain";
+  dimension_label: string;
+  status: "unseen" | "helped" | "just_learned" | "steady";
+  status_label: string;
+  evidence_count?: number;
+  independent_count?: number;
+  helped_count?: number;
+  last_evidence_at?: string | null;
+  last_independent_at?: string | null;
+  basis?: string;
+}
+
+export interface AbilityProfileResponse {
+  items?: AbilityMasteryItem[];
+  summary?: AbilityProfileSummary;
+  dimensions?: AbilityDimensionOut[];
+}
+
+export interface AbilityProfileSummary {
+  total_items?: number;
+  by_status?: Record<string, number>;
+  by_dimension?: Record<string, number>;
+}
+
 export interface AcceptRuntimeTurn {
   request_id: string;
   course_id?: number | null;
@@ -18,6 +80,18 @@ export interface AcceptRuntimeTurn {
   visual_focus?: RuntimeVisualFocus | null;
   expected_revision?: number | null;
   expected_teaching_version?: number | null;
+}
+
+export interface Action {
+  action: "review";
+  version: number;
+  request_id: string;
+  confirmed: boolean;
+}
+
+export interface ActionReceipt {
+  result: Record<string, unknown>;
+  receipt: WriteReceiptOut;
 }
 
 export interface ActivityReviewRead {
@@ -147,7 +221,7 @@ export interface CancelRuntimeExecution {
 
 export interface CardSkipItem {
   kg_node_name: string;
-  reason: "not_in_graph" | "exists" | "identity_conflict";
+  reason: "not_in_graph" | "exists" | "identity_conflict" | "ambiguous_or_missing_node";
 }
 
 export interface ChapterProgress {
@@ -252,6 +326,11 @@ export interface CoachingTurnRead {
   proposal?: "retry_practice" | null;
 }
 
+export interface ConfirmAttachmentBody {
+  base_node_uid?: string | null;
+  base_node_name?: string | null;
+}
+
 export interface ConfirmGoal {
   expected_turn: number;
   option_uid?: string | null;
@@ -352,6 +431,10 @@ export interface CourseStatus {
   next_step?: SectionStatus | null;
   headline?: string;
   attention?: CourseAttentionItem[];
+  source_counts?: Record<string, number>;
+  truncated?: boolean;
+  truncated_sources?: string[];
+  study_time_days?: Record<string, number>;
   route_version?: string;
 }
 
@@ -384,6 +467,20 @@ export interface CourseStatusLearner {
   mastery_sections?: number;
   evidence_strength?: "strong" | "medium" | "weak" | "insufficient";
   has_records?: boolean;
+  operation_total?: number;
+  operation_correct?: number;
+  operation_wrong?: number;
+  operation_independent_correct?: number;
+  operation_helped_correct?: number;
+  operation_first_wrong_total?: number;
+  exam_question_total?: number;
+  study_time_seconds?: number;
+  study_time_capped_total?: number;
+  review_grade_total?: number;
+  reflection_total?: number;
+  strategy_attempt_total?: number;
+  process_event_total?: number;
+  personal_evidence_total?: number;
 }
 
 export interface CourseStatusRequest {
@@ -602,6 +699,7 @@ export interface EvidenceSource {
   label: string;
   count?: number;
   last_at?: string | null;
+  truncated?: boolean;
 }
 
 export interface EvidenceUnknown {
@@ -730,6 +828,11 @@ export interface ExerciseSubmissionResponse {
   misconception_id?: string | null;
   created_at: string;
   receipt?: WriteReceiptOut | null;
+}
+
+export interface Favorite {
+  version: number;
+  favorite: boolean;
 }
 
 export interface GenerateFromNoteRequest {
@@ -1642,6 +1745,8 @@ export interface MaterialDetail {
   filename: string;
   has_content: boolean;
   created_at?: string | null;
+  attached_count?: number;
+  pending_attachment_count?: number;
   content?: string | null;
 }
 
@@ -1656,6 +1761,8 @@ export interface MaterialSummary {
   filename: string;
   has_content: boolean;
   created_at?: string | null;
+  attached_count?: number;
+  pending_attachment_count?: number;
 }
 
 export interface MemoryAnchor {
@@ -1772,6 +1879,12 @@ export interface MergeNoteRequest {
   target_graph_id?: number | null;
 }
 
+export interface MergeTextBody {
+  filename?: string;
+  content: string;
+  target_graph_id?: number | null;
+}
+
 export interface MessageGoalSession {
   request_id: string;
   message: string;
@@ -1862,6 +1975,57 @@ export interface MigrationConfirmRequest {
 export interface MigrationPlanRequest {
   old_graph_id: number;
   new_graph_id: number;
+}
+
+export interface MisconceptionCandidate {
+  rule_id: string;
+  method: string;
+  kg_node_uid?: string | null;
+  kg_node_name?: string | null;
+  title: string;
+  kind: "simulate" | "misconception";
+  guess: string;
+  wrong_behavior: string;
+  observable: string;
+  support: string;
+  refutation: string;
+  probe: string;
+  source: string;
+  simulation?: Record<string, unknown> | null;
+  basis?: Record<string, unknown>;
+}
+
+export interface MisconceptionFeedbackRequest {
+  course_id?: number | null;
+  kg_id?: number | null;
+  kg_node_uid?: string | null;
+  kg_node_name?: string | null;
+  method?: string | null;
+  rule_ids?: string[];
+  choice: "confirmed" | "rejected" | "other";
+  own_words?: string | null;
+  client_event_id?: string | null;
+}
+
+export interface MisconceptionFeedbackResponse {
+  recorded: boolean;
+  choice: "confirmed" | "rejected" | "other";
+  rule_ids?: string[];
+  own_words_saved?: boolean;
+  message?: string;
+}
+
+export interface MisconceptionMatchRequest {
+  method?: string | null;
+  kg_node_uid?: string | null;
+  kg_node_name?: string | null;
+  observation?: unknown;
+}
+
+export interface MisconceptionMatchResponse {
+  status: "candidates" | "none";
+  message: string;
+  candidates?: MisconceptionCandidate[];
 }
 
 export interface MistakeInsightResponse {
@@ -2198,6 +2362,7 @@ export interface PreferenceOut {
   examples_first?: boolean;
   pace?: "slow" | "normal" | "fast";
   personalization: boolean;
+  process_recording_enabled?: boolean;
 }
 
 export interface PreferenceUpdate {
@@ -2209,6 +2374,46 @@ export interface PreferenceUpdate {
   examples_first?: boolean | null;
   pace?: "slow" | "normal" | "fast" | null;
   personalization?: boolean | null;
+  process_recording_enabled?: boolean | null;
+}
+
+export interface Preferences {
+  trigger?: "smart" | "active" | "explicit";
+  complexity?: "simple" | "standard" | "detailed";
+  motion?: "normal" | "reduced" | "manual";
+  layout?: "auto" | "inline" | "split";
+  code?: "auto" | "first" | "hidden";
+}
+
+export interface ProcessEventBatchRequest {
+  events: ProcessEventIn[];
+}
+
+export interface ProcessEventBatchResponse {
+  accepted: number;
+  ignored: number;
+  rejected: number;
+}
+
+export interface ProcessEventIn {
+  event_type: string;
+  client_event_id: string;
+  occurred_at: string;
+  source_type: string;
+  source_id?: string | null;
+  course_id?: number | null;
+  kg_id?: number | null;
+  kg_node_uid?: string | null;
+  kg_node_name?: string | null;
+  payload?: Record<string, unknown> | null;
+}
+
+export interface ProcessSummaryResponse {
+  course_id?: number | null;
+  total?: number;
+  by_event_type?: Record<string, number>;
+  by_source_type?: Record<string, number>;
+  last_event_at?: string | null;
 }
 
 export interface QuestionAnswerRequest {
@@ -2278,7 +2483,7 @@ export interface RecommendationResponse {
   course_id: number;
   status: "ready" | "empty" | "exhausted";
   mode: "new" | "retry" | "none";
-  reason_code: "weak_new" | "mistake_new" | "new_question" | "wrong_retry" | "no_questions" | "all_excluded" | "completed";
+  reason_code: "weak_new" | "mistake_new" | "new_question" | "wrong_retry" | "skipped_retry" | "no_questions" | "all_excluded" | "completed";
   reason: string;
   question?: RecommendedQuestion | null;
   evidence?: RecommendationEvidence;
@@ -2334,6 +2539,18 @@ export interface ReflectionOut {
   feedback?: ReflectionFeedback;
   self_rating?: number | null;
   created_at: string;
+}
+
+export interface Request {
+  request_id: string;
+  source: Source;
+  instruction: string;
+  selection?: string | null;
+  mode: "auto" | "manual" | "explicit" | "edit" | "retry";
+  app_id?: string | null;
+  base_version?: number | null;
+  state_revision?: number | null;
+  force_new?: boolean;
 }
 
 export interface RequestTutoring {
@@ -2407,6 +2624,12 @@ export interface ResolveTarget {
   action?: string;
   constraints?: string[];
   node_uid?: string | null;
+}
+
+export interface Restore {
+  target_version: number;
+  expected_head: number;
+  request_id: string;
 }
 
 export interface ResumeRuntimeWait {
@@ -2804,6 +3027,12 @@ export interface RuntimeVersionPolicy {
   retirement_condition: string;
 }
 
+export interface RuntimeVisualFallback {
+  title: string;
+  steps?: Record<string, unknown>[];
+  message?: string;
+}
+
 export interface RuntimeVisualFocus {
   base_turn_id?: string | null;
   artifact_id?: string | null;
@@ -2818,6 +3047,7 @@ export interface RuntimeVisualGenerationResult {
   status: "generated" | "skipped" | "failed";
   reason?: string | null;
   snapshot?: RuntimeTurnSnapshot | null;
+  fallback?: RuntimeVisualFallback | null;
 }
 
 export interface RuntimeWait {
@@ -2895,6 +3125,24 @@ export interface SectionEvidence {
   refs?: string[];
   sources?: string[];
   checkpoint_feedback?: CheckpointFeedback | null;
+  operation_total?: number;
+  operation_correct?: number;
+  operation_wrong?: number;
+  operation_independent_correct?: number;
+  operation_helped_correct?: number;
+  operation_first_wrong_total?: number;
+  operation_last_at?: string | null;
+  exam_question_total?: number;
+  study_time_seconds?: number;
+  study_time_capped_total?: number;
+  review_grade_total?: number;
+  reflection_total?: number;
+  strategy_attempt_total?: number;
+  process_event_total?: number;
+  process_event_counts?: Record<string, number>;
+  personal_evidence_total?: number;
+  personal_items?: EvidenceItem[];
+  source_counts?: Record<string, number>;
 }
 
 export interface SectionOption {
@@ -2966,6 +3214,29 @@ export interface SkillRunSource {
   version: string;
 }
 
+export interface Slot {
+  slot_id: string;
+  status: string;
+  app_id: string;
+  version: number;
+}
+
+export interface Snapshot {
+  job_id: string;
+  slots: Slot[];
+  status: string;
+  cursor: number;
+  sequence: number;
+  code: string | null;
+  clarification?: string | null;
+}
+
+export interface Source {
+  kind: "workspace" | "wrong" | "material" | "diagnosis";
+  id: string;
+  revision?: string | null;
+}
+
 export interface SpineAction {
   kind?: "continue_task" | "start_task" | "review" | "verify" | "plan" | "none";
   title?: string;
@@ -3031,6 +3302,23 @@ export interface StartGoalSession {
   request_id: string;
   course_id: number;
   goal: string;
+}
+
+export interface State {
+  schema: string;
+  revision: number;
+  last_seq: number;
+  snapshot: Record<string, unknown>;
+}
+
+export interface StateAnswer {
+  answer: string;
+  revision: number;
+}
+
+export interface StateQuestion {
+  question: string;
+  revision: number;
 }
 
 export interface StrategyAttemptList {
@@ -3450,6 +3738,9 @@ export interface TimeLogItem {
   started_at: string;
   ended_at: string;
   meta?: Record<string, unknown> | null;
+  question_id?: number | null;
+  effective_seconds?: number | null;
+  effective_capped?: boolean;
 }
 
 export interface TokenResponse {
@@ -3522,6 +3813,40 @@ export interface VideoNoteSummary {
   llm_calls?: number | null;
   markdown?: string | null;
   created_at?: string | null;
+}
+
+export interface VisualDetail {
+  app_id: string;
+  version: number;
+  head_version: number;
+  parent: number | null;
+  source: Source;
+  title: string;
+  instruction: string;
+  favorite: boolean;
+  verification: Record<string, unknown>;
+  created: number;
+  artifact: Record<string, unknown>;
+  state: State | null;
+  topic?: string | null;
+}
+
+export interface VisualPage {
+  items: VisualSummary[];
+  cursor: number | null;
+}
+
+export interface VisualSummary {
+  app_id: string;
+  version: number;
+  head_version: number;
+  parent: number | null;
+  source: Source;
+  title: string;
+  instruction: string;
+  favorite: boolean;
+  verification: Record<string, unknown>;
+  created: number;
 }
 
 export interface VisualValidationRequest {
@@ -3648,7 +3973,7 @@ export interface WeeklyReportResponse {
 
 export interface WriteReceiptOut {
   request_id: string;
-  kind: "practice" | "operation" | "review_grade" | "assistant" | "assistant_probe";
+  kind: "practice" | "operation" | "review_grade" | "visual_review" | "assistant" | "assistant_probe";
   status: "synced" | "pending" | "blocked";
   effects: Record<string, "success" | "pending" | "blocked" | "not_applicable">;
   reason?: string | null;

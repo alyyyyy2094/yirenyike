@@ -1,0 +1,317 @@
+"""教学应用生成、独立审查和有限修复。任务持久化与租约由 visual_store 负责。"""
+import asyncio
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from html.parser import HTMLParser
+
+from fastapi import HTTPException
+
+from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
+from app.services.planning_client import PlanningClient
+from app.services.visual_oracle import TRAVERSAL_SCHEMAS, reference_cases, traversal_cases
+
+_ROOT = Path(__file__).resolve().parents[3] / "frontend"
+_FORBIDDEN = re.compile(
+    r"\b(?:location|postMessage|parent|opener|"
+    r"indexedDB|sendBeacon|RTCPeerConnection|WebTransport|EventSource|Worker|eval|(?-i:Function))\s*[.(=,\[]",
+    re.I,
+)
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+class FragmentGuard(HTMLParser):
+    """按标签边界检查，避免把脚本内的 i<a.length 当作超链接。"""
+
+    def handle_decl(self, decl):
+        raise ValueError("制品不得包含文档声明")
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"html", "head", "body", "meta", "base", "a", "area", "frame", "portal",
+                   "link", "iframe", "object", "embed", "form"}:
+            raise ValueError(f"禁止标签 {tag}")
+        for key, value in attrs:
+            if key in {"src", "href", "xlink:href", "srcset", "action", "formaction", "ping"}:
+                if not (value and (value.startswith("#") or
+                        (tag == "img" and value.startswith(("data:image/png;", "data:image/jpeg;"))))):
+                    raise ValueError(f"禁止外部资源属性 {key}")
+
+
+def check_html(html):
+    if not html.strip() or len(html.encode()) > 65536:
+        raise ValueError("制品为空或过大")
+    guard = FragmentGuard()
+    guard.feed(html)
+    guard.close()
+    for rule in (_CANVAS_API, _CANVAS_FORBIDDEN, _FORBIDDEN):
+        for match in rule.finditer(html):
+            if (match[0].strip().startswith("parent") and match[0].endswith("=")
+                    and re.search(r"\b(?:let|const|var)\s+$", html[:match.start()])):
+                continue
+            raise ValueError(f"禁止标签或接口 {match[0][:30]}，位置 {match.start()}，请使用本地安全实现")
+
+
+async def inspect_browser(html, cases):
+    check_html(html)
+    discover = cases is None
+    env = {k: v for k, v in os.environ.items() if k.upper() in {
+        "PATH", "SYSTEMROOT", "TEMP", "TMP", "WINDIR", "LOCALAPPDATA", "PROGRAMFILES",
+        "PROGRAMFILES(X86)", "COMSPEC", "USERPROFILE", "PATHEXT",
+    }}
+    proc = subprocess.Popen([
+        shutil.which("node") or "node", "tools/visual-check.mjs"], cwd=_ROOT, env=env,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    # Windows 的 SelectorEventLoop 不支持 asyncio 子进程。管道读写放在线程，取消仍终止进程。
+    data = json.dumps(dict(html=html, cases=[{}] if discover else cases, discover=discover)).encode()
+    try:
+        raw, _ = await asyncio.wait_for(asyncio.to_thread(proc.communicate, data), timeout=80)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            await asyncio.to_thread(proc.wait)
+    if proc.returncode or not raw or len(raw) > 200000:
+        raise ValueError("浏览器检查未完成，请核对控件选择器与加载状态")
+    observations = json.loads(raw)
+    if isinstance(observations, dict) and observations.get("failed"):
+        raise ValueError("浏览器动作未完成：" + str(observations.get("lastAction")))
+    if discover:
+        return observations[0]
+    if not cases or len(observations) != 2 * len(cases):
+        raise ValueError("缺少实际运行记录")
+    return observations
+
+
+def repair_feedback(failures, cases, reference_count):
+    """保留每个失败用例的首批差异，完整预期仍由验证器持有。"""
+    reports = []
+    for row in failures:
+        report = {k: v for k, v in row.items() if k not in {"trace", "mismatches"}}
+        differences = row.get("mismatches", [])
+        report["mismatch_count"] = len(differences)
+        report["mismatches"] = [{k: v for k, v in diff.items() if k != "keys" or i == 0}
+                                for i, diff in enumerate(differences[:3])]
+        reports.append(report)
+    return dict(first_failure=reports[0], other_failures=reports[1:], cases=cases,
+                reference_count=reference_count)
+
+
+class BudgetExceeded(ValueError):
+    """耗尽额度时不得再安排修复。"""
+
+
+async def generate(payload, progress=None):
+    client = PlanningClient()
+    uid = payload["stu_id"]
+    context = dict(payload["context"], preferences=payload.get("preferences", {}))
+    context["evidence_index"] = {k: k for k in ("evidence", "knowledge_pack", "question", "diagnosis", "excerpt")
+                                 if context.get(k)}
+    base = {key: payload.get(key) for key in ("source", "mode", "selection")}
+    base.update(student_id=str(uid), context=context,
+                instruction=payload["instruction"] or context.get("original") or "根据来源设计教学实验")
+    if payload.get("mode") == "auto" and context.get("original"):
+        base["instruction"] = context["original"]
+    if payload.get("previous"):
+        base["previous"] = {k: payload["previous"].get(k) for k in ("title", "artifact", "state")}
+    usage = dict(payload.get("usage") or dict(calls=0, tokens=0, repairs=0))
+
+    async def account(delta):
+        if payload.get("record_usage"):
+            await payload["record_usage"](dict(usage), delta)
+
+    async def stage(name):
+        if progress:
+            await progress(name)
+
+    reserved = 0
+
+    async def call(phase, **kwargs):
+        nonlocal reserved
+        # 多槽并发前同步预占，按载荷字节估算，修复必须给随后的审查留出空间。
+        size = len(json.dumps({**base, **kwargs}, ensure_ascii=False).encode())
+        estimate = size // 3 + (6000 if phase in {"compose", "repair"} else 3000)
+        followup = 1 if phase == "repair" else 0
+        if usage["calls"] + followup >= 16 or usage["tokens"] + reserved + estimate + followup * 9000 > 100000:
+            raise BudgetExceeded("调用预算耗尽")
+        reserved += estimate
+        usage["calls"] += 1
+        await account(1)
+        try:
+            result = await client._post("/visual-apps/" + phase, {**base, **kwargs},
+                                    student=uid, timeout=150, max_bytes=240000, label="教学应用")
+        except Exception:
+            # 已返回异常的请求不再在途。保留调用计数，缺失的令牌统计单独标记。
+            usage["unknown_calls"] = usage.get("unknown_calls", 0) + 1
+            await account(-1)
+            raise
+        finally:
+            reserved -= estimate
+        cost = result.pop("usage", {})
+        usage["tokens"] += sum(cost.get(k, 0) for k in ("prompt_tokens", "completion_tokens"))
+        await account(-1)
+        if usage["tokens"] > 100000:
+            raise BudgetExceeded("用量超过预算")
+        return result
+
+    await stage("planning")
+    try:
+        plan = await call("plan")
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            raise
+        plan = await call("plan", issues=["请严格核对计划字段、非空约定及验收条件。"])
+    slots = plan["plan"]["slots"]
+    if not slots:
+        payload["clarification"] = plan["plan"].get("clarification", "").strip()
+        return []
+    if len(slots) > 4 or (payload.get("previous") and len(slots) != 1):
+        raise ValueError("应用数量不匹配")
+    # 证据编号只允许引用服务端投影中的已知事实。
+    allowed_refs = set(context.get("evidence_index", {}))
+    if any(set(s.get("evidence_refs", ())) - allowed_refs for s in slots):
+        raise ValueError("计划引用未知证据")
+    plan_hash = digest(plan)
+
+    async def build(slot):
+        common = dict(intent=plan["intent"], slot=slot, plan_hash=plan_hash)
+        # 首次响应不符合制品协议时没有可供补丁使用的完整代码，按原计划重建。
+        while True:
+            try:
+                product = await call("compose", **common)
+                break
+            except HTTPException as exc:
+                if exc.status_code != 503 or usage["repairs"] >= 2:
+                    raise
+                usage["repairs"] += 1
+                await stage("repairing")
+                common = {**common, "issues": ["上轮未取得完整制品，请精简装饰并保留全部教学交互。"]}
+        common.pop("issues", None)
+
+        async def repair(current, issues):
+            if usage["repairs"] >= 2:
+                raise ValueError("修复预算耗尽")
+            usage["repairs"] += 1
+            await stage("repairing")
+            try:
+                fixed = await call("repair", artifact=current, issues=issues, **common)
+                if digest(fixed) != digest(current):
+                    return fixed
+            except HTTPException as exc:
+                if exc.status_code != 503:
+                    raise
+            if usage["repairs"] >= 2:
+                raise ValueError("修复未产生有效变更")
+            usage["repairs"] += 1
+            return await call("repair", artifact=current,
+                              issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
+
+        cases = None
+        reference = None
+        seen = set()
+        while True:
+            if (product["slot_id"], product["plan_hash"], product["runtime_version"],
+                product["state_schema"]) != (slot["id"], plan_hash, "2", slot["state_schema"]):
+                raise ValueError("制品与计划不一致")
+            html = product["html"]
+            try:
+                check_html(html)
+                if reference is None:
+                    reference = ([] if slot["state_schema"] in TRAVERSAL_SCHEMAS else
+                                 reference_cases(base["instruction"], product, slot=slot, multi=len(slots) > 1))
+            except ValueError as exc:
+                product = await repair(product, {"error": str(exc), "instruction": "按错误位置修正，局部变量换成无冲突命名。"})
+                continue
+            if digest(product) in seen:
+                raise ValueError("修复未改变制品")
+            seen.add(digest(product))
+            await stage("validating")
+            if cases is None:
+                if (slot["delivery"] == "static" and not slot["required_actions"]
+                        and slot["state_schema"] not in TRAVERSAL_SCHEMAS):
+                    cases = [dict(name="静态呈现", steps=[], expected={})]
+                else:
+                    initial = await inspect_browser(html, None)
+                    if initial.get("error") or not initial.get("controls") or initial.get("initial") is None:
+                        product = await repair(product, {
+                            "error": "请检查初始化异常，确保存在可操作控件，并在首次渲染立即上报受限快照。",
+                            "observed": initial})
+                        continue
+                    try:
+                        reference = reference or traversal_cases(initial["initial"], slot["state_schema"])
+                    except ValueError as exc:
+                        if payload.get("on_evidence"):
+                            await payload["on_evidence"](slot["id"], {"error": str(exc)})
+                        product = await repair(product, {"error": str(exc), "observed": initial})
+                        continue
+                    try:
+                        cases = (await call("tests", artifact=product, observations=initial, **common))["cases"]
+                    except HTTPException as exc:
+                        if exc.status_code != 503:
+                            raise
+                        cases = (await call("tests", artifact=product, observations=initial, **common,
+                                            issues=["请复核动作数量、选择器和非空预期"]))["cases"]
+                    if slot.get("risk") == "high" and not reference:
+                        # 在观察执行结果之前冻结独立复算后的用例，修复不得改动它。
+                        cases = (await call("tests", artifact=product, observations=initial,
+                                            issues={"candidate_cases": cases}, **common))["cases"]
+            try:
+                suite = reference + cases
+                runs = await inspect_browser(html, suite)
+                evidence = dict(cases=suite, runs=runs)
+                if all(row["ok"] for row in runs):
+                    try:
+                        audit = await call("review", observations=evidence, artifact=product, **common)
+                    except HTTPException as exc:
+                        if exc.status_code != 503:
+                            raise
+                        audit = await call("review", observations=evidence, artifact=product,
+                                           issues=["逐项审查并返回精确的验收编号，理由限120字。"], **common)
+                    checks = audit["checks"]
+                    if (audit["verdict"] == "pass" and checks and
+                            all(c["status"] == "pass" for c in checks) and
+                            {c["id"] for c in checks} == {a["id"] for a in slot["acceptance"]}):
+                        if payload.get("on_evidence"):
+                            await payload["on_evidence"](slot["id"], {**evidence, "review": audit})
+                        return dict(slot_id=slot["id"], title=product["title"], artifact=product,
+                                    verification=dict(scope="limited", validator="browser-v2",
+                                                      digest=digest(product), checks=checks,
+                                                      plan_hash=plan_hash, slot=slot, intent=plan["intent"],
+                                                      tested=[c["name"] for c in suite],
+                                                      screenshots=[r["after"] for r in runs],
+                                                      data_policy=plan["intent"]["data_policy"]))
+                    evidence["review"] = audit
+            except BudgetExceeded:
+                raise
+            except ValueError as exc:
+                evidence = {"error": str(exc)[:150], "cases": cases}
+            if payload.get("on_evidence"):
+                await payload["on_evidence"](slot["id"], evidence)
+            if "runs" in evidence:
+                failures = [r for r in evidence["runs"] if not r["ok"]]
+                if failures:
+                    evidence = repair_feedback(failures, cases, len(reference))
+            if "review" in evidence:
+                evidence = {"review": evidence["review"], "examples": cases,
+                            "observed": [r["layout"] for r in runs[:2]]}
+            product = await repair(product, evidence)
+
+    await stage("composing")
+    results = await asyncio.gather(*(build(slot) for slot in slots), return_exceptions=True)
+    good = [r for r in results if isinstance(r, dict)]
+    if usage["tokens"] > 100000:
+        raise BudgetExceeded("用量超过预算")
+    if not good:
+        raise ValueError("无可安全发布的制品") from results[0]
+    for result in good:
+        result["verification"]["usage"] = usage
+        if len(good) != len(slots):
+            result["status"] = "degraded"
+    return good

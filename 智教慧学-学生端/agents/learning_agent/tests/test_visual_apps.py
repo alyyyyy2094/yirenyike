@@ -1,0 +1,106 @@
+"""教学应用五阶段协议与负向审核。"""
+import json
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import httpx
+from pydantic import SecretStr
+
+from learning_agent.service import create_app
+from learning_agent.settings import ModelSettings
+
+SLOT = dict(id="s1", section_id="main", delivery="canvas", form="操作实验",
+            required_actions=["入栈"], acceptance=[dict(id="limit", check="栈满时不写入")],
+            evidence_refs=[], state_schema="demo.v1", risk="high")
+INTENT = dict(goal="共享存储", required=["相向增长"], excluded=["固定分区"],
+              data_policy="illustrative", givens=[], convention="下标从零开始", assumptions=[], supersedes=[])
+
+
+class VisualApps(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        settings = ModelSettings(api_key=SecretStr("test"))
+        app = create_app(settings, SecretStr("secret"))
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                        headers={"X-Service-Token": "secret", "X-Student-ID": "42"})
+        self.addAsyncCleanup(self.client.aclose)
+        self.body = dict(student_id="42", instruction="共享栈演示")
+
+    async def call(self, phase, output, code=200):
+        with patch("learning_agent.visual_apps.DeepSeekTransport.complete",
+                   return_value=SimpleNamespace(content=json.dumps(output), prompt_tokens=10,
+                                                completion_tokens=20)) as model:
+            response = await self.client.post("/visual-apps/" + phase, json=self.body)
+            if model.called:
+                self.prompt = model.call_args.args[0][0]["content"]
+            self.assertEqual(response.status_code, code, response.text)
+            if code == 200:
+                self.assertNotIn("student_id", model.call_args.args[0][1]["content"])
+                self.assertEqual(model.call_args.kwargs["retries"], 0)
+                self.assertEqual(response.json()["usage"]["completion_tokens"], 20)
+            return response.json()
+
+    async def test_no_external_evidence(self):
+        slot = {k: v for k, v in SLOT.items() if k != "evidence_refs"}
+        result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[slot])))
+        self.assertEqual(result["plan"]["slots"][0]["evidence_refs"], [])
+
+    async def test_phases(self):
+        result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT])))
+        self.assertEqual(result["intent"]["original"], self.body["instruction"])
+        self.body.update(slot=SLOT, plan_hash="abc", intent=result["intent"])
+        product = dict(title="实验", html='<button id="push">向左栈压入一个元素</button>')
+        artifact = await self.call("compose", product)
+        self.assertEqual(artifact["plan_hash"], "abc")
+        self.body.update(artifact=artifact)
+        await self.call("tests", dict(cases=[dict(name="入栈", steps=[dict(action="click", selector="#push")],
+                                                  expected=dict(left=0))]))
+        self.body.update(observations=[dict(left=-1)])
+        failed = dict(id="limit", status="fail", reason="未变化")
+        await self.call("review", dict(verdict="fail", checks=[failed]))
+        self.body.update(issues=[failed])
+        await self.call("repair", product)
+        patched = await self.call("repair", {"changes": [{"before": "向左", "after": "向右"}]})
+        self.assertIn("向右", patched["html"])
+        await self.call("repair", {"changes": [{"before": "不存在", "after": "向右"}]}, 503)
+
+    async def test_explanation(self):
+        self.body.update(context={"snapshot": {"left": -1}})
+        await self.call("explain", {"answer": "左栈为空。"})
+        await self.call("explain", {"answer": "说明", "score": 1}, 503)
+
+    async def test_invalid(self):
+        await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT, SLOT])), 503)
+        self.body.update(slot=SLOT, plan_hash="abc", artifact={"title": "演示"})
+        await self.call("compose", dict(title="实验", html="字" * 22000), 503)
+        await self.call("tests", dict(cases=[dict(name="错误", steps=[dict(action="eval", selector="x")],
+                                                  expected={"x": True})]), 503)
+        for key in ("limit", "other"):
+            await self.call("review", dict(verdict="pass", checks=[dict(id=key, status="pass", reason="自报")]), 503)
+
+    async def test_identity(self):
+        self.body.update(student_id="43")
+        await self.call("plan", {}, 403)
+        self.body.update(student_id="42", permissions={"write": True})
+        await self.call("plan", {}, 422)
+
+    async def test_slot_protocol_survives_repair(self):
+        product = dict(title="模拟", html='<button id="step">执行下一步操作</button>')
+        self.body.update(instruction="共享栈和队列分别演示", slot=SLOT, plan_hash="abc")
+        await self.call("compose", product)
+        self.assertNotIn("本次必须首先输出 shared_stack", self.prompt)
+        self.body.update(instruction="容量改为12", slot=dict(SLOT, state_schema="shared.stack.v1"),
+                         artifact=product, issues={"error": "容量不符"})
+        await self.call("repair", product)
+        self.assertIn("本次必须首先输出 shared_stack", self.prompt)
+
+    async def test_replanning_keeps_contract(self):
+        result = dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT]))
+        await self.call("plan", result)
+        self.assertNotIn("上次规划未通过", self.prompt)
+        self.body.update(issues=["请核对计划字段"])
+        await self.call("plan", result)
+        self.assertIn("上次规划未通过", self.prompt)
+        self.assertIn("不可删去目标", self.prompt)
+        invalid = dict(SLOT, state_schema="非法标识")
+        await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[invalid])), 503)

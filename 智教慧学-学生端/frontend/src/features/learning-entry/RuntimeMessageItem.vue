@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VisualLab from '@/features/visual-apps/VisualLab.vue'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { layout, type LessonBlock, LEGACY_VISUAL_TOOLS } from './lesson/layout'
 import type { RuntimeTurnSnapshot, RuntimeVisualFallback, RuntimeVisualFocus } from '@/api/teachingRuntime'
@@ -23,6 +24,7 @@ const props = defineProps<{
   taskMode: boolean
   canStartGoal: boolean
   canActivateWait: (snapshot: RuntimeTurnSnapshot) => boolean
+  labTrigger?: {auto?:boolean; selection?:string; jobId?:string}
   visualPending?: boolean
   visualError?: string
   visualFallback?: RuntimeVisualFallback | null
@@ -200,6 +202,8 @@ const sourceLabels = computed(() => props.item.role === 'assistant' ? replySourc
           </ul>
         </div>
       </template>
+      <VisualLab v-if="item.role==='assistant' && item.scenarioTurn" kind="workspace"
+        :key="item.scenarioTurn" :id="item.scenarioTurn" :trigger="labTrigger" :disabled="!!waitId || archived" />
       <p v-if="props.visualPending" class="runtime-visual-pending" role="status">正在生成互动图示…</p>
       <GeneratedFallback v-if="props.visualFallback" :fallback="props.visualFallback"
         @retry="emit('retryVisual', props.item.scenarioTurn || '')" />

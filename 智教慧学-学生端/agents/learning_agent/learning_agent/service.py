@@ -42,6 +42,7 @@ from .signing import (
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, RoleRejected, TrustedContext
 from .teaching_step import TeachingStepInput, decide_teaching_step, stream_teaching_step
 from .tool_decision import ToolDecisionAgent, ToolDecisionRequest
+from . import visual_apps
 from .visual_generation import VisualGenerateInput, VisualPlanInput, run_visual_generate, run_visual_plan
 from .workspace_step import WorkspaceStepInput, decide_workspace_step
 
@@ -331,6 +332,18 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
         except (RoleRejected, ValueError):
             logger.exception("capability_route_failed")
             raise HTTPException(503, "能力路由模型暂不可用或未返回有效结果。") from None
+
+    @app.post("/visual-apps/{phase}")
+    async def visual_app(phase: visual_apps.Phase, payload: visual_apps.Request,
+                         _: None = Depends(require_service), x_student_id: str = Header(default="")):
+        verify_student(payload.student_id, x_student_id, visual_rate_limiter)
+        if not settings.api_key.get_secret_value():
+            raise HTTPException(503, "模型尚未配置")
+        try:
+            return await visual_apps.run_app(settings, phase, payload, transport=shared_transport)
+        except (RoleRejected, ValueError):
+            logger.warning("visual_app_failed phase=%s", phase)
+            raise HTTPException(503, "教学应用模型暂不可用或未返回有效结果。") from None
 
     @app.post("/visuals/plan")
     async def visual_plan(payload: VisualPlanInput, _: None = Depends(require_service),

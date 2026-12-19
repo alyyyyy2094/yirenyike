@@ -323,6 +323,10 @@ class NodesMixin:
                     scope[5:] if scope.startswith("node:") else "")
                 if node_uid:
                     arguments["node_uid"] = node_uid
+        # P5 和 P4 共用此入口，执行前及入库前都按本次原话核验。
+        state = {**state, "tool_request_text": str(
+            (state.get("current_action") or {}).get("source_message")
+            or (turn.input or {}).get("message") or "")}
         if differences := self._tool_result_differences(state, name, arguments, None):
             return await self._reject_mismatched_tool(turn, state, name, arguments, None, differences)
         section_uid = arguments.get("section_uid")

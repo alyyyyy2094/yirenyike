@@ -1,0 +1,189 @@
+import asyncio
+
+import pytest
+from app.services import visual_pipeline as pipeline
+
+
+@pytest.mark.parametrize("code", ["<iframe>", "<script>fetch('/')</script>", "<meta http-equiv=refresh>",
+                                  "<script>new Function('x')</script>", "<a href='/'>"])
+def test_untrusted(code):
+    with pytest.raises(ValueError):
+        pipeline.check_html(code)
+
+
+def test_fragment_boundaries():
+    pipeline.check_html("<script>const parent = 3; for(let i=0;i<a.length;i++)run(i)</script>")
+    for code in ("<A href='#x'>", "<script>parent.location='x'</script>",
+                 "<img src=https://example.org>", "<svg><use href='//external'/></svg>"):
+        with pytest.raises(ValueError):
+            pipeline.check_html(code)
+
+
+def test_repair_retains_original_oracle(monkeypatch):
+    calls = []
+    runs = []
+    slot = {"id": "abc", "state_schema": "v1", "delivery": "canvas", "acceptance": [{"id": "c"}]}
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.split("/")[-1]
+        calls.append(phase)
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        if phase == "tests":
+            return dict(cases=[dict(name="边界", expected={"x": 1})])
+        if phase == "review":
+            return dict(verdict="pass", checks=[dict(id="c", status="pass")])
+        return dict(html="<script>function run(){}</script>"+phase, runtime_version="2",
+                    title="测试", slot_id="abc", state_schema="v1", plan_hash=payload["plan_hash"])
+
+    async def browser(html, cases):
+        if cases is None:
+            return {"controls": [{"id": "x"}], "initial": {"x": 0}}
+        runs.append(cases)
+        return [dict(ok=len(runs)>1, after="hash")]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    results = asyncio.run(pipeline.generate(dict(stu_id=1, instruction="实验", context={})))
+    assert calls == ["plan", "compose", "tests", "repair", "review"]
+    assert runs[0] == runs[1]
+    assert results[0]["verification"]["usage"]["repairs"] == 1
+
+
+@pytest.mark.parametrize("failures", [1, 2, 3])
+def test_incomplete_response_retry(monkeypatch, failures):
+    events = []
+    attempts = []
+    slot = dict(id="a", state_schema="v1", delivery="static", required_actions=[],
+                acceptance=[dict(id="c")])
+
+    async def account(usage, delta):
+        events.append((usage, delta))
+
+    async def call(self, path, payload, **kwargs):
+        if path.endswith("/plan"):
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        if path.endswith("/review"):
+            return dict(verdict="pass", checks=[dict(id="c", status="pass")])
+        attempts.append(payload)
+        if len(attempts) <= failures:
+            raise pipeline.HTTPException(503)
+        return dict(html="<div>测试</div>", runtime_version="2", title="测试", slot_id="a",
+                    state_schema="v1", plan_hash=payload["plan_hash"])
+
+    async def browser(html, cases):
+        return [dict(ok=True, after="hash")]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    task = pipeline.generate(dict(stu_id=1, instruction="实验", context={}, record_usage=account))
+    if failures == 3:
+        with pytest.raises(ValueError, match="无可安全发布"):
+            asyncio.run(task)
+    else:
+        assert asyncio.run(task)[0]["slot_id"] == "a"
+    assert len(attempts) == min(3, failures+1)
+    assert sum(delta for _, delta in events) == 0
+    assert events[-1][0]["repairs"] == min(2, failures)
+    assert events[-1][0]["unknown_calls"] == failures
+
+
+@pytest.mark.parametrize("fault", [
+    "脚本初始化错误", "满栈越界", "共享栈变普通栈", "流程图变步骤卡", "复位错误",
+    "动画与数据不同步", "验证器不可用", "两次修复无效",
+])
+def test_repair_faults(monkeypatch, fault):
+    """仅模拟外部模型与浏览器边界，使用实际生成调度、验收门禁与修复预算。"""
+    repairs, evidence = [], []
+    slot = dict(id="s", state_schema="v1", delivery="canvas", acceptance=[dict(id="a")])
+    instruction = "共享栈" if fault == "共享栈变普通栈" else "演示操作"
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.split("/")[-1]
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        if phase == "tests":
+            return dict(cases=[dict(name="验证", expected={"n": 1})])
+        if phase == "review":
+            reject = not repairs and fault in ("流程图变步骤卡", "动画与数据不同步")
+            verdict = "fail" if reject else "pass"
+            return dict(verdict=verdict, checks=[dict(id="a", status=verdict, reason=fault if reject else "")])
+        if phase == "repair":
+            repairs.append(payload["issues"])
+        result = dict(html=f"<div>第{len(repairs)}轮</div>", runtime_version="2", title="实验",
+                      slot_id="s", state_schema="v1", plan_hash=payload["plan_hash"])
+        if repairs and fault == "共享栈变普通栈":
+            result["shared_stack"] = dict(capacity=4, cells="cells", left="left", right="right",
+                accepted="accepted", removed="removed", input="#input", push_left="#pl",
+                push_right="#pr", pop_left="#ol", pop_right="#or", reset="#reset")
+        return result
+
+    async def browser(html, cases):
+        if fault == "验证器不可用":
+            raise FileNotFoundError
+        if cases is None:
+            if not repairs and fault == "脚本初始化错误":
+                return dict(error="ReferenceError")
+            return dict(controls=[dict(id="push")], initial={"n": 0})
+        failed = fault == "两次修复无效" or (not repairs and fault in ("满栈越界", "复位错误"))
+        return [dict(ok=not failed, layout={}, after="hash", error=fault if failed else None)
+                for _ in range(2 * len(cases))]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    async def capture(_, event):
+        evidence.append(event)
+
+    task = pipeline.generate(dict(stu_id=1, instruction=instruction, context={},
+                                  on_evidence=capture))
+    if fault in ("验证器不可用", "两次修复无效"):
+        with pytest.raises(ValueError, match="无可安全发布"):
+            asyncio.run(task)
+        assert len(repairs) == (0 if fault == "验证器不可用" else 2)
+    else:
+        result = asyncio.run(task)
+        assert len(repairs) == 1
+        assert result[0]["artifact"]["html"] == "<div>第1轮</div>"
+        assert evidence[-1]["review"]["verdict"] == "pass"
+        assert ("shared_stack" if fault == "共享栈变普通栈" else
+                "ReferenceError" if fault == "脚本初始化错误" else fault) in str(repairs[0])
+
+
+def test_feedback_keeps_full_evidence_outside_prompt():
+    rows = [dict(name="越界", trace=["完整轨迹"], mismatches=[{"index": i} for i in range(20)])]
+    feedback = pipeline.repair_feedback(rows, [], 1)
+    assert "trace" not in feedback["first_failure"]
+    assert feedback["first_failure"]["mismatch_count"] == 20
+    assert feedback["first_failure"]["mismatches"] == rows[0]["mismatches"][:3]
+    assert len(rows[0]["mismatches"]) == 20
+
+
+def test_preflight_rejects_insufficient_budget(monkeypatch):
+    async def forbidden(*args, **kwargs):
+        pytest.fail("剩余额度不足不得发送请求")
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", forbidden)
+    with pytest.raises(pipeline.BudgetExceeded):
+        asyncio.run(pipeline.generate(dict(stu_id=1, instruction="演示", context={},
+                                           usage=dict(calls=1, tokens=99000, repairs=0))))
+def test_concurrent_slot_overrun_cannot_publish_partial(monkeypatch):
+    async def call(self, path, payload, **kwargs):
+        if path.endswith("/plan"):
+            slots = [dict(id=k, delivery="static", required_actions=[], state_schema="v1",
+                          acceptance=[{"id": "c"}]) for k in ("first", "second")]
+            return dict(intent={"data_policy": "exact"}, plan={"slots": slots})
+        if path.endswith("/review"):
+            return dict(verdict="pass", checks=[dict(id="c", status="pass")])
+        key = payload["slot"]["id"]
+        await asyncio.sleep(0)
+        return dict(slot_id=key, runtime_version="2", html="<div>示例</div>", title="示例",
+                    state_schema="v1", plan_hash=payload["plan_hash"],
+                    usage={"prompt_tokens": 100 if key == "first" else 99999})
+
+    async def browser(html, cases):
+        return [dict(ok=True, after="hash")]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    with pytest.raises(pipeline.BudgetExceeded):
+        asyncio.run(pipeline.generate(dict(stu_id=1, instruction="分组", context={})))

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { preferences, explicitlyVisual, startAlongsideText } from '@/features/visual-apps/api'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -183,13 +184,34 @@ const visualPending = generatedVisual.pending
 const visualFallbacks = generatedVisual.fallbacks
 const visualErrors = ref<Record<string, string>>({})
 
-function maybeAutoVisual(snapshot: RuntimeTurnSnapshot) {
+const labTriggers=ref<Record<string,{auto?:boolean;selection?:string;jobId?:string}>>({})
+async function maybeAutoVisual(snapshot: RuntimeTurnSnapshot) {
   if (snapshot.status !== 'finished') return
-  void generatedVisual.auto(snapshot)
+  const scope=scopeVersion
+  const flags=snapshot.result?.render_hints as Record<string,unknown>|undefined
+  if(flags?.generated_visual_auto_enabled===false||flags?.generated_visual_enabled!==true)return
+  try{
+    const prefs=await preferences()
+    if(scope===scopeVersion&&prefs.trigger!=='explicit')labTriggers.value[snapshot.turn_id]={auto:true}
+  }catch(e:any){
+    if(scope===scopeVersion&&e?.response?.status===404)void generatedVisual.auto(snapshot)
+  }
 }
 
 async function onManualVisual(turnId: string, payload: { anchor_quote: string; selected_text?: string }) {
   if (!turnId) return
+  const scope=scopeVersion
+  try{
+    await preferences()
+    if(scope===scopeVersion)labTriggers.value[turnId]={selection:payload.selected_text||payload.anchor_quote}
+    return
+  }catch(e:any){
+    if(scope!==scopeVersion)return
+    if(e?.response?.status!==404){
+      visualErrors.value[turnId]='无法连接互动实验服务'
+      return
+    }
+  }
   const result = await generatedVisual.manual(turnId, payload)
   const next = { ...visualErrors.value }
   if (result?.status === 'failed' && !result.fallback) next[turnId] = result.reason || '互动图生成失败，请重试'
@@ -366,6 +388,9 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     if (expectedScope !== scopeVersion) return false
     pendingRequest.value = null
     conversationRevision.value = accepted.revision
+    const early = clearDraft && !waitId.value && !task.value && !keepWait && !attachment
+      && !visualFocus && explicitlyVisual(label)
+      ? startAlongsideText(accepted.turn_id,()=>expectedScope===scopeVersion) : undefined
     if (!keepWait) {
       waitId.value = ''
       waitPrompt.value = ''
@@ -381,7 +406,13 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
     if (expectedScope !== scopeVersion) return false
     present(snapshot, !(keepWait && waitId.value))
-    maybeAutoVisual(snapshot)
+    if(early){
+      void early.then(jobId=>{
+        if(expectedScope!==scopeVersion||snapshot.status!=='finished'||waitId.value)return
+        if(jobId)labTriggers.value[snapshot.turn_id]={jobId}
+        else if(jobId===undefined)void maybeAutoVisual(snapshot)
+      })
+    }else void maybeAutoVisual(snapshot)
     void loadConversations()
     return !error.value && (!referenceLookup || snapshot.status === 'finished')
   } catch (exc) {
@@ -586,6 +617,7 @@ async function startConversation(expectedScope: number, keepComposer = false) {
 }
 
 async function newConversation() {
+  labTriggers.value={}
   const expectedScope = ++scopeVersion
   abortStream()
   busy.value = true
@@ -730,6 +762,7 @@ watch(() => props.taskContext?.attemptId, () => {
         :task-mode="taskContextEnabled"
         :can-start-goal="!!canStartGoal"
         :can-activate-wait="canActivateWait"
+        :lab-trigger="labTriggers[item.scenarioTurn || '']"
         :visual-pending="!!visualPending[item.scenarioTurn || '']"
         :visual-error="visualErrors[item.scenarioTurn || ''] || ''"
         :visual-fallback="visualFallbacks[item.scenarioTurn || ''] || null"

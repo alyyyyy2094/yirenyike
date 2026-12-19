@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VisualLab from '@/features/visual-apps/VisualLab.vue'
 import { STUDENT_PRACTICE_PANEL } from '@/router/paths'
 /**
  * 做题记录面板 —— 章节级分组错题列表（2026-10-08 按用户反馈改版）。
@@ -282,6 +283,7 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
                 <div class="record-stem" :title="record.question_description">
                   {{ record.question_description }}
                 </div>
+                <VisualLab kind="wrong" :id="String(record.do_id)" />
                 <div class="record-meta">
                   <span v-if="record.kg_node_name" class="aly-badge aly-badge-accent">{{ record.kg_node_name }}</span>
                   <span class="date mono">{{ formatDate(record.created_at) }}</span>
@@ -487,6 +489,8 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
 
 .record-item {
   display: flex;
+  flex-wrap: wrap;
+  .lab:has(article), .lab:has(input:enabled):has(> div:not([style*="display: none"])) {order:3;flex-basis:100%}
   align-items: center;
   justify-content: space-between;
   gap: 14px;

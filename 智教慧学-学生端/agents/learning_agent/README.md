@@ -248,6 +248,7 @@ learning_agent/
 | tutoring | `section_tutoring` | `POST /tutor-section` | specialized |
 | tutoring | `example_intent` | `POST /extract-drawing-intent` | specialized |
 | tutoring | `visual_plan` | `POST /visuals/plan` | specialized |
+| tutoring | `visual_app` | `POST /visual-apps/{phase}` | specialized |
 | tutoring | `visual_generate` | `POST /visuals/generate` | specialized |
 
 服务级端点为 `GET /health` 与受服务令牌保护的 `GET /capabilities`。三者共用一个运行包，不新增三个服务或 LLM 监督器；局部重规划是 planning 的 fallback，不是独立角色。后端确定性控制器掌握角色调用和业务推进；旧角色工具口仍是声明；新增 tool_decision 由后端工具循环实际执行，原 JWT MCP 与限时委托 MCP 共用执行器，不给模型业务写权限。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。`describe-roles` 查看三角色状态，`describe-capabilities` 查看完整注册表。
@@ -312,3 +313,23 @@ learning_agent/
 协调者使用 `find_reference` 结果中的标题、发布者、语言、出处和状态选择下一步。在线发现条目标为待核。资料导读用于说明原站导航，引用需有受授权的原文证据。
 
 `review_open_answer` 仅在学生请点评本人作答时列入允许的动作。用学生完整原话，选择概念、推理、证明、复杂度、程序或写作量表。按结论、依据、边界给可核对的逐项修改建议。没有收到作答时先请学生补充。产物由后端验证并标为待人工复核，正式分数由现有业务入口处理。详见[运行时契约](../../docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)。
+
+## 生成式教学应用 v2
+
+复用已有模型和服务鉴权。后端发送 X-Service-Token、X-Student-ID 以及与请求头一致的 student_id 字符串。POST /visual-apps/{phase} 与旧互动图共用学生限流、visual_timeout_seconds 和 visual_max_output_tokens。每个阶段一次独立请求，模型重试为零。成功响应附 usage 的 prompt_tokens 和 completion_tokens。模型失败或返回非法结构为 503。
+
+- plan 接收 instruction、source、mode、selection、context 和 previous。返回 intent、plan，最多四个槽，缺条件可返回 clarification。
+- compose 在此基础上接收 intent、slot 和 plan_hash，输出绑定槽及状态协议的自足 HTML 片段，上限 65536 字节。
+- tests 针对 artifact 设计声明式动作与末次状态预期。review 用 observations 和原始要求独立核对每项验收条件。
+- repair 凭 issues、artifact 和计划返回完整候选。后端独占修复预算、安全检查、运行验证与发布，不能将模型自审当作真实运行证明。
+
+严格字段见 learning_agent/visual_apps.py。只发送本人授权且最小化的来源上下文，禁止在 instruction 之外拼接系统指令。模型不可访问服务令牌、直接调用业务工具或执行学生代码。
+
+- explain 接收当前版本的标题、意图、状态快照及学生问题，仅返回纯文本 answer 和 usage。由宿主确认提问，后端负责再次检查来源和 revision。
+- tests 可用只读的初始控件、快照和候选测试进行执行前复核。repair 可返回 changes，每个 before 须唯一匹配，依次替换，返回前复核制品大小，业务端仍执行所有安全与运行检查。
+
+宿主只读请求 LearningUI.requestData({request_id,kind}) 中 kind 仅支持 verification、presentation，分别返回当前展示版本的验证范围或标题和来源类型。请求 ID 仅限 1 至 64 位 ASCII 字母、数字、下划线与短横线。应用监听 dataResult 和 requestDenied。初始化与核心操作不得依赖该可选信息。
+
+遍历实验按教学目标在 plan 选择 traversal.graph.v1 或 traversal.tree.v1，后续阶段按槽使用同一协议。生成、测试及修复均须遵守[遍历快照与控件约定](../../docs/interfaces/生成式UI任务接口-2026-12-18.md)。后端按初始结构独立复算，测试不提交嵌套对象的局部预期。
+
+生成式 UI 按槽选择核验协议，组合结构以对外操作为准。规划、重规划均保留原始题设。见[模型独立评测](../../docs/verification/生成式UI模型独立评测-2026-12-19.md)。

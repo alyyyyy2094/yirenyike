@@ -9,7 +9,7 @@ from app.core.deps import verify_service_token
 from app.core.observability import (
     RequestContextMiddleware, configure_access_logging, metrics_endpoint, request_id_headers,
 )
-from app.api import mistakes
+from app.api import mistakes, visual_apps
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
 from app.api import agentarts_workspace
@@ -80,6 +80,10 @@ async def runtime_lifespan(app):
     task = None
     runtime_task = None
     cloud_task = None
+    visual_tasks = []
+    if settings.TEACHING_RUNTIME_GENERATED_VISUALS == 'on' and not settings.AGENTARTS_WORKSPACE_RUNTIME:
+        from app.services.visual_store import consume
+        visual_tasks = [asyncio.create_task(consume()) for _ in range(2)]
     if not settings.AGENTARTS_WORKSPACE_RUNTIME:
         task = asyncio.create_task(consume_forever())
         runtime_task = await start_recovery_task()
@@ -93,6 +97,8 @@ async def runtime_lifespan(app):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        for worker in visual_tasks:
+            await stop_recovery_task(worker)
         await stop_recovery_task(cloud_task)
         await stop_recovery_task(runtime_task)
         await close_shared_http_client()
@@ -118,6 +124,7 @@ async def private_response_cache(request, call_next):
 
 protected = [Depends(account_scope)]
 install_account_filters()
+app.include_router(visual_apps.router, prefix='/api/visual-apps', tags=['教学应用'], dependencies=protected)
 app.include_router(mistakes.router, prefix="/api/mistakes", tags=["错题统计"], dependencies=protected)
 app.include_router(mistake_patterns.router, prefix="/api/mistake-patterns", tags=["错题共性"], dependencies=protected)
 app.include_router(stuck_points.router, prefix="/api/stuck-points", tags=["卡点记录"], dependencies=protected)

@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-20 feat：在独立分支恢复生成式应用四入口、验证流水线及迁移 065，保留主线文档。
 - 2026-12-20 docs：精简 AI 入口，增加生成式 UI 优化决策、历史依据、迭代任务及验收规范，仅文档。
 
 - fix（2026-12-19）：学习地基 EP-0～EP-4 复核补齐。EP-0 前端导出 `CardSkipReason`/`CardSkipItem` 类型并补单测；EP-1 后端事件 payload 按事件类型键白名单且 `own_words` 仅 `misconception_feedback/choice=other`，前端偏好启动/登录/切号同步并缓冲未就绪事件，计时器提交/结算暂停本题有效计时、重做清零，复习只对真实题目写 `question_id`，事件载荷键收敛到计划白名单；EP-2 操作题投影独立/受助/首错步/最近时间，过程事件/个人资料/操作题缺节点名按 UID 解析规范节点名，补截断与版本变化测试；EP-3 回忆卡按 UID 解析节点名写 `remember`、非适用格拒写、空关键点不伪造独立、路线核验解析方法名写 `transfer` 并补学习任务断言；EP-4 BFS 迟标规则复用既有 `err:bfs:bfs.mark_on_dequeue` 去重（130 条：125 misconception + 5 simulate），练习页接入错误规则匹配候选（最多 3 条/无匹配证据不够）、确认/否认/其他 E2E 与 privacy 约束。后端定向 156 passed/118 subtests、审计 45/45 与 232/232、`import app.main`、`vue-tsc`、66 文件/460 项前端单测与文档自检通过。

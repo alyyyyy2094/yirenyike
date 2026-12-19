@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VisualLab from '@/features/visual-apps/VisualLab.vue'
 import { computed } from 'vue'
 import { X } from 'lucide-vue-next'
 import LearningDiagnosisTeaching from './LearningDiagnosisTeaching.vue'
@@ -40,6 +41,7 @@ const canRetry = computed(() => ['failed', 'stale'].includes(latestDiagnosis.val
           </div>
           <p v-if="!diagnosis.result?.teaching">{{ diagnosis.result?.summary }}</p>
           <template v-if="diagnosis.status === 'completed' && diagnosis.result">
+            <VisualLab kind="diagnosis" :trigger="diagnosis.id===latestDiagnosis?.id ? {auto:true} : undefined" :id="String(diagnosis.id)" />
             <LearningDiagnosisTeaching :record="diagnosis"
               :disabled="disabled || !['active', 'blocked', 'completed'].includes(currentRun?.status ?? '')"
               @check="tasks.checkSkills(diagnosis.id, $event)" @update="tasks.diagnose(diagnosis.attempt_id)" />

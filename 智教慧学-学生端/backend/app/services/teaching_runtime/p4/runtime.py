@@ -1230,7 +1230,12 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
         if (state.get("decision") or {}).get("name") == "simulate_example":
             tool_result = state.get("tool_result") or {}
             if tool_result.get("algorithm") == "stack" and "feedback" not in tool_result and tool_result.get("steps"):
-                return self._finish_stack(state)
+                from app.services.visual_fit import conflicts
+                if not conflicts(str((turn.input or {}).get("message") or ""),
+                                 state["decision"].get("arguments") or {}, tool_result):
+                    return self._finish_stack(state)
+                state = {**state, "tool_result": None, "last_observation": None,
+                         "tool_error": {"code": "DEMO_INTENT_MISMATCH"}}
         observation = state.get("last_observation")
         if observation is None:
             if state.get("tool_error") is not None:
@@ -1816,6 +1821,11 @@ class P4TeachingRuntime(CoachingMixin, PracticeMixin, DemoMixin, RolesMixin, Per
     # ------------------------------------------------------------------ 工具/专家
 
     def _tool_result_differences(self, state, name, arguments, data) -> list[str]:
+        from app.services.visual_fit import conflicts
+        message = state.get("tool_request_text", "")
+        if name in {"simulate_example", "demonstrate_method", "demonstrate_process"}:
+            if issues := conflicts(message, arguments, data):
+                return issues
         return demo_discrepancy(state.get("demo_expectation") or {}, name, arguments, data)
 
     async def node_tool(self, state: RuntimeGraphState) -> RuntimeGraphState:

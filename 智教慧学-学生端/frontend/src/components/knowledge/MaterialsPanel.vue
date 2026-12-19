@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VisualLab from '@/features/visual-apps/VisualLab.vue'
 /**
  * 我的资料 —— 合并笔记的原文存档（source_documents）。
  * 合并上传时自动存档原文；这里可回看原版（markdown 渲染）、删除资料。
@@ -23,7 +24,7 @@ import {
 const items = ref<MaterialItem[]>([])
 const loading = ref(false)
 const viewLoading = ref(false)
-const viewing = ref<{ filename: string; html: string } | null>(null)
+const viewing = ref<{ id:number; filename: string; html: string } | null>(null)
 const attachmentMaterial = ref<MaterialItem | null>(null)
 const attachments = ref<MaterialAttachment[]>([])
 const attachmentLoading = ref(false)
@@ -123,7 +124,7 @@ async function onView(item: MaterialItem) {
   try {
     const detail = await getMaterial(item.id)
     const html = marked.parse(detail.content || '', { breaks: true, gfm: true })
-    viewing.value = { filename: detail.filename, html: await privateImageHtml(String(html)) }
+    viewing.value = { id:item.id, filename: detail.filename, html: await privateImageHtml(String(html)) }
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || e?.message || '读取资料失败')
   } finally {
@@ -218,6 +219,7 @@ async function onDelete(item: MaterialItem) {
     <section v-if="viewing" class="section">
       <div class="aly-section-title">原版预览 —— {{ viewing.filename }}</div>
       <div class="md-card" v-html="viewing.html" />
+      <VisualLab kind="material" :id="String(viewing.id)" :key="viewing.id" />
       <div class="action-row">
         <button class="aly-btn-ghost" @click="viewing = null">收起预览</button>
       </div>

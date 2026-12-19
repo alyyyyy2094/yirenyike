@@ -1,0 +1,271 @@
+"""生成任务租约、来源核验、发布事务。"""
+import asyncio
+import hashlib
+import json
+import logging
+from time import time
+
+from fastapi import HTTPException
+from sqlalchemy import select, or_, inspect
+
+from app.core.account_scope import actor_id
+from app.core.database import async_session
+from app.models.visual_apps import App, Job, Version, Preference
+
+logger = logging.getLogger(__name__)
+ACTIVE = ("accepted", "planning", "composing", "validating", "repairing")
+
+
+async def source_data(db, uid, source):
+    from app.services.visual_sources import resolve
+    data = await resolve(db, uid, dict(source))
+    if source.get("revision") is not None and source["revision"] != data["revision"]:
+        raise HTTPException(404, "来源不可用")
+    return data
+
+
+async def owned(db, uid, aid, lock=False):
+    query = select(App).filter_by(id=aid, stu_id=uid)
+    app = await db.scalar(query.with_for_update() if lock else query)
+    if not app:
+        raise HTTPException(404, "应用不可用")
+    await source_data(db, uid, app.source)
+    return app
+
+
+def digest(artifact):
+    return hashlib.sha256(json.dumps(artifact, sort_keys=True).encode()).hexdigest()
+
+
+async def version_of(db, app, number):
+    v = await db.scalar(select(Version).filter_by(
+        app_id=app.id, stu_id=app.stu_id, version=number))
+    if not v or digest(v.artifact) != v.digest or v.artifact.get("runtime_version") != "2":
+        raise HTTPException(404, "版本不可用")
+    from app.services.visual_pipeline import check_html
+    try:
+        check_html(v.artifact["html"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(404, "制品不符合当前安全策略")
+    return v
+
+
+def detail(app, v, full=True):
+    result = dict(app_id=app.id, version=v.version, head_version=app.head,
+                  parent=v.parent, source=app.source, title=v.title,
+                  instruction=v.instruction, favorite=app.favorite == v.version,
+                  verification=v.verification, created=v.created)
+    if full:
+        result.update(artifact=v.artifact, state=v.state)
+    return result
+
+
+def event(job, stage, code=None):
+    job.status = stage
+    job.events = [*job.events, dict(seq=len(job.events)+1, stage=stage,
+                                    code=code, elapsed_ms=int((time()-job.created)*1000))]
+
+
+async def prepare(db, uid, payload, lock=False):
+    data = await source_data(db, uid, payload["source"])
+    previous = None
+    if payload.get("app_id"):
+        app = await owned(db, uid, payload["app_id"], lock)
+        base = payload.get("base_version")
+        if (app.source != payload["source"] or not base
+                or (app.head != base and not payload.get("force_new"))):
+            raise HTTPException(409, "来源或版本冲突")
+        v = await version_of(db, app, base)
+        if payload.get("state_revision") not in (None, (v.state or {}).get("revision", 0)):
+            raise HTTPException(409, "状态冲突")
+        previous = detail(app, v)
+    prefs = await db.get(Preference, uid)
+    return dict(payload, stu_id=uid, previous=previous, context=data["context"],
+                preferences=prefs.settings if prefs else {})
+
+
+def lease_valid(job):
+    return job is not None and job.status in ACTIVE and time() < min(job.lease, job.deadline)
+
+
+async def publish(db, job, outputs):
+    p = job.payload
+    await prepare(db, job.stu_id, p, True)
+    for i, out in enumerate(outputs):
+        if i == 0 and p.get("app_id") and not p.get("force_new"):
+            app = await owned(db, job.stu_id, p["app_id"], True)
+        else:
+            app = App(stu_id=job.stu_id, source=p["source"])
+            db.add(app)
+            await db.flush()
+        artifact = out["artifact"]
+        if artifact.get("runtime_version") != "2":
+            raise ValueError("运行库不兼容")
+        verification = dict(out["verification"])
+        if p.get("app_id") and p.get("force_new"):
+            verification["forked_from"] = dict(app_id=p["app_id"], version=p["base_version"])
+        db.add(Version(stu_id=job.stu_id, app_id=app.id, version=app.head+1,
+                       parent=app.head or None, instruction=p["instruction"],
+                       title=out["title"], artifact=artifact, digest=digest(artifact),
+                       verification=verification))
+        app.head += 1
+        app.updated = time()
+        job.slots = [*job.slots, dict(slot_id=out["slot_id"], status=out.get("status","ready"),
+                                      app_id=app.id, version=app.head)]
+    if not lease_valid(job):
+        raise TimeoutError
+    event(job, "degraded" if any(x["status"] != "ready" for x in job.slots)
+          else "ready" if job.slots else "needs_input")
+
+
+def budget(job):
+    for entry in reversed(job.events):
+        if "usage" in entry:
+            return entry["usage"], entry["pending"]
+    return {"calls": 0, "tokens": 0, "repairs": 0}, 0
+
+
+def independent_examples(payload, outputs):
+    """仅放行明确自构、没有演算依赖的全组示例。原题、修订和未知协议继续等候。"""
+    if not outputs or payload.get("previous") or payload.get("selection") or payload["context"].get("evidence"):
+        return False
+    for output in outputs:
+        proof = output.get("verification", {})
+        if proof.get("data_policy") != "illustrative" or proof.get("intent", {}).get("givens") != []:
+            return False
+        refs = proof.get("slot", {}).get("evidence_refs")
+        if not isinstance(refs, list) or "evidence" in refs:
+            return False
+    return True
+
+
+async def run_one():
+    from app.services.visual_pipeline import generate
+    async with async_session() as db:
+        job = await db.scalar(select(Job).where(Job.status.in_(ACTIVE), or_(
+            Job.lease < time(), Job.deadline < time())).order_by(
+            Job.created).limit(1).with_for_update(skip_locked=True))
+        if not job:
+            return False
+        usage, pending = budget(job)
+        if pending:
+            event(job, "failed", "unsettled_usage")
+            await db.commit()
+            return True
+        if job.deadline <= time() or job.generation >= 2:
+            event(job, "failed", "timeout")
+            await db.commit()
+            return True
+        job.generation += 1
+        job.lease = time()+30
+        event(job, "planning")
+        await db.commit()
+        uid, jid, generation = job.stu_id, job.id, job.generation
+    token = actor_id.set(uid)
+    task = None
+    try:
+        async with async_session() as db:
+            from app.services.visual_sources import enrich
+            payload = await prepare(db, uid, job.payload)
+            await enrich(db, uid, payload)
+        async def record_usage(current, delta):
+            async with async_session() as db:
+                row = await db.scalar(select(Job).filter_by(
+                    id=jid, stu_id=uid, generation=generation).with_for_update())
+                if not lease_valid(row):
+                    raise TimeoutError
+                previous, inflight = budget(row)
+                # 并行分槽回调可能乱序，累计账本禁止倒退。
+                counts = {k: max(previous.get(k, 0), current.get(k, 0)) for k in previous.keys() | current.keys()}
+                event(row, row.status)
+                row.events[-1].update(usage=counts, pending=inflight+delta)
+                await db.commit()
+
+        payload.update(usage=usage, record_usage=record_usage)
+
+        async def progress(stage):
+            if stage not in ACTIVE:
+                raise ValueError("阶段错误")
+            async with async_session() as db:
+                row = await db.scalar(select(Job).filter_by(
+                    id=jid, stu_id=uid, generation=generation).with_for_update())
+                if not lease_valid(row):
+                    raise TimeoutError
+                if row.status != stage:
+                    event(row, stage)
+                    await db.commit()
+
+        task = asyncio.create_task(generate(payload, progress))
+        while True:
+            if task.done():
+                await asyncio.sleep(0.5)
+            else:
+                await asyncio.wait([task], timeout=1)
+            async with async_session() as db:
+                row = await db.scalar(select(Job).filter_by(
+                    id=jid, stu_id=uid, generation=generation).with_for_update())
+                if not row or row.status not in ACTIVE:
+                    break
+                if not lease_valid(row):
+                    raise TimeoutError
+                if task.done():
+                    outputs = task.result()
+                    if job.payload["source"]["kind"] == "workspace":
+                        latest = await source_data(db, uid, job.payload["source"])
+                        if latest.get("pending") and not independent_examples(payload, outputs):
+                            if row.lease - time() < 20:
+                                row.lease = time() + 30
+                                await db.commit()
+                            continue
+                        if latest["context"].get("evidence") != payload["context"].get("evidence"):
+                            event(row, "failed", "evidence_changed")
+                            await db.commit()
+                            break
+                    if outputs:
+                        await publish(db, row, outputs)
+                    else:
+                        await prepare(db, uid, job.payload, True)
+                        question = payload.get("clarification")
+                        event(row, "needs_input" if question else "skipped")
+                        if question:
+                            row.events[-1]["clarification"] = question
+                    await db.commit()
+                    break
+                if row.lease-time() < 20:
+                    row.lease = time()+30
+                    await db.commit()
+    except Exception as exc:
+        logger.warning("教学应用生成失败 %s %s", jid, type(exc).__name__)
+        async with async_session() as db:
+            row = await db.scalar(select(Job).filter_by(
+                id=jid, stu_id=uid, generation=generation).with_for_update())
+            if lease_valid(row):
+                event(row, "failed", "timeout" if isinstance(exc, TimeoutError)
+                      else "conflict" if getattr(exc, "status_code", 0) == 409 else "generation_failed")
+                await db.commit()
+    finally:
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        actor_id.reset(token)
+    return True
+
+
+async def available(db):
+    conn = await db.connection()
+    return await conn.run_sync(lambda c: inspect(c).has_table("visual_jobs"))
+
+
+async def consume():
+    while True:
+        try:
+            async with async_session() as db:
+                migrated = await available(db)
+            if not migrated:
+                await asyncio.sleep(5)
+                continue
+            if not await run_one():
+                await asyncio.sleep(1)
+        except Exception as exc:
+            logger.warning("教学任务队列不可用 %s", type(exc).__name__)
+            await asyncio.sleep(10)

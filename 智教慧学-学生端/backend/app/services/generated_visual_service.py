@@ -216,7 +216,8 @@ async def generate_visual(
         )
 
     client = client or PlanningClient()
-    authoritative = public_authoritative_data(result)
+    from app.services.visual_fit import scoped_evidence
+    authoritative = scoped_evidence(message, public_authoritative_data(result))
     existing_kinds = _existing_kinds(result)
     plan: dict[str, Any] | None = None
     validated: dict[str, Any] | None = None

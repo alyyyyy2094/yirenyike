@@ -247,6 +247,11 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PromptScopeTests(unittest.TestCase):
+    def test_challenge_requires_prior_evidence(self):
+        self.assertIn("缺少上轮证据时不得声称已核实或直接认错", PROMPT)
+        self.assertIn("没有当前快照时只说明条件", PROMPT)
+        self.assertIn("继承可确认的结构与其他约束", PROMPT)
+
     def test_fact_card_prompt_only_expands_the_asked_fields(self):
         self.assertIn("只回答被问到的部分", PROMPT)
         self.assertIn("只选与当前问题直接相关的字段", PROMPT)

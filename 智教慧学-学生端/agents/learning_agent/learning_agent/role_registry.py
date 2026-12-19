@@ -105,6 +105,11 @@ CAPABILITY_DEFINITIONS = (
         "判断回答是否需要互动图示并给出标题、锚点与参数；不生成代码。",
     ),
     CapabilityDefinition(
+        "tutoring.visual_app", "tutoring", "POST", "/visual-apps/{phase}", "specialized",
+        "visual_apps.Request", "Planning|Product|Suite|Review|Explanation",
+        "教学应用的规划、生成、测试设计、独立审查与修复。",
+    ),
+    CapabilityDefinition(
         "tutoring.visual_generate", "tutoring", "POST", "/visuals/generate", "specialized",
         "VisualGenerateInput", "VisualGenerateOutput",
         "生成自包含互动图示 HTML 片段；后端负责校验、沙箱展示与持久化。",

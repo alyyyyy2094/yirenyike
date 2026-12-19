@@ -326,3 +326,15 @@ npm run dev
 简答提交契约（2026-10-09）：POST /api/practice/submit必须学生JWT；评分不可用/非法结果/AI既有失败标记返回503且本次不保存，客户端应保留输入供重试。有效0分正常记账。原图阅卷及真实模型评分质量待联调。
 
 2026-11-18 合并候选：学习助手与对话工作台共用 `/student/plan`；普通讲解补解题算例，统一会话支持最短路径带权图、逐轮距离与核对。学习累计次数限制已取消，接口的无上限字段采用 `null`，单次请求仍限时且幂等。该候选已接入 `feature/workspace-assistant-merge-20261118` 评审分支，未切换日常服务；详见[验收与原因分析](docs/verification/学习助手与对话工作台合并验收-2026-11-18.md)。
+
+
+## 生成式教学应用
+| 接口 | 作用 |
+|---|---|
+| POST /api/visual-apps/jobs，GET /api/visual-apps/jobs/{jid}、/events，POST 同任务 /cancel | 新建、查询、续传与取消 |
+| GET /api/visual-apps，GET /api/visual-apps/{aid}/versions、/versions/{n} | 本人列表和版本 |
+| PUT /api/visual-apps/{aid}/versions/{n}/state、/{aid}/favorite，POST /api/visual-apps/{aid}/restore、/{aid}/actions | 保存、收藏、恢复、确认复习 |
+| POST /api/visual-apps/{aid}/versions/{n}/explain | 按当前状态修订提问，不改变版本 |
+| GET、PUT /api/visual-apps/preferences | 本人偏好 |
+
+生成式 UI 合并后迁移头为 065，旧试验库请先读[部署指南](部署指南.md)。当前[独立验收报告](docs/verification/生成式UI全链路验收报告-2026-12-19.md)尚未通过发布。
