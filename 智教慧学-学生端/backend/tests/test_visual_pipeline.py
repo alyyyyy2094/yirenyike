@@ -85,7 +85,37 @@ def test_incomplete_response_retry(monkeypatch, failures):
     assert len(attempts) == min(3, failures+1)
     assert sum(delta for _, delta in events) == 0
     assert events[-1][0]["repairs"] == min(2, failures)
-    assert events[-1][0]["unknown_calls"] == failures
+    usage = events[-1][0]
+    assert usage["unknown_calls"] == usage["calls"]
+    assert usage["compose_unknown_calls"] == len(attempts)
+
+
+@pytest.mark.parametrize("cost,expected,unknown", [
+    ({"prompt_tokens": 12, "completion_tokens": 3}, 15, 0),
+    ({"prompt_tokens": 0, "completion_tokens": 0}, 0, 1),
+    ({"prompt_tokens": 12, "completion_tokens": -3}, 12, 1),
+    (None, 0, 1),
+])
+def test_phase_usage(monkeypatch, cost, expected, unknown):
+    events = []
+    ticks = iter([0, 12_000_000])
+
+    async def account(usage, delta):
+        events.append((usage, delta))
+
+    async def call(self, path, payload, **kwargs):
+        return dict(plan={"slots": []}, usage=cost)
+
+    monkeypatch.setattr(pipeline, "monotonic_ns", lambda: next(ticks))
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    asyncio.run(pipeline.generate(dict(stu_id=1, instruction="实验", context={}, record_usage=account)))
+    usage = events[-1][0]
+    assert usage["plan_ms"] == 12
+    assert usage["calls"] == usage["plan_calls"] == 1
+    assert usage.get("unknown_calls", 0) == usage.get("plan_unknown_calls", 0) == unknown
+    assert usage["tokens"] == usage["prompt_tokens"] + usage["completion_tokens"] == expected
+    for key in ("prompt_tokens", "completion_tokens"):
+        assert usage[key] == usage[f"plan_{key}"]
 
 
 @pytest.mark.parametrize("fault", [

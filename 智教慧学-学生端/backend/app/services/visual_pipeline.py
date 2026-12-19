@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from time import monotonic_ns
 from html.parser import HTMLParser
 
 from fastapi import HTTPException
@@ -143,20 +144,39 @@ async def generate(payload, progress=None):
             raise BudgetExceeded("调用预算耗尽")
         reserved += estimate
         usage["calls"] += 1
+        def add(key, value):
+            usage[key] = usage.get(key, 0) + value
+
+        add(f"{phase}_calls", 1)
         await account(1)
+        started = monotonic_ns()
+        cost = None
+        cancelled = False
         try:
             result = await client._post("/visual-apps/" + phase, {**base, **kwargs},
-                                    student=uid, timeout=150, max_bytes=240000, label="教学应用")
-        except Exception:
-            # 已返回异常的请求不再在途。保留调用计数，缺失的令牌统计单独标记。
-            usage["unknown_calls"] = usage.get("unknown_calls", 0) + 1
-            await account(-1)
+                                        student=uid, timeout=150, max_bytes=240000, label="教学应用")
+            cost = result.pop("usage", None)
+        except asyncio.CancelledError:
+            # 本地取消不能证明远端停止，保留在途标记，阻止重领后重复计费。
+            cancelled = True
             raise
         finally:
             reserved -= estimate
-        cost = result.pop("usage", {})
-        usage["tokens"] += sum(cost.get(k, 0) for k in ("prompt_tokens", "completion_tokens"))
-        await account(-1)
+            add(f"{phase}_ms", (monotonic_ns() - started) // 1_000_000)
+            # 旧服务用两个零代替未知值。部分可知时仍将已知用量纳入预算。
+            known = {}
+            for key in ("prompt_tokens", "completion_tokens"):
+                value = cost.get(key) if isinstance(cost, dict) else None
+                if type(value) is int and value >= 0:
+                    known[key] = value
+                add(key, known.get(key, 0))
+                add(f"{phase}_{key}", known.get(key, 0))
+            total = sum(known.values())
+            usage["tokens"] += total
+            if len(known) < 2 or not total:
+                add("unknown_calls", 1)
+                add(f"{phase}_unknown_calls", 1)
+            await account(0 if cancelled else -1)
         if usage["tokens"] > 100000:
             raise BudgetExceeded("用量超过预算")
         return result

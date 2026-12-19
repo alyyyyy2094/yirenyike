@@ -304,6 +304,6 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         statuses = {item.status for item in parsed.checks}
         if parsed.verdict == "pass" and (statuses != {"pass"} or not request.observations):
             raise ValueError("审查证据不足")
-    result["usage"] = {"prompt_tokens": completion.prompt_tokens or 0,
-                       "completion_tokens": completion.completion_tokens or 0}
+    result["usage"] = {"prompt_tokens": completion.prompt_tokens,
+                       "completion_tokens": completion.completion_tokens}
     return result

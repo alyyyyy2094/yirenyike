@@ -45,6 +45,13 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[slot])))
         self.assertEqual(result["plan"]["slots"][0]["evidence_refs"], [])
 
+    async def test_missing_usage(self):
+        output = dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT]))
+        completion = SimpleNamespace(content=json.dumps(output), prompt_tokens=None, completion_tokens=20)
+        with patch("learning_agent.visual_apps.DeepSeekTransport.complete", return_value=completion):
+            response = await self.client.post("/visual-apps/plan", json=self.body)
+        self.assertEqual(response.json()["usage"], {"prompt_tokens": None, "completion_tokens": 20})
+
     async def test_phases(self):
         result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT])))
         self.assertEqual(result["intent"]["original"], self.body["instruction"])
