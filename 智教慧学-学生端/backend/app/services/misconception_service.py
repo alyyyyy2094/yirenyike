@@ -98,9 +98,21 @@ class MisconceptionService:
                        db: AsyncSession) -> dict:
         choice = data.choice
         rule_ids = [str(item).strip()[:80] for item in (data.rule_ids or []) if str(item).strip()][:3]
+        from app.services.learning_error_rules import rule_by_id
+
+        for rule_id in rule_ids:
+            if not rule_id.startswith("err:"):
+                continue  # 兼容题目选项自带的旧误区候选 id；仅错误规则目录 id 做存在性校验
+            rule = rule_by_id(rule_id)
+            if rule is None:
+                raise HTTPException(422, f"错误做法候选不存在：{rule_id}")
+            if data.method and rule.get("method") != data.method:
+                raise HTTPException(422, f"错误做法候选与当前方法不一致：{rule_id}")
         own_words = data.own_words
         if own_words is not None:
             own_words = own_words.strip()
+        if own_words and choice != "other":
+            raise HTTPException(422, "只有“都不是”的个人想法可以附带 own_words")
         payload = {"rule_ids": rule_ids, "choice": choice}
         if own_words:
             payload["own_words"] = own_words

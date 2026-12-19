@@ -54,7 +54,7 @@ class ErrorRuleContentTests(unittest.TestCase):
                 self.assertTrue(skill_id and candidate_id)
 
     def test_simulate_rule_calls_existing_kernel_and_differs(self):
-        rule = rule_by_id("err:bfs:sim_late_marking")
+        rule = rule_by_id("err:bfs:bfs.mark_on_dequeue")
         result = simulate_rule(rule)
         self.assertEqual(result["status"], "ok")
         self.assertTrue(result["differs"])
@@ -79,7 +79,7 @@ class ErrorRuleContentTests(unittest.TestCase):
                 self.assertTrue(sim["differs"], item["id"])
 
     def test_match_candidates_max_three_pure_and_no_false_positive(self):
-        rule = rule_by_id("err:bfs:sim_late_marking")
+        rule = rule_by_id("err:bfs:bfs.mark_on_dequeue")
         sim = simulate_rule(rule)
         uid = rule["kg_node_uid"]
         params = sim["input"]
@@ -122,7 +122,7 @@ class MisconceptionApiTests(unittest.IsolatedAsyncioTestCase):
         app.dependency_overrides[get_db] = db_override
         app.dependency_overrides[get_current_user] = lambda: {"id": 7, "user_type": "student"}
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
-        self.rule = rule_by_id("err:bfs:sim_late_marking")
+        self.rule = rule_by_id("err:bfs:bfs.mark_on_dequeue")
         self.sim = simulate_rule(self.rule)
 
     async def asyncTearDown(self):
@@ -195,6 +195,20 @@ class MisconceptionApiTests(unittest.IsolatedAsyncioTestCase):
             "choice": "other", "own_words": "b" * 501,
         })
         self.assertEqual(too_long.status_code, 422)
+        # confirmed/rejected 不允许携带个人想法
+        non_other_words = await self.client.post("/api/learning/misconception/feedback", json={
+            "choice": "confirmed", "own_words": "我的想法",
+        })
+        self.assertEqual(non_other_words.status_code, 422)
+        # 不存在/不属于当前方法的候选规则拒绝
+        unknown_rule = await self.client.post("/api/learning/misconception/feedback", json={
+            "choice": "confirmed", "rule_ids": ["err:unknown"],
+        })
+        self.assertEqual(unknown_rule.status_code, 422)
+        wrong_method = await self.client.post("/api/learning/misconception/feedback", json={
+            "method": "dfs", "choice": "confirmed", "rule_ids": [self.rule["id"]],
+        })
+        self.assertEqual(wrong_method.status_code, 422)
         # 额外字段拒绝
         extra = await self.client.post("/api/learning/misconception/feedback", json={
             "choice": "other", "other_field": 1,

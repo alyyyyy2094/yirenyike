@@ -114,8 +114,10 @@
 
               <LearningReceiptNotice :receipt="receiptNotice" :busy="receiptBusy" @recover="recoverPracticeReceipt" />
               <MisconceptionFeedbackCard
-                v-if="misconceptionCandidates.length"
+                v-if="misconceptionCandidates.length || matchMessage"
                 :candidates="misconceptionCandidates"
+                :message="matchMessage"
+                :method="misconceptionMethod"
                 :course-id="currentQuestion?.course_id ?? null"
                 :kg-id="currentQuestion?.kg_id ?? null"
                 :kg-node-uid="currentQuestion?.kg_node_uid ?? null"
@@ -292,7 +294,10 @@ import {
 } from '@/features/learning-runs/learningReceipt'
 import { useAuthStore } from '@/stores/auth'
 import { useStudyTimer } from '@/composables/useStudyTimer'
-import { emitProcessEvent, type ProcessEventType, type MisconceptionCandidate } from '@/api/learningProcess'
+import {
+  emitProcessEvent, matchMisconception,
+  type ProcessEventType, type MisconceptionCandidate,
+} from '@/api/learningProcess'
 import MisconceptionFeedbackCard from '@/features/practice/MisconceptionFeedbackCard.vue'
 import { bumpStreak, isStreakMilestone, crossedMasteryLine } from '@/utils/shaderMilestones'
 import PracticeAskPanel from './PracticeAskPanel.vue'
@@ -393,7 +398,11 @@ const {
   lastRecord,
 })
 
-const misconceptionCandidates = computed<MisconceptionCandidate[]>(() => {
+const matchedCandidates = ref<MisconceptionCandidate[]>([])
+const matchMessage = ref('')
+let matchRequestSeq = 0
+
+const optionCandidates = computed<MisconceptionCandidate[]>(() => {
   const record = lastRecord.value
   const question = currentQuestion.value
   if (!record?.misconception || !question) return []
@@ -413,6 +422,56 @@ const misconceptionCandidates = computed<MisconceptionCandidate[]>(() => {
     source: 'question.option_misconceptions',
   }]
 })
+
+const misconceptionCandidates = computed<MisconceptionCandidate[]>(() => {
+  const merged = [...matchedCandidates.value]
+  for (const item of optionCandidates.value) {
+    if (merged.length >= 3) break
+    if (!merged.some(existing => existing.rule_id === item.rule_id)) merged.push(item)
+  }
+  return merged.slice(0, 3)
+})
+
+const misconceptionMethod = computed(() => {
+  const method = matchedCandidates.value[0]?.method || optionCandidates.value[0]?.method || ''
+  return method || null
+})
+
+function clearMisconceptionState() {
+  matchRequestSeq += 1
+  matchedCandidates.value = []
+  matchMessage.value = ''
+}
+
+async function requestMisconceptionMatch(
+  question: Question,
+  answer: string,
+  record: { misconception?: string | null } | null,
+) {
+  const seq = ++matchRequestSeq
+  matchedCandidates.value = []
+  matchMessage.value = ''
+  if (!question.kg_node_uid && !question.kg_node_name) return
+  try {
+    const result = await matchMisconception({
+      kg_node_uid: question.kg_node_uid ?? null,
+      kg_node_name: question.kg_node_name ?? null,
+      observation: {
+        question_id: question.question_id,
+        answer,
+        student_answer: answer,
+        wrong_behavior: record?.misconception ?? '',
+        text: record?.misconception ?? '',
+        result: { answer, correct: false },
+      },
+    })
+    if (seq !== matchRequestSeq || currentQuestion.value?.question_id !== question.question_id) return
+    matchMessage.value = result.message || ''
+    matchedCandidates.value = Array.isArray(result.candidates) ? result.candidates.slice(0, 3) : []
+  } catch {
+    /* 候选匹配失败安静丢弃，不影响判分与反馈 */
+  }
+}
 
 const verdictClass = computed(() => {
   if (!lastRecord.value) return ''
@@ -461,6 +520,7 @@ function fireMilestone(kind: 'leak' | 'sparkle', note: string, durationMs: numbe
 watch(
   () => currentQuestion.value?.question_id,
   (qid) => {
+    clearMisconceptionState()
     studyTimer.setQuestion(qid ?? null)
     answerChangeCount = 0
     answerQuestionId = qid ?? null
@@ -536,6 +596,7 @@ watch(answerSignature, (value) => {
 watch(() => currentQuestion.value?.question_id, () => {
   fillAnswers.value = []
   lastRecord.value = null
+  clearMisconceptionState()
 })
 
 onMounted(() => {
@@ -682,7 +743,11 @@ const submitAnswer = async () => {
     }, requestId)
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
+    studyTimer.pauseQuestion()
     emitPracticeEvent('explanation_viewed', { kind: 'submission_explanation' }, question)
+    if (record && (record.do_isTrue === false || (record.do_isTrue == null && (record.do_score ?? 0) < 6))) {
+      void requestMisconceptionMatch(question, answerStr, record)
+    }
     if (record?.receipt && receiptNeedsAttention(record.receipt)) {
       receiptNotice.value = record.receipt
     } else {
@@ -748,6 +813,7 @@ const resetAnswer = () => {
   fillAnswers.value = []
   lastRecord.value = null
   isAnswerSubmitted.value = false
+  clearMisconceptionState()
   clearReceipt()
   submittedAnswer.value = ''
   askPanel.value?.resetAsk()

@@ -10,7 +10,7 @@ from app.services.learning_error_rules import rule_by_id, rules_for_method
 
 class CounterexampleTests(unittest.TestCase):
     def setUp(self):
-        self.bfs = rule_by_id("err:bfs:sim_late_marking")
+        self.bfs = rule_by_id("err:bfs:bfs.mark_on_dequeue")
 
     def test_bfs_found_real_small_counterexample_with_process_difference(self):
         result = find_counterexample(self.bfs)

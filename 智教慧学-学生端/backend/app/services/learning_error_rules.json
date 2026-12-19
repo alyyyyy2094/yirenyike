@@ -69,43 +69,13 @@
       "kg_node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
       "kg_node_name": "广度优先搜索",
       "title": "BFS 手推：把标记推迟到了出队",
-      "kind": "misconception",
-      "wrong_behavior": "把标记推迟到了出队",
+      "kind": "simulate",
+      "wrong_behavior": "把标记推迟到了出队，导致同一顶点被重复入队",
       "observable": "处理有共同邻点的顶点后填写队列顺序。",
       "support": "队列精确等于延迟标记时的复算结果。",
       "refutation": "在同一规则口径下独立通过队列状态检查。",
       "probe": "换一张有共同邻点的图，只核对下一次处理后的队列。",
       "source": "learning_diagnostic_rules.json:bfs.discovery:bfs.mark_on_dequeue",
-      "simulation": null
-    },
-    {
-      "id": "err:bfs:bfs.mark_on_visit",
-      "method": "bfs",
-      "kg_node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
-      "kg_node_name": "广度优先搜索",
-      "title": "BFS 手推：把访问与发现混为一谈，漏掉入队标记",
-      "kind": "misconception",
-      "wrong_behavior": "把访问与发现混为一谈，漏掉入队标记",
-      "observable": "处理有共同邻点的顶点后填写队列顺序。",
-      "support": "访问顺序显示同层顶点被重复处理或遗漏。",
-      "refutation": "在同一规则口径下独立通过完整访问顺序。",
-      "probe": "换一张同层有多个邻点的图，核对完整访问顺序。",
-      "source": "learning_diagnostic_rules.json:bfs.discovery:bfs.mark_on_visit",
-      "simulation": null
-    },
-    {
-      "id": "err:bfs:sim_late_marking",
-      "method": "bfs",
-      "kg_node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
-      "kg_node_name": "广度优先搜索",
-      "title": "BFS：迟标导致重复入队",
-      "kind": "simulate",
-      "wrong_behavior": "把已发现标记推迟到出队时才做，导致同一顶点被重复入队",
-      "observable": "同一图的 BFS 队列/入队序列出现重复顶点，与入队即标记的复算不同",
-      "support": "错误过程在共同邻点上把已入队尚未出队的顶点再次入队",
-      "refutation": "按入队即标记同一图重新复算，队列中每个顶点只出现一次",
-      "probe": "处理有共同邻点的顶点后，检查队列和入队次数是否包含重复项",
-      "source": "learning_algorithms.graph.bfs_trace:late_marking",
       "simulation": {
         "adapter": "bfs.late_marking",
         "params": {
@@ -131,6 +101,21 @@
           "max_edges": 4
         }
       }
+    },
+    {
+      "id": "err:bfs:bfs.mark_on_visit",
+      "method": "bfs",
+      "kg_node_uid": "c8ad4be9-3181-4c16-9e80-6c07459b97f5",
+      "kg_node_name": "广度优先搜索",
+      "title": "BFS 手推：把访问与发现混为一谈，漏掉入队标记",
+      "kind": "misconception",
+      "wrong_behavior": "把访问与发现混为一谈，漏掉入队标记",
+      "observable": "处理有共同邻点的顶点后填写队列顺序。",
+      "support": "访问顺序显示同层顶点被重复处理或遗漏。",
+      "refutation": "在同一规则口径下独立通过完整访问顺序。",
+      "probe": "换一张同层有多个邻点的图，核对完整访问顺序。",
+      "source": "learning_diagnostic_rules.json:bfs.discovery:bfs.mark_on_visit",
+      "simulation": null
     },
     {
       "id": "err:binary_insert:binary_insert.boundary",
