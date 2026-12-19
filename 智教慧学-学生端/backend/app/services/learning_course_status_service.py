@@ -175,6 +175,9 @@ def _track_last(last: dict[str, datetime | None], name: str, value) -> None:
 
 async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
     """按来源只读整课证据；每个来源只取本人当前可见/所属记录，并设单源上限。"""
+    from app.services.learning_ability_dimensions import known_complete_nodes
+
+    known_nodes = known_complete_nodes()
     counts: dict[str, int] = {key: 0 for key in _SOURCE_KEYS}
     truncated: list[str] = []
     last: dict[str, datetime | None] = {}
@@ -322,6 +325,8 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
         if own_course != course.course_id:
             continue
         node_name = meta.get("node_name") or q_node
+        if not node_name and meta.get("node_uid"):
+            node_name = known_nodes.get(str(meta.get("node_uid")).strip())
         op_filtered.append((int(op_id), bool(is_correct), first_wrong, _naive(created),
                             str(title or "")[:160], str(node_name) if node_name else None))
     if len(raw_ops) > EVIDENCE_LIST_LIMIT and "operation_record" not in truncated:
@@ -486,18 +491,22 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
     raw_process = (await db.execute(select(
         LearningProcessEvent.id, LearningProcessEvent.event_type,
         LearningProcessEvent.source_type, LearningProcessEvent.kg_node_name,
-        LearningProcessEvent.kg_id, LearningProcessEvent.occurred_at,
+        LearningProcessEvent.kg_node_uid, LearningProcessEvent.kg_id,
+        LearningProcessEvent.occurred_at,
     ).where(
         LearningProcessEvent.stu_id == student,
         LearningProcessEvent.course_id == course.course_id,
     ).order_by(LearningProcessEvent.id.desc()).limit(EVIDENCE_LIST_LIMIT + 1))).all()
     process_filtered = []
-    for raw_id, event_type, source_type, node_name, kg_id, occurred_at in raw_process:
+    for raw_id, event_type, source_type, node_name, node_uid, kg_id, occurred_at in raw_process:
         if kg_id is not None:
             if course.kg_id is None or int(kg_id) != int(course.kg_id):
                 continue
+        resolved_name = node_name
+        if not resolved_name and node_uid:
+            resolved_name = known_nodes.get(str(node_uid).strip())
         process_filtered.append((int(raw_id), str(event_type or ""), str(source_type or ""),
-                                 str(node_name) if node_name else None, _naive(occurred_at)))
+                                 str(resolved_name) if resolved_name else None, _naive(occurred_at)))
     if len(raw_process) > EVIDENCE_LIST_LIMIT and "learning_process_event" not in truncated:
         truncated.append("learning_process_event")
     process_rows = _take_source(
@@ -515,9 +524,10 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
     if course.kg_id is not None:
         raw_attachments = (await db.execute(select(
             PersonalKgAttachment.id, PersonalKgAttachment.base_node_name,
-            PersonalKgAttachment.entity_text, PersonalKgAttachment.quote,
-            PersonalKgAttachment.source_document_id, PersonalKgAttachment.material_graph_id,
-            PersonalKgAttachment.confirmed_at, PersonalKgAttachment.created_at,
+            PersonalKgAttachment.base_node_uid, PersonalKgAttachment.entity_text,
+            PersonalKgAttachment.quote, PersonalKgAttachment.source_document_id,
+            PersonalKgAttachment.material_graph_id, PersonalKgAttachment.confirmed_at,
+            PersonalKgAttachment.created_at,
         ).where(
             PersonalKgAttachment.owner_id == student,
             PersonalKgAttachment.course_id == course.course_id,
@@ -528,7 +538,7 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
             raw_attachments, EVIDENCE_LIST_LIMIT, "personal_kg_attachment", counts, truncated)
         docs: dict[int, tuple[str, int, datetime | None]] = {}
         if attachment_rows:
-            doc_ids = {int(row[4]) for row in attachment_rows if isinstance(row[4], int) and not isinstance(row[4], bool)}
+            doc_ids = {int(row[5]) for row in attachment_rows if isinstance(row[5], int) and not isinstance(row[5], bool)}
             if doc_ids:
                 for doc_id, filename, graph_id, created in (await db.execute(select(
                     SourceDocument.id, SourceDocument.filename,
@@ -538,7 +548,7 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
                     SourceDocument.owner_id == student,
                 ))).all():
                     docs[int(doc_id)] = (str(filename or ""), int(graph_id), _naive(created))
-            for (att_id, node_name, entity_text, quote, doc_id, material_graph_id,
+            for (att_id, node_name, node_uid, entity_text, quote, doc_id, material_graph_id,
                  confirmed_at, created_at) in attachment_rows:
                 matched_doc = None
                 doc_title = None
@@ -549,20 +559,23 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
                         matched_doc = int(doc_id)
                         doc_title = doc[0] or None
                 created = _naive(confirmed_at) or _naive(created_at)
-                title = (doc_title or entity_text or node_name or "个人资料")[:160]
+                resolved_name = node_name
+                if not resolved_name and node_uid:
+                    resolved_name = known_nodes.get(str(node_uid).strip())
+                title = (doc_title or entity_text or resolved_name or "个人资料")[:160]
                 detail = (str(quote or "")[:100] or str(entity_text or "")[:100]
                           or "已确认个人资料")
                 _track_last(last, "personal_kg_attachment", created)
                 if matched_doc is not None:
                     _track_last(last, "source_document", docs[matched_doc][2] or created)
-                if node_name:
-                    attachments.setdefault(str(node_name), []).append(
+                if resolved_name:
+                    attachments.setdefault(str(resolved_name), []).append(
                         (int(att_id), title, detail, created, matched_doc)
                     )
             counts["source_document"] = sum(
                 1 for row in attachment_rows
-                if isinstance(row[4], int) and not isinstance(row[4], bool)
-                and row[4] in docs and docs[row[4]][1] == row[5]
+                if isinstance(row[5], int) and not isinstance(row[5], bool)
+                and row[5] in docs and docs[row[5]][1] == row[6]
             )
 
     return EvidenceRowSet(
@@ -696,6 +709,12 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
     operation_total = len(operation_rows)
     operation_correct = sum(1 for row in operation_rows if row[1])
     operation_wrong = operation_total - operation_correct
+    operation_independent_correct = sum(
+        1 for row in operation_rows if row[1] and row[2] is None)
+    operation_helped_correct = sum(
+        1 for row in operation_rows if row[1] and row[2] is not None)
+    operation_first_wrong_total = sum(1 for row in operation_rows if row[2] is not None)
+    operation_last_at = _max_dt([row[3] for row in operation_rows])
     study_time_seconds = sum(row[1] for row in study_rows if not row[3])
     study_time_capped_total = sum(1 for row in study_rows if row[3])
     process_event_counts = dict(Counter(row[1] for row in process_rows if row[1]))
@@ -938,7 +957,11 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         nodes=node_entries, weak_nodes=weak_nodes, strong_nodes=strong_nodes,
         wrong_items=wrong_items, stuck_items=stuck_items, mistake_items=mistake_items,
         operation_total=operation_total, operation_correct=operation_correct,
-        operation_wrong=operation_wrong, exam_question_total=len(exam_rows),
+        operation_wrong=operation_wrong,
+        operation_independent_correct=operation_independent_correct,
+        operation_helped_correct=operation_helped_correct,
+        operation_first_wrong_total=operation_first_wrong_total,
+        operation_last_at=operation_last_at, exam_question_total=len(exam_rows),
         study_time_seconds=study_time_seconds,
         study_time_capped_total=study_time_capped_total,
         review_grade_total=len(review_grade_rows),
@@ -1344,6 +1367,12 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
         operation_total=operation_total, operation_correct=sum(
             section.evidence.operation_correct for section in sections),
         operation_wrong=sum(section.evidence.operation_wrong for section in sections),
+        operation_independent_correct=sum(
+            section.evidence.operation_independent_correct for section in sections),
+        operation_helped_correct=sum(
+            section.evidence.operation_helped_correct for section in sections),
+        operation_first_wrong_total=sum(
+            section.evidence.operation_first_wrong_total for section in sections),
         exam_question_total=exam_question_total,
         study_time_seconds=total_study_seconds,
         study_time_capped_total=total_study_capped,
@@ -1368,6 +1397,11 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
                 section.evidence.mastery_band, section.evidence.evidence_strength,
                 section.evidence.run_ids,
                 section.evidence.operation_total, section.evidence.operation_correct,
+                section.evidence.operation_wrong,
+                section.evidence.operation_independent_correct,
+                section.evidence.operation_helped_correct,
+                section.evidence.operation_first_wrong_total,
+                _iso(section.evidence.operation_last_at),
                 section.evidence.exam_question_total, section.evidence.study_time_seconds,
                 section.evidence.study_time_capped_total, section.evidence.review_grade_total,
                 section.evidence.reflection_total, section.evidence.strategy_attempt_total,

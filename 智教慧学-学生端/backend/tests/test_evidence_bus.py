@@ -285,6 +285,10 @@ class EvidenceBusTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(evidence.operation_total, 2)
         self.assertEqual(evidence.operation_correct, 1)
         self.assertEqual(evidence.operation_wrong, 1)
+        self.assertEqual(evidence.operation_independent_correct, 1)
+        self.assertEqual(evidence.operation_helped_correct, 0)
+        self.assertEqual(evidence.operation_first_wrong_total, 1)
+        self.assertEqual(evidence.operation_last_at, CAPTURED - timedelta(hours=1))
         self.assertEqual(evidence.exam_question_total, 1)
         self.assertEqual(evidence.study_time_seconds, 320)
         self.assertEqual(evidence.study_time_capped_total, 1)
@@ -351,6 +355,98 @@ class EvidenceBusTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("stuck_point", status.truncated_sources)
         by_id = {source.id: source for source in status.sources}
         self.assertTrue(by_id["stuck_point"].truncated)
+
+    async def test_operation_helped_correct_and_uid_resolved_process_attachment(self):
+        from app.services.learning_ability_dimensions import known_complete_nodes
+        bfs_uid, bfs_name = next(
+            (uid, name) for uid, name in known_complete_nodes().items()
+            if name == "广度优先搜索")
+        self.session.add_all([
+            OperationQuestion(
+                id=10, owner_id=7, is_public=False, course_id=1, structure_type="queue",
+                title="UID 操作题", initial_state={}, expected_ops=[], kg_node_name=None),
+            OperationRecord(
+                id=20, stu_id=7, question_id=10, action_log=[], step_results=[],
+                is_correct=True, first_wrong_idx=1, created_at=CAPTURED - timedelta(hours=1),
+                learning_source={"course_id": 1, "kg_id": 6, "node_uid": bfs_uid, "node_name": None}),
+            LearningProcessEvent(
+                stu_id=7, course_id=1, kg_id=6, kg_node_name=None, kg_node_uid=bfs_uid,
+                source_type="practice", event_type="hint_viewed", client_event_id="uid-only",
+                occurred_at=CAPTURED - timedelta(minutes=30), payload={"level": 1}),
+            PersonalKgAttachment(
+                id=30, owner_id=7, is_public=False, course_id=1, base_graph_id=6,
+                base_node_name="", base_node_uid=bfs_uid, material_graph_id=9,
+                entity_text="UID 资料", quote="入队即标记", status="confirmed",
+                confirmed_at=CAPTURED - timedelta(minutes=10)),
+        ])
+        self.session.commit()
+        rows = await _load_evidence_rows(self.db, 7, COURSE)
+        evidence, _, _ = _section_evidence(
+            rows, {"uid": "u-bfs", "name": bfs_name}, None, [], CAPTURED, 30)
+        self.assertEqual(evidence.operation_total, 1)
+        self.assertEqual(evidence.operation_correct, 1)
+        self.assertEqual(evidence.operation_independent_correct, 0)
+        self.assertEqual(evidence.operation_helped_correct, 1)
+        self.assertEqual(evidence.operation_first_wrong_total, 1)
+        self.assertEqual(evidence.operation_last_at, CAPTURED - timedelta(hours=1))
+        self.assertEqual(evidence.process_event_total, 1)
+        self.assertEqual(evidence.process_event_counts, {"hint_viewed": 1})
+        self.assertEqual(evidence.personal_evidence_total, 1)
+        self.assertEqual(evidence.personal_items[0].title, "UID 资料")
+
+    async def test_new_source_truncation_and_version_changes_with_real_source(self):
+        rows_empty = await _load_evidence_rows(self.db, 7, COURSE)
+        status_empty = build_course_status(
+            COURSE, [], CAPTURED, 30,
+            source_counts=rows_empty.source_counts,
+            truncated_sources=rows_empty.truncated_sources,
+            study_time_days=rows_empty.study_time_days,
+        )
+        self.session.add_all([
+            LearningProcessEvent(
+                stu_id=7, course_id=1, kg_id=6, kg_node_name=NODE, source_type="practice",
+                event_type="hint_viewed", client_event_id=f"tr-{i}", occurred_at=CAPTURED)
+            for i in range(3)
+        ] + [
+            OperationQuestion(
+                id=11, owner_id=7, is_public=False, course_id=1, structure_type="queue",
+                title="截断操作", initial_state={}, expected_ops=[], kg_node_name=NODE),
+            *[
+                OperationRecord(
+                    id=30 + i, stu_id=7, question_id=11, action_log=[], step_results=[],
+                    is_correct=False, first_wrong_idx=0, created_at=CAPTURED,
+                    learning_source={"course_id": 1, "node_name": NODE})
+                for i in range(3)
+            ],
+            *[
+                StudyTimeLog(
+                    stu_id=7, scene="practice", duration_seconds=60, effective_seconds=30,
+                    started_at=CAPTURED - timedelta(minutes=i + 1),
+                    ended_at=CAPTURED - timedelta(minutes=i))
+                for i in range(3)
+            ],
+        ])
+        self.session.commit()
+        with patch("app.services.learning_course_status_service.EVIDENCE_LIST_LIMIT", 2), \
+                patch("app.services.learning_course_status_service.EVIDENCE_RECORD_LIMIT", 2):
+            rows = await _load_evidence_rows(self.db, 7, COURSE)
+        self.assertIn("learning_process_event", rows.truncated_sources)
+        self.assertIn("operation_record", rows.truncated_sources)
+        self.assertIn("study_time_log", rows.truncated_sources)
+        self.assertEqual(rows.source_counts["learning_process_event"], 2)
+        self.assertEqual(rows.source_counts["operation_record"], 2)
+        self.assertEqual(rows.source_counts["study_time_log"], 2)
+        status = build_course_status(
+            COURSE, [], CAPTURED, 30,
+            source_counts=rows.source_counts, truncated_sources=rows.truncated_sources,
+            study_time_days=rows.study_time_days, study_time_seconds=rows.study_time_seconds,
+        )
+        self.assertTrue(status.truncated)
+        self.assertIn("learning_process_event", status.truncated_sources)
+        self.assertNotEqual(status.evidence_version, status_empty.evidence_version)
+        by_id = {source.id: source for source in status.sources}
+        self.assertTrue(by_id["learning_process_event"].truncated)
+        self.assertEqual(status.source_counts["learning_process_event"], 2)
 
     async def test_missing_uid_and_unmapped_rows_do_not_crash_or_leak(self):
         # 缺节点名的附件/事件仍计入课程级 source_counts，但不能冒充任何小节证据。
