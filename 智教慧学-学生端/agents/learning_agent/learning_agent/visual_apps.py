@@ -2,7 +2,7 @@
 import json
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport
@@ -298,6 +298,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
     if phase == "plan_check":
         data = {key: data[key] for key in ("instruction", "intent", "slot", "observations") if key in data}
+    if phase == "plan_check" and request.issues:
+        data["format_retry"] = "上次返回格式错误。逐个核对 id、status、reason、correction。仅 fail 填 correction，sequence 不适用时省略，不要输出额外字段。"
     if phase in {"reference", "recount"}:
         if not request.observations or not request.intent:
             raise ValueError("缺少参考输入")
@@ -398,7 +400,12 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
     try:
         return _parse_completion(phase, request, slot, completion)
     except ValueError as exc:
-        raise InvalidVisualResponse("教学应用模型输出不符合协议") from exc
+        # 仅暴露固定分类，校验异常本身可能包含学生输入或模型原文。
+        code = "syntax_or_contract"
+        if isinstance(exc, ValidationError):
+            errors = exc.errors(include_input=False, include_context=False, include_url=False)
+            code = "sequence_schema" if any("sequence" in err["loc"] for err in errors) else "schema"
+        raise InvalidVisualResponse(code) from exc
 
 
 class InvalidVisualResponse(ValueError):

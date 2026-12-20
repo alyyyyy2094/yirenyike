@@ -341,7 +341,8 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
             raise HTTPException(503, "模型尚未配置")
         try:
             return await visual_apps.run_app(settings, phase, payload, transport=shared_transport)
-        except visual_apps.InvalidVisualResponse:
+        except visual_apps.InvalidVisualResponse as exc:
+            logger.warning("visual_invalid_output phase=%s category=%s", phase, str(exc))
             raise HTTPException(503, "教学应用模型输出不符合协议",
                                 headers={"X-Visual-Error": "invalid_output"}) from None
         except (RoleRejected, ValueError):

@@ -320,7 +320,7 @@ learning_agent/
 复用已有模型和服务鉴权。后端发送 X-Service-Token、X-Student-ID 以及与请求头一致的 student_id 字符串。POST /visual-apps/{phase} 与旧互动图共用学生限流、visual_timeout_seconds 和 visual_max_output_tokens。每个阶段一次独立请求，模型重试为零。成功响应附 usage 的 prompt_tokens 和 completion_tokens。模型失败或返回非法结构为 503。
 
 - plan 接收 instruction、source、mode、selection、context 和 previous。返回 intent、plan，最多四个槽，缺条件可返回 clarification。
-- plan_check 在高风险槽生成前按原始要求、意图和槽核对每一项验收条件。findings 按 id 覆盖全部验收项，只有 fail 可提出完整 correction，修订后须另一次对照原文复核。可完整表达单一逻辑序列时，finding 附加 sequence，含 initial、steps、result、items。步骤为 insert、remove、peek 或 reset，末步结果按当前验收句或纠正句记录。复核时不得丢失或替换原操作。
+- plan_check 在高风险槽生成前按原始要求、意图和槽核对每一项验收条件。findings 按 id 覆盖全部验收项，只有 fail 可提出完整 correction，修订后须另一次对照原文复核。可完整表达单一逻辑序列时，finding 附加 sequence，含 initial、steps、result、items。步骤为 insert、remove、peek 或 reset，末步结果按当前验收句或纠正句记录。复核时不得丢失或替换原操作。首次响应不符合协议时，后端可带 issues 重发原计划一次，与修订复核共用两次上限。日志仅记阶段与固定错误类别。
 - compose 在此基础上接收 intent、slot 和 plan_hash，输出绑定槽及状态协议的自足 HTML 片段，上限 65536 字节。
 - tests 针对 artifact 设计声明式动作与末次状态预期。review 用 observations 和原始要求独立核对每项验收条件。
 - compose 返回的 snapshot_fields 是生成测试前固定的快照字段说明，包含 kind、meaning、labels，旧制品缺失时为空对象。原地修复不得改写。tests 可读取完整说明，reference 接收类型、枚举和累计量标志。仅宿主布尔字段 done 额外传递生命周期定义。其他字段 meaning、制品实现和测试预期不传递。

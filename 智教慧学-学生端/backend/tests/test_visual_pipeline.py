@@ -624,3 +624,26 @@ def test_review_sequence_replay(mode):
         with pytest.raises(pipeline.OracleConflict, match="序列"):
             asyncio.run(task)
     assert calls == ["plan_check"] * (1 if mode in {"wrong", "lost"} else 2)
+
+
+@pytest.mark.parametrize("second", ["pass", "fail", "invalid"])
+def test_plan_format_retry_shares_review_limit(second):
+    slot = dict(acceptance=[dict(id="a", check="按序")])
+    calls = []
+
+    async def call(phase, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1 or second == "invalid":
+            raise pipeline.InvalidVisualOutput()
+        return dict(findings=[dict(id="a", status=second, reason="复算", correction="改正")])
+
+    task = pipeline.check_plan(call, {}, slot)
+    if second == "pass":
+        assert asyncio.run(task) == (slot, [])
+    else:
+        with pytest.raises(pipeline.InvalidVisualOutput if second == "invalid" else pipeline.OracleConflict):
+            asyncio.run(task)
+    assert len(calls) == 2
+    assert calls[1]["issues"] == ["invalid_output"]
+    assert "observations" not in calls[1]
+    assert calls[1]["slot"] == slot

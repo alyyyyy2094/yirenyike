@@ -346,8 +346,15 @@ async def check_plan(call, intent, slot):
     changes = []
     sequences = {}
     for attempt in range(2):
-        extra = {"observations": {"original": original}} if attempt else {}
-        report = await call("plan_check", intent=intent, slot=candidate, **extra)
+        extra = {"observations": {"original": original}} if changes else {}
+        if attempt and not changes:
+            extra["issues"] = ["invalid_output"]
+        try:
+            report = await call("plan_check", intent=intent, slot=candidate, **extra)
+        except InvalidVisualOutput:
+            if attempt:
+                raise
+            continue
         rows = report["findings"]
         by_id = {item["id"]: item for item in rows}
         if (not rows or len(rows) != len(expected) or set(by_id) != expected
