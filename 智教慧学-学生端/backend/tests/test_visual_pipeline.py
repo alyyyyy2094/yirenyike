@@ -704,3 +704,83 @@ def test_mixed_data_and_status_are_distinct():
     for row in ({"number": "操作失败"}, {"code": "空结构"}):
         with pytest.raises(pipeline.ReferenceConflict):
             pipeline.check_representation([row], fields, "reference_type")
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("same", True), ("changed", False), ("intermediate", False), ("missing", False), ("static", False),
+])
+def test_viewport_repair_requires_complete_evidence(kind, expected):
+    rows = [dict(name="拒绝", width=w, ok=False, matched=True, before="a"*64,
+                 after=("b" if kind=="changed" else "a")*64,
+                 intermediate="b"*64 if kind=="intermediate" else None)
+            for w in (960, 360, 390, 768)]
+    if kind == "missing":
+        for row in rows:
+            row.pop("intermediate")
+    cases = [dict(name="拒绝", steps=[] if kind=="static" else [dict(action="click", selector="#pop")])]
+    result = pipeline.browser_rows(rows, cases, False)
+    assert all(not row["ok"] and row["unchanged_viewport"] is expected for row in result)
+    feedback = pipeline.repair_feedback(result, cases, 0)
+    assert ("instruction" in feedback["first_failure"]) is expected
+
+
+@pytest.mark.parametrize("status,category", [("unknown", "plan_unknown"), ("pass", "sequence_result")])
+def test_plan_conflict_reports_position_without_payload(status, category):
+    criteria = [dict(id="first", check="起点"), dict(id="second", check="不可外传")]
+    async def call(phase, **kwargs):
+        return dict(findings=[
+            dict(id="second", status=status, sequence=dict(initial=[1, 2],
+                 steps=[dict(op="remove", end="left")], result=2, items=[1])),
+            dict(id="first", status="pass")])
+    with pytest.raises(pipeline.PlanConflict) as caught:
+        asyncio.run(pipeline.check_plan(call, {}, dict(acceptance=criteria)))
+    exc = caught.value
+    assert (exc.category, exc.round, exc.position) == (category, 1, 2)
+    assert "不可外传" not in str(exc)
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_repair_keeps_unknown_checks_until_supplement(monkeypatch, duplicate):
+    phases, suites = [], []
+    slot = dict(id="s", delivery="canvas", state_schema="custom", acceptance=[dict(id="a"), dict(id="b")])
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.split("/")[-1]
+        phases.append(phase)
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        if phase in ("compose", "repair"):
+            return dict(slot_id="s", html="<div>"+phase+"</div>", title="操作", runtime_version="2",
+                        state_schema="custom", plan_hash=payload["plan_hash"])
+        if phase == "tests":
+            step = dict(action="click", selector="#go")
+            steps = [step]
+            if "issues" in payload:
+                assert [c["id"] for c in payload["issues"]["missing_checks"]] == ["b"]
+                steps = [dict(step, value="伪装新动作")] if duplicate else [step, step]
+            return dict(cases=[dict(name="测试", steps=steps, expected={"n": len(steps)})])
+        assert phase == "review"
+        if phases.count("review") == 1:
+            return dict(verdict="fail", checks=[dict(id="a", status="fail", reason="动画不符"),
+                                                dict(id="b", status="unknown", reason="缺少清空证据")])
+        assert len(suites[-1]) == 2
+        return dict(verdict="pass", checks=[dict(id=i, status="pass", reason="已实测") for i in "ab"])
+
+    async def browser(html, cases):
+        if cases is None:
+            return dict(controls=[{"id": "go"}], initial={"n": 0})
+        suites.append(cases)
+        return [dict(ok=True, after="hash", trace=[1], layout={}) for _ in cases]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    task = pipeline.generate(dict(stu_id=1, instruction="操作", context={}))
+    if duplicate:
+        with pytest.raises(pipeline.EvidenceIncomplete, match="未提供新动作"):
+            asyncio.run(task)
+        assert phases.count("review") == 1
+    else:
+        result = asyncio.run(task)[0]
+        assert result["verification"]["usage"]["supplements"] == 1
+        assert phases[-3:] == ["repair", "tests", "review"]
+        assert suites[0] == suites[1] == suites[2][:1]

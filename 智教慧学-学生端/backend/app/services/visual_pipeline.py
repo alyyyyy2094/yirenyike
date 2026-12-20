@@ -291,6 +291,13 @@ def browser_rows(observations, cases, discover):
             if (row.get("name") != case["name"] or row.get("width") != width
                     or type(row.get("ok")) is not bool or not row.get("after")):
                 raise VerificationUnavailable("运行记录与用例不匹配")
+            # 只有交互失败且有完整截图证据才标记，不修改验证器通过结论。
+            before = row.get("before")
+            row["unchanged_viewport"] = bool(
+                case.get("steps") and not row["ok"] and row.get("matched") is True
+                and isinstance(before, str) and re.fullmatch(r"[a-f0-9]{64}", before)
+                and before == row["after"] and "intermediate" in row
+                and row["intermediate"] in (None, before))
     return observations
 
 
@@ -299,6 +306,8 @@ def repair_feedback(failures, cases, reference_count):
     reports = []
     for row in failures:
         report = {k: v for k, v in row.items() if k not in {"trace", "mismatches"}}
+        if row.get("unchanged_viewport"):
+            report["instruction"] = "操作前后视口画面未变化。在操作控件附近持续展示具体反馈，窄屏也须可见。不要用无关动画或仅改变颜色代替反馈。"
         differences = row.get("mismatches", [])
         report["mismatch_count"] = len(differences)
         report["mismatches"] = [{k: v for k, v in diff.items() if k != "keys" or i == 0}
@@ -349,6 +358,16 @@ def inherit_requirements(previous, intent, slot):
     slot.update(merged["slot"])
 
 
+class PlanConflict(OracleConflict):
+    """试测报告仅使用固定原因码、复核轮次和条目位置。"""
+
+    def __init__(self, category, message, attempt, position=None):
+        super().__init__(message)
+        self.category = category
+        self.round = attempt + 1
+        self.position = position
+
+
 async def check_plan(call, intent, slot):
     """只在用例冻结前校核计划，修订须由第二次隔离上下文完整复验。"""
     original = slot["acceptance"]
@@ -368,46 +387,51 @@ async def check_plan(call, intent, slot):
             continue
         rows = report["findings"]
         by_id = {item["id"]: item for item in rows}
-        if (not rows or len(rows) != len(expected) or set(by_id) != expected
-                or any(r["status"] not in {"pass", "fail"} for r in rows)):
-            raise OracleConflict("计划复核缺少可确认的依据")
+        if not rows or len(rows) != len(expected) or set(by_id) != expected:
+            raise PlanConflict("plan_coverage", "计划复核缺少可确认的依据", attempt)
+        for position, criterion in enumerate(original, 1):
+            if by_id[criterion["id"]]["status"] not in {"pass", "fail"}:
+                raise PlanConflict("plan_unknown", "计划复核缺少可确认的依据", attempt, position)
         # 对复核者明确给出的逻辑操作独立演算，不能用修订后的答案反推输入。
-        for key, row in by_id.items():
+        for position, criterion in enumerate(original, 1):
+            key = criterion["id"]
+            row = by_id[key]
             trace = row.get("sequence")
             if trace is None:
                 if key in sequences:
-                    raise OracleConflict("修订复核缺少原序列轨迹")
+                    raise PlanConflict("sequence_missing", "修订复核缺少原序列轨迹", attempt, position)
                 continue
             if not isinstance(trace, dict) or set(trace) != {"initial", "steps", "result", "items"}:
-                raise OracleConflict("序列轨迹格式错误")
+                raise PlanConflict("sequence_format", "序列轨迹格式错误", attempt, position)
             spec = dict(initial=trace["initial"], steps=trace["steps"])
             try:
                 final = replay_sequence(spec)[-1]
             except ValueError as exc:
-                raise OracleConflict("序列操作无法复算") from exc
+                raise PlanConflict("sequence_invalid", "序列操作无法复算", attempt, position) from exc
             if key in sequences and sequences[key] != spec:
-                raise OracleConflict("修订复核改变了序列操作")
+                raise PlanConflict("sequence_changed", "修订复核改变了序列操作", attempt, position)
             sequences[key] = spec
-            if any(digest(final[field]) != digest(trace[field]) for field in ("result", "items")):
-                raise OracleConflict("验收结果与序列独立复算不一致")
+            for field in ("result", "items"):
+                if digest(final[field]) != digest(trace[field]):
+                    raise PlanConflict("sequence_" + field, "验收结果与序列独立复算不一致", attempt, position)
         if all(item["status"] == "pass" for item in rows):
             return candidate, changes
         if attempt:
             break
         revised = []
-        for criterion in original:
+        for position, criterion in enumerate(original, 1):
             finding = by_id[criterion["id"]]
             if finding["status"] == "pass":
                 revised.append(criterion)
                 continue
             correction = finding.get("correction", "").strip()
             if not correction or correction == criterion["check"] or not finding["reason"].strip():
-                raise OracleConflict("缺少验收修订依据")
+                raise PlanConflict("plan_correction", "缺少验收修订依据", attempt, position)
             changes.append(dict(id=criterion["id"], original=criterion["check"],
                                 revised=correction, reason=finding["reason"]))
             revised.append(dict(criterion, check=correction))
         candidate = dict(slot, acceptance=revised)
-    raise OracleConflict("验收条件复核仍不一致")
+    raise PlanConflict("plan_unresolved", "验收条件复核仍不一致", attempt)
 
 
 async def generate(payload, progress=None):
@@ -656,6 +680,7 @@ async def generate(payload, progress=None):
             return verdict["action"]
 
         supplemental = False
+        pending_checks = []
         initial = None
         dynamic = {}
         frozen = None
@@ -724,7 +749,12 @@ async def generate(payload, progress=None):
                 runs = await inspect_browser(html, suite)
                 evidence = dict(cases=suite, runs=runs)
                 action = decide("browser", runs=runs)
-                if action == "review":
+                if action == "review" and pending_checks:
+                    # 修复仅处理已证实的缺陷，原先缺失的证据仍须补跑，再做完整审查。
+                    checks = pending_checks
+                    action = decide("review", verdict="unknown", runs=runs, checks=checks,
+                                    expected_ids=[c["id"] for c in checks])
+                elif action == "review":
                     try:
                         audit = await call("review", observations=review_evidence(evidence), artifact=product, **common)
                     except InvalidVisualOutput:
@@ -747,6 +777,10 @@ async def generate(payload, progress=None):
                                                       tested=[c["name"] for c in suite],
                                                       screenshots=[r["after"] for r in runs],
                                                       data_policy=plan["intent"]["data_policy"]))
+                    if action == "repair":
+                        pending_checks = [c for c in checks if c["status"] == "unknown"]
+                        if pending_checks and supplemental:
+                            raise EvidenceIncomplete("补测后仍缺少验收证据")
                     evidence["review"] = audit
             except ActionFailure as exc:
                 action = decide("browser", error="artifact_invalid")
@@ -766,12 +800,19 @@ async def generate(payload, progress=None):
                 await stage("validating")
                 more = (await call("tests", artifact=product, observations=initial,
                                    issues=dict(missing_checks=missing, existing=cases), **common))["cases"]
-                existing = {digest(c["steps"]) for c in cases}
-                extra = [c for c in more if digest(c["steps"]) not in existing]
+                # 与冻结器使用相同动作语义。点击的 value 或用例改名不是新证据。
+                def actions(case):
+                    return tuple((s["action"], s["selector"],
+                                  s.get("value", "") if s["action"] in ("fill", "select") else "")
+                                 for s in case["steps"])
+
+                existing = {actions(c) for c in cases}
+                extra = [c for c in more if actions(c) not in existing]
                 if not extra:
                     raise EvidenceIncomplete("补测未提供新动作")
                 if dynamic:
                     dynamic["supplement"] = await crosscheck(extra)
+                pending_checks = []
                 cases = cases + extra
                 frozen = freeze_cases(reference, cases)
                 # 只增加测试，原制品原样复跑一次；后续再次缺证据直接停止。

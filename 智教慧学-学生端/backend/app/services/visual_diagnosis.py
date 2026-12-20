@@ -185,6 +185,7 @@ def _parse_observation(observation: Any) -> dict[str, Any]:
             {
                 "ok": item["ok"],
                 "matched": matched,
+                "unchanged": item.get("unchanged_viewport") is True,
                 "overflow": overflow,
                 "obscured": obscured,
                 "mismatches": mismatches,
@@ -251,13 +252,15 @@ def _analyze_runs(runs: list[dict[str, Any]]) -> dict[str, Any]:
     layout_failure = False
     assertion_failure = False
     action_failure = False
+    unchanged = False
     failed_without_detail = False
     all_ok = True
     for run in runs:
         layout_fail = bool(run["overflow"]) or bool(run["obscured"])
         mismatch_fail = bool(run["mismatches"])
         matched_fail = run["matched"] is False
-        has_detail = layout_fail or mismatch_fail or matched_fail
+        has_detail = layout_fail or mismatch_fail or matched_fail or run["unchanged"]
+        unchanged = unchanged or run["unchanged"]
         if run["ok"]:
             if has_detail:
                 conflict = True
@@ -277,6 +280,8 @@ def _analyze_runs(runs: list[dict[str, Any]]) -> dict[str, Any]:
         return {"state": "failure", "reason": "assertion_failure"}
     if action_failure:
         return {"state": "failure", "reason": "action_failure"}
+    if unchanged and not failed_without_detail:
+        return {"state": "failure", "reason": "unchanged_viewport"}
     if failed_without_detail or not all_ok:
         return {"state": "incomplete"}
     return {"state": "pass"}

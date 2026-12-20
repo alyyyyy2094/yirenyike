@@ -1077,3 +1077,11 @@ def test_error_value_with_secret_in_invalid_type_not_leaked():
     with pytest.raises(ValueError) as caught:
         diagnose({"phase": "plan", "error": [secret]}, make_budget())
     assert secret not in str(caught.value)
+
+
+def test_unchanged_viewport_only_repairs_supported_failure():
+    run = dict(make_run(ok=False), unchanged_viewport=True)
+    verdict = diagnose(dict(phase="browser", runs=[run]), make_budget())
+    assert verdict["action"] == "repair" and verdict["reason"] == "unchanged_viewport"
+    for rows in ([dict(run, ok=True)], [run, make_run(ok=False)]):
+        assert diagnose(dict(phase="browser", runs=rows), make_budget())["action"] == "stop"

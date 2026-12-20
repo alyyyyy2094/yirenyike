@@ -14,7 +14,7 @@ token = dotenv_values(Path(os.environ["VISUAL_TEST_ENV"]), interpolate=False)["P
 os.environ.update(DEBUG="true", AI_SERVICE_URL="http://127.0.0.1:8001", AI_SERVICE_TOKEN=token,
                   SERVICE_TOKEN="local-probe", PLANNING_AGENT_URL=f"http://127.0.0.1:{port}")
 
-from app.services.visual_pipeline import ReferenceConflict, generate
+from app.services.visual_pipeline import PlanConflict, ReferenceConflict, generate
 
 
 CASES = (
@@ -54,7 +54,7 @@ async def probe(index, log, samples_dir):
     async def evidence(slot_id, report):
         rows = report.get("runs", [])
         record("evidence", slot_id=slot_id, error=report.get("error"), rule=report.get("rule"), total=len(rows),
-               failed=[{k: r.get(k) for k in ("name", "width", "matched", "after", "mismatches")}
+               failed=[{k: r.get(k) for k in ("name", "width", "matched", "after", "mismatches", "unchanged_viewport")}
                        for r in rows if not r.get("ok")],
                review=report.get("review", {}).get("verdict"),
                issues=[item for item in report.get("review", {}).get("checks", [])
@@ -92,6 +92,10 @@ async def probe(index, log, samples_dir):
         record("finished", status=status)
         return status == "ready"
     except Exception as exc:
+        if isinstance(exc, PlanConflict):
+            record("finished", status="failed", error="PlanConflict", detail=exc.category,
+                   review_round=exc.round, criterion_position=exc.position)
+            return False
         if isinstance(exc, ReferenceConflict):
             record("finished", status="failed", error=type(exc).__name__,
                    detail=exc.category, case_position=exc.index)
