@@ -358,7 +358,7 @@ def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
         assert phases == expected
 
 
-@pytest.mark.parametrize("outcome", ["pass", "unknown", "rate"])
+@pytest.mark.parametrize("outcome", ["pass", "unknown", "rate", "reference_repeat", "restore_path"])
 def test_supplement_without_rewriting(monkeypatch, outcome):
     phases, suites = [], []
     slot = dict(id="s", delivery="canvas", state_schema="custom", acceptance=[dict(id="c")])
@@ -378,7 +378,7 @@ def test_supplement_without_rewriting(monkeypatch, outcome):
         assert phase == "review"
         if outcome == "rate":
             raise pipeline.HTTPException(429)
-        verdict = "unknown" if len(suites) == 1 else outcome
+        verdict = "unknown" if len(suites) == 1 else ("pass" if outcome in ("reference_repeat", "restore_path") else outcome)
         return dict(verdict=verdict, checks=[dict(id="c", status=verdict, reason="阶段复核")])
 
     async def browser(html, cases):
@@ -389,8 +389,21 @@ def test_supplement_without_rewriting(monkeypatch, outcome):
 
     monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
     monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    if outcome in ("reference_repeat", "restore_path"):
+        baseline = dict(name="独立两步", steps=[dict(action="click", selector="#go")] * 2,
+                        expected={"n": 2})
+        if outcome == "restore_path":
+            baseline["restoreAfter"] = 1
+            baseline["steps"] = [dict(action="click", selector="#go", expected={"n": 1}),
+                                 dict(action="click", selector="#go")]
+        monkeypatch.setattr(pipeline, "reference_cases", lambda *args, **kwargs: [baseline])
     task = pipeline.generate(dict(stu_id=1, instruction="操作", context={}))
-    if outcome == "pass":
+    if outcome == "reference_repeat":
+        with pytest.raises(pipeline.EvidenceIncomplete, match="补测未提供新动作"):
+            asyncio.run(task)
+        assert len(suites) == 1 and phases.count("review") == 1
+        return
+    if outcome in ("pass", "restore_path"):
         usage = asyncio.run(task)[0]["verification"]["usage"]
         assert usage["supplements"] == 1 and usage["repairs"] == 0
     elif outcome == "rate":

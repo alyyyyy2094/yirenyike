@@ -807,11 +807,17 @@ async def generate(payload, progress=None):
                                    issues=dict(missing_checks=missing, existing=cases), **common))["cases"]
                 # 与冻结器使用相同动作语义。点击的 value 或用例改名不是新证据。
                 def actions(case):
-                    return tuple((s["action"], s["selector"],
-                                  s.get("value", "") if s["action"] in ("fill", "select") else "")
-                                 for s in case["steps"])
+                    path = []
+                    for index, step in enumerate(case["steps"], 1):
+                        kind = step["action"]
+                        value = step.get("value", "") if kind in ("fill", "select") else ""
+                        path.append((kind, step["selector"], value))
+                        if step.get("expected") is not None and index == case.get("restoreAfter"):
+                            path.append(("restore",))
+                    return tuple(path)
 
-                existing = {actions(c) for c in cases}
+                # 独立参考也已执行过，模型不能通过改名重复提交这些操作。
+                existing = {actions(c) for c in frozen.cases}
                 extra = [c for c in more if actions(c) not in existing]
                 if not extra:
                     raise EvidenceIncomplete("补测未提供新动作")
