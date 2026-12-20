@@ -4,51 +4,59 @@ import request from '@/utils/request'
 import { accountSnapshot,isCurrentAccount } from '@/utils/accountSession'
 import { base,type Detail } from './api'
 import { sandbox,validSnapshot } from './runtime'
+import { FrameSync } from './frameSync'
 const props=defineProps<{detail:Detail; motion?:string; disabled?:boolean}>()
 const {app_id,version,artifact,state}=props.detail
 const session=accountSnapshot()
 const channel=crypto.randomUUID()
 const frame=ref<HTMLIFrameElement>()
-const height=ref(400), error=ref(''), paused=ref(props.motion==='manual'), destroyed=ref(false)
+const height=ref(400), error=ref(''), paused=ref(props.motion==='manual'), destroyed=ref(false), conflict=ref(false), recovering=ref(false)
 const src=sandbox(artifact.html,channel)
-let received=0, count=0, since=0, ready=false, loaded=false
-let last=state?.last_seq??0, revision=state?.revision??0
-let pending:Record<string,unknown>|undefined
-let saving:Promise<void>|undefined
-let timer:number,observer:IntersectionObserver,theme:MutationObserver
+let received=0, count=0, since=0, ready=false, loaded=false, restored=false
+let restoreTimer:number|undefined
+let active=true
+let observer:IntersectionObserver,theme:MutationObserver
+const sync=new FrameSync({
+  appId:app_id, version, schema:artifact.state_schema, base, state,
+  put:(url,payload)=>request.put<{revision:number}>(url,payload),
+  loadLatest:()=>request.get<Detail>(base+'/'+encodeURIComponent(app_id)+'/versions/'+version),
+  isCurrentAccount:()=>active&&isCurrentAccount(session),
+  onAck:revision=>{
+    if(!active||destroyed.value||conflict.value)return
+    error.value=''
+    send('saveAck',{revision})
+  },
+  onError:(message,kind)=>{
+    if(!active||destroyed.value)return
+    if(!conflict.value||kind==='conflict'||kind==='recovery')error.value=message
+    if(kind==='conflict'||kind==='recovery')conflict.value=true
+  },
+  onRecovered:value=>{
+    if(!active||destroyed.value)return
+    conflict.value=false
+    error.value=''
+    send('restore',JSON.parse(JSON.stringify(value.snapshot)))
+  },
+})
 function send(type:string,payload:unknown={}){
-  if(isCurrentAccount(session)) frame.value?.contentWindow?.postMessage({channel,type,payload},'*')
+  if(!active||destroyed.value||!isCurrentAccount(session))return
+  frame.value?.contentWindow?.postMessage({channel,type,payload},'*')
 }
 function stop(reason:string){
   destroyed.value=true
+  conflict.value=false
   error.value=reason
-  clearTimeout(timer)
+  clearTimeout(restoreTimer)
+  restoreTimer=undefined
+  sync.cancelScheduled()
 }
-async function flush():Promise<number>{
-  clearTimeout(timer)
-  while(saving)await saving
-  if(!isCurrentAccount(session))throw Error()
-  if(!pending)return revision
-  const snapshot=pending
-  pending=undefined
-  saving=request.put(base+'/'+app_id+'/versions/'+version+'/state',{
-    schema:artifact.state_schema,revision,last_seq:++last,snapshot,
-  }).then(result=>{
-    revision=result.revision
-    send('saveAck',{revision})
-    error.value=''
-  }).catch(()=>{
-    pending??=snapshot
-    error.value='状态未同步，请重试或重新打开最新版本。'
-    throw Error()
-  }).finally(()=>{saving=undefined})
-  await saving
-  return pending ? flush() : revision
+function flush():Promise<number>{
+  if(!active||!isCurrentAccount(session))return Promise.reject(new Error())
+  return sync.flush()
 }
 defineExpose({flush})
 
 const suggestion=ref(''),question=ref(''),response=ref(''),asking=ref(false)
-let active=true
 async function explain(){
   const text=question.value.trim()
   if(!text||asking.value||props.disabled||destroyed.value||!isCurrentAccount(session))return
@@ -61,13 +69,20 @@ async function explain(){
       base+'/'+encodeURIComponent(app_id)+'/versions/'+version+'/explain',
       {question:text,revision:saved},{timeout:120000})
     if(!active||destroyed.value||!isCurrentAccount(session))return
-    response.value=result.revision===saved&&revision===saved&&!pending&&!saving
+    response.value=result.revision===saved&&sync.revision===saved&&sync.pending===undefined&&!sync.saving&&!sync.inConflict
       ?result.answer:'操作状态已改变，请重新提问。'
   }catch{
     if(active&&isCurrentAccount(session))response.value='未能解释当前状态，请检查同步状态后重试。'
   }finally{asking.value=false}
 }
 function save(){void flush().catch(()=>{})}
+async function recover(){
+  if(recovering.value||destroyed.value||!active||!isCurrentAccount(session))return
+  if(!window.confirm('当前修改尚未保存，确认放弃本地修改并重新读取最新状态？'))return
+  recovering.value=true
+  try{await sync.reload()}catch{}
+  finally{recovering.value=false}
+}
 function syncTheme(){send('theme',getComputedStyle(document.documentElement).colorScheme==='dark'?'dark':'light')}
 function playback(){send(paused.value||document.hidden?'pause':'resume')}
 function visibility(){playback();if(document.hidden)save()}
@@ -84,17 +99,20 @@ function receive(e:MessageEvent){
     syncTheme()
     send('motion',matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':props.motion)
     if(state){
-      if(state.schema===artifact.state_schema&&validSnapshot(state.snapshot))send('restore',JSON.parse(JSON.stringify(state.snapshot)))
-      else return stop('历史状态格式不兼容，请创建新版本。')
+      if(state.schema===artifact.state_schema&&validSnapshot(state.snapshot)){
+        send('restore',JSON.parse(JSON.stringify(state.snapshot)))
+        clearTimeout(restoreTimer)
+        restoreTimer=window.setTimeout(()=>{
+          restoreTimer=undefined
+          if(active&&!destroyed.value)restored=true
+        },0)
+      }else return stop('历史状态格式不兼容，请创建新版本。')
     }
     playback()
   }else if(d.type==='error')stop('实验执行异常，请重新生成。')
   else if(ready&&d.type==='resize'&&Number.isFinite(d.payload))height.value=Math.min(740,Math.max(240,d.payload))
-  else if((ready||!state)&&d.type==='stateChanged'){
-    if(!validSnapshot(d.payload)){error.value='异常状态已拒绝保存。';return}
-    pending=d.payload
-    clearTimeout(timer)
-    timer=window.setTimeout(save,450)
+  else if((!state||(ready&&restored))&&d.type==='stateChanged'){
+    sync.enqueue(d.payload)
   }else if(ready&&d.type==='requestHelp'){
     const q=typeof d.payload==='string'?d.payload:d.payload?.question
     if(typeof q==='string'&&q.length<=500&&q.trim())suggestion.value=q.trim()
@@ -128,9 +146,13 @@ onMounted(()=>{
   observer=new IntersectionObserver(([entry])=>entry.isIntersecting?playback():send('pause'))
   observer.observe(frame.value!)
 })
-onBeforeUnmount(()=>{active=false
+onBeforeUnmount(()=>{
   save()
   send('dispose')
+  active=false
+  clearTimeout(restoreTimer)
+  restoreTimer=undefined
+  sync.dispose()
   observer.disconnect()
   theme.disconnect()
   window.removeEventListener('message',receive)
@@ -142,8 +164,11 @@ onBeforeUnmount(()=>{active=false
   <div>
     <button type="button" @click="paused=!paused;playback()">{{paused?'继续':'暂停'}}</button>
     <button type="button" @click="stop('实验已关闭')">停止运行</button>
-    <span role="alert">{{error}}</span>
-    <button v-if="error && !destroyed" type="button" @click="save">重试同步</button>
+    <div class="sync-status">
+      <span role="alert">{{error}}</span>
+      <button v-if="error && !conflict && !destroyed" type="button" @click="save">重试同步</button>
+      <button v-if="conflict && !destroyed" type="button" :disabled="recovering" @click="recover">{{recovering?'正在读取最新状态…':'放弃本地修改并读取最新状态'}}</button>
+    </div>
     <iframe v-if="!destroyed" ref="frame" sandbox="allow-scripts" referrerpolicy="no-referrer"
       :title="detail.title" :srcdoc="src" :style="{height:height+'px'}" @load="onLoad" />
     <section v-if="!destroyed" class="explanation">
@@ -158,4 +183,4 @@ onBeforeUnmount(()=>{active=false
     </section>
   </div>
 </template>
-<style scoped>.explanation{overflow-wrap:anywhere}.explanation p{white-space:pre-wrap}iframe{width:100%;display:block;border:0;border-radius:10px;margin-block:8px;background:white}</style>
+<style scoped>.sync-status{display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:100%;overflow-wrap:anywhere}.sync-status button{max-width:100%}.explanation{overflow-wrap:anywhere}.explanation p{white-space:pre-wrap}iframe{width:100%;display:block;border:0;border-radius:10px;margin-block:8px;background:white}</style>
