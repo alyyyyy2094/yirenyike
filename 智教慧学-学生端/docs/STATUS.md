@@ -1,8 +1,6 @@
 # STATUS — 项目当前状态
 ## 生成式 UI V1.0 主控（2026-12-20，Codex，feature/generated-ui-v1）
-- 2026-12-20 feat: 集成独立复算冲突离线脱敏报告。
-- 2026-12-20 fix: 接入生成诊断并在生成前核对高风险验收条件。
-- 2026-12-20 fix: 隔离状态表示与算法语义并逐步复核累计量冲突。
+- 2026-12-20 feat: 集成共享栈无损扩缩容及预算与树编辑回归测试。
 - [ ] 已接入状态表示契约与输入轮换检查。双栈队列合成复现中的枚举冲突已解决，原值丢失反例被拦截。四入口和正式评测待验，详见[任务表](engineering/AI开发任务管理表-2026-12-20.md)。
 ## 学习地基实施（2026-12-18～19，负责人：CommandCode，分支 `feat/learning-foundation-20261218`）
 - [x] EP-0 五个老毛病修复：复习新题错今天/对明天、已有答对不动/答错提前今天（事务与非事务一致）；跳过 `__skipped__` 不计入学情 answered/correct/streak/weekly/mastered_nodes；`CardSkipItem.reason` 补 `ambiguous_or_missing_node`（后端 schema + 前端显式导出 `CardSkipReason`/`CardSkipItem` 类型与单测）；推荐/下一题统一未做/错题/跳过判断并保留响应差异（`skipped_retry`）；未新增表/迁移、未改判分/掌握度/复习公式。后端定向 69 项通过、`import app.main` 与文档自检通过；接口/验收见文末。
