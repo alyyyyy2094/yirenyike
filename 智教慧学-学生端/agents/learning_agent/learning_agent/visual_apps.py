@@ -213,7 +213,14 @@ _SEQUENCE_RESULT = """
 栈和队列的对外操作遵守统一返回约定。仅当字段表示最近一次操作的返回值（last_operation）时：
 除题设或继承的明确接口另有要求，入栈和入队均返回 null，须声明 nullable=true；不能返回写入值、成功标记或沿用前次结果。
 出栈、出队、查看栈顶或队首返回实际元素，空取返回 null，判空返回布尔值。内部搬运不覆盖对外结果。
+队列的逻辑顺序始终按先进先出推演；若用两栈实现，搬运前后逻辑队首不变，须核对输出栈的栈顶与逻辑队首一致。
 写入内容由操作后的结构验证，成功与否单独记录。此规则不改变 state、history、算法终态或已有复位约定。
+"""
+_COUNT_SCOPE = """
+计数必须明确时间范围。搬运、比较、交换等操作开销若仅统计本次对外操作，字段声明 kind=number、result_scope=last_operation。
+每次对外操作都重新计数，含只读查询和被拒绝的操作；本次未发生相应动作则为 0。填写输入框不算执行对外操作。
+若题设要求累计开销，另用 cumulative=true 的数值字段，按原子动作累计，不与 last_operation 混用。当前元素个数属于 state。
+按题设和已声明范围独立演算。不能仅从字段名猜测统计周期，未明确的可选统计量不要作为断言，必验项缺少约定必须报告。
 """
 _RESET_CONTRACT = """
 除非题设或已声明的约定另有要求，完整复位恢复原始输入和初始算法状态，包括空值表示与操作返回值。
@@ -246,9 +253,10 @@ _ROLES = {
 区分中间状态和完成后状态。先按抽象数据类型定义独立写出可观察结果，再按内部表示推演，两者必须一致。
 对序列先标明每一端的角色，删除操作必须移除对应端元素，核对被删元素、剩余顺序及新端点。
 只判断验收命题本身是否符合定义且可执行。即使在第二轮，也无需代码、执行记录或快照，不能因缺少它们返回 unknown。
-逐项返回 {"findings":[{"id":"验收编号","status":"pass|fail|unknown","reason":"可核实的具体结果或反例","correction":""}]}。
-若验收句明确给出了单个逻辑序列的初始值、操作及最终取值和剩余顺序，在该 finding 附加 sequence。
-格式 {"initial":[],"steps":[{"op":"insert","end":"right","value":"甲"},{"op":"remove","end":"left"}],"result":"甲","items":[]}。
+逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 可取 pass、fail、unknown。非序列条目的 sequence 填 null。
+先按验收顺序串联明确接续的操作。若可从前文确定初态，且本项包含可复算的单个逻辑序列操作、返回值和剩余顺序，必须附加 sequence。initial 取本项操作前的完整逻辑序列。不要凭候选句的错误结果反推初态。
+先在逻辑序列上执行，再核对物理表示。队列即使用栈实现也从队首移除，内部倒序搬运不改变逻辑顺序。自底向顶列出的栈只能从末端弹出。两种演算与候选句有冲突时必须标 fail 并纠正全部受影响的后续条目。
+对外逻辑序列能够表达时，不得因含多个内部容器而省略。先列出操作前的序列，移除时将被移除元素和剩余元素分开列出。reason 逐一对比原句的值与独立演算值。
 按抽象规则确定操作端点，队首为左、队尾为右，栈顶为右。只记录逻辑操作，不含内部搬运。
 insert 带 end 和 value，remove/peek 只带 end，reset 无参数。insert 和 reset 的 result 固定为 null；remove 和 peek 的 result 为实际取到的单个元素，空取为 null。items 总是完整逻辑序列，按左至右列出，不是内部栈或历史日志。元素为非空短字符串或安全整数，保持原类型。
 result 和 items 必须忠实抄录待核验的末步返回值和最终序列（fail 抄录修订句，pass 抄录当前句），无返回值用 null。
@@ -414,7 +422,7 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
     if phase in {"plan", "plan_check", "compose", "repair", "tests", "reference", "review"}:
         prompt += _SEQUENCE_RESULT
     if phase in {"compose", "repair", "tests", "reference", "review"}:
-        prompt += _RESET_CONTRACT
+        prompt += _RESET_CONTRACT + _COUNT_SCOPE
     if phase == "reference":
         prompt += ("result_scope 声明时间范围，不提供具体答案。last_operation 每次覆盖，含只读查询；history 按次序累计，state 仅描述当前状态。"
                    "text_data=true 表示字符串是算法数据，保留原值和类型；不得猜测或编造界面文案。"
@@ -534,6 +542,8 @@ def _parse_completion(phase, request, slot, completion):
                     raise _UndeclaredText()
     elif isinstance(parsed, Product):
         for field in parsed.snapshot_fields.values():
+            if field.cumulative and (field.kind != "number" or field.result_scope == "last_operation"):
+                raise ValueError("累计量必须是数值且不能声明为单次操作结果")
             if field.text_data and (field.kind != "mixed" or field.labels):
                 raise ValueError("字符串数据标记与字段类型或枚举冲突")
         result["snapshot_fields"] = {k: v.model_dump(exclude_defaults=True) for k, v in parsed.snapshot_fields.items()}

@@ -639,6 +639,26 @@ def test_review_sequence_replay(mode):
     assert calls == ["plan_check"] * (1 if mode in {"wrong", "lost"} else 2)
 
 
+def test_corrected_removal_does_not_excuse_wrong_remainder():
+    slot = dict(acceptance=[dict(id="a", check="首次移除"), dict(id="b", check="接着移除")])
+    calls = []
+
+    async def call(phase, **kwargs):
+        calls.append(phase)
+        step = dict(op="remove", end="left")
+        return dict(findings=[
+            dict(id="a", status="fail", correction="首次移除甲", reason="先进先出",
+                 sequence=dict(initial=list("甲乙丙"), steps=[step], result="甲", items=list("乙丙"))),
+            dict(id="b", status="pass",
+                 sequence=dict(initial=list("乙丙"), steps=[step], result="乙", items=["甲"])),
+        ])
+
+    with pytest.raises(pipeline.PlanConflict) as caught:
+        asyncio.run(pipeline.check_plan(call, {}, slot))
+    assert (caught.value.category, caught.value.position) == ("sequence_items", 2)
+    assert calls == ["plan_check"]
+
+
 @pytest.mark.parametrize("second", ["correct", "repeat", "changed", "missing", "fail", "lost"])
 def test_recheck_void_sequence_without_answer(second):
     slot = dict(acceptance=[dict(id="a", check="向空队列加入甲")])
@@ -764,7 +784,11 @@ def test_mixed_data_and_status_are_distinct():
         "code": {"kind": "mixed", "labels": {"empty": "空结构"}},
         "number": {"kind": "mixed", "nullable": True},
         "series": {"kind": "array", "result_scope": "last_operation", "meaning": "不共享"},
+        "cost": {"kind": "number", "result_scope": "last_operation", "meaning": "不共享"},
+        "total": {"kind": "number", "cumulative": True, "meaning": "不共享"},
     }})
+    assert fields["cost"] == {"kind": "number", "result_scope": "last_operation"}
+    assert fields["total"] == {"kind": "number", "cumulative": True}
     assert fields["series"] == {"kind": "array", "result_scope": "last_operation"}
     assert fields["data"] == {"kind": "mixed", "text_data": True}
     pipeline.check_representation([dict(data="原值", code="empty", number=None)], fields, "reference_type")

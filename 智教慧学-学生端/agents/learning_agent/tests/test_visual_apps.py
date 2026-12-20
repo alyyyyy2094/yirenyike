@@ -78,6 +78,21 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("设计3个", self.prompt)
             self.assertIn("只返回这一例", self.prompt)
 
+    async def test_count_scope_is_consistent(self):
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
+        field = dict(kind="number", meaning="搬运次数", result_scope="last_operation")
+        product = dict(title="栈", html='<button id="push">点击加入一个元素</button>',
+                       snapshot_fields={"cost": field})
+        single = await self.call("compose", product)
+        self.assertEqual(single["snapshot_fields"]["cost"]["result_scope"], "last_operation")
+        field["cumulative"] = True
+        await self.call("compose", product, 503)
+        field.pop("result_scope")
+        total = await self.call("compose", product)
+        self.assertTrue(total["snapshot_fields"]["cost"]["cumulative"])
+        field["kind"] = "string"
+        await self.call("compose", product, 503)
+
     async def test_stack_queue_return_contract(self):
         self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
         artifact = await self.call("compose", dict(title="队列", html='<button id="push">点击加入一个元素</button>'))
@@ -94,6 +109,9 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             self.assertIn("入栈和入队均返回 null", prompt)
             self.assertIn("内部搬运不覆盖对外结果", prompt)
             self.assertIn("不改变 state、history", prompt)
+            self.assertIn("每次对外操作都重新计数", prompt)
+            self.assertIn("本次未发生相应动作则为 0", prompt)
+            self.assertIn("不与 last_operation 混用", prompt)
 
     async def test_reset_contract_applies_to_independent_roles(self):
         self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
@@ -181,6 +199,10 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         trace = dict(initial=[1], steps=[dict(op="remove", end="left")], result=1, items=[])
         row = dict(id="limit", status="pass", reason="按顺序取出", sequence=trace)
         await self.call("plan_check", dict(findings=[row]))
+        self.assertIn("initial 取本项操作前的完整逻辑序列", self.prompt)
+        self.assertIn('"sequence":{"initial":', self.prompt)
+        self.assertIn("不得因含多个内部容器而省略", self.prompt)
+        self.assertIn("内部倒序搬运不改变逻辑顺序", self.prompt)
         for invalid in (dict(result=True), dict(steps=[]), dict(initial=[False]),
                         dict(steps=[dict(op="remove", end="left", value=1)])):
             await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)

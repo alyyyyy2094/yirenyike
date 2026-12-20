@@ -1,6 +1,8 @@
 # 学习 Agent 本地运行包
 栈与队列的 last_operation 未另行约定时，入栈、入队返回 null，成功标记与写入值另存。内部搬运不改变对外操作的返回值。模型响应校验日志将 JSON 对象解析失败、混合字段未声明的文本和其他契约冲突分别记为 json_object、undeclared_text、contract，保留 schema 和 sequence_schema。只记录固定分类。
 
+单次操作计数使用 number 与 result_scope=last_operation，含查询在内的每次对外操作重新计数。累计操作量使用数值字段及 cumulative=true，不能同时标注 last_operation。计划复核优先列出可表达的逻辑序列轨迹，再判断验收项。
+
 教学应用的 tests 阶段在 issues 含 missing_checks 时仅补缺失操作，不套用初测的三例要求。已有用例及断言由后端冻结，追加后完整复验。
 
 教学应用内部响应 usage 的 prompt_tokens 和 completion_tokens 缺失时各自返回 null，后端按未知调用记账并累计已知部分。
