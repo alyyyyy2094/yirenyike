@@ -2,7 +2,7 @@
 import VisualLab from '@/features/visual-apps/VisualLab.vue'
 import { computed } from 'vue'
 import { X } from 'lucide-vue-next'
-import { diagnosisEvidence, latestEvidenceDiagnosis } from '@/features/visual-entry-sources/entrySources'
+import { diagnosisEvidence, diagnosisSignature, latestEvidenceDiagnosis } from '@/features/visual-entry-sources/entrySources'
 import LearningDiagnosisTeaching from './LearningDiagnosisTeaching.vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
@@ -43,7 +43,7 @@ const canRetry = computed(() => ['failed', 'stale'].includes(latestRecord.value?
           </div>
           <p v-if="!diagnosis.result?.teaching">{{ diagnosis.result?.summary }}</p>
           <template v-if="diagnosis.status === 'completed' && diagnosis.result">
-            <VisualLab v-if="diagnosisEvidence(diagnosis.result)" kind="diagnosis" :trigger="diagnosis.id===latestDiagnosis?.id ? {auto:true} : undefined" :id="String(diagnosis.id)" />
+            <VisualLab v-if="diagnosisEvidence(diagnosis.result)" kind="diagnosis" :key="diagnosisSignature(diagnosis)" :trigger="diagnosis.id===latestDiagnosis?.id ? {auto:true} : undefined" :id="String(diagnosis.id)" />
             <p v-else class="ws-muted">这次诊断没有可用于生成实验的有效证据，不会自动发起实验。</p>
             <LearningDiagnosisTeaching :record="diagnosis"
               :disabled="disabled || !['active', 'blocked', 'completed'].includes(currentRun?.status ?? '')"

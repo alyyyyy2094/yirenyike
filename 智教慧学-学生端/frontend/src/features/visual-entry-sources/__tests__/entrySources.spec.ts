@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   answerLabel,
   diagnosisEvidence,
+  diagnosisSignature,
   hasEvidence,
   latestEvidenceDiagnosis,
   materialPreviewIssue,
@@ -60,6 +61,15 @@ describe('诊断证据', () => {
     ]
     expect(latestEvidenceDiagnosis(rows)?.id).toBe('old')
     expect(latestEvidenceDiagnosis(rows.slice(1))).toBeUndefined()
+  })
+
+  it('同一条诊断内容变化后签名改变，宿主实验才会重挂', () => {
+    const base = { id: 'd1', status: 'completed', result: { summary: '入栈边界', observations: [{ answer: 'B' }] } }
+    expect(diagnosisSignature(base)).toBe(diagnosisSignature({ ...base, result: { ...base.result } }))
+    expect(diagnosisSignature(base)).not.toBe(diagnosisSignature({ ...base, result: { summary: '出栈边界' } }))
+    expect(diagnosisSignature(base)).not.toBe(diagnosisSignature({ ...base, status: 'stale' }))
+    expect(diagnosisSignature({ id: 'd1', status: 'completed', result: null }))
+      .toBe(diagnosisSignature({ id: 'd1', status: 'completed' }))
   })
 })
 

@@ -70,6 +70,20 @@ export function latestEvidenceDiagnosis<T extends { status?: string | null; resu
   return undefined
 }
 
+/**
+ * 诊断投影的稳定签名。同一条诊断被重新分析后内容变化，宿主实验必须重挂，
+ * 不能沿用旧诊断的选区、版本或画面对话。
+ */
+export function diagnosisSignature(
+  diagnosis: { id: string; status?: string | null; result?: unknown },
+): string {
+  const result = diagnosis.result
+  const projected = result && typeof result === 'object' && !Array.isArray(result)
+    ? DIAGNOSIS_EVIDENCE_KEYS.map(key => (result as Record<string, unknown>)[key] ?? null)
+    : result ?? null
+  return `${diagnosis.id}:${diagnosis.status ?? ''}:${JSON.stringify(projected)}`
+}
+
 export function materialPreviewIssue(
   item: { has_content?: boolean },
   content?: string | null,

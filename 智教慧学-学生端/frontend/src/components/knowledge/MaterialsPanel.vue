@@ -13,6 +13,7 @@ import {
   materialPreviewIssue,
   selectionHint as buildSelectionHint,
 } from '@/features/visual-entry-sources/entrySources'
+import { ReplayGuard } from '@/features/visual-entry-sources/sourceLifecycle'
 import {
   confirmAttachment,
   deleteMaterial,
@@ -36,8 +37,12 @@ const attachments = ref<MaterialAttachment[]>([])
 const attachmentLoading = ref(false)
 const attachmentBusyId = ref<number | null>(null)
 const session = accountSnapshot()
-let loadSeq = 0
-let viewSeq = 0
+const loads = new ReplayGuard()
+const views = new ReplayGuard()
+
+function itemVisible(id: number) {
+  return items.value.some(item => item.id === id)
+}
 
 async function load() {
   if (!isCurrentAccount(session)) {
@@ -45,30 +50,28 @@ async function load() {
     loadError.value = '账号已在其他标签页切换，请刷新页面。'
     return
   }
-  const seq = ++loadSeq
+  const token = loads.begin()
   loading.value = true
   loadError.value = ''
   try {
     const resp = await fetchMaterials()
-    if (seq !== loadSeq || !isCurrentAccount(session)) return
+    if (!loads.isCurrent(token) || !isCurrentAccount(session)) return
     items.value = resp.items
-    if (viewing.value && !resp.items.some(item => item.id === viewing.value!.id)) {
-      viewing.value = null
-      selectionHint.value = ''
-    }
+    // 资料被删除后，迟到的打开响应也不能复活旧预览和旧实验。
+    if (viewing.value && !itemVisible(viewing.value.id)) closeView()
   } catch (e: any) {
-    if (seq !== loadSeq) return
+    if (!loads.isCurrent(token)) return
     items.value = []
     loadError.value = e?.response?.data?.detail || e?.message || '读取资料失败'
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (loads.isCurrent(token)) loading.value = false
   }
 }
 
 function onStorage() {
   if (isCurrentAccount(session)) return
-  loadSeq += 1
-  viewSeq += 1
+  loads.invalidate()
+  views.invalidate()
   items.value = []
   viewing.value = null
   selectionHint.value = ''
@@ -161,12 +164,14 @@ async function onView(item: MaterialItem) {
     ElMessage.info(blocked)
     return
   }
-  const seq = ++viewSeq
+  // 切换到另一份资料时先收起旧预览和旧实验，避免加载期间继续沿用旧选区。
+  if (viewing.value && viewing.value.id !== item.id) closeView()
+  const token = views.begin()
   viewLoading.value = true
   selectionHint.value = ''
   try {
     const detail = await getMaterial(item.id)
-    if (seq !== viewSeq || !isCurrentAccount(session)) return
+    if (!views.isCurrent(token) || !isCurrentAccount(session) || !itemVisible(item.id)) return
     const empty = materialPreviewIssue(item, detail.content ?? '')
     if (empty) {
       viewing.value = null
@@ -175,21 +180,22 @@ async function onView(item: MaterialItem) {
     }
     const html = marked.parse(detail.content || '', { breaks: true, gfm: true })
     const rendered = await privateImageHtml(String(html))
-    if (seq !== viewSeq || !isCurrentAccount(session)) return
+    if (!views.isCurrent(token) || !isCurrentAccount(session) || !itemVisible(item.id)) return
     viewing.value = { id: item.id, filename: detail.filename, html: rendered }
   } catch (e: any) {
-    if (seq !== viewSeq) return
+    if (!views.isCurrent(token)) return
     viewing.value = null
     ElMessage.error(e?.response?.data?.detail || e?.message || '读取资料失败，资料可能已删除或无权访问')
   } finally {
-    if (seq === viewSeq) viewLoading.value = false
+    if (views.isCurrent(token)) viewLoading.value = false
   }
 }
 
 function closeView() {
-  viewSeq += 1
+  views.invalidate()
   viewing.value = null
   selectionHint.value = ''
+  viewLoading.value = false
 }
 
 function onPreviewMouseUp(event: MouseEvent) {
@@ -209,7 +215,11 @@ async function onDelete(item: MaterialItem) {
     return
   }
   try {
+    if (!isCurrentAccount(session)) return
     const resp = await deleteMaterial(item.id)
+    if (!isCurrentAccount(session)) return
+    // 列表刷新可能慢于旧原文响应，删除成功后立即撤销本地可见性。
+    items.value = items.value.filter(row => row.id !== item.id)
     ElMessage.success(`已删除资料（移除检索切片 ${resp.deleted_chunks} 条，图谱知识保留）`)
     if (viewing.value?.id === item.id) closeView()
     if (attachmentMaterial.value?.id === item.id) { attachmentMaterial.value = null; attachments.value = [] }

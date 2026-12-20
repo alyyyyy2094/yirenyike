@@ -19,6 +19,7 @@ import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/uti
 import { formatUtcDateTime } from '@/utils/datetime'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 import { answerLabel, wrongRecordIssue } from '@/features/visual-entry-sources/entrySources'
+import { ReplayGuard } from '@/features/visual-entry-sources/sourceLifecycle'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 
 interface WrongGroup {
@@ -42,7 +43,7 @@ const course = ref<Course | null>(null)
 const groupedWrongRecords = ref<Record<number, WrongGroup>>({})
 const hierarchy = ref<HierarchyResult | null>(null)
 const session = accountSnapshot()
-let loadSeq = 0
+const loads = new ReplayGuard()
 
 // 全部错题平铺（单科平台直接摊开；多科时按所选课程收敛）
 const allRecords = computed<ExerciseRecordListItem[]>(() => {
@@ -175,7 +176,7 @@ async function load() {
     errorText.value = '账号已在其他标签页切换，请刷新页面。'
     return
   }
-  const seq = ++loadSeq
+  const token = loads.begin()
   loading.value = true
   errorText.value = ''
   try {
@@ -183,7 +184,7 @@ async function load() {
       fetchCourses(),
       fetchWrongRecordsGrouped(),
     ])
-    if (seq !== loadSeq || !isCurrentAccount(session)) return
+    if (!loads.isCurrent(token) || !isCurrentAccount(session)) return
     course.value = courses.find(c => c.kg_id) || courses[0] || null
     groupedWrongRecords.value = grouped || {}
 
@@ -191,32 +192,36 @@ async function load() {
     if (course.value?.kg_id) {
       try {
         const graphs = await fetchGraphList()
-        if (seq !== loadSeq || !isCurrentAccount(session)) return
+        if (!loads.isCurrent(token) || !isCurrentAccount(session)) return
         const g: KgGraphInfo | undefined = (graphs || []).find(x => x.id === course.value!.kg_id)
         if (g) {
           const data = await fetchGraphData(g.graph_name)
-          if (seq !== loadSeq || !isCurrentAccount(session)) return
+          if (!loads.isCurrent(token) || !isCurrentAccount(session)) return
           hierarchy.value = parseHierarchy(data)
         }
       } catch {
-        if (seq === loadSeq) hierarchy.value = null
+        if (loads.isCurrent(token)) hierarchy.value = null
       }
     }
   } catch (e: any) {
-    if (seq !== loadSeq || !isCurrentAccount(session)) return
+    if (!loads.isCurrent(token) || !isCurrentAccount(session)) return
     console.error('获取数据失败:', e)
     errorText.value = e?.message || '获取数据失败'
     ElMessage.error('获取错题记录失败')
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (loads.isCurrent(token)) loading.value = false
   }
 }
 
 function onStorage() {
   if (isCurrentAccount(session)) return
-  loadSeq += 1
+  loads.invalidate()
+  course.value = null
   groupedWrongRecords.value = {}
   hierarchy.value = null
+  selectedChapterKey.value = null
+  searchQuery.value = ''
+  collapsedKeys.value = new Set()
   errorText.value = '账号已在其他标签页切换，请刷新页面。'
   loading.value = false
 }
