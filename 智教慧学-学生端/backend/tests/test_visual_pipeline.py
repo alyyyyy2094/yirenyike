@@ -647,3 +647,30 @@ def test_plan_format_retry_shares_review_limit(second):
     assert calls[1]["issues"] == ["invalid_output"]
     assert "observations" not in calls[1]
     assert calls[1]["slot"] == slot
+
+
+@pytest.mark.parametrize("html,schema,category", [
+    ("<iframe></iframe>", "v1", "fragment_invalid"),
+    ("<div>实验</div>", "shared.stack.v1", "reference_mapping_invalid"),
+])
+def test_preflight_repeated_product_stops_without_leaking_content(monkeypatch, html, schema, category):
+    calls, reports = [], []
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        calls.append(phase)
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [
+                dict(id="s", state_schema=schema, delivery="canvas", acceptance=[dict(id="a")])]})
+        return dict(title=phase, html=html, runtime_version="2", slot_id="s",
+                    state_schema=schema, plan_hash=payload["plan_hash"])
+
+    async def evidence(slot, report):
+        reports.append((slot, report))
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    with pytest.raises(ValueError, match="无可安全发布的制品") as failure:
+        asyncio.run(pipeline.generate(dict(stu_id=1, instruction="实验", context={}, on_evidence=evidence)))
+    assert calls == ["plan", "compose", "repair"]
+    assert str(failure.value.__cause__) == "修复未改变制品"
+    assert reports == [("s", {"error": category})]

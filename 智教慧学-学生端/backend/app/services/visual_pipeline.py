@@ -649,17 +649,23 @@ async def generate(payload, progress=None):
                 product["state_schema"]) != (slot["id"], plan_hash, "2", slot["state_schema"]):
                 raise ValueError("制品与计划不一致")
             html = product["html"]
+            # 预检失败也计入重复检测，避免标题变化或来回切换掩盖同一无效制品。
+            fingerprint = digest([html, product.get("shared_stack"), product.get("snapshot_fields")])
+            if fingerprint in seen:
+                raise ValueError("修复未改变制品")
+            seen.add(fingerprint)
+            category = "fragment_invalid"
             try:
                 check_html(html)
+                category = "reference_mapping_invalid"
                 if reference is None:
                     reference = ([] if slot["state_schema"] in TRAVERSAL_SCHEMAS else
                                  reference_cases(base["instruction"], product, slot=slot, multi=len(slots) > 1))
             except ValueError as exc:
+                if payload.get("on_evidence"):
+                    await payload["on_evidence"](slot["id"], {"error": category})
                 product = await repair(product, {"error": str(exc), "instruction": "按错误位置修正，局部变量换成无冲突命名。"})
                 continue
-            if digest(product) in seen:
-                raise ValueError("修复未改变制品")
-            seen.add(digest(product))
             await stage("validating")
             if cases is None:
                 if (slot["delivery"] == "static" and not slot["required_actions"]
@@ -745,7 +751,7 @@ async def generate(payload, progress=None):
                 cases = cases + extra
                 frozen = freeze_cases(reference, cases)
                 # 只增加测试，原制品原样复跑一次；后续再次缺证据直接停止。
-                seen.remove(digest(product))
+                seen.remove(fingerprint)
                 continue
             if action != "repair":
                 raise EvidenceIncomplete("缺少可执行的诊断结论")

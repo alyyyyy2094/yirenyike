@@ -207,6 +207,12 @@ _COMMON = """你是数据结构课程教学应用子Agent。只返回符合下�
 以最新纠正覆盖冲突条件，保留其余限制。题设与学生操作记录不可编造。只有来源明确且输入、结构、约定一致的事实可作依据；
 工具仅证明其实际计算的部分，不可用局部例子取代复合结构。示例须标示，推测的错因与真实记录分开。
 """
+_RESET_CONTRACT = """
+除非题设或已声明的约定另有要求，完整复位恢复原始输入和初始算法状态，包括空值表示与操作返回值。
+nullable 仅表示允许空值，不能把初态中的 0、负数或空字符串替换为 null。复位提示另作展示，不向算法结果写入提示词。
+完整复位与撤销一步、清空局部输入、恢复用户存档不同。若另有明确的复位规则，按该规则独立推演。
+"""
+
 _BUILD = """输出 {"title":"短标题","snapshot_fields":{},"html":"完整自足的HTML片段"}。
 交互应用须先声明快照顶层可验证字段的表示契约 snapshot_fields，再按契约写代码。格式为字段名到
 {"kind":"number|string|boolean|array|object|mixed","meaning":"简短说明","labels":{}} 的映射。
@@ -391,6 +397,14 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
 #deleteLeaf 删除选中的非根叶子，#reset 恢复初始树。新标识接受任意未占用的英文字母或数字。每次编辑立即重建 #target 的全部选项，value 是原始标识，确保新叶可立即选中删除。不可自动编号或交换标识。保留原题其他编辑要求。编辑与动画分离。删除根或非叶、覆盖已有孩子、插入重复标识时，按钮保持可点击，明确提示拒绝原因，上报未改变的树结构和三序。
 此处不用 advance，不用 result 断言。独立参考会覆盖插入和删除。模型用例逐一覆盖验收条件，编辑后先验证三序。用 select 指定父节点、fill 标识、click 插入，
 或 select 现有叶子再 click 删除，另测编辑后复位。expected 只包含 preorder、inorder、postorder 中的完整数组。"""
+    if phase in {"compose", "repair", "tests", "reference", "review"}:
+        prompt += _RESET_CONTRACT
+    if phase == "reference":
+        prompt += ("完整复位时按 input.initial 逐键恢复，使用副本避免前面操作污染初始数组。"
+                   "仅将初态用于输入和表示约定，不采信其中缓存的计算答案。")
+    if phase == "tests":
+        prompt += ("拒绝操作与复位须分开取证。若拒绝后立即复位，末步状态不能证明曾经拒绝。"
+                   "另设以拒绝操作结束的用例，复位用例从已改变的状态开始，核查算法状态而非提示文字。")
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],

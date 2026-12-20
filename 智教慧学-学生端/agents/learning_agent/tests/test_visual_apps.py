@@ -63,6 +63,21 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post("/visual-apps/plan", json=self.body)
         self.assertEqual(response.json()["usage"], {"prompt_tokens": None, "completion_tokens": 20})
 
+    async def test_reset_contract_applies_to_independent_roles(self):
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
+        product = dict(title="交互演示", html='<button id="reset">恢复整个实验初始输入</button>')
+        artifact = await self.call("compose", product)
+        self.assertIn("完整复位恢复原始输入", self.prompt)
+        self.body.update(artifact=artifact)
+        await self.call("tests", dict(cases=[dict(name="恢复", steps=[dict(action="click", selector="#reset")],
+                                                  expected=dict(size=0))]))
+        self.assertIn("拒绝操作与复位须分开取证", self.prompt)
+        self.body.pop("artifact")
+        self.body.update(observations={"inputs": [{"keys": ["size"]}]})
+        await self.call("reference", {"contract": "unclear"})
+        self.assertIn("完整复位恢复原始输入", self.prompt)
+        self.assertIn("input.initial", self.prompt)
+
     async def test_reference_without_artifact(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"inputs": [{"keys": ["size"]}]})
         await self.call("reference", {"contract": "consistent", "program": "input => ({size:input.steps.length})"})
