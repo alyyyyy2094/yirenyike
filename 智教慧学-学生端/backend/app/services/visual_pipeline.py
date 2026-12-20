@@ -819,7 +819,7 @@ async def generate(payload, progress=None):
                         return dict(slot_id=slot["id"], title=product["title"], artifact=product,
                                     verification=dict(scope="limited", decisions=decisions,
                                                       plan_changes=plan_changes.get(slot["id"], []),
-                                                      validator="browser-v2", oracle={**frozen.evidence, **dynamic},
+                                                      validator="browser-v3", oracle={**frozen.evidence, **dynamic},
                                                       digest=digest(product), checks=checks,
                                                       plan_hash=plan_hash, slot=slot, intent=plan["intent"],
                                                       tested=[c["name"] for c in suite],

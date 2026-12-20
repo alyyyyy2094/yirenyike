@@ -1,5 +1,6 @@
 import { chromium } from 'playwright'
 import { sandbox, validSnapshot } from '../src/features/visual-apps/runtime.ts'
+import { SAMPLE_RATIOS, evaluateControl, evaluateInteraction, evaluateLayout } from './visual-check-layout.mjs'
 import { randomUUID, createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -59,8 +60,110 @@ try {
         await page.mouse.move(width-1,719)
         return createHash('sha256').update(await page.screenshot()).digest('hex')
       }
+      const readDom=async()=>frame.evaluate(()=>{
+        const parts=[document.body?document.body.innerHTML:'']
+        for(const el of document.querySelectorAll('input,textarea,select'))
+          parts.push(el.tagName,el.type||'',String(el.value??''),el.checked?'1':'0')
+        const source=parts.join('\u0001')
+        let hash=2166136261
+        for(let i=0;i<source.length;i++){hash^=source.charCodeAt(i);hash=Math.imul(hash,16777619)}
+        return (hash>>>0).toString(16).padStart(8,'0')
+      })
+      function measurePage({selector,ratios}){
+        const style=(el)=>getComputedStyle(el)
+        const sameTarget=(el,hit)=>!!hit&&(hit===el||el.contains(hit)||hit.closest?.('label')?.control===el)
+        const rawControls=selector?[document.querySelector(selector)].filter(Boolean):
+          [...document.querySelectorAll('button,input,select,textarea,[role=button]')].slice(0,200)
+        const controls=rawControls.map(el=>{
+          const rect=el.getBoundingClientRect()
+          const computed=style(el)
+          const box={left:rect.left,top:rect.top,width:rect.width,height:rect.height}
+          let left=Math.max(rect.left,0),top=Math.max(rect.top,0)
+          let right=Math.min(rect.right,innerWidth),bottom=Math.min(rect.bottom,innerHeight)
+          for(let parent=el.parentElement;parent;parent=parent.parentElement){
+            const parentStyle=style(parent)
+            if(parentStyle.overflowX==='visible'&&parentStyle.overflowY==='visible')continue
+            const pr=parent.getBoundingClientRect()
+            const pl=pr.left+parent.clientLeft,pt=pr.top+parent.clientTop
+            const pright=pl+parent.clientWidth,pbottom=pt+parent.clientHeight
+            if(parentStyle.overflowX!=='visible'){left=Math.max(left,pl);right=Math.min(right,pright)}
+            if(parentStyle.overflowY!=='visible'){top=Math.max(top,pt);bottom=Math.min(bottom,pbottom)}
+          }
+          const visibleBox={left,top,width:Math.max(0,right-left),height:Math.max(0,bottom-top)}
+          const samples=[]
+          for(const [rx,ry] of ratios){
+            if(visibleBox.width<=0||visibleBox.height<=0)break
+            const x=visibleBox.left+visibleBox.width*rx
+            const y=visibleBox.top+visibleBox.height*ry
+            if(x<=0||x>=innerWidth||y<=0||y>=innerHeight)continue
+            const key=`${Math.round(x*100)},${Math.round(y*100)}`
+            if(samples.some(sample=>sample.key===key))continue
+            const hit=document.elementFromPoint(x,y)
+            samples.push({key,x:Math.round(x*100)/100,y:Math.round(y*100)/100,hit:sameTarget(el,hit)?'self':hit?'foreign':'none'})
+          }
+          const cx=rect.left+rect.width/2,cy=rect.top+rect.height/2
+          const inside=cx>0&&cx<innerWidth&&cy>0&&cy<innerHeight
+          const centerHit=inside?document.elementFromPoint(cx,cy):null
+          return {
+            id:(el.id||'').slice(0,64),tag:el.tagName,rect:box,visibleBox,
+            visible:computed.display!=='none'&&computed.visibility==='visible',
+            pointerEvents:computed.pointerEvents,
+            disabled:!!el.disabled||(typeof el.matches==='function'&&el.matches(':disabled')),
+            ariaDisabled:el.getAttribute('aria-disabled')==='true',
+            inert:!!el.closest('[inert]'),
+            samples:samples.map(({x,y,hit})=>({x,y,hit})),
+            center:{inside,x:Math.round(cx*100)/100,y:Math.round(cy*100)/100,
+              hit:inside&&sameTarget(el,centerHit)?'self':centerHit?'foreign':'none'}
+          }
+        })
+        if(selector)return {viewport:{width:innerWidth,height:innerHeight},rootScrollWidth:document.documentElement.scrollWidth,controls,clipCandidates:[]}
+        const clipCandidates=[]
+        const candidates=document.body?[document.body,...document.body.querySelectorAll('*')].slice(0,600):[]
+        for(const el of candidates){
+          if(!(el instanceof HTMLElement))continue
+          if(['INPUT','TEXTAREA','SELECT','OPTION','SVG','CANVAS','SCRIPT','STYLE'].includes(el.tagName))continue
+          const computed=style(el)
+          if(computed.display==='none'||computed.visibility!=='visible')continue
+          const overflowX=computed.overflowX
+          if(overflowX!=='hidden'&&overflowX!=='clip')continue
+          if(!(el.clientWidth>0))continue
+          if(!(el.scrollWidth>el.clientWidth+2))continue
+          clipCandidates.push({id:(el.id||'').slice(0,64),tag:el.tagName,scrollWidth:el.scrollWidth,
+            clientWidth:el.clientWidth,overflowX,visible:true})
+        }
+        return {
+          viewport:{width:innerWidth,height:innerHeight},
+          rootScrollWidth:document.documentElement.scrollWidth,
+          controls,clipCandidates,
+          overflow:document.documentElement.scrollWidth>innerWidth+2,
+          text:document.body.innerText.slice(0,800),
+          arrows:document.querySelectorAll('svg [marker-end],svg [marker-start]').length,
+          labels:[...document.querySelectorAll('svg text')].slice(0,24).map(t=>t.textContent.slice(0,48)),
+          shapes:document.querySelectorAll('svg path,svg line,canvas').length
+        }
+      }
+      const measureLayout=async()=>{
+        const raw=await frame.evaluate(measurePage,{selector:null,ratios:SAMPLE_RATIOS})
+        const verdict=evaluateLayout(raw)
+        return {
+          overflow:verdict.overflow,
+          text:raw.text,
+          arrows:raw.arrows,
+          labels:raw.labels,
+          obscured:verdict.obscured,
+          clipped:verdict.clipped,
+          shapes:raw.shapes
+        }
+      }
+      const measureTarget=async(selector)=>{
+        const raw=await frame.evaluate(measurePage,{selector,ratios:SAMPLE_RATIOS})
+        return evaluateControl(raw.controls[0])
+      }
       const before=await screenshot()
       const initialState=await page.evaluate(()=>window.report.state)
+      const initialDom=await readDom()
+      let previousDom=initialDom, previousState=initialState
+      let domChanged=false, stateChanged=false
       let intermediate=null
       const mismatches=[]
       const trace=[]
@@ -99,16 +202,22 @@ try {
           // 等待上一个控件发出的跨帧状态消息，移动视口也需等待。
           await page.waitForTimeout(60)
           const current=await page.evaluate(()=>window.report.state)
-          if(validSnapshot(current) && !isDeepStrictEqual(initialState,current)){
+          const currentDom=await readDom()
+          if((validSnapshot(current) && !isDeepStrictEqual(initialState,current)) || currentDom!==initialDom){
             intermediate=await screenshot()
           }
         }
         const control=frame.locator(selector)
+        let stopped=false
         if(action==='advance'){
           let clicks=0
           for(;clicks<40;clicks++){
-            if(await control.isDisabled())break
-            await control.click()
+            lastAction={width,step:index,action,selector,clickNumber:clicks+1}
+            try{await control.scrollIntoViewIfNeeded()}catch{stopped=true;mismatches.push({index,error:'控件不可用'});break}
+            const target=await measureTarget(selector)
+            if(!target.found||!target.actionable)break
+            if(target.blocked){mismatches.push({index,error:'控件被遮挡'});stopped=true;break}
+            try{await control.click()}catch{mismatches.push({index,error:'操作未完成'});stopped=true;break}
             await page.waitForTimeout(35)
             if(width===960 && trace.length<9)await sample(clicks+1)
             if(await page.evaluate(()=>window.report.state?.done===true)){
@@ -118,19 +227,39 @@ try {
           }
           const done=await page.evaluate(()=>window.report.state?.done===true)
           trace.push({index,clicks,done})
-          if(!clicks||(!done&&!await control.isDisabled()))mismatches.push({index,error:'未抵达终态'})
+          let disabled=false
+          if(!done){try{disabled=await control.isDisabled()}catch{disabled=true}}
+          if(!stopped && (!clicks || (!done && !disabled)))mismatches.push({index,error:'未抵达终态'})
         }
-        else if(action==='click') await control.click()
-        else if(action==='fill') await control.fill(value)
-        else if(action==='select') await control.selectOption(value)
-        else throw Error('action')
-        if(!expected && width===960 && (index===test.steps.length || action==='click' || action==='select' || trace.length<4)){
-          await page.waitForTimeout(40)
+        else {
+          try{await control.scrollIntoViewIfNeeded()}catch{stopped=true;mismatches.push({index,error:'控件不可用'})}
+          if(!stopped){
+            const target=await measureTarget(selector)
+            if(!target.found||!target.actionable){stopped=true;mismatches.push({index,error:'控件不可用'})}
+            else if(target.blocked){stopped=true;mismatches.push({index,error:'控件被遮挡'})}
+          }
+          if(!stopped){
+            try{
+              if(action==='click')await control.click()
+              else if(action==='fill')await control.fill(value)
+              else if(action==='select')await control.selectOption(value)
+              else throw Error('action')
+            }catch{stopped=true;mismatches.push({index,error:'操作未完成'})}
+          }
+        }
+        if(stopped)break
+        await page.waitForTimeout(40)
+        const nowDom=await readDom()
+        const nowState=await page.evaluate(()=>window.report.state)
+        if(nowDom!==previousDom)domChanged=true
+        if(!isDeepStrictEqual(nowState,previousState))stateChanged=true
+        previousDom=nowDom
+        previousState=nowState
+        if(action!=='advance' && !expected && width===960 && (index===test.steps.length || action==='click' || action==='select' || trace.length<4)){
           await sample()
         }
         if(expected){
-          await page.waitForTimeout(40)
-          compare(expected,await page.evaluate(()=>window.report.state))
+          compare(expected,nowState)
           if(width===960 && trace.length<12)await sample()
           if(index===test.restoreAfter){
             await page.evaluate(({src,channel})=>{
@@ -149,33 +278,27 @@ try {
             await page.waitForFunction(()=>window.report.ready)
             frame=page.frames()[1]
             await page.waitForTimeout(80)
+            previousDom=await readDom()
+            previousState=await page.evaluate(()=>window.report.state)
           }
         }
       }
       await page.waitForTimeout(120)
       const after=await screenshot()
       const {state,error}=await page.evaluate(()=>window.report)
-      const layout=await frame.evaluate(()=>({
-        overflow:document.documentElement.scrollWidth>innerWidth+2,
-        text:document.body.innerText.slice(0,800),
-        arrows:document.querySelectorAll('svg [marker-end],svg [marker-start]').length,
-        labels:[...document.querySelectorAll('svg text')].slice(0,24).map(t=>t.textContent.slice(0,48)),
-        obscured:[...document.querySelectorAll('button,input,select')].filter(el=>{
-          const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2
-          const style=getComputedStyle(el)
-          if(el.disabled || style.visibility!=='visible' || style.pointerEvents==='none')return false
-          if(!r.width || !r.height || y<=0 || y>=innerHeight || x<=0 || x>=innerWidth)return false
-          const hit=document.elementFromPoint(x,y)
-          return !el.contains(hit) && hit?.closest('label')?.control!==el
-        }).slice(0,8).map(el=>el.id||el.tagName),
-        shapes:document.querySelectorAll('svg path,svg line,canvas').length
-      }))
+      const layout=await measureLayout()
       compare(test.expected,state)
       if(test.steps.length && !validSnapshot(state))mismatches.push({index,error:"快照缺失或不符合宿主协议"})
+      const interaction=evaluateInteraction({
+        steps:test.steps.length,
+        expectedKeys:Object.keys(test.expected||{}).length,
+        before,intermediate,after,domChanged,stateChanged
+      })
+      if(test.steps.length && interaction.visibleChange && !interaction.mutation)
+        mismatches.push({index,error:'交互缺少真实变化'})
       const matched=!mismatches.length
-      const ok=!unsafe&&!error&&!layout.overflow&&!layout.obscured.length&&!!(layout.text.trim()||layout.shapes)&&matched&&
-        (!test.steps.length || ((before!==after || (intermediate!==null && intermediate!==before)) && Object.keys(test.expected).length>0))
-      results.push({name:test.name,width,ok,layout,before,intermediate,after,matched,mismatches,trace})
+      const ok=!unsafe&&!error&&!layout.overflow&&!layout.obscured.length&&!!(layout.text.trim()||layout.shapes)&&matched&&interaction.ok
+      results.push({name:test.name,width,ok,layout,before,intermediate,after,matched,mismatches,domChanged,stateChanged,trace})
       await page.close()
     }
   }

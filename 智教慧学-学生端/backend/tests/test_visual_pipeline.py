@@ -48,6 +48,7 @@ def test_repair_retains_original_oracle(monkeypatch):
     assert calls == ["plan", "compose", "tests", "repair", "review"]
     assert runs[0] == runs[1]
     assert results[0]["verification"]["oracle"]["basis"] == "observations_only"
+    assert results[0]["verification"]["validator"] == "browser-v3"
     assert results[0]["verification"]["usage"]["repairs"] == 1
 
 

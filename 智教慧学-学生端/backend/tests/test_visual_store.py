@@ -77,6 +77,13 @@ async def _private_lifecycle_impl(monkeypatch):
         hit = await client.post("/a/jobs", json=dict(body, request_id="hit"))
         assert hit.json()["code"] == "cache_hit"
         assert hit.json()["slots"] == result["slots"]
+        # 模拟不同验证策略的请求，不能复用另一策略的通过记录。
+        assert api.CACHE_POLICY == "visual-app.v2/checks.3"
+        with monkeypatch.context() as scoped:
+            scoped.setattr(api, "CACHE_POLICY", "visual-app.v2/checks.2")
+            miss = (await client.post("/a/jobs", json=dict(body, request_id="other-policy"))).json()
+            assert miss["status"] == "accepted" and not miss["slots"]
+            assert (await client.post("/a/jobs/"+miss["job_id"]+"/cancel")).json()["status"] == "cancelled"
         assert (await client.post(aid+"/actions", json=dict(action="review", version=1,
                 request_id="review-123", confirmed=False))).status_code == 409
         for _ in range(2):

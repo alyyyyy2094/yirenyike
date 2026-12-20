@@ -2,6 +2,7 @@
 !tools/
 tools/*
 !tools/visual-check.mjs
+!tools/visual-check-layout.mjs
 !src/
 src/*
 !src/features/

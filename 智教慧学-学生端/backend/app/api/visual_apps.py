@@ -25,6 +25,7 @@ async def enabled(db=Depends(get_db)):
 
 
 router = APIRouter(dependencies=[Depends(enabled)])
+CACHE_POLICY = "visual-app.v2/checks.3"
 DB = Depends(get_db)
 USER = Depends(get_current_user)
 
@@ -197,7 +198,7 @@ async def submit(body: Request, db=DB, user=USER):
               created=time(), deadline=time()+600, events=[])
     event(job, "accepted")
     if not body.app_id and not body.force_new and body.mode in {"explicit", "auto", "manual"}:
-        key = digest(dict(policy="visual-app.v2/checks.2", preferences=p["preferences"],
+        key = digest(dict(policy=CACHE_POLICY, preferences=p["preferences"],
                           payload={k:v for k,v in payload.items() if k != "request_id"}))
         job.events[0]["cache_key"] = key
         slots = await reusable(db, uid, key, payload["source"])
