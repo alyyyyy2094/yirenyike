@@ -1,4 +1,6 @@
 # 学习 Agent 本地运行包
+教学应用的 tests 阶段在 issues 含 missing_checks 时仅补缺失操作，不套用初测的三例要求。已有用例及断言由后端冻结，追加后完整复验。
+
 教学应用内部响应 usage 的 prompt_tokens 和 completion_tokens 缺失时各自返回 null，后端按未知调用记账并累计已知部分。
 
 ## AgentArts 工作台内运行

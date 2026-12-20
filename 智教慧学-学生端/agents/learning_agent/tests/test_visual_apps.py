@@ -63,6 +63,21 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post("/visual-apps/plan", json=self.body)
         self.assertEqual(response.json()["usage"], {"prompt_tokens": None, "completion_tokens": 20})
 
+    async def test_supplement_does_not_request_another_full_suite(self):
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
+        artifact = await self.call("compose", dict(title="栈", html='<button id="push">点击压入一个元素</button>'))
+        self.body.update(artifact=artifact)
+        suite = dict(cases=[dict(name="入栈", steps=[dict(action="click", selector="#push")],
+                                 expected=dict(size=1))])
+        await self.call("tests", suite)
+        self.assertIn("设计3个精确用例", self.prompt)
+        self.body.update(issues=dict(missing_checks=[dict(id="limit", status="unknown")], existing=[]))
+        for mapping in (None, {"capacity": 4}):
+            self.body.update(artifact=dict(artifact, shared_stack=mapping))
+            await self.call("tests", suite)
+            self.assertNotIn("设计3个", self.prompt)
+            self.assertIn("只返回这一例", self.prompt)
+
     async def test_reset_contract_applies_to_independent_roles(self):
         self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
         product = dict(title="交互演示", html='<button id="reset">恢复整个实验初始输入</button>')
