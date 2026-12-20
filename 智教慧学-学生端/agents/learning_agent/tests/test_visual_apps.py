@@ -52,6 +52,11 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post("/visual-apps/plan", json=self.body)
         self.assertEqual(response.json()["usage"], {"prompt_tokens": None, "completion_tokens": 20})
 
+    async def test_reference_without_artifact(self):
+        self.body.update(slot=SLOT, intent=INTENT, observations={"inputs": [{"keys": ["size"]}]})
+        await self.call("reference", {"program": "input => ({size:input.steps.length})"})
+        await self.call("reference", {"program": ""}, 503)
+
     async def test_phases(self):
         result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT])))
         self.assertEqual(result["intent"]["original"], self.body["instruction"])

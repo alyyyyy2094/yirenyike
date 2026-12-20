@@ -322,6 +322,7 @@ learning_agent/
 - plan 接收 instruction、source、mode、selection、context 和 previous。返回 intent、plan，最多四个槽，缺条件可返回 clarification。
 - compose 在此基础上接收 intent、slot 和 plan_hash，输出绑定槽及状态协议的自足 HTML 片段，上限 65536 字节。
 - tests 针对 artifact 设计声明式动作与末次状态预期。review 用 observations 和原始要求独立核对每项验收条件。
+- reference 根据 instruction、intent、slot 和 observations 中的初始状态、控件、步骤和目标键独立生成同步 JavaScript 函数表达式 program（上限 12000 字符）。不传递制品、上版、候选预期值或运行结果。Agent 不执行源码。
 - repair 凭 issues、artifact 和计划返回完整候选。后端独占修复预算、安全检查、运行验证与发布，不能将模型自审当作真实运行证明。
 
 严格字段见 learning_agent/visual_apps.py。只发送本人授权且最小化的来源上下文，禁止在 instruction 之外拼接系统指令。模型不可访问服务令牌、直接调用业务工具或执行学生代码。

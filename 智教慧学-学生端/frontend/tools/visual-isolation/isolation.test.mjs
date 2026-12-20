@@ -38,3 +38,14 @@ test('受控延时任务超限后回收本次容器',async()=>{
   assert.ok(running.length>0)
   assert.ok(running.every(name=>!list().includes(name)))
 })
+
+test('独立参考计算隔离每个输入，死循环和环境访问均不给出结果',async()=>{
+  const run=program=>validate(Readable.from([Buffer.from(JSON.stringify({
+    program,inputs:[[4,3,2],[1,2,3]]
+  }))]),12000,true)
+  const result=await run('xs=>({sum:xs.reduce((a,b)=>a+b,0), count:globalThis.n=(globalThis.n||0)+1})')
+  assert.deepEqual(result,[{sum:9,count:1},{sum:6,count:1}])
+  for(const source of ['()=>{while(true){}}','()=>process.env']){
+    assert.equal((await run(source)).reason,'reference_invalid')
+  }
+})

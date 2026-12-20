@@ -73,26 +73,52 @@ async def inspect_browser(html, cases):
 async def _run_browser(html, cases):
     check_html(html)
     discover = cases is None
+    observations = await isolated_report(dict(html=html, cases=[{}] if discover else cases, discover=discover))
+    return browser_rows(observations, cases, discover)
+
+
+async def isolated_report(request, *, reference=False):
+    data = json.dumps(request, allow_nan=False).encode()
     env = {k: v for k, v in os.environ.items() if k.upper() in {
         "PATH", "SYSTEMROOT", "TEMP", "TMP", "WINDIR", "LOCALAPPDATA", "PROGRAMFILES",
         "PROGRAMFILES(X86)", "COMSPEC", "USERPROFILE", "PATHEXT",
     }}
     proc = subprocess.Popen([
-        shutil.which("node") or "node", "tools/visual-isolation/run.mjs"], cwd=_ROOT, env=env,
+        shutil.which("node") or "node", "tools/visual-isolation/run.mjs", "reference" if reference else "browser"], cwd=_ROOT, env=env,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     # Windows 的 SelectorEventLoop 不支持 asyncio 子进程。管道读写放在线程，取消仍终止进程。
-    data = json.dumps(dict(html=html, cases=[{}] if discover else cases, discover=discover)).encode()
     try:
-        raw, _ = await asyncio.wait_for(asyncio.to_thread(proc.communicate, data), timeout=100)
+        raw, _ = await asyncio.wait_for(asyncio.to_thread(proc.communicate, data), timeout=20 if reference else 100)
     finally:
         if proc.poll() is None:
             proc.kill()
             await asyncio.to_thread(proc.wait)
     if proc.returncode or not raw or len(raw) > 2097152:
         raise VerificationUnavailable("浏览器未返回有效报告")
-    observations = json.loads(raw)
+    return json.loads(raw)
+
+
+async def verify_program(program, inputs, cases):
+    try:
+        outputs = await isolated_report(dict(program=program, inputs=inputs), reference=True)
+    except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise VerificationUnavailable("参考执行器不可用") from exc
+    if not isinstance(outputs, list) or len(outputs) != len(cases):
+        raise OracleConflict("独立参考未能复算全部用例")
+    computed = []
+    for case, output in zip(cases, outputs):
+        if not isinstance(output, dict) or output.keys() != case["expected"].keys():
+            raise OracleConflict("独立参考输出字段不匹配")
+        computed.append(dict(case, expected=output))
+    # 同一操作前缀和字段必须一致，冲突时不能用候选应用的输出裁决。
+    freeze_cases(computed, cases)
+    return dict(basis="dynamic_crosscheck", program_digest=digest(program),
+                input_digest=digest(inputs), checked_count=len(computed))
+
+
+def browser_rows(observations, cases, discover):
     if isinstance(observations, dict) and observations.get("failed"):
         raise ValueError("浏览器动作未完成：" + str(observations.get("lastAction")))
     if not isinstance(observations, list) or not all(isinstance(row, dict) for row in observations):
@@ -197,6 +223,8 @@ async def generate(payload, progress=None):
         nonlocal reserved
         # 多槽并发前同步预占，按载荷字节估算，修复必须给随后的审查留出空间。
         request = {**base, **kwargs}
+        if phase == "reference":
+            request = {key: request[key] for key in ("student_id", "instruction", "intent", "slot", "observations")}
         if phase in {"tests", "review", "repair"} and request.get("previous"):
             # 已有当前候选制品，旧版只需需求投影和状态，不再重复发送旧 HTML。
             request["previous"] = {k: v for k, v in request["previous"].items() if k != "artifact"}
@@ -314,6 +342,7 @@ async def generate(payload, progress=None):
             return await call("repair", artifact=current,
                               issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
 
+        dynamic = {}
         frozen = None
         cases = None
         reference = None
@@ -361,9 +390,11 @@ async def generate(payload, progress=None):
                         cases = (await call("tests", artifact=product, observations=initial, **common,
                                             issues=["请复核动作数量、选择器和非空预期"]))["cases"]
                     if slot.get("risk") == "high" and not reference:
-                        # 在观察执行结果之前冻结独立复算后的用例，修复不得改动它。
-                        cases = (await call("tests", artifact=product, observations=initial,
-                                            issues={"candidate_cases": cases}, **common))["cases"]
+                        inputs = [dict(initial=initial["initial"], steps=c["steps"],
+                                       keys=sorted(c["expected"])) for c in cases]
+                        spec = await call("reference", observations=dict(
+                            inputs=inputs, controls=initial["controls"]), **common)
+                        dynamic = await verify_program(spec["program"], inputs, cases)
             if frozen is None:
                 frozen = freeze_cases(reference, cases, static=(
                     slot["delivery"] == "static" and not slot.get("required_actions")))
@@ -386,7 +417,7 @@ async def generate(payload, progress=None):
                         if payload.get("on_evidence"):
                             await payload["on_evidence"](slot["id"], {**evidence, "review": audit})
                         return dict(slot_id=slot["id"], title=product["title"], artifact=product,
-                                    verification=dict(scope="limited", validator="browser-v2", oracle=frozen.evidence,
+                                    verification=dict(scope="limited", validator="browser-v2", oracle={**frozen.evidence, **dynamic},
                                                       digest=digest(product), checks=checks,
                                                       plan_hash=plan_hash, slot=slot, intent=plan["intent"],
                                                       tested=[c["name"] for c in suite],

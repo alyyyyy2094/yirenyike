@@ -292,3 +292,48 @@ def test_review_reservation_and_deadline(monkeypatch):
             asyncio.run(pipeline.generate(dict(stu_id=1, instruction="演示", context={}, **limits)))
         assert isinstance(caught.value.__cause__, pipeline.BudgetExceeded)
     assert calls == ["/visual-apps/plan"] * 2
+
+
+@pytest.mark.parametrize("computed", [1, 2, True, None])
+def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
+    phases = []
+    slot = dict(id="dynamic", risk="high", delivery="canvas", state_schema="custom",
+                acceptance=[dict(id="criterion")])
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.split("/")[-1]
+        phases.append(phase)
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        if phase == "compose":
+            return dict(slot_id="dynamic", html="<div>示例</div>", title="测试", runtime_version="2",
+                        state_schema="custom", plan_hash=payload["plan_hash"])
+        if phase == "tests":
+            return dict(cases=[dict(name="单步", steps=[dict(action="click", selector="#go")],
+                                    expected={"n": 1})])
+        if phase == "reference":
+            assert set(payload) == {"student_id", "instruction", "intent", "slot", "observations"}
+            assert set(payload["observations"]["inputs"][0]) == {"initial", "steps", "keys"}
+            return dict(program="input => ({n:input.steps.length})")
+        assert phase == "review"
+        return dict(verdict="pass", checks=[dict(id="criterion", status="pass")])
+
+    async def browser(html, cases):
+        if cases is None:
+            return dict(controls=[{"id": "go"}], initial={"n": 0})
+        return [dict(ok=True, after="hash")]
+
+    async def isolated(request, reference):
+        assert reference
+        return [{"n": computed}] if computed is not None else {"failed": True}
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    monkeypatch.setattr(pipeline, "isolated_report", isolated)
+    task = pipeline.generate(dict(stu_id=1, instruction="单步", context={}))
+    if type(computed) is int and computed == 1:
+        assert asyncio.run(task)[0]["verification"]["oracle"]["basis"] == "dynamic_crosscheck"
+    else:
+        with pytest.raises(pipeline.OracleConflict):
+            asyncio.run(task)
+        assert phases == ["plan", "compose", "tests", "reference"]

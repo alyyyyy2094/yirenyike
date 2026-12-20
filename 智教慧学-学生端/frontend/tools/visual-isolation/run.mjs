@@ -12,7 +12,31 @@ export function command(name) {
     '--ulimit=nofile=1024:1024','--log-driver=none','-i','gui-visual-check:v1']
 }
 
-export async function validate(stream,timeoutMs=85000) {
+// 仅在独立的无网受限容器内计算。宿主不解释程序，源码和输入只经标准输入进入容器。
+const worker=String.raw`
+const vm=require('node:vm')
+let body=''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data',chunk=>body+=chunk)
+process.stdin.on('end',()=>{
+  try {
+    const {program,inputs}=JSON.parse(body)
+    const script=new vm.Script('"use strict";JSON.stringify(('+program+')(JSON.parse(payload)))')
+    const results=inputs.map(item=>{
+      const sandbox=Object.create(null)
+      sandbox.payload=JSON.stringify(item)
+      const raw=script.runInNewContext(sandbox,{timeout:300,contextCodeGeneration:{strings:false,wasm:false}})
+      if(typeof raw!=='string'||raw.length>16384)throw Error()
+      return JSON.parse(raw)
+    })
+    process.stdout.write(JSON.stringify(results))
+  } catch {
+    process.stdout.write(JSON.stringify({failed:true,reason:'reference_invalid'}))
+  }
+})
+`
+
+export async function validate(stream,timeoutMs=85000,reference=false) {
   let bytes=0
   const chunks=[]
   for await(const chunk of stream){
@@ -22,9 +46,18 @@ export async function validate(stream,timeoutMs=85000) {
   }
   const input=Buffer.concat(chunks)
   const data=JSON.parse(input.toString())
-  if(typeof data?.html!=='string'||!Array.isArray(data.cases)||!data.cases.length) throw Error('input_invalid')
+  if(reference){
+    if(typeof data?.program!=='string'||data.program.length>12000||
+       !Array.isArray(data.inputs)||!data.inputs.length||data.inputs.length>8)throw Error('input_invalid')
+  }else if(typeof data?.html!=='string'||!Array.isArray(data.cases)||!data.cases.length) throw Error('input_invalid')
   const name='gui-check-'+randomUUID()
-  const child=spawn('docker',command(name),{windowsHide:true,stdio:['pipe','pipe','ignore']})
+  const args=command(name)
+  if(reference){
+    args.splice(-1,0,'--entrypoint=timeout')
+    args.push('-k','1','6','node','--permission','--max-old-space-size=64','-e',worker)
+    timeoutMs=Math.min(timeoutMs,12000)
+  }
+  const child=spawn('docker',args,{windowsHide:true,stdio:['pipe','pipe','ignore']})
   const output=[]
   let size=0, failure=''
   function stop(reason){
@@ -58,7 +91,7 @@ export async function validate(stream,timeoutMs=85000) {
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  try{process.stdout.write(JSON.stringify(await validate(process.stdin)))}
+  try{process.stdout.write(JSON.stringify(await validate(process.stdin,85000,process.argv[2]==='reference')))}
   catch(error){
     const reason=error instanceof SyntaxError?'invalid_json':error.message
     process.stdout.write(JSON.stringify({failed:true,environment:true,reason}))

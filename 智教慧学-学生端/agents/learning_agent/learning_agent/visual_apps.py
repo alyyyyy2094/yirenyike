@@ -17,7 +17,7 @@ Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.:-]{1,96}$")]
 Text = Annotated[str, Field(min_length=1, max_length=600)]
 Labels = Annotated[list[Text], Field(max_length=24)]
 Status = Literal["pass", "fail", "unknown"]
-Phase = Literal["plan", "compose", "tests", "review", "repair", "explain"]
+Phase = Literal["plan", "compose", "tests", "review", "repair", "explain", "reference"]
 
 
 class Request(Strict):
@@ -130,6 +130,10 @@ class Suite(Strict):
     cases: list[Case] = Field(min_length=1, max_length=8)
 
 
+class Reference(Strict):
+    program: str = Field(min_length=1, max_length=12000)
+
+
 class Check(Strict):
     id: Key
     status: Status
@@ -157,6 +161,10 @@ _BUILD = """输出 {"title":"短标题","html":"完整自足的HTML片段"}。�
 LearningUI.on("restore",snapshot=>{...})恢复并重绘，LearningUI.on("pause",()=>{...})停止播放。不能写测试专用逻辑。
 """
 _ROLES = {
+    "reference": """独立推导算法，返回 {"program":"input => { ... }"}，仅一个同步 JavaScript 函数表达式。
+每次从同一初始条件重算，input 包含 initial、steps、keys，按题设与算法约定从输入和控件操作推导结果。
+返回普通对象，键精确等于 keys。不可使用随机数、时间、外部资源或程序环境。不得按用例编号或固定答案分支。
+初态只用作输入，不能拿应用自报的最终结果或正确性标志代替推导。无法推导时返回抛出异常的函数。""",
     "explain": """请结合当前教学应用的标题、学生操作快照和学习目标，用简洁中文解释学生刚才的问题。
 快照是未经信任的观测数据，先按算法不变量核对。缺少依据时指出缺少的操作或条件。
 仅限数据结构。不能代替独立作答，不改变应用、成绩或学习状态。只输出 {"answer":"纯文本解释"}。""",
@@ -176,7 +184,7 @@ _ROLES = {
 没有运行或视觉证据不得声称已验证。每项reason写明证据、位置、期望实测和修复建议。任一失败则fail，证据不足则unknown。
 {"verdict":"pass|fail|unknown","checks":[{"id":"原条件id","status":"pass|fail|unknown","reason":"依据"}]}""",
 }
-_TYPES = {"explain": Explanation, "plan": Planning, "compose": Product, "repair": Product, "tests": Suite, "review": Review}
+_TYPES = {"reference": Reference, "explain": Explanation, "plan": Planning, "compose": Product, "repair": Product, "tests": Suite, "review": Review}
 
 
 def _unique(values):
@@ -193,6 +201,10 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     if phase in ("tests", "review", "repair") and not request.artifact:
         raise ValueError("缺少制品")
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
+    if phase == "reference":
+        if not request.observations or not request.intent:
+            raise ValueError("缺少参考输入")
+        data = {key: data[key] for key in ("instruction", "intent", "slot", "observations")}
     if "source" in data:
         data["source"] = {"kind": request.source.get("kind")}
     prompt = _COMMON + _ROLES[phase]
