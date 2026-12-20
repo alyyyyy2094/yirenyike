@@ -639,6 +639,41 @@ def test_review_sequence_replay(mode):
     assert calls == ["plan_check"] * (1 if mode in {"wrong", "lost"} else 2)
 
 
+@pytest.mark.parametrize("second", ["correct", "repeat", "changed", "missing", "fail", "lost"])
+def test_recheck_void_sequence_without_answer(second):
+    slot = dict(acceptance=[dict(id="a", check="向空队列加入甲")])
+    spec = dict(initial=[], steps=[dict(op="insert", end="right", value="甲")])
+    calls = []
+
+    async def call(phase, **kwargs):
+        calls.append(kwargs)
+        assert phase == "plan_check" and kwargs["slot"] == slot
+        trace = dict(spec, result="甲", items=["甲"])
+        row = dict(id="a", status="pass", sequence=trace)
+        if len(calls) == 2:
+            obs = kwargs["observations"]
+            assert obs["criteria"] == ["a"] and obs["sequences"] == {"a": spec}
+            if second != "repeat":
+                trace["result"] = None
+            if second == "changed":
+                trace.update(initial=["乙"], items=["乙", "甲"])
+            if second == "missing":
+                row.pop("sequence")
+            if second == "lost":
+                trace["items"] = []
+            if second == "fail":
+                row["status"] = "fail"
+        return dict(findings=[row])
+
+    task = pipeline.check_plan(call, {}, slot)
+    if second == "correct":
+        assert asyncio.run(task) == (slot, [])
+    else:
+        with pytest.raises(pipeline.PlanConflict):
+            asyncio.run(task)
+    assert len(calls) == 2
+
+
 @pytest.mark.parametrize("second", ["pass", "fail", "invalid"])
 def test_plan_format_retry_shares_review_limit(second):
     slot = dict(acceptance=[dict(id="a", check="按序")])

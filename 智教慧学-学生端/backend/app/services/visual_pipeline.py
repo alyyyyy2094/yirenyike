@@ -376,9 +376,17 @@ async def check_plan(call, intent, slot):
     candidate = slot
     changes = []
     sequences = {}
+    retry_ids = []
     for attempt in range(2):
         extra = {"observations": {"original": original}} if changes else {}
-        if attempt and not changes:
+        if retry_ids:
+            extra["observations"] = {
+                "recheck": "仅复核末步返回值的表达。保持原初值、全部操作和验收要求，逐项完整复算。"
+                           "若原验收句本身不成立，必须报告 fail。不得省略已有轨迹。",
+                "criteria": retry_ids,
+                "sequences": sequences,
+            }
+        elif attempt and not changes:
             extra["issues"] = ["invalid_output"]
         try:
             report = await call("plan_check", intent=intent, slot=candidate, **extra)
@@ -393,6 +401,7 @@ async def check_plan(call, intent, slot):
         for position, criterion in enumerate(original, 1):
             if by_id[criterion["id"]]["status"] not in {"pass", "fail"}:
                 raise PlanConflict("plan_unknown", "计划复核缺少可确认的依据", attempt, position)
+        all_pass = all(item["status"] == "pass" for item in rows)
         # 对复核者明确给出的逻辑操作独立演算，不能用修订后的答案反推输入。
         for position, criterion in enumerate(original, 1):
             key = criterion["id"]
@@ -413,9 +422,17 @@ async def check_plan(call, intent, slot):
                 raise PlanConflict("sequence_changed", "修订复核改变了序列操作", attempt, position)
             sequences[key] = spec
             for field in ("result", "items"):
-                if digest(final[field]) != digest(trace[field]):
+                if digest(final[field]) == digest(trace[field]):
+                    continue
+                # 仅重核无返回值操作的表达错误。取值、剩余顺序冲突仍直接阻断。
+                if (not attempt and field == "result" and all_pass
+                        and spec["steps"][-1]["op"] in ("insert", "reset")):
+                    retry_ids.append(key)
+                else:
                     raise PlanConflict("sequence_" + field, "验收结果与序列独立复算不一致", attempt, position)
-        if all(item["status"] == "pass" for item in rows):
+        if not attempt and retry_ids:
+            continue
+        if all_pass:
             return candidate, changes
         if attempt:
             break
