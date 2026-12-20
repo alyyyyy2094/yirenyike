@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import {ref,computed,watch,onBeforeUnmount} from 'vue'
+import {ref,computed,watch,nextTick,onBeforeUnmount} from 'vue'
 import request from '@/utils/request'
 import {accountStorageKey,accountSnapshot,isCurrentAccount} from '@/utils/accountSession'
 import {base,preferences,preferenceOptions,type Preferences,type Detail,type Version,type Kind} from './api'
 import AppFrame from './AppFrame.vue'
 import VersionCenter from './VersionCenter.vue'
+import {
+  layoutClasses,shouldHandleLayoutEscape,escapeReturnMode,sharedLayoutCoordinator,LAYOUT_MESSAGES,
+  type LabLayoutMode,type FullscreenKind,type LayoutReleaseKind,
+} from './labLayout'
 import {
   regressionMessage,VersionCenterStore,listRequest,detailRequest,favoriteRequest,restoreRequest,parseListPage,
   detailErrorText,errorStatus,isInvalidStatus,applyFavoriteFlags,favoriteVersionIn,
@@ -20,12 +24,23 @@ const expanded=ref(false),busy=ref(false),job=ref(''),status=ref(''),error=ref('
 const instruction=ref(''),selection=ref(''),prefs=ref<Preferences>()
 const results=ref<Detail[]>([]),selected=ref<Detail>()
 const shortcuts=['换种视觉表达','增加可操作步骤','降低难度','补充细节','增加代码联动','换一个例子','核查并纠正错误']
-const split=ref(false),root=ref<HTMLElement>(),frames=new Map<string,InstanceType<typeof AppFrame>>()
+const root=ref<HTMLElement>(),frames=new Map<string,InstanceType<typeof AppFrame>>()
+const layoutMode=ref<LabLayoutMode>('inline'),fullscreenKind=ref<FullscreenKind|null>(null),layoutNotice=ref(''),layoutPending=ref(false)
+const layout=sharedLayoutCoordinator()
+let layoutToken:symbol|null=null
+if(layout)layoutToken=layout.register({
+  root:()=>root.value??null,
+  onRelease:kind=>handleExternalRelease(kind),
+  onFullscreenExit:reason=>handleFullscreenExit(reason),
+})
+type ViewSnapshot={scrollX:number;scrollY:number;rootTop:number;rootLeft:number;active:HTMLElement|null}
+let savedInline:ViewSnapshot|null=null,savedOverlay:ViewSnapshot|null=null,previousMode:Exclude<LabLayoutMode,'fullscreen'>='inline'
+const layoutClass=computed(()=>layoutClasses(layoutMode.value,expanded.value,fullscreenKind.value))
 const favoriteBusy=ref<string[]>([])
 const restoreIntent=ref<RestoreIntent|null>(null),restoring=ref('')
 const detailRetry=ref<{v:{app_id:string;version:number};resuming:boolean}|null>(null)
 const session=accountSnapshot()
-let active=true,timer:number,detailSeq=0
+let active=true,timer:number,detailSeq=0,layoutEpoch=0,viewSeq=0
 
 const jobKey=computed(()=>accountStorageKey('visual-job-'+props.kind+'-'+props.id))
 const resumeKey=computed(()=>jobKey.value?jobKey.value+':open':null)
@@ -37,8 +52,253 @@ const viewing=computed<Record<string,number>>(()=>{
 
 function source(){return {kind:props.kind,id:props.id}}
 function sameSource(d:Pick<VersionSummary,'source'>){return sameSourceItem(d,{kind:props.kind,id:props.id})}
-function alive(){return active&&isCurrentAccount(session)}
+function isolateAccount(){
+  if(!active)return
+  active=false
+  resetLayoutState(true)
+  clearLocalState()
+}
+function alive(){
+  if(active&&!isCurrentAccount(session))isolateAccount()
+  return active&&isCurrentAccount(session)
+}
 function issue(message?:string){if(alive())error.value=message||'无法同步实验，请检查权限、网络或刷新最新版本。'}
+function disabledWrite(){
+  if(!props.disabled)return false
+  error.value='当前实验已禁用，暂时不能写入或修改。'
+  return true
+}
+function captureView():ViewSnapshot{
+  const el=root.value
+  return {
+    scrollX:window.scrollX,scrollY:window.scrollY,
+    rootTop:el?.scrollTop??0,rootLeft:el?.scrollLeft??0,
+    active:document.activeElement instanceof HTMLElement?document.activeElement:null,
+  }
+}
+function restoreFocus(view:ViewSnapshot|null,enabled:boolean){
+  if(!enabled)return
+  const el=root.value
+  const current=document.activeElement instanceof HTMLElement?document.activeElement:null
+  if(current&&current!==document.body&&current!==document.documentElement&&current!==el&&current.isConnected)return
+  const target=view?.active
+  if(target&&target!==el&&target.isConnected&&target!==document.body&&target!==document.documentElement){
+    target.focus({preventScroll:true})
+    return
+  }
+  if(!current||current===document.body||current===document.documentElement||current===el){
+    const toggle=Array.from(el?.children??[]).find(child=>child.tagName==='BUTTON') as HTMLElement|undefined
+    toggle?.focus({preventScroll:true})
+  }
+}
+function applyView(mode:LabLayoutMode,view:ViewSnapshot|null,options:{windowScroll?:boolean;rootScroll?:boolean;focus?:boolean}={}){
+  if(!view)return
+  const seq=++viewSeq
+  void nextTick(()=>{
+    if(!active||seq!==viewSeq||!root.value)return
+    if(options.windowScroll!==false)window.scrollTo(view.scrollX,view.scrollY)
+    if(options.rootScroll&&(mode==='split'||(mode==='fullscreen'&&fullscreenKind.value==='fallback'))){
+      root.value.scrollTop=view.rootTop
+      root.value.scrollLeft=view.rootLeft
+    }
+    restoreFocus(view,options.focus!==false)
+  })
+}
+function enterSplit(){
+  if(!alive()||layoutMode.value==='split')return
+  if(layoutMode.value==='inline'){
+    savedInline=captureView()
+    savedOverlay=null
+    previousMode='inline'
+  }
+  if(layout&&layoutToken)layout.claimSplit(layoutToken)
+  layoutMode.value='split'
+  fullscreenKind.value=null
+  layoutNotice.value=''
+  if(savedInline)applyView('split',savedInline,{windowScroll:true,rootScroll:false,focus:true})
+}
+function returnInline(notice=''){
+  if(!alive()||layoutMode.value!=='split')return
+  if(layout&&layoutToken)layout.releaseSplit(layoutToken)
+  const snap=savedInline
+  layoutMode.value='inline'
+  fullscreenKind.value=null
+  layoutNotice.value=notice
+  savedInline=null
+  savedOverlay=null
+  previousMode='inline'
+  if(snap)applyView('inline',snap,{windowScroll:true,rootScroll:false,focus:true})
+}
+function finishLeaveFullscreen(notice=''){
+  if(layoutMode.value!=='fullscreen')return
+  const target=previousMode
+  fullscreenKind.value=null
+  layoutNotice.value=notice
+  if(target==='split'&&layout&&layoutToken&&layout.claimSplit(layoutToken)){
+    layoutMode.value='split'
+    const snap=savedOverlay??savedInline
+    savedOverlay=null
+    if(snap)applyView('split',snap,{windowScroll:true,rootScroll:true,focus:true})
+    return
+  }
+  if(layout&&layoutToken)layout.releaseSplit(layoutToken)
+  layoutMode.value='inline'
+  const snap=savedInline
+  savedInline=null
+  savedOverlay=null
+  previousMode='inline'
+  if(snap)applyView('inline',snap,{windowScroll:true,rootScroll:false,focus:true})
+}
+function handleFullscreenExit(reason:'browser'|'replaced'){
+  if(layoutMode.value!=='fullscreen')return
+  finishLeaveFullscreen(reason==='replaced'?LAYOUT_MESSAGES.displaced:'')
+}
+function handleExternalRelease(kind:LayoutReleaseKind){
+  if(kind==='split'){
+    if(layoutMode.value!=='split')return
+  }else if(layoutMode.value!=='fullscreen'||fullscreenKind.value!=='fallback'){
+    return
+  }
+  layoutMode.value='inline'
+  fullscreenKind.value=null
+  layoutNotice.value=''
+  savedInline=null
+  savedOverlay=null
+  previousMode='inline'
+  viewSeq+=1
+}
+async function enterFullscreen(){
+  if(!alive()||layoutPending.value||layoutMode.value==='fullscreen')return
+  if(!layout||!layoutToken)return
+  const from=layoutMode.value
+  if(from==='inline'){
+    savedInline=captureView()
+    savedOverlay=null
+  }else{
+    savedOverlay=captureView()
+  }
+  previousMode=from==='split'?'split':'inline'
+  layoutPending.value=true
+  const epoch=layoutEpoch
+  try{
+    const result=await layout.requestFullscreen(layoutToken)
+    if(!alive())return
+    if(epoch!==layoutEpoch){
+      if(result.status==='native')void layout.exitFullscreen(layoutToken)
+      else if(result.status==='fallback')layout.releaseFallback(layoutToken)
+      return
+    }
+    if(result.status==='cancelled')return
+    if(result.status==='blocked'){
+      layoutNotice.value=result.notice
+      return
+    }
+    fullscreenKind.value=result.status==='native'?'native':'fallback'
+    layoutMode.value='fullscreen'
+    layoutNotice.value=result.status==='fallback'?result.notice:''
+    const snap=savedOverlay??savedInline
+    applyView('fullscreen',snap,{windowScroll:true,rootScroll:false,focus:true})
+  }finally{
+    layoutPending.value=false
+  }
+}
+async function leaveFullscreenByUser(){
+  if(layoutMode.value!=='fullscreen'||layoutPending.value)return
+  layoutPending.value=true
+  try{
+    if(!layout||!layoutToken){
+      finishLeaveFullscreen('')
+      return
+    }
+    const result=await layout.exitFullscreen(layoutToken)
+    if(result.status==='failed'){
+      layoutNotice.value=result.notice
+      return
+    }
+    if(layoutMode.value==='fullscreen')finishLeaveFullscreen('')
+  }finally{
+    layoutPending.value=false
+  }
+}
+function toggleSplit(){
+  if(!alive()||layoutPending.value)return
+  if(layoutMode.value==='split'){
+    returnInline()
+    return
+  }
+  if(layoutMode.value==='fullscreen'){
+    previousMode='split'
+    void leaveFullscreenByUser()
+    return
+  }
+  enterSplit()
+}
+function collapseLayout(){
+  if(layoutMode.value==='inline')return
+  if(layout&&layoutToken){
+    if(layoutMode.value==='fullscreen'&&fullscreenKind.value==='native')void layout.reset(layoutToken)
+    else if(layoutMode.value==='split')layout.releaseSplit(layoutToken)
+    else if(fullscreenKind.value==='fallback')layout.releaseFallback(layoutToken)
+  }
+  const snap=savedInline
+  layoutMode.value='inline'
+  fullscreenKind.value=null
+  layoutNotice.value=''
+  layoutPending.value=false
+  savedInline=null
+  savedOverlay=null
+  previousMode='inline'
+  layoutEpoch+=1
+  viewSeq+=1
+  if(snap)applyView('inline',snap,{windowScroll:true,rootScroll:false,focus:false})
+}
+function resetLayoutState(unregister:boolean){
+  if(layout&&layoutToken){
+    if(unregister)layout.unregister(layoutToken)
+    else void layout.reset(layoutToken)
+  }
+  layoutMode.value='inline'
+  fullscreenKind.value=null
+  layoutNotice.value=''
+  layoutPending.value=false
+  savedInline=null
+  savedOverlay=null
+  previousMode='inline'
+  layoutEpoch+=1
+  viewSeq+=1
+}
+function applyPreferredLayout(){
+  if(!alive())return
+  const wantSplit=prefs.value?.layout==='split'
+  if(wantSplit&&layoutMode.value==='inline')enterSplit()
+  else if(!wantSplit&&layoutMode.value==='split')returnInline()
+}
+function onLayoutKeydown(e:KeyboardEvent){
+  const mode=layoutMode.value
+  const owned=layout&&layoutToken
+    ?(mode==='split'?layout.ownsSplit(layoutToken):mode==='fullscreen'&&fullscreenKind.value==='fallback'?layout.ownsFallback(layoutToken):false)
+    :false
+  const el=root.value
+  const focused=document.activeElement instanceof HTMLElement?document.activeElement:null
+  const focusOwned=!focused||focused===document.body||focused===document.documentElement||focused===el||!!el?.contains(focused)
+  const foreignNative=!!document.fullscreenElement&&document.fullscreenElement!==el
+  if(!shouldHandleLayoutEscape({
+    key:e.key,isComposing:e.isComposing,defaultPrevented:e.defaultPrevented,
+    expanded:expanded.value,mode,fullscreen:fullscreenKind.value,owned:owned&&!foreignNative,focusOwned,
+  }))return
+  e.preventDefault()
+  e.stopPropagation()
+  if(mode==='split'){
+    returnInline()
+    return
+  }
+  previousMode=escapeReturnMode(mode,previousMode)
+  void leaveFullscreenByUser()
+}
+function savePreferences(){
+  if(!alive()||disabledWrite())return
+  request.put(base+'/preferences',prefs.value).catch(()=>issue())
+}
 
 const list=ref<ListSnapshot>({query:null,items:[],cursor:null,loaded:false,loading:false,loadingMore:false,error:'',errorKind:''})
 const lists=new VersionCenterStore({
@@ -69,13 +329,11 @@ function clearLocalState(){
   detailSeq+=1
   frames.clear()
 }
-function invalidate(){
-  if(!isCurrentAccount(session)){
-    active=false
-    clearLocalState()
-  }
-}
+function invalidate(){if(!isCurrentAccount(session))isolateAccount()}
 window.addEventListener('storage',invalidate)
+window.addEventListener('focus',invalidate)
+document.addEventListener('visibilitychange',invalidate)
+window.addEventListener('keydown',onLayoutKeydown)
 
 function frameKey(appId:string,version:number){return appId+'\u0000'+version}
 function frameFor(appId:string,version:number){return frames.get(frameKey(appId,version))}
@@ -137,6 +395,7 @@ function purgeApp(appId:string){
   remember()
 }
 function clearInvalidResults(){
+  resetLayoutState(false)
   results.value=[]
   selected.value=undefined
   restoreIntent.value=null
@@ -214,9 +473,9 @@ async function toggle(){
   if(!alive())return
   expanded.value=!expanded.value
   remember()
-  if(!expanded.value)return
+  if(!expanded.value){collapseLayout();return}
   await history()
-  try{prefs.value=await preferences();split.value=prefs.value.layout==='split'}catch{issue()}
+  try{prefs.value=await preferences();applyPreferredLayout()}catch{issue()}
 }
 
 function currentFavoriteVersion(appId:string){
@@ -237,7 +496,7 @@ function markFavoriteBusy(appId:string,on:boolean){
 }
 async function favorite(target:Pick<Version,'app_id'|'version'|'favorite'>){
   const appId=target.app_id,version=target.version
-  if(!alive()||favoriteBusy.value.includes(appId)||restoring.value===appId)return
+  if(!alive()||disabledWrite()||favoriteBusy.value.includes(appId)||restoring.value===appId)return
   const next=!target.favorite
   const previous=currentFavoriteVersion(appId)
   error.value=''
@@ -264,6 +523,7 @@ async function favorite(target:Pick<Version,'app_id'|'version'|'favorite'>){
 }
 
 async function review(d:Detail){
+  if(!alive()||disabledWrite())return
   if(!d.topic||!window.confirm('确认将「'+d.topic+'」加入复习？'))return
   try{
     const data=await request.post<{result:{created:string[]}}>(base+'/'+encodeURIComponent(d.app_id)+'/actions',{action:'review',version:d.version,request_id:crypto.randomUUID(),confirmed:true})
@@ -304,7 +564,7 @@ async function refreshAfterConflict(appId:string){
   }
 }
 async function requestRestore(target:{app_id:string;version:number;title:string;head_version?:number;source?:{kind:Kind;id:string}}){
-  if(!alive()||restoring.value)return
+  if(!alive()||restoring.value||disabledWrite())return
   const open=results.value.find(d=>d.app_id===target.app_id)
   const sourceLike=open&&open.source?open:target
   if(!sameSource(sourceLike)){error.value='该实验来自其他来源，不能在这里恢复。';return}
@@ -332,7 +592,7 @@ async function requestRestore(target:{app_id:string;version:number;title:string;
 }
 async function doRestore(){
   const intent=restoreIntent.value
-  if(!intent||restoring.value||!alive())return
+  if(!intent||restoring.value||!alive()||disabledWrite())return
   const openDetail=results.value.find(d=>d.app_id===intent.appId)
   if(openDetail&&!sameSource(openDetail)){restoreIntent.value=null;error.value='该实验来自其他来源，不能在这里恢复。';return}
   const frame=openDetail?frameFor(openDetail.app_id,openDetail.version):undefined
@@ -403,7 +663,7 @@ async function start(auto=false,edit?:Detail,force=false){
   try{
     if(!prefs.value){
       prefs.value=await preferences()
-      split.value=prefs.value.layout==='split'
+      applyPreferredLayout()
     }
     if(auto&&prefs.value.trigger==='explicit'){expanded.value=busy.value=false;return}
     let revision:number|undefined
@@ -479,12 +739,16 @@ async function poll(){
   }
 }
 async function cancel(){
+  if(!alive()||disabledWrite())return
   try{await request.post(base+'/jobs/'+encodeURIComponent(job.value)+'/cancel',{})}catch{issue()}
 }
-function full(){
-  if(document.fullscreenElement)void document.exitFullscreen()
-  else if(root.value?.requestFullscreen)void root.value.requestFullscreen()
-  else split.value=!split.value
+async function full(){
+  if(!alive()||layoutPending.value)return
+  if(layoutMode.value==='fullscreen'){
+    await leaveFullscreenByUser()
+    return
+  }
+  await enterFullscreen()
 }
 function capture(){
   if(!alive())return
@@ -503,6 +767,7 @@ let previousSource=[props.kind,props.id]
 watch(()=>[props.kind,props.id],now=>{
   if(now[0]===previousSource[0]&&now[1]===previousSource[1])return
   previousSource=[now[0],now[1]]
+  resetLayoutState(false)
   results.value=[]
   selected.value=undefined
   expanded.value=false
@@ -561,6 +826,10 @@ if(props.kind==='diagnosis'&&props.trigger?.auto&&!busy.value){
 }
 onBeforeUnmount(()=>{
   window.removeEventListener('storage',invalidate)
+  window.removeEventListener('focus',invalidate)
+  document.removeEventListener('visibilitychange',invalidate)
+  window.removeEventListener('keydown',onLayoutKeydown)
+  resetLayoutState(true)
   active=false
   clearTimeout(timer)
   lists.invalidate()
@@ -568,14 +837,17 @@ onBeforeUnmount(()=>{
 })
 </script>
 <template>
-<section ref="root" class="lab" :class="{split:split&&expanded}" @click.stop>
+<section ref="root" class="lab" :class="layoutClass" :data-layout="expanded?layoutMode:'inline'" :data-fullscreen-kind="expanded&&layoutMode==='fullscreen'?(fullscreenKind??undefined):undefined" @click.stop>
   <button type="button" @click="toggle">{{expanded?'收起':labels[kind]}}</button>
   <span role="status">{{status}}</span>
-  <button v-if="job" type="button" @click="cancel">取消生成</button>
+  <button v-if="job" type="button" :disabled="disabled" @click="cancel">取消生成</button>
   <button v-if="job&&!busy" type="button" @click="poll">重连</button>
   <div v-show="expanded">
-    <button type="button" @click="split=!split">{{split?'内嵌':'分栏'}}</button>
-    <button type="button" @click="full">切换全屏</button>
+    <div class="layout-controls" role="group" aria-label="实验布局">
+      <button type="button" @click="toggleSplit">{{layoutMode==='split'?'内嵌':'分栏'}}</button>
+      <button type="button" :aria-pressed="layoutMode==='fullscreen'" @click="full">切换全屏</button>
+    </div>
+    <p v-if="layoutNotice" class="layout-notice" role="status">{{layoutNotice}}</p>
     <button type="button" :aria-pressed="list.query?.mode==='source'" @click="history()">本条历史</button>
     <button type="button" :aria-pressed="list.query?.mode==='favorites'" @click="history(undefined,true)">全部收藏</button>
     <button v-if="kind==='material'" type="button" @mousedown.prevent="capture">引用所选原文</button>
@@ -605,11 +877,11 @@ onBeforeUnmount(()=>{
         <span v-for="tag in versionTags(d,viewing[d.app_id])" :key="tag" class="version-tag">{{tag}}</span>
       </span>
       <small class="version-note">{{d.version===d.head_version?'最新 v'+d.head_version:'最新 v'+d.head_version+' · 当前查看 v'+d.version+'（历史版本，恢复会保留历史）'}}</small>
-      <button type="button" @click="favorite(d)">{{d.favorite?'取消收藏':'收藏'}}</button>
+      <button type="button" :disabled="disabled" @click="favorite(d)">{{d.favorite?'取消收藏':'收藏'}}</button>
       <button type="button" @click="history(d)">各版记录</button>
-      <button v-if="sameSource(d)&&d.version!==d.head_version" type="button" :disabled="restoring===d.app_id" @click="requestRestore(d)">{{restoring===d.app_id?'正在恢复…':'恢复为新版'}}</button>
+      <button v-if="sameSource(d)&&d.version!==d.head_version" type="button" :disabled="restoring===d.app_id||disabled" @click="requestRestore(d)">{{restoring===d.app_id?'正在恢复…':'恢复为新版'}}</button>
       <p>{{d.verification.data_policy==='illustrative'?'教学示例 · ':''}}有限验证，仅覆盖已测试的操作</p>
-      <button v-if="sameSource(d) && d.topic && (kind==='wrong' || kind==='diagnosis')" type="button" @click="review(d)">加入复习 · {{d.topic}}</button>
+      <button v-if="sameSource(d) && d.topic && (kind==='wrong' || kind==='diagnosis')" type="button" :disabled="disabled" @click="review(d)">加入复习 · {{d.topic}}</button>
       <details><summary>验证范围</summary>
         <p v-for="name in d.verification.tested" :key="name">{{name}}</p>
         <p v-for="check in d.verification.checks" :key="check.id">{{check.reason}}</p>
@@ -633,7 +905,7 @@ onBeforeUnmount(()=>{
         <select v-for="(options,k) in preferenceOptions" :key="k" v-model="prefs[k]" :aria-label="k">
           <option v-for="(label,value) in options" :key="value" :value="value">{{label}}</option>
         </select>
-        <button type="button" @click="request.put(base+'/preferences',prefs).catch(()=>issue())">保存偏好</button>
+        <button type="button" :disabled="disabled" @click="savePreferences">保存偏好</button>
       </template>
     </details>
   </div>
@@ -649,8 +921,18 @@ article{border-block-start:1px solid #8885;padding-block:10px;margin-top:8px}
 .version-tag{font-size:11px;border:1px solid var(--bg-divider,#8886);border-radius:999px;padding:1px 7px;white-space:nowrap}
 .version-note{display:block;font-size:12px;color:var(--text-secondary,#666)}
 .error-actions{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.split,.lab:fullscreen{background:var(--bg-card,Canvas);padding:16px;overflow:auto}
+.layout-controls{display:flex;flex-wrap:wrap;gap:2px;align-items:center;min-width:0}
+.layout-notice{margin:4px 0;padding:6px 8px;border:1px solid var(--bg-divider,#8886);border-radius:8px;color:var(--text-secondary,#666);font-size:13px;overflow-wrap:anywhere}
+.split .layout-controls,.fullscreen-fallback .layout-controls,.lab:fullscreen .layout-controls{position:sticky;top:0;z-index:3;background:var(--bg-card,Canvas);padding:4px 0}
+.split,.fullscreen-fallback,.lab:fullscreen{background:var(--bg-card,Canvas);color:var(--text-primary,CanvasText);padding:16px;overflow:auto;box-sizing:border-box}
 .split{position:fixed;inset:0 0 0 auto;width:min(48vw,850px);z-index:2100;box-shadow:0 0 30px #0003}
-.lab:fullscreen{width:100vw}
-@media(max-width:750px){.split{width:100vw}}
+.fullscreen-fallback{position:fixed;inset:0;width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh;z-index:2200}
+.lab:fullscreen{width:100vw;max-width:100vw;min-height:100vh}
+@media(max-width:750px){
+  .split{inset:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  .lab :is(button,select,input){min-height:38px}
+}
+@media(prefers-reduced-motion:reduce){
+  .lab,.lab *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted,onBeforeUnmount,ref } from 'vue'
+import { onMounted,onBeforeUnmount,ref,watch } from 'vue'
 import request from '@/utils/request'
 import { accountSnapshot,isCurrentAccount } from '@/utils/accountSession'
 import { base,type Detail } from './api'
@@ -12,6 +12,8 @@ const channel=crypto.randomUUID()
 const frame=ref<HTMLIFrameElement>()
 const height=ref(400), error=ref(''), paused=ref(props.motion==='manual'), destroyed=ref(false), conflict=ref(false), recovering=ref(false)
 const src=sandbox(artifact.html,channel)
+const motionQuery=typeof window!=='undefined'&&typeof window.matchMedia==='function'
+  ?window.matchMedia('(prefers-reduced-motion: reduce)'):undefined
 let received=0, count=0, since=0, ready=false, loaded=false, restored=false
 let restoreTimer:number|undefined
 let active=true
@@ -23,7 +25,10 @@ function invalidateAnswer(){
 let observer:IntersectionObserver,theme:MutationObserver
 const sync=new FrameSync({
   appId:app_id, version, schema:artifact.state_schema, base, state,
-  put:(url,payload)=>request.put<{revision:number}>(url,payload),
+  put:(url,payload)=>{
+    if(props.disabled||destroyed.value||!active||!isCurrentAccount(session))return Promise.reject(new Error('实验已禁用或账号已切换'))
+    return request.put<{revision:number}>(url,payload)
+  },
   loadLatest:()=>request.get<Detail>(base+'/'+encodeURIComponent(app_id)+'/versions/'+version),
   isCurrentAccount:()=>active&&isCurrentAccount(session),
   onAck:revision=>{
@@ -32,7 +37,7 @@ const sync=new FrameSync({
     send('saveAck',{revision})
   },
   onError:(message,kind)=>{
-    if(!active||destroyed.value)return
+    if(!active||destroyed.value||props.disabled)return
     invalidateAnswer()
     if(!conflict.value||kind==='conflict'||kind==='recovery')error.value=message
     if(kind==='conflict'||kind==='recovery')conflict.value=true
@@ -61,6 +66,10 @@ function stop(reason:string){
 }
 function flush():Promise<number>{
   if(invalidSnapshot||!active||!isCurrentAccount(session))return Promise.reject(new Error())
+  if(props.disabled){
+    if(sync.pending!==undefined||sync.saving||sync.inConflict)return Promise.reject(new Error('实验已禁用'))
+    return Promise.resolve(sync.revision)
+  }
   return sync.flush()
 }
 defineExpose({flush})
@@ -89,15 +98,24 @@ async function explain(){
     if(active&&!props.disabled&&!destroyed.value&&isCurrentAccount(session))response.value=start!==observation?'操作状态已改变，请重新提问。':'未能解释当前状态，请检查同步状态后重试。'
   }finally{asking.value=false}
 }
-function save(){void flush().catch(()=>{})}
+function save(){
+  if(!active||destroyed.value||props.disabled||!isCurrentAccount(session))return
+  void flush().catch(()=>{})
+}
 async function recover(){
-  if(recovering.value||destroyed.value||!active||!isCurrentAccount(session))return
+  if(recovering.value||destroyed.value||!active||props.disabled||!isCurrentAccount(session))return
   if(!window.confirm('当前修改尚未保存，确认放弃本地修改并重新读取最新状态？'))return
   recovering.value=true
   try{await sync.reload()}catch{}
   finally{recovering.value=false}
 }
-function syncTheme(){send('theme',getComputedStyle(document.documentElement).colorScheme==='dark'?'dark':'light')}
+function syncTheme(){
+  const root=document.documentElement
+  const theme=root.dataset.theme
+  const dark=theme?theme==='dark':getComputedStyle(root).colorScheme==='dark'
+  send('theme',dark?'dark':'light')
+}
+function syncMotion(){send('motion',motionQuery?.matches?'reduced':props.motion)}
 function playback(){send(paused.value||document.hidden?'pause':'resume')}
 function visibility(){playback();if(document.hidden)save()}
 function receive(e:MessageEvent){
@@ -111,7 +129,7 @@ function receive(e:MessageEvent){
     ready=true
     send('init',{version})
     syncTheme()
-    send('motion',matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':props.motion)
+    syncMotion()
     if(state){
       if(state.schema===artifact.state_schema&&validSnapshot(state.snapshot)){
         send('restore',JSON.parse(JSON.stringify(state.snapshot)))
@@ -127,7 +145,10 @@ function receive(e:MessageEvent){
   else if(ready&&d.type==='resize'&&Number.isFinite(d.payload))height.value=Math.min(740,Math.max(240,d.payload))
   else if((!state||(ready&&restored))&&d.type==='stateChanged'){
     invalidateAnswer()
-    invalidSnapshot=!sync.enqueue(d.payload)
+    const accepted=sync.enqueue(d.payload)
+    invalidSnapshot=!accepted
+    // 禁用期间保留待保存操作但不自动写入；重新启用后再保存。
+    if(accepted&&props.disabled)sync.cancelScheduled()
   }else if(ready&&d.type==='requestHelp'){
     const q=typeof d.payload==='string'?d.payload:d.payload?.question
     if(typeof q==='string'&&q.length<=500&&q.trim())suggestion.value=q.trim()
@@ -152,10 +173,17 @@ function onLoad(){
   if(loaded)stop('实验发生导航，已关闭。')
   loaded=true
 }
+watch(()=>props.motion,()=>{if(ready)syncMotion()})
+watch(()=>props.disabled,disabled=>{
+  if(!active||destroyed.value)return
+  if(disabled){sync.cancelScheduled();return}
+  if(isCurrentAccount(session)&&sync.pending!==undefined&&!sync.inConflict)save()
+})
 onMounted(()=>{
   window.addEventListener('message',receive)
   window.addEventListener('blur',save)
   document.addEventListener('visibilitychange',visibility)
+  motionQuery?.addEventListener?.('change',syncMotion)
   theme=new MutationObserver(syncTheme)
   theme.observe(document.documentElement,{attributes:true})
   observer=new IntersectionObserver(([entry])=>entry.isIntersecting?playback():send('pause'))
@@ -170,6 +198,7 @@ onBeforeUnmount(()=>{
   sync.dispose()
   observer.disconnect()
   theme.disconnect()
+  motionQuery?.removeEventListener?.('change',syncMotion)
   window.removeEventListener('message',receive)
   window.removeEventListener('blur',save)
   document.removeEventListener('visibilitychange',visibility)
