@@ -665,13 +665,32 @@ def test_recheck_void_sequence_without_answer(second):
                 row["status"] = "fail"
         return dict(findings=[row])
 
-    task = pipeline.check_plan(call, {}, slot)
+    reports = []
+    task = pipeline.check_plan(call, {}, slot, lambda *args: reports.append(args))
     if second == "correct":
         assert asyncio.run(task) == (slot, [])
     else:
         with pytest.raises(pipeline.PlanConflict):
             asyncio.run(task)
     assert len(calls) == 2
+    summary = dict(operation="insert", expected_kind="null", reported_kind="string", items_match=True)
+    assert reports == [(1, 1, summary)] + ([(2, 1, summary)] if second == "repeat" else [])
+
+
+@pytest.mark.parametrize("value,items_match", [("7", True), (8, False), (None, False)])
+def test_sequence_diagnostic_keeps_values_private(value, items_match):
+    async def call(phase, **kwargs):
+        trace = dict(initial=[7, "私有元素"], steps=[dict(op="remove", end="left")],
+                     result=value, items=["私有元素"] if items_match else [])
+        return dict(findings=[dict(id="secret", status="pass", sequence=trace)])
+
+    reports = []
+    slot = dict(acceptance=[dict(id="secret", check="原题")])
+    with pytest.raises(pipeline.PlanConflict, match="独立复算"):
+        asyncio.run(pipeline.check_plan(call, {}, slot, lambda *args: reports.append(args)))
+    assert reports == [(1, 1, dict(operation="remove", expected_kind="integer",
+                                  reported_kind={"7": "string", 8: "integer", None: "null"}[value],
+                                  items_match=items_match))]
 
 
 @pytest.mark.parametrize("second", ["pass", "fail", "invalid"])

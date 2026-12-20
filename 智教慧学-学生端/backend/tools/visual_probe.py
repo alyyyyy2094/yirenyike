@@ -60,6 +60,9 @@ async def probe(index, log, samples_dir):
                issues=[item for item in report.get("review", {}).get("checks", [])
                        if item["status"] != "pass"])
 
+    def plan_conflict(round_number, position, summary):
+        record("sequence_result", review_round=round_number, criterion_position=position, **summary)
+
     def capture_reference(record):
         # 仅合成试测保存复现材料，永不写入产品事件和通用日志。
         if samples_dir:
@@ -75,6 +78,7 @@ async def probe(index, log, samples_dir):
         result = await asyncio.wait_for(generate(dict(
             instruction=original, stu_id=index+1, source={"kind": "workspace"},
             context={"original": original}, mode="explicit", record_usage=account, on_evidence=evidence, capture_reference=capture_reference,
+            on_plan_conflict=plan_conflict,
         ), stage), 600)
         for row in result:
             v = row["verification"]

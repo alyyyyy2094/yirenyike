@@ -369,7 +369,16 @@ class PlanConflict(OracleConflict):
         self.position = position
 
 
-async def check_plan(call, intent, slot):
+def sequence_diagnostic(spec, final, trace):
+    """仅用于合成试测，输出已通过复算器校验的操作名及固定类型，不记录值。"""
+    kinds = {type(None): "null", int: "integer", str: "string"}
+    return dict(operation=spec["steps"][-1]["op"],
+                expected_kind=kinds.get(type(final["result"]), "other"),
+                reported_kind=kinds.get(type(trace["result"]), "other"),
+                items_match=digest(final["items"]) == digest(trace["items"]))
+
+
+async def check_plan(call, intent, slot, on_conflict=None):
     """只在用例冻结前校核计划，修订须由第二次隔离上下文完整复验。"""
     original = slot["acceptance"]
     expected = {item["id"] for item in original}
@@ -424,6 +433,8 @@ async def check_plan(call, intent, slot):
             for field in ("result", "items"):
                 if digest(final[field]) == digest(trace[field]):
                     continue
+                if on_conflict and field == "result":
+                    on_conflict(attempt + 1, position, sequence_diagnostic(spec, final, trace))
                 # 仅重核无返回值操作的表达错误。取值、剩余顺序冲突仍直接阻断。
                 if (not attempt and field == "result" and all_pass
                         and spec["steps"][-1]["op"] in ("insert", "reset")):
@@ -571,7 +582,8 @@ async def generate(payload, progress=None):
     plan_changes = {}
     for i, slot in enumerate(slots):
         if slot.get("risk") == "high":
-            slots[i], plan_changes[slot["id"]] = await check_plan(call, plan["intent"], slot)
+            slots[i], plan_changes[slot["id"]] = await check_plan(
+                call, plan["intent"], slot, payload.get("on_plan_conflict"))
     plan_hash = digest(plan)
 
     repair_limit = 3 if any(slot.get("risk") == "high" for slot in slots) else 2
