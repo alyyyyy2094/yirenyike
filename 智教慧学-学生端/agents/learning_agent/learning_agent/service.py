@@ -343,8 +343,12 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
             return await visual_apps.run_app(settings, phase, payload, transport=shared_transport)
         except visual_apps.InvalidVisualResponse as exc:
             logger.warning("visual_invalid_output phase=%s category=%s", phase, str(exc))
-            raise HTTPException(503, "教学应用模型输出不符合协议",
-                                headers={"X-Visual-Error": "invalid_output"}) from None
+            headers = {"X-Visual-Error": "invalid_output"}
+            if exc.prompt_tokens is not None:
+                headers["X-Visual-Prompt-Tokens"] = str(exc.prompt_tokens)
+            if exc.completion_tokens is not None:
+                headers["X-Visual-Completion-Tokens"] = str(exc.completion_tokens)
+            raise HTTPException(503, "教学应用模型输出不符合协议", headers=headers) from None
         except (RoleRejected, ValueError):
             logger.warning("visual_app_failed phase=%s", phase)
             raise HTTPException(503, "教学应用模型暂不可用或未返回有效结果。") from None

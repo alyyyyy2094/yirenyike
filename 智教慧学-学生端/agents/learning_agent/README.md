@@ -341,4 +341,4 @@ learning_agent/
 
 生成式 UI 按槽选择核验协议，组合结构以对外操作为准。规划、重规划均保留原始题设。见[模型独立评测](../../docs/verification/生成式UI模型独立评测-2026-12-19.md)。
 
-教学应用模型已响应但结果解析或结构校验失败时，内部 503 额外携带 X-Visual-Error 头，值为 invalid_output。连接失败、未配置模型以及普通 503 不带此标记，禁止据此重建制品。
+教学应用模型已响应但结果解析或结构校验失败时，内部 503 额外携带 X-Visual-Error 头，值为 invalid_output。连接失败、未配置模型以及普通 503 不带此标记，禁止据此重建制品。内部 503 仅在 X-Visual-Error=invalid_output 时可附带 X-Visual-Prompt-Tokens 和 X-Visual-Completion-Tokens。各自仅接受单个规范十进制非负安全整数。缺项仍计已知部分，双零或不完整计入未知调用；后端不向浏览器转发这些头。

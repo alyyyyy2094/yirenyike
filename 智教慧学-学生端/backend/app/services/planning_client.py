@@ -58,8 +58,42 @@ def _agent_url():
 class InvalidVisualOutput(HTTPException):
     """上游已确认收到响应，但未通过输出协议校验。"""
 
-    def __init__(self):
+    def __init__(self, *, usage=None):
         super().__init__(503, "教学应用模型输出不符合协议")
+        self.usage = usage if isinstance(usage, dict) else None
+        self.prompt_tokens = self.usage.get("prompt_tokens") if self.usage else None
+        self.completion_tokens = self.usage.get("completion_tokens") if self.usage else None
+
+
+_VISUAL_TOKEN_MAX = 2**53 - 1
+
+
+def _visual_token_value(response: httpx.Response, name: str):
+    """同一头只接受一份规范 ASCII 十进制非负整数，其余情况独立视为未知。"""
+    values = response.headers.get_list(name)
+    if len(values) != 1:
+        return None
+    raw = values[0]
+    if not isinstance(raw, str) or not raw.isascii() or not raw.isdigit():
+        return None
+    if len(raw) > 1 and raw[0] == "0":
+        return None
+    if len(raw) > 16:
+        return None
+    value = int(raw)
+    if value > _VISUAL_TOKEN_MAX:
+        return None
+    return value
+
+
+def _visual_invalid_usage(response: httpx.Response):
+    usage = {}
+    for key, name in (("prompt_tokens", "X-Visual-Prompt-Tokens"),
+                      ("completion_tokens", "X-Visual-Completion-Tokens")):
+        value = _visual_token_value(response, name)
+        if value is not None:
+            usage[key] = value
+    return usage or None
 
 
 class PlanningClient:
@@ -86,7 +120,7 @@ class PlanningClient:
                     headers=headers, timeout=_timeout(timeout))
                 if (response.status_code == 503 and path.startswith("/visual-apps/")
                         and response.headers.get("X-Visual-Error") == "invalid_output"):
-                    raise InvalidVisualOutput()
+                    raise InvalidVisualOutput(usage=_visual_invalid_usage(response))
                 if response.status_code == 429 and path.startswith("/visual-apps/"):
                     raise HTTPException(429, "教学应用调用受限，请稍后重试")
                 if response.status_code in (401, 403):

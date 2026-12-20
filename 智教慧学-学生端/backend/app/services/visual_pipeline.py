@@ -473,6 +473,7 @@ async def generate(payload, progress=None):
         started = monotonic_ns()
         cost = None
         cancelled = False
+        failure = None
         try:
             result = await client._post("/visual-apps/" + phase, request,
                                         student=uid, timeout=min(150, max(1, remaining())), max_bytes=240000, label="教学应用")
@@ -481,6 +482,10 @@ async def generate(payload, progress=None):
             # 本地取消不能证明远端停止，保留在途标记，阻止重领后重复计费。
             cancelled = True
             raise
+        except InvalidVisualOutput as exc:
+            # 已收到非法响应时仍按服务端回报的真实用量记账，随后保留原异常。
+            cost = getattr(exc, "usage", None)
+            failure = exc
         finally:
             reserved -= estimate
             add(f"{phase}_ms", (monotonic_ns() - started) // 1_000_000)
@@ -500,6 +505,8 @@ async def generate(payload, progress=None):
             await account(0 if cancelled else -1)
         if usage["tokens"] > 100000:
             raise BudgetExceeded("用量超过预算")
+        if failure is not None:
+            raise failure
         return result
 
     await stage("planning")

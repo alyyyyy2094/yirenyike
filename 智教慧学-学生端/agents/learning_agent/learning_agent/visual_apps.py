@@ -430,11 +430,25 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         if isinstance(exc, ValidationError):
             errors = exc.errors(include_input=False, include_context=False, include_url=False)
             code = "sequence_schema" if any("sequence" in err["loc"] for err in errors) else "schema"
-        raise InvalidVisualResponse(code) from exc
+        raise InvalidVisualResponse(
+            code,
+            prompt_tokens=getattr(completion, "prompt_tokens", None),
+            completion_tokens=getattr(completion, "completion_tokens", None),
+        ) from exc
 
 
 class InvalidVisualResponse(ValueError):
     """仅标记已收到模型响应后的结构校验失败。"""
+
+    def __init__(self, code="", *, prompt_tokens=None, completion_tokens=None):
+        super().__init__(code)
+        self.code = code
+        self.prompt_tokens = self._known_tokens(prompt_tokens)
+        self.completion_tokens = self._known_tokens(completion_tokens)
+
+    @staticmethod
+    def _known_tokens(value):
+        return value if type(value) is int and 0 <= value <= 2**53 - 1 else None
 
 
 def _parse_completion(phase, request, slot, completion):
