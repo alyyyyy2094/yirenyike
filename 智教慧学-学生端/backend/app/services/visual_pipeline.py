@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import PlanningClient
+from app.services.visual_archive import archive_from_detail, merge_requirements
 from app.services.visual_oracle import TRAVERSAL_SCHEMAS, OracleConflict, freeze_cases, reference_cases, traversal_cases
 
 _ROOT = Path(__file__).resolve().parents[3] / "frontend"
@@ -195,33 +196,15 @@ class BudgetExceeded(ValueError):
 
 def previous_requirements(previous):
     """从已授权的基版凭证投影需求，不复制历史代码与操作明细。"""
-    verification = previous.get("verification") or {}
-    intent = verification.get("intent") or {}
-    slot = verification.get("slot") or {}
-    return dict(required=intent.get("required", []), excluded=intent.get("excluded", []),
-                convention=intent.get("convention", ""), required_actions=slot.get("required_actions", []))
+    archive = archive_from_detail(previous)
+    return {k: archive[k] for k in ("required", "excluded", "convention", "required_actions")}
 
 
 def inherit_requirements(previous, intent, slot):
-    """合并前先检查替代项，超出协议容量时拒绝静默截断。"""
-    removed = set(intent.get("supersedes", []))
-    known = {previous["convention"]}
-    for key in ("required", "excluded", "required_actions"):
-        known.update(previous[key])
-    if removed - known:
-        raise ValueError("替代项不属于基版")
-    for key in ("required", "excluded", "required_actions"):
-        target = slot if key == "required_actions" else intent
-        kept = [item for item in previous[key] if item not in removed]
-        merged = list(dict.fromkeys(kept + target.get(key, [])))
-        if len(merged) > 24:
-            raise ValueError("合并后需求超过协议容量")
-        target[key] = merged
-    if set(intent["excluded"]) & (set(intent["required"]) | set(slot["required_actions"])):
-        raise ValueError("保留与排除要求冲突")
-    old = previous["convention"]
-    if old and old not in removed and old != intent.get("convention"):
-        raise ValueError("未明确替代原算法约定")
+    """兼容流水线原调用，完成全部校验后才更新计划。"""
+    merged = merge_requirements(previous, intent, slot)
+    intent.update(merged["intent"])
+    slot.update(merged["slot"])
 
 
 async def generate(payload, progress=None):

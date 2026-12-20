@@ -253,13 +253,13 @@ def test_browser_unavailable_never_repairs(monkeypatch):
 
 
 def test_inherit_ten_edits():
-    previous = {"verification": {"intent": {"excluded": ["固定分区"], "convention": "从零开始"},
+    previous = {"version": 1, "verification": {"intent": {"excluded": ["固定分区"], "convention": "从零开始"},
                                  "slot": {"required_actions": ["复位"]}}}
     for index in range(10):
         intent = dict(required=[str(index)], convention="从零开始")
         slot = {}
         pipeline.inherit_requirements(pipeline.previous_requirements(previous), intent, slot)
-        previous = {"verification": {"intent": intent, "slot": slot}}
+        previous = {"version": index+2, "verification": {"intent": intent, "slot": slot}}
     assert intent["required"] == list(map(str, range(10)))
     assert intent["excluded"] == ["固定分区"]
     assert slot["required_actions"] == ["复位"]
@@ -402,3 +402,16 @@ def test_reference_diagnostics(monkeypatch, outputs, category, index):
         asyncio.run(pipeline.verify_program("敏感源码", [{}], cases))
     assert (exc.value.category, exc.value.index) == (category, index)
     assert "敏感" not in str(exc.value)
+
+
+def test_previous_archive_boundary():
+    old = dict(version=1, verification={}, artifact={"html": "私有代码"}, state={"x": 42})
+    projection = pipeline.previous_requirements(old)
+    assert projection == dict(required=[], excluded=[], convention="", required_actions=[])
+    projection["excluded"].append("旧限制")
+    intent = dict(required=["旧限制"], convention="从零开始")
+    slot = dict(required_actions=["点击"])
+    with pytest.raises(ValueError):
+        pipeline.inherit_requirements(projection, intent, slot)
+    assert intent == dict(required=["旧限制"], convention="从零开始")
+    assert slot == dict(required_actions=["点击"])
