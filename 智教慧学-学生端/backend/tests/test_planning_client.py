@@ -104,3 +104,29 @@ def test_workspace_step_uses_shared_client_and_validates_decision():
             await client.aclose()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("path,marker,typed", [
+    ("/visual-apps/compose", "invalid_output", True),
+    ("/visual-apps/review", "unexpected", False),
+    ("/visual-apps/plan", "", False),
+    ("/v2/plan", "invalid_output", False),
+])
+def test_only_marked_visual_output_can_be_retried(path, marker, typed):
+    from app.services.planning_client import InvalidVisualOutput
+
+    async def run():
+        def handler(request):
+            return httpx.Response(503, headers={"X-Visual-Error": marker})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            set_shared_http_client(client)
+            try:
+                with pytest.raises(HTTPException) as caught:
+                    await PlanningClient()._post(path, {}, student=1, timeout=5, max_bytes=64, label="测试")
+                assert caught.value.status_code == 503
+                assert isinstance(caught.value, InvalidVisualOutput) is typed
+            finally:
+                set_shared_http_client(None)
+
+    asyncio.run(run())

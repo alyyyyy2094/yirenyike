@@ -32,7 +32,7 @@ def test_repair_retains_original_oracle(monkeypatch):
         if phase == "tests":
             return dict(cases=[dict(name="边界", steps=[dict(action="click", selector="#go")], expected={"x": 1})])
         if phase == "review":
-            return dict(verdict="pass", checks=[dict(id="c", status="pass")])
+            return dict(verdict="pass", checks=[dict(id="c", status="pass", reason="证据一致")])
         return dict(html="<script>function run(){}</script>"+phase, runtime_version="2",
                     title="测试", slot_id="abc", state_schema="v1", plan_hash=payload["plan_hash"])
 
@@ -40,7 +40,7 @@ def test_repair_retains_original_oracle(monkeypatch):
         if cases is None:
             return {"controls": [{"id": "x"}], "initial": {"x": 0}}
         runs.append(cases)
-        return [dict(ok=len(runs)>1, after="hash")]
+        return [dict(ok=len(runs)>1, matched=len(runs)>1, after="hash")]
 
     monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
     monkeypatch.setattr(pipeline, "inspect_browser", browser)
@@ -65,10 +65,10 @@ def test_incomplete_response_retry(monkeypatch, failures):
         if path.endswith("/plan"):
             return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
         if path.endswith("/review"):
-            return dict(verdict="pass", checks=[dict(id="c", status="pass")])
+            return dict(verdict="pass", checks=[dict(id="c", status="pass", reason="证据一致")])
         attempts.append(payload)
         if len(attempts) <= failures:
-            raise pipeline.HTTPException(503)
+            raise pipeline.InvalidVisualOutput()
         return dict(html="<div>测试</div>", runtime_version="2", title="测试", slot_id="a",
                     state_schema="v1", plan_hash=payload["plan_hash"])
 
@@ -157,7 +157,7 @@ def test_repair_faults(monkeypatch, fault):
                 return dict(error="ReferenceError")
             return dict(controls=[dict(id="push")], initial={"n": 0})
         failed = fault == "两次修复无效" or (not repairs and fault in ("满栈越界", "复位错误"))
-        return [dict(ok=not failed, layout={}, after="hash", error=fault if failed else None)
+        return [dict(ok=not failed, matched=not failed, layout={}, after="hash", error=fault if failed else None)
                 for _ in range(2 * len(cases))]
 
     monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
@@ -204,7 +204,7 @@ def test_concurrent_slot_overrun_cannot_publish_partial(monkeypatch):
                           acceptance=[{"id": "c"}]) for k in ("first", "second")]
             return dict(intent={"data_policy": "exact"}, plan={"slots": slots})
         if path.endswith("/review"):
-            return dict(verdict="pass", checks=[dict(id="c", status="pass")])
+            return dict(verdict="pass", checks=[dict(id="c", status="pass", reason="证据一致")])
         key = payload["slot"]["id"]
         await asyncio.sleep(0)
         return dict(slot_id=key, runtime_version="2", html="<div>示例</div>", title="示例",
@@ -294,7 +294,7 @@ def test_review_reservation_and_deadline(monkeypatch):
     assert calls == ["/visual-apps/plan"] * 2
 
 
-@pytest.mark.parametrize("computed", [1, 2, True, None, "conflict", "unclear"])
+@pytest.mark.parametrize("computed", [1, 2, True, None, "conflict", "unclear", "retry"])
 def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
     phases = []
     slot = dict(id="dynamic", risk="high", delivery="canvas", state_schema="custom",
@@ -305,6 +305,8 @@ def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
         phases.append(phase)
         if phase == "plan":
             return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        if phase == "plan_check":
+            return dict(findings=[dict(id="criterion", status="pass", reason="一致")])
         if phase == "compose":
             return dict(slot_id="dynamic", snapshot_fields={"n": {"kind": "number", "meaning": "步数"}}, html="<div>示例</div>", title="测试", runtime_version="2",
                         state_schema="custom", plan_hash=payload["plan_hash"])
@@ -315,11 +317,15 @@ def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
             assert set(payload) == {"student_id", "instruction", "intent", "slot", "observations"}
             assert payload["observations"]["snapshot_fields"]["n"] == {"kind": "number"}
             assert set(payload["observations"]["inputs"][0]) == {"initial", "steps", "keys"}
+            if computed == "retry":
+                if phases.count("reference") == 2:
+                    assert payload["observations"]["recheck"] == "reference_fields"
+                return dict(contract="consistent", program="candidate" + str(phases.count("reference")))
             if isinstance(computed, str):
                 return dict(contract=computed)
             return dict(contract="consistent", program="input => ({n:input.steps.length})")
         assert phase == "review"
-        return dict(verdict="pass", checks=[dict(id="criterion", status="pass")])
+        return dict(verdict="pass", checks=[dict(id="criterion", status="pass", reason="证据一致")])
 
     async def browser(html, cases):
         if cases is None:
@@ -328,18 +334,28 @@ def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
 
     async def isolated(request, reference):
         assert reference
+        if computed == "retry":
+            return [{"wrong": 1}] if request["program"] == "candidate1" else [{"n": 1}]
         return [{"n": computed}] if computed is not None else {"failed": True}
 
     monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
     monkeypatch.setattr(pipeline, "inspect_browser", browser)
     monkeypatch.setattr(pipeline, "isolated_report", isolated)
     task = pipeline.generate(dict(stu_id=1, instruction="单步", context={}))
-    if type(computed) is int and computed == 1:
+    if computed == "retry":
+        proof = asyncio.run(task)[0]["verification"]
+        assert proof["oracle"]["recheck"]["reason"] == "reference_fields"
+        assert [d["action"] for d in proof["decisions"]] == ["recheck_reference", "review", "accept"]
+        assert phases == ["plan", "plan_check", "compose", "tests", "reference", "reference", "review"]
+    elif type(computed) is int and computed == 1:
         assert asyncio.run(task)[0]["verification"]["oracle"]["basis"] == "dynamic_crosscheck"
     else:
         with pytest.raises(pipeline.OracleConflict):
             asyncio.run(task)
-        assert phases == ["plan", "compose", "tests", "reference"]
+        expected = ["plan", "plan_check", "compose", "tests", "reference"]
+        if computed is None:
+            expected.append("reference")
+        assert phases == expected
 
 
 @pytest.mark.parametrize("outcome", ["pass", "unknown", "rate"])
@@ -363,7 +379,7 @@ def test_supplement_without_rewriting(monkeypatch, outcome):
         if outcome == "rate":
             raise pipeline.HTTPException(429)
         verdict = "unknown" if len(suites) == 1 else outcome
-        return dict(verdict=verdict, checks=[dict(id="c", status=verdict)])
+        return dict(verdict=verdict, checks=[dict(id="c", status=verdict, reason="阶段复核")])
 
     async def browser(html, cases):
         if cases is None:
@@ -501,3 +517,76 @@ def test_blind_recount_requires_every_prefix(monkeypatch, mode):
             asyncio.run(task)
     assert cases[0]["expected"]["cost"] == 9
     assert len(calls) == int(mode != "multiple")
+
+def test_unclassified_outage_stops_before_regeneration(monkeypatch):
+    calls = []
+
+    async def call(self, path, payload, **kwargs):
+        calls.append(path)
+        if path.endswith("/plan"):
+            return dict(intent={}, plan={"slots": [{"id": "a"}]})
+        raise pipeline.HTTPException(503)
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    with pytest.raises(ValueError) as caught:
+        asyncio.run(pipeline.generate(dict(stu_id=1, instruction="示例", context={})))
+    assert caught.value.__cause__.status_code == 503
+    assert calls == ["/visual-apps/plan", "/visual-apps/compose"]
+
+
+@pytest.mark.parametrize("row", [dict(ok=True, matched=False), dict(ok=False), dict(ok=True, mismatches=[{}])])
+def test_ambiguous_browser_signal_never_repairs_or_reviews(monkeypatch, row):
+    phases = []
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.split("/")[-1]
+        phases.append(phase)
+        if phase == "plan":
+            slot = dict(id="a", state_schema="s", delivery="static", required_actions=[],
+                        acceptance=[{"id":"c"}])
+            return dict(intent={}, plan={"slots":[slot]})
+        return dict(slot_id="a", state_schema="s", runtime_version="2",
+                    plan_hash=payload["plan_hash"], html="<p>静态示例</p>")
+
+    async def inspect(html, cases):
+        return [row]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", inspect)
+    with pytest.raises(pipeline.EvidenceIncomplete):
+        asyncio.run(pipeline.generate(dict(stu_id=1, instruction="示例", context={})))
+    assert phases == ["plan", "compose"]
+
+
+def test_only_host_lifecycle_is_shared():
+    fields = pipeline.reference_fields({"snapshot_fields": {
+        "done": {"kind": "boolean", "meaning": "终止时为真"},
+        "result": {"kind": "boolean", "meaning": "禁止传递的结果解释"},
+        "items": {"kind": "array", "meaning": "禁止传递的元素解释"},
+    }})
+    assert fields == {"done": {"kind": "boolean", "lifecycle": "终止时为真"},
+                      "result": {"kind": "boolean"}, "items": {"kind": "array"}}
+
+@pytest.mark.parametrize("second", ["pass", "unknown", "fail"])
+def test_plan_revision_requires_new_review(second):
+    original = dict(id="x", acceptance=[dict(id="one", check="原验收"), dict(id="two", check="保留")])
+    calls = []
+
+    async def call(phase, **kwargs):
+        calls.append(kwargs)
+        assert phase == "plan_check"
+        status = "fail" if len(calls) == 1 else second
+        return dict(findings=[dict(id="one", status=status, correction="复算后的验收" if status=="fail" else "",
+                                   reason="独立演算"), dict(id="two", status="pass")])
+
+    task = pipeline.check_plan(call, {}, original)
+    if second == "pass":
+        slot, changes = asyncio.run(task)
+        assert slot["acceptance"][1] == original["acceptance"][1]
+        assert slot["acceptance"][0]["check"] == changes[0]["revised"]
+    else:
+        with pytest.raises(pipeline.OracleConflict):
+            asyncio.run(task)
+    assert len(calls) == 2
+    assert calls[1]["observations"]["original"] == original["acceptance"]
+    assert original["acceptance"][0]["check"] == "原验收"

@@ -13,7 +13,8 @@ from html.parser import HTMLParser
 from fastapi import HTTPException
 
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
-from app.services.planning_client import PlanningClient
+from app.services.planning_client import InvalidVisualOutput, PlanningClient
+from app.services.visual_diagnosis import diagnose
 from app.services.visual_archive import archive_from_detail, merge_requirements
 from app.services.visual_oracle import TRAVERSAL_SCHEMAS, OracleConflict, freeze_cases, reference_cases, traversal_cases
 
@@ -112,9 +113,14 @@ class ReferenceConflict(OracleConflict):
 
 def reference_fields(product):
     """只共享字段的类型和枚举拼写，不让实现给参考方定义算法语义。"""
-    return {name: {k: field[k] for k in ("kind", "labels", "item_kind", "nullable", "cumulative")
-                   if k in field and field[k] is not None}
-            for name, field in product.get("snapshot_fields", {}).items()}
+    fields = {}
+    for name, field in product.get("snapshot_fields", {}).items():
+        fields[name] = {k: field[k] for k in ("kind", "labels", "item_kind", "nullable", "cumulative")
+                        if k in field and field[k] is not None}
+        # advance 依赖宿主终态标识。只传该标识的生命周期定义，其他字段语义仍须独立推导。
+        if name == "done" and field["kind"] == "boolean" and field.get("meaning"):
+            fields[name]["lifecycle"] = field["meaning"]
+    return fields
 
 
 def check_representation(rows, fields, category):
@@ -163,7 +169,7 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
     differences = [(i, key) for i, case in enumerate(cases) for key, value in case["expected"].items()
                    if digest(value) != digest(outputs[i][key])]
     if len(differences) != 1:
-        raise ReferenceConflict("reference_value")
+        raise ReferenceConflict("reference_value", differences[0][0]+1 if differences else None)
     i, key = differences[0]
     item = inputs[i]
     start = item["initial"].get(key)
@@ -255,7 +261,9 @@ async def verify_program(program, inputs, cases, *, capture=None, value_sensitiv
 
 def browser_rows(observations, cases, discover):
     if isinstance(observations, dict) and observations.get("failed"):
-        raise ValueError("浏览器动作未完成：" + str(observations.get("lastAction")))
+        if not observations.get("lastAction"):
+            raise VerificationUnavailable("浏览器没有可归因的动作")
+        raise ActionFailure("浏览器动作未完成：" + str(observations["lastAction"]))
     if not isinstance(observations, list) or not all(isinstance(row, dict) for row in observations):
         raise VerificationUnavailable("浏览器报告格式错误")
     if discover:
@@ -286,6 +294,10 @@ def repair_feedback(failures, cases, reference_count):
         reports.append(report)
     return dict(first_failure=reports[0], other_failures=reports[1:], cases=cases,
                 reference_count=reference_count)
+
+
+class ActionFailure(ValueError):
+    """受限执行器返回了具体的失败操作。"""
 
 
 class EvidenceIncomplete(RuntimeError):
@@ -323,6 +335,40 @@ def inherit_requirements(previous, intent, slot):
     merged = merge_requirements(previous, intent, slot)
     intent.update(merged["intent"])
     slot.update(merged["slot"])
+
+
+async def check_plan(call, intent, slot):
+    """只在用例冻结前校核计划，修订须由第二次隔离上下文完整复验。"""
+    original = slot["acceptance"]
+    expected = {item["id"] for item in original}
+    candidate = slot
+    changes = []
+    for attempt in range(2):
+        extra = {"observations": {"original": original}} if attempt else {}
+        report = await call("plan_check", intent=intent, slot=candidate, **extra)
+        rows = report["findings"]
+        by_id = {item["id"]: item for item in rows}
+        if (not rows or len(rows) != len(expected) or set(by_id) != expected
+                or any(r["status"] not in {"pass", "fail"} for r in rows)):
+            raise OracleConflict("计划复核缺少可确认的依据")
+        if all(item["status"] == "pass" for item in rows):
+            return candidate, changes
+        if attempt:
+            break
+        revised = []
+        for criterion in original:
+            finding = by_id[criterion["id"]]
+            if finding["status"] == "pass":
+                revised.append(criterion)
+                continue
+            correction = finding.get("correction", "").strip()
+            if not correction or correction == criterion["check"] or not finding["reason"].strip():
+                raise OracleConflict("缺少验收修订依据")
+            changes.append(dict(id=criterion["id"], original=criterion["check"],
+                                revised=correction, reason=finding["reason"]))
+            revised.append(dict(criterion, check=correction))
+        candidate = dict(slot, acceptance=revised)
+    raise OracleConflict("验收条件复核仍不一致")
 
 
 async def generate(payload, progress=None):
@@ -420,9 +466,7 @@ async def generate(payload, progress=None):
     await stage("planning")
     try:
         plan = await call("plan")
-    except HTTPException as exc:
-        if exc.status_code != 503:
-            raise
+    except InvalidVisualOutput:
         plan = await call("plan", issues=["请严格核对计划字段、非空约定及验收条件。"])
     slots = plan["plan"]["slots"]
     if not slots:
@@ -436,6 +480,10 @@ async def generate(payload, progress=None):
         raise ValueError("计划引用未知证据")
     if payload.get("previous"):
         inherit_requirements(context["previous_requirements"], plan["intent"], slots[0])
+    plan_changes = {}
+    for i, slot in enumerate(slots):
+        if slot.get("risk") == "high":
+            slots[i], plan_changes[slot["id"]] = await check_plan(call, plan["intent"], slot)
     plan_hash = digest(plan)
 
     repair_limit = 3 if any(slot.get("risk") == "high" for slot in slots) else 2
@@ -453,8 +501,8 @@ async def generate(payload, progress=None):
             try:
                 product = await call("compose", **common)
                 break
-            except HTTPException as exc:
-                if exc.status_code != 503 or usage["repairs"] >= repair_limit:
+            except InvalidVisualOutput:
+                if usage["repairs"] >= repair_limit:
                     raise
                 usage["repairs"] += 1
                 await stage("repairing")
@@ -470,9 +518,8 @@ async def generate(payload, progress=None):
                 fixed = await call("repair", artifact=current, issues=issues, **common)
                 if digest(fixed) != digest(current):
                     return fixed
-            except HTTPException as exc:
-                if exc.status_code != 503:
-                    raise
+            except InvalidVisualOutput:
+                pass
             if usage["repairs"] >= repair_limit:
                 raise ValueError("修复未产生有效变更")
             usage["repairs"] += 1
@@ -484,11 +531,13 @@ async def generate(payload, progress=None):
                 payload["capture_reference"](dict(record, slot=slot, controls=initial["controls"],
                                                   intent=common["intent"], artifact=product))
 
-        async def crosscheck(batch):
+        async def crosscheck(batch, recheck=None):
             inputs = [dict(initial=initial["initial"], steps=c["steps"],
                            keys=sorted(c["expected"])) for c in batch]
             observations = dict(inputs=inputs, controls=initial["controls"],
                                 snapshot_fields=reference_fields(product))
+            if recheck:
+                observations["recheck"] = recheck
             fields = observations["snapshot_fields"]
             check_representation([case["expected"] for case in batch], fields, "test_type")
             spec = await call("reference", observations=observations, **common)
@@ -512,6 +561,13 @@ async def generate(payload, progress=None):
             try:
                 proof = await verify(batch)
             except ReferenceConflict as error:
+                if error.category in {"reference_execution", "reference_count", "reference_fields"}:
+                    if recheck:
+                        raise
+                    if decide("reference", error=error.category) == "recheck_reference":
+                        revised = await crosscheck(batch, error.category)
+                        revised["recheck"] = dict(reason=error.category, original_program=digest(spec["program"]))
+                        return revised
                 if error.category != "reference_value" or not fields:
                     raise
                 updated, revision = await recount_candidate(
@@ -521,6 +577,37 @@ async def generate(payload, progress=None):
                 batch[:] = updated
             proof["fields_digest"] = digest(observations["snapshot_fields"])
             return proof
+
+        decisions = []
+        failures_by_reason = {}
+
+        def decide(phase, **data):
+            others = len(review_holds.keys() - {slot["id"]})
+            obs = dict(phase=phase, **data)
+            budget = dict(calls_left=max(0, 16-usage["calls"]-others),
+                          tokens_left=max(0, 100000-usage["tokens"]-reserved-others*9000),
+                          seconds_left=max(0, int(remaining())),
+                          repairs_left=max(0, repair_limit-usage["repairs"]),
+                          supplements_left=int(not supplemental),
+                          next_tokens=3000, reserve_tokens=0, next_seconds=1, reserve_seconds=0)
+            try:
+                verdict = diagnose(obs, budget)
+                if verdict["action"] in ("repair", "supplement", "recheck_reference"):
+                    reason = verdict["reason"]
+                    obs["same_failure_count"] = failures_by_reason.get(reason, 0)
+                    budget.update(next_tokens=6000, reserve_tokens=9000, reserve_seconds=10)
+                    verdict = diagnose(obs, budget)
+                    failures_by_reason[reason] = obs["same_failure_count"] + 1
+            except ValueError as exc:
+                raise EvidenceIncomplete("诊断输入不完整") from exc
+            decisions.append(dict(phase=phase, **verdict))
+            if verdict["action"] == "stop":
+                if verdict["category"] == "review_unknown":
+                    raise EvidenceIncomplete("补测后仍缺少验收证据")
+                if verdict["reason"] in ("budget_insufficient", "repeat_limit_reached"):
+                    raise BudgetExceeded("复验或修复额度不足")
+                raise EvidenceIncomplete(verdict["reason"])
+            return verdict["action"]
 
         supplemental = False
         initial = None
@@ -566,9 +653,7 @@ async def generate(payload, progress=None):
                         continue
                     try:
                         cases = (await call("tests", artifact=product, observations=initial, **common))["cases"]
-                    except HTTPException as exc:
-                        if exc.status_code != 503:
-                            raise
+                    except InvalidVisualOutput:
                         cases = (await call("tests", artifact=product, observations=initial, **common,
                                             issues=["请复核动作数量、选择器和非空预期"]))["cases"]
                     if slot.get("risk") == "high" and not reference:
@@ -580,31 +665,33 @@ async def generate(payload, progress=None):
                 suite = frozen.cases
                 runs = await inspect_browser(html, suite)
                 evidence = dict(cases=suite, runs=runs)
-                if all(row["ok"] for row in runs):
+                action = decide("browser", runs=runs)
+                if action == "review":
                     try:
                         audit = await call("review", observations=review_evidence(evidence), artifact=product, **common)
-                    except HTTPException as exc:
-                        if exc.status_code != 503:
-                            raise
+                    except InvalidVisualOutput:
                         audit = await call("review", observations=review_evidence(evidence), artifact=product,
                                            issues=["逐项审查并返回精确的验收编号，理由限120字。"], **common)
-                    checks = audit["checks"]
-                    if (audit["verdict"] == "pass" and checks and
+                    checks = audit.get("checks", [])
+                    action = decide("review", verdict=audit.get("verdict"), runs=runs,
+                                    checks=checks, expected_ids=[a["id"] for a in slot["acceptance"]])
+                    if (action == "accept" and audit["verdict"] == "pass" and checks and
                             all(c["status"] == "pass" for c in checks) and
                             {c["id"] for c in checks} == {a["id"] for a in slot["acceptance"]}):
                         if payload.get("on_evidence"):
                             await payload["on_evidence"](slot["id"], {**evidence, "review": audit})
                         return dict(slot_id=slot["id"], title=product["title"], artifact=product,
-                                    verification=dict(scope="limited", validator="browser-v2", oracle={**frozen.evidence, **dynamic},
+                                    verification=dict(scope="limited", decisions=decisions,
+                                                      plan_changes=plan_changes.get(slot["id"], []),
+                                                      validator="browser-v2", oracle={**frozen.evidence, **dynamic},
                                                       digest=digest(product), checks=checks,
                                                       plan_hash=plan_hash, slot=slot, intent=plan["intent"],
                                                       tested=[c["name"] for c in suite],
                                                       screenshots=[r["after"] for r in runs],
                                                       data_policy=plan["intent"]["data_policy"]))
                     evidence["review"] = audit
-            except BudgetExceeded:
-                raise
-            except ValueError as exc:
+            except ActionFailure as exc:
+                action = decide("browser", error="artifact_invalid")
                 evidence = {"error": str(exc)[:150], "cases": cases}
             if payload.get("on_evidence"):
                 await payload["on_evidence"](slot["id"], evidence)
@@ -612,7 +699,7 @@ async def generate(payload, progress=None):
                 failures = [r for r in evidence["runs"] if not r["ok"]]
                 if failures:
                     evidence = repair_feedback(failures, cases, len(reference))
-            if "review" in evidence and not any(c["status"] == "fail" for c in checks):
+            if action == "supplement":
                 missing = [c for c in checks if c["status"] == "unknown"]
                 if supplemental or not initial or not missing:
                     raise EvidenceIncomplete("验收缺少可核实的运行证据")
@@ -632,6 +719,8 @@ async def generate(payload, progress=None):
                 # 只增加测试，原制品原样复跑一次；后续再次缺证据直接停止。
                 seen.remove(digest(product))
                 continue
+            if action != "repair":
+                raise EvidenceIncomplete("缺少可执行的诊断结论")
             if "review" in evidence:
                 evidence = {"review": evidence["review"], "examples": cases,
                             "observed": [r["layout"] for r in runs[:2]]}

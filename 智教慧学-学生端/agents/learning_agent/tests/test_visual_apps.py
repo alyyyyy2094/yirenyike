@@ -40,6 +40,17 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.json()["usage"]["completion_tokens"], 20)
             return response.json()
 
+    async def test_transport_error_is_not_a_model_format_error(self):
+        with patch("learning_agent.visual_apps.DeepSeekTransport.complete", side_effect=ValueError("连接异常")):
+            response = await self.client.post("/visual-apps/plan", json=self.body)
+            self.assertEqual(response.status_code, 503)
+            self.assertNotIn("X-Visual-Error", response.headers)
+        with patch("learning_agent.visual_apps.DeepSeekTransport.complete",
+                   return_value=SimpleNamespace(content="{}")):
+            response = await self.client.post("/visual-apps/plan", json=self.body)
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.headers.get("X-Visual-Error"), "invalid_output")
+
     async def test_no_external_evidence(self):
         slot = {k: v for k, v in SLOT.items() if k != "evidence_refs"}
         result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[slot])))
@@ -73,6 +84,14 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         changed = {"phase": dict(kind="string", meaning="当前阶段", labels={"go": "推进"})}
         await self.call("repair", dict(source, snapshot_fields=changed), 503)
         await self.call("compose", dict(source, snapshot_fields={"phase": {"kind": "raw"}}), 503)
+
+    async def test_plan_check_coverage(self):
+        self.body.update(slot=SLOT, intent=INTENT)
+        row = dict(id="limit", status="fail", reason="容量不一致", correction="核对容量边界")
+        await self.call("plan_check", dict(findings=[row]))
+        await self.call("plan_check", dict(findings=[row, row]), 503)
+        await self.call("plan_check", dict(findings=[dict(row, status="pass")]), 503)
+        await self.call("plan_check", dict(findings=[dict(row, id="missing")]), 503)
 
     async def test_independent_recount(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"input": {"keys": ["cost"]}})

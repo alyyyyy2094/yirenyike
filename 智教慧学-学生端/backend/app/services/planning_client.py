@@ -55,6 +55,13 @@ def _agent_url():
     return LOCAL_AGENT if settings.AGENTARTS_WORKSPACE_RUNTIME else settings.PLANNING_AGENT_URL.rstrip("/")
 
 
+class InvalidVisualOutput(HTTPException):
+    """上游已确认收到响应，但未通过输出协议校验。"""
+
+    def __init__(self):
+        super().__init__(503, "教学应用模型输出不符合协议")
+
+
 class PlanningClient:
     async def _post(self, path: str, payload: dict, *, student, timeout: float,
                     max_bytes: int, label: str) -> dict:
@@ -77,6 +84,9 @@ class PlanningClient:
                 response = await client.post(
                     _agent_url() + path, content=body,
                     headers=headers, timeout=_timeout(timeout))
+                if (response.status_code == 503 and path.startswith("/visual-apps/")
+                        and response.headers.get("X-Visual-Error") == "invalid_output"):
+                    raise InvalidVisualOutput()
                 if response.status_code == 429 and path.startswith("/visual-apps/"):
                     raise HTTPException(429, "教学应用调用受限，请稍后重试")
                 if response.status_code in (401, 403):

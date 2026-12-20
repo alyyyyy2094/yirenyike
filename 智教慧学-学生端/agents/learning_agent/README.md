@@ -320,9 +320,10 @@ learning_agent/
 复用已有模型和服务鉴权。后端发送 X-Service-Token、X-Student-ID 以及与请求头一致的 student_id 字符串。POST /visual-apps/{phase} 与旧互动图共用学生限流、visual_timeout_seconds 和 visual_max_output_tokens。每个阶段一次独立请求，模型重试为零。成功响应附 usage 的 prompt_tokens 和 completion_tokens。模型失败或返回非法结构为 503。
 
 - plan 接收 instruction、source、mode、selection、context 和 previous。返回 intent、plan，最多四个槽，缺条件可返回 clarification。
+- plan_check 在高风险槽生成前按原始要求、意图和槽核对每一项验收条件。findings 按 id 覆盖全部验收项，只有 fail 可提出完整 correction，修订后须另一次对照原文复核。
 - compose 在此基础上接收 intent、slot 和 plan_hash，输出绑定槽及状态协议的自足 HTML 片段，上限 65536 字节。
 - tests 针对 artifact 设计声明式动作与末次状态预期。review 用 observations 和原始要求独立核对每项验收条件。
-- compose 返回的 snapshot_fields 是生成测试前固定的快照字段说明，包含 kind、meaning、labels，旧制品缺失时为空对象。原地修复不得改写。tests 可读取完整说明，reference 仅接收 kind 和 labels，不接收 meaning、制品实现或用例预期。
+- compose 返回的 snapshot_fields 是生成测试前固定的快照字段说明，包含 kind、meaning、labels，旧制品缺失时为空对象。原地修复不得改写。tests 可读取完整说明，reference 接收类型、枚举和累计量标志。仅宿主布尔字段 done 额外传递生命周期定义。其他字段 meaning、制品实现和测试预期不传递。
 - recount 只接收 instruction、intent、slot 和含单个带编号输入及控件的 observations，独立返回 additive、rule 和累计量增量程序 program。不能见到制品、测试预期、争议值或原参考程序。
 - reference 根据 instruction、intent、slot 和 observations 中的初始状态、控件、步骤和目标键独立生成同步 JavaScript 函数表达式 program（上限 12000 字符）。contract 取 consistent、conflict 或 unclear，仅 consistent 返回非空 program。value_sensitive 表示至少一条用例在轮换同一控件的不同输入后应改变被断言的结果。Agent 不执行源码。
 - repair 凭 issues、artifact 和计划返回完整候选。后端独占修复预算、安全检查、运行验证与发布，不能将模型自审当作真实运行证明。
@@ -337,3 +338,5 @@ learning_agent/
 遍历实验按教学目标在 plan 选择 traversal.graph.v1 或 traversal.tree.v1，后续阶段按槽使用同一协议。生成、测试及修复均须遵守[遍历快照与控件约定](../../docs/interfaces/生成式UI任务接口-2026-12-18.md)。后端按初始结构独立复算，测试不提交嵌套对象的局部预期。
 
 生成式 UI 按槽选择核验协议，组合结构以对外操作为准。规划、重规划均保留原始题设。见[模型独立评测](../../docs/verification/生成式UI模型独立评测-2026-12-19.md)。
+
+教学应用模型已响应但结果解析或结构校验失败时，内部 503 额外携带 X-Visual-Error 头，值为 invalid_output。连接失败、未配置模型以及普通 503 不带此标记，禁止据此重建制品。

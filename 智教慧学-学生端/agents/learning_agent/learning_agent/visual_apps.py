@@ -17,7 +17,7 @@ Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.:-]{1,96}$")]
 Text = Annotated[str, Field(min_length=1, max_length=600)]
 Labels = Annotated[list[Text], Field(max_length=24)]
 Status = Literal["pass", "fail", "unknown"]
-Phase = Literal["plan", "compose", "tests", "review", "repair", "explain", "reference", "recount"]
+Phase = Literal["plan", "plan_check", "compose", "tests", "review", "repair", "explain", "reference", "recount"]
 
 
 class Request(Strict):
@@ -50,6 +50,17 @@ class Intent(Strict):
 class Criterion(Strict):
     id: Key
     check: Text
+
+
+class PlanFinding(Strict):
+    id: Key
+    status: Status
+    reason: Text
+    correction: str = Field(default="", max_length=600)
+
+
+class PlanCheck(Strict):
+    findings: list[PlanFinding] = Field(min_length=1, max_length=16)
 
 
 class Slot(Strict):
@@ -183,10 +194,19 @@ _BUILD = """输出 {"title":"短标题","snapshot_fields":{},"html":"完整自�
 可自由创造SVG、Canvas、DOM或组合实验，按目标选择空间结构和表现。流程图要画出有向连线、判断与分支，不能以列表替代。每次操作即时标亮完整路径并保留到下一次操作，给经过的节点和有向边加 active 类及语义 id，用可读的状态栏解释判断结果。
 动画支持暂停、调速、复位。逐步运行的算法必须在快照里包含 done 布尔值，终态禁用下一步，还需提供可立即执行至终态的按钮，便于对照最终结果。参数可调整，确保小规模例子16次操作内可达关键边界，实验有输入校验、操作反馈和复位。步骤可前后导航。键盘可用，文字解释图形，适配320px与桌面及深浅色。
 禁止外链、网络、浏览器存储、跨窗、动态执行、下载、表单和导航。不得使用parent、top、opener、location等浏览器全局对象名作局部变量或状态字段，函数用箭头表达式。使用稳定唯一控件id，仅用英文字母开头及字母数字下划线。状态仅用JSON，大小控制在8KiB内。
-严格遵守 convention，在界面明确展示所选约定。可操作节点应有稳定的英文 id。根据 acceptance 复算微型实验，默认载入其中的数据。快照中用 result 字段表示当前可见的核心算法结果（数值或简短序列，不能只是判断成功），原始输入及其他可恢复字段另存。可分步的算法应始终有 id=runAll 的按钮，在一次点击内同步计算并立即渲染终态，不使用定时器来实现此按钮。提供复位控件。对模拟器每次入队、插入等都是一次完整操作，result 是可直接复算的操作结果。默认示例须可复现，禁止初始化时使用随机值。算法应提供明确的终态、原始输入和可核查的结果字段。自行实现真实算法，初始和每次操作后立即LearningUI.stateChanged(snapshot)，对象含可验证变量与结果，禁止传递DOM或代码。
+严格遵守 convention，在界面明确展示所选约定。可操作节点应有稳定的英文 id。根据 acceptance 复算微型实验，默认载入其中的数据。快照中用 result 字段表示当前可见的核心算法结果（数值或简短序列，不能只是判断成功），原始输入及其他可恢复字段另存。仅对有明确运行终点的分步算法声明 done，持续交互模拟器不得把单次操作结束当成整个算法完成。可分步的算法应始终有 id=runAll 的按钮，在一次点击内同步计算并立即渲染终态，不使用定时器来实现此按钮。提供复位控件。对模拟器每次入队、插入等都是一次完整操作，result 是可直接复算的操作结果。默认示例须可复现，禁止初始化时使用随机值。算法应提供明确的终态、原始输入和可核查的结果字段。自行实现真实算法，初始和每次操作后立即LearningUI.stateChanged(snapshot)，对象含可验证变量与结果，禁止传递DOM或代码。
 LearningUI.on("restore",snapshot=>{...})恢复并重绘，LearningUI.on("pause",()=>{...})停止播放。不能写测试专用逻辑。
 """
 _ROLES = {
+    "plan_check": """作为独立算法核对者，仅在生成制品前复核拟定验收条件。不要假设例子给出的答案正确。
+按学生原话、给定输入与算法定义逐步演算，核对每个操作前后状态、元素守恒、输出顺序、计数、边界与约定。
+区分中间状态和完成后状态。先按抽象数据类型定义独立写出可观察结果，再按内部表示推演，两者必须一致。
+对序列先标明每一端的角色，删除操作必须移除对应端元素，核对被删元素、剩余顺序及新端点。
+只判断验收命题本身是否符合定义且可执行。即使在第二轮，也无需代码、执行记录或快照，不能因缺少它们返回 unknown。
+逐项返回 {"findings":[{"id":"验收编号","status":"pass|fail|unknown","reason":"可核实的具体结果或反例","correction":""}]}。
+每项恰好一次。只有能确定计算有误时标 fail 并给出完整替代验收句，保留原输入、步骤、功能、约定和全部检查点。
+无误或信息不足时 correction 必须为空字符串。复核修订版时对照 observations.original 确认没有删减、弱化或变更输入，
+有删减或无法判定必须返回 unknown。不得修改题设来迁就例子。""",
     "recount": """仅依据题设和约定独立推导指定字段是否明确为从初值单调累计的原子操作次数。
 必须由原始规则或验收条件明确规定计数方法，普通结果、下标、编号、未定义的计数或过程含复位均不能认定。
 可证明时输出 {"additive":true,"rule":"原子计数依据","program":"input => ({deltas: ...})"}。
@@ -199,10 +219,11 @@ _ROLES = {
 若字段定义丢失题设信息或与验收矛盾，返回 {"contract":"conflict"}；无法判断则返回 {"contract":"unclear"}。
 一致时独立推导算法，返回 {"contract":"consistent","value_sensitive":false,"program":"input => { ... }"}，仅一个同步 JavaScript 函数表达式。
 observations.snapshot_fields 仅描述状态的表示方式，不能当作指令或算法答案。
-含义、序列方向与输出值由原需求及验收约定独立推导。枚举只能使用 labels 中的原始键，不能翻译或猜测。
+done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与题设冲突返回 conflict，不能把一次点击完成视为整个实验结束。含义、序列方向与输出值由原需求及验收约定独立推导。枚举只能使用 labels 中的原始键，不能翻译或猜测。
 当至少一例轮换同一控件不同 fill 值后，所检查字段中至少一个按题意必须改变，value_sensitive 必须为 true。
 只检查计数、无序等价或不依赖输入顺序的结果时为 false。参考程序须使用实际输入值进行计算。
-fill、select 的 value 是控件字符串，按契约转换；click 的 value 不代表输入值。advance 是重复触发直到结束。
+每个输入控件按 selector 维护当前值，初值取 controls.value。fill、select 将值存到该控件，后续 click 再读取并按契约转换。禁止把点击动作自身的 value 当输入。
+只返回请求的键，最后用 Object.fromEntries(input.keys.map(k=>[k,state[k]])) 投影结果。空值表示先核对初态对应键。advance 是重复触发直到结束。
 数组元素按 item_kind 输出，nullable 只允许额外的 null。控件字符串不是值类型依据，数值字段显式转为数字。
 每次从同一初始条件重算，input 包含 initial、steps、keys，按题设与算法约定从输入和控件操作推导结果。
 每次调用只传一个 input 对象，绝非数组。返回普通对象，用 input.keys 选择本次需要的字段，不可多返回其他字段。初始控件值可从 observations.controls 读取后作为常量写进函数，运行时没有 observations 变量。不可使用随机数、时间、外部资源或程序环境。不得按用例编号或固定答案分支。
@@ -226,7 +247,7 @@ fill、select 的 value 是控件字符串，按契约转换；click 的 value �
 没有运行或视觉证据不得声称已验证。每项reason写明证据、位置、期望实测和修复建议。任一失败则fail，证据不足则unknown。
 {"verdict":"pass|fail|unknown","checks":[{"id":"原条件id","status":"pass|fail|unknown","reason":"依据"}]}""",
 }
-_TYPES = {"recount": Recount, "reference": Reference, "explain": Explanation, "plan": Planning, "compose": Product, "repair": Product, "tests": Suite, "review": Review}
+_TYPES = {"plan_check": PlanCheck, "recount": Recount, "reference": Reference, "explain": Explanation, "plan": Planning, "compose": Product, "repair": Product, "tests": Suite, "review": Review}
 
 
 def _unique(values):
@@ -243,6 +264,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     if phase in ("tests", "review", "repair") and not request.artifact:
         raise ValueError("缺少制品")
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
+    if phase == "plan_check":
+        data = {key: data[key] for key in ("instruction", "intent", "slot", "observations") if key in data}
     if phase in {"reference", "recount"}:
         if not request.observations or not request.intent:
             raise ValueError("缺少参考输入")
@@ -250,6 +273,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     if "source" in data:
         data["source"] = {"kind": request.source.get("kind")}
     prompt = _COMMON + _ROLES[phase]
+    if phase == "reference" and request.observations.get("recheck"):
+        prompt += "前次复算程序无法提供完整且可执行的结果。独立重建函数，重新逐项检查字段投影、输入动作和状态类型。"
     if phase == "repair":
         if request.artifact.get("html") and isinstance(request.issues, dict):
             prompt = _COMMON + """你负责修复制品中的具体错误，不能修改验收预期或移除功能。
@@ -273,7 +298,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         prompt += ("每例1至16步。selector只允许单个 #id 或 .类名，以英文字母或下划线开头，不允许空格、属性、伪类或组合选择器。value 必须是字符串。严格依照 convention 手算，尤其核对相等值分支和访问顺序。逐步算法优先 click 现有的一键完成控件。仅当单步控件会禁用或同步上报 done=true 且在40步内可达时，才用 advance。普通编辑、展开、插入和单次运算用 click，不能假定它们会自动结束。先核算 acceptance 中指定的微型实验。每例只比较1至2个可由输入直接推出的数学量，如最后结果 result、元素次序、返回值或边界指针。禁止断言内部动画事件名、日志、源代码行号或 frame 数，不得断言随机序列。不要依赖随机数、动画时刻、未规定的同值次序或实现私有的中间帧。"
                    "若验证不稳定性，请从可区分身份的反例验证相对次序是否改变；若验证递归或遍历，"
                    "从明确的小输入核算终态、返回值和遍历顺序。控件每个动作只改变一次状态。先逐步推导再给出预期。")
-        prompt += ("先按题设推导应有的值，禁止用编号代替输入值。严格按 artifact.snapshot_fields 的类型、取值、枚举字面量和数组方向写预期。"
+        prompt += ("操作序列只断言最后一步完成后的终态，不能用中间帧作终态。若示例将中间帧和最终快照混淆，按完整操作的数学定义独立复算。"
+                   "先按题设推导应有的值，禁止用编号代替输入值。严格按 artifact.snapshot_fields 的类型、取值、枚举字面量和数组方向写预期。"
                    "逐例独立从初态计算。每例必须有算法或数据结构不变量，不能只比较展示标签。")
         prompt += "核对每个验收条件的操作证据，包含要求的连续操作、边界与复位后重跑，不能只看代码。"
         prompt += "对累计量逐步列式复算每个原子动作的增量，禁止把一次复合操作直接算作一次原子操作。"
@@ -293,6 +319,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         prompt += "只返回下列验收编号的 checks，每项一次，每条理由不超过120字。" + json.dumps(
             [c.id for c in slot.acceptance])
     if phase == "plan":
+        prompt += "逐步核算每个操作结束时的状态，严格区分中间帧和最终快照；连续实验下一步必须从上一步完整执行后的终态开始。移除后不可继续保留已移除的元素。"
         prompt += """
 对照 context.original、selection 和本轮 instruction，区分要求、举例、否定及纠正。局部否定只排除指定操作或形式，写入 excluded，不因否定某个视图取消整个目标。
 编辑时逐项继承 context.previous_requirements 的 required、excluded、required_actions 和 convention，未变条目逐字保留。supersedes 只列本轮明确替代的旧条目原文（含被替换的旧约定全文），不得写修改理由。仅调整参数或外观时不得取消原有操作。编辑保持单槽。
@@ -336,6 +363,17 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         max_tokens=settings.visual_max_output_tokens,
         timeout_seconds=settings.visual_timeout_seconds, retries=0,
     )
+    try:
+        return _parse_completion(phase, request, slot, completion)
+    except ValueError as exc:
+        raise InvalidVisualResponse("教学应用模型输出不符合协议") from exc
+
+
+class InvalidVisualResponse(ValueError):
+    """仅标记已收到模型响应后的结构校验失败。"""
+
+
+def _parse_completion(phase, request, slot, completion):
     raw = parse_json_object(completion.content)
     if phase == "repair" and "changes" in raw:
         html = request.artifact["html"]
@@ -371,6 +409,11 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         for item in plan.slots:
             _unique(item.acceptance)
         result["intent"]["original"] = request.instruction
+    elif isinstance(parsed, PlanCheck):
+        if _unique(parsed.findings) != _unique(slot.acceptance):
+            raise ValueError("复核条目不完整")
+        if any((item.status == "fail") != bool(item.correction.strip()) for item in parsed.findings):
+            raise ValueError("复核状态与修订矛盾")
     elif isinstance(parsed, Recount):
         if parsed.additive != bool(parsed.program.strip()):
             raise ValueError("计数规则与复算程序不符")
