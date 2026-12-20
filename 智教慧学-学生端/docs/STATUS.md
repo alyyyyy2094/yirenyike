@@ -1,8 +1,9 @@
 # STATUS — 项目当前状态
 ## 生成式 UI V1.0 主控（2026-12-20，Codex，feature/generated-ui-v1）
+- 2026-12-20 fix: 工作台重试保留原选区和回合参数并隔离迟到响应。
 - 2026-12-20 fix: 串行保存实验状态并保护冲突恢复期间的新操作。
 - 2026-12-20 fix: 保留修复后待补测的验收项并诊断视口反馈缺失。
-- [ ] Codex 主控已接入异常计费、共享栈迁移和独立序列复算。双栈队列合成题一次返回 ready，补跑清空用例后 16/16 通过。W07-A 宿主同步已完成模拟联调。待验证自动补测、W06-F 历史回归、W07-B 版本管理与 W09-A 三入口。四入口和正式评测待验，见[任务表](engineering/AI开发任务管理表-2026-12-20.md)。
+- [ ] Codex 主控已接入异常计费、共享栈迁移和独立序列复算。双栈队列合成题一次返回 ready，补跑清空用例后 16/16 通过。W07-A 宿主同步与 W08 划词重试、任务接续已完成模拟联调。待验证自动补测、W06-F 历史回归、W07-B 版本管理与 W09-A 三入口。四入口和正式评测待验，见[任务表](engineering/AI开发任务管理表-2026-12-20.md)。
 ## 学习地基实施（2026-12-18～19，负责人：CommandCode，分支 `feat/learning-foundation-20261218`）
 - [x] EP-0 五个老毛病修复：复习新题错今天/对明天、已有答对不动/答错提前今天（事务与非事务一致）；跳过 `__skipped__` 不计入学情 answered/correct/streak/weekly/mastered_nodes；`CardSkipItem.reason` 补 `ambiguous_or_missing_node`（后端 schema + 前端显式导出 `CardSkipReason`/`CardSkipItem` 类型与单测）；推荐/下一题统一未做/错题/跳过判断并保留响应差异（`skipped_retry`）；未新增表/迁移、未改判分/掌握度/复习公式。后端定向 69 项通过、`import app.main` 与文档自检通过；接口/验收见文末。
 - [x] EP-1 过程记录与有效计时（迁移 063）：新表 `learning_process_events`（白名单/幂等/账号隔离/payload≤1024B/own_words≤500 字/未来≤5 分钟）；`study_time_log` 增 `question_id/effective_seconds/effective_capped`（600 秒封顶，总停留保留）；`user_preferences.process_recording_enabled` 默认开 + 设置页开关 + 全局 `LEARNING_FOUNDATION_ENABLED`；`POST /api/learning/process-events`、`GET /api/learning/process-summary`、时间上报兼容旧请求；删除任务联动删过程事件；前端有效计时/空闲暂停/题目级计时挂练习/操作/复习页与事件上报。后端定向 37 项 + 删除联动 1 项、`import app.main`、`alembic heads` 单头 063、前端 `vue-tsc` 与 16 项单测通过。2026-12-19 复核补齐：事件 `payload` 按事件类型键白名单（`own_words` 仅 `misconception_feedback/choice=other`），启动/登录/切号按令牌重读偏好并缓冲未就绪事件，提交/操作结算暂停本题有效计时、重做清零，复习只以真实题目写 `question_id`；真实 PG 与页面验收见 EP-5。

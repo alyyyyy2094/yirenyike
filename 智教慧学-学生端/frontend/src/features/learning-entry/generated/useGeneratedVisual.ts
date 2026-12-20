@@ -25,7 +25,16 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
   const pending = ref<Record<string, boolean>>({})
   const fallbacks = ref<Record<string, RuntimeVisualFallback>>({})
   const unsupported = ref(false)
-  const lastPayloads: Record<string, RuntimeVisualGenerationRequest> = {}
+  const lastPayloads = new Map<string, RuntimeVisualGenerationRequest>()
+  let epoch = 0
+
+  function reset() {
+    epoch++
+    pending.value = {}
+    fallbacks.value = {}
+    unsupported.value = false
+    lastPayloads.clear()
+  }
 
   function clearFallback(turnId: string) {
     if (!(turnId in fallbacks.value)) return
@@ -41,11 +50,14 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
   ): Promise<RuntimeVisualGenerationResult | null> {
     if (unsupported.value) return { status: 'skipped', reason: 'unsupported' }
     const expectedScope = options.scopeVersion()
-    lastPayloads[turnId] = payload
+    const generation = epoch
+    const current = () => generation === epoch && expectedScope === options.scopeVersion()
+      && lastPayloads.get(turnId) === payload
+    lastPayloads.set(turnId, payload)
     pending.value = { ...pending.value, [turnId]: true }
     try {
       const result = await api.generateVisual(turnId, payload)
-      if (expectedScope !== options.scopeVersion()) return null
+      if (!current()) return null
       if (result.status === 'generated' && result.snapshot) {
         clearFallback(turnId)
         options.refreshTurn(result.snapshot)
@@ -54,6 +66,7 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
       }
       return result
     } catch (exc) {
+      if (!current()) return null
       const error = runtimeHttpError(exc)
       if (error?.status === 404) {
         unsupported.value = true
@@ -62,14 +75,16 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
       if (manual) return { status: 'failed', reason: error?.message || '互动图生成失败，请重试' }
       return null
     } finally {
-      const next = { ...pending.value }
-      delete next[turnId]
-      pending.value = next
+      if (current()) {
+        const next = { ...pending.value }
+        delete next[turnId]
+        pending.value = next
+      }
     }
   }
 
   async function retry(turnId: string) {
-    const payload = lastPayloads[turnId]
+    const payload = lastPayloads.get(turnId)
     if (!payload) return null
     return request(turnId, { ...payload }, payload.mode === 'manual')
   }
@@ -97,5 +112,5 @@ export function useGeneratedVisual(options: GeneratedVisualOptions) {
     }, true)
   }
 
-  return { pending, fallbacks, unsupported, auto, manual, retry }
+  return { pending, fallbacks, unsupported, auto, manual, retry, reset, clearFallback }
 }

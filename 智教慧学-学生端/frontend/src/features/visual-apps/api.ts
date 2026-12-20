@@ -25,17 +25,29 @@ export function explicitlyVisual(text:string){
 }
 
 // 服务端按来源回合幂等，自动开关和独立作答在提交和发布时复核。
-export async function startAlongsideText(id:string, current:()=>boolean){
-  try{
-    const prefs=await preferences()
-    if(!current())return
-    const result=await request.post<{job_id:string}>(base+'/jobs',{
-      source:{kind:'workspace',id},request_id:'auto:workspace:'+id,
-      mode:prefs.trigger==='explicit'?'explicit':'auto',instruction:prefs.trigger==='explicit'?'':'根据原始需求判断是否需要互动实验',
-    })
-    return result.job_id
-  }catch(err){
-    // 只有能力不存在才回到旧图示链路。网络结果未知时不启动第二次推理。
-    return (err as {response?:{status:number}})?.response?.status===404 ? undefined : null
+export function workspaceSubmission(id: string) {
+  let payload: {source: {kind: 'workspace'; id: string}; request_id: string; mode: 'explicit' | 'auto'; instruction: string} | undefined
+  return async (current: () => boolean) => {
+    try {
+      if (!payload) {
+        const prefs = await preferences()
+        const explicit = prefs.trigger === 'explicit'
+        payload = {
+          source: {kind: 'workspace', id}, request_id: 'auto:workspace:' + id,
+          mode: explicit ? 'explicit' : 'auto',
+          instruction: explicit ? '' : '根据原始需求判断是否需要互动实验',
+        }
+      }
+      if (!current()) return
+      const result = await request.post<{job_id: string}>(base + '/jobs', payload)
+      return result.job_id || null
+    } catch (error) {
+      // 已尝试提交后不能因 404 推断旧图示可用，重试沿用原始回合及参数。
+      return !payload && (error as {response?: {status?: number}})?.response?.status === 404 ? undefined : null
+    }
   }
+}
+
+export function startAlongsideText(id: string, current: () => boolean) {
+  return workspaceSubmission(id)(current)
 }
