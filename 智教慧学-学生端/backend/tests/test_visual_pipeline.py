@@ -639,6 +639,40 @@ def test_review_sequence_replay(mode):
     assert calls == ["plan_check"] * (1 if mode in {"wrong", "lost"} else 2)
 
 
+@pytest.mark.parametrize("mode", ["linked", "independent", "wrong", "self", "forward", "reset", "drop"])
+def test_sequence_continuation_uses_verified_terminal(mode):
+    slot = dict(acceptance=[dict(id=k, check=k) for k in ("a", "other", "b")])
+    rounds = []
+
+    async def call(phase, **kwargs):
+        rounds.append(phase)
+        take = dict(op="remove", end="left")
+        first = dict(id="a", status="pass", sequence=dict(
+            initial=[9, 8], steps=[take], result=9, items=[8]))
+        if mode == "forward":
+            first["continues_from"] = "b"
+        if mode == "drop" and len(rounds) == 1:
+            first.update(status="fail", reason="顺序", correction="取出首元素")
+        # 第二项以自身初态复算总能通过，只有接续校验能发现偷换。
+        value = "8" if mode in ("wrong", "independent") else 8
+        last = dict(id="b", status="pass", sequence=dict(
+            initial=[value], steps=[take], result=value, items=[]))
+        if mode != "independent" and not (mode == "drop" and len(rounds) == 2):
+            last["continues_from"] = "b" if mode == "self" else "a"
+        if mode == "reset":
+            last["sequence"].update(steps=[dict(op="reset")], result=None, items=[value])
+        return dict(findings=[last, dict(id="other", status="pass"), first])
+
+    task = pipeline.check_plan(call, {}, slot)
+    if mode in ("linked", "independent"):
+        assert asyncio.run(task) == (slot, [])
+    else:
+        with pytest.raises(pipeline.PlanConflict) as caught:
+            asyncio.run(task)
+        assert caught.value.category == {"wrong": "sequence_continuity", "drop": "sequence_changed"}.get(
+            mode, "sequence_link")
+
+
 def test_corrected_removal_does_not_excuse_wrong_remainder():
     slot = dict(acceptance=[dict(id="a", check="首次移除"), dict(id="b", check="接着移除")])
     calls = []

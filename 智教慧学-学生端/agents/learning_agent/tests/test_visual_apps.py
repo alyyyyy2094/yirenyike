@@ -194,6 +194,19 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         await self.call("plan_check", dict(findings=[dict(row, status="pass")]), 503)
         await self.call("plan_check", dict(findings=[dict(row, id="missing")]), 503)
 
+    async def test_plan_check_continuation(self):
+        self.body.update(slot=dict(SLOT, acceptance=[dict(id=k, check=k) for k in ("a", "b")]), intent=INTENT)
+        step = dict(op="remove", end="left")
+        first = dict(id="a", status="pass", reason="先取", sequence=dict(
+            initial=[1, 2], steps=[step], result=1, items=[2]))
+        last = dict(id="b", status="pass", reason="再取", continues_from="a", sequence=dict(
+            initial=[2], steps=[step], result=2, items=[]))
+        out = await self.call("plan_check", dict(findings=[last, first]))
+        self.assertEqual(out["findings"][0]["continues_from"], "a")
+        for invalid in (dict(last, continues_from="b"), dict(last, sequence=None),
+                        dict(last, sequence=dict(last["sequence"], steps=[dict(op="reset")]))):
+            await self.call("plan_check", dict(findings=[first, invalid]), 503)
+
     async def test_plan_check_sequence(self):
         self.body.update(slot=SLOT, intent=INTENT)
         trace = dict(initial=[1], steps=[dict(op="remove", end="left")], result=1, items=[])

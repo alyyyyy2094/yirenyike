@@ -78,6 +78,7 @@ class SequenceTrace(Strict):
 
 
 class PlanFinding(Strict):
+    continues_from: Key | None = None
     sequence: SequenceTrace | None = None
     id: Key
     status: Status
@@ -255,6 +256,8 @@ _ROLES = {
 只判断验收命题本身是否符合定义且可执行。即使在第二轮，也无需代码、执行记录或快照，不能因缺少它们返回 unknown。
 逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 可取 pass、fail、unknown。非序列条目的 sequence 填 null。
 先按验收顺序串联明确接续的操作。若可从前文确定初态，且本项包含可复算的单个逻辑序列操作、返回值和剩余顺序，必须附加 sequence。initial 取本项操作前的完整逻辑序列。不要凭候选句的错误结果反推初态。
+若本项从前面某项的终态继续且双方都有 sequence，在本项 finding 顶层填 continues_from 为该前项 id，initial 必须等于该前项独立演算后的 items。先纠正前项，再据此重算后续各项。不得沿用错例的剩余顺序。修订时保持接续关系。
+独立样例、重新初始化或完整复位不要填写 continues_from。涉及复位时从原始初态完整重放。非序列项不建立接续关系。
 先在逻辑序列上执行，再核对物理表示。队列即使用栈实现也从队首移除，内部倒序搬运不改变逻辑顺序。自底向顶列出的栈只能从末端弹出。两种演算与候选句有冲突时必须标 fail 并纠正全部受影响的后续条目。
 对外逻辑序列能够表达时，不得因含多个内部容器而省略。先列出操作前的序列，移除时将被移除元素和剩余元素分开列出。reason 逐一对比原句的值与独立演算值。
 按抽象规则确定操作端点，队首为左、队尾为右，栈顶为右。只记录逻辑操作，不含内部搬运。
@@ -524,6 +527,17 @@ def _parse_completion(phase, request, slot, completion):
     elif isinstance(parsed, PlanCheck):
         if _unique(parsed.findings) != _unique(slot.acceptance):
             raise ValueError("复核条目不完整")
+        prior = set()
+        findings = {item.id: item for item in parsed.findings}
+        for criterion in slot.acceptance:
+            finding = findings[criterion.id]
+            if finding.continues_from is not None and (
+                finding.continues_from not in prior or finding.sequence is None
+                or any(step.op == "reset" for step in finding.sequence.steps)
+            ):
+                raise ValueError("序列接续必须引用已有轨迹，复位须独立重放")
+            if finding.sequence is not None:
+                prior.add(criterion.id)
         if any((item.status == "fail") != bool(item.correction.strip()) for item in parsed.findings):
             raise ValueError("复核状态与修订矛盾")
     elif isinstance(parsed, Recount):

@@ -385,6 +385,7 @@ async def check_plan(call, intent, slot, on_conflict=None):
     candidate = slot
     changes = []
     sequences = {}
+    links = {}
     retry_ids = []
     for attempt in range(2):
         extra = {"observations": {"original": original}} if changes else {}
@@ -394,6 +395,7 @@ async def check_plan(call, intent, slot, on_conflict=None):
                            "若原验收句本身不成立，必须报告 fail。不得省略已有轨迹。",
                 "criteria": retry_ids,
                 "sequences": sequences,
+                "continues_from": {key: parent for key, parent in links.items() if parent is not None},
             }
         elif attempt and not changes:
             extra["issues"] = ["invalid_output"]
@@ -411,11 +413,18 @@ async def check_plan(call, intent, slot, on_conflict=None):
             if by_id[criterion["id"]]["status"] not in {"pass", "fail"}:
                 raise PlanConflict("plan_unknown", "计划复核缺少可确认的依据", attempt, position)
         all_pass = all(item["status"] == "pass" for item in rows)
+        terminals = {}
         # 对复核者明确给出的逻辑操作独立演算，不能用修订后的答案反推输入。
         for position, criterion in enumerate(original, 1):
             key = criterion["id"]
             row = by_id[key]
             trace = row.get("sequence")
+            parent = row.get("continues_from")
+            if parent is not None and (not isinstance(parent, str) or parent not in terminals or trace is None):
+                raise PlanConflict("sequence_link", "序列接续缺少前项轨迹", attempt, position)
+            if key in links and links[key] != parent:
+                raise PlanConflict("sequence_changed", "修订复核改变了序列接续关系", attempt, position)
+            links[key] = parent
             if trace is None:
                 if key in sequences:
                     raise PlanConflict("sequence_missing", "修订复核缺少原序列轨迹", attempt, position)
@@ -429,7 +438,13 @@ async def check_plan(call, intent, slot, on_conflict=None):
                 raise PlanConflict("sequence_invalid", "序列操作无法复算", attempt, position) from exc
             if key in sequences and sequences[key] != spec:
                 raise PlanConflict("sequence_changed", "修订复核改变了序列操作", attempt, position)
+            if parent is not None:
+                if any(step["op"] == "reset" for step in spec["steps"]):
+                    raise PlanConflict("sequence_link", "复位须从原始初态重放", attempt, position)
+                if spec["initial"] != terminals[parent]:
+                    raise PlanConflict("sequence_continuity", "序列初态与前项复算终态不一致", attempt, position)
             sequences[key] = spec
+            terminals[key] = final["items"]
             for field in ("result", "items"):
                 if digest(final[field]) == digest(trace[field]):
                     continue

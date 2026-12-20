@@ -3,6 +3,8 @@
 
 单次操作计数使用 number 与 result_scope=last_operation，含查询在内的每次对外操作重新计数。累计操作量使用数值字段及 cumulative=true，不能同时标注 last_operation。计划复核优先列出可表达的逻辑序列轨迹，再判断验收项。
 
+plan_check 的 finding 可带 continues_from 指向更早的验收项 id。双方均须有 sequence，后项初态必须等于前项复算终态。独立实验和从原始初态完整重放的复位流程不填该字段。
+
 教学应用的 tests 阶段在 issues 含 missing_checks 时仅补缺失操作，不套用初测的三例要求。已有用例及断言由后端冻结，追加后完整复验。
 
 教学应用内部响应 usage 的 prompt_tokens 和 completion_tokens 缺失时各自返回 null，后端按未知调用记账并累计已知部分。
