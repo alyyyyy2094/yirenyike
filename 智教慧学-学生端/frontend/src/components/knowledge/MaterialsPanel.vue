@@ -5,10 +5,14 @@ import VisualLab from '@/features/visual-apps/VisualLab.vue'
  * 合并上传时自动存档原文；这里可回看原版（markdown 渲染）、删除资料。
  * 删除语义：删原文存档 + 删该资料的检索切片；已并入图谱的知识保留。
  */
-import { onActivated, onMounted, ref } from 'vue'
+import { onActivated, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'
-import { privateImageHtml } from '@/utils/accountSession'
+import { accountSnapshot, isCurrentAccount, privateImageHtml } from '@/utils/accountSession'
+import {
+  materialPreviewIssue,
+  selectionHint as buildSelectionHint,
+} from '@/features/visual-entry-sources/entrySources'
 import {
   confirmAttachment,
   deleteMaterial,
@@ -23,26 +27,62 @@ import {
 
 const items = ref<MaterialItem[]>([])
 const loading = ref(false)
+const loadError = ref('')
 const viewLoading = ref(false)
 const viewing = ref<{ id:number; filename: string; html: string } | null>(null)
+const selectionHint = ref('')
 const attachmentMaterial = ref<MaterialItem | null>(null)
 const attachments = ref<MaterialAttachment[]>([])
 const attachmentLoading = ref(false)
 const attachmentBusyId = ref<number | null>(null)
+const session = accountSnapshot()
+let loadSeq = 0
+let viewSeq = 0
 
 async function load() {
+  if (!isCurrentAccount(session)) {
+    loading.value = false
+    loadError.value = '账号已在其他标签页切换，请刷新页面。'
+    return
+  }
+  const seq = ++loadSeq
   loading.value = true
+  loadError.value = ''
   try {
     const resp = await fetchMaterials()
+    if (seq !== loadSeq || !isCurrentAccount(session)) return
     items.value = resp.items
-  } catch {
+    if (viewing.value && !resp.items.some(item => item.id === viewing.value!.id)) {
+      viewing.value = null
+      selectionHint.value = ''
+    }
+  } catch (e: any) {
+    if (seq !== loadSeq) return
     items.value = []
+    loadError.value = e?.response?.data?.detail || e?.message || '读取资料失败'
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
-onMounted(load)
+
+function onStorage() {
+  if (isCurrentAccount(session)) return
+  loadSeq += 1
+  viewSeq += 1
+  items.value = []
+  viewing.value = null
+  selectionHint.value = ''
+  loadError.value = '账号已在其他标签页切换，请刷新页面。'
+  loading.value = false
+  viewLoading.value = false
+}
+
+onMounted(() => {
+  window.addEventListener('storage', onStorage)
+  void load()
+})
 onActivated(load)
+onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
 
 async function loadAttachments(item: MaterialItem) {
   attachmentMaterial.value = item
@@ -116,20 +156,46 @@ function fmtTime(iso: string | null): string {
 }
 
 async function onView(item: MaterialItem) {
-  if (!item.has_content) {
-    ElMessage.info('该资料为二进制文件（PDF/图片），暂不支持在线预览原版')
+  const blocked = materialPreviewIssue(item)
+  if (blocked) {
+    ElMessage.info(blocked)
     return
   }
+  const seq = ++viewSeq
   viewLoading.value = true
+  selectionHint.value = ''
   try {
     const detail = await getMaterial(item.id)
+    if (seq !== viewSeq || !isCurrentAccount(session)) return
+    const empty = materialPreviewIssue(item, detail.content ?? '')
+    if (empty) {
+      viewing.value = null
+      ElMessage.info(empty)
+      return
+    }
     const html = marked.parse(detail.content || '', { breaks: true, gfm: true })
-    viewing.value = { id:item.id, filename: detail.filename, html: await privateImageHtml(String(html)) }
+    const rendered = await privateImageHtml(String(html))
+    if (seq !== viewSeq || !isCurrentAccount(session)) return
+    viewing.value = { id: item.id, filename: detail.filename, html: rendered }
   } catch (e: any) {
-    ElMessage.error(e?.response?.data?.detail || e?.message || '读取资料失败')
+    if (seq !== viewSeq) return
+    viewing.value = null
+    ElMessage.error(e?.response?.data?.detail || e?.message || '读取资料失败，资料可能已删除或无权访问')
   } finally {
-    viewLoading.value = false
+    if (seq === viewSeq) viewLoading.value = false
   }
+}
+
+function closeView() {
+  viewSeq += 1
+  viewing.value = null
+  selectionHint.value = ''
+}
+
+function onPreviewMouseUp(event: MouseEvent) {
+  const text = (window.getSelection()?.toString() ?? '').trim()
+  const card = event.currentTarget as HTMLElement | null
+  selectionHint.value = text ? buildSelectionHint(card?.textContent, text) : ''
 }
 
 async function onDelete(item: MaterialItem) {
@@ -145,7 +211,7 @@ async function onDelete(item: MaterialItem) {
   try {
     const resp = await deleteMaterial(item.id)
     ElMessage.success(`已删除资料（移除检索切片 ${resp.deleted_chunks} 条，图谱知识保留）`)
-    if (viewing.value?.filename === item.filename) viewing.value = null
+    if (viewing.value?.id === item.id) closeView()
     if (attachmentMaterial.value?.id === item.id) { attachmentMaterial.value = null; attachments.value = [] }
     load()
   } catch (e: any) {
@@ -163,6 +229,10 @@ async function onDelete(item: MaterialItem) {
       </p>
       <div class="preview-card stagger">
         <div v-if="loading" class="preview-row"><span class="p-detail">加载中…</span></div>
+        <div v-else-if="loadError" class="preview-row">
+          <span class="p-detail">{{ loadError }}</span>
+          <button class="aly-btn-ghost" @click="load">重试</button>
+        </div>
         <div v-else-if="!items.length" class="preview-row">
           <span class="p-detail">还没有资料。先去「笔记合并」导入一份笔记。</span>
         </div>
@@ -218,10 +288,11 @@ async function onDelete(item: MaterialItem) {
 
     <section v-if="viewing" class="section">
       <div class="aly-section-title">原版预览 —— {{ viewing.filename }}</div>
-      <div class="md-card" v-html="viewing.html" />
+      <p v-if="selectionHint" class="hint-text" role="status">{{ selectionHint }}</p>
+      <div class="md-card" v-html="viewing.html" @mouseup="onPreviewMouseUp" />
       <VisualLab kind="material" :id="String(viewing.id)" :key="viewing.id" />
       <div class="action-row">
-        <button class="aly-btn-ghost" @click="viewing = null">收起预览</button>
+        <button class="aly-btn-ghost" @click="closeView">收起预览</button>
       </div>
     </section>
 
@@ -371,4 +442,29 @@ async function onDelete(item: MaterialItem) {
 }
 .md-card { animation: rise 260ms var(--out); line-height: 1.8; }
 .md-card :deep(p) { max-width: 44em; }
+
+@media (max-width: 640px) {
+  .preview-row {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .preview-row .p-name {
+    width: 100%;
+  }
+
+  .preview-row .p-detail {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+
+  .preview-row .row-actions {
+    flex-wrap: wrap;
+  }
+
+  .md-card {
+    padding: 14px 16px;
+  }
+}
 </style>

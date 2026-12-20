@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import {ref,onBeforeUnmount,watch} from 'vue'
+import {ref,computed,watch,onBeforeUnmount} from 'vue'
 import request from '@/utils/request'
 import {accountStorageKey,accountSnapshot,isCurrentAccount} from '@/utils/accountSession'
 import {base,preferences,preferenceOptions,type Preferences,type Detail,type Version,type Kind} from './api'
 import AppFrame from './AppFrame.vue'
+import VersionCenter from './VersionCenter.vue'
+import {
+  regressionMessage,VersionCenterStore,listRequest,detailRequest,favoriteRequest,restoreRequest,parseListPage,
+  detailErrorText,errorStatus,isInvalidStatus,applyFavoriteFlags,favoriteVersionIn,
+  mergeDetailSummary,mergeRestored,sameSource as sameSourceItem,versionTags,
+  type ListQuery,type ListSnapshot,type VersionSummary,type RestoreIntent,
+} from './versionCenter'
 
 const props=defineProps<{kind:Kind; id:string; trigger?:{selection?:string;auto?:boolean;jobId?:string}; disabled?:boolean}>()
 const labels={workspace:'互动实验',wrong:'对照纠错',diagnosis:'补救挑战',material:'资料实验'}
@@ -11,102 +18,433 @@ const defaults={workspace:'按原始问题设计互动实验',wrong:'对比我�
 const stages:Record<string,string>={accepted:'等待处理',planning:'设计教学目标',waiting_evidence:'核对依据',composing:'构建实验',validating:'验证交互',repairing:'修复实验',cancelling:'正在取消',cancelled:'已取消',failed:'生成未通过，原版本保留',skipped:'本次无需实验',needs_input:'请补充具体需求',degraded:'部分内容未通过，当前展示可用部分',ready:'已完成'}
 const expanded=ref(false),busy=ref(false),job=ref(''),status=ref(''),error=ref('')
 const instruction=ref(''),selection=ref(''),prefs=ref<Preferences>()
-const versions=ref<Version[]>([]),results=ref<Detail[]>([]),selected=ref<Detail>()
+const results=ref<Detail[]>([]),selected=ref<Detail>()
 const shortcuts=['换种视觉表达','增加可操作步骤','降低难度','补充细节','增加代码联动','换一个例子','核查并纠正错误']
-const cursor=ref<number|null>(null)
-const listOptions=ref<{version?:Version;favorite:boolean}>({favorite:false})
 const split=ref(false),root=ref<HTMLElement>(),frames=new Map<string,InstanceType<typeof AppFrame>>()
+const favoriteBusy=ref<string[]>([])
+const restoreIntent=ref<RestoreIntent|null>(null),restoring=ref('')
+const detailRetry=ref<{v:{app_id:string;version:number};resuming:boolean}|null>(null)
 const session=accountSnapshot()
+let active=true,timer:number,detailSeq=0
+
+const jobKey=computed(()=>accountStorageKey('visual-job-'+props.kind+'-'+props.id))
+const resumeKey=computed(()=>jobKey.value?jobKey.value+':open':null)
+const viewing=computed<Record<string,number>>(()=>{
+  const map:Record<string,number>={}
+  for(const d of results.value)map[d.app_id]=d.version
+  return map
+})
+
+function source(){return {kind:props.kind,id:props.id}}
+function sameSource(d:Pick<VersionSummary,'source'>){return sameSourceItem(d,{kind:props.kind,id:props.id})}
+function alive(){return active&&isCurrentAccount(session)}
+function issue(message?:string){if(alive())error.value=message||'无法同步实验，请检查权限、网络或刷新最新版本。'}
+
+const list=ref<ListSnapshot>({query:null,items:[],cursor:null,loaded:false,loading:false,loadingMore:false,error:'',errorKind:''})
+const lists=new VersionCenterStore({
+  fetchPage:(query,cursor)=>{
+    const {url,params}=listRequest(base,query,cursor)
+    return request.get(url,{params})
+  },
+  isAlive:()=>alive(),
+  onChange:snapshot=>{list.value=snapshot},
+})
+const canRetryRestore=computed(()=>!!restoreIntent.value&&!restoring.value)
+
+function clearLocalState(){
+  results.value=[]
+  selected.value=undefined
+  expanded.value=false
+  clearTimeout(timer)
+  lists.invalidate()
+  restoreIntent.value=null
+  restoring.value=''
+  detailRetry.value=null
+  favoriteBusy.value=[]
+  error.value=''
+  status.value=''
+  job.value=''
+  busy.value=false
+  selection.value=''
+  detailSeq+=1
+  frames.clear()
+}
 function invalidate(){
   if(!isCurrentAccount(session)){
     active=false
-    results.value=[]
-    versions.value=[]
-    selected.value=undefined
-    expanded.value=false
-    clearTimeout(timer)
+    clearLocalState()
   }
 }
 window.addEventListener('storage',invalidate)
-const source={kind:props.kind,id:props.id}
-const key=accountStorageKey('visual-job-'+props.kind+'-'+props.id)
-const resumeKey=key && key+':open'
-const queued:NonNullable<typeof props.trigger>[]=[]
+
+function frameKey(appId:string,version:number){return appId+'\u0000'+version}
+function frameFor(appId:string,version:number){return frames.get(frameKey(appId,version))}
+function setFrame(d:Detail,el:unknown){
+  const key=frameKey(d.app_id,d.version)
+  if(el)frames.set(key,el as InstanceType<typeof AppFrame>)
+  else frames.delete(key)
+}
+
 function remember(){
-  if(!resumeKey||!alive())return
+  const rk=resumeKey.value
+  if(!rk||!alive())return
   const openApps=results.value.filter(sameSource).map(({app_id,version})=>({app_id,version}))
-  if(expanded.value&&openApps.length)sessionStorage.setItem(resumeKey,JSON.stringify(openApps))
-  else sessionStorage.removeItem(resumeKey)
+  if(expanded.value&&openApps.length)sessionStorage.setItem(rk,JSON.stringify(openApps))
+  else sessionStorage.removeItem(rk)
 }
 async function resume(raw:string){
   busy.value=expanded.value=true
   try{
-    const apps:Pick<Version,'app_id'|'version'>[]=JSON.parse(raw)
+    const apps:unknown=JSON.parse(raw)
+    if(!Array.isArray(apps))throw Error()
     prefs.value=await preferences()
-    for(const v of apps){
+    for(const entry of apps){
       if(!alive()||!expanded.value)return
-      if(typeof v.app_id==='string'&&Number.isSafeInteger(v.version))await open(v,true)
+      const v=entry as {app_id?:unknown;version?:unknown}
+      if(typeof v.app_id==='string'&&Number.isSafeInteger(v.version))await open({app_id:v.app_id,version:v.version as number},true)
     }
   }catch{issue()}
   finally{busy.value=false}
 }
-let active=true,timer:number
-function alive(){return active&&isCurrentAccount(session)}
-function endpoint(v:Pick<Version,'app_id'>){return base+'/'+encodeURIComponent(v.app_id)}
-function issue(){if(alive())error.value='无法同步实验，请检查权限、网络或刷新最新版本。'}
+
+function validDetail(d:Detail,expected:{app_id:string;version:number}){
+  return !!d&&d.app_id===expected.app_id&&d.version===expected.version
+    &&d.artifact?.runtime_version==='2'&&typeof d.artifact.html==='string'&&d.artifact.html.length>0
+}
+function syncListFromDetail(d:Detail){
+  lists.updateItems(items=>mergeDetailSummary(items,d))
+}
 function display(d:Detail){
   if(!alive())return
   if(d.artifact?.runtime_version!=='2'||!d.artifact.html)throw Error()
+  const keep=selected.value&&sameSource(selected.value)?selected.value.app_id:null
   results.value=[...results.value.filter(v=>v.app_id!==d.app_id),d]
-  selected.value=d
+  if(sameSource(d))selected.value=d
+  else if(keep)selected.value=results.value.find(v=>v.app_id===keep)??undefined
+  else selected.value=undefined
+  remember()
+  syncListFromDetail(d)
+}
+
+function purgeApp(appId:string){
+  detailSeq+=1
+  results.value=results.value.filter(d=>d.app_id!==appId)
+  if(selected.value?.app_id===appId)selected.value=undefined
+  lists.updateItems(items=>items.filter(item=>item.app_id!==appId))
+  if(restoreIntent.value?.appId===appId)restoreIntent.value=null
+  if(detailRetry.value?.v.app_id===appId)detailRetry.value=null
+  for(const key of [...frames.keys()])if(key.startsWith(appId+'\u0000'))frames.delete(key)
   remember()
 }
+function clearInvalidResults(){
+  results.value=[]
+  selected.value=undefined
+  restoreIntent.value=null
+  detailRetry.value=null
+  frames.clear()
+  remember()
+}
+watch(()=>list.value.errorKind,kind=>{
+  if(kind!=='forbidden'&&kind!=='not_found')return
+  if(list.value.query?.mode==='versions')purgeApp(list.value.query.appId)
+  else clearInvalidResults()
+})
+
 async function open(v:Pick<Version,'app_id'|'version'>,resuming=false){
-  try{
-    const detail=await request.get<Detail>(endpoint(v)+'/versions/'+v.version)
-    if(!resuming||(expanded.value&&sameSource(detail)))display(detail)
+  if(!alive()||restoring.value)return false
+  const seq=++detailSeq
+  const existing=results.value.find(d=>d.app_id===v.app_id)
+  if(existing&&existing.version===v.version){
+    if(!resuming&&sameSource(existing))selected.value=existing
+    detailRetry.value=null
+    return true
   }
-  catch{issue()}
-}
-function sameSource(d:Version){
-  return !d.source||(d.source.kind===props.kind&&d.source.id===props.id)
-}
-async function history(v?:Version,favorite=false,offset=0){
+  if(existing){
+    const frame=frameFor(existing.app_id,existing.version)
+    if(frame){
+      try{await frame.flush()}
+      catch{
+        if(!alive())return false
+        error.value='当前实验有未保存的修改或状态冲突，已保留当前画面。请先处理同步后再切换版本。'
+        return false
+      }
+      if(!alive())return false
+    }
+  }
+  error.value=''
   try{
-    const url=v?endpoint(v)+'/versions':base
-    const params=v?{cursor:offset}:favorite?{favorite,cursor:offset}:{kind:props.kind,source_id:props.id,cursor:offset}
-    const data=await request.get(url,{params})
-    listOptions.value={version:v,favorite}
-    cursor.value=data.cursor
-    if(alive())versions.value=offset?[...versions.value,...data.items]:data.items
-  }catch{issue()}
+    const detail=await request.get<Detail>(detailRequest(base,v.app_id,v.version))
+    if(seq!==detailSeq||!alive())return false
+    if(!validDetail(detail,v))throw Error()
+    if(!resuming||(expanded.value&&sameSource(detail))){
+      display(detail)
+      detailRetry.value=null
+    }
+    return true
+  }catch(err){
+    if(seq!==detailSeq||!alive())return false
+    const code=errorStatus(err)
+    if(isInvalidStatus(code)){
+      purgeApp(v.app_id)
+      detailRetry.value=null
+      error.value=detailErrorText(code)
+    }else{
+      detailRetry.value={v:{app_id:v.app_id,version:v.version},resuming}
+      error.value=detailErrorText(undefined)
+    }
+    return false
+  }
 }
+function retryOpen(){
+  const retry=detailRetry.value
+  if(!retry)return
+  detailRetry.value=null
+  void open(retry.v,retry.resuming)
+}
+
+async function history(v?:Pick<Version,'app_id'|'title'>,favorite=false){
+  if(!alive())return
+  const query:ListQuery=v?{mode:'versions',appId:v.app_id,title:v.title}:favorite?{mode:'favorites'}:{mode:'source',kind:props.kind,id:props.id}
+  await lists.setQuery(query)
+}
+function more(){void lists.loadMore()}
+function retryList(){void lists.retry()}
+
 async function toggle(){
+  if(!alive())return
   expanded.value=!expanded.value
   remember()
   if(!expanded.value)return
   await history()
-  try{prefs.value=await preferences(); split.value=prefs.value.layout==='split'}catch{issue()}
+  try{prefs.value=await preferences();split.value=prefs.value.layout==='split'}catch{issue()}
 }
-async function favorite(v:Detail){
+
+function currentFavoriteVersion(appId:string){
+  const shown=results.value.find(d=>d.app_id===appId&&d.favorite)
+  return shown?shown.version:favoriteVersionIn(list.value.items,appId)
+}
+function applyFavorite(appId:string,favoriteVersion:number|null){
+  for(const d of results.value){
+    if(d.app_id===appId)d.favorite=favoriteVersion!==null&&d.version===favoriteVersion
+  }
+  if(selected.value?.app_id===appId){
+    selected.value.favorite=favoriteVersion!==null&&selected.value.version===favoriteVersion
+  }
+  lists.updateItems(items=>applyFavoriteFlags(items,appId,favoriteVersion))
+}
+function markFavoriteBusy(appId:string,on:boolean){
+  favoriteBusy.value=on?[...new Set([...favoriteBusy.value,appId])]:favoriteBusy.value.filter(id=>id!==appId)
+}
+async function favorite(target:Pick<Version,'app_id'|'version'|'favorite'>){
+  const appId=target.app_id,version=target.version
+  if(!alive()||favoriteBusy.value.includes(appId)||restoring.value===appId)return
+  const next=!target.favorite
+  const previous=currentFavoriteVersion(appId)
+  error.value=''
+  markFavoriteBusy(appId,true)
+  applyFavorite(appId,next?version:null)
   try{
-    await request.put(endpoint(v)+'/favorite',{version:v.version,favorite:!v.favorite})
-    v.favorite=!v.favorite
-  }catch{issue()}
+    const {url,body}=favoriteRequest(base,appId,version,next)
+    const data=await request.put<{version:number;favorite:boolean}>(url,body)
+    if(!alive())return
+    if(!data||data.version!==version||data.favorite!==next)throw Error()
+    applyFavorite(appId,data.favorite?version:null)
+    if(list.value.query?.mode==='favorites'&&alive())await lists.reload()
+  }catch(err){
+    if(!alive())return
+    const code=errorStatus(err)
+    if(isInvalidStatus(code)){
+      purgeApp(appId)
+      error.value=code===403?'收藏失败：无权访问该实验，相关结果已清理。':'收藏失败：实验或来源已失效，相关结果已清理。'
+    }else{
+      applyFavorite(appId,previous)
+      error.value='收藏操作未保存，已恢复原状态，请重试。'
+    }
+  }finally{markFavoriteBusy(appId,false)}
 }
+
 async function review(d:Detail){
   if(!d.topic||!window.confirm('确认将「'+d.topic+'」加入复习？'))return
   try{
-    const data=await request.post(endpoint(d)+'/actions',{action:'review',version:d.version,request_id:crypto.randomUUID(),confirmed:true})
+    const data=await request.post<{result:{created:string[]}}>(base+'/'+encodeURIComponent(d.app_id)+'/actions',{action:'review',version:d.version,request_id:crypto.randomUUID(),confirmed:true})
+    if(!alive())return
     status.value=data.result.created.length?'已加入复习':'本次未新增复习项'
-  }catch{issue()}
+  }catch(err){
+    if(!alive())return
+    const code=errorStatus(err)
+    if(isInvalidStatus(code)){purgeApp(d.app_id);error.value=detailErrorText(code)}
+    else issue()
+  }
 }
-async function restore(v:Detail){
+
+function applyRestoredSummary(restored:Detail){
+  lists.updateItems(items=>mergeRestored(items,list.value.query?.mode??'source',restored))
+}
+function syncRestoredMeta(restored:Detail){
+  const head=restored.head_version??restored.version
+  for(const d of results.value)if(d.app_id===restored.app_id)d.head_version=head
+  if(selected.value?.app_id===restored.app_id)selected.value.head_version=head
+  applyRestoredSummary(restored)
+}
+async function refreshAfterConflict(appId:string){
   try{
-    display(await request.post<Detail>(endpoint(v)+'/restore',{target_version:v.version,expected_head:v.head_version,request_id:crypto.randomUUID()}))
-  }catch{issue()}
+    const data=await request.get(base+'/'+encodeURIComponent(appId)+'/versions',{params:{cursor:0}})
+    if(!alive())return
+    const page=parseListPage(data)
+    const head=page.items.reduce((max,item)=>Math.max(max,item.head_version??item.version,item.version),0)
+    if(head>0){
+      for(const d of results.value)if(d.app_id===appId)d.head_version=head
+      if(selected.value?.app_id===appId)selected.value.head_version=head
+      lists.updateItems(items=>items.map(item=>item.app_id===appId?{...item,head_version:head}:item))
+    }
+    if(list.value.query&&alive())await lists.reload()
+  }catch(err){
+    if(!alive())return
+    if(isInvalidStatus(errorStatus(err)))purgeApp(appId)
+  }
 }
+async function requestRestore(target:{app_id:string;version:number;title:string;head_version?:number;source?:{kind:Kind;id:string}}){
+  if(!alive()||restoring.value)return
+  const open=results.value.find(d=>d.app_id===target.app_id)
+  const sourceLike=open&&open.source?open:target
+  if(!sameSource(sourceLike)){error.value='该实验来自其他来源，不能在这里恢复。';return}
+  const headVersion=open?.head_version??target.head_version
+  if(!Number.isSafeInteger(headVersion)){error.value='无法确认当前最新版本，请刷新版本记录后再恢复。';return}
+  const expectedHead=headVersion as number
+  if(open){
+    const frame=frameFor(open.app_id,open.version)
+    if(frame){
+      restoring.value=open.app_id
+      try{await frame.flush()}
+      catch{
+        restoring.value=''
+        if(!alive())return
+        error.value='当前实验有未保存的修改或状态冲突，已保留当前画面。请先处理同步后再恢复。'
+        return
+      }
+      restoring.value=''
+      if(!alive())return
+    }
+  }
+  if(!window.confirm(`确认将「${target.title}」v${target.version}恢复为新版 v${expectedHead+1}？历史版本将保留，原版本不会被删除。`))return
+  restoreIntent.value={appId:target.app_id,targetVersion:target.version,expectedHead,requestId:crypto.randomUUID()}
+  void doRestore()
+}
+async function doRestore(){
+  const intent=restoreIntent.value
+  if(!intent||restoring.value||!alive())return
+  const openDetail=results.value.find(d=>d.app_id===intent.appId)
+  if(openDetail&&!sameSource(openDetail)){restoreIntent.value=null;error.value='该实验来自其他来源，不能在这里恢复。';return}
+  const frame=openDetail?frameFor(openDetail.app_id,openDetail.version):undefined
+  let revisionBefore:number|undefined
+  restoring.value=intent.appId
+  if(frame){
+    try{revisionBefore=await frame.flush()}
+    catch{
+      restoring.value=''
+      if(!alive())return
+      error.value='当前实验有未保存的修改或状态冲突，已保留当前画面。请先处理同步后再恢复。'
+      return
+    }
+    if(!alive()){restoring.value='';return}
+  }
+  try{
+    const {url,body}=restoreRequest(base,intent)
+    const restored=await request.post<Detail>(url,body)
+    if(!alive())return
+    if(!restored||restored.app_id!==intent.appId||!Number.isSafeInteger(restored.version)
+      ||restored.artifact?.runtime_version!=='2'||!restored.artifact.html)throw Error()
+    let replace=true
+    if(frame&&openDetail&&results.value.some(d=>d.app_id===openDetail.app_id&&d.version===openDetail.version)){
+      try{
+        const after=await frame.flush()
+        if(!alive())return
+        if(after!==revisionBefore)replace=false
+      }catch{
+        if(!alive())return
+        replace=false
+      }
+    }
+    restoreIntent.value=null
+    if(replace){
+      display(restored)
+      applyRestoredSummary(restored)
+      status.value=`已将 v${intent.targetVersion} 恢复为新版 v${restored.version}，历史版本已保留。`
+      error.value=''
+    }else{
+      syncRestoredMeta(restored)
+      status.value=`新版 v${restored.version} 已创建，历史版本已保留。`
+      error.value=`恢复期间实验又有本地操作，已保留当前画面。请先处理当前实验状态，再打开新版 v${restored.version}。`
+    }
+  }catch(err){
+    if(!alive())return
+    const code=errorStatus(err)
+    if(code===409){
+      restoreIntent.value=null
+      await refreshAfterConflict(intent.appId)
+      if(!alive())return
+      error.value='版本已有更新，已刷新最新版本信息，请重新确认恢复。'
+      status.value=''
+    }else if(isInvalidStatus(code)){
+      restoreIntent.value=null
+      purgeApp(intent.appId)
+      error.value=code===403?'恢复失败：无权访问该实验或来源已失效，相关结果已清理。':'恢复失败：实验或来源已失效，相关结果已清理。'
+    }else{
+      error.value='恢复结果未确认，请重试恢复（同一请求不会重复创建版本）。'
+    }
+  }finally{restoring.value=''}
+}
+
+async function start(auto=false,edit?:Detail,force=false){
+  if(!alive()||busy.value||props.disabled||job.value||(edit&&!sameSource(edit))||restoring.value)return
+  expanded.value=true
+  busy.value=true
+  error.value=''
+  try{
+    if(!prefs.value){
+      prefs.value=await preferences()
+      split.value=prefs.value.layout==='split'
+    }
+    if(auto&&prefs.value.trigger==='explicit'){expanded.value=busy.value=false;return}
+    let revision:number|undefined
+    if(edit){
+      const frame=frameFor(edit.app_id,edit.version)
+      if(!frame){
+        busy.value=false
+        error.value='应用状态尚未加载，请打开原版本后再修改。'
+        return
+      }
+      try{revision=await frame.flush()}
+      catch{
+        busy.value=false
+        if(alive())error.value='当前实验有未保存的修改或状态冲突，尚未提交修改。请先处理同步后再试。'
+        return
+      }
+      if(!alive())return
+      if(revision===undefined){
+        busy.value=false
+        error.value='应用状态尚未加载，请打开原版本后再修改。'
+        return
+      }
+    }
+    if(!alive())return
+    const data=await request.post<{job_id:string}>(base+'/jobs',{
+      source:source(),request_id:auto?'auto:'+props.kind+':'+props.id:crypto.randomUUID(),
+      mode:edit?'edit':auto?'auto':selection.value?'manual':'explicit',
+      instruction:auto?'根据原始需求判断是否需要互动实验':instruction.value.trim()||defaults[props.kind],
+      selection:selection.value||undefined,app_id:edit?.app_id,base_version:edit?.version,state_revision:revision,force_new:force,
+    })
+    if(!alive())return
+    job.value=data.job_id
+    const key=jobKey.value
+    if(key)sessionStorage.setItem(key,job.value)
+    instruction.value=''
+    await poll()
+  }catch{busy.value=false;issue()}
+}
+
 function forgetJob(){
+  const key=jobKey.value
   if(key)sessionStorage.removeItem(key)
   job.value=''
   busy.value=false
@@ -117,23 +455,22 @@ async function poll(){
   busy.value=true
   error.value=''
   try{
-    const data=await request.get(base+'/jobs/'+encodeURIComponent(job.value))
+    const data=await request.get<{status:string;code?:string;clarification?:string;slots?:{app_id?:string;version?:number}[]}>(base+'/jobs/'+encodeURIComponent(job.value))
     if(!alive())return
     status.value=data.code==='evidence_changed'
-      ? '回答补充了演算依据，请重新生成实验。'
-      : data.clarification||stages[data.status]||'处理中'
+      ?'回答补充了演算依据，请重新生成实验。'
+      :regressionMessage(data.status,data.code)||data.clarification||stages[data.status]||'处理中'
     for(const v of data.slots??[]){
-      if(v.app_id&&v.version&&!results.value.some(x=>x.app_id===v.app_id&&x.version===v.version))await open(v)
+      if(v.app_id&&v.version&&!results.value.some(x=>x.app_id===v.app_id&&x.version===v.version))await open({app_id:v.app_id,version:v.version})
     }
     if(['ready','cancelled','failed','needs_input','skipped','degraded'].includes(data.status)){
       forgetJob()
     }else timer=window.setTimeout(poll,1600)
   }catch(err){
     if(!alive())return
-    if((err as {response?:{status:number}})?.response?.status===404){
+    if(errorStatus(err)===404){
       forgetJob()
-      results.value=[]
-      selected.value=undefined
+      clearInvalidResults()
       status.value='任务已失效，请重新生成。'
       return
     }
@@ -141,41 +478,16 @@ async function poll(){
     issue()
   }
 }
-async function start(auto=false,edit?:Detail,force=false){
-  if(!alive()||busy.value||props.disabled||job.value||(edit&&!sameSource(edit)))return
-  expanded.value=true
-  busy.value=true
-  error.value=''
-  try{
-    if(!prefs.value){
-      prefs.value=await preferences()
-      split.value=prefs.value.layout==='split'
-    }
-    if(auto&&prefs.value.trigger==='explicit'){expanded.value=busy.value=false;return}
-    const revision=edit?await frames.get(edit.app_id)?.flush():undefined
-    if(!alive())return
-    if(edit && revision===undefined){
-      busy.value=false
-      error.value='应用状态尚未加载，请打开原版本后再修改。'
-      return
-    }
-    const data=await request.post(base+'/jobs',{
-      source,request_id:auto?'auto:'+props.kind+':'+props.id:crypto.randomUUID(),
-      mode:edit?'edit':auto?'auto':selection.value?'manual':'explicit',
-      instruction:auto?'根据原始需求判断是否需要互动实验':instruction.value.trim()||defaults[props.kind],
-      selection:selection.value||undefined,app_id:edit?.app_id,base_version:edit?.version,state_revision:revision,force_new:force,
-    })
-    if(!alive())return
-    job.value=data.job_id
-    if(key)sessionStorage.setItem(key,job.value)
-    instruction.value=''
-    await poll()
-  }catch{busy.value=false;issue()}
-}
 async function cancel(){
   try{await request.post(base+'/jobs/'+encodeURIComponent(job.value)+'/cancel',{})}catch{issue()}
 }
+function full(){
+  if(document.fullscreenElement)void document.exitFullscreen()
+  else if(root.value?.requestFullscreen)void root.value.requestFullscreen()
+  else split.value=!split.value
+}
 function capture(){
+  if(!alive())return
   const s=window.getSelection()
   const preview=root.value?.previousElementSibling
   selection.value=''
@@ -186,25 +498,31 @@ function capture(){
   selection.value=s.getRangeAt(0).toString().trim().slice(0,2000)
   error.value=selection.value?'':'请先选择原文。'
 }
-function full(){
-  if(document.fullscreenElement)void document.exitFullscreen()
-  else if(root.value?.requestFullscreen)void root.value.requestFullscreen()
-  else split.value=!split.value
-}
-if(key&&sessionStorage.getItem(key)){
-  expanded.value=busy.value=true
-  job.value=sessionStorage.getItem(key)!
-  void poll()
-}
-if(!busy.value&&resumeKey&&!props.disabled&&sessionStorage.getItem(resumeKey)){
-  void resume(sessionStorage.getItem(resumeKey)!)
-}
-if(props.kind==='diagnosis'&&props.trigger?.auto&&!busy.value){
-  void preferences().then(p=>{
-    prefs.value=p
-    if(props.trigger?.auto&&p.trigger!=='explicit')void start(true)
-  }).catch(()=>{})
-}
+
+let previousSource=[props.kind,props.id]
+watch(()=>[props.kind,props.id],now=>{
+  if(now[0]===previousSource[0]&&now[1]===previousSource[1])return
+  previousSource=[now[0],now[1]]
+  results.value=[]
+  selected.value=undefined
+  expanded.value=false
+  clearTimeout(timer)
+  lists.invalidate()
+  restoreIntent.value=null
+  restoring.value=''
+  detailRetry.value=null
+  favoriteBusy.value=[]
+  error.value=''
+  status.value=''
+  job.value=''
+  busy.value=false
+  instruction.value=''
+  selection.value=''
+  detailSeq+=1
+  frames.clear()
+})
+
+const queued:NonNullable<typeof props.trigger>[]=[]
 function trigger(t:typeof props.trigger){
   if(!t||!alive()||props.kind==='diagnosis'||props.disabled)return
   if(busy.value||job.value){
@@ -214,6 +532,7 @@ function trigger(t:typeof props.trigger){
   if(t.jobId){
     expanded.value=true
     job.value=t.jobId
+    const key=jobKey.value
     if(key)sessionStorage.setItem(key,t.jobId)
     void poll()
     return
@@ -225,7 +544,28 @@ watch(()=>props.trigger,trigger,{immediate:true})
 watch([busy,job],()=>{
   if(!busy.value&&!job.value)trigger(queued.shift())
 })
-onBeforeUnmount(()=>{window.removeEventListener('storage',invalidate);active=false;clearTimeout(timer)})
+const initialKey=jobKey.value,initialResume=resumeKey.value
+if(initialKey&&sessionStorage.getItem(initialKey)){
+  expanded.value=busy.value=true
+  job.value=sessionStorage.getItem(initialKey)!
+  void poll()
+}
+if(!busy.value&&initialResume&&!props.disabled&&sessionStorage.getItem(initialResume)){
+  void resume(sessionStorage.getItem(initialResume)!)
+}
+if(props.kind==='diagnosis'&&props.trigger?.auto&&!busy.value){
+  void preferences().then(p=>{
+    prefs.value=p
+    if(props.trigger?.auto&&p.trigger!=='explicit')void start(true)
+  }).catch(()=>{})
+}
+onBeforeUnmount(()=>{
+  window.removeEventListener('storage',invalidate)
+  active=false
+  clearTimeout(timer)
+  lists.invalidate()
+  restoreIntent.value=null
+})
 </script>
 <template>
 <section ref="root" class="lab" :class="{split:split&&expanded}" @click.stop>
@@ -236,28 +576,45 @@ onBeforeUnmount(()=>{window.removeEventListener('storage',invalidate);active=fal
   <div v-show="expanded">
     <button type="button" @click="split=!split">{{split?'内嵌':'分栏'}}</button>
     <button type="button" @click="full">切换全屏</button>
-    <button type="button" @click="history()">本条历史</button>
-    <button type="button" @click="history(undefined,true)">全部收藏</button>
+    <button type="button" :aria-pressed="list.query?.mode==='source'" @click="history()">本条历史</button>
+    <button type="button" :aria-pressed="list.query?.mode==='favorites'" @click="history(undefined,true)">全部收藏</button>
     <button v-if="kind==='material'" type="button" @mousedown.prevent="capture">引用所选原文</button>
     <button v-if="selection" type="button" @click="selection=''">{{selection.slice(0,32)}} ×</button>
     <p v-if="error" role="alert">{{error}}</p>
-    <div v-if="versions.length">
-      <button v-for="v in versions" :key="v.app_id+':'+v.version" type="button" @click="open(v)">{{v.favorite?'★ ':''}}{{v.title}} · v{{v.version}} {{v.instruction?.slice(0,46)}}</button>
-      <button v-if="cursor" type="button" @click="history(listOptions.version,listOptions.favorite,cursor)">更多</button>
+    <div v-if="error && (canRetryRestore || detailRetry)" class="error-actions">
+      <button v-if="canRetryRestore" type="button" :disabled="!!restoring" @click="doRestore">重试恢复</button>
+      <button v-if="detailRetry" type="button" @click="retryOpen">重试打开</button>
     </div>
+    <VersionCenter
+      v-if="expanded"
+      :state="list"
+      :source="source()"
+      :viewing="viewing"
+      :busy="favoriteBusy"
+      :restoring="restoring"
+      @open="v=>open(v)"
+      @favorite="favorite"
+      @restore="requestRestore"
+      @retry="retryList"
+      @more="more"
+    />
     <article v-for="d in results" :key="d.app_id+':'+d.version">
       <small v-if="d.source">{{labels[d.source.kind]}} · {{sameSource(d)?'当前来源':'其他来源的收藏，仅在此查看'}}</small>
       <strong>{{d.title}} · v{{d.version}}</strong>
+      <span class="version-tags">
+        <span v-for="tag in versionTags(d,viewing[d.app_id])" :key="tag" class="version-tag">{{tag}}</span>
+      </span>
+      <small class="version-note">{{d.version===d.head_version?'最新 v'+d.head_version:'最新 v'+d.head_version+' · 当前查看 v'+d.version+'（历史版本，恢复会保留历史）'}}</small>
       <button type="button" @click="favorite(d)">{{d.favorite?'取消收藏':'收藏'}}</button>
       <button type="button" @click="history(d)">各版记录</button>
-      <button v-if="sameSource(d)&&d.version!==d.head_version" type="button" @click="restore(d)">恢复为新版</button>
+      <button v-if="sameSource(d)&&d.version!==d.head_version" type="button" :disabled="restoring===d.app_id" @click="requestRestore(d)">{{restoring===d.app_id?'正在恢复…':'恢复为新版'}}</button>
       <p>{{d.verification.data_policy==='illustrative'?'教学示例 · ':''}}有限验证，仅覆盖已测试的操作</p>
       <button v-if="sameSource(d) && d.topic && (kind==='wrong' || kind==='diagnosis')" type="button" @click="review(d)">加入复习 · {{d.topic}}</button>
       <details><summary>验证范围</summary>
         <p v-for="name in d.verification.tested" :key="name">{{name}}</p>
         <p v-for="check in d.verification.checks" :key="check.id">{{check.reason}}</p>
       </details>
-      <AppFrame :ref="el=>el?frames.set(d.app_id,el as InstanceType<typeof AppFrame>):frames.delete(d.app_id)" :detail="d" :disabled="disabled" :motion="prefs?.motion" />
+      <AppFrame :ref="el=>setFrame(d,el)" :detail="d" :disabled="disabled" :motion="prefs?.motion" />
       <button v-if="sameSource(d)" type="button" @click="selected=d">{{selected?.app_id===d.app_id?'✓ 当前修改对象':'选中此实验'}}</button>
     </article>
     <input v-model="instruction" maxlength="1200" aria-label="实验要求" :placeholder="defaults[kind]" />
@@ -267,8 +624,8 @@ onBeforeUnmount(()=>{window.removeEventListener('storage',invalidate);active=fal
         <summary>快捷修改</summary>
         <button v-for="text in shortcuts" :key="text" type="button" @click="instruction=text">{{text}}</button>
       </details>
-      <button type="button" :disabled="busy||disabled||!instruction.trim()" @click="start(false,selected,selected.version!==selected.head_version)">{{selected.version===selected.head_version?'结合当前状态修改':'基于旧版新建分支'}}</button>
-      <button type="button" :disabled="busy||disabled" @click="start(false,selected,true)">新建分支并重绘</button>
+      <button type="button" :disabled="busy||disabled||!instruction.trim()||!!restoring" @click="start(false,selected,selected.version!==selected.head_version)">{{selected.version===selected.head_version?'结合当前状态修改':'基于旧版新建分支'}}</button>
+      <button type="button" :disabled="busy||disabled||!!restoring" @click="start(false,selected,true)">新建分支并重绘</button>
     </template>
     <details @toggle="async e=>{if((e.target as HTMLDetailsElement).open&&!prefs)try{prefs=await preferences()}catch{issue()}}">
       <summary>实验偏好</summary>
@@ -276,7 +633,7 @@ onBeforeUnmount(()=>{window.removeEventListener('storage',invalidate);active=fal
         <select v-for="(options,k) in preferenceOptions" :key="k" v-model="prefs[k]" :aria-label="k">
           <option v-for="(label,value) in options" :key="value" :value="value">{{label}}</option>
         </select>
-        <button type="button" @click="request.put(base+'/preferences',prefs).catch(issue)">保存偏好</button>
+        <button type="button" @click="request.put(base+'/preferences',prefs).catch(()=>issue())">保存偏好</button>
       </template>
     </details>
   </div>
@@ -288,6 +645,10 @@ onBeforeUnmount(()=>{window.removeEventListener('storage',invalidate);active=fal
 .lab button{cursor:pointer}.lab button:hover{border-color:currentColor}.lab button:disabled{opacity:.5}
 input{width:95%}pre{overflow:auto;max-height:180px}
 article{border-block-start:1px solid #8885;padding-block:10px;margin-top:8px}
+.version-tags{display:inline-flex;flex-wrap:wrap;gap:4px;margin-inline:4px}
+.version-tag{font-size:11px;border:1px solid var(--bg-divider,#8886);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.version-note{display:block;font-size:12px;color:var(--text-secondary,#666)}
+.error-actions{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .split,.lab:fullscreen{background:var(--bg-card,Canvas);padding:16px;overflow:auto}
 .split{position:fixed;inset:0 0 0 auto;width:min(48vw,850px);z-index:2100;box-shadow:0 0 30px #0003}
 .lab:fullscreen{width:100vw}

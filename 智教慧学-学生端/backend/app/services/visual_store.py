@@ -12,6 +12,7 @@ from app.core.account_scope import actor_id
 from app.services.visual_state_transfer import SHARED_STATE_SCHEMA, transfer_shared
 from app.core.database import async_session
 from app.models.visual_apps import App, Job, Version, Preference
+from app.services import visual_regression_gate as regression_gate
 
 logger = logging.getLogger(__name__)
 ACTIVE = ("accepted", "planning", "composing", "validating", "repairing")
@@ -55,7 +56,7 @@ def detail(app, v, full=True):
     result = dict(app_id=app.id, version=v.version, head_version=app.head,
                   parent=v.parent, source=app.source, title=v.title,
                   instruction=v.instruction, favorite=app.favorite == v.version,
-                  verification=v.verification, created=v.created)
+                  verification=regression_gate.public_verification(v.verification), created=v.created)
     if full:
         result.update(artifact=v.artifact, state=v.state)
     return result
@@ -95,6 +96,13 @@ async def publish(db, job, outputs):
     p = job.payload
     current = await prepare(db, job.stu_id, p, True)
     previous = current["previous"]
+    base_pack = None
+    if previous:
+        base_version = await db.scalar(select(Version).filter_by(
+            app_id=previous["app_id"], version=previous["version"], stu_id=job.stu_id))
+        if base_version is None:
+            raise HTTPException(404, "版本不可用")
+        base_pack = regression_gate.read_private_pack(base_version.verification)
     migrated = None
     # 持有应用锁后重读基版。任何待确认的迁移必须在写入首个版本之前结束。
     if (previous and previous["state"] is not None
@@ -125,6 +133,10 @@ async def publish(db, job, outputs):
         verification = dict(out["verification"])
         if p.get("app_id") and p.get("force_new"):
             verification["forked_from"] = dict(app_id=p["app_id"], version=p["base_version"])
+        stored_pack = regression_gate.store_pack(base_pack if i == 0 else None,
+                                                  out.get("_regression"))
+        if stored_pack is not None:
+            verification[regression_gate.PRIVATE_KEY] = stored_pack
         db.add(Version(stu_id=job.stu_id, app_id=app.id, version=app.head+1,
                        parent=app.head or None, instruction=p["instruction"],
                        title=out["title"], artifact=artifact, digest=digest(artifact),
@@ -185,6 +197,7 @@ async def run_one():
         uid, jid, generation = job.stu_id, job.id, job.generation
     token = actor_id.set(uid)
     task = None
+    gate_task = None
     try:
         async with async_session() as db:
             from app.services.visual_sources import enrich
@@ -218,11 +231,13 @@ async def run_one():
                     await db.commit()
 
         task = asyncio.create_task(generate(payload, progress))
+        gate_outcome = None
         while True:
             if task.done():
                 await asyncio.sleep(0.5)
             else:
                 await asyncio.wait([task], timeout=1)
+            ready = None
             async with async_session() as db:
                 row = await db.scalar(select(Job).filter_by(
                     id=jid, stu_id=uid, generation=generation).with_for_update())
@@ -244,25 +259,62 @@ async def run_one():
                             await db.commit()
                             break
                     if outputs:
-                        await publish(db, row, outputs)
+                        ready = outputs
                     else:
                         await prepare(db, uid, job.payload, True)
                         question = payload.get("clarification")
                         event(row, "needs_input" if question else "skipped")
                         if question:
                             row.events[-1]["clarification"] = question
-                    await db.commit()
-                    break
-                if row.lease-time() < 20:
+                        await db.commit()
+                        break
+                elif row.lease-time() < 20:
                     row.lease = time()+30
                     await db.commit()
+            if ready is None:
+                continue
+            # 历史回归浏览器复验在任何持锁事务之外执行，期间只续租而不写业务数据。
+            if payload.get("app_id"):
+                gate_task = asyncio.create_task(regression_gate.evaluate(
+                    uid, payload, ready[0], async_session))
+                while not gate_task.done():
+                    await asyncio.wait([gate_task], timeout=1)
+                    if gate_task.done():
+                        break
+                    async with async_session() as db:
+                        row = await db.scalar(select(Job).filter_by(
+                            id=jid, stu_id=uid, generation=generation).with_for_update())
+                        if not row or row.status not in ACTIVE or not lease_valid(row):
+                            gate_task.cancel()
+                            await asyncio.gather(gate_task, return_exceptions=True)
+                            raise TimeoutError
+                        if row.lease - time() < 20:
+                            row.lease = time() + 30
+                            await db.commit()
+                outcome = gate_task.result()
+                gate_task = None
+                gate_outcome = outcome
+                if outcome["status"] == "blocked":
+                    raise regression_gate.RegressionBlocked(outcome["code"], outcome["reasons"])
+            # 复验成功后重新加锁并重查租约、来源、基版与状态修订，失败整体回滚。
+            async with async_session() as db:
+                row = await db.scalar(select(Job).filter_by(
+                    id=jid, stu_id=uid, generation=generation).with_for_update())
+                if not row or not lease_valid(row):
+                    raise TimeoutError
+                if gate_outcome and gate_outcome["status"] == "uncovered":
+                    event(row, "validating", "regression_uncovered")
+                await publish(db, row, ready)
+                await db.commit()
+            break
     except Exception as exc:
         logger.warning("教学应用生成失败 %s %s", jid, type(exc).__name__)
         async with async_session() as db:
             row = await db.scalar(select(Job).filter_by(
                 id=jid, stu_id=uid, generation=generation).with_for_update())
             if lease_valid(row):
-                event(row, "failed", "timeout" if isinstance(exc, TimeoutError)
+                event(row, "failed", exc.code if isinstance(exc, regression_gate.RegressionBlocked)
+                      else "timeout" if isinstance(exc, TimeoutError)
                       else "evidence_incomplete" if isinstance(exc, EvidenceIncomplete)
                       else "rate_limited" if getattr(exc, "status_code", 0) == 429
                       else "oracle_conflict" if isinstance(exc, OracleConflict)
@@ -270,9 +322,10 @@ async def run_one():
                       else "conflict" if getattr(exc, "status_code", 0) == 409 else "generation_failed")
                 await db.commit()
     finally:
-        if task:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        for pending in (gate_task, task):
+            if pending:
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)
         actor_id.reset(token)
     return True
 

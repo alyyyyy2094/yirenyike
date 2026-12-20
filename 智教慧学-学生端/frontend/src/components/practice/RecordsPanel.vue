@@ -10,13 +10,15 @@ import { STUDENT_PRACTICE_PANEL } from '@/router/paths'
  *   并集语义（共享知识点多章同现，不藏题），未挂接知识点落"未挂接"兜底组。
  * 数据接口：/practice/wrong-records-grouped + /kg/graph/data（章节树），零后端改动。
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchCourses, fetchWrongRecordsGrouped, type Course, type ExerciseRecordListItem } from '@/api/practice'
 import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
 import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/utils/kgHierarchy'
 import { formatUtcDateTime } from '@/utils/datetime'
+import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+import { answerLabel, wrongRecordIssue } from '@/features/visual-entry-sources/entrySources'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 
 interface WrongGroup {
@@ -39,6 +41,8 @@ const errorText = ref('')
 const course = ref<Course | null>(null)
 const groupedWrongRecords = ref<Record<number, WrongGroup>>({})
 const hierarchy = ref<HierarchyResult | null>(null)
+const session = accountSnapshot()
+let loadSeq = 0
 
 // 全部错题平铺（单科平台直接摊开；多科时按所选课程收敛）
 const allRecords = computed<ExerciseRecordListItem[]>(() => {
@@ -166,6 +170,12 @@ function redoRecord(record: ExerciseRecordListItem) {
 // ---- 加载 ----
 
 async function load() {
+  if (!isCurrentAccount(session)) {
+    loading.value = false
+    errorText.value = '账号已在其他标签页切换，请刷新页面。'
+    return
+  }
+  const seq = ++loadSeq
   loading.value = true
   errorText.value = ''
   try {
@@ -173,6 +183,7 @@ async function load() {
       fetchCourses(),
       fetchWrongRecordsGrouped(),
     ])
+    if (seq !== loadSeq || !isCurrentAccount(session)) return
     course.value = courses.find(c => c.kg_id) || courses[0] || null
     groupedWrongRecords.value = grouped || {}
 
@@ -180,24 +191,41 @@ async function load() {
     if (course.value?.kg_id) {
       try {
         const graphs = await fetchGraphList()
+        if (seq !== loadSeq || !isCurrentAccount(session)) return
         const g: KgGraphInfo | undefined = (graphs || []).find(x => x.id === course.value!.kg_id)
         if (g) {
           const data = await fetchGraphData(g.graph_name)
+          if (seq !== loadSeq || !isCurrentAccount(session)) return
           hierarchy.value = parseHierarchy(data)
         }
       } catch {
-        hierarchy.value = null
+        if (seq === loadSeq) hierarchy.value = null
       }
     }
   } catch (e: any) {
+    if (seq !== loadSeq || !isCurrentAccount(session)) return
     console.error('获取数据失败:', e)
     errorText.value = e?.message || '获取数据失败'
     ElMessage.error('获取错题记录失败')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
-onMounted(load)
+
+function onStorage() {
+  if (isCurrentAccount(session)) return
+  loadSeq += 1
+  groupedWrongRecords.value = {}
+  hierarchy.value = null
+  errorText.value = '账号已在其他标签页切换，请刷新页面。'
+  loading.value = false
+}
+
+onMounted(() => {
+  window.addEventListener('storage', onStorage)
+  void load()
+})
+onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
 
 // 无章节树时的兜底：全部错题归入一个组，保证记录不丢
 const effectiveGroups = computed<ChapterGroup[]>(() => {
@@ -283,12 +311,14 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
                 <div class="record-stem" :title="record.question_description">
                   {{ record.question_description }}
                 </div>
-                <VisualLab kind="wrong" :id="String(record.do_id)" />
                 <div class="record-meta">
                   <span v-if="record.kg_node_name" class="aly-badge aly-badge-accent">{{ record.kg_node_name }}</span>
                   <span class="date mono">{{ formatDate(record.created_at) }}</span>
                   <span class="redo-hint">重做 →</span>
                 </div>
+                <div class="record-answer">你的作答：{{ answerLabel(record) }}</div>
+                <VisualLab v-if="!wrongRecordIssue(record)" kind="wrong" :id="String(record.do_id)" />
+                <div v-else class="record-blocked">{{ wrongRecordIssue(record) }}</div>
               </div>
             </div>
           </div>
@@ -377,6 +407,7 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
   flex-direction: column;
   gap: 14px;
   min-height: 480px;
+  min-width: 0;
 }
 
 .right-head {
@@ -396,6 +427,7 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
   border-radius: 999px;
   padding: 6px 8px 6px 14px;
   width: 300px;
+  box-sizing: border-box;
   transition: border-color 0.2s ease;
 
   &:focus-within {
@@ -538,6 +570,51 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
       opacity: 0.65;
       transition: all 0.15s ease;
     }
+  }
+
+  .record-answer,
+  .record-blocked {
+    flex-basis: 100%;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .record-blocked {
+    color: var(--orange);
+    border-left: 2px solid var(--orange);
+    padding-left: 8px;
+  }
+}
+
+@media (max-width: 900px) {
+  .records-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .right-col {
+    min-height: 0;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .chapter-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .chapter-card {
+    flex: 1 1 140px;
+  }
+
+  .right-head {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

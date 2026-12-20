@@ -18,6 +18,7 @@ from app.services.visual_diagnosis import diagnose
 from app.services.visual_sequence_trace import replay_sequence
 from app.services.visual_archive import archive_from_detail, merge_requirements
 from app.services.visual_oracle import TRAVERSAL_SCHEMAS, OracleConflict, freeze_cases, reference_cases, traversal_cases
+from app.services.visual_regression_gate import RegressionBlocked, build_slot_pack
 
 _ROOT = Path(__file__).resolve().parents[3] / "frontend"
 _FORBIDDEN = re.compile(
@@ -566,6 +567,9 @@ async def generate(payload, progress=None):
 
     async def build_candidate(slot):
         common = dict(intent=plan["intent"], slot=slot, plan_hash=plan_hash)
+        # 静态呈现没有交互动作，不能伪造历史回归用例；其余槽以最终冻结用例建私有包。
+        static = (slot.get("delivery") == "static" and not slot.get("required_actions")
+                  and slot.get("state_schema") not in TRAVERSAL_SCHEMAS)
         # 首次响应不符合制品协议时没有可供补丁使用的完整代码，按原计划重建。
         while True:
             try:
@@ -776,7 +780,8 @@ async def generate(payload, progress=None):
                                                       plan_hash=plan_hash, slot=slot, intent=plan["intent"],
                                                       tested=[c["name"] for c in suite],
                                                       screenshots=[r["after"] for r in runs],
-                                                      data_policy=plan["intent"]["data_policy"]))
+                                                      data_policy=plan["intent"]["data_policy"]),
+                                    _regression=None if static else build_slot_pack(frozen))
                     if action == "repair":
                         pending_checks = [c for c in checks if c["status"] == "unknown"]
                         if pending_checks and supplemental:
@@ -828,7 +833,7 @@ async def generate(payload, progress=None):
     await stage("composing")
     results = await asyncio.gather(*(build(slot) for slot in slots), return_exceptions=True)
     for result in results:
-        if isinstance(result, (VerificationUnavailable, OracleConflict, EvidenceIncomplete)) or (
+        if isinstance(result, (RegressionBlocked, VerificationUnavailable, OracleConflict, EvidenceIncomplete)) or (
                 isinstance(result, HTTPException) and result.status_code == 429):
             raise result
     good = [r for r in results if isinstance(r, dict)]
