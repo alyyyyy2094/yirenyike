@@ -78,6 +78,23 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("设计3个", self.prompt)
             self.assertIn("只返回这一例", self.prompt)
 
+    async def test_stack_queue_return_contract(self):
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
+        artifact = await self.call("compose", dict(title="队列", html='<button id="push">点击加入一个元素</button>'))
+        prompts = [self.prompt]
+        self.body.update(artifact=artifact)
+        await self.call("tests", dict(cases=[dict(name="入队", steps=[dict(action="click", selector="#push")],
+                                                  expected=dict(size=1))]))
+        prompts.append(self.prompt)
+        self.body.pop("artifact")
+        self.body.update(observations={"inputs": [{"keys": ["result"]}]})
+        await self.call("reference", {"contract": "unclear"})
+        prompts.append(self.prompt)
+        for prompt in prompts:
+            self.assertIn("入栈和入队均返回 null", prompt)
+            self.assertIn("内部搬运不覆盖对外结果", prompt)
+            self.assertIn("不改变 state、history", prompt)
+
     async def test_reset_contract_applies_to_independent_roles(self):
         self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
         product = dict(title="交互演示", html='<button id="reset">恢复整个实验初始输入</button>')
@@ -115,6 +132,14 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         await self.call("repair", dict(source, snapshot_fields=changed), 503)
         await self.call("compose", dict(source, snapshot_fields={"phase": {"kind": "raw"}}), 503)
 
+    async def test_invalid_json_object_logs_only_category(self):
+        self.body.update(slot=SLOT, intent=INTENT, artifact={"title": "实验"})
+        with self.assertLogs("learning_agent.access", level="WARNING") as logs:
+            await self.call("tests", ["不得记录原文"], 503)
+        messages = " ".join(logs.output)
+        self.assertIn("phase=tests category=json_object", messages)
+        self.assertNotIn("不得记录原文", messages)
+
     async def test_mixed_literals_require_data_or_enum_contract(self):
         self.body.update(slot=SLOT, intent=INTENT, plan_hash="hash")
         field = dict(kind="mixed", meaning="操作返回值", nullable=True, result_scope="last_operation")
@@ -126,7 +151,11 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
 
         self.body["artifact"] = await self.call("compose", product)
         self.assertEqual(self.body["artifact"]["snapshot_fields"]["result"]["result_scope"], "last_operation")
-        await check("操作失败：没有元素", 503)
+        with self.assertLogs("learning_agent.access", level="WARNING") as logs:
+            await check("操作失败：没有元素", 503)
+        messages = " ".join(logs.output)
+        self.assertIn("phase=tests category=undeclared_text", messages)
+        self.assertNotIn("没有元素", messages)
         await check(0, 200)
         await check(None, 200)
         field["labels"] = {"empty": "空结构"}

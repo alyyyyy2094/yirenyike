@@ -209,6 +209,12 @@ _COMMON = """你是数据结构课程教学应用子Agent。只返回符合下�
 以最新纠正覆盖冲突条件，保留其余限制。题设与学生操作记录不可编造。只有来源明确且输入、结构、约定一致的事实可作依据；
 工具仅证明其实际计算的部分，不可用局部例子取代复合结构。示例须标示，推测的错因与真实记录分开。
 """
+_SEQUENCE_RESULT = """
+栈和队列的对外操作遵守统一返回约定。仅当字段表示最近一次操作的返回值（last_operation）时：
+除题设或继承的明确接口另有要求，入栈和入队均返回 null，须声明 nullable=true；不能返回写入值、成功标记或沿用前次结果。
+出栈、出队、查看栈顶或队首返回实际元素，空取返回 null，判空返回布尔值。内部搬运不覆盖对外结果。
+写入内容由操作后的结构验证，成功与否单独记录。此规则不改变 state、history、算法终态或已有复位约定。
+"""
 _RESET_CONTRACT = """
 除非题设或已声明的约定另有要求，完整复位恢复原始输入和初始算法状态，包括空值表示与操作返回值。
 nullable 仅表示允许空值，不能把初态中的 0、负数或空字符串替换为 null。复位提示另作展示，不向算法结果写入提示词。
@@ -246,7 +252,7 @@ _ROLES = {
 按抽象规则确定操作端点，队首为左、队尾为右，栈顶为右。只记录逻辑操作，不含内部搬运。
 insert 带 end 和 value，remove/peek 只带 end，reset 无参数。insert 和 reset 的 result 固定为 null；remove 和 peek 的 result 为实际取到的单个元素，空取为 null。items 总是完整逻辑序列，按左至右列出，不是内部栈或历史日志。元素为非空短字符串或安全整数，保持原类型。
 result 和 items 必须忠实抄录待核验的末步返回值和最终序列（fail 抄录修订句，pass 抄录当前句），无返回值用 null。
-涉及容量拒绝、操作不明确、多个独立实验或无法完整表达时省略 sequence。复核修订版保持原操作与初值。
+涉及容量拒绝、操作不明确、多个独立实验或显式返回约定无法用上述格式完整表达时，保留题设并省略 sequence。复核修订版保持原操作与初值。
 每项恰好一次。只有能确定计算有误时标 fail 并给出完整替代验收句，保留原输入、步骤、功能、约定和全部检查点。
 无误或信息不足时 correction 必须为空字符串。复核修订版时对照 observations.original 确认没有删减、弱化或变更输入，
 有删减或无法判定必须返回 unknown。不得修改题设来迁就例子。""",
@@ -405,6 +411,8 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
 #deleteLeaf 删除选中的非根叶子，#reset 恢复初始树。新标识接受任意未占用的英文字母或数字。每次编辑立即重建 #target 的全部选项，value 是原始标识，确保新叶可立即选中删除。不可自动编号或交换标识。保留原题其他编辑要求。编辑与动画分离。删除根或非叶、覆盖已有孩子、插入重复标识时，按钮保持可点击，明确提示拒绝原因，上报未改变的树结构和三序。
 此处不用 advance，不用 result 断言。独立参考会覆盖插入和删除。模型用例逐一覆盖验收条件，编辑后先验证三序。用 select 指定父节点、fill 标识、click 插入，
 或 select 现有叶子再 click 删除，另测编辑后复位。expected 只包含 preorder、inorder、postorder 中的完整数组。"""
+    if phase in {"plan", "plan_check", "compose", "repair", "tests", "reference", "review"}:
+        prompt += _SEQUENCE_RESULT
     if phase in {"compose", "repair", "tests", "reference", "review"}:
         prompt += _RESET_CONTRACT
     if phase == "reference":
@@ -429,8 +437,12 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         return _parse_completion(phase, request, slot, completion)
     except ValueError as exc:
         # 仅暴露固定分类，校验异常本身可能包含学生输入或模型原文。
-        code = "syntax_or_contract"
-        if isinstance(exc, ValidationError):
+        code = "contract"
+        if isinstance(exc, _MalformedObject):
+            code = "json_object"
+        elif isinstance(exc, _UndeclaredText):
+            code = "undeclared_text"
+        elif isinstance(exc, ValidationError):
             errors = exc.errors(include_input=False, include_context=False, include_url=False)
             code = "sequence_schema" if any("sequence" in err["loc"] for err in errors) else "schema"
         raise InvalidVisualResponse(
@@ -454,8 +466,19 @@ class InvalidVisualResponse(ValueError):
         return value if type(value) is int and 0 <= value <= 2**53 - 1 else None
 
 
+class _MalformedObject(ValueError):
+    """模型输出未通过统一 JSON 解析。"""
+
+
+class _UndeclaredText(ValueError):
+    """混合类型断言中出现未声明的字符串。"""
+
+
 def _parse_completion(phase, request, slot, completion):
-    raw = parse_json_object(completion.content)
+    try:
+        raw = parse_json_object(completion.content)
+    except ValueError as exc:
+        raise _MalformedObject() from exc
     if phase == "repair" and "changes" in raw:
         html = request.artifact["html"]
         for change in Patch.model_validate(raw).changes:
@@ -508,7 +531,7 @@ def _parse_completion(phase, request, slot, completion):
                 field = fields.get(key, {})
                 if (field.get("kind") == "mixed" and isinstance(value, str)
                         and field.get("text_data") is not True and value not in (field.get("labels") or {})):
-                    raise ValueError("混合字段的字符串预期缺少数据或枚举声明")
+                    raise _UndeclaredText()
     elif isinstance(parsed, Product):
         for field in parsed.snapshot_fields.values():
             if field.text_data and (field.kind != "mixed" or field.labels):
