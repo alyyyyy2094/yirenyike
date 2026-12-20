@@ -70,8 +70,12 @@ try {
             .slice(0,24).map(n=>n.id||n.textContent.slice(0,40)),
           feedback:document.querySelector('[role=status],[aria-live],output')?.textContent.slice(0,100)
         }))
+        // 离散操作保留中间快照，避免关键步骤只有终态而无法独立审核。
         if(clickNumber || index===0 || index>=test.steps.length-1 || initialState?.traversalKind==='tree-v1'){
           summary.visibleText=await frame.evaluate(()=>document.body.innerText.slice(0,600))
+          summary.snapshot=await page.evaluate(()=>JSON.stringify(window.report.state)?.slice(0,600))
+        }
+        if(!summary.snapshot){
           summary.snapshot=await page.evaluate(()=>JSON.stringify(window.report.state)?.slice(0,600))
         }
         trace.push({index,clickNumber,...summary})
@@ -92,6 +96,8 @@ try {
         lastAction={width,step:index,action,selector}
         // 复位和撤销可能回到完全相同的首帧，保留末次操作前的实际变化证据。
         if(index>1 && index===test.steps.length && action==='click'){
+          // 等待上一个控件发出的跨帧状态消息，移动视口也需等待。
+          await page.waitForTimeout(60)
           const current=await page.evaluate(()=>window.report.state)
           if(validSnapshot(current) && !isDeepStrictEqual(initialState,current)){
             intermediate=await screenshot()
@@ -118,7 +124,7 @@ try {
         else if(action==='fill') await control.fill(value)
         else if(action==='select') await control.selectOption(value)
         else throw Error('action')
-        if(!expected && width===960 && (index>=test.steps.length-1 || trace.length<4 || (initialState?.traversalKind==='tree-v1' && action==='click' && trace.length<10))){
+        if(!expected && width===960 && (index===test.steps.length || action==='click' || action==='select' || trace.length<4)){
           await page.waitForTimeout(40)
           await sample()
         }

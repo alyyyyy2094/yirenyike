@@ -60,12 +60,21 @@ async def probe(index, log, samples_dir):
                issues=[item for item in report.get("review", {}).get("checks", [])
                        if item["status"] != "pass"])
 
+    def capture_reference(record):
+        # 仅合成试测保存复现材料，永不写入产品事件和通用日志。
+        if samples_dir:
+            import uuid
+            directory = samples_dir / "reference"
+            directory.mkdir(parents=True, exist_ok=True)
+            with (directory / f"{index:02d}-{uuid.uuid4().hex}.json").open("x", encoding="utf-8") as out:
+                json.dump(record, out, ensure_ascii=False)
+
     original = CASES[index]
     record("start", instruction=original)
     try:
         result = await asyncio.wait_for(generate(dict(
             instruction=original, stu_id=index+1, source={"kind": "workspace"},
-            context={"original": original}, mode="explicit", record_usage=account, on_evidence=evidence,
+            context={"original": original}, mode="explicit", record_usage=account, on_evidence=evidence, capture_reference=capture_reference,
         ), stage), 600)
         for row in result:
             v = row["verification"]

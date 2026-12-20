@@ -21,6 +21,7 @@ test('保留最后一次操作前后的独立观测，终态仍按冻结预期�
   assert.deepEqual(rows.map(row=>row.ok),Array(4).fill([true,false,true]).flat())
   const frames=rows[2].trace.filter(entry=>entry.clickNumber)
   assert.deepEqual(frames.map(entry=>JSON.parse(entry.snapshot).n),[1,2,3,4,5,6])
+  assert.deepEqual(rows[0].trace.map(entry=>JSON.parse(entry.snapshot).n),[0,1,2,3,4,5,6])
   for(const index of [0,5,6]){
     const entry=rows[0].trace.find(item=>item.index===index)
     assert.deepEqual(JSON.parse(entry.snapshot),{n:index,done:index===6})
@@ -48,7 +49,7 @@ test('复位前确有可见状态改变才允许回到首帧', () => {
   ], {input:JSON.stringify({html,cases}),windowsHide:true,timeout:100000}))
   for(const row of rows){
     assert.equal(row.before,row.after)
-    assert.equal(row.ok,row.name==='#go')
+    assert.equal(row.ok,row.name==='#go',JSON.stringify(row))
     assert.equal(row.intermediate!==null,row.name==='#go')
   }
 })

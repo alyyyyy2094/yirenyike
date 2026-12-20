@@ -110,11 +110,114 @@ class ReferenceConflict(OracleConflict):
         self.index = index
 
 
-async def verify_program(program, inputs, cases):
+def reference_fields(product):
+    """只共享字段的类型和枚举拼写，不让实现给参考方定义算法语义。"""
+    return {name: {k: field[k] for k in ("kind", "labels", "item_kind", "nullable", "cumulative")
+                   if k in field and field[k] is not None}
+            for name, field in product.get("snapshot_fields", {}).items()}
+
+
+def check_representation(rows, fields, category):
+    """类型不符时报告来源，禁止强制转换值或修改任何断言。"""
+    types = {"number": (int, float), "string": (str,), "boolean": (bool,),
+             "array": (list,), "object": (dict,)}
+    for i, row in enumerate(rows, 1):
+        for key, value in row.items():
+            spec = fields.get(key)
+            if not spec or (value is None and spec.get("nullable")):
+                continue
+            kind = spec["kind"]
+            if kind in types and type(value) not in types[kind]:
+                raise ReferenceConflict(category, i)
+            item_kind = spec.get("item_kind")
+            if kind == "array" and item_kind in types and any(
+                    type(item) not in types[item_kind] for item in value):
+                raise ReferenceConflict(category, i)
+            if isinstance(value, str) and spec.get("labels") and value not in spec["labels"]:
+                raise ReferenceConflict(category, i)
+
+
+def permuted_inputs(inputs):
+    """轮换同一控件已有的不同输入值，不创造越界输入，不改变动作次序。"""
+    variants = []
+    for i, item in enumerate(inputs):
+        choices = {}
+        for step in item["steps"]:
+            if step["action"] == "fill" and step.get("value"):
+                choices.setdefault(step["selector"], {})[step["value"]] = None
+        for selector, values in choices.items():
+            if len(values) < 2:
+                continue
+            keys = list(values)
+            mapping = dict(zip(keys, keys[1:] + keys[:1]))
+            steps = [dict(step, value=mapping[step["value"]])
+                     if step["action"] == "fill" and step["selector"] == selector
+                     and step.get("value") in mapping else step for step in item["steps"]]
+            variants.append((i, dict(item, steps=steps)))
+            break
+    return variants
+
+
+async def recount_candidate(program, inputs, cases, outputs, fields, request_ledger):
+    """只对冻结前的单项累计量分歧申请独立逐步计数，不读取应用运行结果。"""
+    differences = [(i, key) for i, case in enumerate(cases) for key, value in case["expected"].items()
+                   if digest(value) != digest(outputs[i][key])]
+    if len(differences) != 1:
+        raise ReferenceConflict("reference_value")
+    i, key = differences[0]
+    item = inputs[i]
+    start = item["initial"].get(key)
+    old, new = cases[i]["expected"][key], outputs[i][key]
+    if (fields.get(key, {}).get("kind") != "number" or fields[key].get("cumulative") is not True
+            or any(type(v) is not int or v < 0 for v in (start, old, new))
+            or not 1 <= len(item["steps"]) <= 16):
+        raise ReferenceConflict("reference_value", i+1)
+    indexed = [dict(step, step_index=n) for n, step in enumerate(item["steps"], 1)]
+    probe = dict(item, keys=[key], steps=indexed)
+    ledger = await request_ledger(probe)
+    counter = ledger.get("program")
+    if not counter or counter.strip() == program.strip():
+        raise ReferenceConflict("reference_value", i+1)
+    try:
+        measured = await isolated_report(dict(program=counter, inputs=[probe]), reference=True)
+    except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise VerificationUnavailable("独立计数执行器不可用") from exc
+    if not isinstance(measured, list) or len(measured) != 1 or not isinstance(measured[0], dict):
+        raise ReferenceConflict("reference_count", i+1)
+    deltas = measured[0].get("deltas")
+    if (ledger.get("additive") is not True or not ledger.get("rule")
+            or not isinstance(deltas, list) or len(deltas) != len(item["steps"])
+            or any(type(n) is not int or not 0 <= n <= 1000000 for n in deltas)
+            or start + sum(deltas) != new):
+        raise ReferenceConflict("reference_value", i+1)
+    prefixes = [dict(item, steps=item["steps"][:n]) for n in range(1, len(deltas)+1)]
+    total = start
+    for offset in range(0, len(prefixes), 8):
+        chunk = prefixes[offset:offset+8]
+        try:
+            rows = await isolated_report(dict(program=program, inputs=chunk), reference=True)
+        except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise VerificationUnavailable("逐步计数复核不可用") from exc
+        if not isinstance(rows, list) or len(rows) != len(chunk):
+            raise ReferenceConflict("reference_count", i+1)
+        for j, row in enumerate(rows, offset):
+            total += deltas[j]
+            if not isinstance(row, dict) or type(row.get(key)) is not int or row[key] != total:
+                raise ReferenceConflict("reference_prefix", i+1)
+    updated = list(cases)
+    updated[i] = dict(cases[i], expected={**cases[i]["expected"], key: new})
+    return updated, dict(case_position=i+1, field=key, original=old, revised=new, initial=start,
+                         deltas=deltas, rule=ledger["rule"], counter_digest=digest(counter),
+                         original_digest=digest(cases))
+
+
+async def verify_program(program, inputs, cases, *, capture=None, value_sensitive=False, fields=None):
     try:
         outputs = await isolated_report(dict(program=program, inputs=inputs), reference=True)
     except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise VerificationUnavailable("参考执行器不可用") from exc
+    if capture:
+        capture(dict(program=program, inputs=inputs, cases=cases, outputs=outputs))
     if isinstance(outputs, dict) and outputs.get("failed"):
         raise ReferenceConflict("reference_execution")
     if not isinstance(outputs, list) or len(outputs) != len(cases):
@@ -124,6 +227,7 @@ async def verify_program(program, inputs, cases):
         if not isinstance(output, dict) or output.keys() != case["expected"].keys():
             raise ReferenceConflict("reference_fields", i)
         computed.append(dict(case, expected=output))
+    check_representation(outputs, fields or {}, "reference_type")
     # 同一操作前缀和字段必须一致，冲突时不能用候选应用的输出裁决。
     freeze_cases([], cases)
     for i, (computed_case, case) in enumerate(zip(computed, cases), 1):
@@ -131,7 +235,21 @@ async def verify_program(program, inputs, cases):
             freeze_cases([computed_case], [case])
         except OracleConflict as exc:
             raise ReferenceConflict("reference_value", i) from exc
-    return dict(basis="dynamic_crosscheck", program_digest=digest(program),
+    variants = permuted_inputs(inputs) if value_sensitive else []
+    if variants:
+        try:
+            changed = await isolated_report(dict(program=program, inputs=[v for _, v in variants]), reference=True)
+        except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise VerificationUnavailable("输入依赖检查不可用") from exc
+        if not isinstance(changed, list) or len(changed) != len(variants):
+            raise ReferenceConflict("reference_variation")
+        if any(not isinstance(row, dict) or row.keys() != outputs[i].keys()
+               for (i, _), row in zip(variants, changed)):
+            raise ReferenceConflict("reference_variation")
+        check_representation(changed, fields or {}, "reference_variation")
+        if all(row == outputs[i] for (i, _), row in zip(variants, changed)):
+            raise ReferenceConflict("reference_insensitive")
+    return dict(basis="dynamic_crosscheck", variation_count=len(variants), program_digest=digest(program),
                 input_digest=digest(inputs), checked_count=len(computed))
 
 
@@ -242,7 +360,7 @@ async def generate(payload, progress=None):
         nonlocal reserved
         # 多槽并发前同步预占，按载荷字节估算，修复必须给随后的审查留出空间。
         request = {**base, **kwargs}
-        if phase == "reference":
+        if phase in {"reference", "recount"}:
             request = {key: request[key] for key in ("student_id", "instruction", "intent", "slot", "observations")}
         if phase in {"tests", "review", "repair"} and request.get("previous"):
             # 已有当前候选制品，旧版只需需求投影和状态，不再重复发送旧 HTML。
@@ -361,6 +479,49 @@ async def generate(payload, progress=None):
             return await call("repair", artifact=current,
                               issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
 
+        def capture_reference(record):
+            if payload.get("capture_reference"):
+                payload["capture_reference"](dict(record, slot=slot, controls=initial["controls"],
+                                                  intent=common["intent"], artifact=product))
+
+        async def crosscheck(batch):
+            inputs = [dict(initial=initial["initial"], steps=c["steps"],
+                           keys=sorted(c["expected"])) for c in batch]
+            observations = dict(inputs=inputs, controls=initial["controls"],
+                                snapshot_fields=reference_fields(product))
+            fields = observations["snapshot_fields"]
+            check_representation([case["expected"] for case in batch], fields, "test_type")
+            spec = await call("reference", observations=observations, **common)
+            if spec.get("contract") != "consistent":
+                raise ReferenceConflict("reference_contract" if spec.get("contract") == "conflict"
+                                        else "reference_unclear")
+            captured = {}
+
+            def keep(record):
+                captured.update(record)
+                capture_reference(record)
+
+            async def ledger(item):
+                return await call("recount", observations=dict(input=item, controls=initial["controls"]),
+                                  **common)
+
+            async def verify(candidate):
+                return await verify_program(spec["program"], inputs, candidate, capture=keep,
+                                            value_sensitive=spec.get("value_sensitive", False), fields=fields)
+
+            try:
+                proof = await verify(batch)
+            except ReferenceConflict as error:
+                if error.category != "reference_value" or not fields:
+                    raise
+                updated, revision = await recount_candidate(
+                    spec["program"], inputs, batch, captured["outputs"], fields, ledger)
+                proof = await verify(updated)
+                proof["recount"] = revision
+                batch[:] = updated
+            proof["fields_digest"] = digest(observations["snapshot_fields"])
+            return proof
+
         supplemental = False
         initial = None
         dynamic = {}
@@ -411,11 +572,7 @@ async def generate(payload, progress=None):
                         cases = (await call("tests", artifact=product, observations=initial, **common,
                                             issues=["请复核动作数量、选择器和非空预期"]))["cases"]
                     if slot.get("risk") == "high" and not reference:
-                        inputs = [dict(initial=initial["initial"], steps=c["steps"],
-                                       keys=sorted(c["expected"])) for c in cases]
-                        spec = await call("reference", observations=dict(
-                            inputs=inputs, controls=initial["controls"]), **common)
-                        dynamic = await verify_program(spec["program"], inputs, cases)
+                        dynamic = await crosscheck(cases)
             if frozen is None:
                 frozen = freeze_cases(reference, cases, static=(
                     slot["delivery"] == "static" and not slot.get("required_actions")))
@@ -469,11 +626,7 @@ async def generate(payload, progress=None):
                 if not extra:
                     raise EvidenceIncomplete("补测未提供新动作")
                 if dynamic:
-                    new_inputs = [dict(initial=initial["initial"], steps=c["steps"],
-                                       keys=sorted(c["expected"])) for c in extra]
-                    extra_spec = await call("reference", observations=dict(
-                        inputs=new_inputs, controls=initial["controls"]), **common)
-                    dynamic["supplement"] = await verify_program(extra_spec["program"], new_inputs, extra)
+                    dynamic["supplement"] = await crosscheck(extra)
                 cases = cases + extra
                 frozen = freeze_cases(reference, cases)
                 # 只增加测试，原制品原样复跑一次；后续再次缺证据直接停止。

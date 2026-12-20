@@ -294,7 +294,7 @@ def test_review_reservation_and_deadline(monkeypatch):
     assert calls == ["/visual-apps/plan"] * 2
 
 
-@pytest.mark.parametrize("computed", [1, 2, True, None])
+@pytest.mark.parametrize("computed", [1, 2, True, None, "conflict", "unclear"])
 def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
     phases = []
     slot = dict(id="dynamic", risk="high", delivery="canvas", state_schema="custom",
@@ -306,15 +306,18 @@ def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
         if phase == "plan":
             return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
         if phase == "compose":
-            return dict(slot_id="dynamic", html="<div>示例</div>", title="测试", runtime_version="2",
+            return dict(slot_id="dynamic", snapshot_fields={"n": {"kind": "number", "meaning": "步数"}}, html="<div>示例</div>", title="测试", runtime_version="2",
                         state_schema="custom", plan_hash=payload["plan_hash"])
         if phase == "tests":
             return dict(cases=[dict(name="单步", steps=[dict(action="click", selector="#go")],
                                     expected={"n": 1})])
         if phase == "reference":
             assert set(payload) == {"student_id", "instruction", "intent", "slot", "observations"}
+            assert payload["observations"]["snapshot_fields"]["n"] == {"kind": "number"}
             assert set(payload["observations"]["inputs"][0]) == {"initial", "steps", "keys"}
-            return dict(program="input => ({n:input.steps.length})")
+            if isinstance(computed, str):
+                return dict(contract=computed)
+            return dict(contract="consistent", program="input => ({n:input.steps.length})")
         assert phase == "review"
         return dict(verdict="pass", checks=[dict(id="criterion", status="pass")])
 
@@ -415,3 +418,86 @@ def test_previous_archive_boundary():
         pipeline.inherit_requirements(projection, intent, slot)
     assert intent == dict(required=["旧限制"], convention="从零开始")
     assert slot == dict(required_actions=["点击"])
+
+def test_reference_does_not_normalize_operation_labels(monkeypatch):
+    async def isolated(request, reference):
+        return [dict(phase="advance", size=3)]
+
+    monkeypatch.setattr(pipeline, "isolated_report", isolated)
+    cases = [dict(name="阶段", steps=[dict(action="click", selector="#go")],
+                  expected=dict(phase="advanceStep", size=3))]
+    with pytest.raises(pipeline.ReferenceConflict, match="reference_value"):
+        asyncio.run(pipeline.verify_program("ignored", [{}], cases))
+
+
+@pytest.mark.parametrize("sensitive,responds", [(True, False), (True, True), (False, False)])
+def test_reference_input_sensitivity(monkeypatch, sensitive, responds):
+    steps = [dict(action="fill", selector="#value", value=x) for x in ("a", "b")]
+    inputs = [dict(initial={}, steps=steps, keys=["first"])]
+    cases = [dict(name="次序", steps=steps, expected={"first": "a"})]
+    seen = []
+
+    async def isolated(request, reference):
+        value = request["inputs"][0]["steps"][0]["value"]
+        seen.append(value)
+        return [{"first": value if responds else "a"}]
+
+    monkeypatch.setattr(pipeline, "isolated_report", isolated)
+    task = pipeline.verify_program("ignored", inputs, cases, value_sensitive=sensitive)
+    if sensitive and not responds:
+        with pytest.raises(pipeline.ReferenceConflict, match="reference_insensitive"):
+            asyncio.run(task)
+    else:
+        assert asyncio.run(task)["variation_count"] == int(sensitive)
+    assert seen == (["a", "b"] if sensitive else ["a"])
+    assert steps[0]["value"] == "a"
+
+
+def test_only_permute_within_one_field():
+    steps = [dict(action="fill", selector="#a", value="x"),
+             dict(action="fill", selector="#b", value="y")]
+    assert pipeline.permuted_inputs([{"steps": steps}]) == []
+
+@pytest.mark.parametrize("value", [["1"], [True], None, [None]])
+def test_no_numeric_coercion(value):
+    fields = {"numbers": {"kind": "array", "item_kind": "number"}}
+    pipeline.check_representation([{"numbers": [1, 2.5]}], fields, "test_type")
+    with pytest.raises(pipeline.ReferenceConflict, match="test_type"):
+        pipeline.check_representation([{"numbers": value}], fields, "test_type")
+    fields["numbers"]["nullable"] = True
+    pipeline.check_representation([{"numbers": None}], fields, "test_type")
+
+
+@pytest.mark.parametrize("mode", ["valid", "wrong_sum", "wrong_prefix", "nonadditive", "multiple"])
+def test_blind_recount_requires_every_prefix(monkeypatch, mode):
+    steps = [dict(action="click", selector="#next") for _ in range(10)]
+    inputs = [dict(initial={"cost": 0}, steps=steps, keys=["cost", "size"])]
+    cases = [dict(name="累计", steps=steps, expected={"cost": 9, "size": 2})]
+    outputs = [{"cost": 10, "size": 3 if mode == "multiple" else 2}]
+    fields = {"cost": {"kind": "number", "cumulative": True}}
+    calls = []
+
+    async def ledger(item):
+        calls.append("recount")
+        assert set(item) == {"keys", "initial", "steps"} and item["keys"] == ["cost"]
+        return dict(additive=mode != "nonadditive", rule="每次推进一次", program="counter")
+
+    async def isolated(request, reference):
+        if request["program"] == "counter":
+            return [{"deltas": [1]*9+[int(mode!="wrong_sum")]}]
+        assert reference and len(request["inputs"]) <= 8
+        return [{"cost": len(item["steps"]) + int(mode == "wrong_prefix" and len(item["steps"]) == 4)}
+                for item in request["inputs"]]
+
+    monkeypatch.setattr(pipeline, "isolated_report", isolated)
+    task = pipeline.recount_candidate("program", inputs, cases, outputs, fields, ledger)
+    if mode == "valid":
+        updated, proof = asyncio.run(task)
+        assert updated[0]["expected"] == {"cost": 10, "size": 2}
+        assert proof["original"] == 9 and proof["revised"] == 10
+        assert proof["original_digest"] == pipeline.digest(cases)
+    else:
+        with pytest.raises(pipeline.ReferenceConflict):
+            asyncio.run(task)
+    assert cases[0]["expected"]["cost"] == 9
+    assert len(calls) == int(mode != "multiple")

@@ -322,7 +322,9 @@ learning_agent/
 - plan 接收 instruction、source、mode、selection、context 和 previous。返回 intent、plan，最多四个槽，缺条件可返回 clarification。
 - compose 在此基础上接收 intent、slot 和 plan_hash，输出绑定槽及状态协议的自足 HTML 片段，上限 65536 字节。
 - tests 针对 artifact 设计声明式动作与末次状态预期。review 用 observations 和原始要求独立核对每项验收条件。
-- reference 根据 instruction、intent、slot 和 observations 中的初始状态、控件、步骤和目标键独立生成同步 JavaScript 函数表达式 program（上限 12000 字符）。不传递制品、上版、候选预期值或运行结果。Agent 不执行源码。
+- compose 返回的 snapshot_fields 是生成测试前固定的快照字段说明，包含 kind、meaning、labels，旧制品缺失时为空对象。原地修复不得改写。tests 可读取完整说明，reference 仅接收 kind 和 labels，不接收 meaning、制品实现或用例预期。
+- recount 只接收 instruction、intent、slot 和含单个带编号输入及控件的 observations，独立返回 additive、rule 和累计量增量程序 program。不能见到制品、测试预期、争议值或原参考程序。
+- reference 根据 instruction、intent、slot 和 observations 中的初始状态、控件、步骤和目标键独立生成同步 JavaScript 函数表达式 program（上限 12000 字符）。contract 取 consistent、conflict 或 unclear，仅 consistent 返回非空 program。value_sensitive 表示至少一条用例在轮换同一控件的不同输入后应改变被断言的结果。Agent 不执行源码。
 - repair 凭 issues、artifact 和计划返回完整候选。后端独占修复预算、安全检查、运行验证与发布，不能将模型自审当作真实运行证明。
 
 严格字段见 learning_agent/visual_apps.py。只发送本人授权且最小化的来源上下文，禁止在 instruction 之外拼接系统指令。模型不可访问服务令牌、直接调用业务工具或执行学生代码。

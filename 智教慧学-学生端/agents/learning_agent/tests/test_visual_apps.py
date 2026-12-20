@@ -54,8 +54,30 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
 
     async def test_reference_without_artifact(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"inputs": [{"keys": ["size"]}]})
-        await self.call("reference", {"program": "input => ({size:input.steps.length})"})
-        await self.call("reference", {"program": ""}, 503)
+        await self.call("reference", {"contract": "consistent", "program": "input => ({size:input.steps.length})"})
+        await self.call("reference", {"contract": "consistent", "program": ""}, 503)
+
+        await self.call("reference", {"contract": "conflict"})
+        await self.call("reference", {"contract": "unclear", "program": "x=>x"}, 503)
+
+    async def test_snapshot_representation_is_bound_before_tests(self):
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
+        fields = {"phase": dict(kind="string", meaning="当前阶段", labels={"advanceStep": "推进"})}
+        source = dict(title="实验", snapshot_fields=fields,
+                      html='<button id="go">推进实验中的下一个步骤</button>')
+        artifact = await self.call("compose", source)
+        self.assertEqual(artifact["snapshot_fields"], fields)
+        self.body.update(artifact=artifact)
+        patched = await self.call("repair", {"changes": [{"before": "推进", "after": "执行"}]})
+        self.assertEqual(patched["snapshot_fields"], fields)
+        changed = {"phase": dict(kind="string", meaning="当前阶段", labels={"go": "推进"})}
+        await self.call("repair", dict(source, snapshot_fields=changed), 503)
+        await self.call("compose", dict(source, snapshot_fields={"phase": {"kind": "raw"}}), 503)
+
+    async def test_independent_recount(self):
+        self.body.update(slot=SLOT, intent=INTENT, observations={"input": {"keys": ["cost"]}})
+        await self.call("recount", dict(additive=True, rule="逐次累计", program="input => ({deltas:input.steps.map(()=>1)})"))
+        await self.call("recount", dict(additive=True, rule="逐次累计", deltas=[True]), 503)
 
     async def test_phases(self):
         result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT])))
