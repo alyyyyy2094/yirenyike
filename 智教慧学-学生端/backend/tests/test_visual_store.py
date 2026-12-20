@@ -207,6 +207,8 @@ async def _private_lifecycle_impl(monkeypatch):
             assert summary["clarification"] == (message or None)
             assert "clarification" not in (await client.get(uri+"/events")).text
 
+        await _shared_edits(client, body, monkeypatch)
+
         for uid in (2, 1):
             user["id"] = uid
             revoked.add(1)
@@ -239,3 +241,45 @@ def test_parallel_examples_require_positive_independence():
     for change in ({"data_policy": "exact"}, {"intent": {"givens": ["容量12"]}},
                    {"slot": {"evidence_refs": ["evidence"]}}, {"slot": {}}):
         assert not store.independent_examples(payload, examples + [{"verification": {**proof, **change}}])
+
+
+async def _shared_edits(client, body, monkeypatch):
+    async def generate(data, progress):
+        size = int(data["instruction"])
+        spec = dict(capacity=size, cells="cells" if size == 3 else "slots",
+                    left="l", right="r", accepted="ok", removed="item")
+        artifact = dict(runtime_version="2", state_schema="shared.stack.v1",
+                        html="<div></div>", shared_stack=spec)
+        if size == 6:
+            spec["right"] = spec["left"]
+        return [dict(slot_id="s", title="共享栈", verification={}, artifact=artifact)]
+
+    monkeypatch.setattr("app.services.visual_pipeline.generate", generate)
+
+    async def submit(size, **kw):
+        created = await client.post("/a/jobs", json=dict(
+            body, request_id=f"resize-{size}", instruction=str(size), **kw))
+        assert created.status_code == 202
+        assert await store.run_one()
+        return (await client.get("/a/jobs/" + created.json()["job_id"])).json()
+
+    aid = (await submit(3))["slots"][0]["app_id"]
+    url = f"/a/{aid}/versions/"
+    state = dict(schema="shared.stack.v1", revision=0, last_seq=9,
+                 snapshot=dict(cells=[7, None, 8], l=0, r=2, ok=True, item=None))
+    saved = (await client.put(url+"1/state", json=state)).json()
+    edit = dict(mode="edit", app_id=aid, base_version=1, state_revision=1)
+    for size, reason in ((1, "state_capacity"), (6, "state_incompatible")):
+        blocked = await submit(size, **edit)
+        assert blocked["status"] == "needs_input" and blocked["code"] == reason
+        assert blocked["clarification"] and not blocked["slots"]
+        assert (await client.get(url+"1")).json()["head_version"] == 1
+    assert (await submit(5, **edit))["status"] == "ready"
+    new = (await client.get(url+"2")).json()["state"]
+    assert new == dict(schema="shared.stack.v1", revision=1, last_seq=0,
+                       snapshot=dict(slots=[7, None, None, None, 8], l=0, r=4, ok=True, item=None))
+    assert (await client.put(url+"2/state", json=dict(new, last_seq=1))).json()["revision"] == 2
+    branch = (await submit(2, **edit, force_new=True))["slots"][0]["app_id"]
+    assert branch != aid
+    assert (await client.get(f"/a/{branch}/versions/1")).json()["state"]["snapshot"]["slots"] == [7, 8]
+    assert (await client.get(url+"1")).json()["state"] == saved

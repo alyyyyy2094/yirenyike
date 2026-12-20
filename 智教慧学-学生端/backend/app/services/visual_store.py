@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, or_, inspect
 
 from app.core.account_scope import actor_id
+from app.services.visual_state_transfer import SHARED_STATE_SCHEMA, transfer_shared
 from app.core.database import async_session
 from app.models.visual_apps import App, Job, Version, Preference
 
@@ -92,7 +93,25 @@ def lease_valid(job):
 
 async def publish(db, job, outputs):
     p = job.payload
-    await prepare(db, job.stu_id, p, True)
+    current = await prepare(db, job.stu_id, p, True)
+    previous = current["previous"]
+    migrated = None
+    # 持有应用锁后重读基版。任何待确认的迁移必须在写入首个版本之前结束。
+    if (previous and previous["state"] is not None
+            and previous["artifact"].get("state_schema") == SHARED_STATE_SCHEMA):
+        state = previous["state"]
+        result = transfer_shared(previous["artifact"], outputs[0]["artifact"],
+                                 state.get("snapshot") if state.get("schema") == SHARED_STATE_SCHEMA else None)
+        if result["status"] != "ready":
+            if not lease_valid(job):
+                raise TimeoutError
+            short = result["status"] == "needs_choice"
+            event(job, "needs_input", "state_capacity" if short else "state_incompatible")
+            job.events[-1]["clarification"] = (
+                f"两栈共有 {result['required']} 个元素。原版本已保留，请增大容量或先弹出部分元素后再修改。"
+                if short else "新实验无法完整恢复共享栈状态。原版本已保留，请保留原状态格式或单独新建实验。")
+            return
+        migrated = dict(schema=SHARED_STATE_SCHEMA, revision=1, last_seq=0, snapshot=result["snapshot"])
     for i, out in enumerate(outputs):
         if i == 0 and p.get("app_id") and not p.get("force_new"):
             app = await owned(db, job.stu_id, p["app_id"], True)
@@ -109,7 +128,7 @@ async def publish(db, job, outputs):
         db.add(Version(stu_id=job.stu_id, app_id=app.id, version=app.head+1,
                        parent=app.head or None, instruction=p["instruction"],
                        title=out["title"], artifact=artifact, digest=digest(artifact),
-                       verification=verification))
+                       verification=verification, state=migrated if i == 0 else None))
         app.head += 1
         app.updated = time()
         job.slots = [*job.slots, dict(slot_id=out["slot_id"], status=out.get("status","ready"),
