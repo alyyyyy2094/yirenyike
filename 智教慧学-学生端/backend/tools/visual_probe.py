@@ -14,7 +14,7 @@ token = dotenv_values(Path(os.environ["VISUAL_TEST_ENV"]), interpolate=False)["P
 os.environ.update(DEBUG="true", AI_SERVICE_URL="http://127.0.0.1:8001", AI_SERVICE_TOKEN=token,
                   SERVICE_TOKEN="local-probe", PLANNING_AGENT_URL=f"http://127.0.0.1:{port}")
 
-from app.services.visual_pipeline import generate
+from app.services.visual_pipeline import ReferenceConflict, generate
 
 
 CASES = (
@@ -83,6 +83,10 @@ async def probe(index, log, samples_dir):
         record("finished", status=status)
         return status == "ready"
     except Exception as exc:
+        if isinstance(exc, ReferenceConflict):
+            record("finished", status="failed", error=type(exc).__name__,
+                   detail=exc.category, case_position=exc.index)
+            return False
         root = exc.__cause__ or exc
         detail = str(root) if type(root) is ValueError else getattr(root, "status_code", None)
         record("finished", status="failed", error=type(root).__name__, detail=detail)

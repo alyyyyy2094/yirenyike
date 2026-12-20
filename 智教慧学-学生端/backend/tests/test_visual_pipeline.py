@@ -337,3 +337,68 @@ def test_reference_is_blind_and_blocks_conflicts(monkeypatch, computed):
         with pytest.raises(pipeline.OracleConflict):
             asyncio.run(task)
         assert phases == ["plan", "compose", "tests", "reference"]
+
+
+@pytest.mark.parametrize("outcome", ["pass", "unknown", "rate"])
+def test_supplement_without_rewriting(monkeypatch, outcome):
+    phases, suites = [], []
+    slot = dict(id="s", delivery="canvas", state_schema="custom", acceptance=[dict(id="c")])
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.split("/")[-1]
+        phases.append(phase)
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [slot]})
+        if phase == "compose":
+            return dict(slot_id="s", html="<div>控件</div>", title="操作", runtime_version="2",
+                        state_schema="custom", plan_hash=payload["plan_hash"])
+        if phase == "tests":
+            n = 2 if payload.get("issues") else 1
+            return dict(cases=[dict(name=str(n), steps=[dict(action="click", selector="#go")] * n,
+                                    expected={"n": n})])
+        assert phase == "review"
+        if outcome == "rate":
+            raise pipeline.HTTPException(429)
+        verdict = "unknown" if len(suites) == 1 else outcome
+        return dict(verdict=verdict, checks=[dict(id="c", status=verdict)])
+
+    async def browser(html, cases):
+        if cases is None:
+            return dict(controls=[{"id": "go"}], initial={"n": 0})
+        suites.append(cases)
+        return [dict(ok=True, after="hash", trace=[1]) for _ in cases]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    task = pipeline.generate(dict(stu_id=1, instruction="操作", context={}))
+    if outcome == "pass":
+        usage = asyncio.run(task)[0]["verification"]["usage"]
+        assert usage["supplements"] == 1 and usage["repairs"] == 0
+    elif outcome == "rate":
+        with pytest.raises(pipeline.HTTPException) as exc:
+            asyncio.run(task)
+        assert exc.value.status_code == 429 and phases.count("review") == 1
+    else:
+        with pytest.raises(pipeline.EvidenceIncomplete):
+            asyncio.run(task)
+    assert phases.count("compose") == 1 and "repair" not in phases
+    if outcome != "rate":
+        assert len(suites) == 2 and suites[1][:-1] == suites[0]
+
+
+@pytest.mark.parametrize("outputs,category,index", [
+    ({"failed": True}, "reference_execution", None),
+    ([], "reference_count", None),
+    ([{"other": 0}], "reference_fields", 1),
+    ([{"n": 0}], "reference_value", 1),
+])
+def test_reference_diagnostics(monkeypatch, outputs, category, index):
+    async def isolated(request, reference):
+        return outputs
+
+    monkeypatch.setattr(pipeline, "isolated_report", isolated)
+    cases = [dict(name="合成", steps=[dict(action="click", selector="#go")], expected={"n": 1})]
+    with pytest.raises(pipeline.ReferenceConflict) as exc:
+        asyncio.run(pipeline.verify_program("敏感源码", [{}], cases))
+    assert (exc.value.category, exc.value.index) == (category, index)
+    assert "敏感" not in str(exc.value)

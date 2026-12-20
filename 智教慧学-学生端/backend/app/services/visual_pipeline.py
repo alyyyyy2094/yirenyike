@@ -100,20 +100,36 @@ async def isolated_report(request, *, reference=False):
     return json.loads(raw)
 
 
+class ReferenceConflict(OracleConflict):
+    """仅携带可安全记录的类别和用例位置，不含题目、快照或代码。"""
+
+    def __init__(self, category, index=None):
+        super().__init__(category)
+        self.category = category
+        self.index = index
+
+
 async def verify_program(program, inputs, cases):
     try:
         outputs = await isolated_report(dict(program=program, inputs=inputs), reference=True)
     except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise VerificationUnavailable("参考执行器不可用") from exc
+    if isinstance(outputs, dict) and outputs.get("failed"):
+        raise ReferenceConflict("reference_execution")
     if not isinstance(outputs, list) or len(outputs) != len(cases):
-        raise OracleConflict("独立参考未能复算全部用例")
+        raise ReferenceConflict("reference_count")
     computed = []
-    for case, output in zip(cases, outputs):
+    for i, (case, output) in enumerate(zip(cases, outputs), 1):
         if not isinstance(output, dict) or output.keys() != case["expected"].keys():
-            raise OracleConflict("独立参考输出字段不匹配")
+            raise ReferenceConflict("reference_fields", i)
         computed.append(dict(case, expected=output))
     # 同一操作前缀和字段必须一致，冲突时不能用候选应用的输出裁决。
-    freeze_cases(computed, cases)
+    freeze_cases([], cases)
+    for i, (computed_case, case) in enumerate(zip(computed, cases), 1):
+        try:
+            freeze_cases([computed_case], [case])
+        except OracleConflict as exc:
+            raise ReferenceConflict("reference_value", i) from exc
     return dict(basis="dynamic_crosscheck", program_digest=digest(program),
                 input_digest=digest(inputs), checked_count=len(computed))
 
@@ -151,6 +167,26 @@ def repair_feedback(failures, cases, reference_count):
         reports.append(report)
     return dict(first_failure=reports[0], other_failures=reports[1:], cases=cases,
                 reference_count=reference_count)
+
+
+class EvidenceIncomplete(RuntimeError):
+    """缺证据不能当成应用错误，也不能发布。"""
+
+
+def review_evidence(evidence):
+    """跨屏相同轨迹只传一份，保留各屏布局和不同轨迹。"""
+    runs, traces = [], {}
+    for original in evidence["runs"]:
+        row = dict(original)
+        if row.get("trace"):
+            key = digest(row["trace"])
+            if key in traces:
+                row.pop("trace")
+                row["same_trace_as_run_index"] = traces[key]
+            else:
+                traces[key] = len(runs)
+        runs.append(row)
+    return dict(cases=evidence["cases"], runs=runs)
 
 
 class BudgetExceeded(ValueError):
@@ -342,6 +378,8 @@ async def generate(payload, progress=None):
             return await call("repair", artifact=current,
                               issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
 
+        supplemental = False
+        initial = None
         dynamic = {}
         frozen = None
         cases = None
@@ -404,11 +442,11 @@ async def generate(payload, progress=None):
                 evidence = dict(cases=suite, runs=runs)
                 if all(row["ok"] for row in runs):
                     try:
-                        audit = await call("review", observations=evidence, artifact=product, **common)
+                        audit = await call("review", observations=review_evidence(evidence), artifact=product, **common)
                     except HTTPException as exc:
                         if exc.status_code != 503:
                             raise
-                        audit = await call("review", observations=evidence, artifact=product,
+                        audit = await call("review", observations=review_evidence(evidence), artifact=product,
                                            issues=["逐项审查并返回精确的验收编号，理由限120字。"], **common)
                     checks = audit["checks"]
                     if (audit["verdict"] == "pass" and checks and
@@ -434,6 +472,30 @@ async def generate(payload, progress=None):
                 failures = [r for r in evidence["runs"] if not r["ok"]]
                 if failures:
                     evidence = repair_feedback(failures, cases, len(reference))
+            if "review" in evidence and not any(c["status"] == "fail" for c in checks):
+                missing = [c for c in checks if c["status"] == "unknown"]
+                if supplemental or not initial or not missing:
+                    raise EvidenceIncomplete("验收缺少可核实的运行证据")
+                supplemental = True
+                usage["supplements"] = usage.get("supplements", 0) + 1
+                await stage("validating")
+                more = (await call("tests", artifact=product, observations=initial,
+                                   issues=dict(missing_checks=missing, existing=cases), **common))["cases"]
+                existing = {digest(c["steps"]) for c in cases}
+                extra = [c for c in more if digest(c["steps"]) not in existing]
+                if not extra:
+                    raise EvidenceIncomplete("补测未提供新动作")
+                if dynamic:
+                    new_inputs = [dict(initial=initial["initial"], steps=c["steps"],
+                                       keys=sorted(c["expected"])) for c in extra]
+                    extra_spec = await call("reference", observations=dict(
+                        inputs=new_inputs, controls=initial["controls"]), **common)
+                    dynamic["supplement"] = await verify_program(extra_spec["program"], new_inputs, extra)
+                cases = cases + extra
+                frozen = freeze_cases(reference, cases)
+                # 只增加测试，原制品原样复跑一次；后续再次缺证据直接停止。
+                seen.remove(digest(product))
+                continue
             if "review" in evidence:
                 evidence = {"review": evidence["review"], "examples": cases,
                             "observed": [r["layout"] for r in runs[:2]]}
@@ -442,7 +504,8 @@ async def generate(payload, progress=None):
     await stage("composing")
     results = await asyncio.gather(*(build(slot) for slot in slots), return_exceptions=True)
     for result in results:
-        if isinstance(result, (VerificationUnavailable, OracleConflict)):
+        if isinstance(result, (VerificationUnavailable, OracleConflict, EvidenceIncomplete)) or (
+                isinstance(result, HTTPException) and result.status_code == 429):
             raise result
     good = [r for r in results if isinstance(r, dict)]
     if usage["tokens"] > 100000:

@@ -77,6 +77,8 @@ class PlanningClient:
                 response = await client.post(
                     _agent_url() + path, content=body,
                     headers=headers, timeout=_timeout(timeout))
+                if response.status_code == 429 and path.startswith("/visual-apps/"):
+                    raise HTTPException(429, "教学应用调用受限，请稍后重试")
                 if response.status_code in (401, 403):
                     raise HTTPException(response.status_code, "Agent 委托鉴权失败，已停止本次建议")
                 if response.status_code != 200 or len(response.content) > max_bytes:

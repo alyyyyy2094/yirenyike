@@ -143,7 +143,7 @@ def independent_examples(payload, outputs):
 
 async def run_one():
     from app.services.visual_oracle import OracleConflict
-    from app.services.visual_pipeline import VerificationUnavailable, generate
+    from app.services.visual_pipeline import EvidenceIncomplete, VerificationUnavailable, generate
     async with async_session() as db:
         job = await db.scalar(select(Job).where(Job.status.in_(ACTIVE), or_(
             Job.lease < time(), Job.deadline < time())).order_by(
@@ -244,6 +244,8 @@ async def run_one():
                 id=jid, stu_id=uid, generation=generation).with_for_update())
             if lease_valid(row):
                 event(row, "failed", "timeout" if isinstance(exc, TimeoutError)
+                      else "evidence_incomplete" if isinstance(exc, EvidenceIncomplete)
+                      else "rate_limited" if getattr(exc, "status_code", 0) == 429
                       else "oracle_conflict" if isinstance(exc, OracleConflict)
                       else "verification_unavailable" if isinstance(exc, VerificationUnavailable)
                       else "conflict" if getattr(exc, "status_code", 0) == 409 else "generation_failed")
