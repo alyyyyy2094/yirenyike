@@ -590,3 +590,37 @@ def test_plan_revision_requires_new_review(second):
     assert len(calls) == 2
     assert calls[1]["observations"]["original"] == original["acceptance"]
     assert original["acceptance"][0]["check"] == "原验收"
+
+
+@pytest.mark.parametrize("mode", ["correct", "wrong", "lost", "swapped", "omitted"])
+def test_review_sequence_replay(mode):
+    slot = dict(acceptance=[dict(id="q", check="从空队列依次加入甲乙丙，取出丙")])
+    steps = [dict(op="insert", end="right", value=v) for v in "甲乙丙"]
+    trace = dict(initial=[], steps=steps + [dict(op="remove", end="left")],
+                 result="甲", items=["乙", "丙"])
+    calls = []
+
+    async def call(phase, **kwargs):
+        calls.append(phase)
+        row = dict(id="q", status="pass", sequence=trace)
+        if mode == "wrong":
+            row["sequence"] = dict(trace, result="丙", items=["甲", "乙"])
+        elif mode == "lost":
+            row["sequence"] = dict(trace, items=["乙"])
+        elif len(calls) == 1:
+            row.update(status="fail", correction="从空队列依次加入甲乙丙，取出甲", reason="先进先出")
+        elif mode == "swapped":
+            row["sequence"] = dict(trace, steps=steps + [dict(op="remove", end="right")],
+                                   result="丙", items=["甲", "乙"])
+        elif mode == "omitted":
+            row.pop("sequence")
+        return dict(findings=[row])
+
+    task = pipeline.check_plan(call, {}, slot)
+    if mode == "correct":
+        revised, changes = asyncio.run(task)
+        assert revised["acceptance"][0]["check"] == changes[0]["revised"]
+    else:
+        with pytest.raises(pipeline.OracleConflict, match="序列"):
+            asyncio.run(task)
+    assert calls == ["plan_check"] * (1 if mode in {"wrong", "lost"} else 2)

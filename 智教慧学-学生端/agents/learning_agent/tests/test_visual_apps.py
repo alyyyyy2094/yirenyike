@@ -93,6 +93,15 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         await self.call("plan_check", dict(findings=[dict(row, status="pass")]), 503)
         await self.call("plan_check", dict(findings=[dict(row, id="missing")]), 503)
 
+    async def test_plan_check_sequence(self):
+        self.body.update(slot=SLOT, intent=INTENT)
+        trace = dict(initial=[1], steps=[dict(op="remove", end="left")], result=1, items=[])
+        row = dict(id="limit", status="pass", reason="按顺序取出", sequence=trace)
+        await self.call("plan_check", dict(findings=[row]))
+        for invalid in (dict(result=True), dict(steps=[]), dict(initial=[False]),
+                        dict(steps=[dict(op="remove", end="left", value=1)])):
+            await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)
+
     async def test_independent_recount(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"input": {"keys": ["cost"]}})
         await self.call("recount", dict(additive=True, rule="逐次累计", program="input => ({deltas:input.steps.map(()=>1)})"))

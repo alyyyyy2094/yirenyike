@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import InvalidVisualOutput, PlanningClient
 from app.services.visual_diagnosis import diagnose
+from app.services.visual_sequence_trace import replay_sequence
 from app.services.visual_archive import archive_from_detail, merge_requirements
 from app.services.visual_oracle import TRAVERSAL_SCHEMAS, OracleConflict, freeze_cases, reference_cases, traversal_cases
 
@@ -343,6 +344,7 @@ async def check_plan(call, intent, slot):
     expected = {item["id"] for item in original}
     candidate = slot
     changes = []
+    sequences = {}
     for attempt in range(2):
         extra = {"observations": {"original": original}} if attempt else {}
         report = await call("plan_check", intent=intent, slot=candidate, **extra)
@@ -351,6 +353,25 @@ async def check_plan(call, intent, slot):
         if (not rows or len(rows) != len(expected) or set(by_id) != expected
                 or any(r["status"] not in {"pass", "fail"} for r in rows)):
             raise OracleConflict("计划复核缺少可确认的依据")
+        # 对复核者明确给出的逻辑操作独立演算，不能用修订后的答案反推输入。
+        for key, row in by_id.items():
+            trace = row.get("sequence")
+            if trace is None:
+                if key in sequences:
+                    raise OracleConflict("修订复核缺少原序列轨迹")
+                continue
+            if not isinstance(trace, dict) or set(trace) != {"initial", "steps", "result", "items"}:
+                raise OracleConflict("序列轨迹格式错误")
+            spec = dict(initial=trace["initial"], steps=trace["steps"])
+            try:
+                final = replay_sequence(spec)[-1]
+            except ValueError as exc:
+                raise OracleConflict("序列操作无法复算") from exc
+            if key in sequences and sequences[key] != spec:
+                raise OracleConflict("修订复核改变了序列操作")
+            sequences[key] = spec
+            if any(digest(final[field]) != digest(trace[field]) for field in ("result", "items")):
+                raise OracleConflict("验收结果与序列独立复算不一致")
         if all(item["status"] == "pass" for item in rows):
             return candidate, changes
         if attempt:

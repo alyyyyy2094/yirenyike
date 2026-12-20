@@ -52,7 +52,33 @@ class Criterion(Strict):
     check: Text
 
 
+SequenceValue = Annotated[str, Field(min_length=1, max_length=128)] | Annotated[int, Field(ge=-(2**53-1), le=2**53-1)]
+
+
+class SequenceInsert(Strict):
+    op: Literal["insert"]
+    end: Literal["left", "right"]
+    value: SequenceValue
+
+
+class SequenceRead(Strict):
+    op: Literal["peek", "remove"]
+    end: Literal["left", "right"]
+
+
+class SequenceReset(Strict):
+    op: Literal["reset"]
+
+
+class SequenceTrace(Strict):
+    initial: list[SequenceValue] = Field(max_length=128)
+    steps: list[SequenceInsert | SequenceRead | SequenceReset] = Field(min_length=1, max_length=128)
+    result: SequenceValue | None
+    items: list[SequenceValue] = Field(max_length=256)
+
+
 class PlanFinding(Strict):
+    sequence: SequenceTrace | None = None
     id: Key
     status: Status
     reason: Text
@@ -204,6 +230,12 @@ _ROLES = {
 对序列先标明每一端的角色，删除操作必须移除对应端元素，核对被删元素、剩余顺序及新端点。
 只判断验收命题本身是否符合定义且可执行。即使在第二轮，也无需代码、执行记录或快照，不能因缺少它们返回 unknown。
 逐项返回 {"findings":[{"id":"验收编号","status":"pass|fail|unknown","reason":"可核实的具体结果或反例","correction":""}]}。
+若验收句明确给出了单个逻辑序列的初始值、操作及最终取值和剩余顺序，在该 finding 附加 sequence。
+格式 {"initial":[],"steps":[{"op":"insert","end":"right","value":"甲"},{"op":"remove","end":"left"}],"result":"甲","items":[]}。
+按抽象规则确定操作端点，队首为左、队尾为右，栈顶为右。只记录逻辑操作，不含内部搬运。
+insert 带 end 和 value，remove/peek 只带 end，reset 无参数。元素为非空短字符串或安全整数，保持原类型。
+result 和 items 必须忠实抄录待核验的末步返回值和最终序列（fail 抄录修订句，pass 抄录当前句），无返回值用 null。
+涉及容量拒绝、操作不明确、多个独立实验或无法完整表达时省略 sequence。复核修订版保持原操作与初值。
 每项恰好一次。只有能确定计算有误时标 fail 并给出完整替代验收句，保留原输入、步骤、功能、约定和全部检查点。
 无误或信息不足时 correction 必须为空字符串。复核修订版时对照 observations.original 确认没有删减、弱化或变更输入，
 有删减或无法判定必须返回 unknown。不得修改题设来迁就例子。""",
