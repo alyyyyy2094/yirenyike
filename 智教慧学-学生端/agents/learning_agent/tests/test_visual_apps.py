@@ -33,6 +33,7 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post("/visual-apps/" + phase, json=self.body)
             if model.called:
                 self.prompt = model.call_args.args[0][0]["content"]
+                self.sent = json.loads(model.call_args.args[0][1]["content"])
             self.assertEqual(response.status_code, code, response.text)
             if code == 200:
                 self.assertNotIn("student_id", model.call_args.args[0][1]["content"])
@@ -203,6 +204,14 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             initial=[2], steps=[step], result=2, items=[]))
         out = await self.call("plan_check", dict(findings=[last, first]))
         self.assertEqual(out["findings"][0]["continues_from"], "a")
+        self.body.update(observations={"continues_from": {"a": None, "b": "a"},
+                                       "original": [dict(id="a", check="旧版要求"), dict(id="b", check="b")]})
+        await self.call("plan_check", dict(findings=[first, last]))
+        self.assertIn("不得新增关联", self.prompt)
+        self.assertEqual(list(self.sent)[-1], "slot")
+        self.assertEqual(self.sent["observations"]["original"][0]["check"], "旧版要求")
+        self.assertEqual(self.sent["slot"]["acceptance"][0]["check"], "a")
+        self.assertEqual(self.sent["observations"]["continues_from"], {"a": None, "b": "a"})
         for invalid in (dict(last, continues_from="b"), dict(last, sequence=None),
                         dict(last, sequence=dict(last["sequence"], steps=[dict(op="reset")]))):
             await self.call("plan_check", dict(findings=[first, invalid]), 503)

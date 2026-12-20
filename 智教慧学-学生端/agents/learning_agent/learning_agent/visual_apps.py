@@ -254,7 +254,7 @@ _ROLES = {
 区分中间状态和完成后状态。先按抽象数据类型定义独立写出可观察结果，再按内部表示推演，两者必须一致。
 对序列先标明每一端的角色，删除操作必须移除对应端元素，核对被删元素、剩余顺序及新端点。
 只判断验收命题本身是否符合定义且可执行。即使在第二轮，也无需代码、执行记录或快照，不能因缺少它们返回 unknown。
-逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 可取 pass、fail、unknown。非序列条目的 sequence 填 null。
+逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","continues_from":null,"sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 可取 pass、fail、unknown。非序列条目的 sequence 填 null。
 先按验收顺序串联明确接续的操作。若可从前文确定初态，且本项包含可复算的单个逻辑序列操作、返回值和剩余顺序，必须附加 sequence。initial 取本项操作前的完整逻辑序列。不要凭候选句的错误结果反推初态。
 若本项从前面某项的终态继续且双方都有 sequence，在本项 finding 顶层填 continues_from 为该前项 id，initial 必须等于该前项独立演算后的 items。先纠正前项，再据此重算后续各项。不得沿用错例的剩余顺序。修订时保持接续关系。
 独立样例、重新初始化或完整复位不要填写 continues_from。涉及复位时从原始初态完整重放。非序列项不建立接续关系。
@@ -262,7 +262,9 @@ _ROLES = {
 对外逻辑序列能够表达时，不得因含多个内部容器而省略。先列出操作前的序列，移除时将被移除元素和剩余元素分开列出。reason 逐一对比原句的值与独立演算值。
 按抽象规则确定操作端点，队首为左、队尾为右，栈顶为右。只记录逻辑操作，不含内部搬运。
 insert 带 end 和 value，remove/peek 只带 end，reset 无参数。insert 和 reset 的 result 固定为 null；remove 和 peek 的 result 为实际取到的单个元素，空取为 null。items 总是完整逻辑序列，按左至右列出，不是内部栈或历史日志。元素为非空短字符串或安全整数，保持原类型。
-result 和 items 必须忠实抄录待核验的末步返回值和最终序列（fail 抄录修订句，pass 抄录当前句），无返回值用 null。
+先算出 result 和 items，再分别核对末步返回值、剩余元素及顺序。即使返回值正确，只要剩余元素不符也必须 fail，correction 同时写清操作、返回值、完整剩余顺序和原有其他检查点。无返回值用 null。
+接续示例：前项纠正后剩余 ["乙","丙"]，本项从左移除。候选说“返回乙，剩甲”，返回值虽对，甲已移除，不能判 pass。应给 sequence={"initial":["乙","丙"],"steps":[{"op":"remove","end":"left"}],"result":"乙","items":["丙"]}，并把候选中的剩余元素修正为丙。示例仅说明核对方法，按实际题设保留数值和类型。
+修订复验时只检查 slot.acceptance 当前版本。observations.original 仅用来核对没有删改要求，不能把旧版错误继续算在修订版上。若有 observations.sequences 和 continues_from，按提供的初态、操作与接续关系独立重算，不得改变或漏报。
 涉及容量拒绝、操作不明确、多个独立实验或显式返回约定无法用上述格式完整表达时，保留题设并省略 sequence。复核修订版保持原操作与初值。
 每项恰好一次。只有能确定计算有误时标 fail 并给出完整替代验收句，保留原输入、步骤、功能、约定和全部检查点。
 无误或信息不足时 correction 必须为空字符串。复核修订版时对照 observations.original 确认没有删减、弱化或变更输入，
@@ -323,9 +325,19 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         raise ValueError("缺少计划摘要")
     if phase in ("tests", "review", "repair") and not request.artifact:
         raise ValueError("缺少制品")
+    prompt = _COMMON + _ROLES[phase]
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
     if phase == "plan_check":
-        data = {key: data[key] for key in ("instruction", "intent", "slot", "observations") if key in data}
+        # 历史要求先列出，最后给出唯一待判定的当前计划，避免把旧版误当修订结果。
+        data = {key: data[key] for key in ("instruction", "intent", "observations", "slot") if key in data}
+        if isinstance(request.observations, dict) and "original" in request.observations:
+            prompt += ("本次是复验。先核对旧版的要求有无遗漏，再以最后的 slot.acceptance 作为唯一评分对象。"
+                       "reason 先引用当前句中的待验值，再与独立复算结果比较。若仅旧版有错，当前句完整且正确，"
+                       "必须判 pass。若当前句仍错，写清具体不一致之处。")
+        if isinstance(request.observations, dict) and "continues_from" in request.observations:
+            prompt += ("复验的接续表已经冻结。对每个验收编号，逐字复制 observations.continues_from 中对应值"
+                       "到 finding.continues_from。null 表示没有声明前项，即使初态恰好等于另一终态也不得新增关联。"
+                       "不得删除已有接续。仅重算 result 和 items 并核对当前验收句。")
     if phase == "plan_check" and request.issues:
         data["format_retry"] = "上次返回格式错误。逐个核对 id、status、reason、correction。仅 fail 填 correction，sequence 不适用时省略，不要输出额外字段。"
     if phase in {"reference", "recount"}:
@@ -334,7 +346,6 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         data = {key: data[key] for key in ("instruction", "intent", "slot", "observations")}
     if "source" in data:
         data["source"] = {"kind": request.source.get("kind")}
-    prompt = _COMMON + _ROLES[phase]
     if phase == "reference" and request.observations.get("recheck"):
         prompt += "前次复算程序无法提供完整且可执行的结果。独立重建函数，重新逐项检查字段投影、输入动作和状态类型。"
     if phase == "repair":

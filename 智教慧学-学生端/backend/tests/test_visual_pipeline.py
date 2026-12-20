@@ -674,6 +674,35 @@ def test_sequence_continuation_uses_verified_terminal(mode):
             mode, "sequence_link")
 
 
+def test_chain_correction_rechecks_same_inputs_without_verdicts():
+    slot = dict(acceptance=[dict(id="a", check="先移除右端"), dict(id="b", check="再移除右端")])
+    specs = {key: dict(initial=values, steps=[dict(op="remove", end="right")])
+             for key, values in (("a", [0, 5, 8]), ("b", [0, 5]))}
+    calls = []
+
+    async def call(phase, **kwargs):
+        calls.append(phase)
+        if len(calls) == 2:
+            assert kwargs["observations"] == dict(original=slot["acceptance"], sequences=specs,
+                                                   continues_from={"a": None, "b": "a"})
+            assert [c["check"] for c in kwargs["slot"]["acceptance"]] == ["先移除右端8", "再移除右端5"]
+        rows = []
+        for key, spec in specs.items():
+            row = dict(id=key, status="pass", sequence=dict(
+                **spec, result=spec["initial"][-1], items=spec["initial"][:-1]))
+            if key == "b":
+                row["continues_from"] = "a"
+            if len(calls) == 1:
+                row.update(status="fail", reason="修正取值", correction="先移除右端8" if key == "a" else "再移除右端5")
+            rows.append(row)
+        return dict(findings=rows[::-1])
+
+    revised, changes = asyncio.run(pipeline.check_plan(call, {}, slot))
+    assert calls == ["plan_check", "plan_check"]
+    assert [c["id"] for c in changes] == ["a", "b"]
+    assert revised != slot and slot["acceptance"][1]["check"] == "再移除右端"
+
+
 def test_corrected_removal_does_not_excuse_wrong_remainder():
     slot = dict(acceptance=[dict(id="a", check="首次移除"), dict(id="b", check="接着移除")])
     calls = []
@@ -707,6 +736,7 @@ def test_recheck_void_sequence_without_answer(second):
         row = dict(id="a", status="pass", sequence=trace)
         if len(calls) == 2:
             obs = kwargs["observations"]
+            assert obs["continues_from"] == {"a": None}
             assert obs["criteria"] == ["a"] and obs["sequences"] == {"a": spec}
             if second != "repeat":
                 trace["result"] = None

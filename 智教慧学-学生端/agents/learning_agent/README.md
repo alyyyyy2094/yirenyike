@@ -5,6 +5,8 @@
 
 plan_check 的 finding 可带 continues_from 指向更早的验收项 id。双方均须有 sequence，后项初态必须等于前项复算终态。独立实验和从原始初态完整重放的复位流程不填该字段。
 
+计划修订复验时，observations.original 仅用于检查是否遗漏旧要求，评分依据为当前 slot.acceptance。若首轮有序列轨迹，observations.sequences 保留初态与操作，observations.continues_from 保留各项接续关系，包括没有前项的 null。
+
 教学应用的 tests 阶段在 issues 含 missing_checks 时仅补缺失操作，不套用初测的三例要求。已有用例及断言由后端冻结，追加后完整复验。
 
 教学应用内部响应 usage 的 prompt_tokens 和 completion_tokens 缺失时各自返回 null，后端按未知调用记账并累计已知部分。

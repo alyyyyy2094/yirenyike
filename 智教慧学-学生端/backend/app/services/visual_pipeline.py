@@ -388,16 +388,22 @@ async def check_plan(call, intent, slot, on_conflict=None):
     links = {}
     retry_ids = []
     for attempt in range(2):
-        extra = {"observations": {"original": original}} if changes else {}
-        if retry_ids:
+        extra = {}
+        if changes:
+            observations = {"original": original}
+            if sequences:
+                # 显式保留无前项的条目，避免二次复核自行推断关联。
+                observations.update(sequences=dict(sequences), continues_from=dict(links))
+            extra["observations"] = observations
+        elif retry_ids:
             extra["observations"] = {
                 "recheck": "仅复核末步返回值的表达。保持原初值、全部操作和验收要求，逐项完整复算。"
                            "若原验收句本身不成立，必须报告 fail。不得省略已有轨迹。",
                 "criteria": retry_ids,
-                "sequences": sequences,
-                "continues_from": {key: parent for key, parent in links.items() if parent is not None},
+                "sequences": dict(sequences),
+                "continues_from": dict(links),
             }
-        elif attempt and not changes:
+        elif attempt:
             extra["issues"] = ["invalid_output"]
         try:
             report = await call("plan_check", intent=intent, slot=candidate, **extra)
