@@ -53,7 +53,7 @@ async def probe(index, log, samples_dir):
 
     async def evidence(slot_id, report):
         rows = report.get("runs", [])
-        record("evidence", slot_id=slot_id, error=report.get("error"), total=len(rows),
+        record("evidence", slot_id=slot_id, error=report.get("error"), rule=report.get("rule"), total=len(rows),
                failed=[{k: r.get(k) for k in ("name", "width", "matched", "after", "mismatches")}
                        for r in rows if not r.get("ok")],
                review=report.get("review", {}).get("verdict"),

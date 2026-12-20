@@ -673,4 +673,34 @@ def test_preflight_repeated_product_stops_without_leaking_content(monkeypatch, h
         asyncio.run(pipeline.generate(dict(stu_id=1, instruction="实验", context={}, on_evidence=evidence)))
     assert calls == ["plan", "compose", "repair"]
     assert str(failure.value.__cause__) == "修复未改变制品"
-    assert reports == [("s", {"error": category})]
+    expected = {"error": category}
+    if category == "fragment_invalid":
+        expected["rule"] = "tag"
+    assert reports == [("s", expected)]
+
+
+@pytest.mark.parametrize("html,code", [
+    ("<!doctype html>", "document"), ("", "size"), ("<form>", "tag"),
+    ('<img src="private">', "resource"), ("<script>alert(1)</script>", "api"),
+    ("<style>@import 'private';</style>", "external"),
+    ("<script>location.assign('private')</script>", "global"),
+])
+def test_fragment_reason_codes(html, code):
+    with pytest.raises(pipeline.FragmentRejected) as error:
+        pipeline.check_html(html)
+    assert error.value.code == code
+
+
+def test_mixed_data_and_status_are_distinct():
+    fields = pipeline.reference_fields({"snapshot_fields": {
+        "data": {"kind": "mixed", "text_data": True, "meaning": "不可发送的示例"},
+        "code": {"kind": "mixed", "labels": {"empty": "空结构"}},
+        "number": {"kind": "mixed", "nullable": True},
+        "series": {"kind": "array", "result_scope": "last_operation", "meaning": "不共享"},
+    }})
+    assert fields["series"] == {"kind": "array", "result_scope": "last_operation"}
+    assert fields["data"] == {"kind": "mixed", "text_data": True}
+    pipeline.check_representation([dict(data="原值", code="empty", number=None)], fields, "reference_type")
+    for row in ({"number": "操作失败"}, {"code": "空结构"}):
+        with pytest.raises(pipeline.ReferenceConflict):
+            pipeline.check_representation([row], fields, "reference_type")

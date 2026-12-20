@@ -100,6 +100,30 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         await self.call("repair", dict(source, snapshot_fields=changed), 503)
         await self.call("compose", dict(source, snapshot_fields={"phase": {"kind": "raw"}}), 503)
 
+    async def test_mixed_literals_require_data_or_enum_contract(self):
+        self.body.update(slot=SLOT, intent=INTENT, plan_hash="hash")
+        field = dict(kind="mixed", meaning="操作返回值", nullable=True, result_scope="last_operation")
+        product = dict(title="操作", html='<button id="op">执行一次完整操作</button>',
+                       snapshot_fields={"result": field})
+        async def check(value, status):
+            await self.call("tests", dict(cases=[dict(name="检查返回值",
+                            steps=[dict(action="click", selector="#op")], expected={"result": value})]), status)
+
+        self.body["artifact"] = await self.call("compose", product)
+        self.assertEqual(self.body["artifact"]["snapshot_fields"]["result"]["result_scope"], "last_operation")
+        await check("操作失败：没有元素", 503)
+        await check(0, 200)
+        await check(None, 200)
+        field["labels"] = {"empty": "空结构"}
+        self.body["artifact"] = await self.call("compose", product)
+        await check("empty", 200)
+        await check("空结构", 503)
+        field["text_data"] = True
+        await self.call("compose", product, 503)
+        del field["labels"]
+        self.body["artifact"] = await self.call("compose", product)
+        await check("真实输入", 200)
+
     async def test_plan_check_coverage(self):
         self.body.update(slot=SLOT, intent=INTENT)
         row = dict(id="limit", status="fail", reason="容量不一致", correction="核对容量边界")

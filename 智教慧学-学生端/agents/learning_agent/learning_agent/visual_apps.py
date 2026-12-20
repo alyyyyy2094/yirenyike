@@ -142,6 +142,8 @@ class SnapshotField(Strict):
     item_kind: Literal["number", "string", "boolean", "array", "object", "mixed"] | None = None
     nullable: bool = False
     cumulative: bool = False
+    text_data: bool = False
+    result_scope: Literal["last_operation", "history", "state"] | None = None
     meaning: Annotated[str, Field(min_length=1, max_length=160)]
     labels: dict[Annotated[str, Field(min_length=1, max_length=64)],
                  Annotated[str, Field(min_length=1, max_length=80)]] = Field(default_factory=dict, max_length=24)
@@ -218,6 +220,9 @@ _BUILD = """输出 {"title":"短标题","snapshot_fields":{},"html":"完整自�
 {"kind":"number|string|boolean|array|object|mixed","meaning":"简短说明","labels":{}} 的映射。
 字段表示不得改变题设的输入输出。需要区分身份时同时保存原值和编号，禁止用序号覆盖学生输入。
 说明输入类型、数组排列方向、索引起点、空值表示和操作返回值含义。数组必须另加 item_kind 指明元素类型；可空用 nullable=true 并保留非空时的具体 kind。多种非空类型才用 mixed。题设明确要求累计原子操作次数的字段加 cumulative=true，普通编号或结果不可标注。
+区分单次操作返回值、历次返回值与当前结构。用 result_scope 指明 last_operation（仅最近一次操作，含查询）、history（按次序累计）或 state（当前状态）。尤其对数组形式的 result 必须标注，不能放具体答案。
+数学返回值、状态码和界面提示分开保存。result 只放可复算的数据，失败且没有返回值时用 null 并声明 nullable=true，另用布尔标记或枚举表达成功与否。禁止将界面提示句写入 result。
+若 mixed 字段包含实际字符串数据（如原始输入或节点名），声明 text_data=true；若字符串仅为操作码则声明 labels。两者不能同时使用，展示文案不属于数据。
 操作码、状态枚举等字符串须用 labels 给出全部真实字面量到含义的映射，与代码拼写完全相同。
 不要写算法实现、特定测试数据或示例答案。没有枚举省略 labels。静态无快照可用空对象。不含doctype/html/head/body。内联style和末尾script，事件用addEventListener。
 仅共享栈（双向栈共用数组）实验须在输出对象额外提供 shared_stack，其值例如
@@ -400,10 +405,16 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
     if phase in {"compose", "repair", "tests", "reference", "review"}:
         prompt += _RESET_CONTRACT
     if phase == "reference":
-        prompt += ("完整复位时按 input.initial 逐键恢复，使用副本避免前面操作污染初始数组。"
+        prompt += ("result_scope 声明时间范围，不提供具体答案。last_operation 每次覆盖，含只读查询；history 按次序累计，state 仅描述当前状态。"
+                   "text_data=true 表示字符串是算法数据，保留原值和类型；不得猜测或编造界面文案。"
+                   "完整复位时按 input.initial 逐键恢复，使用副本避免前面操作污染初始数组。"
                    "仅将初态用于输入和表示约定，不采信其中缓存的计算答案。")
     if phase == "tests":
-        prompt += ("拒绝操作与复位须分开取证。若拒绝后立即复位，末步状态不能证明曾经拒绝。"
+        prompt += ("涉及不同的可编辑输入时，每次操作前显式 fill 或 select，不能假定连续点击自动递增控件值。"
+                   "按 result_scope 区分单次返回、历史和当前状态。查询操作应有以查询结束的用例，不要只在复位前查询。"
+                   "不要将提示句或日志当成算法答案。mixed 字段仅当 text_data=true 或命中 labels 才能断言字符串。"
+                   "拒绝操作必须检查未改变的数据结构和可确定的拒绝标记，提示语及日志语义留给审查。"
+                   "拒绝操作与复位须分开取证。若拒绝后立即复位，末步状态不能证明曾经拒绝。"
                    "另设以拒绝操作结束的用例，复位用例从已改变的状态开始，核查算法状态而非提示文字。")
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
@@ -473,7 +484,18 @@ def _parse_completion(phase, request, slot, completion):
     elif isinstance(parsed, Reference):
         if (parsed.contract == "consistent") != bool(parsed.program.strip()):
             raise ValueError("参考程序与契约判定不符")
+    elif isinstance(parsed, Suite):
+        fields = request.artifact.get("snapshot_fields") or {}
+        for case in parsed.cases:
+            for key, value in case.expected.items():
+                field = fields.get(key, {})
+                if (field.get("kind") == "mixed" and isinstance(value, str)
+                        and field.get("text_data") is not True and value not in (field.get("labels") or {})):
+                    raise ValueError("混合字段的字符串预期缺少数据或枚举声明")
     elif isinstance(parsed, Product):
+        for field in parsed.snapshot_fields.values():
+            if field.text_data and (field.kind != "mixed" or field.labels):
+                raise ValueError("字符串数据标记与字段类型或枚举冲突")
         result["snapshot_fields"] = {k: v.model_dump(exclude_defaults=True) for k, v in parsed.snapshot_fields.items()}
         if len(json.dumps(result["snapshot_fields"], ensure_ascii=False).encode()) > 8192:
             raise ValueError("状态字段说明过大")

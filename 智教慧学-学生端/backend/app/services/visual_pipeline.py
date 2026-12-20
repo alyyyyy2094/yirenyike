@@ -31,35 +31,43 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+class FragmentRejected(ValueError):
+    """只把固定类别交给试测记录，原错误用于定位待修复的制品。"""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 class FragmentGuard(HTMLParser):
     """按标签边界检查，避免把脚本内的 i<a.length 当作超链接。"""
 
     def handle_decl(self, decl):
-        raise ValueError("制品不得包含文档声明")
+        raise FragmentRejected("document", "制品不得包含文档声明")
 
     def handle_starttag(self, tag, attrs):
         if tag in {"html", "head", "body", "meta", "base", "a", "area", "frame", "portal",
                    "link", "iframe", "object", "embed", "form"}:
-            raise ValueError(f"禁止标签 {tag}")
+            raise FragmentRejected("tag", f"禁止标签 {tag}")
         for key, value in attrs:
             if key in {"src", "href", "xlink:href", "srcset", "action", "formaction", "ping"}:
                 if not (value and (value.startswith("#") or
                         (tag == "img" and value.startswith(("data:image/png;", "data:image/jpeg;"))))):
-                    raise ValueError(f"禁止外部资源属性 {key}")
+                    raise FragmentRejected("resource", f"禁止外部资源属性 {key}")
 
 
 def check_html(html):
     if not html.strip() or len(html.encode()) > 65536:
-        raise ValueError("制品为空或过大")
+        raise FragmentRejected("size", "制品为空或过大")
     guard = FragmentGuard()
     guard.feed(html)
     guard.close()
-    for rule in (_CANVAS_API, _CANVAS_FORBIDDEN, _FORBIDDEN):
+    for code, rule in (("api", _CANVAS_API), ("external", _CANVAS_FORBIDDEN), ("global", _FORBIDDEN)):
         for match in rule.finditer(html):
             if (match[0].strip().startswith("parent") and match[0].endswith("=")
                     and re.search(r"\b(?:let|const|var)\s+$", html[:match.start()])):
                 continue
-            raise ValueError(f"禁止标签或接口 {match[0][:30]}，位置 {match.start()}，请使用本地安全实现")
+            raise FragmentRejected(code, f"禁止标签或接口 {match[0][:30]}，位置 {match.start()}，请使用本地安全实现")
 
 
 class VerificationUnavailable(RuntimeError):
@@ -116,7 +124,7 @@ def reference_fields(product):
     """只共享字段的类型和枚举拼写，不让实现给参考方定义算法语义。"""
     fields = {}
     for name, field in product.get("snapshot_fields", {}).items():
-        fields[name] = {k: field[k] for k in ("kind", "labels", "item_kind", "nullable", "cumulative")
+        fields[name] = {k: field[k] for k in ("kind", "labels", "item_kind", "nullable", "cumulative", "text_data", "result_scope")
                         if k in field and field[k] is not None}
         # advance 依赖宿主终态标识。只传该标识的生命周期定义，其他字段语义仍须独立推导。
         if name == "done" and field["kind"] == "boolean" and field.get("meaning"):
@@ -139,6 +147,9 @@ def check_representation(rows, fields, category):
             item_kind = spec.get("item_kind")
             if kind == "array" and item_kind in types and any(
                     type(item) not in types[item_kind] for item in value):
+                raise ReferenceConflict(category, i)
+            if (kind == "mixed" and isinstance(value, str) and spec.get("text_data") is not True
+                    and not spec.get("labels")):
                 raise ReferenceConflict(category, i)
             if isinstance(value, str) and spec.get("labels") and value not in spec["labels"]:
                 raise ReferenceConflict(category, i)
@@ -663,8 +674,14 @@ async def generate(payload, progress=None):
                                  reference_cases(base["instruction"], product, slot=slot, multi=len(slots) > 1))
             except ValueError as exc:
                 if payload.get("on_evidence"):
-                    await payload["on_evidence"](slot["id"], {"error": category})
-                product = await repair(product, {"error": str(exc), "instruction": "按错误位置修正，局部变量换成无冲突命名。"})
+                    report = {"error": category}
+                    if isinstance(exc, FragmentRejected):
+                        report["rule"] = exc.code
+                    await payload["on_evidence"](slot["id"], report)
+                hint = ("仅修正违规片段，使用本地控件和页面内提示，保留教学操作与状态契约。"
+                        if category == "fragment_invalid" else
+                        "核对共享存储要求与实际控件，修正 shared_stack 映射。保留原约定和容量范围。")
+                product = await repair(product, {"error": str(exc), "instruction": hint})
                 continue
             await stage("validating")
             if cases is None:
@@ -689,7 +706,7 @@ async def generate(payload, progress=None):
                         cases = (await call("tests", artifact=product, observations=initial, **common))["cases"]
                     except InvalidVisualOutput:
                         cases = (await call("tests", artifact=product, observations=initial, **common,
-                                            issues=["请复核动作数量、选择器和非空预期"]))["cases"]
+                                            issues=["请复核动作数量、选择器、非空预期和字符串声明。用结构变化与状态标记验证操作，不猜测提示文案。"]))["cases"]
                     if slot.get("risk") == "high" and not reference:
                         dynamic = await crosscheck(cases)
             if frozen is None:
