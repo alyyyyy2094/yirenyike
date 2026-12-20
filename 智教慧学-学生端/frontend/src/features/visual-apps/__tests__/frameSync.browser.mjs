@@ -299,9 +299,17 @@ try {
       assert.equal(api.putCount('a'), 1)
       assert.deepEqual(api.putBodies('a')[0], { schema: 's', revision: 1, last_seq: 1, snapshot: { n: 6 } })
 
+      const ask = page.getByRole('button', { name: '询问当前状态' })
+      await page.getByLabel('当前实验问题').fill('现在是多少？')
+      await ask.click()
+      const answer = page.getByText('示例解释', { exact: true })
+      await answer.waitFor()
+      assert.equal(api.requests.find(item => item.kind === 'explain').body.revision, 2)
+
       const release = api.holdNextPut('a')
       await frame.locator('#counter').click()
       await waitFor(() => api.putCount('a') === 2)
+      assert.equal(await answer.count(), 0)
       await frame.locator('#counter').click()
       release()
       await waitFrameText(frame, '#ack', '已保存:r4')
@@ -310,6 +318,21 @@ try {
       assert.deepEqual(api.putBodies('a')[2], { schema: 's', revision: 3, last_seq: 3, snapshot: { n: 8 } })
       assert.deepEqual(api.apps.get('a').state, { schema: 's', revision: 4, last_seq: 3, snapshot: { n: 8 } })
 
+      let releaseAnswer
+      const held = new Promise(resolve => { releaseAnswer = resolve })
+      await page.route('**/versions/1/explain', async route => {
+        await held
+        await route.fulfill({ json: { answer: '过期解释', revision: 4 } })
+      }, { times: 1 })
+      const sent = page.waitForRequest('**/versions/1/explain')
+      await ask.click()
+      await sent
+      await frame.locator('#counter').click()
+      await waitFrameText(frame, '#ack', '已保存:r5')
+      releaseAnswer()
+      await page.getByText('操作状态已改变，请重新提问。').waitFor()
+      assert.equal(await page.getByText('过期解释').count(), 0)
+
       await page.getByLabel('实验要求').fill('增加计数')
       await page.getByRole('button', { name: '结合当前状态修改' }).click()
       await waitFor(() => api.jobs.length === 1)
@@ -317,9 +340,9 @@ try {
       assert.equal(editJob.mode, 'edit')
       assert.equal(editJob.app_id, 'a')
       assert.equal(editJob.base_version, 1)
-      assert.equal(editJob.state_revision, 4)
+      assert.equal(editJob.state_revision, 5)
       assert.equal(editJob.instruction, '增加计数')
-      assert.equal(api.putCount('a'), 3)
+      assert.equal(api.putCount('a'), 4)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `VisualLab ${width} 溢出`)
       await page.screenshot({ path: resolve(tmpdir(), `gui-frame-lab-${width}.png`) })
       await page.close()

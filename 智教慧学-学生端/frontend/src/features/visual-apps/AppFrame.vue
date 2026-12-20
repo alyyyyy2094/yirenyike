@@ -15,6 +15,11 @@ const src=sandbox(artifact.html,channel)
 let received=0, count=0, since=0, ready=false, loaded=false, restored=false
 let restoreTimer:number|undefined
 let active=true
+let observation=0, invalidSnapshot=false
+function invalidateAnswer(){
+  observation++
+  response.value=''
+}
 let observer:IntersectionObserver,theme:MutationObserver
 const sync=new FrameSync({
   appId:app_id, version, schema:artifact.state_schema, base, state,
@@ -23,16 +28,19 @@ const sync=new FrameSync({
   isCurrentAccount:()=>active&&isCurrentAccount(session),
   onAck:revision=>{
     if(!active||destroyed.value||conflict.value)return
-    error.value=''
+    if(!invalidSnapshot)error.value=''
     send('saveAck',{revision})
   },
   onError:(message,kind)=>{
     if(!active||destroyed.value)return
+    invalidateAnswer()
     if(!conflict.value||kind==='conflict'||kind==='recovery')error.value=message
     if(kind==='conflict'||kind==='recovery')conflict.value=true
   },
   onRecovered:value=>{
     if(!active||destroyed.value)return
+    invalidateAnswer()
+    invalidSnapshot=false
     conflict.value=false
     error.value=''
     send('restore',JSON.parse(JSON.stringify(value.snapshot)))
@@ -43,6 +51,7 @@ function send(type:string,payload:unknown={}){
   frame.value?.contentWindow?.postMessage({channel,type,payload},'*')
 }
 function stop(reason:string){
+  invalidateAnswer()
   destroyed.value=true
   conflict.value=false
   error.value=reason
@@ -51,7 +60,7 @@ function stop(reason:string){
   sync.cancelScheduled()
 }
 function flush():Promise<number>{
-  if(!active||!isCurrentAccount(session))return Promise.reject(new Error())
+  if(invalidSnapshot||!active||!isCurrentAccount(session))return Promise.reject(new Error())
   return sync.flush()
 }
 defineExpose({flush})
@@ -60,19 +69,24 @@ const suggestion=ref(''),question=ref(''),response=ref(''),asking=ref(false)
 async function explain(){
   const text=question.value.trim()
   if(!text||asking.value||props.disabled||destroyed.value||!isCurrentAccount(session))return
+  const start=observation
   asking.value=true
   response.value=''
   try{
     const saved=await flush()
     if(!active||props.disabled||destroyed.value||!isCurrentAccount(session))return
+    if(start!==observation){
+      response.value='操作状态已改变，请重新提问。'
+      return
+    }
     const result=await request.post<{answer:string;revision:number}>(
       base+'/'+encodeURIComponent(app_id)+'/versions/'+version+'/explain',
       {question:text,revision:saved},{timeout:120000})
-    if(!active||destroyed.value||!isCurrentAccount(session))return
-    response.value=result.revision===saved&&sync.revision===saved&&sync.pending===undefined&&!sync.saving&&!sync.inConflict
+    if(!active||props.disabled||destroyed.value||!isCurrentAccount(session))return
+    response.value=start===observation&&result.revision===saved&&sync.revision===saved&&sync.pending===undefined&&!sync.saving&&!sync.inConflict
       ?result.answer:'操作状态已改变，请重新提问。'
   }catch{
-    if(active&&isCurrentAccount(session))response.value='未能解释当前状态，请检查同步状态后重试。'
+    if(active&&!props.disabled&&!destroyed.value&&isCurrentAccount(session))response.value=start!==observation?'操作状态已改变，请重新提问。':'未能解释当前状态，请检查同步状态后重试。'
   }finally{asking.value=false}
 }
 function save(){void flush().catch(()=>{})}
@@ -112,7 +126,8 @@ function receive(e:MessageEvent){
   }else if(d.type==='error')stop('实验执行异常，请重新生成。')
   else if(ready&&d.type==='resize'&&Number.isFinite(d.payload))height.value=Math.min(740,Math.max(240,d.payload))
   else if((!state||(ready&&restored))&&d.type==='stateChanged'){
-    sync.enqueue(d.payload)
+    invalidateAnswer()
+    invalidSnapshot=!sync.enqueue(d.payload)
   }else if(ready&&d.type==='requestHelp'){
     const q=typeof d.payload==='string'?d.payload:d.payload?.question
     if(typeof q==='string'&&q.length<=500&&q.trim())suggestion.value=q.trim()
@@ -177,7 +192,7 @@ onBeforeUnmount(()=>{
         <button type="button" :disabled="asking" @click="question=suggestion;suggestion=''">填入问题</button>
         <button type="button" @click="suggestion=''">忽略</button>
       </div>
-      <input v-model="question" :disabled="asking||disabled" maxlength="500" aria-label="当前实验问题" placeholder="为什么这一步会得到这个结果？" @keydown.enter.stop.prevent="!$event.isComposing&&explain()" />
+      <input v-model="question" @input="response=''" :disabled="asking||disabled" maxlength="500" aria-label="当前实验问题" placeholder="为什么这一步会得到这个结果？" @keydown.enter.stop.prevent="!$event.isComposing&&explain()" />
       <button type="button" :disabled="asking||disabled||!question.trim()" @click="explain">{{asking?'正在解释…':'询问当前状态'}}</button>
       <p v-if="response" role="status">{{response}}</p>
     </section>

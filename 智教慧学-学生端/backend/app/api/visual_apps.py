@@ -374,8 +374,15 @@ async def explain(aid: str, n: int, body: StateQuestion, db=DB, user=USER):
         return version
 
     version = await current()
-    context = dict(title=version.title, intent=version.verification.get("intent"),
-                   snapshot=(version.state or {}).get("snapshot"))
+    saved = version.state or {}
+    snapshot = saved.get("snapshot")
+    if not body.revision or snapshot is None or snapshot == {}:
+        return StateAnswer(answer="此版本还没有已保存的操作状态。请先操作实验，等待同步后再提问。",
+                           revision=body.revision)
+    if (saved.get("schema") != version.artifact["state_schema"] or not isinstance(snapshot, dict)
+            or not safe(snapshot) or len(json.dumps(snapshot, ensure_ascii=False).encode()) > 32768):
+        raise HTTPException(409, "实验状态不兼容，请重新保存后提问")
+    context = dict(title=version.title, intent=version.verification.get("intent"), snapshot=snapshot)
     # 调用期间不占用读事务，返回前复核来源、独立作答和快照修订。
     await db.rollback()
     result = await PlanningClient()._post(

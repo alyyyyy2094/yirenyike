@@ -85,6 +85,12 @@ async def _private_lifecycle_impl(monkeypatch):
             assert receipt.json()["receipt"]["kind"] == "visual_review"
         assert calls == [(1, ["栈"])]
         version = aid+"/versions/1"
+        async def unexpected_call(*args, **kwargs):
+            raise AssertionError("无快照时不应调用模型")
+
+        monkeypatch.setattr("app.services.planning_client.PlanningClient._post", unexpected_call)
+        empty = await client.post(version+"/explain", json=dict(question="现在呢？", revision=0))
+        assert empty.json()["revision"] == 0 and "请先操作实验" in empty.json()["answer"]
         state = {"schema":"a", "revision":0, "last_seq":1, "snapshot":{"n":1}}
         assert (await client.put(version+"/state", json=state)).json()["revision"] == 1
         assert (await client.put(version+"/state", json=state)).status_code == 409
@@ -100,6 +106,14 @@ async def _private_lifecycle_impl(monkeypatch):
         assert (await client.post(version+"/explain", json=question)).status_code == 409
         question["revision"] = 1
         assert (await client.post(version+"/explain", json=question)).json()["answer"] == "现在有一个元素。"
+        async def revoke_during_call(*args, **kwargs):
+            revoked.add(1)
+            return {"answer": "已失权的回答"}
+
+        monkeypatch.setattr("app.services.planning_client.PlanningClient._post", revoke_during_call)
+        denied = await client.post(version+"/explain", json=question)
+        assert denied.status_code == 404 and "已失权的回答" not in denied.text
+        revoked.remove(1)
         restore = dict(request_id="r", target_version=1, expected_head=1)
         for _ in range(2):
             assert (await client.post(aid+"/restore", json=restore)).json()["version"] == 2
