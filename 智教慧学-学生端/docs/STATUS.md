@@ -1,8 +1,7 @@
 # STATUS — 项目当前状态
 ## 生成式 UI V1.0 主控（2026-12-20，Codex，feature/generated-ui-v1）
-- 2026-12-20 fix: 缺证据先补测并区分参考值冲突和服务限流。
-- 2026-12-20 feat: 在独立无网容器交叉复算高风险交互测试预期。
-- 2026-12-20 feat: 集成离线评测统计工具并独立复核交错批次。
+- 2026-12-20 docs: 登记诊断决策任务与档案模块交接。
+- [ ] 已集成 W10 离线统计、动态复算与缺证据补测。双栈队列三次专项均失败，待复核冲突来源。
 - [ ] 已集成窗口二、需求继承、预算预留、冻结用例和隔离验证器。真实模型与四入口验收未完成。详见[任务表](engineering/AI开发任务管理表-2026-12-20.md)。
 ## 学习地基实施（2026-12-18～19，负责人：CommandCode，分支 `feat/learning-foundation-20261218`）
 - [x] EP-0 五个老毛病修复：复习新题错今天/对明天、已有答对不动/答错提前今天（事务与非事务一致）；跳过 `__skipped__` 不计入学情 answered/correct/streak/weekly/mastered_nodes；`CardSkipItem.reason` 补 `ambiguous_or_missing_node`（后端 schema + 前端显式导出 `CardSkipReason`/`CardSkipItem` 类型与单测）；推荐/下一题统一未做/错题/跳过判断并保留响应差异（`skipped_retry`）；未新增表/迁移、未改判分/掌握度/复习公式。后端定向 69 项通过、`import app.main` 与文档自检通过；接口/验收见文末。
