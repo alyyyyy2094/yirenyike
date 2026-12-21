@@ -52,6 +52,14 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 503)
             self.assertEqual(response.headers.get("X-Visual-Error"), "invalid_output")
 
+    async def test_plan_distinguishes_local_observations(self):
+        self.body["context"] = {"evidence_index": {"diagnosis": "diagnosis"},
+                                "diagnosis_context": {"local_observation_refs": ["obs1"]}}
+        slot = dict(SLOT, evidence_refs=["diagnosis"])
+        result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[slot])))
+        self.assertIn("context.evidence_index", self.prompt)
+        self.assertEqual(result["plan"]["slots"][0]["evidence_refs"], ["diagnosis"])
+
     async def test_no_external_evidence(self):
         slot = {k: v for k, v in SLOT.items() if k != "evidence_refs"}
         result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[slot])))

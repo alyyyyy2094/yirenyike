@@ -425,7 +425,7 @@ done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与�
 输出格式（数组内均为字符串，除slots和acceptance；无内容用空数组，枚举只选一项，id用英文数字）：
 {"intent":{"goal":"目标","required":[],"excluded":[],"data_policy":"exact|illustrative|derived","givens":[],"convention":"约定","assumptions":[],"supersedes":[]},
 "plan":{"needed":true,"dominance":"ui|text|balanced","clarification":"","slots":[{"id":"s1","section_id":"main","delivery":"canvas|steps|component|static","form":"具体创意表现","required_actions":[],"acceptance":[{"id":"c1","check":"可测条件"}],"evidence_refs":[],"state_schema":"topic.v1","risk":"low|medium|high"}]}}
-涉及算法不变量、状态机、复合结构、边界条件的实验为high，师生探究必须设计主动操作而非只看静态图。自由应用用canvas，steps仅线性步骤，component仅限已明确注册组件，证据引用只填已给id。""",
+涉及算法不变量、状态机、复合结构、边界条件的实验为high，师生探究必须设计主动操作而非只看静态图。自由应用用canvas，steps仅线性步骤，component仅限已明确注册组件，每个槽的 evidence_refs 只能逐字选取本轮 context.evidence_index 的顶层键。不得填诊断内部引用、观察编号、历史槽编号或验收编号。没有可引用的键时填 []。""",
     "compose": _BUILD,
     "repair": "依据失败记录定位原因，修复并返回完整应用。保留原有正确功能、控件id与要求，不得修改测试预期，不得删除断言或把深度比较改成局部匹配，不得改写 snapshot_fields 及其 fields 对象字段形状。" + _BUILD,
     "tests": """observations.controls 和 initial 为浏览器读取的真实控件及初始状态，键名必须存在。用短序列覆盖初始、单步、边界和终态，验证终态优先点击直接完成按钮，禁止猜测需要反复点多少次下一步。独立从题设、公式和不变量推导预期，制品仅用来确定控件与状态键，不照抄计算。设计正常、边界、非法输入等用例。

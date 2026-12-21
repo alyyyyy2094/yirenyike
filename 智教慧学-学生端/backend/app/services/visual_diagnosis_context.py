@@ -529,19 +529,19 @@ def _focus(observations, hypotheses, projection):
                 else "已记录零分作答观察，零分本身是有效证据。")
             return {"statement": statement, "basis": "explicit_observation",
                     "ref": item["ref"], "path": item["path"],
-                    "evidence_refs": [item["ref"]], "confidence": "explicit",
+                    "local_observation_refs": [item["ref"]], "confidence": "explicit",
                     "treat_as_fact": True}
     for item in hypotheses:
         if item["statement"]:
             return {"statement": item["statement"], "basis": "speculative_hypothesis",
                     "ref": item["ref"], "path": item["path"],
-                    "evidence_refs": item["supporting_refs"],
+                    "local_observation_refs": item["supporting_refs"],
                     "confidence": item["confidence"] or "unverified",
                     "treat_as_fact": False}
     summary = _text(projection.get("summary"), MAX_SUMMARY_CHARS)
     if summary:
         return {"statement": summary, "basis": "diagnosis_summary", "ref": None,
-                "path": "summary", "evidence_refs": [], "confidence": "mixed",
+                "path": "summary", "local_observation_refs": [], "confidence": "mixed",
                 "treat_as_fact": False}
     return None
 

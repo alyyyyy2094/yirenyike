@@ -824,6 +824,7 @@ def test_preflight_repeated_product_stops_without_leaking_content(monkeypatch, h
     with pytest.raises(ValueError, match="无可安全发布的制品") as failure:
         asyncio.run(pipeline.generate(dict(stu_id=1, instruction="实验", context={}, on_evidence=evidence)))
     assert calls == ["plan", "compose", "repair"]
+    assert isinstance(failure.value.__cause__, pipeline.RepeatedArtifact)
     assert str(failure.value.__cause__) == "修复未改变制品"
     expected = {"error": category}
     if category == "fragment_invalid":
@@ -940,3 +941,15 @@ def test_repair_keeps_unknown_checks_until_supplement(monkeypatch, duplicate):
         assert result["verification"]["usage"]["supplements"] == 1
         assert phases[-3:] == ["repair", "tests", "review"]
         assert suites[0] == suites[1] == suites[2][:1]
+
+
+def test_local_diagnosis_reference_cannot_replace_server_evidence(monkeypatch):
+    async def call(self, path, payload, **kwargs):
+        assert path.endswith("/plan")
+        assert payload["context"]["evidence_index"] == {"diagnosis": "diagnosis"}
+        return dict(intent={}, plan={"slots": [{"id": "s", "evidence_refs": ["obs1"]}]})
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    context = {"diagnosis": {"summary": "合成观察"}, "diagnosis_context": {"local_observation_refs": ["obs1"]}}
+    with pytest.raises(pipeline.UnknownEvidenceReference):
+        asyncio.run(pipeline.generate(dict(stu_id=1, instruction="补救", context=context)))

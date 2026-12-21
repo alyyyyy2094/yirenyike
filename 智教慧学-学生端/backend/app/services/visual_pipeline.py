@@ -438,6 +438,14 @@ def review_evidence(evidence):
     return dict(cases=evidence["cases"], runs=runs)
 
 
+class UnknownEvidenceReference(ValueError):
+    """规划阶段引用了服务端索引之外的证据。"""
+
+
+class RepeatedArtifact(ValueError):
+    """修复返回本轮已经验证过的制品。"""
+
+
 class BudgetExceeded(ValueError):
     """耗尽额度时不得再安排修复。"""
 
@@ -709,7 +717,7 @@ async def generate(payload, progress=None):
     # 证据编号只允许引用服务端投影中的已知事实。
     allowed_refs = set(context.get("evidence_index", {}))
     if any(set(s.get("evidence_refs", ())) - allowed_refs for s in slots):
-        raise ValueError("计划引用未知证据")
+        raise UnknownEvidenceReference("计划引用未知证据")
     if payload.get("previous"):
         inherit_requirements(context["previous_requirements"], plan["intent"], slots[0])
     plan_changes = {}
@@ -882,7 +890,7 @@ async def generate(payload, progress=None):
             # 预检失败也计入重复检测，避免标题变化或来回切换掩盖同一无效制品。
             fingerprint = digest([html, product.get("shared_stack"), product.get("snapshot_fields")])
             if fingerprint in seen:
-                raise ValueError("修复未改变制品")
+                raise RepeatedArtifact("修复未改变制品")
             seen.add(fingerprint)
             category = "fragment_invalid"
             try:
