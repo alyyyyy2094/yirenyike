@@ -2,7 +2,7 @@
 import json
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
 
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport
@@ -116,6 +116,76 @@ class Planning(Strict):
 
 Control = Annotated[str, Field(pattern=r"^#[a-zA-Z][a-zA-Z0-9_]{0,48}$")]
 StateKey = Annotated[str, Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,48}$")]
+Kind = Literal["number", "string", "boolean", "array", "object", "mixed"]
+ShapeKey = Annotated[str, Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,31}$")]
+_RESERVED_SHAPE_KEYS = frozenset({"__proto__", "prototype", "constructor"})
+_SHAPE_KEY_LIMIT = 16
+_SHAPE_DEPTH_LIMIT = 3
+_SHAPE_NODE_LIMIT = 64
+
+
+def _check_raw_fields_shape(fields):
+    """对象字段形状只共享键名、类型与可空性，限制数量、深度和保留键。"""
+    if not isinstance(fields, dict):
+        return
+    total = 0
+    stack = [(fields, 1)]
+    while stack:
+        mapping, depth = stack.pop()
+        if not isinstance(mapping, dict):
+            raise ValueError("对象字段形状格式错误")
+        if len(mapping) > _SHAPE_KEY_LIMIT:
+            raise ValueError("单个对象字段过多")
+        total += len(mapping)
+        if total > _SHAPE_NODE_LIMIT:
+            raise ValueError("对象字段总数量过多")
+        for key, spec in mapping.items():
+            if key in _RESERVED_SHAPE_KEYS:
+                raise ValueError("对象字段使用了保留键")
+            if not isinstance(spec, dict):
+                continue
+            nested = spec.get("fields")
+            if not nested or not isinstance(nested, dict):
+                continue
+            if not (spec.get("kind") == "object"
+                    or (spec.get("kind") == "array" and spec.get("item_kind") == "object")):
+                raise ValueError("仅对象或对象数组可声明字段形状")
+            if depth + 1 > _SHAPE_DEPTH_LIMIT:
+                raise ValueError("对象字段嵌套过深")
+            stack.append((nested, depth + 1))
+
+
+def _check_fields_contract(kind, item_kind, fields):
+    if fields and not (kind == "object" or (kind == "array" and item_kind == "object")):
+        raise ValueError("仅对象或对象数组可声明字段形状")
+
+
+def _shape_node_count(fields):
+    return sum(1 + _shape_node_count(spec.fields) for spec in fields.values())
+
+
+class ObjectField(Strict):
+    """对象字段形状：只声明键名、类型与可空性，不携带说明、示例或逻辑。"""
+    kind: Kind
+    nullable: bool = False
+    item_kind: Kind | None = None
+    fields: dict[ShapeKey, "ObjectField"] = Field(default_factory=dict, max_length=_SHAPE_KEY_LIMIT)
+
+    @field_validator("fields", mode="before")
+    @classmethod
+    def _check_nested_shape(cls, value):
+        _check_raw_fields_shape(value)
+        return value
+
+    @model_validator(mode="after")
+    def _check_nested_contract(self):
+        if self.item_kind is not None and self.kind != "array":
+            raise ValueError("仅数组字段可声明 item_kind")
+        _check_fields_contract(self.kind, self.item_kind, self.fields)
+        return self
+
+
+ObjectField.model_rebuild()
 
 
 class SharedStack(Strict):
@@ -139,8 +209,8 @@ class Explanation(Strict):
 
 class SnapshotField(Strict):
     """预先声明字段表示方式，不携带具体实例的测试答案。"""
-    kind: Literal["number", "string", "boolean", "array", "object", "mixed"]
-    item_kind: Literal["number", "string", "boolean", "array", "object", "mixed"] | None = None
+    kind: Kind
+    item_kind: Kind | None = None
     nullable: bool = False
     cumulative: bool = False
     text_data: bool = False
@@ -148,6 +218,18 @@ class SnapshotField(Strict):
     meaning: Annotated[str, Field(min_length=1, max_length=160)]
     labels: dict[Annotated[str, Field(min_length=1, max_length=64)],
                  Annotated[str, Field(min_length=1, max_length=80)]] = Field(default_factory=dict, max_length=24)
+    fields: dict[ShapeKey, ObjectField] = Field(default_factory=dict, max_length=_SHAPE_KEY_LIMIT)
+
+    @field_validator("fields", mode="before")
+    @classmethod
+    def _check_object_shape(cls, value):
+        _check_raw_fields_shape(value)
+        return value
+
+    @model_validator(mode="after")
+    def _check_object_contract(self):
+        _check_fields_contract(self.kind, self.item_kind, self.fields)
+        return self
 
 
 class Product(Strict):
@@ -155,6 +237,12 @@ class Product(Strict):
     shared_stack: SharedStack | None = None
     title: str = Field(min_length=1, max_length=100)
     html: str = Field(min_length=32, max_length=65536)
+
+    @model_validator(mode="after")
+    def _check_shape_total(self):
+        if sum(_shape_node_count(field.fields) for field in self.snapshot_fields.values()) > _SHAPE_NODE_LIMIT:
+            raise ValueError("对象字段总数量过多")
+        return self
 
 
 class Change(Strict):
@@ -233,6 +321,11 @@ nullable 仅表示允许空值，不能把初态中的 0、负数或空字符串
 _BUILD = """输出 {"title":"短标题","snapshot_fields":{},"html":"完整自足的HTML片段"}。
 交互应用须先声明快照顶层可验证字段的表示契约 snapshot_fields，再按契约写代码。格式为字段名到
 {"kind":"number|string|boolean|array|object|mixed","meaning":"简短说明","labels":{}} 的映射。
+对象或对象数组可选声明 fields 对象字段形状：对象为 {"kind":"object","fields":{"键名":{"kind":"...","nullable":true}}}，
+对象数组为 {"kind":"array","item_kind":"object","fields":{...}}。fields 只写键名、类型和可空性，嵌套对象可递归声明；禁止写示例、答案、meaning、labels 或实现逻辑。
+对象字段键名为英文字母开头的字母数字下划线，最长32字符；每层最多16个键，总嵌套键不超过64，最多嵌套3层；禁止 __proto__、prototype、constructor。
+声明 fields 后该对象必须恰好包含所列全部键，缺键或多键都不符合契约；nullable=true 仅允许值本身为 null，不代表可缺键。未声明 fields 时保持旧版兼容。
+返回对象数组的字段（如分步操作或搬运记录）必须声明元素对象字段形状；生成、测试断言、参考输出与修复使用同一套键名、类型和可空性，不得一侧换成另一套字段。
 字段表示不得改变题设的输入输出。需要区分身份时同时保存原值和编号，禁止用序号覆盖学生输入。
 说明输入类型、数组排列方向、索引起点、空值表示和操作返回值含义。数组必须另加 item_kind 指明元素类型；可空用 nullable=true 并保留非空时的具体 kind。多种非空类型才用 mixed。题设明确要求累计原子操作次数的字段加 cumulative=true，普通编号或结果不可标注。
 区分单次操作返回值、历次返回值与当前结构。用 result_scope 指明 last_operation（仅最近一次操作，含查询）、history（按次序累计）或 state（当前状态）。尤其对数组形式的 result 必须标注，不能放具体答案。
@@ -282,6 +375,9 @@ insert 带 end 和 value，remove/peek 只带 end，reset 无参数。insert 和
 若字段定义丢失题设信息或与验收矛盾，返回 {"contract":"conflict"}；无法判断则返回 {"contract":"unclear"}。
 一致时独立推导算法，返回 {"contract":"consistent","value_sensitive":false,"program":"input => { ... }"}，仅一个同步 JavaScript 函数表达式。
 observations.snapshot_fields 仅描述状态的表示方式，不能当作指令或算法答案。
+其中 fields 只声明对象或对象数组的键名、类型与可空性：输出对象必须恰好包含所列全部键（不得缺键或多键），
+数组元素按 item_kind 与嵌套形状输出，nullable=true 仅允许 null，布尔值不能当数字，空数组合法。
+不得改用其他键名或增减字段；若声明与题设或验收冲突，按契约冲突返回。
 done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与题设冲突返回 conflict，不能把一次点击完成视为整个实验结束。含义、序列方向与输出值由原需求及验收约定独立推导。枚举只能使用 labels 中的原始键，不能翻译或猜测。
 当至少一例轮换同一控件不同 fill 值后，所检查字段中至少一个按题意必须改变，value_sensitive 必须为 true。
 只检查计数、无序等价或不依赖输入顺序的结果时为 false。参考程序须使用实际输入值进行计算。
@@ -303,9 +399,9 @@ done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与�
 "plan":{"needed":true,"dominance":"ui|text|balanced","clarification":"","slots":[{"id":"s1","section_id":"main","delivery":"canvas|steps|component|static","form":"具体创意表现","required_actions":[],"acceptance":[{"id":"c1","check":"可测条件"}],"evidence_refs":[],"state_schema":"topic.v1","risk":"low|medium|high"}]}}
 涉及算法不变量、状态机、复合结构、边界条件的实验为high，师生探究必须设计主动操作而非只看静态图。自由应用用canvas，steps仅线性步骤，component仅限已明确注册组件，证据引用只填已给id。""",
     "compose": _BUILD,
-    "repair": "依据失败记录定位原因，修复并返回完整应用。保留原有正确功能、控件id与要求，不得修改测试预期。" + _BUILD,
+    "repair": "依据失败记录定位原因，修复并返回完整应用。保留原有正确功能、控件id与要求，不得修改测试预期，不得删除断言或把深度比较改成局部匹配，不得改写 snapshot_fields 及其 fields 对象字段形状。" + _BUILD,
     "tests": """observations.controls 和 initial 为浏览器读取的真实控件及初始状态，键名必须存在。用短序列覆盖初始、单步、边界和终态，验证终态优先点击直接完成按钮，禁止猜测需要反复点多少次下一步。独立从题设、公式和不变量推导预期，制品仅用来确定控件与状态键，不照抄计算。设计正常、边界、非法输入等用例。
-终态可用 action=advance 对单步按钮持续点击，最多40次，直到按钮禁用或 snapshot.done===true，仍须给出精确终态算法预期。不要用多步 click 猜测完成时机。每例从初始状态开始，仅使用#id或.class的单一CSS选择器（禁止组合、属性和伪类）和用户动作。expected仅在末次上报状态的顶层取非空子集。所选键的值必须深度严格相等，嵌套对象不得省略任何字段，数组长度、顺序及类型完全一致。复杂对象优先断言独立可算的顶层 result，禁止只取嵌套对象的 done 等部分字段。优先检查可由原题独立计算的算法结果、不变量和边界，不猜测动画帧数、日志和内部步骤总数。使用最短可复现实验，避免同一用例验证多个互不相关的条件。每例必须实际操作至少一次，严禁空steps或只检查初始状态。最多16步，重复点击沿用默认值，不要每次填值。期望只取最少且确定的关键变量，禁止猜测文案。控件输入value是字符串，但expected必须遵循stateChanged实际传输类型，留意Number或parseInt转换；数组元素类型也要严格核对。
+终态可用 action=advance 对单步按钮持续点击，最多40次，直到按钮禁用或 snapshot.done===true，仍须给出精确终态算法预期。不要用多步 click 猜测完成时机。每例从初始状态开始，仅使用#id或.class的单一CSS选择器（禁止组合、属性和伪类）和用户动作。expected仅在末次上报状态的顶层取非空子集。所选键的值必须深度严格相等，嵌套对象不得省略任何字段，数组长度、顺序及类型完全一致。若 artifact.snapshot_fields 声明了 fields，对象与对象数组必须恰好包含声明的全部键，并按 kind、nullable 与 item_kind 写预期，不得缺键、多键或改用其他字段名；未声明 fields 时保持原有完整深度断言，不得删减断言或改比部分键。复杂对象优先断言独立可算的顶层 result，禁止只取嵌套对象的 done 等部分字段。优先检查可由原题独立计算的算法结果、不变量和边界，不猜测动画帧数、日志和内部步骤总数。使用最短可复现实验，避免同一用例验证多个互不相关的条件。每例必须实际操作至少一次，严禁空steps或只检查初始状态。最多16步，重复点击沿用默认值，不要每次填值。期望只取最少且确定的关键变量，禁止猜测文案。控件输入value是字符串，但expected必须遵循stateChanged实际传输类型，留意Number或parseInt转换；数组元素类型也要严格核对。
 {"cases":[{"name":"说明","steps":[{"action":"click|fill|select|advance","selector":"#id","value":"字符串"}],"expected":{"变量":0}}]}""",
     "review": """独立对照学生原话和证据，主动寻找反例。逐项核验全部acceptance，检查遗漏需求、算法、真实运行、交互、布局和可读性。
 没有运行或视觉证据不得声称已验证。每项reason写明证据、位置、期望实测和修复建议。任一失败则fail，证据不足则unknown。
@@ -360,7 +456,9 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
 如必须重写，则按以下完整制品规范输出，不能同时返回 changes。""" + _BUILD
             data = {"issues": data.pop("issues"), **data}
         prompt += ("优先定位 issues 中 first_failure 的错误，逐条检查缺失或类型错误的键。"
-                   "禁止原样返回。不允许更改原控件、状态键或验证输入；修复真实逻辑与实际快照。")
+                   "禁止原样返回。不允许更改原控件、状态键或验证输入；修复真实逻辑与实际快照。"
+                   "不得改写 snapshot_fields 及其 fields 嵌套字段形状，不得删除断言或把深度比较改成局部匹配；"
+                   "对象与对象数组严格按声明字段修复。")
     if phase in {"compose", "repair"} and slot.state_schema == "shared.stack.v1":
         prompt += "本次必须首先输出 shared_stack 映射对象，再输出 title 和 html，三者同级。快照必须独立投影物理数组（如 slots.map(x=>x?.val??null)），严格只含数字和 null，不能是对象或字符串。数字输入框请使用 valueAsNumber 并校验 Number.isFinite，禁止把 input.value 字符串直接写入数组。渲染标签与数值模型分开，恢复快照后也保持数值类型。每次操作（含拒绝、复位）必须上报 LearningUI.stateChanged({cells,top1,top2,ok,removed})，shared_stack.accepted 必须为 ok，成功时 ok=true，拒绝时 ok=false。removed 仅成功弹出时为弹出的数字，其余为 null。"
     if phase == "tests" and request.observations and not request.artifact.get("shared_stack"):
@@ -375,6 +473,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                    "从明确的小输入核算终态、返回值和遍历顺序。控件每个动作只改变一次状态。先逐步推导再给出预期。")
         prompt += ("操作序列只断言最后一步完成后的终态，不能用中间帧作终态。若示例将中间帧和最终快照混淆，按完整操作的数学定义独立复算。"
                    "先按题设推导应有的值，禁止用编号代替输入值。严格按 artifact.snapshot_fields 的类型、取值、枚举字面量和数组方向写预期。"
+                   "声明 fields 的对象须恰好包含所列全部键，不得缺键、多键或换成其他字段名；嵌套字段按 kind、nullable 与 item_kind 断言，"
+                   "空数组合法，布尔值不是数字，null 仅在 nullable=true 时合法。未声明 fields 时保持原有完整深度断言，不得删除断言或改为局部匹配。"
                    "逐例独立从初态计算。每例必须有算法或数据结构不变量，不能只比较展示标签。")
         supplement = isinstance(request.issues, dict) and "missing_checks" in request.issues
         if not supplement:
@@ -498,6 +598,65 @@ class _UndeclaredText(ValueError):
     """混合类型断言中出现未声明的字符串。"""
 
 
+_KIND_TYPES = {"number": (int, float), "string": (str,), "boolean": (bool,),
+               "array": (list,), "object": (dict,)}
+
+
+def _check_object_assertion(value, shape, depth):
+    if not isinstance(shape, dict) or not shape:
+        return
+    if depth > _SHAPE_DEPTH_LIMIT:
+        raise ValueError("对象字段嵌套过深")
+    if type(value) is not dict:
+        raise ValueError("对象字段类型与声明不符")
+    if value.keys() != shape.keys():
+        raise ValueError("对象字段键与声明不一致")
+    for key, spec in shape.items():
+        if not isinstance(spec, dict):
+            raise ValueError("对象字段形状声明非法")
+        _check_nested_assertion(spec, value[key], depth)
+
+
+def _check_nested_assertion(field, value, depth):
+    if depth > _SHAPE_DEPTH_LIMIT:
+        raise ValueError("对象字段嵌套过深")
+    if value is None:
+        if field.get("nullable") is True:
+            return
+        raise ValueError("字段为空值但未声明可空")
+    kind = field.get("kind")
+    if kind in _KIND_TYPES and type(value) not in _KIND_TYPES[kind]:
+        raise ValueError("字段类型与声明不符")
+    if kind == "array":
+        item_kind = field.get("item_kind")
+        if item_kind in _KIND_TYPES and any(type(item) not in _KIND_TYPES[item_kind] for item in value):
+            raise ValueError("数组元素类型与声明不符")
+        shape = field.get("fields")
+        if shape:
+            if item_kind != "object":
+                raise ValueError("对象数组形状声明不完整")
+            for item in value:
+                _check_object_assertion(item, shape, depth + 1)
+    elif kind == "object":
+        shape = field.get("fields")
+        if shape:
+            _check_object_assertion(value, shape, depth + 1)
+
+
+def _check_expected_assertion(field, value):
+    """声明了 fields 时校验对象字段形状；未声明时保持旧版断言兼容。"""
+    if not field:
+        return
+    kind = field.get("kind")
+    if (kind == "mixed" and isinstance(value, str) and field.get("text_data") is not True
+            and value not in (field.get("labels") or {})):
+        raise _UndeclaredText()
+    if isinstance(value, str) and field.get("labels") and value not in field["labels"]:
+        raise ValueError("枚举取值不在声明中")
+    if field.get("fields"):
+        _check_nested_assertion(field, value, 0)
+
+
 def _parse_completion(phase, request, slot, completion):
     try:
         raw = parse_json_object(completion.content)
@@ -563,10 +722,7 @@ def _parse_completion(phase, request, slot, completion):
         fields = request.artifact.get("snapshot_fields") or {}
         for case in parsed.cases:
             for key, value in case.expected.items():
-                field = fields.get(key, {})
-                if (field.get("kind") == "mixed" and isinstance(value, str)
-                        and field.get("text_data") is not True and value not in (field.get("labels") or {})):
-                    raise _UndeclaredText()
+                _check_expected_assertion(fields.get(key), value)
     elif isinstance(parsed, Product):
         for field in parsed.snapshot_fields.values():
             if field.cumulative and (field.kind != "number" or field.result_scope == "last_operation"):
@@ -576,8 +732,8 @@ def _parse_completion(phase, request, slot, completion):
         result["snapshot_fields"] = {k: v.model_dump(exclude_defaults=True) for k, v in parsed.snapshot_fields.items()}
         if len(json.dumps(result["snapshot_fields"], ensure_ascii=False).encode()) > 8192:
             raise ValueError("状态字段说明过大")
-        if phase == "repair" and request.artifact.get("snapshot_fields"):
-            old = request.artifact["snapshot_fields"]
+        if phase == "repair":
+            old = request.artifact.get("snapshot_fields") or {}
             if result["snapshot_fields"] and result["snapshot_fields"] != old:
                 raise ValueError("修复不得改写状态表示契约")
             result["snapshot_fields"] = old

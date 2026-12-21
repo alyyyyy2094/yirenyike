@@ -123,37 +123,88 @@ class ReferenceConflict(OracleConflict):
 
 def reference_fields(product):
     """只共享字段的类型和枚举拼写，不让实现给参考方定义算法语义。"""
+    def project(shape):
+        result = {}
+        for key, spec in shape.items():
+            if not isinstance(spec, dict):
+                continue
+            item = {k: spec[k] for k in ("kind", "nullable", "item_kind")
+                    if k in spec and spec[k] is not None}
+            if (spec.get("fields") and isinstance(spec["fields"], dict)
+                    and (spec.get("kind") == "object"
+                         or (spec.get("kind") == "array" and spec.get("item_kind") == "object"))):
+                item["fields"] = project(spec["fields"])
+            result[key] = item
+        return result
+
     fields = {}
     for name, field in product.get("snapshot_fields", {}).items():
-        fields[name] = {k: field[k] for k in ("kind", "labels", "item_kind", "nullable", "cumulative", "text_data", "result_scope")
-                        if k in field and field[k] is not None}
+        if not isinstance(field, dict):
+            continue
+        entry = {k: field[k] for k in ("kind", "labels", "item_kind", "nullable", "cumulative", "text_data", "result_scope")
+                 if k in field and field[k] is not None}
+        if (field.get("fields") and isinstance(field["fields"], dict)
+                and (field.get("kind") == "object"
+                     or (field.get("kind") == "array" and field.get("item_kind") == "object"))):
+            entry["fields"] = project(field["fields"])
         # advance 依赖宿主终态标识。只传该标识的生命周期定义，其他字段语义仍须独立推导。
-        if name == "done" and field["kind"] == "boolean" and field.get("meaning"):
-            fields[name]["lifecycle"] = field["meaning"]
+        if name == "done" and field.get("kind") == "boolean" and field.get("meaning"):
+            entry["lifecycle"] = field["meaning"]
+        fields[name] = entry
     return fields
 
 
 def check_representation(rows, fields, category):
-    """类型不符时报告来源，禁止强制转换值或修改任何断言。"""
+    """类型与对象字段形状不符时报告来源，禁止强制转换值或修改任何断言。"""
     types = {"number": (int, float), "string": (str,), "boolean": (bool,),
              "array": (list,), "object": (dict,)}
+
+    def check_object(value, shape, depth, index):
+        if depth > 8 or not isinstance(shape, dict) or not shape:
+            raise ReferenceConflict(category, index)
+        if type(value) is not dict or value.keys() != shape.keys():
+            raise ReferenceConflict(category, index)
+        for key, spec in shape.items():
+            if not isinstance(spec, dict):
+                raise ReferenceConflict(category, index)
+            check_value(spec, value[key], depth, index, False)
+
+    def check_value(spec, value, depth, index, top):
+        if not spec:
+            return
+        kind = spec.get("kind")
+        if top and kind == "mixed" and isinstance(value, str) and spec.get("text_data") is not True \
+                and not spec.get("labels"):
+            raise ReferenceConflict(category, index)
+        if value is None:
+            if spec.get("nullable") is True:
+                return
+            raise ReferenceConflict(category, index)
+        if kind in types and type(value) not in types[kind]:
+            raise ReferenceConflict(category, index)
+        item_kind = spec.get("item_kind")
+        if kind == "array" and item_kind in types and any(
+                type(item) not in types[item_kind] for item in value):
+            raise ReferenceConflict(category, index)
+        shape = spec.get("fields")
+        if shape:
+            if kind == "array":
+                if item_kind != "object":
+                    raise ReferenceConflict(category, index)
+                for item in value:
+                    check_object(item, shape, depth + 1, index)
+            elif kind == "object":
+                check_object(value, shape, depth + 1, index)
+            else:
+                raise ReferenceConflict(category, index)
+        if top and isinstance(value, str) and spec.get("labels") and value not in spec["labels"]:
+            raise ReferenceConflict(category, index)
+
     for i, row in enumerate(rows, 1):
         for key, value in row.items():
             spec = fields.get(key)
-            if not spec or (value is None and spec.get("nullable")):
-                continue
-            kind = spec["kind"]
-            if kind in types and type(value) not in types[kind]:
-                raise ReferenceConflict(category, i)
-            item_kind = spec.get("item_kind")
-            if kind == "array" and item_kind in types and any(
-                    type(item) not in types[item_kind] for item in value):
-                raise ReferenceConflict(category, i)
-            if (kind == "mixed" and isinstance(value, str) and spec.get("text_data") is not True
-                    and not spec.get("labels")):
-                raise ReferenceConflict(category, i)
-            if isinstance(value, str) and spec.get("labels") and value not in spec["labels"]:
-                raise ReferenceConflict(category, i)
+            if spec:
+                check_value(spec, value, 0, i, True)
 
 
 def permuted_inputs(inputs):
