@@ -48,6 +48,9 @@ from .workspace_step import WorkspaceStepInput, decide_workspace_step
 
 
 logger = logging.getLogger("learning_agent.access")
+_VISUAL_OUTPUT_REASONS = frozenset({
+    "json_object", "schema", "sequence_schema", "undeclared_text", "contract",
+})
 
 
 class ServiceContext(ProposalBasis):
@@ -342,8 +345,11 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
         try:
             return await visual_apps.run_app(settings, phase, payload, transport=shared_transport)
         except visual_apps.InvalidVisualResponse as exc:
-            logger.warning("visual_invalid_output phase=%s category=%s", phase, str(exc))
+            category = exc.code if isinstance(exc.code, str) and exc.code in _VISUAL_OUTPUT_REASONS else None
+            logger.warning("visual_invalid_output phase=%s category=%s", phase, category or "unknown")
             headers = {"X-Visual-Error": "invalid_output"}
+            if category is not None:
+                headers["X-Visual-Reason"] = category
             if exc.prompt_tokens is not None:
                 headers["X-Visual-Prompt-Tokens"] = str(exc.prompt_tokens)
             if exc.completion_tokens is not None:

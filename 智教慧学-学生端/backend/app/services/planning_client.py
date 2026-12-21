@@ -55,14 +55,21 @@ def _agent_url():
     return LOCAL_AGENT if settings.AGENTARTS_WORKSPACE_RUNTIME else settings.PLANNING_AGENT_URL.rstrip("/")
 
 
+VISUAL_OUTPUT_REASONS = frozenset({
+    "json_object", "schema", "sequence_schema", "undeclared_text", "contract",
+})
+_VISUAL_REASON_MAX_LENGTH = 32
+
+
 class InvalidVisualOutput(HTTPException):
     """上游已确认收到响应，但未通过输出协议校验。"""
 
-    def __init__(self, *, usage=None):
+    def __init__(self, *, usage=None, reason=None):
         super().__init__(503, "教学应用模型输出不符合协议")
         self.usage = usage if isinstance(usage, dict) else None
         self.prompt_tokens = self.usage.get("prompt_tokens") if self.usage else None
         self.completion_tokens = self.usage.get("completion_tokens") if self.usage else None
+        self.reason = reason if isinstance(reason, str) and reason in VISUAL_OUTPUT_REASONS else None
 
 
 _VISUAL_TOKEN_MAX = 2**53 - 1
@@ -96,6 +103,18 @@ def _visual_invalid_usage(response: httpx.Response):
     return usage or None
 
 
+def _visual_invalid_reason(response: httpx.Response):
+    """仅接受单个白名单内的固定分类，未知、重复、超长或缺失均回退通用提示。"""
+    values = response.headers.get_list("X-Visual-Reason")
+    if len(values) != 1:
+        return None
+    raw = values[0]
+    if (not isinstance(raw, str) or not raw.isascii()
+            or len(raw) > _VISUAL_REASON_MAX_LENGTH or raw not in VISUAL_OUTPUT_REASONS):
+        return None
+    return raw
+
+
 class PlanningClient:
     async def _post(self, path: str, payload: dict, *, student, timeout: float,
                     max_bytes: int, label: str) -> dict:
@@ -120,7 +139,10 @@ class PlanningClient:
                     headers=headers, timeout=_timeout(timeout))
                 if (response.status_code == 503 and path.startswith("/visual-apps/")
                         and response.headers.get("X-Visual-Error") == "invalid_output"):
-                    raise InvalidVisualOutput(usage=_visual_invalid_usage(response))
+                    raise InvalidVisualOutput(
+                        usage=_visual_invalid_usage(response),
+                        reason=_visual_invalid_reason(response),
+                    )
                 if response.status_code == 429 and path.startswith("/visual-apps/"):
                     raise HTTPException(429, "教学应用调用受限，请稍后重试")
                 if response.status_code in (401, 403):

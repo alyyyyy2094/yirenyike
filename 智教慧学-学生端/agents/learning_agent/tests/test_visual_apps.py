@@ -109,6 +109,9 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         for prompt in prompts:
             self.assertIn("入栈和入队均返回 null", prompt)
             self.assertIn("内部搬运不覆盖对外结果", prompt)
+            self.assertIn("返回 null 且 ok=false", prompt)
+            self.assertIn("成功插入返回 null 但 ok=true", prompt)
+            self.assertIn("即使判空结果为 false 也有 ok=true", prompt)
             self.assertIn("不改变 state、history", prompt)
             self.assertIn("每次对外操作都重新计数", prompt)
             self.assertIn("本次未发生相应动作则为 0", prompt)

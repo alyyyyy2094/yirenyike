@@ -484,6 +484,22 @@ async def check_plan(call, intent, slot, on_conflict=None):
     raise PlanConflict("plan_unresolved", "验收条件复核仍不一致", attempt)
 
 
+_TESTS_RETRY_GENERIC = "请复核动作数量、选择器、非空预期和字符串声明。用结构变化与状态标记验证操作，不猜测提示文案。"
+_TESTS_RETRY_HINTS = {
+    "json_object": "上次输出不是可解析的单个 JSON 对象，请仅修正 JSON 语法与转义并输出完整 cases；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "schema": "上次输出不符合用例结构，请按既有结构修正字段、动作、选择器和非空 expected；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "sequence_schema": "上次输出的序列轨迹结构不符合约定，请修正 sequence 的 initial、steps、result 和 items 结构与类型；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "undeclared_text": "上次输出在 mixed 字段断言了未声明字符串，请按 snapshot_fields 已声明类型或枚举修正混合字段断言；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "contract": "上次输出不符合用例契约，请按契约修正冲突字段和断言结构；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+}
+
+
+def tests_retry_issues(reason):
+    """首次 tests 输出无效时按固定分类定向提示，未知分类回退通用提示。"""
+    hint = _TESTS_RETRY_HINTS.get(reason) if isinstance(reason, str) else None
+    return [hint + _TESTS_RETRY_GENERIC if hint else _TESTS_RETRY_GENERIC]
+
+
 async def generate(payload, progress=None):
     client = PlanningClient()
     uid = payload["stu_id"]
@@ -790,9 +806,9 @@ async def generate(payload, progress=None):
                         continue
                     try:
                         cases = (await call("tests", artifact=product, observations=initial, **common))["cases"]
-                    except InvalidVisualOutput:
+                    except InvalidVisualOutput as exc:
                         cases = (await call("tests", artifact=product, observations=initial, **common,
-                                            issues=["请复核动作数量、选择器、非空预期和字符串声明。用结构变化与状态标记验证操作，不猜测提示文案。"]))["cases"]
+                                            issues=tests_retry_issues(exc.reason)))["cases"]
                     if slot.get("risk") == "high" and not reference:
                         dynamic = await crosscheck(cases)
             if frozen is None:
