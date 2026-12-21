@@ -247,7 +247,7 @@ async def exercise(url):
         await engine.dispose()
 
 
-def main():
+def main(scenario=exercise):
     if not __debug__:
         raise RuntimeError("验收需要启用断言")
     password = secrets.token_hex(24)
@@ -266,7 +266,7 @@ def main():
             time.sleep(1)
         else:
             raise TimeoutError("临时数据库未就绪")
-        asyncio.run(exercise(f"postgresql+asyncpg://postgres:{password}@{port}/postgres"))
+        asyncio.run(scenario(f"postgresql+asyncpg://postgres:{password}@{port}/postgres"))
     finally:
         subprocess.run(["docker", "stop", "-t", "3", cid], check=True, stdout=subprocess.DEVNULL)
 

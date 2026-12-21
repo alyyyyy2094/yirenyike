@@ -377,6 +377,30 @@ class EvidenceIncomplete(RuntimeError):
     """缺证据不能当成应用错误，也不能发布。"""
 
 
+def restoration_probe(cases, initial, missing, acceptance):
+    """仅在审查缺少恢复证据时，复用已核验的非初始终态进行沙箱重建。"""
+    if not isinstance(initial, dict):
+        return []
+    criteria = {item["id"]: item.get("check", "") for item in acceptance}
+    if not any(re.search(r"恢复|重载|刷新|还原快照|restore|reload",
+                         criteria.get(item["id"], "") + " " + item.get("reason", ""), re.I)
+               for item in missing):
+        return []
+    for case in cases:
+        steps = case["steps"]
+        expected = case["expected"]
+        if (not steps or "restoreAfter" in case or steps[-1]["action"] != "click"
+                or "expected" in steps[-1] or not expected):
+            continue
+        if not any(k in initial and initial[k] != value for k, value in expected.items()):
+            continue
+        # 对重建前后分别断言同一预期，不从制品读取答案或改写已有测试。
+        final = dict(steps[-1], expected=expected)
+        return [dict(case, name="重建沙箱并恢复终态", restoreAfter=len(steps),
+                     steps=[*steps[:-1], final])]
+    return []
+
+
 def review_evidence(evidence):
     """跨屏相同轨迹只传一份，保留各屏布局和不同轨迹。"""
     runs, traces = [], {}
@@ -936,10 +960,13 @@ async def generate(payload, progress=None):
                 # 独立参考也已执行过，模型不能通过改名重复提交这些操作。
                 existing = {actions(c) for c in frozen.cases}
                 extra = [c for c in more if actions(c) not in existing]
-                if not extra:
+                restoration = restoration_probe(cases, initial["initial"], missing, slot["acceptance"])
+                restoration = [c for c in restoration if actions(c) not in existing]
+                if not extra and not restoration:
                     raise EvidenceIncomplete("补测未提供新动作")
-                if dynamic:
+                if dynamic and extra:
                     dynamic["supplement"] = await crosscheck(extra)
+                extra.extend(restoration)
                 pending_checks = []
                 cases = cases + extra
                 frozen = freeze_cases(reference, cases)

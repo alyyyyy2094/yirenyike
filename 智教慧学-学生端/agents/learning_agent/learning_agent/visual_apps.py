@@ -468,6 +468,10 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                        "用 advance 或执行到底按钮。expected 只填写 result 的精确数学结果和 done=true。"
                        "另按验收要求独立核算可确定的中间不变量、重置或无效输入，直接断言相关状态字段，不猜测动画帧。")
     if phase == "tests":
+        if request.previous:
+            prompt += "编辑后核验新增要求和旧功能。针对每项新增的可观察量，安排操作前后值确实不同的短用例，覆盖增加、减少、复位等适用路径。不能只检查初态或最终恰好与初始相同的值。"
+        if isinstance(request.issues, dict) and request.issues.get("missing_checks"):
+            prompt += "依据 missing_checks 的缺证理由补充可运行用例。逐项核对 existing 未触发的动作和边界，选择不同动作序列，保留原有数学预期和判定标准。"
         prompt += ("每例1至16步。selector只允许单个 #id 或 .类名，以英文字母或下划线开头，不允许空格、属性、伪类或组合选择器。value 必须是字符串。严格依照 convention 手算，尤其核对相等值分支和访问顺序。逐步算法优先 click 现有的一键完成控件。仅当单步控件会禁用或同步上报 done=true 且在40步内可达时，才用 advance。普通编辑、展开、插入和单次运算用 click，不能假定它们会自动结束。先核算 acceptance 中指定的微型实验。每例只比较1至2个可由输入直接推出的数学量，如最后结果 result、元素次序、返回值或边界指针。禁止断言内部动画事件名、日志、源代码行号或 frame 数，不得断言随机序列。不要依赖随机数、动画时刻、未规定的同值次序或实现私有的中间帧。"
                    "若验证不稳定性，请从可区分身份的反例验证相对次序是否改变；若验证递归或遍历，"
                    "从明确的小输入核算终态、返回值和遍历顺序。控件每个动作只改变一次状态。先逐步推导再给出预期。")
@@ -492,7 +496,10 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                 prompt += ("独立参考将检查两侧独占、拒满、复位和跨端复用。另设计3个短测试，"
                            "分别验证一次入栈、一次成功弹出、空栈拒绝。")
             prompt += "先显式填数字，核对 shared_stack 指定键名和数字类型，仅比较操作涉及的指针与结果。"
+    if phase == "compose" and request.previous:
+        prompt += "基于 previous.artifact 的原始 HTML 做最小必要修改，并返回完整制品。保留原有选择器、快照协议、恢复行为和所有未被明确替代的功能。区分基版当前操作快照与初始状态，不可把当前操作硬编码成复位初态。"
     if phase == "review":
+        prompt += "checks 只使用本轮 slot.acceptance 的 id，不用测试用例名、历史编号或 DOM id。缺乏证据也要逐条返回 unknown。只要有 fail 就给出 fail，否则存在 unknown 则给出 unknown。只有全部有证据通过才可给出 pass。"
         prompt += "trace 仅采集部分点击后的 DOM 高亮，不包含每帧，结合事件处理代码核查。"
         prompt += "只返回下列验收编号的 checks，每项一次，每条理由不超过120字。" + json.dumps(
             [c.id for c in slot.acceptance])
@@ -501,6 +508,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         prompt += """
 对照 context.original、selection 和本轮 instruction，区分要求、举例、否定及纠正。局部否定只排除指定操作或形式，写入 excluded，不因否定某个视图取消整个目标。
 编辑时逐项继承 context.previous_requirements 的 required、excluded、required_actions 和 convention，未变条目逐字保留。supersedes 只列本轮明确替代的旧条目原文（含被替换的旧约定全文），不得写修改理由。仅调整参数或外观时不得取消原有操作。编辑保持单槽。
+若只增加展示、计数或操作且不替换旧约定，intent.convention 必须原样复制 previous_requirements.convention（标点、空格也不可变），intent.supersedes 必须为 []。新增要求放在 required 与 acceptance，不要改写旧约定。
 同一目标的多视图共享一份算法状态，验收须检查操作后图形、代码定位与文字解释一致。逐槽核实工具支持的输入、操作和输出，缺少专用工具时仍用 canvas 自由编写 HTML/CSS/JS，设计独立可复算的验收条件，不可伪称已运行。自拟例子记入 assumptions 并标明来源，givens 只录原题条件。
 严格使用示例中的全部字段和层次，不重复键，不附加推理草稿。数组无内容用 []，不可填空字符串或 null。
 id、section_id、state_schema、evidence_refs 每项仅用 1 至 96 位英文字母、数字、点、横线、下划线或冒号，知识点名称和数学符号放入中文描述。

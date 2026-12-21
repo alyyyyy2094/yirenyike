@@ -299,6 +299,20 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         invalid = dict(SLOT, state_schema="非法标识")
         await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[invalid])), 503)
 
+    async def test_additive_edit_keeps_previous_state_separate_and_checks_current_ids(self):
+        previous = dict(artifact={"html": "<button>原操作</button>"}, state={"snapshot": {"size": 3}})
+        self.body.update(mode="edit", instruction="加长度显示", slot=SLOT, plan_hash="abc",
+                         intent=INTENT, previous=previous)
+        artifact = await self.call("compose", dict(title="栈", html='<button id="push">点击压入一个元素</button>'))
+        self.assertEqual(self.sent["previous"], previous)
+        self.assertIn("不可把当前操作硬编码成复位初态", self.prompt)
+        self.body.update(artifact=artifact, observations={"runs": [{"ok": True}]})
+        check = dict(id="limit", status="unknown", reason="缺少满栈操作")
+        await self.call("review", dict(verdict="unknown", checks=[check]))
+        self.assertIn("本轮 slot.acceptance", self.prompt)
+        await self.call("review", dict(verdict="pass", checks=[check]), 503)
+        await self.call("review", dict(verdict="unknown", checks=[dict(check, id="old")]), 503)
+
     async def test_edit_plan_inheritance(self):
         previous = dict(required=["保留操作"], excluded=["自动播放"],
                         required_actions=["入栈"], convention="下标从零开始")
@@ -309,6 +323,7 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         await self.call("plan", dict(intent=intent, plan=plan))
         self.assertIn("context.previous_requirements", self.prompt)
         self.assertIn("多视图共享一份算法状态", self.prompt)
+        self.assertIn("原样复制 previous_requirements.convention", self.prompt)
         await self.call("plan", dict(intent=dict(intent, supersedes=["不存在"]), plan=plan), 503)
         await self.call("plan", dict(intent=intent, plan=dict(plan, slots=[SLOT, dict(SLOT, id="s2")])), 503)
         changed = dict(intent, convention="下标从一开始")
