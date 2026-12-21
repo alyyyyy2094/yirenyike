@@ -1,4 +1,5 @@
 // 仅配合 tools.visual_entries_probe 使用，真实组件与本机 API，禁止替换网络响应。
+import { observeActivation } from './observeActivation.mjs'
 import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -95,9 +96,13 @@ async function run(kind,origin){
   }
   const operate=async (v,number)=>{
     await frame.locator('#value').fill(String(number))
+    const target=frame.locator('#enqueue')
+    const finish=await observeActivation(page,target,lab.locator('iframe'),'/versions/'+v+'/state')
     const saved=page.waitForResponse(r=>r.url().endsWith('/versions/'+v+'/state')&&r.request().method()==='PUT'&&r.request().postDataJSON().snapshot?.queue?.at(-1)===number)
-    // 首屏布局随 iframe 高度变化，键盘激活同一个按钮，避免坐标漂移。
-    const [response]=await Promise.all([saved,frame.locator('#enqueue').press('Enter')])
+    // 仅执行一次鼠标点击，失败也记录事件，不自动改用键盘。
+    const [response]=await Promise.all([saved,target.click()]).finally(async()=>{
+      log('鼠标链路',{version:v,...await finish()})
+    })
     assert.ok(response.ok())
     const queue=response.request().postDataJSON().snapshot.queue
     assert.deepEqual(queue,[number])

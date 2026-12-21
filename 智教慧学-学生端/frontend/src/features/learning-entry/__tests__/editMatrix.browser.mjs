@@ -1,3 +1,4 @@
+import { observeActivation } from '../../visual-apps/__tests__/observeActivation.mjs'
 import assert from 'node:assert/strict'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -810,6 +811,7 @@ async function runPanelScenario(browser, origin, width) {
     const app = store.apps.get(topic.appId)
     const base = app.versions.get(round)
     assert.ok(base, `主题 ${topic.key} 第 ${round} 轮基版 v${round} 存在`)
+    let finishActivation
     const injected = topic.key === '共享栈' && round === 3
     // 共享栈第 3 轮保存失败后重试会多消耗一次 last_seq，并由新版本继续继承。
     const savedLastSeq = round + (topic.key === '共享栈' && round >= 3 ? 1 : 0)
@@ -829,7 +831,9 @@ async function runPanelScenario(browser, origin, width) {
         === `${topic.title} · v${round}`)
       await waitFrameText(frame, '#ops', String(round - 1))
       stage = '在真实 iframe 中触发状态变更'
-      await frame.locator('#act').click()
+      const targetButton = frame.locator('#act')
+      finishActivation = await observeActivation(page, targetButton, frame.owner(), '/versions/' + round + '/state')
+      await targetButton.click()
       await waitFrameText(frame, '#ops', String(round))
       stage = '提交连续修改'
       await waitComposerReady()
@@ -868,6 +872,11 @@ async function runPanelScenario(browser, origin, width) {
         snapshot: { topic: topic.key, ops: round },
       })
       await waitFor(() => store.statePutResults.length === before.statePutResults + 1)
+      const activation = await finishActivation()
+      finishActivation = null
+      console.log('[模拟][鼠标链路]', JSON.stringify({width, round, topic:topic.key, ...activation}))
+      assert.deepEqual(activation.buttons, {down:1, up:1, click:1})
+      assert.ok(activation.messages >= 1 && activation.puts >= 1)
       const putResult = store.statePutResults.at(-1)
       assert.equal(putResult.ok, true, '状态保存成功')
       assert.equal(putResult.revision, round + 1, '状态修订递增')
@@ -955,6 +964,7 @@ async function runPanelScenario(browser, origin, width) {
         jobHold = null
       }
       const diagnostics = {}
+      if (finishActivation) diagnostics.activation = await finishActivation()
       try {
         diagnostics.articleStatus = await message.locator('.lab article strong').allTextContents()
         diagnostics.labAlerts = await message.locator('.lab [role="alert"]').allTextContents()
