@@ -33,12 +33,12 @@ const sync=new FrameSync({
   loadLatest:()=>request.get<Detail>(base+'/'+encodeURIComponent(app_id)+'/versions/'+version),
   isCurrentAccount:()=>active&&isCurrentAccount(session),
   onAck:revision=>{
-    if(!active||destroyed.value||conflict.value)return
+    if(!active||destroyed.value||conflict.value||!isCurrentAccount(session))return
     if(!invalidSnapshot)error.value=''
     send('saveAck',{revision})
   },
   onError:(message,kind)=>{
-    if(!active||destroyed.value||props.disabled)return
+    if(!active||destroyed.value||!isCurrentAccount(session))return
     invalidateAnswer()
     if(!conflict.value||kind==='conflict'||kind==='recovery')error.value=message
     if(kind==='conflict'||kind==='recovery')conflict.value=true
@@ -184,7 +184,8 @@ let unregisterFrame:(()=>void)|undefined
 onMounted(()=>{
   unregisterFrame=registerFrame(app_id,version,{
     flush,
-    settled:()=>active&&!destroyed.value&&isCurrentAccount(session)&&!invalidSnapshot&&
+    revision:()=>sync.revision,
+    settled:()=>!props.disabled&&active&&!destroyed.value&&isCurrentAccount(session)&&!invalidSnapshot&&
       sync.pending===undefined&&!sync.saving&&!sync.inConflict,
   })
   window.addEventListener('message',receive)

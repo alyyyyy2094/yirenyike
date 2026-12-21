@@ -54,6 +54,7 @@ type Operation = {
   cancelled: boolean
   epoch: number
   scopeValue: number
+  selectionSeq: number
   promise: Promise<WorkspaceModificationOutcome>
   resolve: (outcome: WorkspaceModificationOutcome) => void
   settled: boolean
@@ -435,6 +436,7 @@ export function useWorkspaceLabs(
     }
     if (removedQueued) workspaceQueuedCount.value = queued.length
     if (inFlight?.target?.sourceTurn === sourceTurn) abandonOperation(inFlight, true)
+    if (failedRequest?.target.sourceTurn === sourceTurn) clearFailedRequest()
     if (sourceTurn in workspaceCandidates.value) {
       const next = { ...workspaceCandidates.value }
       delete next[sourceTurn]
@@ -524,6 +526,7 @@ export function useWorkspaceLabs(
         if (sameApp || selectOptions?.clearOnFailure) {
           workspaceTarget.value = null
           removePersistedTarget()
+          if (failedRequest?.target.sourceTurn === raw.sourceTurn) clearFailedRequest()
         }
       }
       workspaceError.value = result.message
@@ -531,6 +534,7 @@ export function useWorkspaceLabs(
     }
     workspaceTarget.value = result.target
     workspaceError.value = ''
+    if (failedRequest && !sameTargetScope(failedRequest.target, result.target)) clearFailedRequest()
     if (selectOptions?.persist !== false) persistTarget(result.target)
     return true
   }
@@ -570,7 +574,7 @@ export function useWorkspaceLabs(
     }
   }
 
-  async function collectTurnCandidates(turns: string[], epoch: number, version: number):
+  async function collectTurnCandidates(turns: string[], epoch: number, version: number, cancelled?: () => boolean):
     Promise<{ ok: true; candidates: WorkspaceCandidate[] } | { ok: false; message: string }> {
     const unique = [...new Set(turns.filter(id => typeof id === 'string' && id.trim()).map(id => id.trim()))]
     const all: WorkspaceCandidate[] = []
@@ -580,12 +584,12 @@ export function useWorkspaceLabs(
         const raw = await request.get<unknown>(base, {
           params: { kind: 'workspace', source_id: turnId, cursor: 0 },
         })
-        if (!alive(epoch, version, currentEpoch, scope)) return { ok: false, message: '' }
+        if (!alive(epoch, version, currentEpoch, scope) || cancelled?.()) return { ok: false, message: '' }
         const candidates = parseWorkspaceCandidatePage(raw, turnId)
         workspaceCandidates.value = { ...workspaceCandidates.value, [turnId]: candidates }
         all.push(...candidates)
       } catch (error) {
-        if (!alive(epoch, version, currentEpoch, scope)) return { ok: false, message: '' }
+        if (!alive(epoch, version, currentEpoch, scope) || cancelled?.()) return { ok: false, message: '' }
         const status = errorStatus(error)
         if (status === 403 || status === 404) {
           workspaceCandidates.value = { ...workspaceCandidates.value, [turnId]: [] }
@@ -648,6 +652,7 @@ export function useWorkspaceLabs(
       cancelled: false,
       epoch: lifetime,
       scopeValue: scope(),
+      selectionSeq: targetSeq,
       promise,
       resolve,
       settled: false,
@@ -668,7 +673,7 @@ export function useWorkspaceLabs(
       const raw = await request.get<unknown>(
         `${base}/${encodeURIComponent(target.appId)}/versions/${target.version}`,
       )
-      if (!alive(op.epoch, op.scopeValue, currentEpoch, scope)) return
+      if (op.cancelled || !alive(op.epoch, op.scopeValue, currentEpoch, scope)) return
       const detail = parseWorkspaceCandidate(raw, target.sourceTurn)
       if (!detail || detail.appId !== target.appId || detail.sourceTurn !== target.sourceTurn
         || detail.version !== target.version) {
@@ -688,7 +693,7 @@ export function useWorkspaceLabs(
       workspaceError.value = message
       setFailedRequest({ kind: 'conflict', instruction: op.instruction, turns: [...op.turns], target: next })
     } catch (error) {
-      if (!alive(op.epoch, op.scopeValue, currentEpoch, scope)) return
+      if (op.cancelled || !alive(op.epoch, op.scopeValue, currentEpoch, scope)) return
       const status = errorStatus(error)
       if (status === 403 || status === 404) {
         clearTargetForSource(target.sourceTurn, '目标实验不可用或无访问权限，修改目标已清除。')
@@ -715,6 +720,7 @@ export function useWorkspaceLabs(
     }
     if (status === 409) {
       await refreshAfterConflict(op, target)
+      if (op.cancelled) return
       finishSubmission(op, { status: 'error', message: workspaceError.value || '实验状态冲突，原版本已保留。' })
       finishOperation(op)
       return
@@ -784,12 +790,14 @@ export function useWorkspaceLabs(
         }
       }
       const current = workspaceTarget.value
-      if (current && current.sourceTurn === nextTarget.sourceTurn && current.appId === nextTarget.appId) {
+      if (current && current.sourceTurn === nextTarget.sourceTurn && current.appId === nextTarget.appId
+        && (current.version === target.version || current.version === nextTarget.version)) {
         workspaceTarget.value = nextTarget
         persistTarget(nextTarget)
       }
       for (const entry of queued) {
-        if (entry.target && entry.target.sourceTurn === target.sourceTurn && entry.target.appId === target.appId) {
+        if (entry.target && entry.target.sourceTurn === target.sourceTurn && entry.target.appId === target.appId
+          && (entry.target.version === target.version || entry.target.version === nextTarget.version)) {
           entry.target = { ...nextTarget }
         }
       }
@@ -869,8 +877,15 @@ export function useWorkspaceLabs(
       } else {
         let intended = op.target
         if (!intended) {
-          const collected = await collectTurnCandidates(op.turns, op.epoch, op.scopeValue)
+          const collected = await collectTurnCandidates(op.turns, op.epoch, op.scopeValue, () => op.cancelled)
           if (!alive(op.epoch, op.scopeValue, currentEpoch, scope) || op.cancelled) return settleCancelled(op)
+          if (targetSeq !== op.selectionSeq) {
+            const message = '修改目标已改变，请重新提交。'
+            workspaceError.value = message
+            finishSubmission(op, { status: 'error', message })
+            finishOperation(op)
+            return
+          }
           if (!collected.ok) {
             if (collected.message) workspaceError.value = collected.message
             finishSubmission(op, { status: 'error', message: collected.message })
@@ -921,9 +936,11 @@ export function useWorkspaceLabs(
           finishOperation(op)
           return
         }
-        if (frame && (saved == null || !frame.settled() || saved !== loaded.target.stateRevision)) {
+        if (frame && (typeof saved !== 'number' || !frame.settled(saved)
+          || saved !== loaded.target.stateRevision)) {
           const message = '实验状态未同步或已改变，请确认最新操作后重新提交。'
           workspaceError.value = message
+          setFailedRequest({ kind: 'conflict', instruction: op.instruction, turns: [...op.turns], target: loaded.target })
           finishSubmission(op, { status: 'error', message })
           finishOperation(op)
           return
@@ -931,7 +948,8 @@ export function useWorkspaceLabs(
         target = loaded.target
         op.target = target
         const current = workspaceTarget.value
-        if (current && current.sourceTurn === target.sourceTurn && current.appId === target.appId) {
+        if (current && current.sourceTurn === target.sourceTurn && current.appId === target.appId
+          && current.version === target.version) {
           workspaceTarget.value = target
           persistTarget(target)
         }
@@ -1115,6 +1133,9 @@ export function useWorkspaceLabs(
 
   async function retryWorkspaceModification(): Promise<WorkspaceModificationOutcome> {
     if (inFlight) return { status: 'queued', target: inFlight.target }
+    if (!enabled()) {
+      return { status: 'error', message: '当前对话暂不能修改实验，请先完成等待或恢复对话。' }
+    }
     if (failedRequest) {
       const failed = failedRequest
       clearFailedRequest()
@@ -1129,10 +1150,7 @@ export function useWorkspaceLabs(
           preset,
         )
       }
-      return submitWorkspaceModification(failed.instruction, {
-        turns: failed.turns,
-        target: failed.target,
-      })
+      return startOperation(failed.instruction, failed.turns, failed.target, newRequestId())
     }
     if (queued.length) {
       drainQueue()
