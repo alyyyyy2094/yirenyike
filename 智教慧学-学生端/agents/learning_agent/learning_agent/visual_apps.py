@@ -555,6 +555,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
             prompt += EDIT_GUIDANCE
     if phase == "review":
         prompt += "checks 只使用本轮 slot.acceptance 的 id，不用测试用例名、历史编号或 DOM id。缺乏证据也要逐条返回 unknown。只要有 fail 就给出 fail，否则存在 unknown 则给出 unknown。只有全部有证据通过才可给出 pass。"
+        prompt += "before、intermediate、after 的整数仅为本次画面编号，0 有效。编号不同不能证明算法正确。same_layout_as_run_index 和 same_trace_as_run_index 按从零开始的 runs 下标复用相同证据。"
         prompt += "trace 仅采集部分点击后的 DOM 高亮，不包含每帧，结合事件处理代码核查。"
         prompt += "只返回下列验收编号的 checks，每项一次，每条理由不超过120字。" + json.dumps(
             [c.id for c in slot.acceptance])

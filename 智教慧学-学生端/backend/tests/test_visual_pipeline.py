@@ -953,3 +953,30 @@ def test_local_diagnosis_reference_cannot_replace_server_evidence(monkeypatch):
     context = {"diagnosis": {"summary": "合成观察"}, "diagnosis_context": {"local_observation_refs": ["obs1"]}}
     with pytest.raises(pipeline.UnknownEvidenceReference):
         asyncio.run(pipeline.generate(dict(stu_id=1, instruction="补救", context=context)))
+
+
+def test_review_projection_preserves_image_equality_and_exact_layouts():
+    import copy
+    import json
+
+    runs = [dict(width=width, before="a" * 64, intermediate=None, after="b" * 64,
+                 layout={"text": "实际布局" * 30, "overflow": width == 360},
+                 trace=[{"step": 1}]) for width in (960, 360, 390, 768)]
+    runs[1].update(intermediate="b" * 64, after="a" * 64)
+    evidence = {"cases": [{"name": "原断言"}], "runs": runs}
+    original = copy.deepcopy(evidence)
+    projected = pipeline.review_evidence(evidence)
+    assert evidence == original
+    assert projected["cases"] == original["cases"]
+    rows = projected["runs"]
+    assert len(rows) == len(runs)
+    assert rows[0]["before"] == rows[1]["after"] != rows[1]["intermediate"]
+    assert rows[0]["intermediate"] is None and rows[0]["after"] == rows[1]["intermediate"]
+    assert rows[1]["layout"]["overflow"] is True
+    for index, row in enumerate(rows):
+        assert row["width"] == runs[index]["width"]
+        for key in ("layout", "trace"):
+            source = row.get(f"same_{key}_as_run_index", index)
+            assert source <= index
+            assert rows[source][key] == runs[index][key]
+    assert len(json.dumps(projected, ensure_ascii=False).encode()) < len(json.dumps(original, ensure_ascii=False).encode())

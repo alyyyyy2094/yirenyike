@@ -493,9 +493,22 @@ def restoration_probe(cases, initial, missing, acceptance):
 
 def review_evidence(evidence):
     """跨屏相同轨迹只传一份，保留各屏布局和不同轨迹。"""
-    runs, traces = [], {}
+    runs, traces, layouts, images = [], {}, {}, {}
     for original in evidence["runs"]:
         row = dict(original)
+        # 截图摘要仅用于判断画面是否相同。只在模型请求内用一一对应的短编号，原证据仍保留完整摘要。
+        for field in ("before", "intermediate", "after"):
+            value = row.get(field)
+            if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value):
+                row[field] = images.setdefault(value, len(images))
+        layout = row.get("layout")
+        if isinstance(layout, dict):
+            key = digest(layout)
+            if key in layouts:
+                row.pop("layout")
+                row["same_layout_as_run_index"] = layouts[key]
+            else:
+                layouts[key] = len(runs)
         if row.get("trace"):
             key = digest(row["trace"])
             if key in traces:

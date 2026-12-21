@@ -17,7 +17,8 @@ from sqlalchemy.schema import CreateTable
 
 async def exercise(url):
     from tools.visual_postgres_probe import migrate
-    from app.api import auth, consolidation, knowledge, materials, operation, practice, visual_apps
+    from app.api import auth, consolidation, insights, knowledge, materials, operation, practice, visual_apps
+    from app.models.study_time import StudyTimeLog
     from app.models.course import Course
     from app.models.kg_graph import KgGraph
     from app.models.operation import OperationQuestion, OperationRecord
@@ -40,7 +41,7 @@ async def exercise(url):
     knowledge.async_session = session
     async with engine.begin() as conn:
         await conn.run_sync(migrate, "upgrade")
-        for model in (Student, LearningRun, UserPreference, Course, KgGraph, OperationQuestion,
+        for model in (Student, LearningRun, UserPreference, StudyTimeLog, Course, KgGraph, OperationQuestion,
                       OperationRecord, PersonalKgAttachment, SourceDocument, LearningDiagnosis, ExerciseRecord, Question, LearningTurn):
             await conn.execute(CreateTable(model.__table__, include_foreign_key_constraints=[]))
 
@@ -140,6 +141,8 @@ async def exercise(url):
         selected.routes.extend(r for r in router.routes if r.path in paths and r.methods == {"GET"})
         assert len(selected.routes) == len(paths)
         app.include_router(selected, prefix=prefix, dependencies=[Depends(account_scope)])
+    app.add_api_route("/api/learning/time-log", insights.submit_time_log, methods=["POST"],
+                      dependencies=[Depends(account_scope)])
     app.include_router(materials.router, prefix="/api/materials", dependencies=[Depends(account_scope)])
     app.include_router(auth.router, prefix="/api/auth")
     app.include_router(visual_apps.router, prefix="/api/visual-apps")

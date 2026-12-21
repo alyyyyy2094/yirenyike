@@ -9,6 +9,7 @@ plan_check 的 finding 可带 continues_from 指向更早的验收项 id。双�
 
 内部模型输出校验失败时，503 响应在 X-Visual-Error 为 invalid_output 时可附 X-Visual-Reason，限 json_object、schema、sequence_schema、undeclared_text、contract。首次 tests 失败使用固定分类提示重试一次，未知或重复分类回退通用提示，不向浏览器转发。
 
+教学应用 review 的 runs 内，before、intermediate、after 可为单次请求内的整数画面编号（0 有效），只表达相等关系。same_layout_as_run_index、same_trace_as_run_index 从零起引用前面完全相同的布局、轨迹。原始浏览器证据留在后端，编号变化不证明功能通过。
 教学应用的 tests 阶段在 issues 含 missing_checks 时仅补缺失操作，不套用初测的三例要求。已有用例及断言由后端冻结，追加后完整复验。
 
 教学应用内部响应 usage 的 prompt_tokens 和 completion_tokens 缺失时各自返回 null，后端按未知调用记账并累计已知部分。

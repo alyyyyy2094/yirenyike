@@ -149,6 +149,16 @@ async function run(kind,origin){
     await button(entries[kind][1]).click()
     if(hostOnly){
       await req.waitFor()
+      // 缩短预检等待，在同一合成会话验证学习时长批量上报。
+      const recorded=await page.evaluate(async scene=>{
+        const end=Date.now()
+        const r=await fetch('/api/learning/time-log',{method:'POST',
+          headers:{Authorization:'Bearer '+localStorage.token,'Content-Type':'application/json'},
+          body:JSON.stringify({logs:[{scene,duration_seconds:5,started_at:new Date(end-5000),ended_at:new Date(end)}]})})
+        return r.ok ? (await r.json()).recorded : null
+      },kind==='wrong'?'practice':'knowledge')
+      assert.equal(recorded,1)
+      log('合成时长已写入')
       await shot('host')
       log('宿主入口通过')
       return
