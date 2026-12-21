@@ -259,6 +259,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
     async def test_explanation(self):
         self.body.update(context={"snapshot": {"left": -1}})
         await self.call("explain", {"answer": "左栈为空。"})
+        self.assertIn("不得用教学目标中的初始例题覆盖实际操作", self.prompt)
+        self.assertIn("answer 只写该数值的字符串", self.prompt)
         await self.call("explain", {"answer": "说明", "score": 1}, 503)
 
     async def test_invalid(self):
