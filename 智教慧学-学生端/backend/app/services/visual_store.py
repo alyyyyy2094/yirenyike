@@ -177,7 +177,7 @@ async def run_one():
     from app.services.visual_pipeline import EvidenceIncomplete, VerificationUnavailable, generate
     async with async_session() as db:
         job = await db.scalar(select(Job).where(Job.status.in_(ACTIVE), or_(
-            Job.lease < time(), Job.deadline < time())).order_by(
+            Job.lease <= time(), Job.deadline <= time())).order_by(
             Job.created).limit(1).with_for_update(skip_locked=True))
         if not job:
             return False
@@ -281,16 +281,19 @@ async def run_one():
                     await asyncio.wait([gate_task], timeout=1)
                     if gate_task.done():
                         break
+                    stale = False
                     async with async_session() as db:
                         row = await db.scalar(select(Job).filter_by(
                             id=jid, stu_id=uid, generation=generation).with_for_update())
                         if not row or row.status not in ACTIVE or not lease_valid(row):
-                            gate_task.cancel()
-                            await asyncio.gather(gate_task, return_exceptions=True)
-                            raise TimeoutError
-                        if row.lease - time() < 20:
+                            stale = True
+                        elif row.lease - time() < 20:
                             row.lease = time() + 30
                             await db.commit()
+                    # 先结束持锁事务，再取消外部复验并由 finally 等待清理，避免占用任务行锁。
+                    if stale:
+                        gate_task.cancel()
+                        raise TimeoutError
                 outcome = gate_task.result()
                 gate_task = None
                 gate_outcome = outcome
