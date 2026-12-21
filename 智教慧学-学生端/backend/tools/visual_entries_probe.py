@@ -214,21 +214,31 @@ async def exercise(url):
             await engine.dispose()
 
 
+HOST_KINDS = {"workspace-host", "diagnosis-host", "wrong-host", "material-host"}
+REAL_KINDS = {"workspace", "material", "wrong", "diagnosis"}
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("请启用断言")
     kinds = os.environ["VISUAL_ENTRIES"].split(",")
-    if kinds not in (["preflight"], ["material-host"], ["wrong-host"]):
-        if len(kinds) != len(set(kinds)) or set(kinds) - {"workspace", "material", "wrong", "diagnosis"}:
-            raise ValueError("请指定不重复的入口")
+    if not kinds or len(kinds) != len(set(kinds)) or set(kinds) - ({"preflight"} | REAL_KINDS | HOST_KINDS):
+        raise ValueError("请指定不重复的入口")
+    if set(kinds) & HOST_KINDS and not set(kinds) <= HOST_KINDS:
+        raise ValueError("宿主模式不能与真实来源或预检混用")
     if kinds != ["preflight"]:
         directory = Path(os.environ["VISUAL_EVIDENCE"]).resolve(strict=True)
         if not directory.is_dir() or any(directory.glob("*.jsonl")) or any(directory.glob("*.png")):
             raise ValueError("请为本批指定新的证据目录")
-    cfg = dotenv_values(os.environ["VISUAL_TEST_ENV"], interpolate=False)
-    os.environ.update(DEBUG="true", AI_SERVICE_URL="http://127.0.0.1:1",
-                      AI_SERVICE_TOKEN=cfg["PLANNING_SERVICE_TOKEN"], SERVICE_TOKEN=secrets.token_hex(32),
-                      JWT_SECRET_KEY=secrets.token_hex(32), TEACHING_RUNTIME_GENERATED_VISUALS="on",
-                      PLANNING_AGENT_URL=f"http://127.0.0.1:{int(os.environ['VISUAL_TEST_PORT'])}")
-    from tools.visual_postgres_probe import main
-    main(exercise)
+    if set(kinds) <= HOST_KINDS:
+        # 无模型宿主模式：不读取外部配置、不启动 Agent、不消费任务，全部会话绑定临时库。
+        from tools.visual_runtime_host_probe import main as host_main
+        host_main(kinds)
+    else:
+        cfg = dotenv_values(os.environ["VISUAL_TEST_ENV"], interpolate=False)
+        os.environ.update(DEBUG="true", AI_SERVICE_URL="http://127.0.0.1:1",
+                          AI_SERVICE_TOKEN=cfg["PLANNING_SERVICE_TOKEN"], SERVICE_TOKEN=secrets.token_hex(32),
+                          JWT_SECRET_KEY=secrets.token_hex(32), TEACHING_RUNTIME_GENERATED_VISUALS="on",
+                          PLANNING_AGENT_URL=f"http://127.0.0.1:{int(os.environ['VISUAL_TEST_PORT'])}")
+        from tools.visual_postgres_probe import main
+        main(exercise)
