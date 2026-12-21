@@ -1,5 +1,6 @@
 """教学应用生成、独立审查和有限修复。任务持久化与租约由 visual_store 负责。"""
 import asyncio
+import copy
 import hashlib
 import json
 import os
@@ -17,7 +18,15 @@ from app.services.planning_client import InvalidVisualOutput, PlanningClient
 from app.services.visual_diagnosis import diagnose, failure_summary, run_failure_categories
 from app.services.visual_sequence_trace import replay_sequence
 from app.services.visual_archive import archive_from_detail, merge_requirements
-from app.services.visual_oracle import TRAVERSAL_SCHEMAS, OracleConflict, freeze_cases, reference_cases, traversal_cases
+from app.services.visual_mismatch_audit import align_rows, build_round_audit, operation_path
+from app.services.visual_oracle import (
+    TRAVERSAL_SCHEMAS,
+    OracleConflict,
+    freeze_cases,
+    reference_cases,
+    same_value,
+    traversal_cases,
+)
 from app.services.visual_regression_gate import RegressionBlocked, build_slot_pack
 
 _ROOT = Path(__file__).resolve().parents[3] / "frontend"
@@ -245,8 +254,15 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
     indexed = [dict(step, step_index=n) for n, step in enumerate(item["steps"], 1)]
     probe = dict(item, keys=[key], steps=indexed)
     ledger = await request_ledger(probe)
+    if not isinstance(ledger, dict):
+        raise ReferenceConflict("reference_value", i+1)
     counter = ledger.get("program")
-    if not counter or counter.strip() == program.strip():
+    rule = ledger.get("rule")
+    if (not isinstance(program, str) or not program.strip()
+            or not isinstance(counter, str) or not counter.strip()
+            or counter.strip() == program.strip()
+            or ledger.get("additive") is not True
+            or not isinstance(rule, str) or not rule.strip()):
         raise ReferenceConflict("reference_value", i+1)
     try:
         measured = await isolated_report(dict(program=counter, inputs=[probe]), reference=True)
@@ -255,8 +271,7 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
     if not isinstance(measured, list) or len(measured) != 1 or not isinstance(measured[0], dict):
         raise ReferenceConflict("reference_count", i+1)
     deltas = measured[0].get("deltas")
-    if (ledger.get("additive") is not True or not ledger.get("rule")
-            or not isinstance(deltas, list) or len(deltas) != len(item["steps"])
+    if (not isinstance(deltas, list) or len(deltas) != len(item["steps"])
             or any(type(n) is not int or not 0 <= n <= 1000000 for n in deltas)
             or start + sum(deltas) != new):
         raise ReferenceConflict("reference_value", i+1)
@@ -281,13 +296,52 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
                          original_digest=digest(cases))
 
 
+def _step_signature(steps):
+    if not isinstance(steps, list):
+        return None
+    path = []
+    for step in steps:
+        if not isinstance(step, dict):
+            return None
+        action, selector = step.get("action"), step.get("selector")
+        if action not in ("click", "advance", "select", "fill") or not isinstance(selector, str):
+            return None
+        value = step.get("value", "") if action in ("select", "fill") else ""
+        if not isinstance(value, str):
+            return None
+        path.append((action, selector, value))
+    return tuple(path)
+
+
+def check_input_alignment(inputs, cases):
+    """参考程序输入必须与用例逐项同路径、同键集合，避免错位比较。"""
+    if not isinstance(inputs, list) or not isinstance(cases, list) or len(inputs) != len(cases):
+        raise ReferenceConflict("reference_count")
+    for index, (item, case) in enumerate(zip(inputs, cases), 1):
+        if not isinstance(item, dict) or not isinstance(case, dict):
+            raise ReferenceConflict("reference_fields", index)
+        if "steps" not in item and "keys" not in item:
+            continue
+        expected = case.get("expected")
+        if (not isinstance(expected, dict)
+                or any(type(key) is not str for key in expected)
+                or _step_signature(item.get("steps")) is None
+                or _step_signature(item.get("steps")) != _step_signature(case.get("steps"))
+                or item.get("keys") != sorted(expected)):
+            raise ReferenceConflict("reference_fields", index)
+
+
 async def verify_program(program, inputs, cases, *, capture=None, value_sensitive=False, fields=None):
+    if not isinstance(program, str) or not program.strip():
+        raise ReferenceConflict("reference_execution")
+    check_input_alignment(inputs, cases)
     try:
         outputs = await isolated_report(dict(program=program, inputs=inputs), reference=True)
     except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise VerificationUnavailable("参考执行器不可用") from exc
     if capture:
-        capture(dict(program=program, inputs=inputs, cases=cases, outputs=outputs))
+        capture(dict(program=program, inputs=copy.deepcopy(inputs),
+                     cases=copy.deepcopy(cases), outputs=copy.deepcopy(outputs)))
     if isinstance(outputs, dict) and outputs.get("failed"):
         raise ReferenceConflict("reference_execution")
     if not isinstance(outputs, list) or len(outputs) != len(cases):
@@ -353,20 +407,34 @@ def browser_rows(observations, cases, discover):
     return observations
 
 
-def repair_feedback(failures, cases, reference_count):
+def repair_feedback(failures, cases, reference_count, *, alignment=None):
     """只向修复模型提供定位和复现所需的最小依据，不附带轨迹、页面正文或截图摘要。"""
+    case_list = cases if isinstance(cases, list) else []
     positions = {}
-    for index, case in enumerate(cases if isinstance(cases, list) else [], 1):
+    duplicated = set()
+    for index, case in enumerate(case_list, 1):
         if isinstance(case, dict) and isinstance(case.get("name"), str):
-            positions.setdefault(case["name"], index)
+            name = case["name"]
+            if name in positions:
+                duplicated.add(name)
+            positions.setdefault(name, index)
     reports = []
     for row in failures:
         report = {}
         for key in ("name", "width", "ok", "matched"):
             if key in row:
                 report[key] = row[key]
-        if isinstance(row.get("name"), str) and row["name"] in positions:
-            report["case_index"] = positions[row["name"]]
+        case_index = None
+        if isinstance(alignment, dict):
+            value = alignment.get(id(row))
+            if type(value) is int and 1 <= value <= len(case_list):
+                case_index = value
+        if case_index is None and isinstance(row.get("name"), str):
+            name = row["name"]
+            if name in positions and name not in duplicated:
+                case_index = positions[name]
+        if case_index is not None:
+            report["case_index"] = case_index
         if isinstance(row.get("error"), str):
             report["error"] = row["error"]
         if row.get("unchanged_viewport") is True:
@@ -413,12 +481,13 @@ def restoration_probe(cases, initial, missing, acceptance):
         if (not steps or "restoreAfter" in case or steps[-1]["action"] != "click"
                 or "expected" in steps[-1] or not expected):
             continue
-        if not any(k in initial and initial[k] != value for k, value in expected.items()):
+        if not any(k in initial and not same_value(initial[k], value) for k, value in expected.items()):
             continue
         # 对重建前后分别断言同一预期，不从制品读取答案或改写已有测试。
-        final = dict(steps[-1], expected=expected)
-        return [dict(case, name="重建沙箱并恢复终态", restoreAfter=len(steps),
-                     steps=[*steps[:-1], final])]
+        copied_case = copy.deepcopy(case)
+        final = dict(copied_case["steps"][-1], expected=copy.deepcopy(copied_case["expected"]))
+        return [dict(copied_case, name="重建沙箱并恢复终态", restoreAfter=len(steps),
+                     steps=[*copied_case["steps"][:-1], final])]
     return []
 
 
@@ -714,6 +783,9 @@ async def generate(payload, progress=None):
         return []
     if len(slots) > 4 or (payload.get("previous") and len(slots) != 1):
         raise ValueError("应用数量不匹配")
+    slot_ids = [item.get("id") if isinstance(item, dict) else None for item in slots]
+    if any(type(item) is not str or not item for item in slot_ids) or len(set(slot_ids)) != len(slot_ids):
+        raise ValueError("应用数量不匹配")
     # 证据编号只允许引用服务端投影中的已知事实。
     allowed_refs = set(context.get("evidence_index", {}))
     if any(set(s.get("evidence_refs", ())) - allowed_refs for s in slots):
@@ -740,6 +812,10 @@ async def generate(payload, progress=None):
         # 静态呈现没有交互动作，不能伪造历史回归用例；其余槽以最终冻结用例建私有包。
         static = (slot.get("delivery") == "static" and not slot.get("required_actions")
                   and slot.get("state_schema") not in TRAVERSAL_SCHEMAS)
+
+        def state_contract(item):
+            return {"snapshot_fields": item.get("snapshot_fields") or {},
+                    "shared_stack": item.get("shared_stack")}
         # 首次响应不符合制品协议时没有可供补丁使用的完整代码，按原计划重建。
         while True:
             try:
@@ -761,6 +837,9 @@ async def generate(payload, progress=None):
                 common = {**common, "issues": [hint]}
         common.pop("issues", None)
 
+        def execution_fingerprint(candidate):
+            return digest([candidate["html"], candidate.get("shared_stack"), candidate.get("snapshot_fields")])
+
         async def repair(current, issues):
             if usage["repairs"] >= repair_limit:
                 raise ValueError("修复预算耗尽")
@@ -768,7 +847,10 @@ async def generate(payload, progress=None):
             await stage("repairing")
             try:
                 fixed = await call("repair", artifact=current, issues=issues, **common)
-                if digest(fixed) != digest(current):
+                # 浏览器已给出差异时，只改标题也应走原有的有界重写路径，保留冻结用例。
+                if execution_fingerprint(fixed) != execution_fingerprint(current):
+                    return fixed
+                if not (isinstance(issues, dict) and issues.get("first_failure")) and digest(fixed) != digest(current):
                     return fixed
             except InvalidVisualOutput:
                 pass
@@ -793,9 +875,9 @@ async def generate(payload, progress=None):
             fields = observations["snapshot_fields"]
             check_representation([case["expected"] for case in batch], fields, "test_type")
             spec = await call("reference", observations=observations, **common)
-            if spec.get("contract") != "consistent":
-                raise ReferenceConflict("reference_contract" if spec.get("contract") == "conflict"
-                                        else "reference_unclear")
+            if not isinstance(spec, dict) or spec.get("contract") != "consistent":
+                raise ReferenceConflict("reference_contract" if isinstance(spec, dict)
+                                        and spec.get("contract") == "conflict" else "reference_unclear")
             captured = {}
 
             def keep(record):
@@ -807,8 +889,8 @@ async def generate(payload, progress=None):
                                   **common)
 
             async def verify(candidate):
-                return await verify_program(spec["program"], inputs, candidate, capture=keep,
-                                            value_sensitive=spec.get("value_sensitive", False), fields=fields)
+                return await verify_program(spec.get("program"), inputs, candidate, capture=keep,
+                                            value_sensitive=spec.get("value_sensitive") is True, fields=fields)
 
             try:
                 proof = await verify(batch)
@@ -864,31 +946,86 @@ async def generate(payload, progress=None):
                 return BudgetExceeded("复验或修复额度不足")
             return EvidenceIncomplete(verdict["reason"])
 
-        async def emit_evidence(report, *, stop=None, stop_reason=None, invalid=False):
-            if not payload.get("on_evidence"):
-                return
-            event = dict(report)
-            event["summary"] = failure_summary(
-                report.get("runs") or [], report.get("cases") or [],
-                stop=stop, stop_reason=stop_reason, invalid=invalid)
-            await payload["on_evidence"](slot["id"], event)
-
         supplemental = False
         pending_checks = []
         initial = None
         dynamic = {}
         frozen = None
+        frozen_contract = None
         cases = None
         reference = None
+        model_cases = []
+        supplement_cases = []
+        case_origins = []
+        audit_round = 0
         seen = set()
         audit_cache = None
+
+        def reference_meta():
+            if isinstance(reference, list) and reference:
+                return "verified", "dedicated_reference", len(reference)
+            if isinstance(dynamic, dict) and dynamic:
+                if dynamic.get("basis") != "dynamic_crosscheck":
+                    return "unknown", "unknown", 0
+                total = 0
+                node = dynamic
+                for _ in range(8):
+                    if not isinstance(node, dict):
+                        break
+                    checked = node.get("checked_count")
+                    if type(checked) is int and checked >= 0:
+                        total += checked
+                    node = node.get("supplement") if isinstance(node.get("supplement"), dict) else None
+                return "verified", "dynamic_crosscheck", total
+            return "not_run", "none", 0
+
+        def audit_origins(target):
+            if not isinstance(target, list):
+                return None
+            references = reference if isinstance(reference, list) else []
+            origins = case_origins if isinstance(case_origins, list) else []
+            combined = ["reference"] * len(references) + list(origins)
+            if len(combined) == len(target):
+                return combined
+            if len(origins) == len(target):
+                return list(origins)
+            return None
+
+        async def emit_evidence(report, *, stop=None, stop_reason=None, invalid=False):
+            if not payload.get("on_evidence"):
+                return
+            nonlocal audit_round
+            event = dict(report)
+            event["summary"] = failure_summary(
+                report.get("runs") or [], report.get("cases") or [],
+                stop=stop, stop_reason=stop_reason, invalid=invalid)
+            audit_round += 1
+            if frozen is not None:
+                audit_cases = frozen.cases
+            elif isinstance(cases, list):
+                audit_cases = cases
+            elif isinstance(report.get("cases"), list):
+                audit_cases = report.get("cases")
+            else:
+                audit_cases = []
+            status, basis, checked = reference_meta()
+            event["mismatch_audit"] = build_round_audit(
+                report, cases=audit_cases, origins=audit_origins(audit_cases),
+                reference=reference if isinstance(reference, list) else None,
+                model=model_cases, historical=None, supplement=supplement_cases,
+                reference_status=status, reference_basis=basis,
+                reference_checked=checked, round_number=audit_round)
+            await payload["on_evidence"](slot["id"], event)
+
         while True:
             if (product["slot_id"], product["plan_hash"], product["runtime_version"],
                 product["state_schema"]) != (slot["id"], plan_hash, "2", slot["state_schema"]):
                 raise ValueError("制品与计划不一致")
+            if frozen_contract is not None and not same_value(state_contract(product), frozen_contract):
+                raise ValueError("修复不得改写状态表示契约")
             html = product["html"]
             # 预检失败也计入重复检测，避免标题变化或来回切换掩盖同一无效制品。
-            fingerprint = digest([html, product.get("shared_stack"), product.get("snapshot_fields")])
+            fingerprint = execution_fingerprint(product)
             if fingerprint in seen:
                 raise RepeatedArtifact("修复未改变制品")
             seen.add(fingerprint)
@@ -915,6 +1052,9 @@ async def generate(payload, progress=None):
                 if (slot["delivery"] == "static" and not slot["required_actions"]
                         and slot["state_schema"] not in TRAVERSAL_SCHEMAS):
                     cases = [dict(name="静态呈现", steps=[], expected={})]
+                    model_cases = []
+                    supplement_cases = []
+                    case_origins = ["unknown"]
                 else:
                     # 探测不属于冻结用例验证，独立回调只接收固定状态。
                     discovery = payload.get("on_discovery")
@@ -948,9 +1088,18 @@ async def generate(payload, progress=None):
                                             issues=tests_retry_issues(exc.reason)))["cases"]
                     if slot.get("risk") == "high" and not reference:
                         dynamic = await crosscheck(cases)
+                    if isinstance(cases, list):
+                        model_cases = list(cases)
+                        case_origins = ["model_tests"] * len(cases)
+                    else:
+                        model_cases = []
+                        case_origins = []
+                    supplement_cases = []
             if frozen is None:
                 frozen = freeze_cases(reference, cases, static=(
                     slot["delivery"] == "static" and not slot.get("required_actions")))
+                if frozen_contract is None:
+                    frozen_contract = state_contract(product)
             evidence = None
             verdict = None
             action = None
@@ -1014,7 +1163,7 @@ async def generate(payload, progress=None):
                                     terminal = EvidenceIncomplete("补测后仍缺少验收证据")
             except ActionFailure as exc:
                 invalid = True
-                evidence = {"error": str(exc)[:150], "cases": cases}
+                evidence = {"error": str(exc)[:150], "cases": frozen.cases}
                 verdict = decide("browser", error="artifact_invalid")
                 if verdict["action"] == "stop":
                     terminal = stop_error(verdict)
@@ -1022,16 +1171,16 @@ async def generate(payload, progress=None):
                     action = verdict["action"]
             except VerificationUnavailable as exc:
                 invalid = True
-                evidence = {"error": str(exc), "cases": cases}
+                evidence = {"error": str(exc), "cases": frozen.cases}
                 verdict = {"action": "stop", "reason": "verification_unavailable",
                            "category": "verification_unavailable"}
                 terminal = exc
             except BudgetExceeded:
-                await emit_evidence(evidence or {"cases": cases}, stop_reason="budget_insufficient")
+                await emit_evidence(evidence or {"cases": frozen.cases}, stop_reason="budget_insufficient")
                 raise
             except Exception:
                 reason = "browser_error" if evidence is None else "unknown_error"
-                await emit_evidence(evidence or {"cases": cases}, stop_reason=reason, invalid=True)
+                await emit_evidence(evidence or {"cases": frozen.cases}, stop_reason=reason, invalid=True)
                 raise
             await emit_evidence(evidence, stop=verdict, stop_reason=terminal_reason, invalid=invalid)
             if terminal is not None:
@@ -1041,7 +1190,13 @@ async def generate(payload, progress=None):
             if "runs" in evidence:
                 failures = [r for r in evidence["runs"] if not r["ok"]]
                 if failures:
-                    evidence = repair_feedback(failures, cases, len(reference))
+                    frozen_cases = frozen.cases
+                    indices = align_rows(evidence["runs"], frozen_cases)
+                    alignment = {id(row): index for row, index in zip(evidence["runs"], indices)
+                                 if index is not None}
+                    evidence = repair_feedback(failures, frozen_cases,
+                                               len(reference) if isinstance(reference, list) else 0,
+                                               alignment=alignment)
             if action == "supplement":
                 missing = [c for c in checks if c["status"] == "unknown"]
                 if supplemental or not initial or not missing:
@@ -1051,29 +1206,40 @@ async def generate(payload, progress=None):
                 await stage("validating")
                 more = (await call("tests", artifact=product, observations=initial,
                                    issues=dict(missing_checks=missing, existing=cases), **common))["cases"]
-                # 与冻结器使用相同动作语义。点击的 value 或用例改名不是新证据。
-                def actions(case):
-                    path = []
-                    for index, step in enumerate(case["steps"], 1):
-                        kind = step["action"]
-                        value = step.get("value", "") if kind in ("fill", "select") else ""
-                        path.append((kind, step["selector"], value))
-                        if step.get("expected") is not None and index == case.get("restoreAfter"):
-                            path.append(("restore",))
-                    return tuple(path)
+                # 过滤改名重复之前，先核对全批前缀断言，不得丢弃同路径冲突。
+                restoration = restoration_probe(frozen.cases, initial["initial"], missing, slot["acceptance"])
+                freeze_cases(reference, cases + more + restoration)
 
-                # 独立参考也已执行过，模型不能通过改名重复提交这些操作。
-                existing = {actions(c) for c in frozen.cases}
-                extra = [c for c in more if actions(c) not in existing]
-                restoration = restoration_probe(cases, initial["initial"], missing, slot["acceptance"])
-                restoration = [c for c in restoration if actions(c) not in existing]
-                if not extra and not restoration:
+                def signature(case):
+                    # 经冻结器确认同路径同字段值一致，仍须保留互补字段及中间检查点。
+                    return (operation_path(case), tuple(sorted(case["expected"])),
+                            tuple(tuple(sorted(step.get("expected", {}))) for step in case["steps"]))
+
+                existing = {signature(case) for case in frozen.cases}
+                original_paths = {key[0] for key in existing}
+
+                def unique_cases(candidates):
+                    unique = []
+                    for case in candidates:
+                        key = signature(case)
+                        if key[0] is None:
+                            raise EvidenceIncomplete("补测动作路径无效")
+                        if key not in existing:
+                            unique.append(case)
+                            existing.add(key)
+                    return unique
+
+                extra = unique_cases(more)
+                restoration = unique_cases(restoration)
+                if not any(operation_path(case) not in original_paths for case in extra + restoration):
                     raise EvidenceIncomplete("补测未提供新动作")
                 if dynamic and extra:
                     dynamic["supplement"] = await crosscheck(extra)
                 extra.extend(restoration)
                 pending_checks = []
                 cases = cases + extra
+                case_origins = case_origins + ["supplement"] * len(extra)
+                supplement_cases.extend(extra)
                 frozen = freeze_cases(reference, cases)
                 # 只增加测试，原制品原样复跑一次；后续再次缺证据直接停止。
                 seen.remove(fingerprint)
@@ -1081,7 +1247,7 @@ async def generate(payload, progress=None):
             if action != "repair":
                 raise EvidenceIncomplete("缺少可执行的诊断结论")
             if "review" in evidence:
-                evidence = {"review": evidence["review"], "examples": cases,
+                evidence = {"review": evidence["review"], "examples": frozen.cases,
                             "observed": [r["layout"] for r in runs[:2]]}
             product = await repair(product, evidence)
 

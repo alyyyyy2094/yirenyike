@@ -8,6 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, f
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport
 from .settings import ModelSettings
+from .visual_edit_repair import (
+    EDIT_GUIDANCE,
+    REPAIR_GUIDANCE,
+    analyze_repair,
+    build_edit_brief,
+    validate_compose_edit,
+    validate_repair_result,
+)
 
 
 logger = logging.getLogger("learning_agent.access")
@@ -453,6 +461,20 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         raise ValueError("缺少制品")
     prompt = _COMMON + _ROLES[phase]
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
+    edit_brief = None
+    if phase == "compose" and request.previous is not None:
+        edit_brief = build_edit_brief(request.previous, request.intent, request.slot, request.context)
+        if edit_brief:
+            data["edit_brief"] = edit_brief
+    if phase == "repair":
+        organized = analyze_repair(request.issues, request.artifact, request.slot,
+                                   request.intent, request.context, request.previous)
+        data["repair_brief"] = organized["brief"]
+        if "issues" in data or request.issues is not None:
+            data["issues"] = organized["issues"]
+        if isinstance(data.get("previous"), dict):
+            data["previous"] = {key: value for key, value in data["previous"].items()
+                                if key != "artifact"}
     if phase == "plan_check":
         # 历史要求先列出，最后给出唯一待判定的当前计划，避免把旧版误当修订结果。
         data = {key: data[key] for key in ("instruction", "intent", "observations", "slot") if key in data}
@@ -475,18 +497,21 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     if phase == "reference" and request.observations.get("recheck"):
         prompt += "前次复算程序无法提供完整且可执行的结果。独立重建函数，重新逐项检查字段投影、输入动作和状态类型。"
     if phase == "repair":
-        if request.artifact.get("html") and isinstance(request.issues, dict):
+        artifact_data = request.artifact if isinstance(request.artifact, dict) else {}
+        if (isinstance(artifact_data.get("html"), str) and artifact_data.get("html")
+                and isinstance(request.issues, dict)):
             prompt = _COMMON + """你负责修复制品中的具体错误，不能修改验收预期或移除功能。
 根据失败记录修复算法、渲染、事件或快照。注意 review.checks 中的反例。优先只返回
 {"changes":[{"before":"原始连续子串","after":"替换后的子串"}]}。
 每个 before 必须逐字复制制品 HTML 中唯一出现的片段，按顺序替换，每处都必须实际改变。
 涉及多个视图时，修复根因并同步关联视图。禁止针对用例分支。不要输出解释。
 如必须重写，则按以下完整制品规范输出，不能同时返回 changes。""" + _BUILD
-            data = {"issues": data.pop("issues"), **data}
+            data = {"issues": data.pop("issues", {}), **data}
         prompt += ("优先定位 issues 中 first_failure 的错误，逐条检查缺失或类型错误的键。"
                    "禁止原样返回。不允许更改原控件、状态键或验证输入；修复真实逻辑与实际快照。"
                    "不得改写 snapshot_fields 及其 fields 嵌套字段形状，不得删除断言或把深度比较改成局部匹配；"
                    "对象与对象数组严格按声明字段修复。")
+        prompt += REPAIR_GUIDANCE
     if phase in {"compose", "repair"} and slot.state_schema == "shared.stack.v1":
         prompt += "本次必须首先输出 shared_stack 映射对象，再输出 title、snapshot_fields 和 html；shared_stack 与 title、snapshot_fields、html 同为顶层字段。快照必须独立投影物理数组（如 slots.map(x=>x?.val??null)），严格只含数字和 null，不能是对象或字符串。数字输入框请使用 valueAsNumber 并校验 Number.isFinite，禁止把 input.value 字符串直接写入数组。渲染标签与数值模型分开，恢复快照后也保持数值类型。每次操作（含拒绝、复位）必须上报 LearningUI.stateChanged({cells,top1,top2,ok,removed})，shared_stack.accepted 必须为 ok，成功时 ok=true，拒绝时 ok=false。removed 仅成功弹出时为弹出的数字，其余为 null。"
     if phase == "tests" and request.observations and not request.artifact.get("shared_stack"):
@@ -526,6 +551,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
             prompt += "先显式填数字，核对 shared_stack 指定键名和数字类型，仅比较操作涉及的指针与结果。"
     if phase == "compose" and request.previous:
         prompt += "基于 previous.artifact 的原始 HTML 做最小必要修改，并返回完整制品。保留原有选择器、快照协议、恢复行为和所有未被明确替代的功能。仅本轮明确新增或替代的状态表示按同一规范声明，不得删改 previous.artifact 中未变的 snapshot_fields 声明与字段形状。区分基版当前操作快照与初始状态，不可把当前操作硬编码成复位初态。"
+        if edit_brief is not None:
+            prompt += EDIT_GUIDANCE
     if phase == "review":
         prompt += "checks 只使用本轮 slot.acceptance 的 id，不用测试用例名、历史编号或 DOM id。缺乏证据也要逐条返回 unknown。只要有 fail 就给出 fail，否则存在 unknown 则给出 unknown。只有全部有证据通过才可给出 pass。"
         prompt += "trace 仅采集部分点击后的 DOM 高亮，不包含每帧，结合事件处理代码核查。"
@@ -745,16 +772,22 @@ def _parse_completion(phase, request, slot, completion):
     except ValueError as exc:
         raise _MalformedObject() from exc
     if phase == "repair" and "changes" in raw:
-        html = request.artifact["html"]
+        artifact = request.artifact if isinstance(request.artifact, dict) else {}
+        html = artifact.get("html")
+        title = artifact.get("title")
+        if not isinstance(html, str) or not html or not isinstance(title, str) or not title:
+            raise ValueError("修复缺少原制品字段")
         for change in Patch.model_validate(raw).changes:
             if html.count(change.before) != 1 or change.before == change.after:
                 raise ValueError("修复位置必须唯一且内容有变更")
             html = html.replace(change.before, change.after, 1)
             if len(html.encode()) > 65536:
                 raise ValueError("修复制品过大")
-        raw = dict(title=request.artifact["title"], html=html,
-                   shared_stack=request.artifact.get("shared_stack"),
-                   snapshot_fields=request.artifact.get("snapshot_fields", {}))
+        fields = artifact.get("snapshot_fields")
+        if not isinstance(fields, dict):
+            fields = {}
+        raw = dict(title=title, html=html,
+                   shared_stack=artifact.get("shared_stack"), snapshot_fields=fields)
     parsed = _TYPES[phase].model_validate(raw)
     result = parsed.model_dump()
     if isinstance(parsed, Planning):
@@ -815,7 +848,9 @@ def _parse_completion(phase, request, slot, completion):
         if len(json.dumps(result["snapshot_fields"], ensure_ascii=False).encode()) > 8192:
             raise ValueError("状态字段说明过大")
         if phase == "repair":
-            old = request.artifact.get("snapshot_fields") or {}
+            old = request.artifact.get("snapshot_fields")
+            if not isinstance(old, dict):
+                old = {}
             if result["snapshot_fields"] and result["snapshot_fields"] != old:
                 raise ValueError("修复不得改写状态表示契约")
             result["snapshot_fields"] = old
@@ -823,6 +858,10 @@ def _parse_completion(phase, request, slot, completion):
             raise ValueError("制品过大")
         result.update(slot_id=slot.id, plan_hash=request.plan_hash, runtime_version="2",
                       state_schema=slot.state_schema)
+        if phase == "compose" and request.previous is not None:
+            validate_compose_edit(request.previous, request.intent, request.slot, request.context, result)
+        elif phase == "repair":
+            validate_repair_result(request.artifact, request.intent, request.slot, request.context, result)
     elif isinstance(parsed, Review):
         if _unique(parsed.checks) != _unique(slot.acceptance):
             raise ValueError("审查条件不完整")

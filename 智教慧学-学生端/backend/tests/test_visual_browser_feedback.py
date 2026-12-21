@@ -827,7 +827,8 @@ def test_supplement_restoration_checkpoint_and_frozen_cases(monkeypatch):
     assert result["verification"]["usage"]["repairs"] == 0
 
 
-def test_generate_repair_freezes_cases_and_keeps_accounting(monkeypatch):
+@pytest.mark.parametrize("title_only", [False, True])
+def test_generate_repair_freezes_cases_and_keeps_accounting(monkeypatch, title_only):
     slot = slot_def("s", acceptance=[{"id": "c", "check": "计数一致"}])
     cases = make_cases(2)
     recorder = UsageRecorder()
@@ -845,6 +846,10 @@ def test_generate_repair_freezes_cases_and_keeps_accounting(monkeypatch):
                 "usage": {"prompt_tokens": 10, "completion_tokens": 2},
             }
         if phase in ("compose", "repair"):
+            if phase == "repair" and title_only:
+                if isinstance(payload["issues"], dict):
+                    return dict(payload["artifact"], title="只改标题", usage={"prompt_tokens": 18, "completion_tokens": 6})
+                assert payload["issues"][1] == model.calls[3]["payload"]["issues"]
             title = "初版" if phase == "compose" else "修复版"
             return {
                 "html": f"<div>{title}</div>",
@@ -901,7 +906,7 @@ def test_generate_repair_freezes_cases_and_keeps_accounting(monkeypatch):
 
     monkeypatch.setattr(pipeline, "inspect_browser", browser)
     result = asyncio.run(pipeline.generate(payload_for(recorder, on_evidence=evidence)))
-    assert [call["phase"] for call in model.calls] == ["plan", "compose", "tests", "repair", "review"]
+    assert [call["phase"] for call in model.calls] == ["plan", "compose", "tests"] + ["repair"] * (1 + title_only) + ["review"]
     assert suites[0] == suites[1]
     assert len(events) == 2
     assert events[0][1]["summary"]["category"] == "snapshot_mismatch"
@@ -923,11 +928,11 @@ def test_generate_repair_freezes_cases_and_keeps_accounting(monkeypatch):
         model,
         recorder,
         {"calls": 0, "tokens": 0, "repairs": 0},
-        repairs_added=1,
+        repairs_added=1 + title_only,
         final_usage=result[0]["verification"]["usage"],
     )
-    assert expected["calls"] == 5
-    assert final["tokens"] == 12 + 16 + 10 + 24 + 20 == 82
+    assert expected["calls"] == 5 + title_only
+    assert final["tokens"] == 82 + 24 * title_only
 
 
 def test_generate_multi_slot_events_and_billing(monkeypatch):

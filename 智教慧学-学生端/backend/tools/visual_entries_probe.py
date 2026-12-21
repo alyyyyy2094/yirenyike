@@ -10,14 +10,18 @@ from pathlib import Path
 
 import uvicorn
 from dotenv import dotenv_values
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateTable
 
 
 async def exercise(url):
     from tools.visual_postgres_probe import migrate
-    from app.api import auth, materials, visual_apps
+    from app.api import auth, consolidation, knowledge, materials, operation, practice, visual_apps
+    from app.models.course import Course
+    from app.models.kg_graph import KgGraph
+    from app.models.operation import OperationQuestion, OperationRecord
+    from app.models.consolidation import UserPreference
     from app.core.account_scope import account_scope, install_account_filters
     from app.models.personal_attachment import PersonalKgAttachment
     from app.models.learning_run import LearningRun, LearningDiagnosis
@@ -33,9 +37,11 @@ async def exercise(url):
     engine = create_async_engine(url)
     session = async_sessionmaker(engine, expire_on_commit=False)
     visual_store.async_session = session
+    knowledge.async_session = session
     async with engine.begin() as conn:
         await conn.run_sync(migrate, "upgrade")
-        for model in (Student, LearningRun, PersonalKgAttachment, SourceDocument, LearningDiagnosis, ExerciseRecord, Question, LearningTurn):
+        for model in (Student, LearningRun, UserPreference, Course, KgGraph, OperationQuestion,
+                      OperationRecord, PersonalKgAttachment, SourceDocument, LearningDiagnosis, ExerciseRecord, Question, LearningTurn):
             await conn.execute(CreateTable(model.__table__, include_foreign_key_constraints=[]))
 
     password = secrets.token_hex(16)
@@ -45,6 +51,7 @@ async def exercise(url):
         uid = student.stu_id
         text = "队列先进先出。依次入队7、8，再出队一次，剩余8。"
         db.add_all([
+            Course(course_id=1, owner_id=uid, course_name="数据结构"),
             SourceDocument(id=1, owner_id=uid, kg_graph_id=1, filename="队列笔记", content=text),
             LearningTurn(id="turn-1", stu_id=uid, conversation_id="probe", request_id="ask-1",
                          payload_hash="a"*64, status="finished", input={"message": "演示队列的先进先出操作。"}),
@@ -52,7 +59,8 @@ async def exercise(url):
                      question_difficulty=1, kg_node_name="队列", question_answer="8",
                      question_description="空队列依次入队7、8，再出队一次，剩余哪个元素？",
                      question_explanation=text),
-            ExerciseRecord(do_id=1, stu_id=uid, question_id=1, do_isTrue=False, do_stu_answer="7"),
+            ExerciseRecord(do_id=1, stu_id=uid, question_id=1, course_id=1, question_type="填空题",
+                           question_difficulty=1, kg_node_name="队列", do_score=0, do_isTrue=False, do_stu_answer="7"),
             LearningRun(id="run-1", stu_id=uid, course_id=1, kg_id=1, node_uid="00000000-0000-4000-8000-000000000001", node_name="队列",
                         status="completed", scope="node", minutes=10, goal="理解先进先出"),
             LearningDiagnosis(id="diag-1", run_id="run-1", attempt_id="attempt-1", stu_id=uid,
@@ -97,7 +105,8 @@ async def exercise(url):
                          checks=[c["status"] for c in review.get("checks", [])],
                          verdict=review.get("verdict"),
                          passed=sum(r.get("ok") is True for r in rows if isinstance(r, dict)),
-                         summary=report.get("summary"))
+                         summary=report.get("summary"),
+                         mismatch_audit=report.get("mismatch_audit"))
             with (Path(os.environ["VISUAL_EVIDENCE"]) / "checks.jsonl").open("a", encoding="utf8") as out:
                 print(json.dumps(entry), file=out)
 
@@ -120,6 +129,17 @@ async def exercise(url):
     visual_pipeline.generate = traced
     app = FastAPI()
     install_account_filters()
+    # 只暴露宿主初始化和定位所需的只读接口，图谱列表绑定本次临时库。
+    for router, prefix, paths in (
+        (consolidation.router, "/api", {"/preferences"}),
+        (practice.router, "/api/practice", {"/courses", "/wrong-records/grouped", "/question-status"}),
+        (operation.router, "/api/operation", {"/status"}),
+        (knowledge.router, "/api/knowledge", {"/graphs"}),
+    ):
+        selected = APIRouter()
+        selected.routes.extend(r for r in router.routes if r.path in paths and r.methods == {"GET"})
+        assert len(selected.routes) == len(paths)
+        app.include_router(selected, prefix=prefix, dependencies=[Depends(account_scope)])
     app.include_router(materials.router, prefix="/api/materials", dependencies=[Depends(account_scope)])
     app.include_router(auth.router, prefix="/api/auth")
     app.include_router(visual_apps.router, prefix="/api/visual-apps")
@@ -179,7 +199,7 @@ async def exercise(url):
                         print(json.dumps(row), file=out)
             if proc.returncode:
                 raise RuntimeError("浏览器联调未全部通过")
-            if os.environ["VISUAL_ENTRIES"] == "material-host":
+            if os.environ["VISUAL_ENTRIES"] in ("material-host", "wrong-host"):
                 return
             if verified != 2 * len(os.environ["VISUAL_ENTRIES"].split(",")) or verified != len(receipts):
                 raise RuntimeError("数据库快照与浏览器保存回执未逐版对应")
@@ -195,7 +215,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("请启用断言")
     kinds = os.environ["VISUAL_ENTRIES"].split(",")
-    if kinds not in (["preflight"], ["material-host"]):
+    if kinds not in (["preflight"], ["material-host"], ["wrong-host"]):
         if len(kinds) != len(set(kinds)) or set(kinds) - {"workspace", "material", "wrong", "diagnosis"}:
             raise ValueError("请指定不重复的入口")
     if kinds != ["preflight"]:

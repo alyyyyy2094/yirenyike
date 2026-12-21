@@ -1,7 +1,8 @@
+import { navigateMaterialExperiment, navigateWrongRecordsExperiment } from '../../visual-entry-sources/hostNavigationSteps.mjs'
 // 仅配合 tools.visual_entries_probe 使用，真实组件与本机 API，禁止替换网络响应。
 import { observeActivation, clickStable } from './observeActivation.mjs'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createServer } from 'vite'
@@ -10,8 +11,8 @@ import { chromium } from 'playwright'
 
 const [port, dir, ...kinds] = process.argv.slice(2)
 const password = readFileSync(0, 'utf8')
-const hostOnly = kinds.length===1 && kinds[0]==='material-host'
-if(hostOnly) kinds[0]='material'
+const hostOnly = kinds.length===1 && ['material-host','wrong-host'].includes(kinds[0])
+if(hostOnly) kinds[0]=kinds[0].split('-')[0]
 const entries = {
   workspace: ['turn-1','互动实验','按工作台原始要求。'],
   wrong: ['1','对照纠错','保留原题，对照本人错误答案与正确演示，推测标明推测。'],
@@ -23,7 +24,7 @@ assert.ok(kinds.length && kinds.every(k=>Object.hasOwn(entries,k)))
 const cache = mkdtempSync(join(tmpdir(),'lab-live-'))
 const server = await createServer({
   configFile:false, envFile:false, cacheDir:cache, resolve:{alias:{'@':resolve('src')}},
-  server:{host:'127.0.0.1',port:0,strictPort:false,proxy:{'/api':'http://127.0.0.1:'+port}},
+  server:{fs:{allow:[resolve('.'),realpathSync('node_modules/@fontsource/inconsolata')]},host:'127.0.0.1',port:0,strictPort:false,proxy:{'/api':'http://127.0.0.1:'+port}},
   plugins:[vue(),{name:'live-lab',configureServer(s){
     s.middlewares.use(async(req,res,next)=>{
       if(req.url!='/lab')return next()
@@ -33,10 +34,7 @@ const server = await createServer({
       import {createApp,h} from 'vue'
       import Lab from '/src/features/visual-apps/VisualLab.vue'
       const kind=location.hash.slice(1)
-      if(kind==='material'){
-        const {default:Panel}=await import('/src/components/knowledge/MaterialsPanel.vue')
-        createApp(Panel).mount('#app')
-      }else if(kind)createApp({render:()=>h(Lab,{kind,id:${JSON.stringify(entries)}[kind][0]})}).mount('#app')
+      if(kind)createApp({render:()=>h(Lab,{kind,id:${JSON.stringify(entries)}[kind][0]})}).mount('#app')
       </script></body></html>`))
     })
   }}],
@@ -54,7 +52,7 @@ async function run(kind,origin){
   }
   const shot=name=>page.screenshot({path:join(dir,kind+'-'+name+'.png'),fullPage:true})
   const button=name=>page.getByRole('button',{name,exact:true})
-  const lab=page.locator('article').first()
+  const lab=page.locator('.lab article').first()
   const frame=lab.frameLocator('iframe')
   const req=page.getByLabel('实验要求')
   let last=''
@@ -129,18 +127,30 @@ async function run(kind,origin){
       localStorage.token=(await r.json()).access_token
     },password)
     log('登录')
-    await page.goto(origin+'/lab#'+kind)
-    await page.reload()
-    if(kind==='material'){
-      await button('查看原文').click()
-      await page.locator('.md-card').filter({hasText:'队列先进先出'}).waitFor()
-      log('资料原文已打开')
+    async function reopen(){
+      await page.reload()
+      if(kind==='wrong'){
+        await page.locator('.course-shell').waitFor()
+        await navigateWrongRecordsExperiment(page,{recordStem:'空队列依次入队7、8'})
+        assert.equal(new URL(page.url()).pathname,'/student/practice')
+        log('错题记录已打开')
+      }
+      if(kind==='material'){
+        await page.locator('.course-shell').waitFor()
+        await navigateMaterialExperiment(page,{filename:'队列笔记'})
+        assert.equal(new URL(page.url()).pathname,'/student/library')
+        await page.locator('.md-card').filter({hasText:'队列先进先出'}).waitFor()
+        log('资料原文已打开')
+      }
     }
+    const routed=['wrong','material'].includes(kind)
+    await page.goto(routed ? origin+'/student/library' : origin+'/lab#'+kind)
+    await reopen()
     await button(entries[kind][1]).click()
     if(hostOnly){
       await req.waitFor()
       await shot('host')
-      log('资料宿主入口通过')
+      log('宿主入口通过')
       return
     }
     await req.fill(entries[kind][2]+'只做一个可操作的先进先出队列，从空队列开始，可复位。输入框id=value，入队按钮id=enqueue，出队按钮id=dequeue，快照queue为从队首到队尾的整数数组。队列内容显示在id=items，支持恢复。')
@@ -154,12 +164,7 @@ async function run(kind,origin){
     await button('收藏').click()
     await button('取消收藏').waitFor()
     log('收藏')
-    await page.reload()
-    if(kind==='material'){
-      await button('查看原文').click()
-      await page.locator('.md-card').filter({hasText:'队列先进先出'}).waitFor()
-      log('资料原文已打开')
-    }
+    await reopen()
     await button('取消收藏').waitFor()
     await frame.locator('#items').filter({hasText:'28'}).waitFor()
     await shot('restored')

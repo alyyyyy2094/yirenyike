@@ -9,6 +9,10 @@ class OracleConflict(RuntimeError):
     """运行前测试本身不一致，不应驱动制品修复。"""
 
 
+class _RestoreConflict(OracleConflict, ValueError):
+    """恢复检查点非法，同时保持历史调用方的 ValueError 兼容。"""
+
+
 @dataclass(frozen=True)
 class FrozenCases:
     _payload: str
@@ -38,10 +42,58 @@ def _same_value(left, right):
     return left == right
 
 
+def same_value(left, right):
+    """对外提供与冻结器一致的类型感知值比较，供管线与审计复用。"""
+    return _same_value(left, right)
+
+
+def _validate_expected_value(value, depth=0):
+    """拒绝非字符串对象键、非有限数值与不可 JSON 化的值，避免序列化时类型混同。"""
+    if depth > 128:
+        raise OracleConflict("验证用例不能安全序列化")
+    if value is None or type(value) in (bool, int, str):
+        return
+    if type(value) is float:
+        if value != value or value in (float("inf"), float("-inf")):
+            raise OracleConflict("验证用例不能安全序列化")
+        return
+    if type(value) is list:
+        for item in value:
+            _validate_expected_value(item, depth + 1)
+        return
+    if type(value) is dict:
+        for key, item in value.items():
+            if type(key) is not str:
+                raise OracleConflict("用例预期键必须为字符串")
+            _validate_expected_value(item, depth + 1)
+        return
+    raise OracleConflict("验证用例不能安全序列化")
+
+
+def _validate_case_payload(case):
+    if not isinstance(case, dict):
+        return
+    steps = case.get("steps")
+    if "restoreAfter" in case:
+        position = case["restoreAfter"]
+        if (type(position) is not int or not isinstance(steps, list)
+                or not 1 <= position <= len(steps) or not isinstance(steps[position - 1], dict)
+                or not isinstance(steps[position - 1].get("expected"), dict)):
+            raise _RestoreConflict("恢复检查点无效")
+    if isinstance(case.get("expected"), dict):
+        _validate_expected_value(case["expected"])
+    if isinstance(steps, list):
+        for step in steps:
+            if isinstance(step, dict) and "expected" in step and isinstance(step["expected"], dict):
+                _validate_expected_value(step["expected"])
+
+
 def freeze_cases(reference: list[dict], cases: list[dict], *, static=False) -> FrozenCases:
     """按实际动作前缀核对独立参考、动态用例的交集，绝不取制品输出当作预期。"""
     if not isinstance(reference, list) or not isinstance(cases, list) or not (reference or cases):
         raise OracleConflict("验证用例缺失")
+    for case in list(reference) + list(cases):
+        _validate_case_payload(case)
     try:
         payload = json.dumps(reference + cases, sort_keys=True, allow_nan=False, separators=(",", ":"))
     except (ValueError, TypeError, RecursionError) as exc:
@@ -52,6 +104,8 @@ def freeze_cases(reference: list[dict], cases: list[dict], *, static=False) -> F
         if not isinstance(expected, dict):
             raise OracleConflict("预期必须为对象")
         for field, value in expected.items():
+            if type(field) is not str:
+                raise OracleConflict("用例预期键必须为字符串")
             key = (tuple(path), field)
             if key in assertions:
                 previous, other = assertions[key]
@@ -67,6 +121,9 @@ def freeze_cases(reference: list[dict], cases: list[dict], *, static=False) -> F
         steps = case.get("steps")
         if not isinstance(steps, list) or (not static and (not steps or not case.get("expected"))):
             raise OracleConflict("交互用例缺少动作或预期")
+        restore_after = case.get("restoreAfter")
+        if type(restore_after) is not int or restore_after < 1 or restore_after > len(steps):
+            restore_after = None
         path = []
         for position, step in enumerate(steps, 1):
             if not isinstance(step, dict):
@@ -79,7 +136,7 @@ def freeze_cases(reference: list[dict], cases: list[dict], *, static=False) -> F
             path.append((action, selector, value))
             if "expected" in step:
                 check(path, step["expected"], index)
-                if position == case.get("restoreAfter"):
+                if position == restore_after:
                     path.append(("restore",))
         check(path, case.get("expected"), index)
     return FrozenCases(payload, len(reference))
