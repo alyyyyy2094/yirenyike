@@ -4,6 +4,7 @@ import request from '@/utils/request'
 import { accountSnapshot,isCurrentAccount } from '@/utils/accountSession'
 import { base,type Detail } from './api'
 import { sandbox,validSnapshot } from './runtime'
+import { registerFrame } from './liveFrames'
 import { FrameSync } from './frameSync'
 const props=defineProps<{detail:Detail; motion?:string; disabled?:boolean}>()
 const {app_id,version,artifact,state}=props.detail
@@ -179,7 +180,13 @@ watch(()=>props.disabled,disabled=>{
   if(disabled){sync.cancelScheduled();return}
   if(isCurrentAccount(session)&&sync.pending!==undefined&&!sync.inConflict)save()
 })
+let unregisterFrame:(()=>void)|undefined
 onMounted(()=>{
+  unregisterFrame=registerFrame(app_id,version,{
+    flush,
+    settled:()=>active&&!destroyed.value&&isCurrentAccount(session)&&!invalidSnapshot&&
+      sync.pending===undefined&&!sync.saving&&!sync.inConflict,
+  })
   window.addEventListener('message',receive)
   window.addEventListener('blur',save)
   document.addEventListener('visibilitychange',visibility)
@@ -190,6 +197,7 @@ onMounted(()=>{
   observer.observe(frame.value!)
 })
 onBeforeUnmount(()=>{
+  unregisterFrame?.()
   save()
   send('dispose')
   active=false

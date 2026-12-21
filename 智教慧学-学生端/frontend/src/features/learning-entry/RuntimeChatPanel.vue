@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { explicitlyVisual } from '@/features/visual-apps/api'
 import { useWorkspaceLabs } from './useWorkspaceLabs'
+import {
+  looksLikeWorkspaceModification,
+  workspaceCandidateLabel,
+  workspaceTargetLabel,
+  type WorkspaceCandidate,
+} from './workspaceTarget'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -183,9 +189,66 @@ const generatedVisual = useGeneratedVisual({
 })
 const visualPending = generatedVisual.pending
 const visualFallbacks = generatedVisual.fallbacks
-const { labTriggers, visualErrors, onManualVisual, retryManualVisual, maybeAutoVisual, startEarly, resetLabs } =
-  useWorkspaceLabs(generatedVisual, () => scopeVersion,
-    () => !waitId.value && !selectedConversation.value?.archived_at)
+const {
+  labTriggers, visualErrors, onManualVisual, retryManualVisual, maybeAutoVisual, startEarly, resetLabs,
+  workspaceTarget, workspaceCandidates, workspaceLoading, workspaceChoice, workspaceNotice, workspaceError,
+  workspaceBusy, workspaceRetryable, workspaceQueuedCount,
+  inspectWorkspaceTurn, selectWorkspaceTarget, clearWorkspaceTarget, cancelWorkspaceChoice,
+  chooseWorkspaceTarget, submitWorkspaceModification, cancelWorkspaceModification,
+  retryWorkspaceModification, restoreWorkspaceTarget, removeWorkspaceTurn, resumeWorkspaceQueue,
+} = useWorkspaceLabs(generatedVisual, () => scopeVersion,
+  () => !waitId.value && !selectedConversation.value?.archived_at,
+  {
+    targetStorageKey: () => {
+      if (!props.courseId || !conversation.value) return null
+      return accountStorageKey(`workspace-target:${props.courseId}:${conversation.value}`)
+    },
+  })
+const knownWorkspaceTurns = new Set<string>()
+let sending = false
+const workspaceTargetLabelText = computed(() => workspaceTarget.value ? workspaceTargetLabel(workspaceTarget.value) : '')
+const workspaceChoiceEntries = computed(() => (workspaceChoice.value?.candidates ?? []).map(candidate => ({
+  candidate,
+  label: workspaceCandidateLabel(candidate),
+})))
+watch(() => messages.value.map(item => item.scenarioTurn).filter((id): id is string => !!id), ids => {
+  const current = new Set(ids)
+  if (!current.size) {
+    knownWorkspaceTurns.clear()
+    return
+  }
+  for (const turn of [...knownWorkspaceTurns]) {
+    if (!current.has(turn)) removeWorkspaceTurn(turn)
+  }
+  knownWorkspaceTurns.clear()
+  for (const turn of current) knownWorkspaceTurns.add(turn)
+})
+function workspaceModificationRequested(text: string) {
+  return looksLikeWorkspaceModification(text) && !explicitlyVisual(text)
+}
+function workspaceTurnIds() {
+  const ids: string[] = []
+  for (const item of messages.value) {
+    const id = item.scenarioTurn
+    if (id && !ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+function inspectWorkspaceTargets(turnId: string) {
+  void inspectWorkspaceTurn(turnId)
+}
+function activateWorkspaceTarget(candidate: WorkspaceCandidate) {
+  void selectWorkspaceTarget(candidate)
+}
+function chooseWorkspaceChoice(candidate: WorkspaceCandidate) {
+  void chooseWorkspaceTarget(candidate)
+}
+function retryWorkspaceRequest() {
+  void retryWorkspaceModification()
+}
+function continueWorkspaceQueue() {
+  resumeWorkspaceQueue()
+}
 const draft = ref('')
 const askFocus = ref<RuntimeVisualFocus | null>(null)
 function quoteQuestion(question: string, focus?: RuntimeVisualFocus) {
@@ -352,6 +415,8 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     const early = clearDraft && !waitId.value && !task.value && !keepWait && !attachment
       && !visualFocus && explicitlyVisual(label)
       ? startEarly(accepted.turn_id) : undefined
+    const modifying = clearDraft && !keepWait && !attachment && !visualFocus
+      && workspaceModificationRequested(label)
     if (!keepWait) {
       waitId.value = ''
       waitPrompt.value = ''
@@ -368,7 +433,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     if (expectedScope !== scopeVersion) return false
     present(snapshot, !(keepWait && waitId.value))
     if (early) void early(snapshot)
-    else void maybeAutoVisual(snapshot)
+    else if (!modifying) void maybeAutoVisual(snapshot)
     void loadConversations()
     return !error.value && (!referenceLookup || snapshot.status === 'finished')
   } catch (exc) {
@@ -399,28 +464,38 @@ const { creatingTarget, confirmSkillPractice } = useRuntimeSkillPrompt({
 defineExpose({ quoteReading, findReadingReferences, enableTaskMode: () => setTaskContextEnabled(true) })
 
 async function send() {
+  if (sending) return
   const content = draft.value.trim()
   if (!content || historyBusy.value || materialBusy.value || switchingTaskMode.value) return
-  const focus = askFocus.value
-  askFocus.value = null
-  if (activeWaitSnapshot.value && !canActivateWait(activeWaitSnapshot.value)) parkTaskWait()
-  if (activeReadingQuote.value) {
-    // 阅读位置与图上选点互斥；阅读引用优先，丢弃本轮的图焦点。
-    await runCommand({ kind: 'auto', arguments: {} }, content, true, null, 'tutor', null, undefined,
-      activeReadingQuote.value)
-    return
+  sending = true
+  try {
+    const focus = askFocus.value
+    askFocus.value = null
+    if (activeWaitSnapshot.value && !canActivateWait(activeWaitSnapshot.value)) parkTaskWait()
+    if (activeReadingQuote.value) {
+      // 阅读位置与图上选点互斥；阅读引用优先，丢弃本轮的图焦点。
+      await runCommand({ kind: 'auto', arguments: {} }, content, true, null, 'tutor', null, undefined,
+        activeReadingQuote.value)
+      return
+    }
+    if (waitId.value && waitAllowFreeText.value) {
+      if (await resumeWait({ selectedOption: null, answer: content })) draft.value = ''
+      return
+    }
+    const attachment = material.value
+    if (attachment && !attachment.text.trim()) {
+      materialStatus.value = '附件摘录为空，请填入文字或移除附件。'
+      return
+    }
+    if (kind.value !== 'note' && !attachment && !waitId.value && workspaceModificationRequested(content)) {
+      const turns = workspaceTurnIds()
+      void submitWorkspaceModification(content, { turns })
+    }
+    await runCommand(runtimeChatCommand(kind.value, content), content, true, null, undefined, null,
+      attachment ? { ...attachment, text: attachment.text.trim() } : undefined, undefined, focus ?? undefined)
+  } finally {
+    sending = false
   }
-  if (waitId.value && waitAllowFreeText.value) {
-    if (await resumeWait({ selectedOption: null, answer: content })) draft.value = ''
-    return
-  }
-  const attachment = material.value
-  if (attachment && !attachment.text.trim()) {
-    materialStatus.value = '附件摘录为空，请填入文字或移除附件。'
-    return
-  }
-  await runCommand(runtimeChatCommand(kind.value, content), content, true, null, undefined, null,
-    attachment ? { ...attachment, text: attachment.text.trim() } : undefined, undefined, focus ?? undefined)
 }
 
 async function runVisual(payload: {
@@ -530,6 +605,7 @@ function reset(keepComposer = false) {
   resetTurns()
   error.value = ''
   resetLabs()
+  knownWorkspaceTurns.clear()
   if (!keepComposer) {
     referenceQuery.value = ''
     referenceSearch.value?.close()
@@ -611,11 +687,13 @@ function selectConversation(id: string, restoreLast = false) {
   setLatestTurnRunId(null)
   restoreTaskMode(null)
   rememberConversation()
+  void restoreWorkspaceTarget()
   void loadHistory(false, restoreLast)
 }
 
 function reloadConversation() {
   reset()
+  void restoreWorkspaceTarget()
   void loadHistory()
 }
 
@@ -642,6 +720,7 @@ function initializeConversation() {
 
 function onStorage(event: StorageEvent) {
   if (event.key === 'token') {
+    resetLabs(true)
     invalidateListRequest()
     conversationHistory.value?.close()
     resetConversations()
@@ -656,12 +735,13 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   scopeVersion += 1
-  resetLabs()
+  resetLabs(true)
   invalidateListRequest()
   abortStream()
   window.removeEventListener('storage', onStorage)
 })
 watch([() => props.courseId, () => auth.sessionVersion], () => {
+  resetLabs(true)
   initializeConversation()
   formalEnabled.value = false
   void loadFormalRollout()
@@ -722,14 +802,57 @@ watch(() => props.taskContext?.attemptId, () => {
         :visual-pending="!!visualPending[item.scenarioTurn || '']"
         :visual-error="visualErrors[item.scenarioTurn || ''] || ''"
         :visual-fallback="visualFallbacks[item.scenarioTurn || ''] || null"
+        :workspace-target="workspaceTarget"
+        :workspace-candidates="workspaceCandidates[item.scenarioTurn || ''] || []"
+        :workspace-loading="!!workspaceLoading[item.scenarioTurn || '']"
+        :workspace-busy="workspaceBusy"
         @ask="quoteQuestion"
         @verify-bfs="emit('verifyBfs')"
         @activate-wait="activateWait"
         @generate-visual="onManualVisual"
         @retry-visual="retryManualVisual"
+        @inspect-targets="inspectWorkspaceTargets"
+        @select-target="activateWorkspaceTarget"
+        @clear-target="clearWorkspaceTarget"
       />
       <RuntimeLiveReply v-if="liveReply" :reply="liveReply" :turn-id="activeTurn || ''" />
     </div>
+
+    <section v-if="workspaceTarget || workspaceChoice || workspaceNotice || workspaceError || workspaceRetryable"
+      class="runtime-workspace-target-bar" role="region" aria-label="实验修改目标" data-testid="workspace-target-bar">
+      <template v-if="workspaceChoice">
+        <p class="runtime-workspace-target-prompt" role="status">
+          有多个可用实验，请选择要修改的实验；未选择前不会改动任何旧实验。
+        </p>
+        <p v-if="workspaceChoice.instruction" class="runtime-workspace-target-instruction">
+          修改：{{ workspaceChoice.instruction }}
+        </p>
+        <div class="runtime-workspace-target-options" role="group" aria-label="选择要修改的实验">
+          <button v-for="entry in workspaceChoiceEntries"
+            :key="entry.candidate.sourceTurn + ':' + entry.candidate.appId + ':' + entry.candidate.version"
+            type="button" class="runtime-workspace-target-option" @click="chooseWorkspaceChoice(entry.candidate)">
+            {{ entry.label }}
+          </button>
+          <button type="button" class="runtime-workspace-target-cancel" @click="cancelWorkspaceChoice">取消修改</button>
+        </div>
+      </template>
+      <template v-else-if="workspaceTarget">
+        <p class="runtime-workspace-target-current">
+          当前修改目标：<strong>{{ workspaceTargetLabelText }}</strong>
+        </p>
+        <div class="runtime-workspace-target-actions">
+          <span v-if="workspaceBusy" role="status">正在处理修改…</span>
+          <button v-if="workspaceBusy" type="button" class="runtime-workspace-target-cancel" @click="cancelWorkspaceModification">取消修改</button>
+          <button v-else type="button" class="runtime-workspace-target-cancel" @click="clearWorkspaceTarget">取消目标</button>
+          <button v-if="workspaceQueuedCount > 0" type="button" class="runtime-workspace-target-resume"
+            @click="continueWorkspaceQueue">继续后续修改（{{ workspaceQueuedCount }}）</button>
+        </div>
+      </template>
+      <p v-if="workspaceNotice" class="runtime-workspace-target-notice" role="status">{{ workspaceNotice }}</p>
+      <p v-if="workspaceError" class="runtime-workspace-target-error" role="alert">{{ workspaceError }}</p>
+      <button v-if="workspaceRetryable" type="button" class="runtime-workspace-target-retry"
+        @click="retryWorkspaceRequest">重试修改</button>
+    </section>
 
     <RuntimeChatStatus
       :archived="!!selectedConversation?.archived_at" :notice="conversationNotice"
@@ -819,3 +942,34 @@ watch(() => props.taskContext?.attemptId, () => {
 </template>
 
 <style scoped src="./runtimeChatPanel.css"></style>
+<style scoped>
+.runtime-workspace-target-bar {
+  min-width: 0; margin: 4px 0; padding: 8px 10px;
+  border: 1px solid var(--bg-divider); border-radius: 10px;
+  background: var(--bg-secondary); color: var(--text-primary);
+  font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.runtime-workspace-target-bar p { margin: 0 0 4px; }
+.runtime-workspace-target-bar p:last-child { margin-bottom: 0; }
+.runtime-workspace-target-prompt { color: var(--text-secondary); }
+.runtime-workspace-target-instruction { color: var(--text-secondary); }
+.runtime-workspace-target-current strong { color: var(--color-primary); }
+.runtime-workspace-target-options, .runtime-workspace-target-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
+}
+.runtime-workspace-target-bar button {
+  box-sizing: border-box; max-width: 100%; min-height: 28px; padding: 4px 9px;
+  border: 1px solid var(--bg-divider); border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+  overflow-wrap: anywhere; text-align: left;
+}
+.runtime-workspace-target-bar button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.runtime-workspace-target-option { background: var(--bg-content) !important; }
+.runtime-workspace-target-cancel { color: var(--text-secondary); }
+.runtime-workspace-target-error { color: var(--orange); }
+.runtime-workspace-target-notice { color: var(--text-secondary); }
+.runtime-workspace-target-retry { margin-top: 4px; color: var(--color-primary); }
+@media (max-width: 540px) {
+  .runtime-workspace-target-bar button { min-height: 38px; }
+}
+</style>

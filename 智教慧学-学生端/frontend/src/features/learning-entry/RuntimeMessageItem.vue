@@ -12,6 +12,12 @@ import RuntimeTracePanel from './RuntimeTracePanel.vue'
 import GeneratedVisual from './generated/GeneratedVisual.vue'
 import GeneratedFallback from './generated/GeneratedFallback.vue'
 import CheckpointResult from './CheckpointResult.vue'
+import {
+  workspaceCandidateLabel,
+  workspaceTargetLabel,
+  type WorkspaceCandidate,
+  type WorkspaceTarget,
+} from './workspaceTarget'
 
 const CourseNeighborhood = defineAsyncComponent(() => import('./lesson/CourseNeighborhood.vue'))
 const props = defineProps<{
@@ -28,6 +34,10 @@ const props = defineProps<{
   visualPending?: boolean
   visualError?: string
   visualFallback?: RuntimeVisualFallback | null
+  workspaceTarget?: WorkspaceTarget | null
+  workspaceCandidates?: WorkspaceCandidate[]
+  workspaceLoading?: boolean
+  workspaceBusy?: boolean
 }>()
 const emit = defineEmits<{
   ask: [question: string, focus?: RuntimeVisualFocus]
@@ -35,7 +45,32 @@ const emit = defineEmits<{
   activateWait: [snapshot: RuntimeTurnSnapshot]
   generateVisual: [turnId: string, payload: { anchor_quote: string; selected_text?: string }]
   retryVisual: [turnId: string]
+  inspectTargets: [turnId: string]
+  selectTarget: [candidate: WorkspaceCandidate]
+  clearTarget: []
 }>()
+const targetsOpen = ref(false)
+const targetForTurn = computed(() => {
+  const target = props.workspaceTarget
+  const turn = props.item.scenarioTurn
+  return target && turn && target.sourceTurn === turn ? target : null
+})
+const targetListLabel = computed(() => `本回合实验（${props.item.scenarioTurn || ''}）`)
+function toggleTargets() {
+  const turn = props.item.scenarioTurn
+  if (!turn) return
+  targetsOpen.value = !targetsOpen.value
+  if (targetsOpen.value) emit('inspectTargets', turn)
+}
+function isCurrentTarget(candidate: WorkspaceCandidate) {
+  const target = props.workspaceTarget
+  return !!target && target.sourceTurn === candidate.sourceTurn
+    && target.appId === candidate.appId && target.version === candidate.version
+}
+function selectTarget(candidate: WorkspaceCandidate) {
+  targetsOpen.value = false
+  emit('selectTarget', candidate)
+}
 const interactive = computed(() => !props.archived && !props.waitId && !props.busy && !props.taskMode)
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -202,6 +237,26 @@ const sourceLabels = computed(() => props.item.role === 'assistant' ? replySourc
           </ul>
         </div>
       </template>
+      <div v-if="item.role === 'assistant' && item.scenarioTurn && !archived" class="runtime-workspace-target" data-testid="workspace-target-controls">
+        <button type="button" class="runtime-workspace-target-toggle" :aria-expanded="targetsOpen" @click="toggleTargets">
+          {{ targetsOpen ? '收起修改目标' : '选择修改目标' }}
+        </button>
+        <span v-if="targetForTurn" class="runtime-workspace-target-current" :data-testid="`workspace-target-turn-${item.scenarioTurn}`">
+          当前修改目标：{{ workspaceTargetLabel(targetForTurn) }}
+        </span>
+        <span v-if="workspaceBusy && targetForTurn" class="runtime-workspace-target-busy" role="status">修改处理中…</span>
+        <button v-if="targetForTurn" type="button" class="runtime-chat-icon runtime-workspace-target-clear" @click="emit('clearTarget')">取消目标</button>
+        <ul v-if="targetsOpen" class="runtime-workspace-target-list" :aria-label="targetListLabel">
+          <li v-for="candidate in workspaceCandidates || []" :key="candidate.sourceTurn + ':' + candidate.appId + ':' + candidate.version">
+            <button type="button" :aria-pressed="isCurrentTarget(candidate)" @click="selectTarget(candidate)">
+              {{ workspaceCandidateLabel(candidate) }}
+            </button>
+          </li>
+        </ul>
+        <p v-if="targetsOpen && !(workspaceCandidates && workspaceCandidates.length)" class="runtime-workspace-target-empty" role="status">
+          {{ workspaceLoading ? '正在读取本回合实验…' : '本回合暂无可选实验' }}
+        </p>
+      </div>
       <VisualLab v-if="item.role==='assistant' && item.scenarioTurn" kind="workspace"
         :key="item.scenarioTurn" :id="item.scenarioTurn" :trigger="labTrigger" :disabled="!!waitId || archived" />
       <p v-if="props.visualPending" class="runtime-visual-pending" role="status">正在生成互动图示…</p>
@@ -277,4 +332,33 @@ const sourceLabels = computed(() => props.item.role === 'assistant' ? replySourc
 .runtime-visual-pending, .runtime-visual-error { margin: 8px 0 0; font-size: 12.5px; color: var(--text-secondary); }
 .runtime-visual-error { color: var(--orange); }
 .runtime-visual-error button { margin-left: 6px; padding: 3px 8px; border: 0; border-radius: 6px; background: var(--accent-soft); color: var(--color-primary); font: 600 12px var(--font-sans); cursor: pointer; }
+.runtime-workspace-target { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; }
+.runtime-workspace-target button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.runtime-workspace-target-toggle, .runtime-workspace-target-list button {
+  box-sizing: border-box; max-width: 100%; min-height: 28px; padding: 4px 9px;
+  border: 1px solid var(--bg-divider, #313244); border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.runtime-workspace-target-toggle[aria-expanded='true'] {
+  border-color: var(--color-primary); background: var(--accent-soft);
+}
+.runtime-workspace-target-current {
+  min-width: 0; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--accent-border, #313244); background: var(--accent-soft, var(--bg-secondary));
+  color: var(--color-primary, #f5c2e7); overflow-wrap: anywhere;
+}
+.runtime-workspace-target-busy { color: var(--text-secondary); }
+.runtime-workspace-target-list {
+  flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px;
+  list-style: none; margin: 0; padding: 0; min-width: 0;
+}
+.runtime-workspace-target-list li { min-width: 0; max-width: 100%; }
+.runtime-workspace-target-list button[aria-pressed='true'] {
+  border-color: var(--color-primary); background: var(--accent-soft);
+  color: var(--color-primary); font-weight: 600;
+}
+.runtime-workspace-target-empty { flex: 1 1 100%; margin: 0; color: var(--text-secondary); }
+@media (max-width: 540px) {
+  .runtime-workspace-target-toggle, .runtime-workspace-target-list button { min-height: 38px; }
+}
 </style>
