@@ -14,6 +14,9 @@ from app.services.generated_visuals import public_authoritative_data
 from app.services.learning_result_rules import SKIPPED_ANSWER_SENTINEL, record_result
 from app.services.learning_tool_registry import guard_independent
 from app.services.visual_fit import scoped_evidence
+from app.services.visual_diagnosis_context import (
+    DIAGNOSIS_CONTEXT_KEYS, bound_projection, build_diagnosis_context, has_usable_evidence,
+)
 
 
 def _has_evidence(value) -> bool:
@@ -37,6 +40,7 @@ async def resolve(db, stu_id: int, source: dict) -> dict:
     missing = HTTPException(404, "来源不可用")
     kind, key = source["kind"], str(source["id"])
     await guard_independent(db, stu_id)
+    revision_data = None
     if kind in {"material", "wrong"}:
         if not key.isascii() or not key.isdecimal() or len(key) > 18:
             raise missing
@@ -73,13 +77,28 @@ async def resolve(db, stu_id: int, source: dict) -> dict:
             raise missing
         diagnosis, run = pair
         raw = diagnosis.result if isinstance(diagnosis.result, dict) else {}
+        # 旧版兼容投影仍固定为四个字段，修订摘要继续只绑定这四项，已有版本可继续访问。
         projection = {k: v for k, v in raw.items()
                       if k in {"summary", "observations", "hypotheses", "teaching"}}
         if not _has_evidence(projection):
             raise missing
-        context = dict(course_id=run.course_id, node_uid=run.node_uid, topic=run.node_name,
-                       diagnosis=projection,
-                       requirement="优先证据最强的薄弱点，设计补救实验和可跳过的探索挑战。")
+        # 生成上下文可读取同一条本人诊断的补救建议和核验需求；不改变上面的修订口令。
+        generation = {k: v for k, v in raw.items()
+                      if k in DIAGNOSIS_CONTEXT_KEYS}
+        if not _has_evidence(generation):
+            generation = projection
+        organized = build_diagnosis_context(
+            generation, topic=run.node_name, node_uid=run.node_uid, goal=run.goal)
+        if not has_usable_evidence(organized) and not organized["limits"].get("critical_loss"):
+            raise missing
+        requirement = "优先证据最强的薄弱点，设计补救实验和可跳过的探索挑战。"
+        revision_data = dict(course_id=run.course_id, node_uid=run.node_uid, topic=run.node_name,
+                             diagnosis=projection, requirement=requirement)
+        legacy, legacy_truncated = bound_projection(projection)
+        if legacy_truncated:
+            organized["limits"]["legacy_projection_truncated"] = True
+            organized["limits"]["truncated"] = True
+        context = dict(revision_data, diagnosis=legacy, diagnosis_context=organized)
     elif kind == "material":
         doc = await db.scalar(select(Document).where(Document.id == key, Document.owner_id == stu_id))
         if not doc or not (doc.content or "").strip():
@@ -89,7 +108,9 @@ async def resolve(db, stu_id: int, source: dict) -> dict:
     else:
         raise missing
     # 并行生成时文字演算可能稍后落库。绑定输入修订，不因同一回合补齐回答失效。
-    revision_data = context
+    # 诊断分支已按旧版四字段投影固定修订口令，这里不能覆盖。
+    if revision_data is None:
+        revision_data = context
     if kind == "workspace":
         revision_data = {"input_hash": turn.payload_hash, "message": message}
     digest = hashlib.sha256(json.dumps(revision_data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -101,6 +122,9 @@ async def enrich(db, uid, payload):
     """只在生成时按现有权限重取来源并构建知识小包，不在每次轮询时查询图谱。"""
     from app.services.kg_knowledge_pack import KnowledgePackService
     context = payload["context"]
+    if payload["source"]["kind"] == "diagnosis":
+        if context.get("diagnosis_context", {}).get("limits", {}).get("critical_loss"):
+            raise HTTPException(422, "诊断关键条件或反例无法完整传递，请缩小范围后再生成")
     if payload["source"]["kind"] == "material":
         try:
             doc_id = int(payload["source"]["id"])

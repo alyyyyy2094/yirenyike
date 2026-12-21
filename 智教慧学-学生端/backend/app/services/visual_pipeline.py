@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import InvalidVisualOutput, PlanningClient
-from app.services.visual_diagnosis import diagnose
+from app.services.visual_diagnosis import diagnose, failure_summary, run_failure_categories
 from app.services.visual_sequence_trace import replay_sequence
 from app.services.visual_archive import archive_from_detail, merge_requirements
 from app.services.visual_oracle import TRAVERSAL_SCHEMAS, OracleConflict, freeze_cases, reference_cases, traversal_cases
@@ -354,16 +354,37 @@ def browser_rows(observations, cases, discover):
 
 
 def repair_feedback(failures, cases, reference_count):
-    """保留每个失败用例的首批差异，完整预期仍由验证器持有。"""
+    """只向修复模型提供定位和复现所需的最小依据，不附带轨迹、页面正文或截图摘要。"""
+    positions = {}
+    for index, case in enumerate(cases if isinstance(cases, list) else [], 1):
+        if isinstance(case, dict) and isinstance(case.get("name"), str):
+            positions.setdefault(case["name"], index)
     reports = []
     for row in failures:
-        report = {k: v for k, v in row.items() if k not in {"trace", "mismatches"}}
-        if row.get("unchanged_viewport"):
+        report = {}
+        for key in ("name", "width", "ok", "matched"):
+            if key in row:
+                report[key] = row[key]
+        if isinstance(row.get("name"), str) and row["name"] in positions:
+            report["case_index"] = positions[row["name"]]
+        if isinstance(row.get("error"), str):
+            report["error"] = row["error"]
+        if row.get("unchanged_viewport") is True:
+            report["unchanged_viewport"] = True
             report["instruction"] = "操作前后视口画面未变化。在操作控件附近持续展示具体反馈，窄屏也须可见。不要用无关动画或仅改变颜色代替反馈。"
-        differences = row.get("mismatches", [])
+        layout = row.get("layout")
+        if isinstance(layout, dict):
+            compact = {key: layout[key] for key in ("overflow", "obscured", "clipped") if key in layout}
+            if compact:
+                report["layout"] = compact
+        report["categories"] = run_failure_categories(row)
+        differences = row.get("mismatches")
+        differences = differences if isinstance(differences, list) else []
         report["mismatch_count"] = len(differences)
-        report["mismatches"] = [{k: v for k, v in diff.items() if k != "keys" or i == 0}
-                                for i, diff in enumerate(differences[:3])]
+        report["mismatches"] = [
+            {key: value for key, value in diff.items() if key != "keys"} if isinstance(diff, dict) else diff
+            for diff in differences[:3]
+        ]
         reports.append(report)
     return dict(first_failure=reports[0], other_failures=reports[1:], cases=cases,
                 reference_count=reference_count)
@@ -716,12 +737,20 @@ async def generate(payload, progress=None):
             try:
                 product = await call("compose", **common)
                 break
-            except InvalidVisualOutput:
+            except InvalidVisualOutput as exc:
                 if usage["repairs"] >= repair_limit:
                     raise
                 usage["repairs"] += 1
                 await stage("repairing")
-                common = {**common, "issues": ["上轮未取得完整制品，请精简装饰并保留全部教学交互。"]}
+                # 只转发固定提示，不拼接模型原文、字段路径或异常详情。
+                schema_hint = "制品结构不符，按契约逐项核对必填字段、类型及嵌套结构，删除额外字段。"
+                hint = {
+                    "json_object": "仅输出一个完整 JSON 对象，正确转义 HTML 内引号和换行，不加代码围栏。",
+                    "schema": schema_hint,
+                    "sequence_schema": schema_hint,
+                    "contract": "制品与计划不一致，核对槽位、计划摘要、运行时版本和状态契约。",
+                }.get(exc.reason, "上轮未取得完整制品，请精简装饰并保留全部教学交互。")
+                common = {**common, "issues": [hint]}
         common.pop("issues", None)
 
         async def repair(current, issues):
@@ -779,10 +808,12 @@ async def generate(payload, progress=None):
                 if error.category in {"reference_execution", "reference_count", "reference_fields"}:
                     if recheck:
                         raise
-                    if decide("reference", error=error.category) == "recheck_reference":
-                        revised = await crosscheck(batch, error.category)
-                        revised["recheck"] = dict(reason=error.category, original_program=digest(spec["program"]))
-                        return revised
+                    verdict = decide("reference", error=error.category)
+                    if verdict["action"] != "recheck_reference":
+                        raise stop_error(verdict)
+                    revised = await crosscheck(batch, error.category)
+                    revised["recheck"] = dict(reason=error.category, original_program=digest(spec["program"]))
+                    return revised
                 if error.category != "reference_value" or not fields:
                     raise
                 updated, revision = await recount_candidate(
@@ -816,13 +847,23 @@ async def generate(payload, progress=None):
             except ValueError as exc:
                 raise EvidenceIncomplete("诊断输入不完整") from exc
             decisions.append(dict(phase=phase, **verdict))
-            if verdict["action"] == "stop":
-                if verdict["category"] == "review_unknown":
-                    raise EvidenceIncomplete("补测后仍缺少验收证据")
-                if verdict["reason"] in ("budget_insufficient", "repeat_limit_reached"):
-                    raise BudgetExceeded("复验或修复额度不足")
-                raise EvidenceIncomplete(verdict["reason"])
-            return verdict["action"]
+            return verdict
+
+        def stop_error(verdict):
+            if verdict["category"] == "review_unknown":
+                return EvidenceIncomplete("补测后仍缺少验收证据")
+            if verdict["reason"] in ("budget_insufficient", "repeat_limit_reached"):
+                return BudgetExceeded("复验或修复额度不足")
+            return EvidenceIncomplete(verdict["reason"])
+
+        async def emit_evidence(report, *, stop=None, stop_reason=None, invalid=False):
+            if not payload.get("on_evidence"):
+                return
+            event = dict(report)
+            event["summary"] = failure_summary(
+                report.get("runs") or [], report.get("cases") or [],
+                stop=stop, stop_reason=stop_reason, invalid=invalid)
+            await payload["on_evidence"](slot["id"], event)
 
         supplemental = False
         pending_checks = []
@@ -832,6 +873,7 @@ async def generate(payload, progress=None):
         cases = None
         reference = None
         seen = set()
+        audit_cache = None
         while True:
             if (product["slot_id"], product["plan_hash"], product["runtime_version"],
                 product["state_schema"]) != (slot["id"], plan_hash, "2", slot["state_schema"]):
@@ -866,8 +908,20 @@ async def generate(payload, progress=None):
                         and slot["state_schema"] not in TRAVERSAL_SCHEMAS):
                     cases = [dict(name="静态呈现", steps=[], expected={})]
                 else:
-                    initial = await inspect_browser(html, None)
-                    if initial.get("error") or not initial.get("controls") or initial.get("initial") is None:
+                    # 探测不属于冻结用例验证，独立回调只接收固定状态。
+                    discovery = payload.get("on_discovery")
+                    try:
+                        initial = await inspect_browser(html, None)
+                        missing_initial = bool(initial.get("error") or not initial.get("controls")
+                                               or initial.get("initial") is None)
+                    except Exception as exc:
+                        if discovery:
+                            status = "verification_unavailable" if isinstance(exc, VerificationUnavailable) else "browser_error"
+                            await discovery(slot["id"], {"status": status})
+                        raise
+                    if discovery:
+                        await discovery(slot["id"], {"status": "missing_initial" if missing_initial else "ready"})
+                    if missing_initial:
                         product = await repair(product, {
                             "error": "请检查初始化异常，确保存在可操作控件，并在首次渲染立即上报受限快照。",
                             "observed": initial})
@@ -889,50 +943,93 @@ async def generate(payload, progress=None):
             if frozen is None:
                 frozen = freeze_cases(reference, cases, static=(
                     slot["delivery"] == "static" and not slot.get("required_actions")))
+            evidence = None
+            verdict = None
+            action = None
+            accepted = None
+            terminal = None
+            terminal_reason = None
+            invalid = False
             try:
                 suite = frozen.cases
                 runs = await inspect_browser(html, suite)
                 evidence = dict(cases=suite, runs=runs)
-                action = decide("browser", runs=runs)
-                if action == "review" and pending_checks:
-                    # 修复仅处理已证实的缺陷，原先缺失的证据仍须补跑，再做完整审查。
-                    checks = pending_checks
-                    action = decide("review", verdict="unknown", runs=runs, checks=checks,
-                                    expected_ids=[c["id"] for c in checks])
-                elif action == "review":
-                    try:
-                        audit = await call("review", observations=review_evidence(evidence), artifact=product, **common)
-                    except InvalidVisualOutput:
-                        audit = await call("review", observations=review_evidence(evidence), artifact=product,
-                                           issues=["逐项审查并返回精确的验收编号，理由限120字。"], **common)
-                    checks = audit.get("checks", [])
-                    action = decide("review", verdict=audit.get("verdict"), runs=runs,
-                                    checks=checks, expected_ids=[a["id"] for a in slot["acceptance"]])
-                    if (action == "accept" and audit["verdict"] == "pass" and checks and
-                            all(c["status"] == "pass" for c in checks) and
-                            {c["id"] for c in checks} == {a["id"] for a in slot["acceptance"]}):
-                        if payload.get("on_evidence"):
-                            await payload["on_evidence"](slot["id"], {**evidence, "review": audit})
-                        return dict(slot_id=slot["id"], title=product["title"], artifact=product,
-                                    verification=dict(scope="limited", decisions=decisions,
-                                                      plan_changes=plan_changes.get(slot["id"], []),
-                                                      validator="browser-v3", oracle={**frozen.evidence, **dynamic},
-                                                      digest=digest(product), checks=checks,
-                                                      plan_hash=plan_hash, slot=slot, intent=plan["intent"],
-                                                      tested=[c["name"] for c in suite],
-                                                      screenshots=[r["after"] for r in runs],
-                                                      data_policy=plan["intent"]["data_policy"]),
-                                    _regression=None if static else build_slot_pack(frozen))
-                    if action == "repair":
-                        pending_checks = [c for c in checks if c["status"] == "unknown"]
-                        if pending_checks and supplemental:
-                            raise EvidenceIncomplete("补测后仍缺少验收证据")
-                    evidence["review"] = audit
+                verdict = decide("browser", runs=runs)
+                if verdict["action"] == "stop":
+                    terminal = stop_error(verdict)
+                else:
+                    action = verdict["action"]
+                    if action == "review" and pending_checks:
+                        # 修复仅处理已证实的缺陷，原先缺失的证据仍须补跑，再做完整审查。
+                        checks = pending_checks
+                        verdict = decide("review", verdict="unknown", runs=runs, checks=checks,
+                                         expected_ids=[c["id"] for c in checks])
+                        if audit_cache is not None:
+                            evidence["review"] = audit_cache
+                        if verdict["action"] == "stop":
+                            terminal = stop_error(verdict)
+                        else:
+                            action = verdict["action"]
+                    elif action == "review":
+                        try:
+                            audit = await call("review", observations=review_evidence(evidence), artifact=product, **common)
+                        except InvalidVisualOutput:
+                            audit = await call("review", observations=review_evidence(evidence), artifact=product,
+                                               issues=["逐项审查并返回精确的验收编号，理由限120字。"], **common)
+                        audit_cache = audit
+                        checks = audit.get("checks", [])
+                        evidence["review"] = audit
+                        verdict = decide("review", verdict=audit.get("verdict"), runs=runs,
+                                         checks=checks, expected_ids=[a["id"] for a in slot["acceptance"]])
+                        if verdict["action"] == "stop":
+                            terminal = stop_error(verdict)
+                        else:
+                            action = verdict["action"]
+                            if (action == "accept" and audit["verdict"] == "pass" and checks and
+                                    all(c["status"] == "pass" for c in checks) and
+                                    {c["id"] for c in checks} == {a["id"] for a in slot["acceptance"]}):
+                                accepted = dict(slot_id=slot["id"], title=product["title"], artifact=product,
+                                                verification=dict(scope="limited", decisions=decisions,
+                                                                  plan_changes=plan_changes.get(slot["id"], []),
+                                                                  validator="browser-v3", oracle={**frozen.evidence, **dynamic},
+                                                                  digest=digest(product), checks=checks,
+                                                                  plan_hash=plan_hash, slot=slot, intent=plan["intent"],
+                                                                  tested=[c["name"] for c in suite],
+                                                                  screenshots=[r["after"] for r in runs],
+                                                                  data_policy=plan["intent"]["data_policy"]),
+                                                _regression=None if static else build_slot_pack(frozen))
+                            if action == "repair":
+                                pending_checks = [c for c in checks if c["status"] == "unknown"]
+                                if pending_checks and supplemental:
+                                    invalid = True
+                                    terminal_reason = "supplement_exhausted"
+                                    terminal = EvidenceIncomplete("补测后仍缺少验收证据")
             except ActionFailure as exc:
-                action = decide("browser", error="artifact_invalid")
+                invalid = True
                 evidence = {"error": str(exc)[:150], "cases": cases}
-            if payload.get("on_evidence"):
-                await payload["on_evidence"](slot["id"], evidence)
+                verdict = decide("browser", error="artifact_invalid")
+                if verdict["action"] == "stop":
+                    terminal = stop_error(verdict)
+                else:
+                    action = verdict["action"]
+            except VerificationUnavailable as exc:
+                invalid = True
+                evidence = {"error": str(exc), "cases": cases}
+                verdict = {"action": "stop", "reason": "verification_unavailable",
+                           "category": "verification_unavailable"}
+                terminal = exc
+            except BudgetExceeded:
+                await emit_evidence(evidence or {"cases": cases}, stop_reason="budget_insufficient")
+                raise
+            except Exception:
+                reason = "browser_error" if evidence is None else "unknown_error"
+                await emit_evidence(evidence or {"cases": cases}, stop_reason=reason, invalid=True)
+                raise
+            await emit_evidence(evidence, stop=verdict, stop_reason=terminal_reason, invalid=invalid)
+            if terminal is not None:
+                raise terminal
+            if accepted is not None:
+                return accepted
             if "runs" in evidence:
                 failures = [r for r in evidence["runs"] if not r["ok"]]
                 if failures:

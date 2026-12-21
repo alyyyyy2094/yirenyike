@@ -79,17 +79,29 @@ async def exercise(url):
     generate = visual_pipeline.generate
 
     async def traced(payload, progress):
+        async def discovery(slot, report):
+            status = report.get("status")
+            if status not in ("ready", "missing_initial", "verification_unavailable", "browser_error"):
+                status = "unknown"
+            entry = dict(source=payload["source"]["kind"], edit=bool(payload.get("previous")),
+                         stage="discovery", status=status)
+            with (Path(os.environ["VISUAL_EVIDENCE"]) / "discovery.jsonl").open("a", encoding="utf8") as out:
+                print(json.dumps(entry), file=out)
+
         async def evidence(slot, report):
             rows = report.get("runs") or []
             review = report.get("review") or {}
             entry = dict(source=payload["source"]["kind"], edit=bool(payload.get("previous")),
                          restore_cases=sum("restoreAfter" in c for c in report.get("cases", [])),
-                         runs=len(rows), matched=sum(bool(r.get("matched")) for r in rows),
+                         runs=len(rows), matched=sum(r.get("matched") is True for r in rows if isinstance(r, dict)),
                          checks=[c["status"] for c in review.get("checks", [])],
-                         verdict=review.get("verdict"))
+                         verdict=review.get("verdict"),
+                         passed=sum(r.get("ok") is True for r in rows if isinstance(r, dict)),
+                         summary=report.get("summary"))
             with (Path(os.environ["VISUAL_EVIDENCE"]) / "checks.jsonl").open("a", encoding="utf8") as out:
                 print(json.dumps(entry), file=out)
 
+        payload["on_discovery"] = discovery
         payload["on_evidence"] = evidence
         try:
             return await generate(payload, progress)

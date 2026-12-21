@@ -672,7 +672,15 @@ def test_cancel_inflight_keeps_placeholder_without_billing_tokens(monkeypatch, c
     assert final["compose_ms"] == 1
 
 
-def test_legacy_service_without_usage_headers_still_retries_as_unknown(monkeypatch, clock):
+@pytest.mark.parametrize(("reason", "expected"), [
+    (None, "上轮未取得完整制品"),
+    ("json_object", "完整 JSON 对象"),
+    ("schema", "制品结构不符"),
+    ("sequence_schema", "制品结构不符"),
+    ("contract", "制品与计划不一致"),
+    ("untrusted", "上轮未取得完整制品"),
+])
+def test_legacy_service_without_usage_headers_still_retries_as_unknown(monkeypatch, clock, reason, expected):
     def responder(record, payload):
         phase = record["phase"]
         if phase == "plan":
@@ -680,7 +688,8 @@ def test_legacy_service_without_usage_headers_still_retries_as_unknown(monkeypat
         if phase == "compose":
             attempt = sum(call["phase"] == "compose" for call in agent.calls)
             if attempt == 1:
-                return invalid_reply([], None)
+                return invalid_reply([("X-Visual-Reason", reason)] if reason else [], None)
+            assert expected in payload["issues"][0]
             return product_reply(payload, {"prompt_tokens": 12, "completion_tokens": 4})
         return review_reply("pass", "c", {"prompt_tokens": 9, "completion_tokens": 3})
 

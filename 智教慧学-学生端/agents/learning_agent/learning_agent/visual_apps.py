@@ -1,5 +1,6 @@
 """数据结构教学应用 v2。每个角色独立调用已有模型，不执行生成代码。"""
 import json
+import logging
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
@@ -7,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, f
 from .json_parse import parse_json_object
 from .llm_planning import DeepSeekTransport
 from .settings import ModelSettings
+
+
+logger = logging.getLogger("learning_agent.access")
 
 
 class Strict(BaseModel):
@@ -318,29 +322,53 @@ nullable 仅表示允许空值，不能把初态中的 0、负数或空字符串
 完整复位与撤销一步、清空局部输入、恢复用户存档不同。若另有明确的复位规则，按该规则独立推演。
 """
 
-_BUILD = """输出 {"title":"短标题","snapshot_fields":{},"html":"完整自足的HTML片段"}。
-交互应用须先声明快照顶层可验证字段的表示契约 snapshot_fields，再按契约写代码。格式为字段名到
-{"kind":"number|string|boolean|array|object|mixed","meaning":"简短说明","labels":{}} 的映射。
-对象或对象数组可选声明 fields 对象字段形状：对象为 {"kind":"object","fields":{"键名":{"kind":"...","nullable":true}}}，
-对象数组为 {"kind":"array","item_kind":"object","fields":{...}}。fields 只写键名、类型和可空性，嵌套对象可递归声明；禁止写示例、答案、meaning、labels 或实现逻辑。
-对象字段键名为英文字母开头的字母数字下划线，最长32字符；每层最多16个键，总嵌套键不超过64，最多嵌套3层；禁止 __proto__、prototype、constructor。
-声明 fields 后该对象必须恰好包含所列全部键，缺键或多键都不符合契约；nullable=true 仅允许值本身为 null，不代表可缺键。未声明 fields 时保持旧版兼容。
-返回对象数组的字段（如分步操作或搬运记录）必须声明元素对象字段形状；生成、测试断言、参考输出与修复使用同一套键名、类型和可空性，不得一侧换成另一套字段。
-字段表示不得改变题设的输入输出。需要区分身份时同时保存原值和编号，禁止用序号覆盖学生输入。
-说明输入类型、数组排列方向、索引起点、空值表示和操作返回值含义。数组必须另加 item_kind 指明元素类型；可空用 nullable=true 并保留非空时的具体 kind。多种非空类型才用 mixed。题设明确要求累计原子操作次数的字段加 cumulative=true，普通编号或结果不可标注。
-区分单次操作返回值、历次返回值与当前结构。用 result_scope 指明 last_operation（仅最近一次操作，含查询）、history（按次序累计）或 state（当前状态）。尤其对数组形式的 result 必须标注，不能放具体答案。
-数学返回值、状态码和界面提示分开保存。result 只放可复算的数据，失败且没有返回值时用 null 并声明 nullable=true，另用布尔标记或枚举表达成功与否。禁止将界面提示句写入 result。
-若 mixed 字段包含实际字符串数据（如原始输入或节点名），声明 text_data=true；若字符串仅为操作码则声明 labels。两者不能同时使用，展示文案不属于数据。
-操作码、状态枚举等字符串须用 labels 给出全部真实字面量到含义的映射，与代码拼写完全相同。
-不要写算法实现、特定测试数据或示例答案。没有枚举省略 labels。静态无快照可用空对象。不含doctype/html/head/body。内联style和末尾script，事件用addEventListener。
-仅共享栈（双向栈共用数组）实验须在输出对象额外提供 shared_stack，其值例如
+_BUILD_EXAMPLE = (
+    '{"title":"合成示例","snapshot_fields":{'
+    '"items":{"kind":"array","item_kind":"number","meaning":"当前序列"},'
+    '"done":{"kind":"boolean","meaning":"是否到达终态"},'
+    '"status":{"kind":"string","meaning":"操作状态","labels":{"ok":"成功"}},'
+    '"log":{"kind":"object","meaning":"最近记录","fields":{'
+    '"value":{"kind":"number","nullable":true},"ok":{"kind":"boolean"}}}},'
+    '"html":"<button id=\\"step\\">执行一次操作</button><output id=\\"out\\">就绪</output>"}'
+)
+
+_BUILD = """输出一个严格 JSON 对象，顶层只含 title、snapshot_fields 和 html；仅共享栈再加 shared_stack。无 Markdown，不加字段，也不输出解释。
+交互应用须先声明快照顶层可验证字段的表示契约 snapshot_fields，再按契约写代码。最短正例（字段名与 HTML 可按题意替换，结构必须完整且能通过校验）：
+""" + _BUILD_EXAMPLE + """
+顶层字段约束：
+- title 为 1 至 100 字的非空标题；html 为 32 至 65536 字符（UTF-8 编码不超过 65536 字节）的完整自足 HTML 片段；snapshot_fields 最多 32 项且序列化不超过 8192 字节，静态无快照可用空对象。
+- snapshot_fields 的键以英文字母开头、仅含英文字母数字下划线、最长 49 字符；每个顶层字段必须包含 kind 和非空 meaning（1 至 160 字），可选 item_kind、nullable、cumulative、text_data、result_scope、labels、fields，不能添加未声明键。
+- kind 只能是 number、string、boolean、array、object、mixed。布尔字段必须写 kind="boolean"，不能用 number 或 0/1、字符串代替；number 只表示数值。nullable、cumulative、text_data 等可选开关必须是 JSON 布尔值。
+- 现成格式为字段名到 {"kind":"number|string|boolean|array|object|mixed","meaning":"简短说明"} 的映射；有枚举时才加非空 labels，无枚举省略 labels。
+顶层与嵌套字段的层次不同：
+- 顶层字段可带 meaning、labels、cumulative、text_data、result_scope；嵌套 fields 只写键名、类型和可空性，允许的键只有 kind、nullable、item_kind 和递归 fields，禁止写 meaning、labels、cumulative、text_data、result_scope、示例、答案或实现逻辑，多余键会被拒绝。
+- 对象为 {"kind":"object","meaning":"说明","fields":{"键名":{"kind":"...","nullable":true}}}；对象数组为 {"kind":"array","item_kind":"object","meaning":"说明","fields":{...}}。只有对象或 item_kind="object" 的对象数组可声明 fields，其他类型不得声明 fields；声明 fields 后该对象必须恰好包含所列全部键，缺键或多键都不符合契约；nullable=true 仅允许值本身为 null，不代表可缺键。未声明 fields 时保持旧版兼容。
+- 返回对象数组的字段（如分步操作或搬运记录）必须声明元素对象字段形状；生成、测试断言、参考输出与修复使用同一套键名、类型和可空性，不得一侧换成另一套字段。
+- 对象字段键名为英文字母开头的字母数字下划线，最长 32 字符；每层最多 16 个键，总嵌套键不超过 64，最多嵌套 3 层；禁止 __proto__、prototype、constructor。
+- 数组（顶层或嵌套）需声明 item_kind 指明元素非空类型；嵌套 fields 中 item_kind 只允许出现在 kind="array" 上，顶层非数组字段也不要声明 item_kind；元素类型须与 item_kind 一致，空数组合法。nullable 只作用于字段本身，不代表数组元素可空。
+- labels 只用于字符串枚举：键为代码中的真实字面量，值为非空含义；键和值都不能为空字符串，键最长 64 字、含义最长 80 字，最多 24 项，与代码拼写完全相同。没有枚举省略 labels。多种非空类型才用 mixed。
+- 字段表示不得改变题设的输入输出。需要区分身份时同时保存原值和编号，禁止用序号覆盖学生输入。
+- 说明输入类型、数组排列方向、索引起点、空值表示和操作返回值含义。可空用 nullable=true 并保留非空时的具体 kind。
+- 区分单次操作返回值、历次返回值与当前结构。用 result_scope 指明 last_operation（仅最近一次操作，含查询）、history（按次序累计）或 state（当前状态）。尤其对数组形式的 result 必须标注，不能放具体答案。
+- 数学返回值、状态码和界面提示分开保存。result 只放可复算的数据，失败且没有返回值时用 null 并声明 nullable=true，另用布尔标记或枚举表达成功与否。禁止将界面提示句写入 result。
+- 若 mixed 字段包含实际字符串数据（如原始输入或节点名），声明 text_data=true；若字符串仅为操作码则声明 labels。两者不能同时使用，展示文案不属于数据。
+- 操作码、状态枚举等字符串须用 labels 给出全部真实字面量到含义的映射，与代码拼写完全相同。
+- 题设明确要求累计原子操作次数的字段加 cumulative=true，且 kind 必须为 number、不能同时声明 result_scope=last_operation；普通编号或结果不可标注。
+- 不要写算法实现、特定测试数据或示例答案。
+- 仅共享栈（双向栈共用数组）实验须在输出对象额外提供 shared_stack，其值例如
 {"capacity":5,"input":"#val","push_left":"#pl","push_right":"#pr","pop_left":"#ol","pop_right":"#orr","reset":"#reset","cells":"cells","left":"top1","right":"top2","accepted":"ok","removed":"removed"}。
 映射以真实控件及快照顶层键为准，ID 与键仅英文字母开头及字母数字下划线。capacity 为初始空数组实际容量，验证支持1至16。共用一个数字输入框，四个操作和复位直接点击，拒绝操作也能点击并显示原因，立即上报。快照 cells 为单数组，数值元素，空位 null；left/right 映射零基当前栈顶（空时为-1和容量），accepted 为本次成功布尔值（复位成功），removed 为本次弹出的数字，其他情况 null。若内部约定不同，显式转换输出。其余主题不输出 shared_stack。
+不含doctype/html/head/body。内联style和末尾script，事件用addEventListener。
 可自由创造SVG、Canvas、DOM或组合实验，按目标选择空间结构和表现。流程图要画出有向连线、判断与分支，不能以列表替代。每次操作即时标亮完整路径并保留到下一次操作，给经过的节点和有向边加 active 类及语义 id，用可读的状态栏解释判断结果。
 动画支持暂停、调速、复位。逐步运行的算法必须在快照里包含 done 布尔值，终态禁用下一步，还需提供可立即执行至终态的按钮，便于对照最终结果。参数可调整，确保小规模例子16次操作内可达关键边界，实验有输入校验、操作反馈和复位。步骤可前后导航。键盘可用，文字解释图形，适配320px与桌面及深浅色。窄屏压缩顶部说明，在操作控件旁持续显示操作反馈；拒绝操作时也要让学生在当前视口直接看到具体原因，不能只追加到下方日志。
 禁止外链、网络、浏览器存储、跨窗、动态执行、下载、表单和导航。不得使用parent、top、opener、location等浏览器全局对象名作局部变量或状态字段，函数用箭头表达式。使用稳定唯一控件id，仅用英文字母开头及字母数字下划线。状态仅用JSON，大小控制在8KiB内。
 严格遵守 convention，在界面明确展示所选约定。可操作节点应有稳定的英文 id。根据 acceptance 复算微型实验，默认载入其中的数据。快照中用 result 字段表示当前可见的核心算法结果（数值或简短序列，不能只是判断成功），原始输入及其他可恢复字段另存。仅对有明确运行终点的分步算法声明 done，持续交互模拟器不得把单次操作结束当成整个算法完成。可分步的算法应始终有 id=runAll 的按钮，在一次点击内同步计算并立即渲染终态，不使用定时器来实现此按钮。提供复位控件。对模拟器每次入队、插入等都是一次完整操作，result 是可直接复算的操作结果。默认示例须可复现，禁止初始化时使用随机值。算法应提供明确的终态、原始输入和可核查的结果字段。自行实现真实算法，初始和每次操作后立即LearningUI.stateChanged(snapshot)，对象含可验证变量与结果，禁止传递DOM或代码。
 LearningUI.on("restore",snapshot=>{...})恢复并重绘，LearningUI.on("pause",()=>{...})停止播放。不能写测试专用逻辑。
+"""
+
+_COMPOSE_RETRY = """本次是结构重试：上次输出未通过制品结构校验，必须重新输出完整对象，不得沿用或修剪上次的错误结构。
+按上面的最短正例逐层重新核对：顶层只允许 title、snapshot_fields、html（共享栈再加 shared_stack）；顶层字段与嵌套 fields 的键集合不同；补齐缺失字段、删去多余字段、修正嵌套越界、布尔 kind、数组 item_kind、枚举 labels、nullable 与非空约束。
+保留原目标、验收条件、状态字段与交互功能，不得用空对象、改名或删减语义字段规避校验。
 """
 _ROLES = {
     "plan_check": """作为独立算法核对者，仅在生成制品前复核拟定验收条件。不要假设例子给出的答案正确。
@@ -460,7 +488,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                    "不得改写 snapshot_fields 及其 fields 嵌套字段形状，不得删除断言或把深度比较改成局部匹配；"
                    "对象与对象数组严格按声明字段修复。")
     if phase in {"compose", "repair"} and slot.state_schema == "shared.stack.v1":
-        prompt += "本次必须首先输出 shared_stack 映射对象，再输出 title 和 html，三者同级。快照必须独立投影物理数组（如 slots.map(x=>x?.val??null)），严格只含数字和 null，不能是对象或字符串。数字输入框请使用 valueAsNumber 并校验 Number.isFinite，禁止把 input.value 字符串直接写入数组。渲染标签与数值模型分开，恢复快照后也保持数值类型。每次操作（含拒绝、复位）必须上报 LearningUI.stateChanged({cells,top1,top2,ok,removed})，shared_stack.accepted 必须为 ok，成功时 ok=true，拒绝时 ok=false。removed 仅成功弹出时为弹出的数字，其余为 null。"
+        prompt += "本次必须首先输出 shared_stack 映射对象，再输出 title、snapshot_fields 和 html；shared_stack 与 title、snapshot_fields、html 同为顶层字段。快照必须独立投影物理数组（如 slots.map(x=>x?.val??null)），严格只含数字和 null，不能是对象或字符串。数字输入框请使用 valueAsNumber 并校验 Number.isFinite，禁止把 input.value 字符串直接写入数组。渲染标签与数值模型分开，恢复快照后也保持数值类型。每次操作（含拒绝、复位）必须上报 LearningUI.stateChanged({cells,top1,top2,ok,removed})，shared_stack.accepted 必须为 ok，成功时 ok=true，拒绝时 ok=false。removed 仅成功弹出时为弹出的数字，其余为 null。"
     if phase == "tests" and request.observations and not request.artifact.get("shared_stack"):
         initial = request.observations.get("initial") or {}
         if "result" in initial and "done" in initial and not slot.state_schema.startswith("traversal."):
@@ -497,7 +525,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                            "分别验证一次入栈、一次成功弹出、空栈拒绝。")
             prompt += "先显式填数字，核对 shared_stack 指定键名和数字类型，仅比较操作涉及的指针与结果。"
     if phase == "compose" and request.previous:
-        prompt += "基于 previous.artifact 的原始 HTML 做最小必要修改，并返回完整制品。保留原有选择器、快照协议、恢复行为和所有未被明确替代的功能。区分基版当前操作快照与初始状态，不可把当前操作硬编码成复位初态。"
+        prompt += "基于 previous.artifact 的原始 HTML 做最小必要修改，并返回完整制品。保留原有选择器、快照协议、恢复行为和所有未被明确替代的功能。仅本轮明确新增或替代的状态表示按同一规范声明，不得删改 previous.artifact 中未变的 snapshot_fields 声明与字段形状。区分基版当前操作快照与初始状态，不可把当前操作硬编码成复位初态。"
     if phase == "review":
         prompt += "checks 只使用本轮 slot.acceptance 的 id，不用测试用例名、历史编号或 DOM id。缺乏证据也要逐条返回 unknown。只要有 fail 就给出 fail，否则存在 unknown 则给出 unknown。只有全部有证据通过才可给出 pass。"
         prompt += "trace 仅采集部分点击后的 DOM 高亮，不包含每帧，结合事件处理代码核查。"
@@ -559,6 +587,8 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
                    "拒绝操作必须检查未改变的数据结构和可确定的拒绝标记，提示语及日志语义留给审查。"
                    "拒绝操作与复位须分开取证。若拒绝后立即复位，末步状态不能证明曾经拒绝。"
                    "另设以拒绝操作结束的用例，复位用例从已改变的状态开始，核查算法状态而非提示文字。")
+    if phase == "compose" and request.issues:
+        prompt += _COMPOSE_RETRY
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],
@@ -577,19 +607,34 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         elif isinstance(exc, ValidationError):
             errors = exc.errors(include_input=False, include_context=False, include_url=False)
             code = "sequence_schema" if any("sequence" in err["loc"] for err in errors) else "schema"
+        field_category = None
+        if phase in ("compose", "repair"):
+            field_category = _field_category(exc)
+            logger.warning(
+                "visual_structure_rejected phase=%s category=%s field_category=%s",
+                phase, code, field_category,
+            )
         raise InvalidVisualResponse(
             code,
             prompt_tokens=getattr(completion, "prompt_tokens", None),
             completion_tokens=getattr(completion, "completion_tokens", None),
+            field_category=field_category,
         ) from exc
+
+
+_STRUCTURE_FIELD_CATEGORIES = frozenset({
+    "payload", "top_level", "snapshot_fields", "snapshot_field",
+    "nested_fields", "shared_stack", "product", "unknown",
+})
 
 
 class InvalidVisualResponse(ValueError):
     """仅标记已收到模型响应后的结构校验失败。"""
 
-    def __init__(self, code="", *, prompt_tokens=None, completion_tokens=None):
+    def __init__(self, code="", *, prompt_tokens=None, completion_tokens=None, field_category=None):
         super().__init__(code)
         self.code = code
+        self.field_category = field_category if field_category in _STRUCTURE_FIELD_CATEGORIES else None
         self.prompt_tokens = self._known_tokens(prompt_tokens)
         self.completion_tokens = self._known_tokens(completion_tokens)
 
@@ -604,6 +649,35 @@ class _MalformedObject(ValueError):
 
 class _UndeclaredText(ValueError):
     """混合类型断言中出现未声明的字符串。"""
+
+
+def _classify_error_location(location):
+    """把校验位置归为固定字段类别，不回显模型键名或任意路径。"""
+    if not isinstance(location, (tuple, list)) or not location:
+        return "snapshot_fields"
+    head = location[0]
+    if head == "snapshot_fields":
+        if len(location) >= 3 and location[2] == "fields":
+            return "nested_fields"
+        return "snapshot_field" if len(location) >= 2 else "snapshot_fields"
+    if head == "shared_stack":
+        return "shared_stack"
+    return "top_level"
+
+
+def _field_category(exc):
+    if isinstance(exc, _MalformedObject):
+        return "payload"
+    if isinstance(exc, _UndeclaredText):
+        return "snapshot_field"
+    if isinstance(exc, ValidationError):
+        errors = exc.errors(include_input=False, include_context=False, include_url=False)
+        categories = {_classify_error_location(item.get("loc", ())) for item in errors}
+        for name in ("nested_fields", "snapshot_field", "snapshot_fields", "shared_stack", "top_level"):
+            if name in categories:
+                return name
+        return "unknown"
+    return "product"
 
 
 _KIND_TYPES = {"number": (int, float), "string": (str,), "boolean": (bool,),

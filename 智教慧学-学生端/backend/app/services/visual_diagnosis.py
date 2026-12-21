@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 PHASES = ("plan", "compose", "tests", "reference", "browser", "review", "repair")
@@ -82,6 +83,53 @@ EXPLICIT_ACTION_ERRORS = {
     "tests_invalid": "recheck_tests",
     "artifact_invalid": "repair",
 }
+RUN_FAILURE_CATEGORIES = (
+    "layout_overflow",
+    "layout_obscured",
+    "interaction_unchanged",
+    "interaction_failed",
+    "snapshot_mismatch",
+    "invalid_report",
+)
+LIMIT_CATEGORIES = ("budget_insufficient", "repeat_limit_reached")
+MAX_FAILURE_ENTRIES = 64
+STOP_REASONS = frozenset({
+    "cancelled",
+    "deadline",
+    "budget_exhausted",
+    "verification_unavailable",
+    "rate_limited",
+    "environment_error",
+    "environment_unavailable",
+    "environment_failure",
+    "browser_unavailable",
+    "browser_error",
+    "network_error",
+    "service_unavailable",
+    "timeout",
+    "http_401",
+    "http_403",
+    "http_unavailable",
+    "http_error",
+    "requires_independent_arbitration",
+    "unknown_error",
+    "conflicting_run_evidence",
+    "run_failure_without_detail",
+    "missing_expected_ids",
+    "duplicate_expected_ids",
+    "missing_checks",
+    "duplicate_check_ids",
+    "check_coverage_mismatch",
+    "missing_verdict",
+    "verdict_check_mismatch",
+    "missing_failure_reason",
+    "missing_runs",
+    "missing_evidence",
+    "repeat_limit_reached",
+    "budget_insufficient",
+    "supplement_exhausted",
+})
+_SLUG = re.compile(r"[a-z][a-z0-9_]*")
 
 
 def _fail(message: str) -> None:
@@ -376,6 +424,108 @@ def _review_decision(
         observation,
         budget,
     )
+
+
+def run_failure_categories(row: Any) -> list[str]:
+    """从单条运行记录提取固定失败类别，不保留页面正文、标识符或任意文本。"""
+    if type(row) is not dict:
+        return ["invalid_report"]
+    found: set[str] = set()
+    layout = row.get("layout")
+    layout = layout if type(layout) is dict else {}
+    if layout.get("overflow") is True:
+        found.add("layout_overflow")
+    obscured = layout.get("obscured")
+    if type(obscured) is list and obscured:
+        found.add("layout_obscured")
+    mismatches = row.get("mismatches")
+    mismatches = mismatches if type(mismatches) is list else []
+    for diff in mismatches:
+        if type(diff) is not dict:
+            found.add("invalid_report")
+            continue
+        error = diff.get("error")
+        if type(error) is str and error:
+            if error == "控件被遮挡":
+                found.add("layout_obscured")
+            elif error == "交互缺少真实变化":
+                found.add("interaction_unchanged")
+            elif error == "快照缺失或不符合宿主协议":
+                found.add("snapshot_mismatch")
+            else:
+                found.add("interaction_failed")
+        elif any(key in diff for key in ("key", "expected", "actual")):
+            found.add("snapshot_mismatch")
+        else:
+            found.add("invalid_report")
+    if row.get("unchanged_viewport") is True:
+        found.add("interaction_unchanged")
+    if not found:
+        found.add("invalid_report")
+    return [category for category in RUN_FAILURE_CATEGORIES if category in found]
+
+
+def failure_summary(
+    runs: Any,
+    cases: Any,
+    *,
+    stop: Any = None,
+    stop_reason: str | None = None,
+    invalid: bool = False,
+) -> dict[str, Any]:
+    """生成可写入 on_evidence 的脱敏摘要，仅含固定分类、宽度、用例序号和停止原因。"""
+    rows = runs if type(runs) is list else []
+    case_count = len(cases) if type(cases) is list else 0
+    entries: list[dict[str, Any]] = []
+    failed = 0
+    truncated = False
+    for index, row in enumerate(rows):
+        if type(row) is dict and row.get("ok") is True:
+            continue
+        failed += 1
+        categories = run_failure_categories(row)
+        width = row.get("width") if type(row) is dict and type(row.get("width")) is int else None
+        case_index = index % case_count + 1 if case_count else None
+        for category in categories:
+            if len(entries) >= MAX_FAILURE_ENTRIES:
+                truncated = True
+                break
+            entries.append({"category": category, "width": width, "case_index": case_index})
+    actions_stop = type(stop) is dict and stop.get("action") == "stop"
+    reason = None
+    if type(stop_reason) is str and stop_reason in STOP_REASONS and _SLUG.fullmatch(stop_reason):
+        reason = stop_reason
+    elif actions_stop:
+        value = stop.get("reason")
+        if type(value) is str and value in STOP_REASONS and _SLUG.fullmatch(value):
+            reason = value
+    categories = []
+    for entry in entries:
+        if entry["category"] not in categories:
+            categories.append(entry["category"])
+    if reason in LIMIT_CATEGORIES and reason not in categories:
+        categories.append(reason)
+    primary = entries[0]["category"] if entries else None
+    if primary is None:
+        if reason in LIMIT_CATEGORIES:
+            primary = reason
+        elif invalid or actions_stop:
+            primary = "invalid_report"
+    if invalid and "invalid_report" not in categories:
+        categories.append("invalid_report")
+    if primary and primary not in categories:
+        categories.append(primary)
+    return {
+        "category": primary,
+        "categories": categories,
+        "width": entries[0]["width"] if entries else None,
+        "case_index": entries[0]["case_index"] if entries else None,
+        "stop_reason": reason,
+        "failed": failed,
+        "runs": len(rows),
+        "failures": entries,
+        "truncated": truncated,
+    }
 
 
 def diagnose(observation: Any, budget: Any) -> dict[str, Any]:
