@@ -1,4 +1,4 @@
-import { observeActivation } from '../../visual-apps/__tests__/observeActivation.mjs'
+import { observeActivation, clickStable } from '../../visual-apps/__tests__/observeActivation.mjs'
 import assert from 'node:assert/strict'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -833,7 +833,7 @@ async function runPanelScenario(browser, origin, width) {
       stage = '在真实 iframe 中触发状态变更'
       const targetButton = frame.locator('#act')
       finishActivation = await observeActivation(page, targetButton, frame.owner(), '/versions/' + round + '/state')
-      await targetButton.click()
+      await clickStable(page,targetButton)
       await waitFrameText(frame, '#ops', String(round))
       stage = '提交连续修改'
       await waitComposerReady()

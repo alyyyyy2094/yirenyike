@@ -9,7 +9,18 @@ export async function observeActivation(page, button, iframe, statePath) {
         if (event.isTrusted) counts[name]++
       }, { capture: true, signal: abort.signal })
     }
-    return { counts, abort }
+    const hit = { down: 0, up: 0, click: 0 }
+    for (const [type, name] of [['pointerdown','down'], ['pointerup','up'], ['click','click']]) {
+      document.addEventListener(type, event => {
+        if (!event.isTrusted) return
+        hit[name]++
+        const rect = node.getBoundingClientRect()
+        hit.inside = node.contains(event.target)
+        hit.offset = [Math.round(event.clientX-rect.left), Math.round(event.clientY-rect.top)]
+        hit.connected = node.isConnected
+      }, { capture: true, signal: abort.signal })
+    }
+    return { counts, abort, hit }
   })
   await iframe.evaluate((node, key) => {
     const abort = new AbortController()
@@ -26,9 +37,9 @@ export async function observeActivation(page, button, iframe, statePath) {
   page.on('request', request)
   return async () => {
     page.off('request', request)
-    const buttons = await handle.evaluate(({ counts, abort }) => {
+    const result = await handle.evaluate(({ counts, abort, hit }) => {
       abort.abort()
-      return counts
+      return { buttons: counts, hit }
     }).catch(() => null)
     await handle.dispose().catch(() => {})
     const messages = await page.evaluate(key => {
@@ -38,6 +49,26 @@ export async function observeActivation(page, button, iframe, statePath) {
       delete window[key]
       return counter.messages
     }, key).catch(() => null)
-    return { buttons, messages, puts }
+    return { ...result, messages, puts }
   }
+}
+
+// 在顶层视口核对跨帧坐标，连续三帧稳定后仅发出一次真实鼠标点击。
+export async function clickStable(page, target, record = () => {}) {
+  await target.click({trial:true})
+  let previous, stable = 0
+  for (let i=0; i<90; i++) {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())))
+    const box = await target.boundingBox()
+    if (!box) throw Error('按钮已离开视口')
+    const key = JSON.stringify(box)
+    stable = key === previous ? stable+1 : 0
+    previous = key
+    if (stable < 2) continue
+    const x = box.x + box.width/2, y = box.y + box.height/2
+    record({x,y,frames:i+1})
+    await page.mouse.click(x,y)
+    return
+  }
+  throw Error('按钮位置持续变化')
 }

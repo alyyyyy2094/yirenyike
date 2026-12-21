@@ -10,14 +10,16 @@ from pathlib import Path
 
 import uvicorn
 from dotenv import dotenv_values
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateTable
 
 
 async def exercise(url):
     from tools.visual_postgres_probe import migrate
-    from app.api import auth, visual_apps
+    from app.api import auth, materials, visual_apps
+    from app.core.account_scope import account_scope, install_account_filters
+    from app.models.personal_attachment import PersonalKgAttachment
     from app.models.learning_run import LearningRun, LearningDiagnosis
     from app.models.source_document import SourceDocument
     from app.models.user import Student
@@ -33,7 +35,7 @@ async def exercise(url):
     visual_store.async_session = session
     async with engine.begin() as conn:
         await conn.run_sync(migrate, "upgrade")
-        for model in (Student, LearningRun, SourceDocument, LearningDiagnosis, ExerciseRecord, Question, LearningTurn):
+        for model in (Student, LearningRun, PersonalKgAttachment, SourceDocument, LearningDiagnosis, ExerciseRecord, Question, LearningTurn):
             await conn.execute(CreateTable(model.__table__, include_foreign_key_constraints=[]))
 
     password = secrets.token_hex(16)
@@ -105,6 +107,8 @@ async def exercise(url):
 
     visual_pipeline.generate = traced
     app = FastAPI()
+    install_account_filters()
+    app.include_router(materials.router, prefix="/api/materials", dependencies=[Depends(account_scope)])
     app.include_router(auth.router, prefix="/api/auth")
     app.include_router(visual_apps.router, prefix="/api/visual-apps")
     app.dependency_overrides[visual_apps.get_db] = database
@@ -132,10 +136,27 @@ async def exercise(url):
             await proc.communicate(password.encode())
             from sqlalchemy import select
             from app.models.visual_apps import Job, Version
+            steps = Path(os.environ["VISUAL_EVIDENCE"]) / "steps.jsonl"
+            receipts = {}
+            if steps.exists():
+                for line in steps.read_text(encoding="utf8").splitlines():
+                    item = json.loads(line)
+                    if item["stage"] == "保存回执":
+                        receipts[item["app"], item["version"]] = item
+            verified = 0
             async with session() as db:
                 for version in (await db.scalars(select(Version))).all():
                     summary = dict(app=version.app_id, version=version.version, digest=version.digest,
                                    state_revision=(version.state or {}).get("revision"))
+                    receipt = receipts.get((str(version.app_id), version.version))
+                    if receipt:
+                        state = version.state or {}
+                        summary["receipt_match"] = (
+                            state.get("revision") == receipt["revision"]
+                            and state.get("last_seq") == receipt["seq"]
+                            and state.get("snapshot", {}).get("queue") == [17 if version.version == 1 else 28]
+                        )
+                        verified += int(summary["receipt_match"])
                     with (Path(os.environ["VISUAL_EVIDENCE"]) / "versions.jsonl").open("a", encoding="utf8") as out:
                         print(json.dumps(summary), file=out)
                 for job in (await db.scalars(select(Job).order_by(Job.created))).all():
@@ -146,6 +167,10 @@ async def exercise(url):
                         print(json.dumps(row), file=out)
             if proc.returncode:
                 raise RuntimeError("浏览器联调未全部通过")
+            if os.environ["VISUAL_ENTRIES"] == "material-host":
+                return
+            if verified != 2 * len(os.environ["VISUAL_ENTRIES"].split(",")) or verified != len(receipts):
+                raise RuntimeError("数据库快照与浏览器保存回执未逐版对应")
         finally:
             server.should_exit = True
             consumer.cancel()
@@ -158,9 +183,10 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("请启用断言")
     kinds = os.environ["VISUAL_ENTRIES"].split(",")
-    if kinds != ["preflight"]:
+    if kinds not in (["preflight"], ["material-host"]):
         if len(kinds) != len(set(kinds)) or set(kinds) - {"workspace", "material", "wrong", "diagnosis"}:
             raise ValueError("请指定不重复的入口")
+    if kinds != ["preflight"]:
         directory = Path(os.environ["VISUAL_EVIDENCE"]).resolve(strict=True)
         if not directory.is_dir() or any(directory.glob("*.jsonl")) or any(directory.glob("*.png")):
             raise ValueError("请为本批指定新的证据目录")

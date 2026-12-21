@@ -485,3 +485,14 @@ describe('FrameSync 串行保存队列', () => {
     expect(h.acks).toEqual([])
   })
 })
+
+it('恢复原样回报不递增修订，未保存操作回退到初值仍要入队', async () => {
+  const h = harness()
+  expect(h.sync.enqueue({ n: 0 })).toBe(true)
+  expect(await h.sync.flush()).toBe(1)
+  expect(h.calls).toHaveLength(0)
+  h.sync.enqueue({ n: 1 })
+  h.sync.enqueue({ n: 0 })
+  expect(h.sync.pending).toEqual({ n: 0 })
+  h.sync.cancelScheduled()
+})

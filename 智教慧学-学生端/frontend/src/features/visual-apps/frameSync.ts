@@ -127,6 +127,11 @@ export class FrameSync {
       this.fail(MESSAGES.invalid, 'invalid')
       return false
     }
+    // 恢复时制品可能原样回报已保存快照。存在本地操作时必须保留回退到初值的意图。
+    const initial = this.options.state
+    if (initial && initial.schema === this.schema && initial.revision === this.revisionValue &&
+        !this.conflict && !this.draining && this.pendingSnapshot === undefined &&
+        JSON.stringify(initial.snapshot) === JSON.stringify(snapshot)) return true
     this.pendingSnapshot = clone(snapshot)
     if (this.conflict) return true
     this.armTimer()

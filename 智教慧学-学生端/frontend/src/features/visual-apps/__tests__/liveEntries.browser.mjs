@@ -1,5 +1,5 @@
 // 仅配合 tools.visual_entries_probe 使用，真实组件与本机 API，禁止替换网络响应。
-import { observeActivation } from './observeActivation.mjs'
+import { observeActivation, clickStable } from './observeActivation.mjs'
 import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -10,6 +10,8 @@ import { chromium } from 'playwright'
 
 const [port, dir, ...kinds] = process.argv.slice(2)
 const password = readFileSync(0, 'utf8')
+const hostOnly = kinds.length===1 && kinds[0]==='material-host'
+if(hostOnly) kinds[0]='material'
 const entries = {
   workspace: ['turn-1','互动实验','按工作台原始要求。'],
   wrong: ['1','对照纠错','保留原题，对照本人错误答案与正确演示，推测标明推测。'],
@@ -31,7 +33,10 @@ const server = await createServer({
       import {createApp,h} from 'vue'
       import Lab from '/src/features/visual-apps/VisualLab.vue'
       const kind=location.hash.slice(1)
-      if(kind)createApp({render:()=>h(Lab,{kind,id:${JSON.stringify(entries)}[kind][0]})}).mount('#app')
+      if(kind==='material'){
+        const {default:Panel}=await import('/src/components/knowledge/MaterialsPanel.vue')
+        createApp(Panel).mount('#app')
+      }else if(kind)createApp({render:()=>h(Lab,{kind,id:${JSON.stringify(entries)}[kind][0]})}).mount('#app')
       </script></body></html>`))
     })
   }}],
@@ -100,11 +105,18 @@ async function run(kind,origin){
     const finish=await observeActivation(page,target,lab.locator('iframe'),'/versions/'+v+'/state')
     const saved=page.waitForResponse(r=>r.url().endsWith('/versions/'+v+'/state')&&r.request().method()==='PUT'&&r.request().postDataJSON().snapshot?.queue?.at(-1)===number)
     // 仅执行一次鼠标点击，失败也记录事件，不自动改用键盘。
-    const [response]=await Promise.all([saved,target.click()]).finally(async()=>{
+    const [response]=await Promise.all([saved,clickStable(page,target,point=>log('点击位置',point))]).finally(async()=>{
       log('鼠标链路',{version:v,...await finish()})
     })
     assert.ok(response.ok())
-    const queue=response.request().postDataJSON().snapshot.queue
+    const sent=response.request().postDataJSON()
+    const ack=await response.json()
+    assert.equal(ack.revision,sent.revision+1)
+    assert.equal(ack.last_seq,sent.last_seq)
+    assert.deepEqual(ack.snapshot,sent.snapshot)
+    const app=new URL(response.url()).pathname.split('/').at(-4)
+    log('保存回执',{app,version:v,revision:ack.revision,seq:ack.last_seq})
+    const queue=ack.snapshot.queue
     assert.deepEqual(queue,[number])
     log('入队已保存',{version:v,queue})
     await shot('op'+v)
@@ -119,7 +131,18 @@ async function run(kind,origin){
     log('登录')
     await page.goto(origin+'/lab#'+kind)
     await page.reload()
+    if(kind==='material'){
+      await button('查看原文').click()
+      await page.locator('.md-card').filter({hasText:'队列先进先出'}).waitFor()
+      log('资料原文已打开')
+    }
     await button(entries[kind][1]).click()
+    if(hostOnly){
+      await req.waitFor()
+      await shot('host')
+      log('资料宿主入口通过')
+      return
+    }
     await req.fill(entries[kind][2]+'只做一个可操作的先进先出队列，从空队列开始，可复位。输入框id=value，入队按钮id=enqueue，出队按钮id=dequeue，快照queue为从队首到队尾的整数数组。队列内容显示在id=items，支持恢复。')
     await version(1,()=>button('新建实验').click())
     await operate(1,17)
@@ -132,6 +155,11 @@ async function run(kind,origin){
     await button('取消收藏').waitFor()
     log('收藏')
     await page.reload()
+    if(kind==='material'){
+      await button('查看原文').click()
+      await page.locator('.md-card').filter({hasText:'队列先进先出'}).waitFor()
+      log('资料原文已打开')
+    }
     await button('取消收藏').waitFor()
     await frame.locator('#items').filter({hasText:'28'}).waitFor()
     await shot('restored')
