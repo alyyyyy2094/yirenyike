@@ -16,6 +16,7 @@ os.environ.update(DEBUG="true", AI_SERVICE_URL="http://127.0.0.1:8001", AI_SERVI
 
 from app.services.planning_client import VISUAL_CONTRACT_DETAILS
 from app.services.visual_pipeline import PlanConflict, ReferenceConflict, generate
+from tools.visual_w14_evidence import write_open_matrix_manifest
 
 
 CASES = (
@@ -137,6 +138,9 @@ async def main():
     parser.add_argument("--case", type=int, choices=range(len(CASES)), action="append")
     args = parser.parse_args()
     indices = list(range(len(CASES))) if args.all else (args.case or [0])
+    if args.log and not (args.resume and args.log.exists()):
+        # 新批次写入与四入口同构的脱敏清单；候选 SHA 缺失时不伪造。
+        write_open_matrix_manifest(args.log, indices)
     done = {}
     if args.resume and args.log and args.log.exists():
         for line in args.log.read_text(encoding="utf-8").splitlines():
