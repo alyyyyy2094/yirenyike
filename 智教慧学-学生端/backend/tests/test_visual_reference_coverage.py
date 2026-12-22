@@ -1984,3 +1984,35 @@ def test_report_hides_pointer_like_front_field_from_derived_values():
     assert report["checked_count"] == 0
     assert report["conflicts"] == []
     assert "assertion_incomplete" in report["diagnostics"]
+
+
+def test_report_ignores_saved_queue_auxiliary_and_last_action_from_result_choice():
+    fields = queue_fields(
+        savedQueue={"kind": "array", "item_kind": "number", "meaning": "保存的队列"},
+        lastAction={
+            "kind": "string",
+            "meaning": "最近一次操作名称",
+            "labels": {"enqueue": "入队", "dequeue": "出队"},
+        },
+    )
+    initial = dict(queue_initial(), savedQueue=[], lastAction="enqueue")
+    controls = discovery_controls(input_value="")
+    case = {
+        "name": "入队后出队",
+        "steps": [
+            {"action": "fill", "selector": "#val", "value": "1"},
+            {"action": "click", "selector": "#enq"},
+            {"action": "click", "selector": "#deq"},
+        ],
+        "expected": {"items": [], "result": 1, "ok": True, "size": 0},
+    }
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=initial, controls=controls, cases=[case], snapshot_fields=fields,
+    )
+    assert report == {
+        "status": "verified",
+        "checked_count": 1,
+        "conflicts": [],
+        "diagnostics": ["verified"],
+    }

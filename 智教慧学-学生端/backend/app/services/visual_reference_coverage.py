@@ -185,8 +185,10 @@ _INDEX_POINTER_RE = re.compile(
 _ENDPOINT_RE = re.compile(r"栈顶|队首|队尾|\btop\b|\bfront\b|\brear\b|\bback\b|\bhead\b|\btail\b", re.I)
 _AUX_ARRAY_RE = re.compile(
     r"历史|日志|记录|轨迹|步骤|搬运|转移|备份|还原点|恢复点|"
+    r"保存(?:的)?(?:队列|快照|状态)|恢复(?:用|快照|队列|状态|点|前)|"
     r"操作(?:序列|列表|记录|历史|日志|轨迹)|"
-    r"\bhistory\b|\blogs?\b|\btraces?\b|\bbackup\w*\b|\bbaseline\b|"
+    r"\bhistory\b|\blogs?\b|\btraces?\b|\bbackup\w*\b|\bbaseline\b|\bsave[ds]?\b|"
+    r"\bsaved\w*\b|\brestore\w*\b|\bcheckpoint\w*\b|"
     r"\btransfer\w*\b|\bstep\w*\b|\bmove\w*\b|\bevents?\b|\bactions?\b|\bops\b|\boperations?\b",
     re.I,
 )
@@ -573,6 +575,23 @@ def _result_candidate(name, spec):
     return bool(_RESULT_TEXT_RE.search(text))
 
 
+def _strong_result_candidate(name, spec):
+    if spec.get("result_scope") == "last_operation":
+        return True
+    ident = _id_text(name)
+    meaning = _text(spec.get("meaning"), 160)
+    if ident in {"result", "return value", "returnvalue", "ret", "out", "output",
+                 "last out", "lastout", "last result", "lastresult", "removed",
+                 "popped", "last value", "lastvalue"}:
+        return True
+    strong = re.compile(
+        r"返回值|操作结果|返回(?:的)?(?:元素|值|结果)|"
+        r"(?:弹出|取出|移除|删除)(?:的)?(?:元素|值|结果)|"
+        r"\breturn\s+value\b|\bremoved\s+value\b|\bpopped\s+value\b", re.I
+    )
+    return bool(strong.search(meaning))
+
+
 def _derived_role(name, spec, kind):
     """从明确的元素字段语义推导队首/队尾/栈顶/栈底；指针或复杂度字段不参与。"""
     if spec.get("kind") not in ("number", "string", "mixed"):
@@ -772,8 +791,15 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields, diagnost
         result_field = None
     else:
         if len(result_candidates) > 1:
-            _note(diagnostics, "ambiguous_result_field")
-        result_field = _single(result_candidates)
+            strong_results = [
+                name for name in result_candidates
+                if _strong_result_candidate(name, declared[name])
+            ]
+            result_field = strong_results[0] if len(strong_results) == 1 else None
+            if result_field is None:
+                _note(diagnostics, "ambiguous_result_field")
+        else:
+            result_field = _single(result_candidates)
     accepted_enum = None
     accepted_bool = [
         name for name, spec in declared.items() if _accepted_candidate(name, spec)

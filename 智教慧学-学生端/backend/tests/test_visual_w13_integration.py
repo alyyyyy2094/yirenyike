@@ -243,6 +243,63 @@ def test_generate_records_unsupported_without_blocking_release(monkeypatch):
     assert coverage_events[-1]["status"] == "unsupported"
 
 
+def test_edit_plan_inherits_previous_state_schema(monkeypatch):
+    slot = queue_slot()
+    slot["state_schema"] = "queue.drifted.v1"
+    fields = queue_fields()
+    initial = queue_initial()
+    controls = discovery_controls()
+    case = enqueue_dequeue_case()
+    previous = {
+        "version": 1,
+        "title": "队列实验",
+        "artifact": {
+            "title": "队列实验", "html": "<div>旧版</div>", "runtime_version": "2",
+            "slot_id": "s", "state_schema": "queue.fixed.v1",
+            "plan_hash": "old", "snapshot_fields": fields,
+        },
+        "state": {"schema": "queue.fixed.v1", "revision": 1, "last_seq": 0, "snapshot": {}},
+        "verification": {
+            "intent": {
+                "goal": "队列实验", "required": [], "excluded": [],
+                "data_policy": "exact", "givens": [],
+                "convention": "先进先出", "assumptions": [], "supersedes": [],
+            },
+            "slot": {"required_actions": [], "state_schema": "queue.fixed.v1"},
+        },
+    }
+
+    def handler(phase, payload):
+        if phase == "plan":
+            return {
+                "intent": {
+                    "goal": "队列实验", "required": [], "excluded": [],
+                    "data_policy": "exact", "givens": [],
+                    "convention": "先进先出", "assumptions": [], "supersedes": [],
+                },
+                "plan": {"needed": True, "slots": [slot]},
+                "usage": cost(),
+            }
+        if phase == "compose":
+            return {**product_reply(payload, fields, cost()),
+                    "state_schema": payload["slot"]["state_schema"]}
+        if phase == "tests":
+            return {"cases": [copy.deepcopy(case)], "usage": cost()}
+        if phase == "review":
+            return review_reply(slot["acceptance"], cost(), set())
+        raise AssertionError(phase)
+
+    model = FakeModel(handler).install(monkeypatch)
+    install_browser(monkeypatch, initial, controls)
+    result = asyncio.run(pipeline.generate(dict(
+        stu_id=1, instruction="增加长度标签", context={}, previous=previous,
+    )))
+    assert result[0]["artifact"]["state_schema"] == "queue.fixed.v1"
+    assert result[0]["verification"]["slot"]["state_schema"] == "queue.fixed.v1"
+    compose_call = next(call for call in model.calls if call["phase"] == "compose")
+    assert compose_call["payload"]["slot"]["state_schema"] == "queue.fixed.v1"
+
+
 def test_supplement_reaudit_replaces_count_without_double_counting(monkeypatch):
     slot = queue_slot(("c0", "c1"))
     tests_calls = {"count": 0}

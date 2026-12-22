@@ -708,8 +708,14 @@ async def generate(payload, progress=None):
     if payload.get("mode") == "auto" and context.get("original"):
         base["instruction"] = context["original"]
     if payload.get("previous"):
-        context["previous_requirements"] = previous_requirements(payload["previous"])
+        previous_archive = archive_from_detail(payload["previous"])
+        context["previous_requirements"] = {
+            key: previous_archive[key]
+            for key in ("required", "excluded", "convention", "required_actions")
+        }
         base["previous"] = {k: payload["previous"].get(k) for k in ("title", "artifact", "state")}
+    else:
+        previous_archive = None
     usage = dict(payload.get("usage") or dict(calls=0, tokens=0, repairs=0))
 
     async def account(delta):
@@ -920,6 +926,11 @@ async def generate(payload, progress=None):
         raise UnknownEvidenceReference("计划引用未知证据")
     if payload.get("previous"):
         inherit_requirements(context["previous_requirements"], plan["intent"], slots[0])
+        if previous_archive is not None:
+            previous_schema = previous_archive.get("state_schema")
+            if type(previous_schema) is str and previous_schema.strip():
+                # 编辑轮固定继承基版状态协议，避免规划随机迁移协议被发布前回归门控阻断。
+                slots[0]["state_schema"] = previous_schema
     plan_changes = {}
     for i, slot in enumerate(slots):
         if slot.get("risk") == "high":
