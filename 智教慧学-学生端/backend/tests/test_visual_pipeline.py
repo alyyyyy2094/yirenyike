@@ -437,6 +437,28 @@ def test_reference_diagnostics(monkeypatch, outputs, category, index):
     assert "敏感" not in str(exc.value)
 
 
+def test_reference_conflict_field_diagnostics_are_safe(monkeypatch):
+    async def isolated(request, reference):
+        return [{"items": [1, 2], "stable": "不是布尔", "secret": "REF_SECRET"}]
+
+    monkeypatch.setattr(pipeline, "isolated_report", isolated)
+    cases = [dict(name="合成", steps=[dict(action="click", selector="#go")],
+                  expected={"items": [1], "stable": False, "secret": "CASE_SECRET"})]
+    with pytest.raises(pipeline.ReferenceConflict) as exc:
+        asyncio.run(pipeline.verify_program("program", [{}], cases))
+    error = exc.value
+    assert (error.category, error.index) == ("reference_value", 1)
+    assert error.fields == ("items", "secret", "stable")
+    assert error.field_diagnostics == (
+        {"field": "items", "kind": "shape"},
+        {"field": "secret", "kind": "value"},
+        {"field": "stable", "kind": "type"},
+    )
+    rendered = str(error) + repr(error.field_diagnostics)
+    for secret in ("REF_SECRET", "CASE_SECRET", "不是布尔"):
+        assert secret not in rendered
+
+
 def test_previous_archive_boundary():
     old = dict(version=1, verification={}, artifact={"html": "私有代码"}, state={"x": 42})
     projection = pipeline.previous_requirements(old)

@@ -259,6 +259,15 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("必须修改产生该字段的实际算法或数据结构计算逻辑", self.prompt)
         self.assertIn("不得返回与当前 artifact 等价的 HTML/snapshot_fields", self.prompt)
 
+    async def test_repair_initialization_rewrite_prompt(self):
+        product = dict(title="实验", html='<button id="go">执行一次操作</button>')
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT, artifact=product,
+                         issues=["初始化缺失兜底：请从头完整重写完整制品",
+                                 {"error": "初始化异常", "observed": {"controls": [], "initial": None}}])
+        await self.call("repair", dict(product, html='<button id="go">执行下一步操作</button>'))
+        self.assertIn("本次是初始化缺失后的完整重写兜底", self.prompt)
+        self.assertIn("不得返回旧 HTML 或仅做局部替换", self.prompt)
+
     async def test_tests_and_reference_do_not_guess_unspecified_algorithm_fields(self):
         self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT,
                          artifact=dict(title="排序", html='<button id="go">执行一次操作</button>'))

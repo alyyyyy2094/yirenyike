@@ -107,8 +107,11 @@ async def probe(index, log, samples_dir):
                    review_round=exc.round, criterion_position=exc.position)
             return False
         if isinstance(exc, ReferenceConflict):
-            record("finished", status="failed", error=type(exc).__name__,
-                   detail=exc.category, case_position=exc.index)
+            extra = dict(detail=exc.category, case_position=exc.index)
+            diagnostics = [dict(item) for item in getattr(exc, "field_diagnostics", ())]
+            if diagnostics:
+                extra["field_diagnostics"] = diagnostics
+            record("finished", status="failed", error=type(exc).__name__, **extra)
             return False
         root = exc.__cause__ or exc
         detail = str(root) if type(root) is ValueError else getattr(root, "status_code", None)

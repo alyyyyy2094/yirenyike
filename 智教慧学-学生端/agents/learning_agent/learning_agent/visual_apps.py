@@ -525,6 +525,12 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
             prompt += ("本次运行差异已给出 first_failure.mismatches 的 expected 与 actual。必须修改产生该字段的实际算法或数据结构计算逻辑"
                        "（如顺序、边界、状态更新）使 actual 与 expected 一致；不得只改标题、说明、样式或日志，不得返回与当前 artifact 等价的 HTML/snapshot_fields。"
                        "优先返回能唯一匹配的 changes 局部补丁；无法唯一匹配时返回完整制品并仅改必要计算逻辑。")
+        if (isinstance(request.issues, list) and request.issues
+                and isinstance(request.issues[0], str)
+                and "初始化缺失兜底" in request.issues[0]):
+            prompt += ("本次是初始化缺失后的完整重写兜底：必须从头重写完整 HTML 制品，不得返回旧 HTML 或仅做局部替换；"
+                       "确保脚本无语法错误、作用域错误和初始化异常，加载完成首次渲染后立即 LearningUI.stateChanged(完整初始快照)，"
+                       "并保留原有控件 id、状态契约与验收要求。")
         prompt += REPAIR_GUIDANCE
     if phase in {"compose", "repair"} and slot.state_schema == "shared.stack.v1":
         prompt += "本次必须首先输出 shared_stack 映射对象，再输出 title、snapshot_fields 和 html；shared_stack 与 title、snapshot_fields、html 同为顶层字段。快照必须独立投影物理数组（如 slots.map(x=>x?.val??null)），严格只含数字和 null，不能是对象或字符串。数字输入框请使用 valueAsNumber 并校验 Number.isFinite，禁止把 input.value 字符串直接写入数组。渲染标签与数值模型分开，恢复快照后也保持数值类型。每次操作（含拒绝、复位）必须上报 LearningUI.stateChanged({cells,top1,top2,ok,removed})，shared_stack.accepted 必须为 ok，成功时 ok=true，拒绝时 ok=false。removed 仅成功弹出时为弹出的数字，其余为 null。"

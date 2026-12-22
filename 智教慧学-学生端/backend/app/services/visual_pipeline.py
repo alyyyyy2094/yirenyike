@@ -125,13 +125,66 @@ async def isolated_report(request, *, reference=False):
     return json.loads(raw)
 
 
-class ReferenceConflict(OracleConflict):
-    """仅携带可安全记录的类别和用例位置，不含题目、快照或代码。"""
+_REFERENCE_FIELD_KINDS = frozenset({"value", "type", "shape", "missing"})
+_SAFE_FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,48}$")
 
-    def __init__(self, category, index=None):
+
+class ReferenceConflict(OracleConflict):
+    """仅携带可安全记录的类别、用例位置与字段级分类，不含题目、快照、值或代码。"""
+
+    def __init__(self, category, index=None, *, field_diagnostics=None):
         super().__init__(category)
         self.category = category
         self.index = index
+        self.field_diagnostics = tuple(
+            {"field": item["field"], "kind": item["kind"]}
+            for item in (field_diagnostics or ())
+            if isinstance(item, dict)
+            and isinstance(item.get("field"), str)
+            and _SAFE_FIELD.fullmatch(item["field"])
+            and item.get("kind") in _REFERENCE_FIELD_KINDS
+        )
+
+    @property
+    def fields(self):
+        return tuple(item["field"] for item in self.field_diagnostics)
+
+
+def reference_value_diagnostics(computed, case):
+    """仅输出不匹配的顶层字段名与固定差异类别，不携带任何具体值。"""
+    left = computed.get("expected") if isinstance(computed, dict) else None
+    right = case.get("expected") if isinstance(case, dict) else None
+    if not isinstance(left, dict) or not isinstance(right, dict):
+        return ()
+    rows = []
+    for field in sorted(set(left) | set(right)):
+        if not isinstance(field, str) or not _SAFE_FIELD.fullmatch(field):
+            continue
+        if field not in left or field not in right:
+            kind = "missing"
+        elif same_value(left[field], right[field]):
+            continue
+        else:
+            a, b = left[field], right[field]
+            if type(a) is not type(b) and not (
+                    type(a) in (int, float) and type(b) in (int, float)):
+                kind = "type"
+            elif isinstance(a, list) and isinstance(b, list) and len(a) != len(b):
+                kind = "shape"
+            elif isinstance(a, dict) and isinstance(b, dict) and a.keys() != b.keys():
+                kind = "shape"
+            else:
+                kind = "value"
+        rows.append({"field": field, "kind": kind})
+        if len(rows) >= 8:
+            break
+    return tuple(rows)
+
+
+def _safe_value_diagnostic(field):
+    if isinstance(field, str) and _SAFE_FIELD.fullmatch(field):
+        return {"field": field, "kind": "value"}
+    return None
 
 
 def reference_fields(product):
@@ -246,20 +299,28 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
     differences = [(i, key) for i, case in enumerate(cases) for key, value in case["expected"].items()
                    if digest(value) != digest(outputs[i][key])]
     if len(differences) != 1:
-        raise ReferenceConflict("reference_value", differences[0][0]+1 if differences else None)
+        diagnostics = tuple(
+            item for _, key in differences[:8]
+            if (item := _safe_value_diagnostic(key)) is not None
+        )
+        raise ReferenceConflict("reference_value", differences[0][0]+1 if differences else None,
+                                field_diagnostics=diagnostics)
     i, key = differences[0]
-    item = inputs[i]
-    start = item["initial"].get(key)
+    diagnostic = _safe_value_diagnostic(key)
+    start = inputs[i].get("initial", {}).get(key)
     old, new = cases[i]["expected"][key], outputs[i][key]
     if (fields.get(key, {}).get("kind") != "number" or fields[key].get("cumulative") is not True
             or any(type(v) is not int or v < 0 for v in (start, old, new))
-            or not 1 <= len(item["steps"]) <= 16):
-        raise ReferenceConflict("reference_value", i+1)
+            or not 1 <= len(inputs[i]["steps"]) <= 16):
+        raise ReferenceConflict("reference_value", i+1,
+                                field_diagnostics=((diagnostic,) if diagnostic else ()))
+    item = inputs[i]
     indexed = [dict(step, step_index=n) for n, step in enumerate(item["steps"], 1)]
     probe = dict(item, keys=[key], steps=indexed)
     ledger = await request_ledger(probe)
     if not isinstance(ledger, dict):
-        raise ReferenceConflict("reference_value", i+1)
+        raise ReferenceConflict("reference_value", i+1,
+                                field_diagnostics=((diagnostic,) if diagnostic else ()))
     counter = ledger.get("program")
     rule = ledger.get("rule")
     if (not isinstance(program, str) or not program.strip()
@@ -267,7 +328,8 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
             or counter.strip() == program.strip()
             or ledger.get("additive") is not True
             or not isinstance(rule, str) or not rule.strip()):
-        raise ReferenceConflict("reference_value", i+1)
+        raise ReferenceConflict("reference_value", i+1,
+                                field_diagnostics=((diagnostic,) if diagnostic else ()))
     try:
         measured = await isolated_report(dict(program=counter, inputs=[probe]), reference=True)
     except (OSError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -278,7 +340,8 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
     if (not isinstance(deltas, list) or len(deltas) != len(item["steps"])
             or any(type(n) is not int or not 0 <= n <= 1000000 for n in deltas)
             or start + sum(deltas) != new):
-        raise ReferenceConflict("reference_value", i+1)
+        raise ReferenceConflict("reference_value", i+1,
+                                field_diagnostics=((diagnostic,) if diagnostic else ()))
     prefixes = [dict(item, steps=item["steps"][:n]) for n in range(1, len(deltas)+1)]
     total = start
     for offset in range(0, len(prefixes), 8):
@@ -362,7 +425,10 @@ async def verify_program(program, inputs, cases, *, capture=None, value_sensitiv
         try:
             freeze_cases([computed_case], [case])
         except OracleConflict as exc:
-            raise ReferenceConflict("reference_value", i) from exc
+            raise ReferenceConflict(
+                "reference_value", i,
+                field_diagnostics=reference_value_diagnostics(computed_case, case),
+            ) from exc
     variants = permuted_inputs(inputs) if value_sensitive else []
     if variants:
         try:
@@ -1037,6 +1103,28 @@ async def generate(payload, progress=None):
             return await call("repair", _reserve=reserve, artifact=current,
                               issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
 
+        async def rewrite_after_missing_initial(current, issues, projection=None):
+            if usage["repairs"] >= repair_limit:
+                raise ValueError("修复预算耗尽")
+            usage["repairs"] += 1
+            await stage("repairing")
+            reserve = review_projection(current, projection)
+            rewrite_issues = [
+                "初始化缺失兜底：请从头完整重写完整制品，禁止局部修补、复用或原样返回旧 HTML；"
+                "保留目标、控件 id 与状态契约，确保脚本无初始化异常，加载完成首次渲染后立即 "
+                "LearningUI.stateChanged(完整初始快照)。",
+                issues,
+            ]
+            try:
+                return await call("repair", _reserve=reserve, artifact=current,
+                                  issues=rewrite_issues, **common)
+            except InvalidVisualOutput:
+                if usage["repairs"] >= repair_limit:
+                    raise
+                usage["repairs"] += 1
+                return await call("repair", _reserve=reserve, artifact=current,
+                                  issues=rewrite_issues, **common)
+
         def capture_reference(record):
             if payload.get("capture_reference"):
                 payload["capture_reference"](dict(record, slot=slot, controls=initial["controls"],
@@ -1181,6 +1269,7 @@ async def generate(payload, progress=None):
         supplemental = False
         pending_checks = []
         initial = None
+        missing_initial_rewritten = False
         dynamic = {}
         frozen = None
         frozen_contract = None
@@ -1331,7 +1420,10 @@ async def generate(payload, progress=None):
                     if discovery:
                         await discovery(slot["id"], {"status": "missing_initial" if missing_initial else "ready"})
                     if missing_initial:
-                        product = await repair(product, {
+                        if missing_initial_rewritten:
+                            raise EvidenceIncomplete("初始化缺失：完整重写后仍无法读取初态")
+                        missing_initial_rewritten = True
+                        product = await rewrite_after_missing_initial(product, {
                             "error": "请检查初始化异常，确保存在可操作控件，并在首次渲染立即上报受限快照。",
                             "observed": initial}, projection=projection_hint())
                         continue

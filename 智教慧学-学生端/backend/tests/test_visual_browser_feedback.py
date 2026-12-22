@@ -731,6 +731,57 @@ def test_discovery_and_terminal_exceptions_are_recorded_once(monkeypatch, phase)
     assert "SECRET" not in json.dumps(summary)
 
 
+def test_missing_initial_uses_full_rewrite_fallback_and_recovers(monkeypatch):
+    slot = slot_def("s", acceptance=[{"id": "c", "check": "一致"}])
+    cases = make_cases(1)
+    handler, repairs = base_handler(slot, cases)
+    model = FakeModel(handler).install(monkeypatch)
+    discoveries, seen_html = [], []
+
+    async def browser(html, suite):
+        if suite is None:
+            seen_html.append(html)
+            if len(seen_html) == 1:
+                return {"error": "初始化失败", "controls": [], "initial": None}
+            return {"controls": [{"id": "go"}], "initial": {"n": 0}}
+        return [browser_row(case, width, ok=True, matched=True, layout={}, after="b" * 64)
+                for width in WIDTHS for case in suite]
+
+    async def discovery(slot_id, report):
+        discoveries.append(report["status"])
+
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    result = asyncio.run(pipeline.generate(payload_for(on_discovery=discovery)))
+    assert [call["phase"] for call in model.calls] == ["plan", "compose", "repair", "tests", "review"]
+    assert discoveries == ["missing_initial", "ready"]
+    assert len(seen_html) == 2 and seen_html[0] != seen_html[1]
+    assert len(repairs) == 1 and isinstance(repairs[0], list) and len(repairs[0]) == 2
+    assert "初始化缺失兜底" in repairs[0][0]
+    assert repairs[0][1]["error"].startswith("请检查初始化异常")
+    assert result[0]["verification"]["usage"]["repairs"] == 1
+
+
+def test_missing_initial_full_rewrite_stops_after_failed_fallback(monkeypatch):
+    slot = slot_def("s", acceptance=[{"id": "c", "check": "一致"}])
+    cases = make_cases(1)
+    handler, repairs = base_handler(slot, cases)
+    model = FakeModel(handler).install(monkeypatch)
+    discoveries = []
+
+    async def browser(html, suite):
+        return {"error": "初始化失败", "controls": [], "initial": None}
+
+    async def discovery(slot_id, report):
+        discoveries.append(report["status"])
+
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    with pytest.raises(pipeline.EvidenceIncomplete, match="完整重写后仍无法读取初态"):
+        asyncio.run(pipeline.generate(payload_for(on_discovery=discovery)))
+    assert [call["phase"] for call in model.calls] == ["plan", "compose", "repair"]
+    assert len(repairs) == 1
+    assert discoveries == ["missing_initial", "missing_initial"]
+
+
 def test_review_terminal_stop_preserves_review_and_records_once(monkeypatch):
     slot = slot_def("s", acceptance=[{"id": "c", "check": "一致"}])
     cases = make_cases(1)
