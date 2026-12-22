@@ -95,6 +95,7 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("LearningUI.stateChanged", self.prompt)
         self.assertIn("不得只重绘不上报", self.prompt)
         self.assertIn("不得出现横向滚动", self.prompt)
+        self.assertIn("脚本加载并完成首次渲染后必须立即调用 LearningUI.stateChanged", self.prompt)
         self.body.update(artifact=product, issues=["固定分类格式提示"])
         suite = dict(cases=[dict(name="入栈", steps=[dict(action="click", selector="#push")],
                                  expected=dict(size=1))])
@@ -272,6 +273,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             title="图遍历", html='<button id="next">下一步</button><button id="runAll">全部完成</button><button id="reset">复位</button>'))
         self.assertIn("不得在初态或复位时把起点预置入队列/栈", self.prompt)
         self.assertIn("复位后访问序列、队列、栈均为空", self.prompt)
+        self.assertIn("done=true、待访问队列与栈为空", self.prompt)
+        self.assertIn("DFS 待访问栈在入栈和展示时去重", self.prompt)
 
     async def test_independent_recount(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"input": {"keys": ["cost"]}})
@@ -293,6 +296,7 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         await self.call("review", dict(verdict="fail", checks=[failed]))
         self.body.update(issues=[failed])
         await self.call("repair", product)
+        self.assertIn("若修复简报的 observed_summary 显示 has_initial=false", self.prompt)
         patched = await self.call("repair", {"changes": [{"before": "向左", "after": "向右"}]})
         self.assertIn("向右", patched["html"])
         await self.call("repair", {"changes": [{"before": "不存在", "after": "向右"}]}, 503)

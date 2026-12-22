@@ -72,12 +72,18 @@ async def probe(index, log, samples_dir):
             with (directory / f"{index:02d}-{uuid.uuid4().hex}.json").open("x", encoding="utf-8") as out:
                 json.dump(record, out, ensure_ascii=False)
 
+    async def discovery(slot_id, report):
+        status = report.get("status") if isinstance(report, dict) else None
+        if status in ("ready", "missing_initial", "verification_unavailable", "browser_error"):
+            record("discovery", slot_id=slot_id, status=status)
+
     original = CASES[index]
     record("start", instruction=original)
     try:
         result = await asyncio.wait_for(generate(dict(
             instruction=original, stu_id=index+1, source={"kind": "workspace"},
-            context={"original": original}, mode="explicit", record_usage=account, on_evidence=evidence, capture_reference=capture_reference,
+            context={"original": original}, mode="explicit", record_usage=account, on_evidence=evidence,
+            on_discovery=discovery, capture_reference=capture_reference,
             on_plan_conflict=plan_conflict,
         ), stage), 600)
         for row in result:
