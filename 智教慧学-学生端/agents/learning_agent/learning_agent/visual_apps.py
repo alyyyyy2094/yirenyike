@@ -480,6 +480,9 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     if phase == "plan_check":
         # 历史要求先列出，最后给出唯一待判定的当前计划，避免把旧版误当修订结果。
         data = {key: data[key] for key in ("instruction", "intent", "observations", "slot") if key in data}
+        prompt += (f"当前 slot.acceptance 的 id 依次为 {json.dumps([item.id for item in slot.acceptance], ensure_ascii=False)}；"
+                   "findings 必须恰好覆盖这些 id 各一次且逐字一致，不增不减；每条 finding 仅允许固定六字段；"
+                   "status 不是 fail 时 correction 必须为空字符串，status 是 fail 时 correction 必须非空。")
         if isinstance(request.observations, dict) and "original" in request.observations:
             prompt += ("本次是复验。先核对旧版的要求有无遗漏，再以最后的 slot.acceptance 作为唯一评分对象。"
                        "reason 先引用当前句中的待验值，再与独立复算结果比较。若仅旧版有错，当前句完整且正确，"

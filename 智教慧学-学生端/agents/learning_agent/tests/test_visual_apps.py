@@ -288,6 +288,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("直接省略 sequence 字段", self.prompt)
         self.assertIn("每条 finding 仅限 id、continues_from、sequence、reason、status、correction 字段", self.prompt)
         self.assertIn("仅 status=fail 时 correction 必须非空", self.prompt)
+        self.assertIn('当前 slot.acceptance 的 id 依次为 ["limit"]', self.prompt)
+        self.assertIn("status 不是 fail 时 correction 必须为空字符串", self.prompt)
         for invalid in (dict(result=True), dict(steps=[]), dict(initial=[False]),
                         dict(steps=[dict(op="remove", end="left", value=1)])):
             await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)
