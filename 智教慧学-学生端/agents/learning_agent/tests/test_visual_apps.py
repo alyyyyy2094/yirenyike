@@ -266,6 +266,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             name="终态", steps=[dict(action="click", selector="#go")], expected={"size": 1})]))
         self.assertIn("只断言由题设与 convention 唯一确定的字段", self.prompt)
         self.assertIn("快速排序稳定性反例只断言按约定执行后的最终相对次序", self.prompt)
+        self.assertIn("稳定性以终态数组中带 tag 或身份标记的相等元素相对次序为准", self.prompt)
+        self.assertIn("不得照抄未经验算的验收句", self.prompt)
         self.body.pop("artifact", None)
         self.body.update(observations={"inputs": [{"keys": ["size"]}]})
         await self.call("reference", {"contract": "unclear"})
@@ -323,6 +325,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
 
     async def test_phases(self):
         result = await self.call("plan", dict(intent=INTENT, plan=dict(needed=True, dominance="ui", slots=[SLOT])))
+        self.assertIn("快速排序稳定性等反例必须按约定分区实现逐步交换到终态", self.prompt)
+        self.assertIn("中间曾换位但终态恢复原次序不算不稳定", self.prompt)
         self.assertEqual(result["intent"]["original"], self.body["instruction"])
         self.body.update(slot=SLOT, plan_hash="abc", intent=result["intent"])
         product = dict(title="实验", html='<button id="push">向左栈压入一个元素</button>')
