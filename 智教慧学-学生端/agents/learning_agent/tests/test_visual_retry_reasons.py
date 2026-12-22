@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from learning_agent.service import create_app
 from learning_agent.settings import ModelSettings
-from learning_agent.visual_apps import InvalidVisualResponse
+from learning_agent.visual_apps import InvalidVisualResponse, PLAN_CHECK_CONTRACT_DETAILS
 
 SENTINEL = "模型原文哨兵-不得外泄"
 SLOT = dict(
@@ -116,6 +116,43 @@ class VisualRetryReasonTests(unittest.IsolatedAsyncioTestCase):
                 if code:
                     self.assertNotIn(code, response.text)
                     self.assertNotIn(code, joined)
+
+    async def test_plan_check_contract_subcategories_forwarded_safely(self):
+        cases = {
+            "plan_check_ids": [dict(id="other", status="pass", reason=SENTINEL)],
+            "plan_check_continuation": [dict(id="limit", status="pass", reason=SENTINEL,
+                                             continues_from="limit")],
+            "plan_check_correction": [dict(id="limit", status="fail", reason=SENTINEL,
+                                           correction="")],
+        }
+        body = dict(self.base, slot=SLOT, intent=INTENT)
+        for detail, findings in cases.items():
+            with self.subTest(detail=detail):
+                with self.assertLogs("learning_agent.access", level="WARNING") as logs:
+                    response = await self.post_completion(
+                        "plan_check", body, json.dumps({"findings": findings}))
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.headers.get("X-Visual-Error"), "invalid_output")
+                self.assertEqual(response.headers.get("X-Visual-Reason"), "contract")
+                self.assertEqual(response.headers.get("X-Visual-Contract"), detail)
+                self.assertEqual(response.json()["detail"], "教学应用模型输出不符合协议")
+                joined = "\n".join(logs.output)
+                self.assertIn(f"contract={detail}", joined)
+                self.assertNotIn(SENTINEL, response.text)
+                self.assertNotIn(SENTINEL, str(response.headers))
+                self.assertNotIn(SENTINEL, joined)
+
+    async def test_malformed_contract_detail_is_not_forwarded_or_logged(self):
+        for detail in ("future_detail", SENTINEL, "plan_check_ids ", "plan_check_ids" + "x" * 40):
+            with self.subTest(detail=detail):
+                error = InvalidVisualResponse("contract", contract_detail=detail)
+                with patch("learning_agent.service.visual_apps.run_app",
+                           new=AsyncMock(side_effect=error)):
+                    response = await self.client.post("/visual-apps/plan_check", json=self.base)
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.headers.get("X-Visual-Reason"), "contract")
+                self.assertNotIn("X-Visual-Contract", response.headers)
+                self.assertNotIn(detail, response.text)
 
     async def test_default_invalid_response_keeps_legacy_shape_without_reason(self):
         with patch("learning_agent.service.visual_apps.run_app",

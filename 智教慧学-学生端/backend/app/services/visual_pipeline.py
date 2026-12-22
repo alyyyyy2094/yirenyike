@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 from fastapi import HTTPException
 
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
-from app.services.planning_client import InvalidVisualOutput, PlanningClient
+from app.services.planning_client import InvalidVisualOutput, PlanningClient, VISUAL_CONTRACT_DETAILS
 from app.services import visual_review_budget as review_budget
 from app.services.visual_diagnosis import diagnose, failure_summary, run_failure_categories
 from app.services.visual_reference_coverage import (
@@ -657,6 +657,7 @@ async def check_plan(call, intent, slot, on_conflict=None):
     sequences = {}
     links = {}
     retry_ids = []
+    retry_contract = None
     for attempt in range(2):
         extra = {}
         if changes:
@@ -675,11 +676,16 @@ async def check_plan(call, intent, slot, on_conflict=None):
             }
         elif attempt:
             extra["issues"] = ["invalid_output"]
+            if retry_contract in VISUAL_CONTRACT_DETAILS:
+                extra["retry_contract"] = retry_contract
         try:
             report = await call("plan_check", intent=intent, slot=candidate, **extra)
-        except InvalidVisualOutput:
+        except InvalidVisualOutput as exc:
             if attempt:
                 raise
+            detail = getattr(exc, "contract_detail", None)
+            if isinstance(detail, str) and detail in VISUAL_CONTRACT_DETAILS:
+                retry_contract = detail
             continue
         rows = report["findings"]
         by_id = {item["id"]: item for item in rows}

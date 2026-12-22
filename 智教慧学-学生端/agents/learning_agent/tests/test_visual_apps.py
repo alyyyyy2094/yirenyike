@@ -306,6 +306,19 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
                         dict(steps=[dict(op="remove", end="left", value=1)])):
             await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)
 
+    async def test_plan_check_retry_uses_fixed_contract_rule(self):
+        cases = [
+            ("plan_check_ids", "复核条目 id 与 slot.acceptance 不一致"),
+            ("plan_check_continuation", "continues_from/sequence 接续非法"),
+            ("plan_check_correction", "status 与 correction 矛盾"),
+        ]
+        for detail, phrase in cases:
+            self.body.update(slot=SLOT, intent=INTENT, issues=["invalid_output"],
+                             retry_contract=detail)
+            await self.call("plan_check", dict(findings=[dict(id="limit", status="pass", reason="核对")]))
+            self.assertIn(phrase, self.sent["format_retry"])
+            self.assertIn(phrase, self.prompt)
+
     async def test_plan_check_retry_states_exact_fields_and_correction_rules(self):
         self.body.update(slot=SLOT, intent=INTENT, issues=["invalid_output"])
         await self.call("plan_check", dict(findings=[dict(id="limit", status="pass", reason="核对")]))

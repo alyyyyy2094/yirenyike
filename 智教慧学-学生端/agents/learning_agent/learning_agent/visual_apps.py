@@ -29,6 +29,16 @@ Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.:-]{1,96}$")]
 Text = Annotated[str, Field(min_length=1, max_length=600)]
 Labels = Annotated[list[Text], Field(max_length=24)]
 Status = Literal["pass", "fail", "unknown"]
+PLAN_CHECK_CONTRACT_DETAILS = frozenset({
+    "plan_check_ids",
+    "plan_check_continuation",
+    "plan_check_correction",
+})
+_PLAN_CHECK_CONTRACT_RULES = {
+    "plan_check_ids": "上次失败子类：复核条目 id 与 slot.acceptance 不一致。必须逐字输出当前 acceptance 的每个 id 恰好一次，不增不减、不重复，不得使用序号、描述或历史 id 代替。",
+    "plan_check_continuation": "上次失败子类：continues_from/sequence 接续非法。不引用前项时省略 continues_from；引用前项时该前项必须已带 sequence、当前必须有 sequence 且步骤不得含 reset；非序列项同时省略 sequence 与 continues_from。",
+    "plan_check_correction": "上次失败子类：status 与 correction 矛盾。status 只能是 pass 或 fail；status=pass 时 correction 必须为空字符串，status=fail 时 correction 必须非空并写出完整替代验收句。",
+}
 Phase = Literal["plan", "plan_check", "compose", "tests", "review", "repair", "explain", "reference", "recount"]
 
 
@@ -45,6 +55,7 @@ class Request(Strict):
     artifact: dict | None = None
     observations: JsonValue = None
     issues: JsonValue = None
+    retry_contract: str | None = Field(default=None, max_length=32)
     plan_hash: str | None = Field(default=None, max_length=128)
 
 
@@ -493,6 +504,10 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                        "不得删除已有接续。仅重算 result 和 items 并核对当前验收句。")
     if phase == "plan_check" and request.issues:
         data["format_retry"] = ("上次返回格式错误。逐个核对 id、status、reason、correction；必须恰好覆盖 slot.acceptance 全部 id 且每项出现一次，不增不减，id 逐字一致；status 只能是 pass 或 fail，禁止 unknown；仅 status=fail 填非空 correction，status=pass 时 correction 必须为空字符串；sequence 不适用时省略，continues_from 仅引用已有前项；只允许 finding 字段 id、continues_from、sequence、reason、status、correction，不要输出额外字段。")
+        rule = _PLAN_CHECK_CONTRACT_RULES.get(request.retry_contract)
+        if rule:
+            data["format_retry"] += rule
+            prompt += rule
     if phase in {"reference", "recount"}:
         if not request.observations or not request.intent:
             raise ValueError("缺少参考输入")
@@ -676,6 +691,8 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
             prompt_tokens=getattr(completion, "prompt_tokens", None),
             completion_tokens=getattr(completion, "completion_tokens", None),
             field_category=field_category,
+            contract_detail=(exc.code if isinstance(exc, _ContractViolation)
+                             and exc.code in PLAN_CHECK_CONTRACT_DETAILS else None),
         ) from exc
 
 
@@ -688,10 +705,13 @@ _STRUCTURE_FIELD_CATEGORIES = frozenset({
 class InvalidVisualResponse(ValueError):
     """仅标记已收到模型响应后的结构校验失败。"""
 
-    def __init__(self, code="", *, prompt_tokens=None, completion_tokens=None, field_category=None):
+    def __init__(self, code="", *, prompt_tokens=None, completion_tokens=None,
+                 field_category=None, contract_detail=None):
         super().__init__(code)
         self.code = code
         self.field_category = field_category if field_category in _STRUCTURE_FIELD_CATEGORIES else None
+        self.contract_detail = (contract_detail if isinstance(contract_detail, str)
+                                and contract_detail in PLAN_CHECK_CONTRACT_DETAILS else None)
         self.prompt_tokens = self._known_tokens(prompt_tokens)
         self.completion_tokens = self._known_tokens(completion_tokens)
 
@@ -706,6 +726,14 @@ class _MalformedObject(ValueError):
 
 class _UndeclaredText(ValueError):
     """混合类型断言中出现未声明的字符串。"""
+
+
+class _ContractViolation(ValueError):
+    """计划复核契约错误，仅携带固定安全子分类。"""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code if code in PLAN_CHECK_CONTRACT_DETAILS else None
 
 
 def _classify_error_location(location):
@@ -843,7 +871,7 @@ def _parse_completion(phase, request, slot, completion):
         result["intent"]["original"] = request.instruction
     elif isinstance(parsed, PlanCheck):
         if _unique(parsed.findings) != _unique(slot.acceptance):
-            raise ValueError("复核条目不完整")
+            raise _ContractViolation("plan_check_ids", "复核条目不完整")
         prior = set()
         findings = {item.id: item for item in parsed.findings}
         for criterion in slot.acceptance:
@@ -852,11 +880,11 @@ def _parse_completion(phase, request, slot, completion):
                 finding.continues_from not in prior or finding.sequence is None
                 or any(step.op == "reset" for step in finding.sequence.steps)
             ):
-                raise ValueError("序列接续必须引用已有轨迹，复位须独立重放")
+                raise _ContractViolation("plan_check_continuation", "序列接续必须引用已有轨迹，复位须独立重放")
             if finding.sequence is not None:
                 prior.add(criterion.id)
         if any((item.status == "fail") != bool(item.correction.strip()) for item in parsed.findings):
-            raise ValueError("复核状态与修订矛盾")
+            raise _ContractViolation("plan_check_correction", "复核状态与修订矛盾")
     elif isinstance(parsed, Recount):
         if parsed.additive != bool(parsed.program.strip()):
             raise ValueError("计数规则与复算程序不符")

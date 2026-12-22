@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from app.services import visual_pipeline as pipeline
 from app.services.planning_client import (
+    VISUAL_CONTRACT_DETAILS,
     VISUAL_OUTPUT_REASONS,
     InvalidVisualOutput,
     PlanningClient,
@@ -64,6 +65,48 @@ def invalid_headers(*pairs):
 def test_visual_output_reasons_are_the_fixed_enum():
     assert VISUAL_OUTPUT_REASONS == frozenset(
         {"json_object", "schema", "sequence_schema", "undeclared_text", "contract"})
+
+
+def test_visual_contract_details_are_the_fixed_enum():
+    assert VISUAL_CONTRACT_DETAILS == frozenset(
+        {"plan_check_ids", "plan_check_continuation", "plan_check_correction"})
+
+
+@pytest.mark.parametrize("detail", sorted(VISUAL_CONTRACT_DETAILS))
+def test_planning_client_accepts_whitelisted_contract_detail(detail):
+    result, exc = run_client_post(
+        "/visual-apps/plan_check", status=503,
+        headers=invalid_headers(("X-Visual-Reason", "contract"),
+                                ("X-Visual-Contract", detail)),
+        json_body={"detail": SENTINEL},
+    )
+    assert result is None
+    assert isinstance(exc, InvalidVisualOutput)
+    assert exc.reason == "contract"
+    assert exc.contract_detail == detail
+    assert not exc.headers
+    assert SENTINEL not in str(exc)
+
+
+@pytest.mark.parametrize("pairs", [
+    [("X-Visual-Reason", "contract")],
+    [("X-Visual-Reason", "contract"), ("X-Visual-Contract", f"injected-{SENTINEL}")],
+    [("X-Visual-Reason", "contract"), ("X-Visual-Contract", "plan_check_ids"),
+     ("X-Visual-Contract", "plan_check_ids")],
+    [("X-Visual-Reason", "contract"), ("X-Visual-Contract", "PLAN_CHECK_IDS")],
+    [("X-Visual-Reason", "contract"), ("X-Visual-Contract", "plan_check_ids ")],
+    [("X-Visual-Reason", "contract"), ("X-Visual-Contract", "plan_check_ids" + "x" * 40)],
+])
+def test_malformed_or_missing_contract_detail_is_ignored(pairs):
+    _, exc = run_client_post(
+        "/visual-apps/plan_check", status=503,
+        headers=invalid_headers(*pairs),
+        json_body={"detail": SENTINEL},
+    )
+    assert isinstance(exc, InvalidVisualOutput)
+    assert exc.reason == "contract"
+    assert exc.contract_detail is None
+    assert SENTINEL not in str(exc)
 
 
 @pytest.mark.parametrize("reason", sorted(VISUAL_OUTPUT_REASONS))

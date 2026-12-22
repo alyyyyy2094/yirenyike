@@ -14,6 +14,7 @@ token = dotenv_values(Path(os.environ["VISUAL_TEST_ENV"]), interpolate=False)["P
 os.environ.update(DEBUG="true", AI_SERVICE_URL="http://127.0.0.1:8001", AI_SERVICE_TOKEN=token,
                   SERVICE_TOKEN="local-probe", PLANNING_AGENT_URL=f"http://127.0.0.1:{port}")
 
+from app.services.planning_client import VISUAL_CONTRACT_DETAILS
 from app.services.visual_pipeline import PlanConflict, ReferenceConflict, generate
 
 
@@ -115,12 +116,15 @@ async def probe(index, log, samples_dir):
             return False
         root = exc.__cause__ or exc
         detail = str(root) if type(root) is ValueError else getattr(root, "status_code", None)
+        extra = {}
         reason = getattr(root, "reason", None)
         if isinstance(reason, str) and reason in ("json_object", "schema", "sequence_schema",
                                                    "undeclared_text", "contract"):
-            record("finished", status="failed", error=type(root).__name__, detail=detail, reason=reason)
-        else:
-            record("finished", status="failed", error=type(root).__name__, detail=detail)
+            extra["reason"] = reason
+        contract = getattr(root, "contract_detail", None)
+        if isinstance(contract, str) and contract in VISUAL_CONTRACT_DETAILS:
+            extra["contract_detail"] = contract
+        record("finished", status="failed", error=type(root).__name__, detail=detail, **extra)
         return False
 
 

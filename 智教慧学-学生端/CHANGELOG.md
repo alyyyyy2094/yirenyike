@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-22 fix: 为 plan_check contract 增加固定子分类安全诊断与定向重试提示，探测日志记录 contract_detail。
 - 2026-12-22 docs: 记录候选 a6abc0f4 第十二批 1/2：图遍历 0 修复 ready，排序 plan_check contract，两项兜底未触发。
 - 2026-12-22 fix: 禁止 plan_check 返回 unknown 并去重参考冲突首例字段诊断，记录 88df252d 第十一批 0/2 与字段诊断首次触发。
 - 2026-12-22 fix: 收窄 plan acceptance 条目与 tests 断言字段上限，禁止并列内部过程量，降低 plan_check/参考冲突失败面。

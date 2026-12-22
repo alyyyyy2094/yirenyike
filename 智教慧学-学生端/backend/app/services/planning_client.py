@@ -58,18 +58,24 @@ def _agent_url():
 VISUAL_OUTPUT_REASONS = frozenset({
     "json_object", "schema", "sequence_schema", "undeclared_text", "contract",
 })
+VISUAL_CONTRACT_DETAILS = frozenset({
+    "plan_check_ids", "plan_check_continuation", "plan_check_correction",
+})
 _VISUAL_REASON_MAX_LENGTH = 32
+_VISUAL_CONTRACT_MAX_LENGTH = 32
 
 
 class InvalidVisualOutput(HTTPException):
     """上游已确认收到响应，但未通过输出协议校验。"""
 
-    def __init__(self, *, usage=None, reason=None):
+    def __init__(self, *, usage=None, reason=None, contract_detail=None):
         super().__init__(503, "教学应用模型输出不符合协议")
         self.usage = usage if isinstance(usage, dict) else None
         self.prompt_tokens = self.usage.get("prompt_tokens") if self.usage else None
         self.completion_tokens = self.usage.get("completion_tokens") if self.usage else None
         self.reason = reason if isinstance(reason, str) and reason in VISUAL_OUTPUT_REASONS else None
+        self.contract_detail = (contract_detail if isinstance(contract_detail, str)
+                                and contract_detail in VISUAL_CONTRACT_DETAILS else None)
 
 
 _VISUAL_TOKEN_MAX = 2**53 - 1
@@ -115,6 +121,18 @@ def _visual_invalid_reason(response: httpx.Response):
     return raw
 
 
+def _visual_invalid_contract(response: httpx.Response):
+    """仅接受单个固定枚举的计划复核契约子分类，其余一律丢弃。"""
+    values = response.headers.get_list("X-Visual-Contract")
+    if len(values) != 1:
+        return None
+    raw = values[0]
+    if (not isinstance(raw, str) or not raw.isascii()
+            or len(raw) > _VISUAL_CONTRACT_MAX_LENGTH or raw not in VISUAL_CONTRACT_DETAILS):
+        return None
+    return raw
+
+
 class PlanningClient:
     async def _post(self, path: str, payload: dict, *, student, timeout: float,
                     max_bytes: int, label: str) -> dict:
@@ -142,6 +160,7 @@ class PlanningClient:
                     raise InvalidVisualOutput(
                         usage=_visual_invalid_usage(response),
                         reason=_visual_invalid_reason(response),
+                        contract_detail=_visual_invalid_contract(response),
                     )
                 if response.status_code == 429 and path.startswith("/visual-apps/"):
                     raise HTTPException(429, "教学应用调用受限，请稍后重试")

@@ -819,6 +819,26 @@ def test_sequence_diagnostic_keeps_values_private(value, items_match):
                                   items_match=items_match))]
 
 
+@pytest.mark.parametrize("detail", ["plan_check_ids", "plan_check_continuation",
+                                    "plan_check_correction", "untrusted", None])
+def test_plan_format_retry_passes_only_fixed_contract_detail(detail):
+    slot = dict(acceptance=[dict(id="a", check="按序")])
+    calls = []
+
+    async def call(phase, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise pipeline.InvalidVisualOutput(reason="contract", contract_detail=detail)
+        return dict(findings=[dict(id="a", status="pass", reason="核对")])
+
+    assert asyncio.run(pipeline.check_plan(call, {}, slot)) == (slot, [])
+    assert calls[1]["issues"] == ["invalid_output"]
+    if detail in {"plan_check_ids", "plan_check_continuation", "plan_check_correction"}:
+        assert calls[1]["retry_contract"] == detail
+    else:
+        assert "retry_contract" not in calls[1]
+
+
 @pytest.mark.parametrize("second", ["pass", "fail", "invalid"])
 def test_plan_format_retry_shares_review_limit(second):
     slot = dict(acceptance=[dict(id="a", check="按序")])
