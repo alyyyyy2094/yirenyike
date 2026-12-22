@@ -123,12 +123,20 @@ export async function navigateMaterialExperiment(page, params = {}) {
 
 /**
  * 若工作台当前处于普通模式而顶部提示可切回任务模式，则点击可见按钮切回。
+ * 重载或刚打开历史任务时模式按钮可能稍后才渲染，先短等待再判定，避免误判已处于任务模式。
  */
 export async function ensureWorkspaceTaskMode(page) {
   const normalMode = page.getByRole('button', { name: '普通模式', exact: true })
-  if (await normalMode.isVisible().catch(() => false)) {
-    await normalMode.click()
-    await page.getByRole('button', { name: '任务模式', exact: true }).waitFor()
+  const taskMode = page.getByRole('button', { name: '任务模式', exact: true })
+  const deadline = Date.now() + 6000
+  while (Date.now() < deadline) {
+    if (await taskMode.isVisible().catch(() => false)) return
+    if (await normalMode.isVisible().catch(() => false)) {
+      await normalMode.click()
+      await taskMode.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
+      return
+    }
+    await page.waitForTimeout(100)
   }
 }
 
