@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-22 docs: 记录候选 87d146c6 第十批 1/2：图遍历 0 修复 ready，排序 plan_check contract，两项新增兜底路径未触发。
 - 2026-12-22 fix: 补齐初始化缺失完整重写兜底与独立参考冲突白名单字段级诊断，并补后端与 Agent 离线回归。
 - 2026-12-22 docs: 记录候选 02796449 第九批 0/2：图遍历 missing_initial 修复耗尽，排序 plan_check 通过后参考值冲突。
 - 2026-12-22 fix: plan_check 动态注入精确 acceptance id 与修正状态规则，记录 a7e0d4b2 单批图遍历 0 修复 ready、排序 contract。
