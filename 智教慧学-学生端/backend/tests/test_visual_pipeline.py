@@ -459,6 +459,25 @@ def test_reference_conflict_field_diagnostics_are_safe(monkeypatch):
         assert secret not in rendered
 
 
+def test_recount_conflict_diagnostics_deduplicates_first_case_fields():
+    steps = [dict(action="click", selector="#go")]
+    inputs = [dict(initial={"cost": 0, "size": 0}, steps=steps, keys=["cost", "size"])]
+    cases = [dict(name="累计", steps=steps, expected={"cost": 9, "size": 2})]
+    outputs = [{"cost": 10, "size": 3}]
+
+    async def ledger(item):
+        raise AssertionError("多字段差异不应申请独立计数")
+
+    with pytest.raises(pipeline.ReferenceConflict) as exc:
+        asyncio.run(pipeline.recount_candidate("program", inputs, cases, outputs, {}, ledger))
+    error = exc.value
+    assert (error.category, error.index) == ("reference_value", 1)
+    assert error.field_diagnostics == (
+        {"field": "cost", "kind": "value"},
+        {"field": "size", "kind": "value"},
+    )
+
+
 def test_previous_archive_boundary():
     old = dict(version=1, verification={}, artifact={"html": "私有代码"}, state={"x": 42})
     projection = pipeline.previous_requirements(old)

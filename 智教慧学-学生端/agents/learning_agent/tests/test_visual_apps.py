@@ -298,9 +298,10 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("不得把这些过程硬套为 remove/insert", self.prompt)
         self.assertIn("直接省略 sequence 字段", self.prompt)
         self.assertIn("每条 finding 仅限 id、continues_from、sequence、reason、status、correction 字段", self.prompt)
+        self.assertIn("status 只能取 pass 或 fail，禁止返回 unknown", self.prompt)
         self.assertIn("仅 status=fail 时 correction 必须非空", self.prompt)
         self.assertIn('当前 slot.acceptance 的 id 依次为 ["limit"]', self.prompt)
-        self.assertIn("status 不是 fail 时 correction 必须为空字符串", self.prompt)
+        self.assertIn("status 只能是 pass 或 fail，禁止 unknown", self.prompt)
         for invalid in (dict(result=True), dict(steps=[]), dict(initial=[False]),
                         dict(steps=[dict(op="remove", end="left", value=1)])):
             await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)
@@ -309,7 +310,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.body.update(slot=SLOT, intent=INTENT, issues=["invalid_output"])
         await self.call("plan_check", dict(findings=[dict(id="limit", status="pass", reason="核对")]))
         self.assertIn("必须恰好覆盖 slot.acceptance 全部 id 且每项出现一次", self.sent["format_retry"])
-        self.assertIn("status=pass 或 unknown 时 correction 必须为空字符串", self.sent["format_retry"])
+        self.assertIn("status 只能是 pass 或 fail，禁止 unknown", self.sent["format_retry"])
+        self.assertIn("status=pass 时 correction 必须为空字符串", self.sent["format_retry"])
         self.assertIn("不要输出额外字段", self.sent["format_retry"])
 
     async def test_traversal_graph_initial_and_reset_are_empty(self):

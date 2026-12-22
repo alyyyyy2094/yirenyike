@@ -384,7 +384,7 @@ _ROLES = {
 区分中间状态和完成后状态。先按抽象数据类型定义独立写出可观察结果，再按内部表示推演，两者必须一致。
 对序列先标明每一端的角色，删除操作必须移除对应端元素，核对被删元素、剩余顺序及新端点。
 只判断验收命题本身是否符合定义且可执行。即使在第二轮，也无需代码、执行记录或快照，不能因缺少它们返回 unknown。
-逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","continues_from":null,"sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 可取 pass、fail、unknown。每条 finding 仅限 id、continues_from、sequence、reason、status、correction 字段；id 必须与 slot.acceptance 的 id 逐字一致且每项恰好出现一次，不增不减；仅 status=fail 时 correction 必须非空，status=pass 或 unknown 时 correction 必须为空字符串；非序列项省略 sequence 与 continues_from。先判断本项是否为单个线性表的单次 insert/remove/peek/reset 逻辑操作：若不是（含排序分趟、比较、交换、分区、稳定性反例、图 BFS/DFS、树遍历/编辑、递归调用栈、哈希探测、队列或栈的一次多步过程等算法流程，即使含数组或结果序列），直接省略 sequence 字段（不要输出占位对象、文字或额外字段，不得把这些过程硬套为 remove/insert 导致 items 与算法结果混淆），仅填写 id、status、reason、correction 并在 reason 中独立判定与纠正。只有验收句本身明确给出线性表操作前完整序列、单次插删查看复位操作并要求返回值与剩余序列时才填写 sequence；句中没有明确单个序列操作就直接省略，不得猜测或编造。
+逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","continues_from":null,"sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 只能取 pass 或 fail，禁止返回 unknown；无法判断具体计算时仍须依据题设独立核对并给出 pass 或 fail。每条 finding 仅限 id、continues_from、sequence、reason、status、correction 字段；id 必须与 slot.acceptance 的 id 逐字一致且每项恰好出现一次，不增不减；仅 status=fail 时 correction 必须非空，status=pass 时 correction 必须为空字符串；非序列项省略 sequence 与 continues_from。先判断本项是否为单个线性表的单次 insert/remove/peek/reset 逻辑操作：若不是（含排序分趟、比较、交换、分区、稳定性反例、图 BFS/DFS、树遍历/编辑、递归调用栈、哈希探测、队列或栈的一次多步过程等算法流程，即使含数组或结果序列），直接省略 sequence 字段（不要输出占位对象、文字或额外字段，不得把这些过程硬套为 remove/insert 导致 items 与算法结果混淆），仅填写 id、status、reason、correction 并在 reason 中独立判定与纠正。只有验收句本身明确给出线性表操作前完整序列、单次插删查看复位操作并要求返回值与剩余序列时才填写 sequence；句中没有明确单个序列操作就直接省略，不得猜测或编造。
 先按验收顺序串联明确接续的操作。若可从前文确定初态，且本项包含可复算的单个逻辑序列操作、返回值和剩余顺序，必须附加 sequence。initial 取本项操作前的完整逻辑序列。不要凭候选句的错误结果反推初态。
 若本项从前面某项的终态继续且双方都有 sequence，在本项 finding 顶层填 continues_from 为该前项 id，initial 必须等于该前项独立演算后的 items。先纠正前项，再据此重算后续各项。不得沿用错例的剩余顺序。修订时保持接续关系。
 独立样例、重新初始化或完整复位不要填写 continues_from。涉及复位时从原始初态完整重放。非序列项不建立接续关系。
@@ -482,7 +482,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         data = {key: data[key] for key in ("instruction", "intent", "observations", "slot") if key in data}
         prompt += (f"当前 slot.acceptance 的 id 依次为 {json.dumps([item.id for item in slot.acceptance], ensure_ascii=False)}；"
                    "findings 必须恰好覆盖这些 id 各一次且逐字一致，不增不减；每条 finding 仅允许固定六字段；"
-                   "status 不是 fail 时 correction 必须为空字符串，status 是 fail 时 correction 必须非空。")
+                   "status 只能是 pass 或 fail，禁止 unknown；status=pass 时 correction 必须为空字符串，status=fail 时 correction 必须非空。")
         if isinstance(request.observations, dict) and "original" in request.observations:
             prompt += ("本次是复验。先核对旧版的要求有无遗漏，再以最后的 slot.acceptance 作为唯一评分对象。"
                        "reason 先引用当前句中的待验值，再与独立复算结果比较。若仅旧版有错，当前句完整且正确，"
@@ -492,7 +492,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                        "到 finding.continues_from。null 表示没有声明前项，即使初态恰好等于另一终态也不得新增关联。"
                        "不得删除已有接续。仅重算 result 和 items 并核对当前验收句。")
     if phase == "plan_check" and request.issues:
-        data["format_retry"] = ("上次返回格式错误。逐个核对 id、status、reason、correction；必须恰好覆盖 slot.acceptance 全部 id 且每项出现一次，不增不减，id 逐字一致；仅 status=fail 填非空 correction，status=pass 或 unknown 时 correction 必须为空字符串；sequence 不适用时省略，continues_from 仅引用已有前项；只允许 finding 字段 id、continues_from、sequence、reason、status、correction，不要输出额外字段。")
+        data["format_retry"] = ("上次返回格式错误。逐个核对 id、status、reason、correction；必须恰好覆盖 slot.acceptance 全部 id 且每项出现一次，不增不减，id 逐字一致；status 只能是 pass 或 fail，禁止 unknown；仅 status=fail 填非空 correction，status=pass 时 correction 必须为空字符串；sequence 不适用时省略，continues_from 仅引用已有前项；只允许 finding 字段 id、continues_from、sequence、reason、status、correction，不要输出额外字段。")
     if phase in {"reference", "recount"}:
         if not request.observations or not request.intent:
             raise ValueError("缺少参考输入")

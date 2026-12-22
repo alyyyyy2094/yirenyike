@@ -299,12 +299,20 @@ async def recount_candidate(program, inputs, cases, outputs, fields, request_led
     differences = [(i, key) for i, case in enumerate(cases) for key, value in case["expected"].items()
                    if digest(value) != digest(outputs[i][key])]
     if len(differences) != 1:
-        diagnostics = tuple(
-            item for _, key in differences[:8]
-            if (item := _safe_value_diagnostic(key)) is not None
-        )
-        raise ReferenceConflict("reference_value", differences[0][0]+1 if differences else None,
-                                field_diagnostics=diagnostics)
+        first_case = differences[0][0] if differences else None
+        diagnostics = []
+        seen_fields = set()
+        for index, key in differences:
+            if index != first_case or key in seen_fields:
+                continue
+            item = _safe_value_diagnostic(key)
+            if item is not None:
+                diagnostics.append(item)
+                seen_fields.add(key)
+            if len(diagnostics) >= 8:
+                break
+        raise ReferenceConflict("reference_value", first_case + 1 if first_case is not None else None,
+                                field_diagnostics=tuple(diagnostics))
     i, key = differences[0]
     diagnostic = _safe_value_diagnostic(key)
     start = inputs[i].get("initial", {}).get(key)
