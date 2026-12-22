@@ -253,9 +253,24 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"sequence":{"initial":', self.prompt)
         self.assertIn("不得因含多个内部容器而省略", self.prompt)
         self.assertIn("内部倒序搬运不改变逻辑顺序", self.prompt)
+        self.assertIn("排序分趟、比较、交换、分区、稳定性反例", self.prompt)
+        self.assertIn("不得把这些过程硬套为 remove/insert", self.prompt)
         for invalid in (dict(result=True), dict(steps=[]), dict(initial=[False]),
                         dict(steps=[dict(op="remove", end="left", value=1)])):
             await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)
+
+    async def test_traversal_graph_initial_and_reset_are_empty(self):
+        graph_slot = dict(SLOT, state_schema="traversal.graph.v1",
+                          acceptance=[dict(id="limit", check="同步展示 BFS 与 DFS")])
+        self.body.update(instruction="同一张图上同步对比 BFS 和 DFS", context={}, slot=graph_slot, intent=INTENT)
+        await self.call("plan", dict(intent=INTENT, plan=dict(
+            needed=True, dominance="ui", slots=[graph_slot])))
+        self.assertIn("第 1 次 #next 才访问起点", self.prompt)
+        self.body.update(plan_hash="abc")
+        await self.call("compose", dict(
+            title="图遍历", html='<button id="next">下一步</button><button id="runAll">全部完成</button><button id="reset">复位</button>'))
+        self.assertIn("不得在初态或复位时把起点预置入队列/栈", self.prompt)
+        self.assertIn("复位后访问序列、队列、栈均为空", self.prompt)
 
     async def test_independent_recount(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"input": {"keys": ["cost"]}})
