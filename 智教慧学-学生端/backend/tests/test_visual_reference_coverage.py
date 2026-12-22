@@ -1545,9 +1545,7 @@ def test_operation_aliases_and_fifo_lifo_opposite_ends():
     assert conflict["conflicts"][0]["reason"] == "value_mismatch"
 
 
-def test_reproduction_low_risk_pipeline_skips_reference_and_wrong_expectation_drives_repair(
-    monkeypatch,
-):
+def test_low_risk_pipeline_blocks_wrong_expectation_before_repair(monkeypatch):
     from app.services import visual_pipeline as pipeline
 
     slot = {
@@ -1571,6 +1569,7 @@ def test_reproduction_low_risk_pipeline_skips_reference_and_wrong_expectation_dr
         "expected": {"items": [], "result": 2, "ok": True, "size": 0},
     }
     phases, repairs, review_calls, suites, audits = [], [], [], [], []
+    events = []
 
     async def call(self, path, payload, **kwargs):
         phase = path.rsplit("/", 1)[-1]
@@ -1662,25 +1661,32 @@ def test_reproduction_low_risk_pipeline_skips_reference_and_wrong_expectation_dr
             for case in cases
         ]
 
+    async def evidence(slot_id, report):
+        events.append(copy.deepcopy(report))
+
     monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
     monkeypatch.setattr(pipeline, "inspect_browser", browser)
 
-    results = asyncio.run(
-        pipeline.generate(dict(stu_id=1, instruction=instruction, context={}))
-    )
-    assert len(results) == 1
-    # 低风险槽不触发 reference/crosscheck；错误预期进入 repair 输入并可能反向驱动修复。
-    assert phases == ["plan", "compose", "tests", "repair", "review"]
+    with pytest.raises(pipeline.ReferenceConflict) as caught:
+        asyncio.run(pipeline.generate(dict(
+            stu_id=1, instruction=instruction, context={}, on_evidence=evidence,
+        )))
+    assert caught.value.category == "reference_value"
+    assert caught.value.index == 1
+    # 接入独立参考覆盖审计后，可证实冲突在浏览器执行与修复之前阻断，不再用错误预期驱动修复。
+    assert phases == ["plan", "compose", "tests"]
     assert "reference" not in phases
-    assert repairs[0]["issues"]["cases"][0]["expected"]["result"] == 2
-    assert len(review_calls) == 1
-    # 新审计在同批输入上先于 repair 独立识别出该错误预期。
-    assert audits == [
-        {
-            "status": "conflict",
-            "checked_count": 1,
-            "conflicts": [
-                {"case_index": 1, "step_index": None, "reason": "value_mismatch"}
-            ],
-        }
-    ]
+    assert repairs == []
+    assert review_calls == []
+    assert suites == []
+    assert audits == []
+    conflicts = [event.get("reference_coverage") for event in events if event.get("reference_coverage")]
+    assert conflicts == [{
+        "status": "conflict",
+        "checked_count": 1,
+        "conflicts": [
+            {"case_index": 1, "step_index": None, "reason": "value_mismatch"}
+        ],
+    }]
+    assert events[-1]["mismatch_audit"]["reference"]["status"] == "not_run"
+    assert events[-1]["summary"]["stop_reason"] == "requires_independent_arbitration"

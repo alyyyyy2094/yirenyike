@@ -292,10 +292,16 @@ async function runHost(kind, origin, width) {
   }
 }
 
+// 与后端临时库合成数据保持一致；正式模式全部经真实学生页面导航进入。
+const WORKSPACE_TITLE='队列对话'
+const WORKSPACE_REPLY='队列先进先出互动实验。'
+const DIAGNOSIS_GOAL='理解先进先出'
+const DIAGNOSIS_SUMMARY='混淆出队方向'
+
 async function run(kind,origin){
   const context=await browser.newContext({viewport:{width:1366,height:950},serviceWorkers:'block'})
   const page=await context.newPage()
-  page.setDefaultTimeout(12000)
+  page.setDefaultTimeout(20000)
   await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort())
   const log=(stage,extra={})=>{
     const row=JSON.stringify({kind,stage,at:new Date().toISOString(),...extra})
@@ -304,9 +310,10 @@ async function run(kind,origin){
   }
   const shot=name=>page.screenshot({path:join(dir,kind+'-'+name+'.png'),fullPage:true})
   const button=name=>page.getByRole('button',{name,exact:true})
-  const lab=page.locator('.lab article').first()
-  const frame=lab.frameLocator('iframe')
-  const req=page.getByLabel('实验要求')
+  let root=null
+  const lab=()=>root.locator('article').first()
+  const frame=()=>lab().frameLocator('iframe')
+  const req=()=>root.getByLabel('实验要求')
   let last=''
   page.on('pageerror',e=>log('页面异常',{error:e.name}))
   page.on('response',async r=>{
@@ -342,17 +349,17 @@ async function run(kind,origin){
     const deadline=Date.now()+610000
     while(Date.now()<deadline&&!['ready','failed','cancelled','degraded','skipped','needs_input'].includes(last))await page.waitForTimeout(300)
     assert.equal(last,'ready')
-    await lab.locator('strong').filter({hasText:'· v'+v}).first().waitFor()
-    await frame.locator('#value').waitFor()
+    await lab().locator('strong').filter({hasText:'· v'+v}).first().waitFor()
+    await frame().locator('#value').waitFor()
     await button('取消生成').waitFor({state:'hidden'})
-    await frame.locator('#enqueue').click({trial:true})
+    await frame().locator('#enqueue').click({trial:true})
     await shot('v'+v)
     log('版本已挂载',{version:v})
   }
   const operate=async (v,number)=>{
-    await frame.locator('#value').fill(String(number))
-    const target=frame.locator('#enqueue')
-    const finish=await observeActivation(page,target,lab.locator('iframe'),'/versions/'+v+'/state')
+    await frame().locator('#value').fill(String(number))
+    const target=frame().locator('#enqueue')
+    const finish=await observeActivation(page,target,lab().locator('iframe'),'/versions/'+v+'/state')
     const saved=page.waitForResponse(r=>r.url().endsWith('/versions/'+v+'/state')&&r.request().method()==='PUT'&&r.request().postDataJSON().snapshot?.queue?.at(-1)===number)
     // 仅执行一次鼠标点击，失败也记录事件，不自动改用键盘。
     const [response]=await Promise.all([saved,clickStable(page,target,point=>log('点击位置',point))]).finally(async()=>{
@@ -381,38 +388,45 @@ async function run(kind,origin){
     log('登录')
     async function reopen(){
       await page.reload()
-      if(kind==='wrong'){
-        await page.locator('.course-shell').waitFor()
-        await navigateWrongRecordsExperiment(page,{recordStem:'空队列依次入队7、8'})
+      await page.locator('.course-shell').waitFor()
+      if(kind==='workspace'){
+        root=await navigateWorkspaceExperiment(page,{conversationTitle:WORKSPACE_TITLE,messageText:WORKSPACE_REPLY})
+        assert.ok(['/student/home','/student/plan'].includes(new URL(page.url()).pathname))
+        log('工作台实验已定位')
+      } else if(kind==='diagnosis'){
+        root=await navigateDiagnosisExperiment(page,{runGoal:DIAGNOSIS_GOAL,diagnosisSummary:DIAGNOSIS_SUMMARY})
+        assert.ok(['/student/home','/student/plan'].includes(new URL(page.url()).pathname))
+        log('诊断实验已定位')
+      } else if(kind==='wrong'){
+        root=await navigateWrongRecordsExperiment(page,{recordStem:'空队列依次入队7、8'})
         assert.equal(new URL(page.url()).pathname,'/student/practice')
         log('错题记录已打开')
-      }
-      if(kind==='material'){
-        await page.locator('.course-shell').waitFor()
-        await navigateMaterialExperiment(page,{filename:'队列笔记'})
+      } else {
+        root=await navigateMaterialExperiment(page,{filename:'队列笔记'})
         assert.equal(new URL(page.url()).pathname,'/student/library')
         await page.locator('.md-card').filter({hasText:'队列先进先出'}).waitFor()
         log('资料原文已打开')
       }
     }
-    const routed=['wrong','material'].includes(kind)
-    await page.goto(routed ? origin+'/student/library' : origin+'/lab#'+kind)
+    const homeRouted=['workspace','diagnosis'].includes(kind)
+    const libraryRouted=['wrong','material'].includes(kind)
+    await page.goto(homeRouted ? origin+'/student/home' : libraryRouted ? origin+'/student/library' : origin+'/lab#'+kind)
     await reopen()
-    await button(entries[kind][1]).click()
-    await req.fill(entries[kind][2]+'只做一个可操作的先进先出队列，从空队列开始，可复位。输入框id=value，入队按钮id=enqueue，出队按钮id=dequeue，快照queue为从队首到队尾的整数数组。队列内容显示在id=items，支持恢复。')
+    await root.getByRole('button',{name:entries[kind][1],exact:true}).click()
+    await req().fill(entries[kind][2]+'只做一个可操作的先进先出队列，从空队列开始，可复位。输入框id=value，入队按钮id=enqueue，出队按钮id=dequeue，快照queue为从队首到队尾的整数数组。队列内容显示在id=items，支持恢复。')
     await version(1,()=>button('新建实验').click())
     await operate(1,17)
     if(await button('选中此实验').isVisible())await button('选中此实验').click()
-    await req.fill('保留全部原功能、初始为空、快照字段和元素id，增加一个实时显示队列长度的数字标签，id为size。')
+    await req().fill('保留全部原功能、初始为空、快照字段和元素id，增加一个实时显示队列长度的数字标签，id为size。')
     await version(2,()=>button('结合当前状态修改').click())
     await operate(2,28)
-    assert.match(await frame.locator('#size').innerText(),/\b1\b/)
+    assert.match(await frame().locator('#size').innerText(),/\b1\b/)
     await button('收藏').click()
     await button('取消收藏').waitFor()
     log('收藏')
     await reopen()
     await button('取消收藏').waitFor()
-    await frame.locator('#items').filter({hasText:'28'}).waitFor()
+    await frame().locator('#items').filter({hasText:'28'}).waitFor()
     await shot('restored')
     log('刷新恢复')
     await page.getByLabel('当前实验问题').fill('按目前队列状态，下一次出队的值是什么？只回答十进制整数。')

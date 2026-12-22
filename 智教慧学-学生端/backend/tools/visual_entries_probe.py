@@ -14,60 +14,153 @@ from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateTable
 
+BUDGET_NUMBER_FIELDS = (
+    "calls_used", "tokens_used", "uncertain_tokens", "reserved_tokens",
+    "estimate_tokens", "reserve_tokens", "calls_left", "tokens_left", "seconds_left",
+)
+
+
+def budget_record(source, edit, event):
+    """只保留固定阶段、限制原因和有界数值，不写原文、路径或标识。"""
+    if not isinstance(event, dict):
+        return None
+    entry = {"source": source, "edit": bool(edit)}
+    for key in ("phase", "reason"):
+        value = event.get(key)
+        if isinstance(value, str) and len(value) <= 48:
+            entry[key] = value
+    for key in BUDGET_NUMBER_FIELDS:
+        value = event.get(key)
+        if type(value) is int and 0 <= value <= 100_000_000:
+            entry[key] = value
+    return entry
+
 
 async def exercise(url):
+    # 所有应用模块必须在临时库地址写入环境后再导入，避免默认业务库连接或会话残留。
+    os.environ["DATABASE_URL"] = url
     from tools.visual_postgres_probe import migrate
-    from app.api import auth, consolidation, insights, knowledge, materials, operation, practice, visual_apps
-    from app.models.study_time import StudyTimeLog
-    from app.models.course import Course
-    from app.models.kg_graph import KgGraph
-    from app.models.operation import OperationQuestion, OperationRecord
-    from app.models.consolidation import UserPreference
+    from app.api import (
+        auth, consolidation, insights, knowledge, learning_evidence, learning_personalization,
+        learning_runs, materials, ocr_gateway, operation, practice, study_plan,
+        teaching_runtime, visual_apps,
+    )
+    from app.core import database as database_module
     from app.core.account_scope import account_scope, install_account_filters
-    from app.models.personal_attachment import PersonalKgAttachment
-    from app.models.learning_run import LearningRun, LearningDiagnosis
-    from app.models.source_document import SourceDocument
-    from app.models.user import Student
+    from app.core.config import settings
+    from app.core.database import Base
+    import app.models  # noqa: F401  注册业务表到临时库
+    import app.models.document_chunk  # noqa: F401
+    import app.models.operation  # noqa: F401
+    import app.models.visual_apps  # noqa: F401
+    from app.models.consolidation import UserPreference
+    from app.models.course import Course
     from app.models.exercise_record import ExerciseRecord
+    from app.models.kg_graph import KgGraph
+    from app.models.learning_run import (
+        LearningActivity, LearningAttempt, LearningCatalog, LearningDiagnosis,
+        LearningResource, LearningRun, LearningTopic,
+    )
+    from app.models.operation import OperationQuestion, OperationRecord
+    from app.models.personal_attachment import PersonalKgAttachment
     from app.models.question import Question
-    from app.models.teaching_runtime import LearningTurn
-    from app.services import visual_store, visual_pipeline
-    from app.services.auth_service import AuthService
+    from app.models.source_document import SourceDocument
+    from app.models.study_time import StudyTimeLog
+    from app.models.teaching_runtime import LearningConversation, LearningTurn
+    from app.models.user import Student
+    from app.models.visual_apps import Preference
     from app.schemas.auth import StudentRegisterRequest
+    from app.services import visual_pipeline, visual_store
+    from app.services.auth_service import AuthService
+    from app.services.learning_catalog import resource_version
 
+    if str(settings.DATABASE_URL) != url:
+        raise RuntimeError("应用数据库未绑定本次临时实例，已停止")
     engine = create_async_engine(url)
     session = async_sessionmaker(engine, expire_on_commit=False)
     visual_store.async_session = session
     knowledge.async_session = session
+    database_module.async_session = session
+    if hasattr(teaching_runtime, "async_session"):
+        teaching_runtime.async_session = session
     async with engine.begin() as conn:
         await conn.run_sync(migrate, "upgrade")
-        for model in (Student, LearningRun, UserPreference, StudyTimeLog, Course, KgGraph, OperationQuestion,
-                      OperationRecord, PersonalKgAttachment, SourceDocument, LearningDiagnosis, ExerciseRecord, Question, LearningTurn):
-            await conn.execute(CreateTable(model.__table__, include_foreign_key_constraints=[]))
+        await conn.run_sync(Base.metadata.create_all)
 
     password = secrets.token_hex(16)
+    node_uid = "00000000-0000-4000-8000-000000000001"
+    now = datetime.now()
     async with session() as db:
         student = await AuthService().register_student(StudentRegisterRequest(
             stu_email="lab@example.org", stu_name="联调学生", stu_pwd=password), db)
         uid = student.stu_id
         text = "队列先进先出。依次入队7、8，再出队一次，剩余8。"
+        resource = LearningResource(
+            id="res-1", course_id=1, code="probe-q1", title="队列出队练习", kind="question",
+            scope="stack.lifo",
+            content={"question_description": "空队列依次入队7、8，再出队一次，剩余哪个元素？",
+                     "question_options": ["A. 7", "B. 8"], "question_answer": "B",
+                     "question_type": "single_choice", "question_explanation": text},
+            modes=["practice"], difficulty=1, estimated_minutes=3, reviewed=True,
+            review_source="联调合成审核", version="pending",
+        )
+        resource.version = resource_version(resource)
+        db.add(KgGraph(id=1, owner_id=uid, is_public=True, graph_name="probe", original_filename="probe.md",
+                       status="completed", scope="base"))
+        await db.flush()
+        db.add(Course(course_id=1, owner_id=uid, is_public=True, course_name="数据结构", kg_id=1))
+        await db.flush()
         db.add_all([
-            Course(course_id=1, owner_id=uid, course_name="数据结构"),
+            LearningCatalog(course_id=1, kg_id=1, node_name="队列", node_uid=node_uid, revision=1),
+            LearningTopic(course_id=1, scope="stack.lifo", kg_id=1, node_name="队列",
+                          node_uid=node_uid, revision=1),
+            LearningConversation(id="chat-probe-1", stu_id=uid, course_id=1,
+                                 title="队列对话", revision=1),
             SourceDocument(id=1, owner_id=uid, kg_graph_id=1, filename="队列笔记", content=text),
-            LearningTurn(id="turn-1", stu_id=uid, conversation_id="probe", request_id="ask-1",
-                         payload_hash="a"*64, status="finished", input={"message": "演示队列的先进先出操作。"}),
+            LearningTurn(id="turn-1", stu_id=uid, conversation_id="chat-probe-1", request_id="ask-1",
+                         payload_hash="a"*64, status="finished", revision=1,
+                         input={"message": "演示队列的先进先出操作。", "course_id": 1},
+                         result={"response_text": "队列先进先出互动实验。"}),
             Question(question_id=1, owner_id=uid, course_id=1, question_type="填空题",
                      question_difficulty=1, kg_node_name="队列", question_answer="8",
                      question_description="空队列依次入队7、8，再出队一次，剩余哪个元素？",
                      question_explanation=text),
-            ExerciseRecord(do_id=1, stu_id=uid, question_id=1, course_id=1, question_type="填空题",
-                           question_difficulty=1, kg_node_name="队列", do_score=0, do_isTrue=False, do_stu_answer="7"),
-            LearningRun(id="run-1", stu_id=uid, course_id=1, kg_id=1, node_uid="00000000-0000-4000-8000-000000000001", node_name="队列",
-                        status="completed", scope="node", minutes=10, goal="理解先进先出"),
+            LearningRun(id="run-1", stu_id=uid, course_id=1, kg_id=1, node_uid=node_uid, node_name="队列",
+                        status="active", phase="practice", scope="stack.lifo", minutes=10, goal="理解先进先出",
+                        planning_requests=0, gaps=[], planning_input={}),
+        ])
+        await db.flush()
+        db.add(ExerciseRecord(do_id=1, stu_id=uid, question_id=1, course_id=1, question_type="填空题",
+                              question_difficulty=1, kg_node_name="队列", do_score=0, do_isTrue=False, do_stu_answer="7"))
+        await db.flush()
+        db.add(resource)
+        await db.flush()
+        db.add(LearningActivity(id="act-1", stu_id=uid, run_id="run-1", position=1,
+                                resource_id="res-1", resource_version=resource.version,
+                                mode="practice", status="in_progress"))
+        await db.flush()
+        db.add(LearningAttempt(id="attempt-1", stu_id=uid, run_id="run-1", activity_id="act-1",
+                               resource_id="res-1", resource_version=resource.version,
+                               answer="7", correct=False, score=0, assisted=False, status="synced",
+                               effects={"answer_saved": "success", "mastery": "success"},
+                               submitted_at=now))
+        await db.flush()
+        db.add_all([
             LearningDiagnosis(id="diag-1", run_id="run-1", attempt_id="attempt-1", stu_id=uid,
-                              status="completed", evidence_digest="b"*64, started_at=datetime.now(),
-                              result={"summary": "混淆出队方向", "observations": [
-                                  "空队列依次入队7、8，出队一次后，学生认为剩余7。"]}),
+                              status="completed", evidence_digest="b"*64,
+                              started_at=now, finished_at=now,
+                              result={"summary": "混淆出队方向",
+                                      "observations": [{
+                                          "evidence_id": "e1", "answer": "7",
+                                          "reference_answer": "8", "correct": False, "assisted": False,
+                                      }],
+                                      "hypotheses": [], "verification_needs": ["核对出队方向"],
+                                      "suggestion": "先核对队首出队规则", "model": "synthetic"}),
+            # 真实诊断页面默认智能触发；本批显式生成，避免进入页面自动提交与显式新建重复。
+            Preference(stu_id=uid, settings={
+                "trigger": "explicit", "complexity": "standard",
+                "motion": "normal", "layout": "auto", "code": "auto",
+            }),
         ])
         await db.commit()
         from app.services.visual_sources import resolve
@@ -107,12 +200,21 @@ async def exercise(url):
                          verdict=review.get("verdict"),
                          passed=sum(r.get("ok") is True for r in rows if isinstance(r, dict)),
                          summary=report.get("summary"),
-                         mismatch_audit=report.get("mismatch_audit"))
+                         mismatch_audit=report.get("mismatch_audit"),
+                         reference_coverage=report.get("reference_coverage"))
             with (Path(os.environ["VISUAL_EVIDENCE"]) / "checks.jsonl").open("a", encoding="utf8") as out:
+                print(json.dumps(entry), file=out)
+
+        async def budget(event):
+            entry = budget_record(payload["source"]["kind"], bool(payload.get("previous")), event)
+            if entry is None:
+                return
+            with (Path(os.environ["VISUAL_EVIDENCE"]) / "budget.jsonl").open("a", encoding="utf8") as out:
                 print(json.dumps(entry), file=out)
 
         payload["on_discovery"] = discovery
         payload["on_evidence"] = evidence
+        payload["on_budget"] = budget
         try:
             return await generate(payload, progress)
         except Exception as exc:
@@ -130,17 +232,47 @@ async def exercise(url):
     visual_pipeline.generate = traced
     app = FastAPI()
     install_account_filters()
-    # 只暴露宿主初始化和定位所需的只读接口，图谱列表绑定本次临时库。
-    for router, prefix, paths in (
-        (consolidation.router, "/api", {"/preferences"}),
-        (practice.router, "/api/practice", {"/courses", "/wrong-records/grouped", "/question-status"}),
-        (operation.router, "/api/operation", {"/status"}),
-        (knowledge.router, "/api/knowledge", {"/graphs"}),
-    ):
+
+    def pick(router, spec):
         selected = APIRouter()
-        selected.routes.extend(r for r in router.routes if r.path in paths and r.methods == {"GET"})
-        assert len(selected.routes) == len(paths)
-        app.include_router(selected, prefix=prefix, dependencies=[Depends(account_scope)])
+        for route in router.routes:
+            if route.path in spec and route.methods == spec[route.path]:
+                selected.routes.append(route)
+        if len(selected.routes) != len(spec):
+            raise RuntimeError("必要只读路由未全部找到")
+        return selected
+
+    # 只暴露真实学生页面定位和生成所需的只读接口；所有会话已绑定本次临时库。
+    read_only = [
+        (consolidation.router, "/api", {"/preferences": {"GET"}}),
+        (practice.router, "/api/practice", {
+            "/courses": {"GET"}, "/wrong-records/grouped": {"GET"}, "/question-status": {"GET"},
+        }),
+        (operation.router, "/api/operation", {"/status": {"GET"}}),
+        (knowledge.router, "/api/knowledge", {"/graphs": {"GET"}}),
+        (insights.router, "/api", {"/learning/calendar": {"GET"}, "/learning/weekly": {"GET"}}),
+        (learning_personalization.router, "/api", {
+            "/learning/learning-spine": {"GET"}, "/learning/reflections": {"GET"},
+        }),
+        (learning_evidence.router, "/api", {"/learning/evidence/snapshot": {"GET"}}),
+        (study_plan.router, "/api/learning", {
+            "/courses/status": {"POST"}, "/study-plans/current": {"GET"},
+        }),
+        (learning_runs.router, "/api/learning", {
+            "/catalogs": {"GET"}, "/runs": {"GET"}, "/runs/{run_id}": {"GET"},
+        }),
+        (teaching_runtime.router, "/api/learning", {
+            "/workspace/runtime/conversations": {"GET"},
+            "/workspace/runtime/conversations/{conversation_id}": {"GET"},
+            "/workspace/runtime/turns": {"GET"},
+            "/workspace/runtime/turns/{turn_id}": {"GET"},
+            "/workspace/runtime/rollout": {"GET"},
+            "/workspace/runtime/capabilities": {"GET"},
+        }),
+        (ocr_gateway.router, "/api/ocr", {"/limits": {"GET"}}),
+    ]
+    for router, prefix, spec in read_only:
+        app.include_router(pick(router, spec), prefix=prefix, dependencies=[Depends(account_scope)])
     app.add_api_route("/api/learning/time-log", insights.submit_time_log, methods=["POST"],
                       dependencies=[Depends(account_scope)])
     app.include_router(materials.router, prefix="/api/materials", dependencies=[Depends(account_scope)])
@@ -240,5 +372,23 @@ if __name__ == "__main__":
                           AI_SERVICE_TOKEN=cfg["PLANNING_SERVICE_TOKEN"], SERVICE_TOKEN=secrets.token_hex(32),
                           JWT_SECRET_KEY=secrets.token_hex(32), TEACHING_RUNTIME_GENERATED_VISUALS="on",
                           PLANNING_AGENT_URL=f"http://127.0.0.1:{int(os.environ['VISUAL_TEST_PORT'])}")
-        from tools.visual_postgres_probe import main
-        main(exercise)
+        from tools.visual_runtime_host_probe import start_postgres, stop_postgres, write_batch_manifest
+        source_kinds = [kind for kind in kinds if kind != "preflight"]
+        if source_kinds:
+            write_batch_manifest(
+                directory,
+                source_kinds,
+                level_by_kind={kind: "route" for kind in ("workspace", "wrong", "diagnosis", "material")},
+                params={
+                    "browser": "chrome", "width": 1366, "height": 950,
+                    "isolation": "docker-visual-check-v2", "agent_mode": "real",
+                },
+                versions={"runtime_version": "2"},
+            )
+        cid, url = start_postgres()
+        try:
+            # 临时库地址必须在导入任何应用模块前写入，避免触碰默认业务连接。
+            os.environ["DATABASE_URL"] = url
+            asyncio.run(exercise(url))
+        finally:
+            stop_postgres(cid)

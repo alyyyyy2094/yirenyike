@@ -158,7 +158,7 @@ def clean_batch():
 
 def write_batch(directory, rows):
     directory.mkdir(parents=True, exist_ok=True)
-    for name in EVIDENCE_FILES:
+    for name in (*EVIDENCE_FILES, "budget.jsonl"):
         if name not in rows:
             continue
         lines = [json.dumps(row, ensure_ascii=False) for row in rows[name]]
@@ -311,6 +311,7 @@ def test_clean_batch_complete_and_totals(tmp_path):
     assert report["issue_count"] == 0
     assert report["issues"] == []
     assert report["files_present"] == list(EVIDENCE_FILES)
+    assert report["manifest"] is None
     totals = report["totals"]
     assert totals["tasks"] == 8
     assert totals["complete"] == 8
@@ -797,3 +798,127 @@ def test_issue_cap_truncates(tmp_path):
     assert report["issue_count"] == MAX_ISSUES + 20
     assert len(report["issues"]) == MAX_ISSUES
     assert exit_code(report) == 1
+
+
+def test_success_batch_without_failures_file_is_clean(tmp_path):
+    rows = clean_batch()
+    del rows["failures.jsonl"]
+    report = summarize_batch(write_batch(tmp_path / "success", rows))
+    assert "failures.jsonl" not in report["files_present"]
+    assert not any(item.get("code") == "missing_file" for item in report["issues"])
+    assert report["issue_count"] == 0
+    assert exit_code(report) == 0
+
+
+def test_reference_coverage_states_are_separate_and_conflict_blocks(tmp_path):
+    rows = clean_batch()
+    for row in rows["checks.jsonl"]:
+        if row["source"] == "workspace" and row["edit"] is False:
+            row["reference_coverage"] = {"status": "verified", "checked_count": 1, "conflicts": []}
+        elif row["source"] == "wrong" and row["edit"] is False:
+            row["reference_coverage"] = {"status": "partial", "checked_count": 0, "conflicts": []}
+        elif row["source"] == "diagnosis" and row["edit"] is False:
+            row["reference_coverage"] = {"status": "unsupported", "checked_count": 0, "conflicts": []}
+        elif row["source"] == "material" and row["edit"] is False:
+            row["reference_coverage"] = {
+                "status": "conflict", "checked_count": 1,
+                "conflicts": [{"case_index": 1, "step_index": None, "reason": "value_mismatch"}],
+            }
+    report = summarize_batch(write_batch(tmp_path / "coverage", rows))
+    assert task_of(report, "workspace", "create")["reference_coverage"]["status"] == "verified"
+    assert task_of(report, "wrong", "create")["reference_coverage"]["status"] == "partial"
+    assert task_of(report, "diagnosis", "create")["reference_coverage"]["status"] == "unsupported"
+    blocked = task_of(report, "material", "create")
+    assert blocked["reference_coverage"]["status"] == "conflict"
+    assert blocked["outcome"] == "incomplete"
+    assert "reference_coverage_conflict" in blocked["reasons"]
+    assert {
+        "code": "reference_coverage_conflict", "entry": "material", "mode": "create",
+    } in report["issues"]
+    assert report["totals"]["coverage_status"] == {
+        "verified": 1, "partial": 1, "unsupported": 1, "conflict": 1,
+    }
+    assert exit_code(report) == 1
+
+
+def test_budget_events_record_and_terminal_round_kept(tmp_path):
+    rows = clean_batch()
+    rows["budget.jsonl"] = [
+        {
+            "source": "diagnosis", "edit": True, "phase": "review",
+            "reason": "tokens_insufficient", "calls_used": 6, "tokens_used": 85061,
+            "reserved_tokens": 0, "estimate_tokens": 9000, "reserve_tokens": 9000,
+            "calls_left": 10, "tokens_left": 4939, "seconds_left": 300,
+        },
+        {
+            "source": "diagnosis", "edit": True, "phase": "browser",
+            "reason": "deadline_insufficient", "calls_used": 6, "tokens_used": 85061,
+            "calls_left": 10, "tokens_left": 4939, "seconds_left": 4,
+        },
+    ]
+    for row in rows["usage.jsonl"]:
+        if row["kind"] == "diagnosis" and row["mode"] == "edit":
+            row["status"] = "failed"
+            row["slots"] = []
+    rows["versions.jsonl"] = [
+        row for row in rows["versions.jsonl"]
+        if not (row["app"] == "app-diagnosis" and row["version"] == 2)
+    ]
+    report = summarize_batch(write_batch(tmp_path / "budget", rows))
+    task = task_of(report, "diagnosis", "modify")
+    assert [event["reason"] for event in task["budget"]] == [
+        "tokens_insufficient", "deadline_insufficient",
+    ]
+    assert task["budget"][-1]["phase"] == "browser"
+    assert report["totals"]["budget_events"] == 2
+    assert "budget.jsonl" in report["files_present"]
+
+    rows = clean_batch()
+    rows["budget.jsonl"] = [
+        {"source": "workspace", "edit": False, "phase": "compose", "reason": "calls_exhausted"},
+    ]
+    report = summarize_batch(write_batch(tmp_path / "unexpected", rows))
+    assert {"code": "unexpected_budget_event", "entry": "workspace", "mode": "create"} in report["issues"]
+
+    bad = clean_batch()
+    bad["budget.jsonl"] = [{"source": "workspace", "edit": False, "phase": "nope", "reason": "calls_exhausted"}]
+    with pytest.raises(ValidationError):
+        summarize_batch(write_batch(tmp_path / "bad-budget", bad))
+
+
+def test_manifest_is_sanitized_and_validated(tmp_path):
+    rows = clean_batch()
+    manifest = {
+        "schema": "visual_batch_manifest.v1",
+        "candidate_sha": "53C64DA6" + "a" * 32,
+        "entries": [
+            {"kind": "workspace", "level": "route"},
+            {"kind": "wrong", "level": "route"},
+            {"kind": "diagnosis", "level": "component"},
+            {"kind": "material", "level": "route"},
+        ],
+        "versions": {"backend": "v1", "agent": "v1"},
+        "params": {"browser": "chrome", "width": 1366, "height": 950, "isolation": "docker"},
+    }
+    directory = write_batch(tmp_path / "manifest", rows)
+    (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    report = summarize_batch(directory)
+    assert report["manifest"] == {
+        **manifest,
+        "candidate_sha": manifest["candidate_sha"].lower(),
+    }
+    assert report["manifest"]["entries"][2] == {"kind": "diagnosis", "level": "component"}
+
+    bad_manifests = [
+        {**manifest, "candidate_sha": "not-a-sha"},
+        {**manifest, "entries": [{"kind": "workspace", "level": "screen"}]},
+        {**manifest, "params": {"token": "secret"}},
+        {**manifest, "params": {"browser": "chrome", "unknown_param": 1}},
+        {**manifest, "extra": "unexpected"},
+        {**manifest, "versions": {"secret_value": "x", "password": "y"}},
+    ]
+    for index, bad in enumerate(bad_manifests):
+        folder = write_batch(tmp_path / f"bad-manifest-{index}", clean_batch())
+        (folder / "manifest.json").write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(ValidationError):
+            summarize_batch(folder)

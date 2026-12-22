@@ -6,13 +6,17 @@ JSONL），不联网、不访问数据库、不调用模型、不执行输入中
 私人资料、密钥、身份令牌、任务号或原始错误消息。本工具只汇总给定单批证据，不重新执行浏览器
 与模型，不判断教学正确性，也不构成正式评分或发布结论；缺失证据一律标未知，不从其他批次拼凑。
 
-读取的文件（均为可选，缺失时记录 missing_file 并把相关字段标为未知）：
+读取的文件（前五项为单批核心证据，缺失时记录 missing_file 并把相关字段标为未知）：
 - discovery.jsonl: 控件发现结果
-- checks.jsonl: 每次浏览器检查与审查摘要
-- failures.jsonl: 流水线异常类别与栈位置（仅保留异常类名与位置）
+- checks.jsonl: 每次浏览器检查与审查摘要（可含独立参考覆盖审计 reference_coverage）
+- failures.jsonl: 流水线异常类别与栈位置（仅保留异常类名与位置；成功批次可缺失，表示未记录失败）
 - usage.jsonl: 任务账本、槽位与发布状态
 - versions.jsonl: 版本发布记录与数据库回执匹配标记
 - steps.jsonl: 浏览器步骤与鼠标链路、回执、刷新、复问记录
+
+可选文件（缺失不视为错误，旧批次沿用）：
+- budget.jsonl: 预算停止事件，仅固定阶段、限制原因与有界数值，保留终止轮
+- manifest.json: 脱敏批次清单，含候选提交 SHA、四入口层级、版本与运行参数白名单
 
 输出 schema 为 visual_batch_summary.v1：
 - entries: 四入口（workspace/wrong/diagnosis/material）各自的 create/modify 任务摘要，
@@ -50,6 +54,36 @@ EVIDENCE_FILES = (
     "versions.jsonl",
     "steps.jsonl",
 )
+OPTIONAL_FILES = ("budget.jsonl", "manifest.json")
+COVERAGE_STATUSES = ("verified", "partial", "conflict", "unsupported")
+COVERAGE_REASONS = frozenset({
+    "type_mismatch", "length_mismatch", "field_set_mismatch", "value_mismatch",
+})
+ENTRY_LEVELS = ("route", "component")
+BUDGET_PHASES = frozenset({
+    "plan", "plan_check", "compose", "tests", "reference", "recount",
+    "browser", "review", "repair",
+})
+BUDGET_REASONS = frozenset({
+    "calls_exhausted", "tokens_insufficient", "deadline_insufficient",
+    "usage_exceeded", "repairs_insufficient", "supplements_insufficient",
+    "budget_insufficient",
+})
+BUDGET_NUMBERS = (
+    "calls_used", "tokens_used", "uncertain_tokens", "reserved_tokens",
+    "estimate_tokens", "reserve_tokens", "calls_left", "tokens_left", "seconds_left",
+)
+MANIFEST_SCHEMA = "visual_batch_manifest.v1"
+MANIFEST_PARAM_KEYS = frozenset({
+    "browser", "width", "height", "viewport", "isolation", "chromium",
+    "models", "agent_mode", "duration", "notes",
+})
+SENSITIVE_KEY_PARTS = (
+    "secret", "token", "password", "passwd", "credential", "auth",
+    "cookie", "apikey", "api_key", "path", "url", "file",
+)
+SHA_RE = re.compile(r"^[0-9a-f]{7,64}$")
+MANIFEST_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,39}$")
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 10000
 MAX_ISSUES = 100
@@ -318,6 +352,38 @@ def _parse_audit(name: str, lineno: int, raw: Any) -> dict[str, Any] | None:
     }
 
 
+def _parse_coverage(name: str, lineno: int, raw: Any) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise _err(name, lineno, "reference_coverage")
+    status = raw.get("status")
+    if status not in COVERAGE_STATUSES:
+        raise _err(name, lineno, "reference_coverage.status")
+    checked = _req_int(name, lineno, "reference_coverage.checked_count", raw.get("checked_count"))
+    conflicts_raw = raw.get("conflicts", [])
+    if not isinstance(conflicts_raw, list) or len(conflicts_raw) > MAX_LIST:
+        raise _err(name, lineno, "reference_coverage.conflicts")
+    conflicts = []
+    for item in conflicts_raw:
+        if not isinstance(item, dict):
+            raise _err(name, lineno, "reference_coverage.conflicts")
+        reason = item.get("reason")
+        if reason not in COVERAGE_REASONS:
+            raise _err(name, lineno, "reference_coverage.conflicts.reason")
+        step_index = item.get("step_index")
+        if step_index is not None:
+            step_index = _req_int(name, lineno, "reference_coverage.conflicts.step_index",
+                                  step_index, minimum=1)
+        conflicts.append({
+            "case_index": _req_int(name, lineno, "reference_coverage.conflicts.case_index",
+                                   item.get("case_index"), minimum=1),
+            "step_index": step_index,
+            "reason": reason,
+        })
+    return {"status": status, "checked_count": checked, "conflicts": conflicts}
+
+
 def _parse_checks(rows: list[tuple[int, dict[str, Any]]]) -> list[dict[str, Any]]:
     name = "checks.jsonl"
     out = []
@@ -348,8 +414,126 @@ def _parse_checks(rows: list[tuple[int, dict[str, Any]]]) -> list[dict[str, Any]
             "verdict": verdict,
             "summary": _parse_summary(name, lineno, raw.get("summary")),
             "mismatch_audit": _parse_audit(name, lineno, raw.get("mismatch_audit")),
+            "reference_coverage": _parse_coverage(name, lineno, raw.get("reference_coverage")),
         })
     return out
+
+
+def _parse_budget(rows: list[tuple[int, dict[str, Any]]]) -> list[dict[str, Any]]:
+    name = "budget.jsonl"
+    out = []
+    for lineno, raw in rows:
+        source = _req_str(name, lineno, "source", raw.get("source"), max_len=32)
+        if source not in ENTRIES:
+            raise _err(name, lineno, "source")
+        edit = _req_bool(name, lineno, "edit", raw.get("edit"))
+        item: dict[str, Any] = {"source": source, "edit": edit}
+        phase = raw.get("phase")
+        reason = raw.get("reason")
+        if phase is not None:
+            if phase not in BUDGET_PHASES:
+                raise _err(name, lineno, "phase")
+            item["phase"] = phase
+        if reason is not None:
+            if reason not in BUDGET_REASONS:
+                raise _err(name, lineno, "reason")
+            item["reason"] = reason
+        for key in BUDGET_NUMBERS:
+            value = raw.get(key)
+            if value is not None:
+                item[key] = _req_int(name, lineno, key, value)
+        out.append(item)
+    return out
+
+
+def _safe_manifest_value(name: str, lineno: int, value: Any, *, depth: int = 0) -> Any:
+    if type(value) is bool:
+        return value
+    if type(value) is int:
+        return value if 0 <= value <= 10_000_000 else _raise(_err(name, lineno, "manifest"))
+    if type(value) is float:
+        if value != value or value in (float("inf"), float("-inf")):
+            raise _err(name, lineno, "manifest")
+        return value
+    if type(value) is str:
+        if not value or len(value) > 80 or any(ch in value for ch in "\r\n\t"):
+            raise _err(name, lineno, "manifest")
+        return value
+    if type(value) is list:
+        if depth >= 2 or len(value) > 8:
+            raise _err(name, lineno, "manifest")
+        return [_safe_manifest_value(name, lineno, item, depth=depth + 1) for item in value]
+    if type(value) is dict:
+        if depth >= 2 or len(value) > 12:
+            raise _err(name, lineno, "manifest")
+        clean = {}
+        for key, item in value.items():
+            if not isinstance(key, str) or not MANIFEST_KEY_RE.match(key):
+                raise _err(name, lineno, "manifest")
+            lowered = key.lower()
+            if any(part in lowered for part in SENSITIVE_KEY_PARTS):
+                raise _err(name, lineno, "manifest")
+            clean[key] = _safe_manifest_value(name, lineno, item, depth=depth + 1)
+        return clean
+    raise _err(name, lineno, "manifest")
+
+
+def _raise(exc: Exception) -> Any:
+    raise exc
+
+
+def _parse_manifest(path: Path) -> dict[str, Any]:
+    name = "manifest.json"
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise ValidationError(f"{name} 无法读取") from exc
+    if size > MAX_FILE_BYTES:
+        raise ValidationError(f"{name} 超过大小上限")
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+        raw = json.loads(
+            text, object_pairs_hook=_no_duplicate_keys, parse_constant=_reject_constant,
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValidationError(f"{name} JSON 非法") from exc
+    if not isinstance(raw, dict):
+        raise ValidationError(f"{name} 不是对象")
+    unknown = set(raw) - {"schema", "candidate_sha", "entries", "versions", "params"}
+    if unknown or raw.get("schema") != MANIFEST_SCHEMA:
+        raise ValidationError(f"{name} 字段或 schema 非法")
+    sha = raw.get("candidate_sha")
+    if not isinstance(sha, str) or not SHA_RE.match(sha.lower()):
+        raise ValidationError(f"{name} 字段 candidate_sha 非法")
+    entries_raw = raw.get("entries", [])
+    if not isinstance(entries_raw, list) or len(entries_raw) > len(ENTRIES):
+        raise ValidationError(f"{name} 字段 entries 非法")
+    levels: dict[str, str] = {}
+    for item in entries_raw:
+        if not isinstance(item, dict) or set(item) != {"kind", "level"}:
+            raise ValidationError(f"{name} 字段 entries 非法")
+        kind, level = item.get("kind"), item.get("level")
+        if kind not in ENTRIES or level not in ENTRY_LEVELS or kind in levels:
+            raise ValidationError(f"{name} 字段 entries 非法")
+        levels[kind] = level
+    versions = _safe_manifest_value(name, 1, raw.get("versions", {}))
+    params_raw = raw.get("params", {})
+    if not isinstance(params_raw, dict):
+        raise ValidationError(f"{name} 字段 params 非法")
+    bad_params = set(params_raw) - MANIFEST_PARAM_KEYS
+    if bad_params:
+        raise ValidationError(f"{name} 字段 params 非法")
+    params = _safe_manifest_value(name, 1, params_raw)
+    return {
+        "schema": MANIFEST_SCHEMA,
+        "candidate_sha": sha.lower(),
+        "entries": [
+            {"kind": kind, "level": levels[kind]}
+            for kind in ENTRIES if kind in levels
+        ],
+        "versions": versions,
+        "params": params,
+    }
 
 
 def _parse_failures(rows: list[tuple[int, dict[str, Any]]]) -> list[dict[str, Any]]:
@@ -599,13 +783,17 @@ def _build_checks(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     if not rows:
         return None
     review_row = None
+    coverage_row = None
     for row in rows:
         if row["verdict"] is not None:
             review_row = row
+        if row.get("reference_coverage") is not None:
+            coverage_row = row
     last = rows[-1]
     audit = last["mismatch_audit"]
     return {
         "rows": len(rows),
+        "reference_coverage": None if coverage_row is None else coverage_row["reference_coverage"],
         "review": None if review_row is None else {
             "round": None if review_row["mismatch_audit"] is None else review_row["mismatch_audit"]["round"],
             "verdict": review_row["verdict"],
@@ -696,10 +884,22 @@ def summarize_batch(directory: Path) -> dict[str, Any]:
         if path.is_file():
             present.append(name)
             raw_rows[name] = _load_jsonl(path)
-        else:
+        elif name != "failures.jsonl":
             issues.add("missing_file", file=name)
     if not present:
         raise ValidationError("目录内没有可读取的证据文件")
+
+    budget_raw: list[tuple[int, dict[str, Any]]] | None = None
+    manifest = None
+    for optional in OPTIONAL_FILES:
+        path = directory / optional
+        if not path.is_file():
+            continue
+        present.append(optional)
+        if optional == "budget.jsonl":
+            budget_raw = _load_jsonl(path)
+        else:
+            manifest = _parse_manifest(path)
 
     discovery = _parse_discovery(raw_rows.get("discovery.jsonl", []))
     checks_rows = _parse_checks(raw_rows.get("checks.jsonl", []))
@@ -707,6 +907,10 @@ def summarize_batch(directory: Path) -> dict[str, Any]:
     usage_rows = _parse_usage(raw_rows.get("usage.jsonl", []))
     version_rows = _parse_versions(raw_rows.get("versions.jsonl", []))
     step_rows = _parse_steps(raw_rows.get("steps.jsonl", []))
+    budget_rows = _parse_budget(budget_raw or [])
+    budget_by: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for row in budget_rows:
+        budget_by[(row["source"], MODE_BY_EDIT[row["edit"]])].append(row)
 
     discovery_by: dict[tuple[str, str], dict[str, Any]] = {}
     for row in discovery:
@@ -791,6 +995,10 @@ def summarize_batch(directory: Path) -> dict[str, Any]:
                 entry, mode, seg, extra if mode == "modify" else [],
                 discovery_by.get(key), checks_by.get(key, []), ledger_by.get(key),
                 bool(present and "steps.jsonl" in present), issues,
+                None if budget_raw is None else [
+                    {key: value for key, value in row.items() if key not in ("source", "edit")}
+                    for row in budget_by.get(key, [])
+                ],
             )
             tasks[key] = task
 
@@ -881,6 +1089,9 @@ def summarize_batch(directory: Path) -> dict[str, Any]:
 
     for task in tasks.values():
         _finish(task)
+    for (entry, mode), task in tasks.items():
+        if task["outcome"] == "complete" and task.get("budget"):
+            issues.add("unexpected_budget_event", entry=entry, mode=mode)
 
     for entry in ENTRIES:
         failed_modes = [mode for mode in MODES if tasks[(entry, mode)]["outcome"] == "failed"]
@@ -910,6 +1121,7 @@ def summarize_batch(directory: Path) -> dict[str, Any]:
     return {
         "schema": SCHEMA,
         "files_present": present,
+        "manifest": manifest,
         "entries": {
             entry: {mode: _public_task(tasks[(entry, mode)]) for mode in MODES}
             for entry in ENTRIES
@@ -932,6 +1144,7 @@ def _summarize_task(
     ledger: dict[str, Any] | None,
     steps_file_present: bool,
     issues: _Collector,
+    budget_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     reasons: list[str] = []
     checks = _build_checks(checks_raw)
@@ -939,6 +1152,7 @@ def _summarize_task(
     if checks_raw:
         audit = checks_raw[-1]["mismatch_audit"]
         reference = None if audit is None else audit["reference"]
+    reference_coverage = None if checks is None else checks["reference_coverage"]
 
     ledger_out = None
     if ledger is not None:
@@ -1025,6 +1239,8 @@ def _summarize_task(
         "discovery": None if discovery is None else {"status": discovery["status"]},
         "checks": checks,
         "reference": reference,
+        "reference_coverage": reference_coverage,
+        "budget": None if budget_events is None else list(budget_events),
         "ledger": ledger_out,
         "published": published,
         "slots": slots_out,
@@ -1101,6 +1317,9 @@ def _summarize_task(
             reasons.append("review_not_pass")
         if not _browser_passed(checks):
             reasons.append("browser_incomplete")
+        if checks["reference_coverage"] is not None and checks["reference_coverage"]["status"] == "conflict":
+            issues.add("reference_coverage_conflict", entry=entry, mode=mode)
+            reasons.append("reference_coverage_conflict")
 
     if not has_steps and steps_file_present:
         issues.add("missing_evidence", entry=entry, mode=mode, field="steps")
@@ -1166,9 +1385,10 @@ def _public_task(task: dict[str, Any]) -> dict[str, Any]:
         key: task[key]
         for key in (
             "entry", "mode", "edit", "outcome", "reasons", "discovery", "checks",
-            "reference", "ledger", "published", "slots", "versions", "click",
-            "receipt", "favorite", "refresh", "reask", "interface_errors", "timing",
-            "steps_count", "last_stage", "job_linked", "failure",
+            "reference", "reference_coverage", "budget", "ledger", "published",
+            "slots", "versions", "click", "receipt", "favorite", "refresh",
+            "reask", "interface_errors", "timing", "steps_count", "last_stage",
+            "job_linked", "failure",
         )
     }
 
@@ -1208,10 +1428,16 @@ def _totals(
     if points:
         elapsed = int(round((max(points) - min(points)).total_seconds() * 1000))
     reference_counts: dict[str, int] = {}
+    coverage_counts: dict[str, int] = {}
+    budget_count = 0
     for task in tasks.values():
         reference = task["reference"]
         if reference is not None and reference["status"] is not None:
             reference_counts[reference["status"]] = reference_counts.get(reference["status"], 0) + 1
+        coverage = task.get("reference_coverage")
+        if coverage is not None:
+            coverage_counts[coverage["status"]] = coverage_counts.get(coverage["status"], 0) + 1
+        budget_count += len(task.get("budget") or [])
     return {
         "tasks": len(tasks),
         "complete": outcomes["complete"],
@@ -1231,6 +1457,8 @@ def _totals(
         "pending": None if not ledger_known else sum(item["pending"] for item in ledgers),  # type: ignore[index]
         "elapsed_ms": elapsed,
         "reference_status": reference_counts,
+        "coverage_status": coverage_counts,
+        "budget_events": budget_count,
     }
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -18,6 +19,50 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 HOST_KINDS = ("workspace-host", "diagnosis-host", "wrong-host", "material-host")
+_ENTRY_ORDER = ("workspace", "wrong", "diagnosis", "material")
+_SHA = re.compile(r"^[0-9a-f]{7,64}$")
+
+
+def candidate_sha() -> str | None:
+    """只读取候选提交号，不读取分支名、远端或工作区内容。"""
+    env = os.environ.get("VISUAL_CANDIDATE_SHA", "").strip().lower()
+    if _SHA.match(env):
+        return env
+    try:
+        root = Path(__file__).resolve().parents[3]
+        value = subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            stderr=subprocess.DEVNULL, text=True, timeout=10,
+        ).strip().lower()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return value if _SHA.match(value) else None
+
+
+def write_batch_manifest(evidence: Path, kinds, *, level_by_kind, params, versions=None):
+    """写出脱敏批次清单：候选 SHA、入口层级、版本与运行参数白名单。"""
+    sha = candidate_sha()
+    if sha is None:
+        return None
+    entries = []
+    for kind in _ENTRY_ORDER:
+        if kind not in kinds:
+            continue
+        level = level_by_kind.get(kind, "route")
+        if level not in ("route", "component"):
+            raise ValueError("入口层级非法")
+        entries.append({"kind": kind, "level": level})
+    manifest = {
+        "schema": "visual_batch_manifest.v1",
+        "candidate_sha": sha,
+        "entries": entries,
+        "versions": versions or {"runtime_version": "2"},
+        "params": params,
+    }
+    (evidence / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False) + "\n", encoding="utf8",
+    )
+    return manifest
 SOURCE_OF = {
     "workspace-host": "workspace",
     "diagnosis-host": "diagnosis",
@@ -467,6 +512,7 @@ def _append(path: Path, row: dict):
 
 
 async def exercise(url, kinds, evidence):
+    os.environ["DATABASE_URL"] = url
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.core.config import settings
@@ -529,6 +575,16 @@ def main(kinds=None):
     evidence = Path(os.environ["VISUAL_EVIDENCE"]).resolve(strict=True)
     if not evidence.is_dir() or any(evidence.glob("*.jsonl")) or any(evidence.glob("*.png")):
         raise ValueError("请为本批指定新的空证据目录")
+    write_batch_manifest(
+        evidence,
+        [SOURCE_OF[kind] for kind in values],
+        level_by_kind={kind: "route" for kind in _ENTRY_ORDER},
+        params={
+            "browser": "chrome", "viewport": "1366x900,390x900",
+            "isolation": "temp-postgres-tmpfs", "agent_mode": "model_free",
+        },
+        versions={"runtime_version": "2"},
+    )
     cid, url = start_postgres()
     try:
         os.environ.update(model_free_environment(url))

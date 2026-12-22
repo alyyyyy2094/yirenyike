@@ -17,6 +17,7 @@ from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import InvalidVisualOutput, PlanningClient
 from app.services import visual_review_budget as review_budget
 from app.services.visual_diagnosis import diagnose, failure_summary, run_failure_categories
+from app.services.visual_reference_coverage import audit_reference_coverage
 from app.services.visual_sequence_trace import replay_sequence
 from app.services.visual_archive import archive_from_detail, merge_requirements
 from app.services.visual_mismatch_audit import align_rows, build_round_audit, operation_path
@@ -1165,6 +1166,7 @@ async def generate(payload, progress=None):
         audit_round = 0
         seen = set()
         audit_cache = None
+        coverage = None
 
         def reference_meta():
             if isinstance(reference, list) and reference:
@@ -1201,6 +1203,8 @@ async def generate(payload, progress=None):
                 return
             nonlocal audit_round
             event = dict(report)
+            if coverage is not None:
+                event["reference_coverage"] = copy.deepcopy(coverage)
             event["summary"] = failure_summary(
                 report.get("runs") or [], report.get("cases") or [],
                 stop=stop, stop_reason=stop_reason, invalid=invalid)
@@ -1221,6 +1225,22 @@ async def generate(payload, progress=None):
                 reference_status=status, reference_basis=basis,
                 reference_checked=checked, round_number=audit_round)
             await payload["on_evidence"](slot["id"], event)
+
+        async def ensure_reference_coverage():
+            nonlocal coverage
+            audited = list(model_cases) + list(supplement_cases)
+            coverage = audit_reference_coverage(
+                instruction=base["instruction"], slot=slot,
+                initial=initial.get("initial") if isinstance(initial, dict) else None,
+                controls=initial.get("controls") if isinstance(initial, dict) else None,
+                cases=audited,
+                snapshot_fields=product.get("snapshot_fields") or {},
+            )
+            if coverage["status"] == "conflict":
+                await emit_evidence(
+                    {"cases": frozen.cases if frozen is not None else audited, "runs": []},
+                    stop_reason="requires_independent_arbitration", invalid=True)
+                raise ReferenceConflict("reference_value", coverage["conflicts"][0]["case_index"])
 
         while True:
             latest_runs = []
@@ -1314,6 +1334,7 @@ async def generate(payload, progress=None):
                     slot["delivery"] == "static" and not slot.get("required_actions")))
                 if frozen_contract is None:
                     frozen_contract = state_contract(product)
+                await ensure_reference_coverage()
             evidence = None
             verdict = None
             action = None
@@ -1368,6 +1389,7 @@ async def generate(payload, progress=None):
                                                 verification=dict(scope="limited", decisions=decisions,
                                                                   plan_changes=plan_changes.get(slot["id"], []),
                                                                   validator="browser-v3", oracle={**frozen.evidence, **dynamic},
+                                                                  reference_coverage=copy.deepcopy(coverage),
                                                                   digest=digest(product), checks=checks,
                                                                   plan_hash=plan_hash, slot=slot, intent=plan["intent"],
                                                                   tested=[c["name"] for c in suite],
@@ -1463,6 +1485,7 @@ async def generate(payload, progress=None):
                 case_origins = case_origins + ["supplement"] * len(extra)
                 supplement_cases.extend(extra)
                 frozen = freeze_cases(reference, cases)
+                await ensure_reference_coverage()
                 if slot["id"] in review_holds:
                     review_holds[slot["id"]] = max(
                         review_holds[slot["id"]],
