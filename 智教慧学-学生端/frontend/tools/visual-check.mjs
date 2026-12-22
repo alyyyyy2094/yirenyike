@@ -4,6 +4,9 @@ import { SAMPLE_RATIOS, evaluateControl, evaluateInteraction, evaluateLayout } f
 import { randomUUID, createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
+// 隔离镜像可能未打包诊断模块；缺失时保持原有输出，不阻断检查、不伪造诊断。
+const actionDiagnostics = await import('./visual-action-diagnostics.mjs').catch(() => null)
+
 let input = ''
 for await (const chunk of process.stdin) input += chunk
 const {html, cases, discover} = JSON.parse(input)
@@ -11,12 +14,14 @@ const watchdog = setTimeout(() => process.exit(2), 75000)
 const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true, timeout: 8000 })
 const results = []
 let lastAction = null
+let lastDiagnostic = null
 try {
   const context = await browser.newContext({offline:true, serviceWorkers:'block', acceptDownloads:false})
   let unsafe = false
   await context.route('**/*', route => { unsafe=true; return route.abort() })
   for (const width of discover ? [960] : [960, 360, 390, 768]) {
     for (const test of cases) {
+      lastDiagnostic=null
       const page = await context.newPage()
       page.setDefaultTimeout(2000)
       page.on('pageerror', () => { unsafe = true })
@@ -51,7 +56,12 @@ try {
             value:String(el.value??'').slice(0,50)
           })))
         const {state,error}=await page.evaluate(()=>window.report)
-        results.push({controls,error,initial:validSnapshot(state)?state:null})
+        const row={controls,error,initial:validSnapshot(state)?state:null}
+        if(error&&actionDiagnostics){
+          row.diagnostic=actionDiagnostics.classifyBrowserFailure({stage:'discover',script_error:true})
+          lastDiagnostic=row.diagnostic
+        }
+        results.push(row)
         await page.close()
         continue
       }
@@ -157,7 +167,15 @@ try {
       }
       const measureTarget=async(selector)=>{
         const raw=await frame.evaluate(measurePage,{selector,ratios:SAMPLE_RATIOS})
-        return evaluateControl(raw.controls[0])
+        const control=raw.controls[0]
+        const verdict=evaluateControl(control)
+        return {...verdict,
+          present:!!control,
+          disabled:control?control.disabled===true:false,
+          ariaDisabled:control?control.ariaDisabled===true:false,
+          inert:control?control.inert===true:false,
+          visible:control?control.visible!==false:false,
+          pointerEvents:control?control.pointerEvents:null}
       }
       const before=await screenshot()
       const initialState=await page.evaluate(()=>window.report.state)
@@ -184,6 +202,17 @@ try {
         trace.push({index,clickNumber,...summary})
       }
       let index=0
+      const caseDiagnostics=[]
+      const recordFailure=(input={})=>{
+        if(!actionDiagnostics)return
+        const diagnostic=actionDiagnostics.classifyBrowserFailure({
+          step_index:index,...input,
+          first_divergence:input.first_divergence ?? caseDiagnostics.length===0
+        })
+        lastDiagnostic=diagnostic
+        if(caseDiagnostics.some(item=>item.code===diagnostic.code&&item.step_index===diagnostic.step_index&&item.stage===diagnostic.stage))return
+        if(caseDiagnostics.length<4)caseDiagnostics.push(diagnostic)
+      }
       if(width===960 && test.steps.length)await sample()
       const compare=(expected,state)=>{
         for(const [key,value] of Object.entries(expected)){
@@ -195,7 +224,10 @@ try {
       }
       for (const {action,selector,value,expected} of test.steps) {
         index++
-        if (!/^[#.][a-zA-Z_][\w-]{0,79}$/.test(selector)) throw Error('selector')
+        if (!/^[#.][a-zA-Z_][\w-]{0,79}$/.test(selector)){
+          recordFailure({action,stage:'action',selector_invalid:true})
+          throw Error('selector')
+        }
         lastAction={width,step:index,action,selector}
         // 复位和撤销可能回到完全相同的首帧，保留末次操作前的实际变化证据。
         if(index>1 && index===test.steps.length && action==='click'){
@@ -213,11 +245,11 @@ try {
           let clicks=0
           for(;clicks<40;clicks++){
             lastAction={width,step:index,action,selector,clickNumber:clicks+1}
-            try{await control.scrollIntoViewIfNeeded()}catch{stopped=true;mismatches.push({index,error:'控件不可用'});break}
+            try{await control.scrollIntoViewIfNeeded()}catch(error){stopped=true;mismatches.push({index,error:'控件不可用'});recordFailure({action,stage:'action',raw_error:error});break}
             const target=await measureTarget(selector)
-            if(!target.found||!target.actionable)break
-            if(target.blocked){mismatches.push({index,error:'控件被遮挡'});stopped=true;break}
-            try{await control.click()}catch{mismatches.push({index,error:'操作未完成'});stopped=true;break}
+            if(!target.found||!target.actionable){recordFailure({action,stage:'action',control:target});break}
+            if(target.blocked){mismatches.push({index,error:'控件被遮挡'});recordFailure({action,stage:'action',control:target});stopped=true;break}
+            try{await control.click()}catch(error){mismatches.push({index,error:'操作未完成'});recordFailure({action,stage:'action',control:target,raw_error:error});stopped=true;break}
             await page.waitForTimeout(35)
             if(width===960 && trace.length<9)await sample(clicks+1)
             if(await page.evaluate(()=>window.report.state?.done===true)){
@@ -229,14 +261,18 @@ try {
           trace.push({index,clicks,done})
           let disabled=false
           if(!done){try{disabled=await control.isDisabled()}catch{disabled=true}}
-          if(!stopped && (!clicks || (!done && !disabled)))mismatches.push({index,error:'未抵达终态'})
+          if(!stopped && (!clicks || (!done && !disabled))){
+            mismatches.push({index,error:'未抵达终态'})
+            recordFailure({action,stage:'action',done:false})
+          }
         }
         else {
-          try{await control.scrollIntoViewIfNeeded()}catch{stopped=true;mismatches.push({index,error:'控件不可用'})}
+          let target=null
+          try{await control.scrollIntoViewIfNeeded()}catch(error){stopped=true;mismatches.push({index,error:'控件不可用'});recordFailure({action,stage:'action',raw_error:error})}
           if(!stopped){
-            const target=await measureTarget(selector)
-            if(!target.found||!target.actionable){stopped=true;mismatches.push({index,error:'控件不可用'})}
-            else if(target.blocked){stopped=true;mismatches.push({index,error:'控件被遮挡'})}
+            target=await measureTarget(selector)
+            if(!target.found||!target.actionable){stopped=true;mismatches.push({index,error:'控件不可用'});recordFailure({action,stage:'action',control:target})}
+            else if(target.blocked){stopped=true;mismatches.push({index,error:'控件被遮挡'});recordFailure({action,stage:'action',control:target})}
           }
           if(!stopped){
             try{
@@ -244,7 +280,7 @@ try {
               else if(action==='fill')await control.fill(value)
               else if(action==='select')await control.selectOption(value)
               else throw Error('action')
-            }catch{stopped=true;mismatches.push({index,error:'操作未完成'})}
+            }catch(error){stopped=true;mismatches.push({index,error:'操作未完成'});recordFailure({action,stage:'action',control:target,raw_error:error})}
           }
         }
         if(stopped)break
@@ -275,7 +311,8 @@ try {
               addEventListener('message',restore)
               iframe.srcdoc=src
             },{channel,src:sandbox(html,channel)})
-            await page.waitForFunction(()=>window.report.ready)
+            try{await page.waitForFunction(()=>window.report.ready)}
+            catch(error){recordFailure({stage:'restore',restore_failed:true,raw_error:error});throw error}
             frame=page.frames()[1]
             await page.waitForTimeout(80)
             previousDom=await readDom()
@@ -288,23 +325,40 @@ try {
       const {state,error}=await page.evaluate(()=>window.report)
       const layout=await measureLayout()
       compare(test.expected,state)
-      if(test.steps.length && !validSnapshot(state))mismatches.push({index,error:"快照缺失或不符合宿主协议"})
+      if(layout.overflow||layout.obscured.length||layout.clipped.length)
+        recordFailure({stage:'layout',layout:{overflow:layout.overflow,obscured:layout.obscured,clipped:layout.clipped}})
+      if(test.steps.length && !validSnapshot(state)){
+        mismatches.push({index,error:"快照缺失或不符合宿主协议"})
+        recordFailure({stage:'compare',state_missing:true})
+      }
       const interaction=evaluateInteraction({
         steps:test.steps.length,
         expectedKeys:Object.keys(test.expected||{}).length,
         before,intermediate,after,domChanged,stateChanged
       })
-      if(test.steps.length && interaction.visibleChange && !interaction.mutation)
+      if(test.steps.length && interaction.visibleChange && !interaction.mutation){
         mismatches.push({index,error:'交互缺少真实变化'})
+        recordFailure({stage:'compare',interaction})
+      }
+      if(error)recordFailure({stage:'review',script_error:true})
+      if(unsafe)recordFailure({stage:'review',code:'unknown_error'})
       const matched=!mismatches.length
       const ok=!unsafe&&!error&&!layout.overflow&&!layout.obscured.length&&!!(layout.text.trim()||layout.shapes)&&matched&&interaction.ok
-      results.push({name:test.name,width,ok,layout,before,intermediate,after,matched,mismatches,domChanged,stateChanged,trace})
+      const row={name:test.name,width,ok,layout,before,intermediate,after,matched,mismatches,domChanged,stateChanged,trace}
+      if(caseDiagnostics.length){
+        row.diagnostic=caseDiagnostics[0]
+        row.diagnostics=caseDiagnostics.slice(0,4)
+      }
+      results.push(row)
       await page.close()
     }
   }
   process.stdout.write(JSON.stringify(results))
 } catch (error) {
-  process.stdout.write(JSON.stringify({failed:true,lastAction,reason:error.name}))
+  const failure={failed:true,lastAction,reason:error.name}
+  if(lastDiagnostic)failure.diagnostic=lastDiagnostic
+  else if(actionDiagnostics)failure.diagnostic=actionDiagnostics.classifyBrowserFailure({raw_error:error})
+  process.stdout.write(JSON.stringify(failure))
 } finally {
   await browser.close()
   clearTimeout(watchdog)
