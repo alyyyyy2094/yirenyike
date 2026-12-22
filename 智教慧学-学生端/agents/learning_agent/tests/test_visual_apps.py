@@ -94,6 +94,7 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn("LearningUI.stateChanged", self.prompt)
         self.assertIn("不得只重绘不上报", self.prompt)
+        self.assertIn("不得出现横向滚动", self.prompt)
         self.body.update(artifact=product, issues=["固定分类格式提示"])
         suite = dict(cases=[dict(name="入栈", steps=[dict(action="click", selector="#push")],
                                  expected=dict(size=1))])

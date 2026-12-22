@@ -2016,3 +2016,34 @@ def test_report_ignores_saved_queue_auxiliary_and_last_action_from_result_choice
         "conflicts": [],
         "diagnostics": ["verified"],
     }
+
+
+def test_incomplete_case_conflicts_do_not_block_or_count():
+    controls = discovery_controls(input_value="")
+    case = {
+        "name": "部分断言冲突但证据不完整",
+        "steps": [
+            {"action": "fill", "selector": "#val", "value": "1"},
+            {
+                "action": "click",
+                "selector": "#enq",
+                "expected": {"items": [9]},
+            },
+        ],
+        "expected": {"items": [1], "phase": "ok"},
+    }
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=queue_initial(), controls=controls,
+        cases=[case], snapshot_fields=queue_fields(),
+    )
+    assert report["status"] == "partial"
+    assert report["checked_count"] == 0
+    assert report["conflicts"] == []
+    assert set(report["diagnostics"]) & {"assertion_incomplete", "case_incomplete"}
+    plain = audit_reference_coverage(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=queue_initial(), controls=controls,
+        cases=[case], snapshot_fields=queue_fields(),
+    )
+    assert plain == {"status": "partial", "checked_count": 0, "conflicts": []}

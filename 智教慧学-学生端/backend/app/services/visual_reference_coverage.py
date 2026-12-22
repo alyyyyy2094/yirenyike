@@ -1179,6 +1179,10 @@ class _Collector:
                 {"case_index": case_index, "step_index": step_index, "reason": reason}
             )
 
+    def extend(self, other):
+        for item in other.conflicts:
+            self.add(item["case_index"], item["step_index"], [item["reason"]])
+
 
 def _compare_assertion(expected, values, case_index, step_index, budget, collector):
     """比较单个断言对象；返回是否完整（全部字段可判定）。冲突另行记录。"""
@@ -1382,6 +1386,7 @@ def _audit_case(case, case_index, model, by_id, collector, diagnostics=None):
     budget = [MAX_COMPARE_NODES]
     complete = True
     ops_done = 0
+    case_collector = _Collector()
 
     for position, step in enumerate(steps, 1):
         if type(step) is not dict:
@@ -1437,7 +1442,7 @@ def _audit_case(case, case_index, model, by_id, collector, diagnostics=None):
                 case_index,
                 position,
                 budget,
-                collector,
+                case_collector,
             )
             if invalid:
                 _note(diagnostics, "assertion_incomplete")
@@ -1460,7 +1465,7 @@ def _audit_case(case, case_index, model, by_id, collector, diagnostics=None):
         case_index,
         None,
         budget,
-        collector,
+        case_collector,
     )
     if invalid:
         _note(diagnostics, "assertion_incomplete")
@@ -1470,7 +1475,9 @@ def _audit_case(case, case_index, model, by_id, collector, diagnostics=None):
         _note(diagnostics, "assertion_incomplete")
     if not complete:
         _note(diagnostics, "case_incomplete")
-    return complete
+        return False
+    collector.extend(case_collector)
+    return True
 
 
 def _normalize_slot(slot):
