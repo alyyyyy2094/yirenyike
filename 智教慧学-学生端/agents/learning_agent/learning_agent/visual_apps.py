@@ -510,6 +510,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
             data = {"issues": data.pop("issues", {}), **data}
         prompt += ("优先定位 issues 中 first_failure 的错误，逐条检查缺失或类型错误的键。"
                    "禁止原样返回。不允许更改原控件、状态键或验证输入；修复真实逻辑与实际快照。"
+                   "仅修复 issues 指出的问题，不得改动未指出的既有算法、控件事件、复位恢复或状态语义；优先局部补丁，避免无关重写。"
                    "不得改写 snapshot_fields 及其 fields 嵌套字段形状，不得删除断言或把深度比较改成局部匹配；"
                    "对象与对象数组严格按声明字段修复。")
         prompt += REPAIR_GUIDANCE
@@ -555,7 +556,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                            "分别验证一次入栈、一次成功弹出、空栈拒绝。")
             prompt += "先显式填数字，核对 shared_stack 指定键名和数字类型，仅比较操作涉及的指针与结果。"
     if phase == "compose" and request.previous:
-        prompt += "基于 previous.artifact 的原始 HTML 做最小必要修改，并返回完整制品。保留原有选择器、快照协议、恢复行为和所有未被明确替代的功能。仅本轮明确新增或替代的状态表示按同一规范声明，不得删改 previous.artifact 中未变的 snapshot_fields 声明与字段形状。区分基版当前操作快照与初始状态，不可把当前操作硬编码成复位初态。"
+        prompt += "基于 previous.artifact 的原始 HTML 做最小必要修改，并返回完整制品。保留原有选择器、快照协议、恢复行为和所有未被明确替代的功能。未涉及的算法函数、事件处理、状态字段更新、复位与恢复逻辑必须原样保留，不得从零重写或顺手重构既有操作语义。仅本轮明确新增或替代的状态表示按同一规范声明，不得删改 previous.artifact 中未变的 snapshot_fields 声明与字段形状。区分基版当前操作快照与初始状态，不可把当前操作硬编码成复位初态。"
         if edit_brief is not None:
             prompt += EDIT_GUIDANCE
     if phase == "review":
