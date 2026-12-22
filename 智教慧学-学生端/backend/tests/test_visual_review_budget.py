@@ -390,6 +390,9 @@ def test_first_review_release_supplement_reserve_exact_and_one_short(monkeypatch
                         if item["phase"] == "review")
     second_review = [item["payload"] for item in probe_model.calls if item["phase"] == "review"][1]
     supplement_tests = [item["payload"] for item in probe_model.calls if item["phase"] == "tests"][1]
+    assert supplement_tests["context"] == {}
+    assert all(item["payload"]["context"] == {}
+               for item in probe_model.calls if item["phase"] == "tests")
 
     raw_review1 = review_budget.request_estimate("review", first_review)
     ratio_review = review_budget.observed_ratio(None, raw_review1, 8700, 300)
@@ -539,6 +542,9 @@ def test_repair_reserves_actual_final_review_and_stops_hopeless_repair(monkeypat
     assert probe_result and probe_result[0]["artifact"]["html"] == fixed_html
     review_payloads = [item["payload"] for item in probe_model.calls if item["phase"] == "review"]
     repair_payload = next(item["payload"] for item in probe_model.calls if item["phase"] == "repair")
+    assert set(repair_payload["context"]) == {"previous_requirements"}
+    assert all(set(item) <= {"overflow", "obscured", "clipped"}
+               for item in repair_payload["issues"].get("observed", []))
     first_review, second_review = review_payloads
     failing_runs = probe_browser["records"][1]
 

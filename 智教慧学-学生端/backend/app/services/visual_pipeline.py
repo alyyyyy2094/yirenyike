@@ -770,10 +770,17 @@ async def generate(payload, progress=None):
             slot_value = request.get("slot")
             if isinstance(slot_value, dict) and "evidence_refs" in slot_value:
                 request["slot"] = {k: v for k, v in slot_value.items() if k != "evidence_refs"}
-        elif phase in {"tests", "repair"}:
+        elif phase == "tests":
+            # 测试仅使用制品、观测与槽契约，不重复携带来源/诊断/原题上下文。
+            request["context"] = {}
+        elif phase == "repair":
             context_value = request.get("context")
-            if isinstance(context_value, dict) and "preferences" in context_value:
-                request["context"] = {k: v for k, v in context_value.items() if k != "preferences"}
+            if isinstance(context_value, dict) and "previous_requirements" in context_value:
+                request["context"] = {
+                    "previous_requirements": context_value["previous_requirements"],
+                }
+            else:
+                request["context"] = {}
         return request
 
     async def report_budget(phase, reason, *, estimate=0, reserve=0,
@@ -1524,8 +1531,17 @@ async def generate(payload, progress=None):
             if action != "repair":
                 raise EvidenceIncomplete("缺少可执行的诊断结论")
             if "review" in evidence:
+                observed = []
+                for run in runs[:2]:
+                    layout = run.get("layout") if isinstance(run, dict) else None
+                    if isinstance(layout, dict):
+                        observed.append({
+                            key: layout[key]
+                            for key in ("overflow", "obscured", "clipped")
+                            if key in layout
+                        })
                 evidence = {"review": evidence["review"], "examples": frozen.cases,
-                            "observed": [r["layout"] for r in runs[:2]]}
+                            "observed": observed}
             product = await repair(product, evidence, projection=projection_hint(latest_runs))
 
     await stage("composing")
