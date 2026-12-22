@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-22 docs: 记录候选 29fd93aa 第十四批 2/2：图遍历与排序同批首次双主题 ready，开发试测通过。
 - 2026-12-22 fix: 收敛排序/稳定性断言到 result 并增加 plan_check 四项输出自检，继续降低参考冲突与 contract 失败面。
 - 2026-12-22 docs: 记录候选 d4fe57e6 第十三批 1/2：图遍历 0 修复 ready，排序 plan_check 通过后参考值冲突及去重字段诊断。
 - 2026-12-22 fix: 为 plan_check contract 增加固定子分类安全诊断与定向重试提示，探测日志记录 contract_detail。
