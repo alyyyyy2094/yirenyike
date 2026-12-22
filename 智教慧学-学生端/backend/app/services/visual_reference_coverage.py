@@ -293,6 +293,22 @@ _PEEK_RE = re.compile(
     r"\bisempty\b|\bis_empty\b|\bempty\b",
     re.I,
 )
+_PEEK_READ_RE = re.compile(
+    r"查看|读取|获取|peek|取栈顶|获取栈顶|栈顶元素|队首元素", re.I
+)
+_DERIVED_FIELD_RE = re.compile(
+    r"队首(?:元素|值)?|队头(?:元素|值)?|\bfront\b|\bhead\b|"
+    r"队尾(?:元素|值)?|\brear\b|\bback\b|\btail\b|"
+    r"栈顶(?:元素|值)?|\btop\b|栈底(?:元素|值)?|\bbottom\b",
+    re.I,
+)
+_DERIVED_POINTER_RE = re.compile(
+    r"下标|索引|指针|位置|编号|\bindex\b|\bpointer\b|\boffset\b|\bptr\b", re.I
+)
+_DERIVED_EXCLUDE_RE = re.compile(
+    r"次数|累计|计数|开销|容量|上限|最多|数量|个数|长度|"
+    r"\bsize\b|\bcount\b|\blength\b|\bcapacity\b|\blimit\b", re.I
+)
 
 
 _ACCEPT_ENUM_SUCCESS_RE = re.compile(
@@ -557,6 +573,41 @@ def _result_candidate(name, spec):
     return bool(_RESULT_TEXT_RE.search(text))
 
 
+def _derived_role(name, spec, kind):
+    """从明确的元素字段语义推导队首/队尾/栈顶/栈底；指针或复杂度字段不参与。"""
+    if spec.get("kind") not in ("number", "string", "mixed"):
+        return None
+    if spec.get("cumulative") is True or spec.get("result_scope") in (
+        "last_operation",
+        "history",
+    ):
+        return None
+    if spec.get("fields"):
+        return None
+    ident = _id_text(name)
+    meaning = _text(spec.get("meaning"), 160)
+    text = ident + " " + meaning
+    if _DERIVED_POINTER_RE.search(text) or _DERIVED_EXCLUDE_RE.search(text):
+        return None
+    if not _DERIVED_FIELD_RE.search(text):
+        return None
+    front = bool(re.search(r"队首|队头|\bfront\b|\bhead\b", text, re.I))
+    back = bool(re.search(r"队尾|\brear\b|\bback\b|\btail\b", text, re.I))
+    top = bool(re.search(r"栈顶|\btop\b", text, re.I))
+    bottom = bool(re.search(r"栈底|\bbottom\b", text, re.I))
+    if kind == QUEUE:
+        if front and not back:
+            return "front"
+        if back and not front:
+            return "back"
+        return None
+    if top and not bottom:
+        return "top"
+    if bottom and not top:
+        return "bottom"
+    return None
+
+
 def _accepted_candidate(name, spec):
     if spec.get("kind") != "boolean":
         return False
@@ -710,9 +761,19 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields, diagnost
     result_candidates = [
         name for name, spec in declared.items() if _result_candidate(name, spec)
     ]
-    if len(result_candidates) > 1:
+    explicit_results = [
+        name for name in result_candidates
+        if declared[name].get("result_scope") == "last_operation"
+    ]
+    if len(explicit_results) == 1:
+        result_field = explicit_results[0]
+    elif len(explicit_results) > 1:
         _note(diagnostics, "ambiguous_result_field")
-    result_field = _single(result_candidates)
+        result_field = None
+    else:
+        if len(result_candidates) > 1:
+            _note(diagnostics, "ambiguous_result_field")
+        result_field = _single(result_candidates)
     accepted_enum = None
     accepted_bool = [
         name for name, spec in declared.items() if _accepted_candidate(name, spec)
@@ -855,6 +916,14 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields, diagnost
         if type(value) is not bool or value is not (len(seq_initial) == 0):
             empty_field = None
 
+    derived_fields = []
+    for name, spec in declared.items():
+        if name in {sequence_field, result_field, accepted_field, empty_field, count_field}:
+            continue
+        role = _derived_role(name, spec, kind)
+        if role is not None:
+            derived_fields.append({"field": name, "role": role, "spec": spec})
+
     primary_input = _primary_input(controls)
     initial_input_known = False
     initial_input_value = None
@@ -880,6 +949,7 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields, diagnost
         "initial_accepted_value": initial_accepted_value,
         "count_field": count_field,
         "empty_field": empty_field,
+        "derived_fields": derived_fields,
         "capacity": capacity,
         "bounded": bounded,
         "primary_input": primary_input,
@@ -912,12 +982,22 @@ def _classify_control(control, kind):
         or _RESET_EN.search(label)
     ):
         ops.add("reset")
-    peek_like = bool(_PEEK_RE.search(text)) and not re.search(
-        r"入栈|出栈|入队|出队|压栈|弹出|push|pop|enqueue|dequeue|reset|复位|重置",
-        text,
-        re.I,
+    peek_like = bool(_PEEK_RE.search(text)) and not (
+        _RESET_ZH.search(text)
+        or _RESET_EN.search(text)
+        or _GENERIC_ADD_ZH.search(text)
+        or _GENERIC_REMOVE_ZH.search(text)
+        or _STACK_PUSH_ZH.search(text)
+        or _STACK_POP_ZH.search(text)
+        or _QUEUE_PUSH_ZH.search(text)
+        or _QUEUE_POP_ZH.search(text)
+        or _PUSH_EN.search(text)
+        or _POP_EN.search(text)
     )
-    if not peek_like:
+    if peek_like:
+        if _PEEK_READ_RE.search(text):
+            ops.add("peek")
+    else:
         if kind == STACK:
             if not _STACK_OTHER_STRUCTURE.search(text):
                 push_bad = bool(_STACK_BOTTOM_PUSH.search(label)) or (
@@ -1118,6 +1198,17 @@ def _state_values(model, state):
         values[model["count_field"]] = len(state["seq"])
     if model["empty_field"] is not None:
         values[model["empty_field"]] = len(state["seq"]) == 0
+    for entry in model.get("derived_fields") or []:
+        seq = state["seq"]
+        spec = entry["spec"]
+        if not seq:
+            value = _empty_result_value(spec)
+        else:
+            role = entry["role"]
+            element = seq[0] if role in ("front", "bottom") else seq[-1]
+            value = element if _fits_spec(element, spec) else UNKNOWN
+        if value is not UNKNOWN:
+            values[entry["field"]] = value
     return values
 
 
@@ -1180,6 +1271,25 @@ def _apply_op(model, state, op):
     if op == "pop":
         if state["seq"]:
             value = state["seq"].pop() if model["kind"] == STACK else state["seq"].pop(0)
+            if model["accepted_field"] is not None:
+                state["accepted"] = True
+            if model["result_field"] is not None:
+                state["result"] = (
+                    value
+                    if _fits_spec(value, model["result_spec"])
+                    else UNKNOWN
+                )
+        else:
+            if model["accepted_field"] is not None:
+                state["accepted"] = False
+            if model["result_field"] is not None:
+                state["result"] = model["empty_result"]
+        return True
+    if op == "peek":
+        if state["seq"]:
+            value = (
+                state["seq"][0] if model["kind"] == QUEUE else state["seq"][-1]
+            )
             if model["accepted_field"] is not None:
                 state["accepted"] = True
             if model["result_field"] is not None:

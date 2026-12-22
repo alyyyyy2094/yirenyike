@@ -1823,3 +1823,164 @@ def test_report_diagnostics_explain_limits_and_auxiliary_arrays():
     assert report["conflicts"] == []
     assert set(report["diagnostics"]) & {"assertion_incomplete", "case_incomplete"}
     assert all(code in DIAGNOSTIC_CODES for code in report["diagnostics"])
+
+
+def test_report_resolves_result_field_by_explicit_scope():
+    fields = queue_fields(
+        removed={"kind": "number", "nullable": True, "meaning": "本次弹出元素"},
+    )
+    controls = discovery_controls(input_value="")
+    case = {
+        "name": "入队后出队只看结果字段",
+        "steps": [
+            {"action": "fill", "selector": "#val", "value": "2"},
+            {"action": "click", "selector": "#enq"},
+            {"action": "click", "selector": "#deq"},
+        ],
+        "expected": {"items": [], "result": 2, "ok": True, "size": 0},
+    }
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=dict(queue_initial(), removed=None), controls=controls,
+        cases=[case], snapshot_fields=fields,
+    )
+    assert report == {
+        "status": "verified",
+        "checked_count": 1,
+        "conflicts": [],
+        "diagnostics": ["verified"],
+    }
+
+
+def test_report_derives_front_back_fields_from_sequence():
+    fields = queue_fields(
+        front={"kind": "number", "nullable": True, "meaning": "队首元素"},
+        back={"kind": "number", "nullable": True, "meaning": "队尾元素"},
+    )
+    initial = dict(queue_initial(), front=None, back=None)
+    controls = discovery_controls(input_value="")
+    case = {
+        "name": "队首队尾随结构变化",
+        "steps": [
+            {"action": "fill", "selector": "#val", "value": "5"},
+            {
+                "action": "click",
+                "selector": "#enq",
+                "expected": {
+                    "items": [5], "front": 5, "back": 5, "result": None, "ok": True, "size": 1,
+                },
+            },
+            {"action": "fill", "selector": "#val", "value": "7"},
+            {"action": "click", "selector": "#enq"},
+            {
+                "action": "click",
+                "selector": "#deq",
+                "expected": {
+                    "items": [7], "front": 7, "back": 7, "result": 5, "ok": True, "size": 1,
+                },
+            },
+            {
+                "action": "click",
+                "selector": "#deq",
+                "expected": {
+                    "items": [], "front": None, "back": None, "result": 7, "ok": True, "size": 0,
+                },
+            },
+            {
+                "action": "click",
+                "selector": "#deq",
+                "expected": {
+                    "items": [], "front": None, "back": None, "result": None, "ok": False, "size": 0,
+                },
+            },
+        ],
+        "expected": {
+            "items": [], "front": None, "back": None, "result": None, "ok": False, "size": 0,
+        },
+    }
+    report = audit_reference_coverage_report(
+        instruction="只做一个先进先出队列", slot={"state_schema": "queue.v1", "form": "队列实验"},
+        initial=initial, controls=controls, cases=[case], snapshot_fields=fields,
+    )
+    assert report == {
+        "status": "verified",
+        "checked_count": 1,
+        "conflicts": [],
+        "diagnostics": ["verified"],
+    }
+
+
+def test_report_supports_read_only_peek_and_keeps_remove_as_pop():
+    controls = discovery_controls(input_value="") + [
+        {"tag": "BUTTON", "id": "peek", "disabled": False, "label": "查看队首", "value": ""},
+        {"tag": "BUTTON", "id": "removeFront", "disabled": False,
+         "label": "移除队首元素", "value": ""},
+    ]
+    cases = [
+        {
+            "name": "查看队首不改变结构",
+            "steps": [
+                {"action": "fill", "selector": "#val", "value": "2"},
+                {"action": "click", "selector": "#enq"},
+                {"action": "click", "selector": "#peek"},
+            ],
+            "expected": {"items": [2], "result": 2, "ok": True, "size": 1},
+        },
+        {
+            "name": "空队列查看返回空",
+            "steps": [{"action": "click", "selector": "#peek"}],
+            "expected": {"items": [], "result": None, "ok": False, "size": 0},
+        },
+        {
+            "name": "移除队首仍按出队处理",
+            "steps": [
+                {"action": "fill", "selector": "#val", "value": "1"},
+                {
+                    "action": "click",
+                    "selector": "#enq",
+                    "expected": {"items": [1], "result": None, "ok": True, "size": 1},
+                },
+                {
+                    "action": "click",
+                    "selector": "#removeFront",
+                    "expected": {"items": [], "result": 1, "ok": True, "size": 0},
+                },
+            ],
+            "expected": {"items": [], "result": 1, "ok": True, "size": 0},
+        },
+    ]
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=queue_initial(), controls=controls,
+        cases=cases, snapshot_fields=queue_fields(),
+    )
+    assert report == {
+        "status": "verified",
+        "checked_count": 3,
+        "conflicts": [],
+        "diagnostics": ["verified"],
+    }
+
+
+def test_report_hides_pointer_like_front_field_from_derived_values():
+    fields = queue_fields(
+        front={"kind": "number", "meaning": "队首元素个数"},
+    )
+    initial = dict(queue_initial(), front=0)
+    controls = discovery_controls(input_value="")
+    case = {
+        "name": "个数字段不推导为首元素",
+        "steps": [
+            {"action": "fill", "selector": "#val", "value": "1"},
+            {"action": "click", "selector": "#enq"},
+        ],
+        "expected": {"items": [1], "front": 1},
+    }
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=initial, controls=controls, cases=[case], snapshot_fields=fields,
+    )
+    assert report["status"] == "partial"
+    assert report["checked_count"] == 0
+    assert report["conflicts"] == []
+    assert "assertion_incomplete" in report["diagnostics"]
