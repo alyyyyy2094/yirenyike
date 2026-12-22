@@ -255,6 +255,7 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("内部倒序搬运不改变逻辑顺序", self.prompt)
         self.assertIn("排序分趟、比较、交换、分区、稳定性反例", self.prompt)
         self.assertIn("不得把这些过程硬套为 remove/insert", self.prompt)
+        self.assertIn("直接省略 sequence 字段", self.prompt)
         for invalid in (dict(result=True), dict(steps=[]), dict(initial=[False]),
                         dict(steps=[dict(op="remove", end="left", value=1)])):
             await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)

@@ -106,7 +106,12 @@ async def probe(index, log, samples_dir):
             return False
         root = exc.__cause__ or exc
         detail = str(root) if type(root) is ValueError else getattr(root, "status_code", None)
-        record("finished", status="failed", error=type(root).__name__, detail=detail)
+        reason = getattr(root, "reason", None)
+        if isinstance(reason, str) and reason in ("json_object", "schema", "sequence_schema",
+                                                   "undeclared_text", "contract"):
+            record("finished", status="failed", error=type(root).__name__, detail=detail, reason=reason)
+        else:
+            record("finished", status="failed", error=type(root).__name__, detail=detail)
         return False
 
 

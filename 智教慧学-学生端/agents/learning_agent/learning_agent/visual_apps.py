@@ -384,7 +384,7 @@ _ROLES = {
 区分中间状态和完成后状态。先按抽象数据类型定义独立写出可观察结果，再按内部表示推演，两者必须一致。
 对序列先标明每一端的角色，删除操作必须移除对应端元素，核对被删元素、剩余顺序及新端点。
 只判断验收命题本身是否符合定义且可执行。即使在第二轮，也无需代码、执行记录或快照，不能因缺少它们返回 unknown。
-逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","continues_from":null,"sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 可取 pass、fail、unknown。非序列条目的 sequence 填 null。
+逐项先填写结构化演算，再判断结论。返回 {"findings":[{"id":"验收编号","continues_from":null,"sequence":{"initial":["甲","乙"],"steps":[{"op":"remove","end":"left"}],"result":"甲","items":["乙"]},"reason":"逐步演算及与候选句的对照","status":"pass","correction":""}]}。status 可取 pass、fail、unknown。先判断本项是否为单个线性表的单次 insert/remove/peek/reset 逻辑操作：若不是（含排序分趟、比较、交换、分区、稳定性反例、图 BFS/DFS、树遍历/编辑、递归调用栈、哈希探测、队列或栈的一次多步过程等算法流程，即使含数组或结果序列），直接省略 sequence 字段（不要输出占位对象、文字或额外字段，不得把这些过程硬套为 remove/insert 导致 items 与算法结果混淆），仅填写 id、status、reason、correction 并在 reason 中独立判定与纠正。只有验收句本身明确给出线性表操作前完整序列、单次插删查看复位操作并要求返回值与剩余序列时才填写 sequence；句中没有明确单个序列操作就直接省略，不得猜测或编造。
 先按验收顺序串联明确接续的操作。若可从前文确定初态，且本项包含可复算的单个逻辑序列操作、返回值和剩余顺序，必须附加 sequence。initial 取本项操作前的完整逻辑序列。不要凭候选句的错误结果反推初态。
 若本项从前面某项的终态继续且双方都有 sequence，在本项 finding 顶层填 continues_from 为该前项 id，initial 必须等于该前项独立演算后的 items。先纠正前项，再据此重算后续各项。不得沿用错例的剩余顺序。修订时保持接续关系。
 独立样例、重新初始化或完整复位不要填写 continues_from。涉及复位时从原始初态完整重放。非序列项不建立接续关系。
@@ -396,7 +396,6 @@ insert 带 end 和 value，remove/peek 只带 end，reset 无参数。insert 和
 接续示例：前项纠正后剩余 ["乙","丙"]，本项从左移除。候选说“返回乙，剩甲”，返回值虽对，甲已移除，不能判 pass。应给 sequence={"initial":["乙","丙"],"steps":[{"op":"remove","end":"left"}],"result":"乙","items":["丙"]}，并把候选中的剩余元素修正为丙。示例仅说明核对方法，按实际题设保留数值和类型。
 修订复验时只检查 slot.acceptance 当前版本。observations.original 仅用来核对没有删改要求，不能把旧版错误继续算在修订版上。若有 observations.sequences 和 continues_from，按提供的初态、操作与接续关系独立重算，不得改变或漏报。
 涉及容量拒绝、操作不明确、多个独立实验或显式返回约定无法用上述格式完整表达时，保留题设并省略 sequence。复核修订版保持原操作与初值。
-sequence 仅用于单个线性表的 insert/remove/peek/reset 逻辑操作。排序分趟、比较、交换、分区、稳定性反例、图 BFS/DFS、树遍历/编辑、递归调用栈、哈希探测、队列或栈的一次多步过程等算法流程，即使含数组或结果序列，也不属于该格式，必须省略 sequence（不输出或填 null），在 reason 中独立判定与纠正；不得把这些过程硬套为 remove/insert 导致 items 与算法结果混淆。只有验收句本身明确给出线性表操作前完整序列、单次插删查看复位操作并要求返回值与剩余序列时才填写 sequence；句中没有明确单个序列操作就直接省略，不得猜测或编造。
 每项恰好一次。只有能确定计算有误时标 fail 并给出完整替代验收句，保留原输入、步骤、功能、约定和全部检查点。
 无误或信息不足时 correction 必须为空字符串。复核修订版时对照 observations.original 确认没有删减、弱化或变更输入，
 有删减或无法判定必须返回 unknown。不得修改题设来迁就例子。""",
