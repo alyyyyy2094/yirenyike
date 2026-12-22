@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-22 fix: 明确图遍历 tests 仅断言 bfsOrder/dfsOrder 且同路径与独立参考一致，记录 1a567277 单批排序 ready、图遍历 OracleConflict。
 - 2026-12-22 fix: 强化 plan_check 输出契约与格式重试字段/id/correction 约束，记录 1f9b3292 单批图遍历通过、排序 contract 失败。
 - 2026-12-22 fix: 明确 DFS 邻接逆序压栈与修复必须修改计算逻辑，并约束 tests/reference 不猜测未固定算法量。
 - 2026-12-22 docs: 记录候选 73713e66 第四批 0/2：两主题 discovery ready，图遍历 DFS 顺序修复重复制品，排序参考值冲突。

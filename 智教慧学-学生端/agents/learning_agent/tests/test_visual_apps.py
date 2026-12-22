@@ -313,6 +313,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("DFS 待访问栈在入栈和展示时去重", self.prompt)
         self.assertIn("迭代式 DFS 必须按逆序压栈：先 push 最后一个邻居", self.prompt)
         self.assertIn("禁止按正向顺序逐个 push", self.prompt)
+        self.assertIn("expected 仅允许 bfsOrder、dfsOrder 两个顶层数组", self.prompt)
+        self.assertIn("不得编写与独立参考同路径不同预期的用例", self.prompt)
 
     async def test_independent_recount(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"input": {"keys": ["cost"]}})
