@@ -87,6 +87,22 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("设计3个", self.prompt)
             self.assertIn("只返回这一例", self.prompt)
 
+    async def test_tests_format_retry_uses_fixed_hint_without_prereview(self):
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
+        product = await self.call(
+            "compose", dict(title="栈", html='<button id="push">点击压入一个元素</button>'),
+        )
+        self.assertIn("LearningUI.stateChanged", self.prompt)
+        self.assertIn("不得只重绘不上报", self.prompt)
+        self.body.update(artifact=product, issues=["固定分类格式提示"])
+        suite = dict(cases=[dict(name="入栈", steps=[dict(action="click", selector="#push")],
+                                 expected=dict(size=1))])
+        await self.call("tests", suite)
+        self.assertIn("本次是输出格式重试", self.prompt)
+        self.assertIn("顶层只含 cases", self.prompt)
+        self.assertNotIn("这是执行前的独立测试复核", self.prompt)
+        self.assertEqual(self.sent["issues"], ["固定分类格式提示"])
+
     async def test_count_scope_is_consistent(self):
         self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT)
         field = dict(kind="number", meaning="搬运次数", result_scope="last_operation")

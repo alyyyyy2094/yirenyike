@@ -297,6 +297,13 @@ const WORKSPACE_TITLE='队列对话'
 const WORKSPACE_REPLY='队列先进先出互动实验。'
 const DIAGNOSIS_GOAL='理解先进先出'
 const DIAGNOSIS_SUMMARY='混淆出队方向'
+// 临时探针库没有真实 AGE 图谱或未挂载图谱路由时，只读依赖接口的固定降级不视为产品错误。
+const ENVIRONMENT_OPTIONAL_STATUS = new Map([
+  ['/api/learning/courses/status', new Set([503])],
+  ['/api/learning/learning-spine', new Set([503])],
+  ['/api/learning/evidence/snapshot', new Set([503])],
+  ['/api/kg/graph/data', new Set([404])],
+])
 
 async function run(kind,origin){
   const context=await browser.newContext({viewport:{width:1366,height:950},serviceWorkers:'block'})
@@ -323,7 +330,10 @@ async function run(kind,origin){
       const state=r.request().postDataJSON()
       log('快照响应',{status:r.status(),version:path.split('/').at(-2),length:state.snapshot?.queue?.length})
     }
-    if(!r.ok())log('接口错误',{path,status:r.status()})
+    if(!r.ok()){
+      const environment=ENVIRONMENT_OPTIONAL_STATUS.get(path)?.has(r.status())===true
+      log('接口错误',{path,status:r.status(),...(environment?{environment:true}:{})})
+    }
     if(/\/jobs(?:\/[^/]+)?$/.test(path)){
       const data=await r.json().catch(()=>null)
       if(data?.status&&data.status!==last){

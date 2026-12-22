@@ -10,10 +10,12 @@ import json
 import pytest
 
 from app.services.visual_reference_coverage import (
+    DIAGNOSTIC_CODES,
     MAX_CASES,
     MAX_CONFLICTS,
     REASONS,
     audit_reference_coverage,
+    audit_reference_coverage_report,
 )
 
 
@@ -1690,3 +1692,134 @@ def test_low_risk_pipeline_blocks_wrong_expectation_before_repair(monkeypatch):
     }]
     assert events[-1]["mismatch_audit"]["reference"]["status"] == "not_run"
     assert events[-1]["summary"]["stop_reason"] == "requires_independent_arbitration"
+
+
+def test_report_models_unique_status_enum_conservatively():
+    fields = {
+        "queue": {
+            "kind": "array",
+            "item_kind": "number",
+            "meaning": "当前队列元素，从队首到队尾",
+        },
+        "result": {
+            "kind": "mixed",
+            "nullable": True,
+            "meaning": "最近一次操作的返回值",
+            "result_scope": "last_operation",
+        },
+        "status": {
+            "kind": "string",
+            "meaning": "本次操作状态",
+            "labels": {"ok": "操作成功", "fail": "操作失败"},
+        },
+        "size": {"kind": "number", "meaning": "当前元素个数"},
+    }
+    initial = {"queue": [], "result": None, "status": "ok", "size": 0}
+    controls = discovery_controls(
+        push_id="enqueue", pop_id="dequeue", reset_id="reset",
+        input_id="value", input_value="", push_label="入队", pop_label="出队",
+    )
+    case = {
+        "name": "队尾入队后队首出队",
+        "steps": [
+            {"action": "fill", "selector": "#value", "value": "2"},
+            {
+                "action": "click",
+                "selector": "#enqueue",
+                "expected": {"queue": [2], "result": None, "status": "ok", "size": 1},
+            },
+            {
+                "action": "click",
+                "selector": "#dequeue",
+                "expected": {"queue": [], "result": 2, "status": "ok", "size": 0},
+            },
+            {
+                "action": "click",
+                "selector": "#dequeue",
+                "expected": {"queue": [], "result": None, "status": "fail", "size": 0},
+            },
+        ],
+        "expected": {"queue": [], "result": None, "status": "fail", "size": 0},
+    }
+    report = audit_reference_coverage_report(
+        instruction="只做一个先进先出队列", slot={"state_schema": "queue.v1", "form": "队列实验"},
+        initial=initial, controls=controls, cases=[case], snapshot_fields=fields,
+    )
+    assert report == {
+        "status": "verified",
+        "checked_count": 1,
+        "conflicts": [],
+        "diagnostics": ["verified"],
+    }
+    assert audit_reference_coverage(
+        instruction="只做一个先进先出队列", slot={"state_schema": "queue.v1", "form": "队列实验"},
+        initial=initial, controls=controls, cases=[case], snapshot_fields=fields,
+    ) == {"status": "verified", "checked_count": 1, "conflicts": []}
+
+    ambiguous = copy.deepcopy(fields)
+    ambiguous["status"]["labels"] = {"ok": "操作成功", "fail": "操作失败", "ready": "就绪"}
+    report = audit_reference_coverage_report(
+        instruction="只做一个先进先出队列", slot={"state_schema": "queue.v1", "form": "队列实验"},
+        initial=initial, controls=controls, cases=[case], snapshot_fields=ambiguous,
+    )
+    assert report["status"] == "partial"
+    assert report["checked_count"] == 0
+    assert report["conflicts"] == []
+    assert "assertion_incomplete" in report["diagnostics"]
+
+
+def test_report_diagnostics_explain_limits_and_auxiliary_arrays():
+    controls = discovery_controls()
+    case = {
+        "name": "单步入队",
+        "steps": [
+            {"action": "fill", "selector": "#val", "value": "1"},
+            {"action": "click", "selector": "#enq"},
+        ],
+        "expected": {"items": [1]},
+    }
+    multiple = queue_fields(queue={"kind": "array", "item_kind": "number", "meaning": "队列顺序"})
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=dict(queue_initial(), queue=[]), controls=controls,
+        cases=[case], snapshot_fields=multiple,
+    )
+    assert report["status"] == "unsupported"
+    assert report["diagnostics"] == ["multiple_sequence_fields"]
+
+    indexed = queue_fields(extra_index={"kind": "number", "meaning": "队首位置索引"})
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=dict(queue_initial(), extra_index=-1), controls=controls,
+        cases=[case], snapshot_fields=indexed,
+    )
+    assert report["status"] == "unsupported"
+    assert report["diagnostics"] == ["index_pointer_unsupported"]
+
+    auxiliary = queue_fields(
+        ops={"kind": "array", "item_kind": "number", "meaning": "最近操作列表"},
+    )
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=queue_initial(), controls=controls,
+        cases=[case], snapshot_fields=auxiliary,
+    )
+    assert report == {
+        "status": "verified",
+        "checked_count": 1,
+        "conflicts": [],
+        "diagnostics": ["verified"],
+    }
+
+    unmapped = copy.deepcopy(case)
+    unmapped["expected"] = {"items": [1], "phase": "ok"}
+    report = audit_reference_coverage_report(
+        instruction="队列实验", slot={"state_schema": "custom.v1"},
+        initial=queue_initial(), controls=controls,
+        cases=[unmapped], snapshot_fields=queue_fields(),
+    )
+    assert report["status"] == "partial"
+    assert report["checked_count"] == 0
+    assert report["conflicts"] == []
+    assert set(report["diagnostics"]) & {"assertion_incomplete", "case_incomplete"}
+    assert all(code in DIAGNOSTIC_CODES for code in report["diagnostics"])

@@ -17,7 +17,9 @@ from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import InvalidVisualOutput, PlanningClient
 from app.services import visual_review_budget as review_budget
 from app.services.visual_diagnosis import diagnose, failure_summary, run_failure_categories
-from app.services.visual_reference_coverage import audit_reference_coverage
+from app.services.visual_reference_coverage import (
+    audit_reference_coverage_report,
+)
 from app.services.visual_sequence_trace import replay_sequence
 from app.services.visual_archive import archive_from_detail, merge_requirements
 from app.services.visual_mismatch_audit import align_rows, build_round_audit, operation_path
@@ -437,6 +439,12 @@ def repair_feedback(failures, cases, reference_count, *, alignment=None):
                 case_index = positions[name]
         if case_index is not None:
             report["case_index"] = case_index
+            candidate = case_list[case_index - 1]
+            restore_after = candidate.get("restoreAfter")
+            steps = candidate.get("steps")
+            if (type(restore_after) is int and isinstance(steps, list)
+                    and 1 <= restore_after <= len(steps)):
+                report["restore_after"] = restore_after
         if isinstance(row.get("error"), str):
             report["error"] = row["error"]
         if row.get("unchanged_viewport") is True:
@@ -672,13 +680,13 @@ async def check_plan(call, intent, slot, on_conflict=None):
     raise PlanConflict("plan_unresolved", "验收条件复核仍不一致", attempt)
 
 
-_TESTS_RETRY_GENERIC = "请复核动作数量、选择器、非空预期和字符串声明。用结构变化与状态标记验证操作，不猜测提示文案。"
+_TESTS_RETRY_GENERIC = "请逐项复核顶层只含 cases、每例 1 至 16 步、selector 只允许单个 #id 或 .类名、expected 为非空对象且键名来自已声明快照字段；用实际操作后的状态变化验证，不猜测提示文案或日志。"
 _TESTS_RETRY_HINTS = {
-    "json_object": "上次输出不是可解析的单个 JSON 对象，请仅修正 JSON 语法与转义并输出完整 cases；保留全部必验条件与算法预期，不得删除断言或改变预期。",
-    "schema": "上次输出不符合用例结构，请按既有结构修正字段、动作、选择器和非空 expected；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "json_object": "上次输出不是可解析的单个 JSON 对象（字符串内的引号、反斜杠和换行须正确转义，不得输出代码围栏或额外说明）。请仅修正 JSON 语法与转义并输出完整 {\"cases\":[...]}；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "schema": "上次输出不符合用例结构：顶层只允许 cases（1 至 8 例），每例只允许 name、steps、expected，每步只允许 action、selector、value（value 必须为字符串），expected 至少 1 个键且最多 32 个键；selector 只允许单个 #id 或 .类名。请按该结构修正字段、动作、选择器和非空 expected；保留全部必验条件与算法预期，不得删除断言或改变预期。",
     "sequence_schema": "上次输出的序列轨迹结构不符合约定，请修正 sequence 的 initial、steps、result 和 items 结构与类型；保留全部必验条件与算法预期，不得删除断言或改变预期。",
-    "undeclared_text": "上次输出在 mixed 字段断言了未声明字符串，请按 snapshot_fields 已声明类型或枚举修正混合字段断言；保留全部必验条件与算法预期，不得删除断言或改变预期。",
-    "contract": "上次输出不符合用例契约，请按契约修正冲突字段和断言结构；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "undeclared_text": "上次输出在 mixed 字段断言了未声明字符串，请只在 text_data=true 或命中 labels 原键时断言字符串，否则改为已声明类型或可独立算出的数值、布尔字段；保留全部必验条件与算法预期，不得删除断言或改变预期。",
+    "contract": "上次输出的断言与制品契约冲突（对象或对象数组须按 snapshot_fields.fields 恰好包含全部键、类型与 nullable 匹配、枚举只使用 labels 原键、mixed 未声明 text_data 时不得断言任意字符串）。请逐例核对 snapshot_fields 修正断言；保留全部必验条件与算法预期，不得删除断言或改变预期。",
 }
 
 
@@ -1167,6 +1175,7 @@ async def generate(payload, progress=None):
         seen = set()
         audit_cache = None
         coverage = None
+        coverage_diagnostics = []
 
         def reference_meta():
             if isinstance(reference, list) and reference:
@@ -1205,6 +1214,7 @@ async def generate(payload, progress=None):
             event = dict(report)
             if coverage is not None:
                 event["reference_coverage"] = copy.deepcopy(coverage)
+                event["reference_coverage_diagnostics"] = list(coverage_diagnostics)
             event["summary"] = failure_summary(
                 report.get("runs") or [], report.get("cases") or [],
                 stop=stop, stop_reason=stop_reason, invalid=invalid)
@@ -1227,15 +1237,21 @@ async def generate(payload, progress=None):
             await payload["on_evidence"](slot["id"], event)
 
         async def ensure_reference_coverage():
-            nonlocal coverage
+            nonlocal coverage, coverage_diagnostics
             audited = list(model_cases) + list(supplement_cases)
-            coverage = audit_reference_coverage(
+            report = audit_reference_coverage_report(
                 instruction=base["instruction"], slot=slot,
                 initial=initial.get("initial") if isinstance(initial, dict) else None,
                 controls=initial.get("controls") if isinstance(initial, dict) else None,
                 cases=audited,
                 snapshot_fields=product.get("snapshot_fields") or {},
             )
+            coverage = {
+                "status": report["status"],
+                "checked_count": report["checked_count"],
+                "conflicts": report["conflicts"],
+            }
+            coverage_diagnostics = list(report.get("diagnostics") or [])
             if coverage["status"] == "conflict":
                 await emit_evidence(
                     {"cases": frozen.cases if frozen is not None else audited, "runs": []},
@@ -1390,6 +1406,7 @@ async def generate(payload, progress=None):
                                                                   plan_changes=plan_changes.get(slot["id"], []),
                                                                   validator="browser-v3", oracle={**frozen.evidence, **dynamic},
                                                                   reference_coverage=copy.deepcopy(coverage),
+                                                                  reference_coverage_diagnostics=list(coverage_diagnostics),
                                                                   digest=digest(product), checks=checks,
                                                                   plan_hash=plan_hash, slot=slot, intent=plan["intent"],
                                                                   tested=[c["name"] for c in suite],

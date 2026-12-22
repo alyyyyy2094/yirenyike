@@ -46,6 +46,7 @@ REPAIR_GUIDANCE = """本次是制品修复：data.repair_brief 由现有 issues 
 - 先处理 repair_brief.first_difference：按 step_index、operation_path（同名用例无法唯一确定时为空并列出 ambiguous_positions）、expected_type 与差异类别定位实际算法、事件或渲染根因，不得针对用例名写分支。
 - 四宽重复失败已按根因合并到 failures 的 widths 与 occurrence_count；同一差异只按同一根因修复一次。repeat_attempt=true 表示上次局部修复无效，必须实质改变核心逻辑，不得原样重发或只改标题、装饰，也不得依赖绕过后端重复制品检测。
 - 分类处理：primary_kind=layout 时修复溢出、遮挡与裁切并保持窄屏可见可点；no_visible_feedback 时在操作控件附近持续显示具体反馈；snapshot_deviation 时按 snapshot_fields 声明的类型与嵌套形状修正状态上报或算法状态，不得改动冻结用例、测试预期或 snapshot_fields 声明，不得伪造快照；unknown、结构或审查失败时只依据已给失败详情做最小修正，不得臆造失败原因。
+- 若 first_difference.restore_after 非空或对应用例带 restoreAfter，失败发生在该步骤后重建沙箱并从上报快照恢复之后：检查 LearningUI.on("restore") 是否恢复全部已声明状态字段、完成重绘后立即以恢复后的完整快照调用 LearningUI.stateChanged；不得删除 restoreAfter、恢复处理或修改测试预期。
 - 保留 preserve 中的旧要求、状态字段、控件 id、复位与恢复行为；不得删除旧操作、复位或恢复，不得删除断言或放宽比较。优先返回唯一匹配的 changes 局部补丁；必须重写时仍返回完整制品并遵守既有结构规范。
 """
 
@@ -515,12 +516,17 @@ def _case_views(cases):
                         entry[key] = _clip(step[key], 120)
                 steps.append(entry)
         expected = case.get("expected") if isinstance(case.get("expected"), dict) else {}
+        restore_after = case.get("restoreAfter")
+        if not (type(restore_after) is int and isinstance(raw_steps, list)
+                and 1 <= restore_after <= len(raw_steps)):
+            restore_after = None
         views.append({
             "position": position,
             "raw_name": raw_name,
             "name": _clip(raw_name, MAX_TEXT),
             "steps": steps,
             "expected": expected,
+            "restore_after": restore_after,
         })
     return views
 
@@ -770,6 +776,11 @@ def _failure_row(row, views, fields):
             category = "snapshot_deviation"
         elif first_mismatch.get("error") == "交互缺少真实变化":
             category = "no_visible_feedback"
+        restore_after = None
+        if case_view is not None and type(case_view.get("restore_after")) is int:
+            restore_after = case_view["restore_after"]
+        elif type(row.get("restore_after")) is int:
+            restore_after = row["restore_after"]
         first_difference = {
             "step_index": step_index,
             "key": key,
@@ -784,6 +795,8 @@ def _failure_row(row, views, fields):
             "operation_path": _operation_path(case_view, step_index) if case_view else None,
             "operation_path_options": list(resolution.get("operation_path_options", [])),
         }
+        if restore_after is not None:
+            first_difference["restore_after"] = restore_after
     detail = {
         "name": normalized.get("name"),
         "primary_kind": primary_kind,
@@ -1063,7 +1076,7 @@ def _fit_issues(normalized, brief):
             minimal = {}
             for key in ("name", "width", "ok", "matched", "case_index", "error",
                         "unchanged_viewport", "instruction", "mismatch_count", "widths",
-                        "occurrence_count", "categories"):
+                        "occurrence_count", "restore_after", "categories"):
                 if key in first:
                     minimal[key] = first[key]
             if isinstance(first.get("layout"), dict):

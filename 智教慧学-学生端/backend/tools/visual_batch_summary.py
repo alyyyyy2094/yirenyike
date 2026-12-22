@@ -99,6 +99,13 @@ NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,63}$")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9_/-]{0,80}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+# 仅临时探针环境无真实 AGE 图谱或未挂载图谱路由时的固定只读依赖降级。
+ENVIRONMENT_OPTIONAL_ENDPOINTS = {
+    "/api/learning/courses/status": frozenset({503}),
+    "/api/learning/learning-spine": frozenset({503}),
+    "/api/learning/evidence/snapshot": frozenset({503}),
+    "/api/kg/graph/data": frozenset({404}),
+}
 LIMITATIONS = (
     "仅汇总给定目录内脱敏证据，不重新执行浏览器、模型或数据库，也不判定教学正确性。",
     "独立参考状态按记录原样汇总，未运行不视为通过。",
@@ -691,6 +698,9 @@ def _parse_steps(rows: list[tuple[int, dict[str, Any]]]) -> list[dict[str, Any]]
                 raise _err(name, lineno, "path")
             item["path"] = path if PATH_RE.match(path) else "unknown"
             item["status"] = _req_int(name, lineno, "status", raw.get("status"))
+            allowed = ENVIRONMENT_OPTIONAL_ENDPOINTS.get(item["path"], ())
+            if raw.get("environment") is True and item["status"] in allowed:
+                item["environment"] = True
         elif stage == "failed":
             item["code"] = _token(name, lineno, "code", raw.get("code", "unknown"), max_len=48)
         elif stage in ("中断", "页面异常"):
@@ -1210,9 +1220,17 @@ def _summarize_task(
     page_errors = 0
     for row in seg + extra:
         if row["stage"] == "接口错误":
-            interface_errors.append({"path": row["path"], "status": row["status"], "at": _iso(row.get("at"))})
-            if len(interface_errors) <= 20:
-                issues.add("interface_error", entry=entry, mode=mode, path=row["path"], status=row["status"])
+            interface_entry = {"path": row["path"], "status": row["status"],
+                               "at": _iso(row.get("at"))}
+            if row.get("environment") is True:
+                interface_entry["environment"] = True
+            interface_errors.append(interface_entry)
+            if row.get("environment") is not True:
+                non_environment = sum(
+                    1 for item in interface_errors if item.get("environment") is not True)
+                if non_environment <= 20:
+                    issues.add("interface_error", entry=entry, mode=mode,
+                               path=row["path"], status=row["status"])
         elif row["stage"] == "页面异常":
             page_errors += 1
     if page_errors:

@@ -201,7 +201,8 @@ async def exercise(url):
                          passed=sum(r.get("ok") is True for r in rows if isinstance(r, dict)),
                          summary=report.get("summary"),
                          mismatch_audit=report.get("mismatch_audit"),
-                         reference_coverage=report.get("reference_coverage"))
+                         reference_coverage=report.get("reference_coverage"),
+                         reference_coverage_diagnostics=report.get("reference_coverage_diagnostics"))
             with (Path(os.environ["VISUAL_EVIDENCE"]) / "checks.jsonl").open("a", encoding="utf8") as out:
                 print(json.dumps(entry), file=out)
 
@@ -219,14 +220,24 @@ async def exercise(url):
             return await generate(payload, progress)
         except Exception as exc:
             causes = []
+            reasons = []
             error = exc
             while error is not None and len(causes) < 6:
                 frames = traceback.extract_tb(error.__traceback__)
                 causes.append([type(error).__name__, [
                     [Path(f.filename).name, f.lineno] for f in frames[-3:]]])
+                reason = getattr(error, "reason", None)
+                if (isinstance(reason, str) and len(reason) <= 48
+                        and reason.replace("_", "").isalnum() and reason.isascii()):
+                    reasons.append(reason)
+                else:
+                    reasons.append(None)
                 error = error.__cause__
+            entry = dict(source=payload["source"]["kind"], causes=causes)
+            if any(reasons):
+                entry["reasons"] = reasons
             with (Path(os.environ["VISUAL_EVIDENCE"]) / "failures.jsonl").open("a", encoding="utf8") as out:
-                print(json.dumps(dict(source=payload["source"]["kind"], causes=causes)), file=out)
+                print(json.dumps(entry), file=out)
             raise
 
     visual_pipeline.generate = traced

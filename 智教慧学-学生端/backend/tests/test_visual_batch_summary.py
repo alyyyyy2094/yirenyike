@@ -922,3 +922,34 @@ def test_manifest_is_sanitized_and_validated(tmp_path):
         (folder / "manifest.json").write_text(json.dumps(bad), encoding="utf-8")
         with pytest.raises(ValidationError):
             summarize_batch(folder)
+
+
+def test_environment_optional_interface_errors_are_recorded_but_not_issues(tmp_path):
+    rows = clean_batch()
+    env_error = {
+        "kind": "workspace", "stage": "接口错误", "at": ts(4),
+        "path": "/api/learning/learning-spine", "status": 503, "environment": True,
+    }
+    rows["steps.jsonl"].append(env_error)
+    rows["steps.jsonl"].sort(key=lambda row: row.get("at", ""))
+    report = summarize_batch(write_batch(tmp_path / "env", rows))
+    assert report["issue_count"] == 0
+    assert exit_code(report) == 0
+    task = task_of(report, "workspace", "create")
+    assert task["interface_errors"] == [{
+        "path": "/api/learning/learning-spine", "status": 503,
+        "at": ts(4), "environment": True,
+    }]
+
+    rows["steps.jsonl"].append({
+        "kind": "workspace", "stage": "接口错误", "at": ts(5),
+        "path": "/api/learning/time-log", "status": 503, "environment": True,
+    })
+    rows["steps.jsonl"].sort(key=lambda row: row.get("at", ""))
+    report = summarize_batch(write_batch(tmp_path / "env-bad", rows))
+    assert codes(report).count("interface_error") == 1
+    assert exit_code(report) == 1
+    task = task_of(report, "workspace", "create")
+    assert task["interface_errors"][-1] == {
+        "path": "/api/learning/time-log", "status": 503, "at": ts(5),
+    }

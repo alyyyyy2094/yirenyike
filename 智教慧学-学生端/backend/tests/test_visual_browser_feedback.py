@@ -374,6 +374,41 @@ def test_repair_feedback_is_minimal_and_does_not_mutate_rows():
     assert instruction["categories"] == ["interaction_unchanged"]
 
 
+def test_repair_feedback_marks_restore_probe_case_without_changing_cases():
+    restore_case = {
+        "name": "重建沙箱并恢复终态",
+        "restoreAfter": 1,
+        "steps": [{"action": "click", "selector": "#enqueue", "expected": {"queue": [17]}}],
+        "expected": {"queue": [17], "size": 1},
+    }
+    plain_case = copy.deepcopy(restore_case)
+    plain_case.pop("restoreAfter")
+    plain_case["name"] = "普通用例"
+    cases = [plain_case, restore_case]
+    rows = [
+        browser_row(cases[1], 960, matched=False, mismatches=[
+            {"index": 1, "key": "queue", "expected": "[17]", "actual": "[18]"},
+        ]),
+        browser_row(cases[1], 360, matched=False, mismatches=[
+            {"index": 1, "key": "queue", "expected": "[17]", "actual": "[18]"},
+        ]),
+    ]
+    original = copy.deepcopy(rows)
+    feedback = pipeline.repair_feedback(rows, cases, 0)
+    assert rows == original
+    assert cases == [plain_case, restore_case]
+    assert feedback["cases"] == cases
+    assert feedback["first_failure"]["case_index"] == 2
+    assert feedback["first_failure"]["restore_after"] == 1
+    assert feedback["other_failures"][0]["restore_after"] == 1
+
+    plain_rows = [browser_row(plain_case, 960, matched=False, mismatches=[
+        {"index": 1, "key": "queue", "expected": "[17]", "actual": "[18]"},
+    ])]
+    plain_feedback = pipeline.repair_feedback(plain_rows, [plain_case], 0)
+    assert "restore_after" not in plain_feedback["first_failure"]
+
+
 def install_simple_model(handler):
     async def post(self, path, payload, **kwargs):
         return handler(path.rsplit("/", 1)[-1], payload)

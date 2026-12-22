@@ -97,6 +97,42 @@ UNKNOWN = object()
 
 STATUSES = ("verified", "partial", "conflict", "unsupported")
 REASONS = ("type_mismatch", "length_mismatch", "field_set_mismatch", "value_mismatch")
+DIAGNOSTIC_CODES = (
+    "invalid_input",
+    "field_limit",
+    "shared_stack_unsupported",
+    "deque_unsupported",
+    "circular_unsupported",
+    "no_sequence_field",
+    "multiple_sequence_fields",
+    "ambiguous_structure",
+    "sequence_initial_invalid",
+    "bounded_conditions_missing",
+    "ambiguous_capacity_field",
+    "capacity_invalid",
+    "capacity_exceeds_limit",
+    "initial_exceeds_capacity",
+    "index_pointer_unsupported",
+    "ambiguous_result_field",
+    "ambiguous_accepted_field",
+    "ambiguous_empty_field",
+    "ambiguous_count_field",
+    "no_primary_input",
+    "case_limit",
+    "case_invalid",
+    "restore_invalid",
+    "step_invalid",
+    "advance_unsupported",
+    "selector_unresolved",
+    "control_unclassified",
+    "input_control_unsupported",
+    "input_value_unknown",
+    "operation_unsupported",
+    "assertion_incomplete",
+    "no_operations",
+    "case_incomplete",
+    "verified",
+)
 
 MAX_CASES = 64
 MAX_STEPS = 64
@@ -148,8 +184,10 @@ _INDEX_POINTER_RE = re.compile(
 )
 _ENDPOINT_RE = re.compile(r"栈顶|队首|队尾|\btop\b|\bfront\b|\brear\b|\bback\b|\bhead\b|\btail\b", re.I)
 _AUX_ARRAY_RE = re.compile(
-    r"历史|日志|记录|轨迹|步骤|搬运|转移|\bhistory\b|\blog\b|\btrace\b|"
-    r"\btransfer\w*\b|\bstep\w*\b|\bmove\w*\b|\bevents?\b",
+    r"历史|日志|记录|轨迹|步骤|搬运|转移|备份|还原点|恢复点|"
+    r"操作(?:序列|列表|记录|历史|日志|轨迹)|"
+    r"\bhistory\b|\blogs?\b|\btraces?\b|\bbackup\w*\b|\bbaseline\b|"
+    r"\btransfer\w*\b|\bstep\w*\b|\bmove\w*\b|\bevents?\b|\bactions?\b|\bops\b|\boperations?\b",
     re.I,
 )
 _RESULT_TEXT_RE = re.compile(
@@ -257,8 +295,58 @@ _PEEK_RE = re.compile(
 )
 
 
+_ACCEPT_ENUM_SUCCESS_RE = re.compile(
+    r"成功|接受|允许|达成|通过|\bok\b|\baccepted\b|\bsuccess(?:ed)?\b|\ballowed\b|\bpass(?:ed)?\b",
+    re.I,
+)
+_ACCEPT_ENUM_FAILURE_RE = re.compile(
+    r"未成功|不成功|失败|拒绝|不允许|无效|错误|空|满|不足|"
+    r"\bfail(?:ed)?\b|\breject(?:ed)?\b|\bdenied\b|\berror\b|\binvalid\b|\bempty\b|\bfull\b|\bnone\b|\bblocked\b",
+    re.I,
+)
+_ACCEPT_ENUM_FIELD_RE = re.compile(
+    r"成功|失败|状态|结果|status|state|ok|success|accepted|result", re.I
+)
+
+
+def _note(diagnostics, code):
+    if diagnostics is not None and code in DIAGNOSTIC_CODES and code not in diagnostics:
+        if len(diagnostics) < 12:
+            diagnostics.append(code)
+
+
 def _fail() -> dict:
     return {"status": "unsupported", "checked_count": 0, "conflicts": []}
+
+
+def _accepted_enum_mapping(name, spec):
+    """仅当字符串枚举的全部字面量能唯一映射为成功/失败时才建模。"""
+    if spec.get("kind") != "string" or "lifecycle" in spec:
+        return None
+    labels = spec.get("labels")
+    if type(labels) is not dict or not labels or len(labels) > 24:
+        return None
+    text = _id_text(name) + " " + _text(spec.get("meaning"), 160)
+    if _DONE_TEXT_RE.search(text) or not _ACCEPT_ENUM_FIELD_RE.search(text):
+        return None
+    success, failure = [], []
+    for key, meaning in labels.items():
+        if type(key) is not str or not key or len(key) > 64:
+            return None
+        if type(meaning) is not str or not meaning or len(meaning) > 80:
+            return None
+        value = _text(meaning)
+        is_failure = bool(_ACCEPT_ENUM_FAILURE_RE.search(value))
+        is_success = bool(_ACCEPT_ENUM_SUCCESS_RE.search(value))
+        if is_failure == is_success:
+            return None
+        if is_failure:
+            failure.append(key)
+        else:
+            success.append(key)
+    if len(success) != 1 or len(failure) != 1:
+        return None
+    return {"success": success[0], "failure": failure[0]}
 
 
 def _text(value, limit=MAX_TEXT):
@@ -572,10 +660,12 @@ def _all_texts(instruction, slot, declared, controls):
     return " ".join(_strip_negations(part) for part in parts if part)
 
 
-def _build_model(instruction, slot, initial, controls, snapshot_fields):
+def _build_model(instruction, slot, initial, controls, snapshot_fields, diagnostics=None):
     if type(initial) is not dict or type(snapshot_fields) is not dict:
+        _note(diagnostics, "invalid_input")
         return None
     if len(snapshot_fields) > MAX_FIELDS:
+        _note(diagnostics, "field_limit")
         return None
     declared = {}
     for name, spec in snapshot_fields.items():
@@ -583,14 +673,23 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields):
             declared[name] = spec
 
     all_text = _all_texts(instruction, slot, declared, controls)
-    if _SHARED_STACK_RE.search(all_text) or _DEQUE_RE.search(all_text):
+    if _SHARED_STACK_RE.search(all_text):
+        _note(diagnostics, "shared_stack_unsupported")
+        return None
+    if _DEQUE_RE.search(all_text):
+        _note(diagnostics, "deque_unsupported")
         return None
     if _CIRCULAR_RE.search(all_text):
+        _note(diagnostics, "circular_unsupported")
         return None
 
     sequence_candidates = [
         name for name, spec in declared.items() if _sequence_candidate(name, spec)
     ]
+    if not sequence_candidates:
+        _note(diagnostics, "no_sequence_field")
+    elif len(sequence_candidates) > 1:
+        _note(diagnostics, "multiple_sequence_fields")
     sequence_field = _single(sequence_candidates)
     if sequence_field is None:
         return None
@@ -605,35 +704,67 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields):
     )
     kind = _detect_kind(instruction, slot, fields_text, seq_text, controls)
     if kind is None:
+        _note(diagnostics, "ambiguous_structure")
         return None
 
-    result_field = _single(
-        [name for name, spec in declared.items() if _result_candidate(name, spec)]
-    )
-    accepted_field = _single(
-        [name for name, spec in declared.items() if _accepted_candidate(name, spec)]
-    )
-    empty_field = _single(
-        [name for name, spec in declared.items() if _empty_candidate(name, spec)]
-    )
-    count_field = _single(
-        [name for name, spec in declared.items() if _count_candidate(name, spec)]
-    )
+    result_candidates = [
+        name for name, spec in declared.items() if _result_candidate(name, spec)
+    ]
+    if len(result_candidates) > 1:
+        _note(diagnostics, "ambiguous_result_field")
+    result_field = _single(result_candidates)
+    accepted_enum = None
+    accepted_bool = [
+        name for name, spec in declared.items() if _accepted_candidate(name, spec)
+    ]
+    if accepted_bool:
+        if len(accepted_bool) > 1:
+            _note(diagnostics, "ambiguous_accepted_field")
+        accepted_field = _single(accepted_bool)
+    else:
+        enum_candidates = {}
+        for name, spec in declared.items():
+            if name == result_field:
+                continue
+            mapping = _accepted_enum_mapping(name, spec)
+            if mapping is not None:
+                enum_candidates[name] = mapping
+        if len(enum_candidates) > 1:
+            _note(diagnostics, "ambiguous_accepted_field")
+        accepted_field = next(iter(enum_candidates), None)
+        if accepted_field is not None:
+            accepted_enum = enum_candidates[accepted_field]
+    empty_candidates = [
+        name for name, spec in declared.items() if _empty_candidate(name, spec)
+    ]
+    if len(empty_candidates) > 1:
+        _note(diagnostics, "ambiguous_empty_field")
+    empty_field = _single(empty_candidates)
+    count_candidates = [
+        name for name, spec in declared.items() if _count_candidate(name, spec)
+    ]
+    if len(count_candidates) > 1:
+        _note(diagnostics, "ambiguous_count_field")
+    count_field = _single(count_candidates)
     capacity_candidates = [
         name for name, spec in declared.items() if _capacity_candidate(name, spec)
     ]
     capacity_field = _single(capacity_candidates)
 
     if sequence_field not in initial or type(initial[sequence_field]) is not list:
+        _note(diagnostics, "sequence_initial_invalid")
         return None
     item_kind = seq_spec.get("item_kind")
     if item_kind not in ("number", "string"):
+        _note(diagnostics, "sequence_initial_invalid")
         return None
     seq_initial = initial[sequence_field]
     if len(seq_initial) > MAX_ITEMS:
+        _note(diagnostics, "sequence_initial_invalid")
         return None
     for value in seq_initial:
         if not _element_fits(value, item_kind):
+            _note(diagnostics, "sequence_initial_invalid")
             return None
 
     index_pointer = False
@@ -653,20 +784,26 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields):
     capacity = None
     if capacity_candidates:
         if capacity_field is None:
+            _note(diagnostics, "ambiguous_capacity_field")
             return None
         if capacity_field not in initial:
+            _note(diagnostics, "capacity_invalid")
             return None
         raw_capacity = initial[capacity_field]
         if not _number_ok(raw_capacity) or type(raw_capacity) is float:
             # 容量约定须为明确整数；浮点或布尔不做隐式转换。
+            _note(diagnostics, "capacity_invalid")
             return None
         if type(raw_capacity) is not int or not 0 <= raw_capacity <= MAX_CAPACITY:
+            _note(diagnostics, "capacity_exceeds_limit")
             return None
         if len(seq_initial) > raw_capacity:
+            _note(diagnostics, "initial_exceeds_capacity")
             return None
         capacity = raw_capacity
         bounded = True
     elif bounded_signal:
+        _note(diagnostics, "index_pointer_unsupported" if index_pointer else "bounded_conditions_missing")
         return None
 
     result_spec = declared.get(result_field) if result_field else None
@@ -692,7 +829,17 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields):
     if accepted_field is not None:
         if accepted_field in initial:
             value = initial[accepted_field]
-            if type(value) is bool:
+            if accepted_enum is not None:
+                if value == accepted_enum["success"]:
+                    initial_accepted_known = True
+                    initial_accepted_value = True
+                elif value == accepted_enum["failure"]:
+                    initial_accepted_known = True
+                    initial_accepted_value = False
+                else:
+                    accepted_field = None
+                    accepted_enum = None
+            elif type(value) is bool:
                 initial_accepted_known = True
                 initial_accepted_value = value
             else:
@@ -728,6 +875,7 @@ def _build_model(instruction, slot, initial, controls, snapshot_fields):
         "empty_result": empty_result,
         "push_result": push_result,
         "accepted_field": accepted_field,
+        "accepted_enum": accepted_enum,
         "initial_accepted_known": initial_accepted_known,
         "initial_accepted_value": initial_accepted_value,
         "count_field": count_field,
@@ -959,7 +1107,13 @@ def _state_values(model, state):
     if model["result_field"] is not None and state["result"] is not UNKNOWN:
         values[model["result_field"]] = state["result"]
     if model["accepted_field"] is not None and state["accepted"] is not UNKNOWN:
-        values[model["accepted_field"]] = state["accepted"]
+        enum = model.get("accepted_enum")
+        if isinstance(enum, dict):
+            values[model["accepted_field"]] = (
+                enum["success"] if state["accepted"] else enum["failure"]
+            )
+        else:
+            values[model["accepted_field"]] = state["accepted"]
     if model["count_field"] is not None:
         values[model["count_field"]] = len(state["seq"])
     if model["empty_field"] is not None:
@@ -1055,19 +1209,24 @@ def _apply_op(model, state, op):
     return False
 
 
-def _audit_case(case, case_index, model, by_id, collector):
+def _audit_case(case, case_index, model, by_id, collector, diagnostics=None):
     if type(case) is not dict:
+        _note(diagnostics, "case_invalid")
         return False
     name = case.get("name")
     if type(name) is not str or not name.strip():
+        _note(diagnostics, "case_invalid")
         return False
     steps = case.get("steps")
     if type(steps) is not list or not steps or len(steps) > MAX_STEPS:
+        _note(diagnostics, "case_invalid")
         return False
     expected_terminal = case.get("expected")
     if type(expected_terminal) is not dict or not expected_terminal:
+        _note(diagnostics, "case_invalid")
         return False
     if len(expected_terminal) > MAX_FIELDS:
+        _note(diagnostics, "case_invalid")
         return False
 
     restore_after = None
@@ -1079,6 +1238,7 @@ def _audit_case(case, case_index, model, by_id, collector):
             or type(steps[position - 1]) is not dict
             or type(steps[position - 1].get("expected")) is not dict
         ):
+            _note(diagnostics, "restore_invalid")
             return False
         restore_after = position
 
@@ -1089,36 +1249,49 @@ def _audit_case(case, case_index, model, by_id, collector):
 
     for position, step in enumerate(steps, 1):
         if type(step) is not dict:
+            _note(diagnostics, "step_invalid")
             return False
         action = step.get("action")
         selector = step.get("selector")
         if action not in ("click", "advance", "select", "fill"):
+            _note(diagnostics, "step_invalid")
             return False
         if type(selector) is not str or _SELECTOR_RE.fullmatch(selector) is None:
+            _note(diagnostics, "step_invalid")
             return False
 
         if action in ("fill", "select"):
             value = step.get("value", "")
             if type(value) is not str or len(value) > MAX_STRING:
+                _note(diagnostics, "step_invalid")
                 return False
             control = _resolve_control(selector, by_id)
-            if model["primary_input"] is None or control is None:
+            if control is None:
+                _note(diagnostics, "selector_unresolved")
                 return False
-            if control is not model["primary_input"]:
+            if model["primary_input"] is None or control is not model["primary_input"]:
+                _note(diagnostics, "input_control_unsupported")
                 return False
             state["pending"] = value
         elif action == "click":
             control = _resolve_control(selector, by_id)
             if control is None:
+                _note(diagnostics, "selector_unresolved")
                 return False
             op = _classify_control(control, model["kind"])
             if op is None:
+                _note(diagnostics, "control_unclassified")
                 return False
             if not _apply_op(model, state, op):
+                if op == "push":
+                    _note(diagnostics, "input_value_unknown")
+                else:
+                    _note(diagnostics, "operation_unsupported")
                 return False
             ops_done += 1
         else:
             # advance 需要 done 终态机语义，当前线性模拟器契约不推断该变体。
+            _note(diagnostics, "advance_unsupported")
             return False
 
         if "expected" in step:
@@ -1131,9 +1304,11 @@ def _audit_case(case, case_index, model, by_id, collector):
                 collector,
             )
             if invalid:
+                _note(diagnostics, "assertion_incomplete")
                 return False
             if not step_complete:
                 complete = False
+                _note(diagnostics, "assertion_incomplete")
 
         if restore_after == position:
             # 恢复会重建沙箱并注入当前快照，逻辑状态延续；输入框重置与否按歧义处理。
@@ -1141,6 +1316,7 @@ def _audit_case(case, case_index, model, by_id, collector):
 
     if ops_done == 0:
         complete = False
+        _note(diagnostics, "no_operations")
 
     terminal_complete, invalid = _compare_assertion(
         expected_terminal,
@@ -1151,9 +1327,13 @@ def _audit_case(case, case_index, model, by_id, collector):
         collector,
     )
     if invalid:
+        _note(diagnostics, "assertion_incomplete")
         return False
     if not terminal_complete:
         complete = False
+        _note(diagnostics, "assertion_incomplete")
+    if not complete:
+        _note(diagnostics, "case_incomplete")
     return complete
 
 
@@ -1163,23 +1343,32 @@ def _normalize_slot(slot):
     return slot if type(slot) is dict else None
 
 
-def audit_reference_coverage(
+def audit_reference_coverage_report(
     *, instruction, slot, initial, controls, cases, snapshot_fields
 ):
-    """独立核对线性 FIFO 队列/LIFO 栈用例断言；返回仅含 status、checked_count、conflicts。"""
+    """与 audit_reference_coverage 同口径，另附固定原因码 diagnostics 供脱敏证据记录。"""
+    diagnostics = []
     if type(cases) is not list or not cases:
-        return _fail()
+        _note(diagnostics, "case_invalid")
+        return {"status": "unsupported", "checked_count": 0, "conflicts": [],
+                "diagnostics": diagnostics}
     normalized_slot = _normalize_slot(slot)
     if normalized_slot is None:
-        return _fail()
+        _note(diagnostics, "invalid_input")
+        return {"status": "unsupported", "checked_count": 0, "conflicts": [],
+                "diagnostics": diagnostics}
     normalized_controls = _normalize_controls(controls)
     if normalized_controls is None:
-        return _fail()
+        _note(diagnostics, "invalid_input")
+        return {"status": "unsupported", "checked_count": 0, "conflicts": [],
+                "diagnostics": diagnostics}
     model = _build_model(
-        instruction, normalized_slot, initial, normalized_controls, snapshot_fields
+        instruction, normalized_slot, initial, normalized_controls, snapshot_fields,
+        diagnostics,
     )
     if model is None:
-        return _fail()
+        return {"status": "unsupported", "checked_count": 0, "conflicts": [],
+                "diagnostics": diagnostics}
 
     by_id = {}
     for control in normalized_controls:
@@ -1190,8 +1379,9 @@ def audit_reference_coverage(
     checked = 0
     for index, case in enumerate(cases, 1):
         if index > MAX_CASES:
+            _note(diagnostics, "case_limit")
             continue
-        if _audit_case(case, index, model, by_id, collector):
+        if _audit_case(case, index, model, by_id, collector, diagnostics):
             checked += 1
 
     conflicts = collector.conflicts
@@ -1199,6 +1389,25 @@ def audit_reference_coverage(
         status = "conflict"
     elif checked == len(cases):
         status = "verified"
+        diagnostics = ["verified"]
     else:
         status = "partial"
-    return {"status": status, "checked_count": checked, "conflicts": conflicts}
+        if not diagnostics:
+            diagnostics = ["case_incomplete"]
+    return {"status": status, "checked_count": checked, "conflicts": conflicts,
+            "diagnostics": [code for code in diagnostics if code in DIAGNOSTIC_CODES][:12]}
+
+
+def audit_reference_coverage(
+    *, instruction, slot, initial, controls, cases, snapshot_fields
+):
+    """独立核对线性 FIFO 队列/LIFO 栈用例断言；返回仅含 status、checked_count、conflicts。"""
+    report = audit_reference_coverage_report(
+        instruction=instruction, slot=slot, initial=initial, controls=controls,
+        cases=cases, snapshot_fields=snapshot_fields,
+    )
+    return {
+        "status": report["status"],
+        "checked_count": report["checked_count"],
+        "conflicts": report["conflicts"],
+    }

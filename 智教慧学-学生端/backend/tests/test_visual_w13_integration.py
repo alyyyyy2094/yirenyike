@@ -204,10 +204,14 @@ def test_generate_records_verified_coverage_and_publishes(monkeypatch):
     assert verification["reference_coverage"] == {
         "status": "verified", "checked_count": 1, "conflicts": [],
     }
+    assert verification["reference_coverage_diagnostics"] == ["verified"]
     assert verification["oracle"]["basis"] == "observations_only"
     coverage_events = [event.get("reference_coverage") for event in events if event.get("reference_coverage")]
     assert coverage_events and coverage_events[-1]["status"] == "verified"
     assert coverage_events[-1]["checked_count"] == 1
+    diagnostics_events = [event.get("reference_coverage_diagnostics") for event in events
+                          if event.get("reference_coverage")]
+    assert diagnostics_events[-1] == ["verified"]
     # 独立参考覆盖与既有 mismatch_audit 的专属/动态参考状态分开记录。
     assert events[-1]["mismatch_audit"]["reference"]["status"] == "not_run"
     assert [call["phase"] for call in model.calls] == ["plan", "compose", "tests", "review"]
@@ -232,6 +236,9 @@ def test_generate_records_unsupported_without_blocking_release(monkeypatch):
     assert result[0]["verification"]["reference_coverage"] == {
         "status": "unsupported", "checked_count": 0, "conflicts": [],
     }
+    assert result[0]["verification"]["reference_coverage_diagnostics"] == [
+        "multiple_sequence_fields",
+    ]
     coverage_events = [event["reference_coverage"] for event in events if event.get("reference_coverage")]
     assert coverage_events[-1]["status"] == "unsupported"
 

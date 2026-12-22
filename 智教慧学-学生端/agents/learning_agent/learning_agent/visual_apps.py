@@ -371,7 +371,7 @@ _BUILD = """输出一个严格 JSON 对象，顶层只含 title、snapshot_field
 动画支持暂停、调速、复位。逐步运行的算法必须在快照里包含 done 布尔值，终态禁用下一步，还需提供可立即执行至终态的按钮，便于对照最终结果。参数可调整，确保小规模例子16次操作内可达关键边界，实验有输入校验、操作反馈和复位。步骤可前后导航。键盘可用，文字解释图形，适配320px与桌面及深浅色。窄屏压缩顶部说明，在操作控件旁持续显示操作反馈；拒绝操作时也要让学生在当前视口直接看到具体原因，不能只追加到下方日志。
 禁止外链、网络、浏览器存储、跨窗、动态执行、下载、表单和导航。不得使用parent、top、opener、location等浏览器全局对象名作局部变量或状态字段，函数用箭头表达式。使用稳定唯一控件id，仅用英文字母开头及字母数字下划线。状态仅用JSON，大小控制在8KiB内。
 严格遵守 convention，在界面明确展示所选约定。可操作节点应有稳定的英文 id。根据 acceptance 复算微型实验，默认载入其中的数据。快照中用 result 字段表示当前可见的核心算法结果（数值或简短序列，不能只是判断成功），原始输入及其他可恢复字段另存。仅对有明确运行终点的分步算法声明 done，持续交互模拟器不得把单次操作结束当成整个算法完成。可分步的算法应始终有 id=runAll 的按钮，在一次点击内同步计算并立即渲染终态，不使用定时器来实现此按钮。提供复位控件。对模拟器每次入队、插入等都是一次完整操作，result 是可直接复算的操作结果。默认示例须可复现，禁止初始化时使用随机值。算法应提供明确的终态、原始输入和可核查的结果字段。自行实现真实算法，初始和每次操作后立即LearningUI.stateChanged(snapshot)，对象含可验证变量与结果，禁止传递DOM或代码。
-LearningUI.on("restore",snapshot=>{...})恢复并重绘，LearningUI.on("pause",()=>{...})停止播放。不能写测试专用逻辑。
+LearningUI.on("restore",snapshot=>{...})接收宿主持久化快照：按 snapshot_fields 恢复全部状态、输入与显示后，立即调用 LearningUI.stateChanged(恢复后的完整快照) 重新上报（包含未变化字段）；恢复后的快照必须与恢复前一致，不得只重绘不上报。LearningUI.on("pause",()=>{...})停止播放。不能写测试专用逻辑。
 """
 
 _COMPOSE_RETRY = """本次是结构重试：上次输出未通过制品结构校验，必须重新输出完整对象，不得沿用或修剪上次的错误结构。
@@ -438,7 +438,8 @@ done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与�
     "repair": "依据失败记录定位原因，修复并返回完整应用。保留原有正确功能、控件id与要求，不得修改测试预期，不得删除断言或把深度比较改成局部匹配，不得改写 snapshot_fields 及其 fields 对象字段形状。" + _BUILD,
     "tests": """observations.controls 和 initial 为浏览器读取的真实控件及初始状态，键名必须存在。用短序列覆盖初始、单步、边界和终态，验证终态优先点击直接完成按钮，禁止猜测需要反复点多少次下一步。独立从题设、公式和不变量推导预期，制品仅用来确定控件与状态键，不照抄计算。设计正常、边界、非法输入等用例。
 终态可用 action=advance 对单步按钮持续点击，最多40次，直到按钮禁用或 snapshot.done===true，仍须给出精确终态算法预期。不要用多步 click 猜测完成时机。每例从初始状态开始，仅使用#id或.class的单一CSS选择器（禁止组合、属性和伪类）和用户动作。expected仅在末次上报状态的顶层取非空子集。所选键的值必须深度严格相等，嵌套对象不得省略任何字段，数组长度、顺序及类型完全一致。若 artifact.snapshot_fields 声明了 fields，对象与对象数组必须恰好包含声明的全部键，并按 kind、nullable 与 item_kind 写预期，不得缺键、多键或改用其他字段名；未声明 fields 时保持原有完整深度断言，不得删减断言或改比部分键。复杂对象优先断言独立可算的顶层 result，禁止只取嵌套对象的 done 等部分字段。优先检查可由原题独立计算的算法结果、不变量和边界，不猜测动画帧数、日志和内部步骤总数。使用最短可复现实验，避免同一用例验证多个互不相关的条件。每例必须实际操作至少一次，严禁空steps或只检查初始状态。最多16步，重复点击沿用默认值，不要每次填值。期望只取最少且确定的关键变量，禁止猜测文案。控件输入value是字符串，但expected必须遵循stateChanged实际传输类型，留意Number或parseInt转换；数组元素类型也要严格核对。
-{"cases":[{"name":"说明","steps":[{"action":"click|fill|select|advance","selector":"#id","value":"字符串"}],"expected":{"变量":0}}]}""",
+{"cases":[{"name":"说明","steps":[{"action":"click|fill|select|advance","selector":"#id","value":"字符串"}],"expected":{"变量":0}}]}
+输出结构固定：顶层只输出一个对象且只含 cases，不输出说明、reason、notes 或额外字段；cases 为 1 至 8 例（常规设计 3 例）；每例只含 name、steps、expected，name 非空且不超过 600 字；每步只含 action、selector、value，action 只能是 click、fill、select、advance，value 必须为字符串；selector 只允许单个 #id 或 .类名；expected 只取已声明快照字段，至少 1 个键且最多 32 个键。不改动 artifact.snapshot_fields，不断言界面文案、DOM id 或未声明字段。""",
     "review": """独立对照学生原话和证据，主动寻找反例。逐项核验全部acceptance，检查遗漏需求、算法、真实运行、交互、布局和可读性。
 没有运行或视觉证据不得声称已验证。每项reason写明证据、位置、期望实测和修复建议。任一失败则fail，证据不足则unknown。
 {"verdict":"pass|fail|unknown","checks":[{"id":"原条件id","status":"pass|fail|unknown","reason":"依据"}]}""",
@@ -534,16 +535,20 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                    "空数组合法，布尔值不是数字，null 仅在 nullable=true 时合法。未声明 fields 时保持原有完整深度断言，不得删除断言或改为局部匹配。"
                    "逐例独立从初态计算。每例必须有算法或数据结构不变量，不能只比较展示标签。")
         supplement = isinstance(request.issues, dict) and "missing_checks" in request.issues
+        format_retry = isinstance(request.issues, list)
         if not supplement:
             prompt += "设计3个精确用例，核对每个验收条件的操作证据，包含要求的连续操作、边界与复位后重跑，不能只看代码。"
         prompt += "对累计量逐步列式复算每个原子动作的增量，禁止把一次复合操作直接算作一次原子操作。"
         if supplement:
             prompt += ("已有用例通过但缺证据。仅为 missing_checks 新增最少必要的操作序列，"
                        "一条新路径足以覆盖时只返回这一例，不得补入无关边界或重复已有路径。不得改写已有用例或降低预期。每例从初始状态开始。")
-        elif request.issues:
+        elif isinstance(request.issues, dict):
             prompt += ("这是执行前的独立测试复核。还未运行任何用例，不可假设候选测试是对的。"
                        "逐一核算候选动作能否执行、输入、数学预期和边界行为，修正不成立的断言并保留覆盖目标。"
                        "不得用实现自报的正确标记代替可观测数据。输出完整 cases。")
+        if format_retry:
+            prompt += ("本次是输出格式重试：仅按 data.issues 中的固定分类提示修正 JSON 语法、字段结构或断言契约，"
+                       "保留原有动作、数学预期和覆盖目标不变，重新输出完整 cases；顶层只含 cases，不加解释或额外字段。")
         if request.artifact.get("shared_stack"):
             if not supplement:
                 prompt += ("独立参考将检查两侧独占、拒满、复位和跨端复用。另设计3个短测试，"
@@ -559,6 +564,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         prompt += "trace 仅采集部分点击后的 DOM 高亮，不包含每帧，结合事件处理代码核查。"
         prompt += "只返回下列验收编号的 checks，每项一次，每条理由不超过120字。" + json.dumps(
             [c.id for c in slot.acceptance])
+        if isinstance(request.issues, list):
+            prompt += "本次是输出格式重试：按 data.issues 提示补全每个验收编号对应的 checks，status 只能是 pass、fail、unknown，verdict 与各项一致，不输出额外字段。"
     if phase == "plan":
         prompt += "逐步核算每个操作结束时的状态，严格区分中间帧和最终快照；连续实验下一步必须从上一步完整执行后的终态开始。移除后不可继续保留已移除的元素。"
         prompt += """

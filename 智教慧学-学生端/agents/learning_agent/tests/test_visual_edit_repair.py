@@ -938,6 +938,39 @@ class VisualEditRepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("fixed", result)
         self.assertNotIn("status", result)
 
+    async def test_repair_marks_restore_probe_case_for_model(self):
+        cases = [{
+            "name": "重建沙箱并恢复终态",
+            "restoreAfter": 1,
+            "steps": [{"action": "click", "selector": "#enqueue", "expected": {"queue": [17]}}],
+            "expected": {"queue": [17], "size": 1},
+        }]
+        issues = {
+            "first_failure": {
+                "name": "重建沙箱并恢复终态", "width": 960, "ok": False, "matched": False,
+                "case_index": 1, "categories": ["snapshot_mismatch"],
+                "restore_after": 1,
+                "mismatches": [{"index": 1, "key": "queue", "expected": "[18]", "actual": "[17]"}],
+            },
+            "other_failures": [], "cases": copy.deepcopy(cases),
+        }
+        art = artifact("队列", QUEUE_HTML, QUEUE_FIELDS)
+        output = {"changes": [{"before": "就绪", "after": "已更新"}]}
+        result, transport = await self.call(
+            "repair", output, mode="edit", instruction="恢复队列终态",
+            previous={"title": "队列", "state": {"revision": 2, "snapshot": {"queue": [17]}}},
+            slot=slot(state_schema="queue.fifo.v1", actions=["入队", "出队"]),
+            intent=intent(), plan_hash="hash", artifact=art, issues=issues,
+        )
+        sent = transport.sent[0]
+        self.assertEqual(sent["issues"]["cases"], cases)
+        first = sent["repair_brief"]["failures"][0]["first_difference"]
+        self.assertEqual(first["restore_after"], 1)
+        prompt = transport.prompts[0]
+        self.assertIn("restore_after", prompt)
+        self.assertIn("LearningUI.stateChanged", prompt)
+        self.assertEqual(result["html"], QUEUE_HTML.replace("就绪", "已更新"))
+
     async def test_http_failure_headers_and_single_call_for_edit_rejection(self):
         app_settings = ModelSettings(api_key=SecretStr("test"), visual_rate_limit_per_minute=200)
         app = create_app(app_settings, SecretStr("secret"))
