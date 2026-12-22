@@ -441,7 +441,7 @@ done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与�
 仅限数据结构。不能代替独立作答，不改变应用、成绩或学习状态。只输出 {"answer":"纯文本解释"}。""",
     "plan": """先理解学生真正需要的结构、不变量、操作和表达。明确形式不可替换。仅限数据结构；明确不要图或不适合时needed=false且slots=[]。
 缺少必需原题条件则clarification提出一个问题，无需原题时主动设计能揭示机制的例子。每个教学目标尽量在同一个应用内展示机制、示例与边界，只有确实独立的多目标才拆2至4槽。同一结构的流程图与实验、判断和操作必须合为一槽并联动。
-错题展示正确与错误对比，诊断针对薄弱依据设计可跳过挑战，资料紧扣选区。验收条件含可复现边界、操作前后状态、知识与视觉要求。先在 convention 固定所有会影响结果的选择，如枢轴、比较符号（严格小于与小于等于不可混用）、相等元素身份、邻接顺序、入队和访问时机。每个槽的 acceptance 控制在 1 至 2 条（复杂复合任务最多 3 条），id 简短固定（c1、c2…），每条写清输入、约定、可执行操作与可手算预期，避免把多个独立断言拼成一条或拆成过多条目；默认只验收终态、返回值与明确规定的相对次序，除非题设明确要求，不要把 i/j 指针、stepIndex、totalSteps、日志等内部过程量列为验收条件。每个应用必须先在 acceptance 中写定一条微型可复现实验，包含输入、明确算法约定、具体操作、按数学定义可手算的预期结果。若允许自拟输入，请选能展示核心机制的最小反例，确保可复现。快速排序稳定性等反例必须按约定分区实现逐步交换到终态，以终态数组中带身份标记的相等元素相对次序判定是否稳定；中间曾换位但终态恢复原次序不算不稳定，必须换用确实反转的输入或约定并写清最终数组。原题给定的条件不可改变。
+错题展示正确与错误对比，诊断针对薄弱依据设计可跳过挑战，资料紧扣选区。验收条件含可复现边界、操作前后状态、知识与视觉要求。先在 convention 固定所有会影响结果的选择，如枢轴、比较符号（严格小于与小于等于不可混用）、相等元素身份、邻接顺序、入队和访问时机。每个槽的 acceptance 控制在 1 至 2 条（复杂复合任务最多 3 条），id 简短固定（c1、c2…），每条写清输入、约定、可执行操作与可手算预期，避免把多个独立断言拼成一条或拆成过多条目；默认只验收终态、返回值与明确规定的相对次序，除非题设明确要求，不要把 i/j 指针、stepIndex、totalSteps、日志等内部过程量列为验收条件。每个应用必须先在 acceptance 中写定一条微型可复现实验，包含输入、明确算法约定、具体操作、按数学定义可手算的预期结果。若允许自拟输入，请选能展示核心机制的最小反例，确保可复现。快速排序稳定性等反例必须按约定分区实现逐步交换到终态，以终态数组中带身份标记的相等元素相对次序判定是否稳定；中间曾换位但终态恢复原次序不算不稳定，必须换用确实反转的输入或约定并写清最终数组。稳定性/排序反例的预期应落在 `result`（带身份标记的结果数组或单一终态结果）上，不要额外把 `stable`、`verdict`、`status` 等派生布尔或展示判定作为独立验收字段，除非原题明确要求。原题给定的条件不可改变。
 输出格式（数组内均为字符串，除slots和acceptance；无内容用空数组，枚举只选一项，id用英文数字）：
 {"intent":{"goal":"目标","required":[],"excluded":[],"data_policy":"exact|illustrative|derived","givens":[],"convention":"约定","assumptions":[],"supersedes":[]},
 "plan":{"needed":true,"dominance":"ui|text|balanced","clarification":"","slots":[{"id":"s1","section_id":"main","delivery":"canvas|steps|component|static","form":"具体创意表现","required_actions":[],"acceptance":[{"id":"c1","check":"可测条件"}],"evidence_refs":[],"state_schema":"topic.v1","risk":"low|medium|high"}]}}
@@ -493,7 +493,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         data = {key: data[key] for key in ("instruction", "intent", "observations", "slot") if key in data}
         prompt += (f"当前 slot.acceptance 的 id 依次为 {json.dumps([item.id for item in slot.acceptance], ensure_ascii=False)}；"
                    "findings 必须恰好覆盖这些 id 各一次且逐字一致，不增不减；每条 finding 仅允许固定六字段；"
-                   "status 只能是 pass 或 fail，禁止 unknown；status=pass 时 correction 必须为空字符串，status=fail 时 correction 必须非空。")
+                   "status 只能是 pass 或 fail，禁止 unknown；status=pass 时 correction 必须为空字符串，status=fail 时 correction 必须非空。"
+                   "输出前必须自检四项：① id 集合恰好等于上述列表且无重复；② 所有 status 仅为 pass/fail；③ 仅 fail 的 correction 非空且 pass 的 correction 为空字符串；④ 非序列项不输出 sequence 与 continues_from。")
         if isinstance(request.observations, dict) and "original" in request.observations:
             prompt += ("本次是复验。先核对旧版的要求有无遗漏，再以最后的 slot.acceptance 作为唯一评分对象。"
                        "reason 先引用当前句中的待验值，再与独立复算结果比较。若仅旧版有错，当前句完整且正确，"
@@ -564,7 +565,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                    "若验证不稳定性，请从可区分身份的反例验证相对次序是否改变；若验证递归或遍历，"
                    "从明确的小输入核算终态、返回值和遍历顺序。控件每个动作只改变一次状态。先逐步推导再给出预期。")
         prompt += ("操作序列只断言最后一步完成后的终态，不能用中间帧作终态。若示例将中间帧和最终快照混淆，按完整操作的数学定义独立复算。"
-                   "每例 expected 最多断言 1 至 2 个可由题设唯一推出的顶层键（优先 result 或题设明确的关键终态/相对次序）；除非 acceptance 明确要求，不要同时断言 pivot、pivotIndex、i、j、stepIndex、totalSteps、log、status 等内部过程量。\n"
+                   "每例 expected 最多断言 1 至 2 个可由题设唯一推出的顶层键（优先 result 或题设明确的关键终态/相对次序）；除非 acceptance 明确要求，不要同时断言 pivot、pivotIndex、i、j、stepIndex、totalSteps、log、status 等内部过程量。若存在 result 字段，稳定性/排序反例只断言 result（带 tag 身份的相对次序或终态结果），禁止同时断言 stable、verdict、status 等派生或展示判定字段；若原题无 result，则只断言题设明确规定的单一相对次序/终态字段。\n"
                    "只断言由题设与 convention 唯一确定的字段；若题设未固定枢轴、比较符号、相等元素身份、交换或分区实现、计数口径或中间帧，不得猜测这些未规定量，改为断言明确规定的终态、相对次序或操作结果；快速排序稳定性反例只断言按约定执行后的最终相对次序或明确数组，不断言未定义的内部过程。稳定性以终态数组中带 tag 或身份标记的相等元素相对次序为准，不得以是否发生交换或中间短暂反转判定；逐步交换后的 items 必须按约定算法完整重算，不得照抄未经验算的验收句。"
                    "先按题设推导应有的值，禁止用编号代替输入值。严格按 artifact.snapshot_fields 的类型、取值、枚举字面量和数组方向写预期。"
                    "声明 fields 的对象须恰好包含所列全部键，不得缺键、多键或换成其他字段名；嵌套字段按 kind、nullable 与 item_kind 断言，"

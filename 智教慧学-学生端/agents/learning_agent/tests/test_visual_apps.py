@@ -277,6 +277,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("快速排序稳定性反例只断言按约定执行后的最终相对次序", self.prompt)
         self.assertIn("每例 expected 最多断言 1 至 2 个可由题设唯一推出的顶层键", self.prompt)
         self.assertIn("不要同时断言 pivot、pivotIndex、i、j、stepIndex、totalSteps、log、status", self.prompt)
+        self.assertIn("稳定性/排序反例只断言 result", self.prompt)
+        self.assertIn("禁止同时断言 stable、verdict、status", self.prompt)
         self.assertIn("稳定性以终态数组中带 tag 或身份标记的相等元素相对次序为准", self.prompt)
         self.assertIn("不得照抄未经验算的验收句", self.prompt)
         self.body.pop("artifact", None)
@@ -302,6 +304,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("仅 status=fail 时 correction 必须非空", self.prompt)
         self.assertIn('当前 slot.acceptance 的 id 依次为 ["limit"]', self.prompt)
         self.assertIn("status 只能是 pass 或 fail，禁止 unknown", self.prompt)
+        self.assertIn("输出前必须自检四项", self.prompt)
+        self.assertIn("非序列项不输出 sequence 与 continues_from", self.prompt)
         for invalid in (dict(result=True), dict(steps=[]), dict(initial=[False]),
                         dict(steps=[dict(op="remove", end="left", value=1)])):
             await self.call("plan_check", dict(findings=[dict(row, sequence={**trace, **invalid})]), 503)
@@ -357,6 +361,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("中间曾换位但终态恢复原次序不算不稳定", self.prompt)
         self.assertIn("每个槽的 acceptance 控制在 1 至 2 条", self.prompt)
         self.assertIn("不要把 i/j 指针、stepIndex、totalSteps、日志等内部过程量列为验收条件", self.prompt)
+        self.assertIn("稳定性/排序反例的预期应落在 `result`", self.prompt)
+        self.assertIn("不要额外把 `stable`、`verdict`、`status`", self.prompt)
         self.assertEqual(result["intent"]["original"], self.body["instruction"])
         self.body.update(slot=SLOT, plan_hash="abc", intent=result["intent"])
         product = dict(title="实验", html='<button id="push">向左栈压入一个元素</button>')
