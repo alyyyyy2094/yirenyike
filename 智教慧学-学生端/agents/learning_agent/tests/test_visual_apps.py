@@ -245,6 +245,33 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
                         dict(last, sequence=dict(last["sequence"], steps=[dict(op="reset")]))):
             await self.call("plan_check", dict(findings=[first, invalid]), 503)
 
+    async def test_repair_browser_mismatch_requires_logic_change(self):
+        product = dict(title="实验", html='<button id="go">执行一次操作</button>')
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT, artifact=product,
+                         issues={"first_failure": {
+                             "name": "顺序", "width": 960, "categories": ["snapshot_mismatch"],
+                             "mismatches": [{"index": 1, "key": "result", "expected": ["1"],
+                                             "actual": ["2"], "keys": ["result"]}],
+                             "mismatch_count": 1},
+                             "other_failures": [], "cases": [], "reference_count": 0})
+        await self.call("repair", dict(
+            product, html='<button id="go">执行下一步操作</button>'))
+        self.assertIn("必须修改产生该字段的实际算法或数据结构计算逻辑", self.prompt)
+        self.assertIn("不得返回与当前 artifact 等价的 HTML/snapshot_fields", self.prompt)
+
+    async def test_tests_and_reference_do_not_guess_unspecified_algorithm_fields(self):
+        self.body.update(slot=SLOT, plan_hash="abc", intent=INTENT,
+                         artifact=dict(title="排序", html='<button id="go">执行一次操作</button>'))
+        await self.call("tests", dict(cases=[dict(
+            name="终态", steps=[dict(action="click", selector="#go")], expected={"size": 1})]))
+        self.assertIn("只断言由题设与 convention 唯一确定的字段", self.prompt)
+        self.assertIn("快速排序稳定性反例只断言按约定执行后的最终相对次序", self.prompt)
+        self.body.pop("artifact", None)
+        self.body.update(observations={"inputs": [{"keys": ["size"]}]})
+        await self.call("reference", {"contract": "unclear"})
+        self.assertIn("字段值若依赖题设未固定的枢轴、比较符号、相等元素身份", self.prompt)
+        self.assertIn("无法唯一确定时返回 contract=unclear 或 conflict", self.prompt)
+
     async def test_plan_check_sequence(self):
         self.body.update(slot=SLOT, intent=INTENT)
         trace = dict(initial=[1], steps=[dict(op="remove", end="left")], result=1, items=[])
@@ -275,6 +302,8 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
         self.assertIn("复位后访问序列、队列、栈均为空", self.prompt)
         self.assertIn("done=true、待访问队列与栈为空", self.prompt)
         self.assertIn("DFS 待访问栈在入栈和展示时去重", self.prompt)
+        self.assertIn("迭代式 DFS 必须按逆序压栈：先 push 最后一个邻居", self.prompt)
+        self.assertIn("禁止按正向顺序逐个 push", self.prompt)
 
     async def test_independent_recount(self):
         self.body.update(slot=SLOT, intent=INTENT, observations={"input": {"keys": ["cost"]}})

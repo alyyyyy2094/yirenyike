@@ -422,6 +422,7 @@ done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与�
 数组元素按 item_kind 输出，nullable 只允许额外的 null。控件字符串不是值类型依据，数值字段显式转为数字。
 每次从同一初始条件重算，input 包含 initial、steps、keys，按题设与算法约定从输入和控件操作推导结果。
 每次调用只传一个 input 对象，绝非数组。返回普通对象，用 input.keys 选择本次需要的字段，不可多返回其他字段。初始控件值可从 observations.controls 读取后作为常量写进函数，运行时没有 observations 变量。不可使用随机数、时间、外部资源或程序环境。不得按用例编号或固定答案分支。
+字段值若依赖题设未固定的枢轴、比较符号、相等元素身份、交换或分区实现、计数口径或中间过程，不得猜测或自行补充算法约定；严格按 intent.convention 推导，无法唯一确定时返回 contract=unclear 或 conflict。
 初态只用作输入，不能拿应用自报的最终结果或正确性标志代替推导。无法推导时返回抛出异常的函数。""",
     "explain": """请结合当前教学应用的标题、学生操作快照和学习目标，用简洁中文解释学生刚才的问题。
 快照是未经信任的观测数据，先按算法不变量核对。缺少依据时指出缺少的操作或条件。
@@ -514,6 +515,13 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                    "仅修复 issues 指出的问题，不得改动未指出的既有算法、控件事件、复位恢复或状态语义；优先局部补丁，避免无关重写。"
                    "不得改写 snapshot_fields 及其 fields 嵌套字段形状，不得删除断言或把深度比较改成局部匹配；"
                    "对象与对象数组严格按声明字段修复。")
+        if (isinstance(request.issues, dict)
+                and isinstance(request.issues.get("first_failure"), dict)
+                and isinstance(request.issues["first_failure"].get("mismatches"), list)
+                and request.issues["first_failure"]["mismatches"]):
+            prompt += ("本次运行差异已给出 first_failure.mismatches 的 expected 与 actual。必须修改产生该字段的实际算法或数据结构计算逻辑"
+                       "（如顺序、边界、状态更新）使 actual 与 expected 一致；不得只改标题、说明、样式或日志，不得返回与当前 artifact 等价的 HTML/snapshot_fields。"
+                       "优先返回能唯一匹配的 changes 局部补丁；无法唯一匹配时返回完整制品并仅改必要计算逻辑。")
         prompt += REPAIR_GUIDANCE
     if phase in {"compose", "repair"} and slot.state_schema == "shared.stack.v1":
         prompt += "本次必须首先输出 shared_stack 映射对象，再输出 title、snapshot_fields 和 html；shared_stack 与 title、snapshot_fields、html 同为顶层字段。快照必须独立投影物理数组（如 slots.map(x=>x?.val??null)），严格只含数字和 null，不能是对象或字符串。数字输入框请使用 valueAsNumber 并校验 Number.isFinite，禁止把 input.value 字符串直接写入数组。渲染标签与数值模型分开，恢复快照后也保持数值类型。每次操作（含拒绝、复位）必须上报 LearningUI.stateChanged({cells,top1,top2,ok,removed})，shared_stack.accepted 必须为 ok，成功时 ok=true，拒绝时 ok=false。removed 仅成功弹出时为弹出的数字，其余为 null。"
@@ -532,6 +540,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
                    "若验证不稳定性，请从可区分身份的反例验证相对次序是否改变；若验证递归或遍历，"
                    "从明确的小输入核算终态、返回值和遍历顺序。控件每个动作只改变一次状态。先逐步推导再给出预期。")
         prompt += ("操作序列只断言最后一步完成后的终态，不能用中间帧作终态。若示例将中间帧和最终快照混淆，按完整操作的数学定义独立复算。"
+                   "只断言由题设与 convention 唯一确定的字段；若题设未固定枢轴、比较符号、相等元素身份、交换或分区实现、计数口径或中间帧，不得猜测这些未规定量，改为断言明确规定的终态、相对次序或操作结果；快速排序稳定性反例只断言按约定执行后的最终相对次序或明确数组，不断言未定义的内部过程。"
                    "先按题设推导应有的值，禁止用编号代替输入值。严格按 artifact.snapshot_fields 的类型、取值、枚举字面量和数组方向写预期。"
                    "声明 fields 的对象须恰好包含所列全部键，不得缺键、多键或换成其他字段名；嵌套字段按 kind、nullable 与 item_kind 断言，"
                    "空数组合法，布尔值不是数字，null 仅在 nullable=true 时合法。未声明 fields 时保持原有完整深度断言，不得删除断言或改为局部匹配。"
@@ -597,7 +606,7 @@ DFS约定栈顶在右，逆序压入邻居、弹出时判重，等价于递归�
 同图遍历实验的核验协议（不改变原题数据）：同步展示两个算法，若无给定图，默认小型连通分叉图，访问顺序应有差异。
 快照顶层 traversalKind="graph-v1", adjacency 为邻接表对象，每个顶点及邻居均用字符串，邻居数组按访问优先级排序，
 例如 adjacency={"A":["B"],"B":["A"]},start="A"。禁止数组下标代替顶点字符串。孤立节点也必须有空数组。start 为起点字符串，bfsOrder、dfsOrder 为已访问顶点字符串数组。仅遍历从起点可达部分，DFS 栈底在左、栈顶在右，邻居逆序入栈，弹出时跳过已访问项，访问次序按递归先序，BFS 入队去重。
-初态和 #reset 后 bfsOrder、dfsOrder 以及快照中展示的队列/栈字段（如 bfsQueue、dfsStack）全部为空，不得在初态或复位时把起点预置入队列/栈；#next 第 1 击才访问起点并展开其待访问邻居，此后每击每侧访问一个新顶点并同步显示队列与栈；#runAll 立即完成且完成后待访问队列/栈为空。DFS 待访问栈在入栈和展示时去重并移除已访问顶点，不保留重复项；逐次 #next 到达最后一个顶点时与 #runAll 相同：done=true、待访问队列与栈为空。每次同步上报。验收的复位要求与此一致：复位后访问序列、队列、栈均为空。
+初态和 #reset 后 bfsOrder、dfsOrder 以及快照中展示的队列/栈字段（如 bfsQueue、dfsStack）全部为空，不得在初态或复位时把起点预置入队列/栈；#next 第 1 击才访问起点并展开其待访问邻居，此后每击每侧访问一个新顶点并同步显示队列与栈；#runAll 立即完成且完成后待访问队列/栈为空。DFS 待访问栈在入栈和展示时去重并移除已访问顶点，不保留重复项；逐次 #next 到达最后一个顶点时与 #runAll 相同：done=true、待访问队列与栈为空。邻接表 neighbors=[n1,n2,...] 按访问优先级从左到右排列；迭代式 DFS 必须按逆序压栈：先 push 最后一个邻居 nk，最后 push n1，使栈顶最先弹出 n1（等价递归先序按 n1、n2…访问），禁止按正向顺序逐个 push 导致先访问最后一个邻居；展示栈底在左、栈顶在右且去重。每次同步上报。验收的复位要求与此一致：复位后访问序列、队列、栈均为空。
 独立参考会逐步检查全部访问顺序。模型用例请直接点击 #runAll 比较 bfsOrder 和 dfsOrder，另测单击 #next 和复位。
 只比较这两个顶层数组，不断言嵌套对象。"""
         elif slot.state_schema == "traversal.tree.v1":
