@@ -5,6 +5,7 @@ import argparse
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,27 @@ SCHEMA = "visual_w14_frozen_topics_check.v1"
 EXPECTED_TOPIC_IDS = frozenset({
     "deque_endpoints", "recursion_call_return", "editable_binary_tree", "tournament_tree",
 })
+_CONTROL_ID = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,79}$", re.ASCII)
+
+
+def control_protocol_ids(spec: dict[str, Any]) -> list[str]:
+    """按冻结规格派生确定性 w14 控件 id，供最小闭环和独立验收共用。"""
+    identifiers: list[str] = []
+    for action in spec["actions"]:
+        name = action["name"]
+        identifiers.append(f"w14_{name}")
+        for param in action["params"]:
+            identifiers.append(f"w14_{name}_{param['name']}")
+    return identifiers
+
+
+def _controls_ok(spec: dict[str, Any]) -> bool:
+    identifiers = control_protocol_ids(spec)
+    return (
+        bool(identifiers)
+        and len(identifiers) == len(set(identifiers))
+        and all(_CONTROL_ID.fullmatch(item) for item in identifiers)
+    )
 
 
 def _canonical(value: Any) -> str:
@@ -168,10 +190,11 @@ def check_topics(
         preflight_ok = all(item.get("holds") is True for item in preflight_checks)
         cases = [_check_case(spec, case) for case in topic["semantic_cases"]]
         metamorphic = [_check_metamorphic(case) for case in topic["metamorphic_cases"]]
+        controls_ok = _controls_ok(spec)
         total_cases += len(cases)
         total_metamorphic += len(metamorphic)
         topic_ok = bool(
-            manifest_ok and preflight_ok
+            manifest_ok and preflight_ok and controls_ok
             and all(item["passed"] for item in cases)
             and all(item["passed"] for item in metamorphic)
         )
@@ -185,6 +208,7 @@ def check_topics(
             "preflight_ok": preflight_ok,
             "preflight_steps": len(preflight["steps"]),
             "preflight_property_count": len(preflight_checks),
+            "controls_ok": controls_ok,
             "manifest_ok": manifest_ok,
             "cases": cases,
             "metamorphic": metamorphic,

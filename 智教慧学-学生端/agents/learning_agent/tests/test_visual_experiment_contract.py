@@ -71,7 +71,8 @@ class VisualExperimentContractTests(unittest.IsolatedAsyncioTestCase):
     async def test_control_protocol_marker_adds_only_minimal_loop_controls(self):
         slot = {
             "id": "s1", "section_id": "main", "delivery": "canvas", "form": "队列实验",
-            "required_actions": ["点击"], "acceptance": [{"id": "a", "check": "检查队列"}],
+            "required_actions": ["按钮 #w14_push_front，参数输入 #w14_push_front_value"],
+            "acceptance": [{"id": "a", "check": "检查队列"}],
             "evidence_refs": [], "state_schema": "custom", "risk": "low",
         }
         base = dict(
@@ -83,9 +84,11 @@ class VisualExperimentContractTests(unittest.IsolatedAsyncioTestCase):
         class Capture:
             def __init__(self):
                 self.prompt = ""
+                self.user_data = ""
 
             async def complete(self, messages, **kwargs):
                 self.prompt = messages[0]["content"]
+                self.user_data = messages[1]["content"]
                 return SimpleNamespace(
                     content=json.dumps({
                         "title": "队列实验",
@@ -103,6 +106,11 @@ class VisualExperimentContractTests(unittest.IsolatedAsyncioTestCase):
             await run_app(ModelSettings(api_key=SecretStr("test")), "compose",
                           Request(**request_data), transport=transport)
             self.assertEqual('id="w14_<动作名>"' in transport.prompt, expected)
+            if expected:
+                self.assertIn('id="w14_<动作名>_<参数名>"', transport.prompt)
+                self.assertIn("w14_push_front_value", transport.user_data)
+                self.assertIn("snapshot_fields", transport.prompt)
+                self.assertIn("eval/Function", transport.prompt)
 
     async def test_run_app_sends_contract_prompt_for_tests_phase(self):
         slot = {

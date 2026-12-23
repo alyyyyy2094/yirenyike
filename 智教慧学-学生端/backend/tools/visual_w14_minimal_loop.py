@@ -26,6 +26,58 @@ CONTROL_PROTOCOL = "w14_controls_v1"
 REPAIR_LIMIT = 1
 SMOKE_TASK_BUDGET = {"calls": 2, "tokens": 60000, "repairs": 1}
 SMOKE_BATCH_BUDGET = {"tasks": 4, "calls": 8, "tokens": 240000}
+REPLAY_FAILURE_MODES = (
+    "control_missing", "control_disabled", "fragment_rejected", "expected_mismatch",
+)
+_PAGE_FAILURE_CODES = frozenset({
+    "control_missing", "control_duplicate", "control_disabled", "control_obscured",
+    "node_detached", "fill_failed", "option_missing", "action_timeout", "script_error",
+    "state_missing", "restore_failed", "layout_overflow", "layout_obscured",
+    "clipped", "no_visible_change",
+})
+_ERROR_FAILURE_CODES = {
+    "控件不可用": "control_missing",
+    "控件被遮挡": "control_obscured",
+    "操作未完成": "fill_failed",
+    "未抵达终态": "action_timeout",
+    "快照缺失或不符合宿主协议": "state_missing",
+    "交互缺少真实变化": "no_visible_change",
+}
+_PAGE_FAILURE_INSTRUCTIONS = {
+    "control_missing": "按 W14 控件协议补齐缺失的动作按钮或参数输入框：按钮 id=\"w14_<动作名>\"，参数输入 id=\"w14_<动作名>_<参数名>\"；动作名与参数名逐字使用 data.slot.required_actions 与 data.intent.convention 列出的名称。",
+    "control_duplicate": "同一协议控件 id 不得重复；每个动作按钮与参数输入各出现一次，动作名和参数名逐字使用。",
+    "control_disabled": "协议控件必须可见且可点击：拒绝操作也保持按钮可点击，在当前视口提示拒绝原因并保持原状态。",
+    "control_obscured": "协议控件不得被其他元素遮挡，窄屏与桌面均保持可点击。",
+    "node_detached": "动作执行后不得替换或移除协议控件节点，保持 #w14_* 控件稳定存在。",
+    "fill_failed": "参数输入框必须可写入并读取当前值；枚举参数也使用 input，按字符串读入后再转换。",
+    "option_missing": "动作所需选项缺失：补齐对应输入控件并按参数名读取当前值。",
+    "action_timeout": "动作触发后应立即完成状态更新并上报快照，不得等待定时器或未完成流程。",
+    "script_error": "页面脚本不得抛出初始化或运行异常；检查事件绑定、作用域与 LearningUI.stateChanged 调用。",
+    "state_missing": "每次操作后立即调用 LearningUI.stateChanged(完整快照)，顶层字段严格使用 data.context.experiment_contract.snapshot_fields 声明的字段。",
+    "restore_failed": "保持 LearningUI.on(\"restore\") 恢复全部状态字段并重新上报完整快照。",
+    "layout_overflow": "修复横向溢出，确保窄屏与桌面均无横向滚动。",
+    "layout_obscured": "修复控件被遮挡的问题，确保协议控件在当前视口可见可点。",
+    "clipped": "修复文本或控件被裁切的问题，确保关键操作与反馈可见。",
+    "no_visible_change": "操作必须产生真实状态变化并在操作控件附近持续显示反馈，不得仅改变无关样式。",
+}
+_FRAGMENT_CODES = frozenset({"document", "tag", "resource", "size", "api", "external", "global"})
+_FRAGMENT_INSTRUCTIONS = {
+    "document": "制品不得包含文档声明（如 <!DOCTYPE>），只返回自足 HTML 片段。",
+    "tag": "禁止 html/head/body/meta/base/a/area/frame/portal/link/iframe/object/embed/form 标签，改用本地 div/button/input/select/svg/canvas。",
+    "resource": "禁止外部 src/href/xlink:href/srcset/action/formaction/ping 属性；图片仅允许 data:image/png; 或 data:image/jpeg:。",
+    "size": "制品必须非空且 UTF-8 编码不超过 65536 字节。",
+    "api": "禁止受限动态接口与外部调用，改用本地安全实现。",
+    "external": "禁止外链和外部资源，只使用页面内本地实现。",
+    "global": "禁止 eval/Function/location/parent/top/opener/postMessage 等动态或跨窗接口。",
+}
+_DEFAULT_PROTOCOL_INSTRUCTION = (
+    "按 W14 控件协议补齐所有 #w14_<动作名> 按钮与 #w14_<动作名>_<参数名> 输入框，"
+    "点击时读取参数输入执行动作，并在初始与每次操作后立即上报完整快照。"
+)
+_DEFAULT_FRAGMENT_INSTRUCTION = (
+    "仅使用本地安全 HTML/JS 片段，移除违规标签、外部资源、文档声明和动态执行接口，"
+    "保留教学操作与快照字段。"
+)
 
 
 def _plan_hash(plan: dict[str, Any]) -> str:
@@ -33,15 +85,45 @@ def _plan_hash(plan: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _control_actions(topic: dict[str, Any]) -> list[dict[str, Any]]:
+    actions = []
+    for action in topic["spec"]["actions"]:
+        name = action["name"]
+        params = [param["name"] for param in action["params"]]
+        actions.append({
+            "action": name,
+            "params": params,
+            "button": f"w14_{name}",
+            "inputs": [f"w14_{name}_{param}" for param in params],
+        })
+    return actions
+
+
 def _compose_request(topic: dict[str, Any], contract: dict[str, Any], student_id: int) -> dict[str, Any]:
+    actions = _control_actions(topic)
+    required_actions = []
+    action_summary = []
+    for item in actions:
+        action_summary.append(
+            f"{item['action']}(" + ",".join(item["params"]) + ")"
+        )
+        if item["params"]:
+            arg_ids = "、".join(f"#w14_{item['action']}_{param}" for param in item["params"])
+            required_actions.append(f"按钮 #w14_{item['action']}，参数输入 {arg_ids}")
+        else:
+            required_actions.append(f"按钮 #w14_{item['action']}，无参数")
+    intention_text = (
+        "按冻结题面与 W14 控件协议：#w14_<动作名> 为动作按钮，#w14_<动作名>_<参数名> 为参数输入框。"
+        "动作：" + "、".join(action_summary)
+    )
     intent = {
         "goal": topic["topic"], "required": ["实现冻结题面与可观察快照"],
         "excluded": [], "data_policy": "exact", "givens": [],
-        "convention": "按冻结题面与 W14 控件协议", "assumptions": [], "supersedes": [],
+        "convention": intention_text, "assumptions": [], "supersedes": [],
     }
     slot = {
         "id": "w14_slot", "section_id": "main", "delivery": "canvas",
-        "form": topic["topic"], "required_actions": ["按控件协议执行语义动作"],
+        "form": topic["topic"], "required_actions": required_actions,
         "acceptance": [{"id": "w14_accept", "check": "满足冻结规格与语义用例"}],
         "evidence_refs": [], "state_schema": "custom", "risk": "low",
     }
@@ -120,6 +202,155 @@ def _rows_pass(rows: Any, cases: list[dict[str, Any]]) -> bool:
     return True
 
 
+def _same_json(left: Any, right: Any) -> bool:
+    try:
+        return json.dumps(
+            left, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        ) == json.dumps(
+            right, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def _row_failure_diagnostic(row: Any) -> str | None:
+    if type(row) is not dict:
+        return None
+    from app.services import visual_w14_contracts as contracts
+
+    candidates = []
+    if isinstance(row.get("diagnostic"), dict):
+        candidates.append(row["diagnostic"])
+    if isinstance(row.get("diagnostics"), list):
+        candidates.extend(item for item in row["diagnostics"] if isinstance(item, dict))
+    for candidate in candidates:
+        try:
+            contracts.validate_browser_diagnostic(candidate)
+        except ValueError:
+            continue
+        code = candidate["code"]
+        return code if code in _PAGE_FAILURE_CODES else None
+    return None
+
+
+def _protocol_failure_code(rows: Any) -> str | None:
+    """只把浏览器可安全归因的确定性页面失败映射为固定码；未知或混合证据返回 None。"""
+    if type(rows) is not list or not rows:
+        return None
+    codes: list[str] = []
+    saw_failure = False
+    for row in rows:
+        if type(row) is not dict:
+            return None
+        mismatches = row.get("mismatches") if isinstance(row.get("mismatches"), list) else []
+        if row.get("ok") is True and row.get("matched") is not False and not mismatches:
+            continue
+        saw_failure = True
+        diagnostic = _row_failure_diagnostic(row)
+        if diagnostic is not None:
+            codes.append(diagnostic)
+            continue
+        layout = row.get("layout") if isinstance(row.get("layout"), dict) else {}
+        if layout.get("overflow") is True:
+            codes.append("layout_overflow")
+            continue
+        if layout.get("obscured"):
+            codes.append("layout_obscured")
+            continue
+        if layout.get("clipped"):
+            codes.append("clipped")
+            continue
+        error_code = None
+        for mismatch in mismatches:
+            if type(mismatch) is not dict:
+                return None
+            if any(key in mismatch for key in ("key", "expected", "actual")):
+                return None
+            error = mismatch.get("error")
+            if not isinstance(error, str) or error not in _ERROR_FAILURE_CODES:
+                return None
+            candidate = _ERROR_FAILURE_CODES[error]
+            if error_code is None:
+                error_code = candidate
+            elif error_code != candidate:
+                return None
+        if error_code is None:
+            return None
+        codes.append(error_code)
+    if not saw_failure or not codes:
+        return None
+    return codes[0]
+
+
+def _deterministic_page_observation(
+    topic: dict[str, Any], cases: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """独立校验 TeachingSpec 后，把页面侧确定性协议失败映射为现有仲裁输入。"""
+    from app.services import visual_teaching_spec
+    from app.services import visual_w14_contracts as contracts
+
+    spec = topic["spec"]
+    actions_by_case = {item["name"]: item["actions"] for item in topic["semantic_cases"]}
+    for case in cases:
+        actions = actions_by_case.get(case["name"])
+        if type(actions) is not list:
+            return None
+        trace = visual_teaching_spec.evaluate_teaching_spec(spec, copy.deepcopy(actions))
+        checks = visual_teaching_spec.independent_property_checks(spec, trace)
+        if not all(item.get("holds") is True for item in checks):
+            return None
+        reference = trace["terminal_state"]
+        expected = case["expected"]
+        if any(key not in reference or not _same_json(expected[key], reference[key])
+               for key in expected):
+            return None
+    observation = {
+        "schema": contracts.ARBITRATION_INPUT_SCHEMA,
+        "page_matches_test": False,
+        "reference_matches_test": True,
+        "reference_matches_page": False,
+        "invariant_holds": True,
+        "control_completed": True,
+        "spec_valid": True,
+        "metamorphic_relation": "not_applicable",
+        "http_status": None,
+        "test_revision_proposal": None,
+    }
+    contracts.validate_arbitration_input(observation)
+    return observation
+
+
+def _fragment_code(exc: Exception) -> str:
+    code = getattr(exc, "code", None)
+    return code if isinstance(code, str) and code in _FRAGMENT_CODES else "unknown"
+
+
+def _fragment_failure_code(code: str, *, repaired: bool = False) -> str:
+    detail = "fragmentrejected" if code == "unknown" else f"fragmentrejected:{code}"
+    return f"repair_insufficient:{detail}" if repaired else detail
+
+
+def _protocol_issues(rows: Any, cases: list[dict[str, Any]], code: str | None) -> dict[str, Any]:
+    result = _first_failure(rows, cases)
+    first = result.get("first_failure")
+    if isinstance(first, dict):
+        instruction = (
+            _PAGE_FAILURE_INSTRUCTIONS.get(code, _DEFAULT_PROTOCOL_INSTRUCTION)
+            if code is not None else _DEFAULT_PROTOCOL_INSTRUCTION
+        )
+        first["instruction"] = instruction
+        if code is not None:
+            first["error"] = code
+    return result
+
+
+def _fragment_issues(code: str) -> dict[str, Any]:
+    return {
+        "error": "fragment_invalid" if code == "unknown" else f"fragment_invalid:{code}",
+        "instruction": _FRAGMENT_INSTRUCTIONS.get(code, _DEFAULT_FRAGMENT_INSTRUCTION),
+    }
+
+
 def _first_failure(rows: Any, cases: list[dict[str, Any]]) -> dict[str, Any]:
     case_map = {case["name"]: case for case in cases}
     for row in rows if isinstance(rows, list) else []:
@@ -165,17 +396,72 @@ async def run_c_task(
     repairs = 0
     phases: list[str] = []
     decision: dict[str, Any] | None = None
+
+    async def observe(html: str) -> tuple[str, Any]:
+        try:
+            return "rows", await browser(html, cases)
+        except Exception as exc:
+            from app.services.visual_pipeline import FragmentRejected
+
+            if isinstance(exc, FragmentRejected):
+                return "fragment", _fragment_code(exc)
+            raise
+
+    async def repair_once(issue_payload: dict[str, Any]) -> dict[str, Any]:
+        nonlocal calls, tokens, repairs, product
+        repair_request = copy.deepcopy(request)
+        repair_request.update(
+            artifact=copy.deepcopy(product),
+            issues=copy.deepcopy(issue_payload),
+        )
+        product = await agent_post("/visual-apps/repair", repair_request)
+        repairs += 1
+        calls += 1
+        tokens += sum(int((product.get("usage") or {}).get(key, 0) or 0)
+                      for key in ("prompt_tokens", "completion_tokens"))
+        phases.append("repair")
+        return product
+
+    product: dict[str, Any] = {}
     try:
         product = await agent_post("/visual-apps/compose", request)
         calls += 1
         tokens += sum(int((product.get("usage") or {}).get(key, 0) or 0)
                       for key in ("prompt_tokens", "completion_tokens"))
         phases.append("compose")
-        rows = await browser(product.get("html", ""), cases)
-        if not _rows_pass(rows, cases):
+        kind, payload = await observe(product.get("html", ""))
+        protocol_code: str | None = None
+        if kind == "fragment":
+            observation = _deterministic_page_observation(topic, cases)
+            if observation is None:
+                return {
+                    "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
+                    "failure_code": _fragment_failure_code(payload), "calls": calls,
+                    "tokens": tokens, "repairs": repairs, "phases": phases,
+                    "arbitration": None,
+                }
+            decision = routes.c_arbitrate(observation)
+            issue_payload = _fragment_issues(payload)
+        else:
+            rows = payload
+            if _rows_pass(rows, cases):
+                return {
+                    "schema": SCHEMA, "topic_id": topic["id"], "status": "ready",
+                    "failure_code": None, "calls": calls, "tokens": tokens,
+                    "repairs": repairs, "phases": phases, "arbitration": None,
+                    "case_names": [case["name"] for case in cases],
+                    "snapshot_fields": list(contract["snapshot_fields"]),
+                }
             observation = routes.c_observation(
                 topic["spec"], semantic_cases, cases, rows,
             )
+            protocol_code = _protocol_failure_code(rows)
+            if (observation is None or protocol_code is not None) and protocol_code is not None:
+                fallback = _deterministic_page_observation(topic, cases)
+                if fallback is not None:
+                    fallback_decision = routes.c_arbitrate(fallback)
+                    if observation is None or fallback_decision["action"] == "repair_page":
+                        observation = fallback
             if observation is None:
                 return {
                     "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
@@ -184,46 +470,47 @@ async def run_c_task(
                     "arbitration": None,
                 }
             decision = routes.c_arbitrate(observation)
-            if decision["action"] != "repair_page":
-                return {
-                    "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                    "failure_code": "arbitration_stop", "calls": calls,
-                    "tokens": tokens, "repairs": repairs, "phases": phases,
-                    "arbitration": {"fault": decision["fault"], "action": decision["action"]},
-                }
-            if repairs >= REPAIR_LIMIT:
-                return {
-                    "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                    "failure_code": "repair_limit", "calls": calls,
-                    "tokens": tokens, "repairs": repairs, "phases": phases,
-                    "arbitration": {"fault": decision["fault"], "action": decision["action"]},
-                }
-            repair_request = copy.deepcopy(request)
-            repair_request.update(
-                artifact=copy.deepcopy(product),
-                issues=_first_failure(rows, cases),
+            issue_payload = (
+                _protocol_issues(rows, cases, protocol_code)
+                if protocol_code is not None else _first_failure(rows, cases)
             )
-            product = await agent_post("/visual-apps/repair", repair_request)
-            repairs += 1
-            calls += 1
-            tokens += sum(int((product.get("usage") or {}).get(key, 0) or 0)
-                          for key in ("prompt_tokens", "completion_tokens"))
-            phases.append("repair")
-            rows = await browser(product.get("html", ""), cases)
-            if not _rows_pass(rows, cases):
-                return {
-                    "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                    "failure_code": "repair_insufficient", "calls": calls,
-                    "tokens": tokens, "repairs": repairs, "phases": phases,
-                    "arbitration": {"fault": decision["fault"], "action": decision["action"]},
-                }
+        if decision["action"] != "repair_page":
+            return {
+                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
+                "failure_code": "arbitration_stop", "calls": calls,
+                "tokens": tokens, "repairs": repairs, "phases": phases,
+                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
+            }
+        if repairs >= REPAIR_LIMIT:
+            return {
+                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
+                "failure_code": "repair_limit", "calls": calls,
+                "tokens": tokens, "repairs": repairs, "phases": phases,
+                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
+            }
+        await repair_once(issue_payload)
+        kind, payload = await observe(product.get("html", ""))
+        if kind == "fragment":
+            return {
+                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
+                "failure_code": _fragment_failure_code(payload, repaired=True),
+                "calls": calls, "tokens": tokens, "repairs": repairs, "phases": phases,
+                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
+            }
+        rows = payload
+        if not _rows_pass(rows, cases):
+            detail = _protocol_failure_code(rows)
+            return {
+                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
+                "failure_code": f"repair_insufficient:{detail}" if detail else "repair_insufficient",
+                "calls": calls, "tokens": tokens, "repairs": repairs, "phases": phases,
+                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
+            }
         return {
             "schema": SCHEMA, "topic_id": topic["id"], "status": "ready",
             "failure_code": None, "calls": calls, "tokens": tokens,
             "repairs": repairs, "phases": phases,
-            "arbitration": ({
-                "fault": decision["fault"], "action": decision["action"],
-            } if decision else None),
+            "arbitration": {"fault": decision["fault"], "action": decision["action"]},
             "case_names": [case["name"] for case in cases],
             "snapshot_fields": list(contract["snapshot_fields"]),
         }
@@ -244,7 +531,7 @@ def _fixture_topics() -> dict[str, dict[str, Any]]:
 
 
 async def replay_minimal_loop(manifest_path: Path = manifest_tool.DEFAULT_MANIFEST_PATH) -> dict[str, Any]:
-    """用冻结清单中的 4 个 C 请求做零付费最小闭环回放。"""
+    """用冻结清单中的 4 个 C 请求做零付费最小闭环回放，覆盖四类确定性失败。"""
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     fixture = _fixture_topics()
     tasks = [task for task in manifest["tasks"] if task["route"] == "c"]
@@ -254,35 +541,63 @@ async def replay_minimal_loop(manifest_path: Path = manifest_tool.DEFAULT_MANIFE
     for index, task in enumerate(tasks):
         topic = fixture[task["topic_id"]]
         contract = task["request"]["context"]["experiment_contract"]
-        should_fail_once = index < 2
+        mode = REPLAY_FAILURE_MODES[index % len(REPLAY_FAILURE_MODES)]
         record = {"phases": []}
 
         async def fake_agent(path: str, payload: dict[str, Any]) -> dict[str, Any]:
             phase = path.rsplit("/", 1)[-1]
             record["phases"].append(phase)
-            fixed = len([item for item in record["phases"] if item == "repair"]) > 0
+            repaired = "repair" in record["phases"]
+            if repaired:
+                html = "<div data-fixed='1'></div>"
+            elif mode == "fragment_rejected":
+                html = "<div data-first='1'><a href='#x'>x</a></div>"
+            else:
+                html = "<div data-first='1'></div>"
             return {
                 "slot_id": "w14_slot",
                 "title": topic["topic"],
                 "plan_hash": payload.get("plan_hash", ""),
                 "state_schema": "custom",
                 "runtime_version": "2",
-                "html": ("<div data-fixed='1'></div>" if fixed or not should_fail_once
-                         else "<div data-first='1'></div>"),
+                "html": html,
                 "snapshot_fields": copy.deepcopy(contract["snapshot_fields"]),
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0},
             }
 
         async def fake_browser(html: str, cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            from app.services import visual_w14_contracts as contracts
+            from app.services.visual_pipeline import check_html
+
             fixed = "data-fixed" in html
+            if mode == "fragment_rejected" and not fixed:
+                check_html(html)
+            diagnostic = None
+            if mode in {"control_missing", "control_disabled"}:
+                diagnostic = {
+                    "schema": contracts.BROWSER_DIAGNOSTIC_SCHEMA,
+                    "code": mode, "stage": "action", "step_index": 1,
+                    "control_index": 0, "action": "click",
+                    "first_divergence": True, "snapshot_consistent": None,
+                    "retryable": True,
+                }
+                contracts.validate_browser_diagnostic(diagnostic)
             rows = []
             for width in (960, 360, 390, 768):
                 for case in cases:
-                    if fixed or not should_fail_once:
+                    if fixed:
                         rows.append({
                             "name": case["name"], "width": width, "ok": True,
                             "matched": True, "after": "b" * 64, "layout": {},
                             "mismatches": [],
+                        })
+                    elif diagnostic is not None:
+                        rows.append({
+                            "name": case["name"], "width": width, "ok": False,
+                            "matched": False, "after": "a" * 64, "layout": {},
+                            "mismatches": [{"index": 1, "error": "控件不可用"}],
+                            "diagnostic": copy.deepcopy(diagnostic),
+                            "diagnostics": [copy.deepcopy(diagnostic)],
                         })
                     else:
                         key = next(iter(case["expected"]))

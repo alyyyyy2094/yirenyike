@@ -783,9 +783,18 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
     prompt += _experiment_contract_prompt(phase, experiment_contract)
     if (phase in {"compose", "repair"} and isinstance(request.context, dict)
             and request.context.get("experiment_control_protocol") == "w14_controls_v1"):
-        prompt += ("本次采用 W14 最小闭环控件协议：每个动作提供按钮 id=\"w14_<动作名>\"，"
-                   "每个参数提供输入框 id=\"w14_<动作名>_<参数名>\"；点击按钮时读取对应参数输入并执行；"
-                   "不要更改这些 id。")
+        prompt += (
+            "本次采用 W14 最小闭环控件协议：动作名与参数名逐字取自 data.slot.required_actions 与 "
+            "data.intent.convention，不得改名、合并或换成其他 id。"
+            "每个动作提供按钮 id=\"w14_<动作名>\"，每个参数提供输入框 id=\"w14_<动作名>_<参数名>\""
+            "（枚举参数也用 input，按字符串读入后再转换）；点击按钮时读取同一动作各参数输入框的当前值并执行，"
+            "无参数动作不读取输入；拒绝操作也保持按钮可点击、保留原状态并在当前视口给出明确提示。"
+            "页面加载完成立即 LearningUI.stateChanged(完整初始快照)，每次动作（含拒绝与复位）后立即上报完整快照，"
+            "顶层字段严格等于 data.context.experiment_contract.snapshot_fields 声明，初值等于 initial_snapshot。"
+            "修复时保留已有正确功能与 #w14_* 控件 id，仅补齐缺失或不可用控件并修正状态逻辑。"
+            "页面只使用本地安全 HTML/JS 片段，禁止 html/head/body/a/link/iframe/object/embed/form 标签、"
+            "外部 src/href、文档声明与 eval/Function/location/parent/top/opener/postMessage 等接口。"
+        )
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],
