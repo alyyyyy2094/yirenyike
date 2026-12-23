@@ -3,6 +3,7 @@
 tools/*
 !tools/visual-check.mjs
 !tools/visual-check-layout.mjs
+!tools/visual-action-diagnostics.mjs
 !src/
 src/*
 !src/features/

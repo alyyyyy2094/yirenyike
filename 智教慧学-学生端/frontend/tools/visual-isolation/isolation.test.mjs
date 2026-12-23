@@ -2,7 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 import {Readable} from 'node:stream'
+import {fileURLToPath} from 'node:url'
 import {command,validate} from './run.mjs'
 
 function docker(args){
@@ -24,6 +26,33 @@ test('受限进程只有回环网卡，不能写根目录或接触业务凭据',
     socket.on('error',err=>{assert.equal(err.code,'ENETUNREACH');console.log('ok')})
   `
   assert.equal(docker([...args,'-e',probe]),'ok')
+})
+
+test('隔离镜像构建清单包含 W14 诊断模块',()=>{
+  const dockerfile=readFileSync(fileURLToPath(new URL('./Dockerfile',import.meta.url)),'utf8')
+  const ignore=readFileSync(fileURLToPath(new URL('./Dockerfile.dockerignore',import.meta.url)),'utf8')
+  assert.match(dockerfile,/visual-action-diagnostics\.mjs/)
+  assert.match(ignore,/^!tools\/visual-action-diagnostics\.mjs$/m)
+})
+
+test('隔离镜像真实浏览器失败产出 W14 结构化诊断且保留原结果',async()=>{
+  const html='<div><button id="go" disabled>禁用</button><output id="out">就绪</output></div>'+
+    '<script>LearningUI.stateChanged({ready:false})</script>'
+  const input={html,cases:[{name:'禁用控件',steps:[
+    {action:'click',selector:'#go',value:''}
+  ],expected:{}}]}
+  const result=await validate(Readable.from([Buffer.from(JSON.stringify(input))]),15000)
+  assert.ok(Array.isArray(result)&&result.length===4)
+  for(const row of result){
+    assert.equal(row.ok,false)
+    assert.equal(row.diagnostic.schema,'visual_browser_diagnostic.v1')
+    assert.equal(row.diagnostic.code,'control_disabled')
+    assert.equal(row.diagnostic.stage,'action')
+    assert.equal(row.diagnostic.step_index,1)
+    assert.equal(row.diagnostic.first_divergence,true)
+    assert.ok(Array.isArray(row.diagnostics)&&row.diagnostics.length>=1)
+    assert.ok(!('html' in row))
+  }
 })
 
 test('受控延时任务超限后回收本次容器',async()=>{

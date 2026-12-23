@@ -1,0 +1,74 @@
+{
+  "schema": "visual_w14_frozen_topics_manifest.v1",
+  "version": 1,
+  "created": "2026-12-23",
+  "fixture_sha256": "d9756d4ea3444c99400c6e77f05edc1c6e4dd84938b2f552cc20f9cf2f104abf",
+  "topics": [
+    {
+      "id": "deque_endpoints",
+      "topic": "双端队列",
+      "prompt_sha256": "def685c956da7912a9b1cf9790b3fc8f094927458a136ff50422759995598673",
+      "spec_digest": "fd26c7c85e4ec31e4434d57cff8acfa0820c8e2c40c735dca157bebd59694ebd",
+      "acceptance_ids": [
+        "deque_c1"
+      ],
+      "semantic_cases": [
+        "deque_endpoints",
+        "deque_capacity_reject",
+        "deque_empty_removal_and_reset"
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "recursion_call_return",
+      "topic": "递归调用返回",
+      "prompt_sha256": "5000eff52af039966dac6b47133c275e05c5c0c5cee741a059c7a410b7abfa24",
+      "spec_digest": "766a01a09017a218d7d1df393d31ec399ec64483c238ba5359f704d9243c84e6",
+      "acceptance_ids": [
+        "recursion_c1"
+      ],
+      "semantic_cases": [
+        "recursion_full",
+        "recursion_reset_restores_start",
+        "recursion_out_of_range"
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "editable_binary_tree",
+      "topic": "可编辑二叉树",
+      "prompt_sha256": "208a128c06b6c604fd4b980dd7083a53289335b92bdcbe1445e34fcc4bf58b45",
+      "spec_digest": "7cac6bcb338ccd336bdbe6c4fae6c91e4c4a12f467c491417b6a19ca4bc9c031",
+      "acceptance_ids": [
+        "tree_c1"
+      ],
+      "semantic_cases": [
+        "tree_insert_delete_restore",
+        "tree_reject_preserves",
+        "tree_insert_then_reset"
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "tournament_tree",
+      "topic": "锦标赛树",
+      "prompt_sha256": "abdb1b71098767a946ae79c246962c3f2fdb4e1f0d05a37a84268c6ae25bb6ac",
+      "spec_digest": "c6205306b461584fcc25ed94240639f2fb7bafd999396d8d2631dc04826196fc",
+      "acceptance_ids": [
+        "tournament_c1"
+      ],
+      "semantic_cases": [
+        "tournament_non_champion_update_holds",
+        "tournament_new_winner",
+        "tournament_tie_leftmost",
+        "tournament_reject_preserves",
+        "tournament_update_then_reset"
+      ],
+      "metamorphic_cases": [
+        "non_champion_update_keeps_winner",
+        "new_unique_max_changes_winner",
+        "constant_reference_is_detected"
+      ]
+    }
+  ]
+}

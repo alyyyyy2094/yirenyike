@@ -9,3 +9,5 @@
 `audit_response_models.py`：审计 `/api/**` 路由的 `response_model` 覆盖率，基线在 `backend/tests/response_model_baseline.json`；`--write` 更新存量基线，`--check` 拦截新增无模型路由。
 
 `visual_w14_offline_loop.py`：W14 零付费离线最小闭环夹具。执行三示例规格预检、线性双端队列状态派生场景与九场景已知真值故障矩阵（分母分离）、动作权限门、浏览器诊断契约与 Agent 停止反馈探针，并校验白名单日志；模型调用与令牌固定为 0，不接线生产默认路径。
+
+`visual_w14_topics.py`：W14 四代表主题冻结夹具独立验收工具。校验 `fixtures/w14/representative_topics.json` 与清单摘要、四题 TeachingSpec、14 个语义场景、独立属性与 3 个锦标赛变形关系；只读、零模型、零网络。

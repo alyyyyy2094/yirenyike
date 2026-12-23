@@ -16,10 +16,12 @@ MAX_STEPS = 64
 MAX_VIOLATIONS = 32
 MAX_LABEL = 64
 MAX_TREE_NODES = 64
+MAX_TOURNAMENT_LEAVES = 32
 
 FAMILY_LINEAR = "linear_sequence"
 FAMILY_TREE = "tree"
 FAMILY_RECURSION = "recursion"
+FAMILY_TOURNAMENT = "tournament_tree"
 
 
 def _fail(message: str) -> None:
@@ -54,7 +56,7 @@ def _family_of(spec: dict) -> str:
     sem = spec["semantics"]
     family = sem.get("family")
     if family is not None:
-        if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION):
+        if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION, FAMILY_TOURNAMENT):
             _fail("语义族非法")
         return family
     names = {action["name"] for action in spec["actions"]}
@@ -710,11 +712,111 @@ class _RecursionEngine:
         _fail("不支持的语义动作")
 
 
+class _TournamentEngine:
+    def __init__(self, spec: dict) -> None:
+        self.spec = spec
+        sem = spec["semantics"]
+        if sem.get("operation", "max") != "max":
+            _fail("锦标赛运算约定非法")
+        if sem.get("tie", "leftmost") != "leftmost":
+            _fail("锦标赛同值约定非法")
+        self.min_value = sem.get("min_value")
+        self.max_value = sem.get("max_value")
+        if self.min_value is not None and not _is_finite_number(self.min_value):
+            _fail("锦标赛下界非法")
+        if self.max_value is not None and not _is_finite_number(self.max_value):
+            _fail("锦标赛上界非法")
+        if (self.min_value is not None and self.max_value is not None
+                and self.min_value > self.max_value):
+            _fail("锦标赛区间非法")
+        initial = spec["initial_state"]
+        leaves = initial.get("leaves", initial.get("initial_leaves"))
+        if type(leaves) is not list or not 1 <= len(leaves) <= MAX_TOURNAMENT_LEAVES:
+            _fail("锦标赛初始叶值非法")
+        self.initial_leaves = [self._validate_value(item) for item in leaves]
+        self._resolve_initial()
+
+    def _validate_value(self, value: Any) -> int | float:
+        if not _is_finite_number(value):
+            _fail("锦标赛叶值非法")
+        if self.min_value is not None and value < self.min_value:
+            _fail("锦标赛叶值低于下界")
+        if self.max_value is not None and value > self.max_value:
+            _fail("锦标赛叶值高于上界")
+        return value
+
+    def _winner(self, leaves: list[Any]) -> tuple[Any, int]:
+        value = max(leaves)
+        return value, leaves.index(value)
+
+    def _render(self, model: dict) -> dict:
+        leaves = _clone(model["leaves"])
+        winner_value, winner_index = self._winner(leaves)
+        values = {
+            "leaves": leaves,
+            "winner_value": winner_value,
+            "winner_index": winner_index,
+            "initial_leaves": _clone(self.initial_leaves),
+        }
+        return self._fill(values)
+
+    def _fill(self, values: dict) -> dict:
+        state: dict[str, Any] = {}
+        initial = self.spec["initial_state"]
+        for name in self.spec["observables"]:
+            if name in values:
+                state[name] = _clone(values[name])
+            elif name in initial:
+                state[name] = _clone(initial[name])
+            else:
+                _fail("可观察字段无法计算")
+        return state
+
+    def _resolve_initial(self) -> None:
+        self._render(self.initial_model())
+
+    def initial_model(self) -> dict:
+        return {"leaves": _clone(self.initial_leaves)}
+
+    def initial_state(self) -> dict:
+        return self._render(self.initial_model())
+
+    def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
+        name = action["name"]
+        if name == "reset":
+            if action["kind"] != "reset":
+                _fail("动作类型与语义不一致")
+            if args:
+                _fail("动作参数非法")
+            return True, self.initial_model(), None
+        if name == "update_leaf":
+            if action["kind"] != "mutation":
+                _fail("动作类型与语义不一致")
+            if set(args) != {"index", "value"}:
+                _fail("动作参数非法")
+            index = args["index"]
+            value = args["value"]
+            if not _is_int(index) or not _is_finite_number(value):
+                _fail("动作参数类型非法")
+            leaves = _clone(model["leaves"])
+            if not 0 <= index < len(leaves):
+                return False, _clone(model), "index_out_of_range"
+            if self.min_value is not None and value < self.min_value:
+                return False, _clone(model), "value_out_of_range"
+            if self.max_value is not None and value > self.max_value:
+                return False, _clone(model), "value_out_of_range"
+            leaves[index] = value
+            return True, {"leaves": leaves}, None
+        _fail("不支持的语义动作")
+
+
 def _engine_for(spec: dict, family: str) -> Any:
     if family == FAMILY_LINEAR:
         return _LinearEngine(spec)
     if family == FAMILY_TREE:
         return _TreeEngine(spec)
+    if family == FAMILY_TOURNAMENT:
+        return _TournamentEngine(spec)
     return _RecursionEngine(spec)
 
 
@@ -906,11 +1008,46 @@ def _recursion_state_checks(state: Any, step: int | None,
     return checks
 
 
+def _tournament_state_checks(state: Any, step: int | None,
+                             engine: _TournamentEngine) -> list[tuple[str, bool, int | None]]:
+    checks: list[tuple[str, bool, int | None]] = []
+    if type(state) is not dict:
+        return [
+            ("tournament_leaves_valid", False, step),
+            ("tournament_winner_matches_leaves", False, step),
+            ("tournament_tie_leftmost", False, step),
+        ]
+    leaves = state.get("leaves")
+    valid = (
+        type(leaves) is list and 1 <= len(leaves) <= MAX_TOURNAMENT_LEAVES
+        and all(_is_finite_number(value) for value in leaves)
+    )
+    checks.append(("tournament_leaves_valid", valid, step))
+    if valid:
+        expected_value, expected_index = engine._winner(leaves)
+        checks.append((
+            "tournament_winner_matches_leaves",
+            _is_finite_number(state.get("winner_value")) and state.get("winner_value") == expected_value,
+            step,
+        ))
+        checks.append((
+            "tournament_tie_leftmost",
+            type(state.get("winner_index")) is int and state.get("winner_index") == expected_index,
+            step,
+        ))
+    else:
+        checks.append(("tournament_winner_matches_leaves", False, step))
+        checks.append(("tournament_tie_leftmost", False, step))
+    return checks
+
+
 def _family_state_checks(family: str, state: Any, step: int | None, engine: Any) -> list[tuple[str, bool, int | None]]:
     if family == FAMILY_LINEAR:
         return _linear_state_checks(state, step, engine)
     if family == FAMILY_TREE:
         return _tree_state_checks(state, step, engine)
+    if family == FAMILY_TOURNAMENT:
+        return _tournament_state_checks(state, step, engine)
     return _recursion_state_checks(state, step, engine)
 
 
@@ -1025,6 +1162,13 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                 restore_ok = (_same_value(state.get("nodes"), engine.initial_nodes)
                               and state.get("root") == engine.initial_root)
                 add("tree_reset_restores_initial", restore_ok, position)
+            elif family == FAMILY_TOURNAMENT:
+                initial_tournament = engine.initial_state()
+                restore_ok = all(
+                    _same_value(state.get(key), initial_tournament.get(key))
+                    for key in ("leaves", "winner_value", "winner_index")
+                )
+                add("tournament_reset_restores_initial", restore_ok, position)
             else:
                 restore_ok = (state.get("call_stack") == [] and state.get("phase") == "idle"
                               and state.get("finished") is False and state.get("last_return") is None)
@@ -1053,6 +1197,11 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
             structure_matches = (_same_value(step["state"].get("nodes"), expected_state.get("nodes"))
                                  and _same_value(step["state"].get("root"), expected_state.get("root")))
             add("tree_structure_matches_semantics", structure_matches, position)
+        elif family == FAMILY_TOURNAMENT:
+            keys = ("leaves", "winner_value", "winner_index")
+            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
+                                for key in keys)
+            add("tournament_state_matches_semantics", state_matches, position)
         else:
             keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
             state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
@@ -1077,6 +1226,11 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
     elif family == FAMILY_TREE:
         add("tree_structure_matches_semantics",
             _same_value(trace["terminal_state"].get("nodes"), expected_terminal.get("nodes")))
+    elif family == FAMILY_TOURNAMENT:
+        keys = ("leaves", "winner_value", "winner_index")
+        add("tournament_state_matches_semantics",
+            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
+                for key in keys))
     else:
         keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
         add("recursion_state_matches_semantics",
