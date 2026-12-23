@@ -817,7 +817,9 @@ def _engine_for(spec: dict, family: str) -> Any:
         return _TreeEngine(spec)
     if family == FAMILY_TOURNAMENT:
         return _TournamentEngine(spec)
-    return _RecursionEngine(spec)
+    if family == FAMILY_RECURSION:
+        return _RecursionEngine(spec)
+    _fail("语义族无法确定")
 
 
 def _selected_observables(spec: dict, action: dict, accepted: bool, is_last: bool) -> list[str]:

@@ -1,0 +1,1919 @@
+{
+  "schema": "visual_w14_extension_topics.v1",
+  "version": 1,
+  "scope": "W14 零付费扩展夹具：在不改动现有语义引擎与共享协议的前提下，补充 5 个开发期扩展主题（栈、双栈队列、循环队列、递归阶乘、可编辑二叉树）。全部为合成教学数据，不含真实学生数据，不调用真实模型，不访问网络、容器或数据库。",
+  "topics": [
+    {
+      "id": "stack_lifo",
+      "topic": "栈（后进先出）",
+      "prompt": "设计一个栈教学实验：元素类型为字符串，容量为 4，逻辑顺序左端为队首（front，栈底）、右端为队尾（rear，栈顶），初始自栈底到栈顶为 A、B。只支持在右端（rear，栈顶）入栈、出栈与查看，即 push_rear / pop_rear / peek_rear，以及复位 reset。容量已满时入栈必须明确拒绝并保持原序列；空栈出栈或查看栈顶必须明确拒绝并保持原状态；复位恢复初始 A、B 并清空最近结果。界面必须实时显示当前元素顺序、长度 size 与最近一次出栈或查看的结果 last_result，拒绝时显示保持不变的序列。",
+      "acceptance_ids": [
+        "stack_c1"
+      ],
+      "error_prohibitions": [
+        "不得让入栈或出栈作用在非栈顶端点",
+        "不得在满容量或空栈时静默改变元素序列",
+        "不得把最近一次出栈结果与当前栈顶混淆"
+      ],
+      "independent_method": "W14-A 线性序列状态模型按端点约定逐步演算 push_rear / pop_rear / peek_rear / reset，独立计算终态、拒绝码并核验长度等于元素个数、容量上限与复位恢复；不读取页面实际输出。",
+      "data_seed": "w14-stack-lifo-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "stack_lifo_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：栈（后进先出，开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "linear_sequence",
+          "front": "left",
+          "rear": "right",
+          "capacity": 4,
+          "empty_removal": "reject",
+          "elements": [
+            "string"
+          ]
+        },
+        "initial_state": {
+          "items": [
+            "A",
+            "B"
+          ],
+          "size": 2,
+          "last_result": null,
+          "initial_items": [
+            "A",
+            "B"
+          ]
+        },
+        "actions": [
+          {
+            "name": "push_rear",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "value",
+                "kind": "string",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "当前容量未满（长度小于 4）"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "pop_rear",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "当前栈非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "last_result",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "peek_rear",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "当前栈非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "last_result",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "items": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "逻辑顺序：左端为队首（栈底），右端为队尾（栈顶）"
+          },
+          "size": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_result": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "最近一次出栈或查看栈顶的结果"
+          },
+          "items_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection",
+            "meaning": "拒绝时保持不变的元素序列"
+          },
+          "initial_items": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial",
+            "meaning": "冻结初态元素序列"
+          }
+        },
+        "invariants": [
+          {
+            "id": "size_equals_items_length",
+            "check": "size 始终等于 items 长度",
+            "observables": [
+              "size",
+              "items"
+            ]
+          },
+          {
+            "id": "capacity_not_exceeded",
+            "check": "items 长度不超过容量 4",
+            "observables": [
+              "items"
+            ]
+          },
+          {
+            "id": "empty_removal_preserves_state",
+            "check": "空栈出栈或查看被拒绝且状态保持",
+            "observables": [
+              "items",
+              "size"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "stack_c1",
+            "check": "栈顶入栈、出栈、查看、满容量拒绝、空栈拒绝与复位均符合约定",
+            "observables": [
+              "items",
+              "size",
+              "last_result"
+            ]
+          }
+        ],
+        "presentation": {
+          "front_label": "栈底",
+          "rear_label": "栈顶",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "stack_lifo_frozen.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "push_rear",
+          "args": {
+            "value": "C"
+          }
+        },
+        {
+          "action": "pop_rear",
+          "args": {}
+        },
+        {
+          "action": "peek_rear",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "stack_push_pop_peek",
+          "actions": [
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "C"
+              }
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "D"
+              }
+            },
+            {
+              "action": "peek_rear",
+              "args": {}
+            },
+            {
+              "action": "pop_rear",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "items": [
+              "A",
+              "B",
+              "C"
+            ],
+            "size": 3,
+            "last_result": "D"
+          },
+          "violations": []
+        },
+        {
+          "name": "stack_capacity_reject",
+          "actions": [
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "C"
+              }
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "D"
+              }
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "E"
+              }
+            }
+          ],
+          "expected": {
+            "items": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "size": 4,
+            "last_result": null
+          },
+          "violations": [
+            {
+              "code": "capacity_full",
+              "step": 3
+            }
+          ]
+        },
+        {
+          "name": "stack_empty_removal_and_reset",
+          "actions": [
+            {
+              "action": "pop_rear",
+              "args": {}
+            },
+            {
+              "action": "pop_rear",
+              "args": {}
+            },
+            {
+              "action": "pop_rear",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "items": [
+              "A",
+              "B"
+            ],
+            "size": 2,
+            "last_result": null
+          },
+          "violations": [
+            {
+              "code": "empty_removal_rejected",
+              "step": 3
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "two_stack_queue",
+      "topic": "双栈实现队列",
+      "prompt": "设计一个用双栈实现队列的教学实验：外部行为按先进先出（FIFO）约定，内部可用双栈（入队栈与出队栈）实现，但外部只观察逻辑队列。元素类型为字符串，容量为 4，队首在左（front）、队尾在右（rear），初始自队首到队尾为 A、B。外部只提供 push_rear 入队、pop_front 出队、peek_front 查看队首与 reset 复位。容量已满时入队必须明确拒绝并保持原序列；空队出队或查看队首必须明确拒绝并保持原状态；复位恢复初始 A、B。界面必须实时显示逻辑队列顺序、长度 size 与最近一次出队或查看的结果 last_result，内部双栈的倒换不得改变外部逻辑顺序。",
+      "acceptance_ids": [
+        "two_stack_queue_c1"
+      ],
+      "error_prohibitions": [
+        "不得把外部行为做成后进先出（LIFO）",
+        "不得把内部双栈的中间状态当作外部逻辑序列",
+        "不得在满容量或空队时静默改变元素序列"
+      ],
+      "independent_method": "W14-A 线性序列状态模型按 FIFO 端点约定逐步演算 push_rear / pop_front / peek_front / reset，独立计算终态与拒绝码并核验长度等于元素个数、容量上限与复位恢复；不读取页面实际输出。",
+      "data_seed": "w14-two-stack-queue-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "two_stack_queue_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：双栈实现队列（外部行为 FIFO，开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "linear_sequence",
+          "front": "left",
+          "rear": "right",
+          "capacity": 4,
+          "empty_removal": "reject",
+          "elements": [
+            "string"
+          ]
+        },
+        "initial_state": {
+          "items": [
+            "A",
+            "B"
+          ],
+          "size": 2,
+          "last_result": null,
+          "initial_items": [
+            "A",
+            "B"
+          ]
+        },
+        "actions": [
+          {
+            "name": "push_rear",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "value",
+                "kind": "string",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "当前容量未满（长度小于 4）"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "pop_front",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "当前队列非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "last_result",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "peek_front",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "当前队列非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "last_result",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "items": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "外部逻辑队列顺序：左端为队首（front），右端为队尾（rear）"
+          },
+          "size": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_result": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "最近一次出队或查看队首的结果"
+          },
+          "items_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection",
+            "meaning": "拒绝时保持不变的元素序列"
+          },
+          "initial_items": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial",
+            "meaning": "冻结初态元素序列"
+          }
+        },
+        "invariants": [
+          {
+            "id": "size_equals_items_length",
+            "check": "size 始终等于 items 长度",
+            "observables": [
+              "size",
+              "items"
+            ]
+          },
+          {
+            "id": "capacity_not_exceeded",
+            "check": "items 长度不超过容量 4",
+            "observables": [
+              "items"
+            ]
+          },
+          {
+            "id": "empty_removal_preserves_state",
+            "check": "空队出队或查看被拒绝且状态保持",
+            "observables": [
+              "items",
+              "size"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "two_stack_queue_c1",
+            "check": "按 FIFO 顺序入队、出队、查看，满容量拒绝、空队拒绝与复位均符合约定",
+            "observables": [
+              "items",
+              "size",
+              "last_result"
+            ]
+          }
+        ],
+        "presentation": {
+          "front_label": "队首",
+          "rear_label": "队尾",
+          "inner_structure": "双栈（入队栈与出队栈）",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "two_stack_queue_frozen.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "push_rear",
+          "args": {
+            "value": "C"
+          }
+        },
+        {
+          "action": "pop_front",
+          "args": {}
+        },
+        {
+          "action": "peek_front",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "two_stack_queue_fifo_order",
+          "actions": [
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "C"
+              }
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "D"
+              }
+            },
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "peek_front",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "items": [
+              "B",
+              "C",
+              "D"
+            ],
+            "size": 3,
+            "last_result": "B"
+          },
+          "violations": []
+        },
+        {
+          "name": "two_stack_queue_capacity_reject",
+          "actions": [
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "C"
+              }
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "D"
+              }
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": "E"
+              }
+            }
+          ],
+          "expected": {
+            "items": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "size": 4,
+            "last_result": null
+          },
+          "violations": [
+            {
+              "code": "capacity_full",
+              "step": 3
+            }
+          ]
+        },
+        {
+          "name": "two_stack_queue_empty_removal_and_reset",
+          "actions": [
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "items": [
+              "A",
+              "B"
+            ],
+            "size": 2,
+            "last_result": null
+          },
+          "violations": [
+            {
+              "code": "empty_removal_rejected",
+              "step": 3
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "circular_queue",
+      "topic": "循环队列",
+      "prompt": "设计一个循环队列教学实验：元素类型为数值，容量为 3，队首在左（front）、队尾在右（rear），初始自队首到队尾为 1、2。外部逻辑顺序为先进先出，内部可用固定容量数组配合回绕指针实现，但回绕不得改变逻辑序列。只提供 push_rear 入队、pop_front 出队、peek_front 查看队首与 reset 复位。容量已满时入队必须明确拒绝并保持原序列；空队出队或查看队首必须明确拒绝并保持原状态；复位恢复初始 1、2。界面必须实时显示逻辑队列顺序、长度 size 与最近一次出队或查看的结果 last_result，并遵循外部逻辑顺序与容量约定。",
+      "acceptance_ids": [
+        "circular_queue_c1"
+      ],
+      "error_prohibitions": [
+        "不得让回绕覆盖尚未出队的元素",
+        "不得把内部物理下标顺序当成逻辑队列顺序",
+        "不得在满容量或空队时静默改变元素序列"
+      ],
+      "independent_method": "W14-A 线性序列状态模型按逻辑队首队尾约定逐步演算循环队列的入队、出队、查看与复位，独立计算终态与拒绝码并核验长度等于元素个数、容量上限与复位恢复；不依赖页面自报的下标或快照。",
+      "data_seed": "w14-circular-queue-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "circular_queue_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：循环队列（外部逻辑顺序与容量约定，开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "linear_sequence",
+          "front": "left",
+          "rear": "right",
+          "capacity": 3,
+          "empty_removal": "reject",
+          "elements": [
+            "number"
+          ]
+        },
+        "initial_state": {
+          "items": [
+            1,
+            2
+          ],
+          "size": 2,
+          "last_result": null,
+          "initial_items": [
+            1,
+            2
+          ]
+        },
+        "actions": [
+          {
+            "name": "push_rear",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "value",
+                "kind": "number",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "当前容量未满（长度小于 3）"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "pop_front",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "当前队列非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "last_result",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "peek_front",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "当前队列非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "items",
+                "size",
+                "last_result",
+                "items_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "items",
+                "size",
+                "last_result"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "items": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "逻辑队列顺序：左端为队首（front），右端为队尾（rear），与内部回绕位置无关"
+          },
+          "size": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_result": {
+            "kind": "number",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "最近一次出队或查看队首的结果"
+          },
+          "items_on_rejection": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "on_rejection",
+            "meaning": "拒绝时保持不变的元素序列"
+          },
+          "initial_items": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "initial",
+            "meaning": "冻结初态元素序列"
+          }
+        },
+        "invariants": [
+          {
+            "id": "size_equals_items_length",
+            "check": "size 始终等于 items 长度",
+            "observables": [
+              "size",
+              "items"
+            ]
+          },
+          {
+            "id": "capacity_not_exceeded",
+            "check": "items 长度不超过容量 3",
+            "observables": [
+              "items"
+            ]
+          },
+          {
+            "id": "empty_removal_preserves_state",
+            "check": "空队出队或查看被拒绝且状态保持",
+            "observables": [
+              "items",
+              "size"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "circular_queue_c1",
+            "check": "逻辑入队回绕顺序、出队、查看、满容量拒绝、空队拒绝与复位均符合约定",
+            "observables": [
+              "items",
+              "size",
+              "last_result"
+            ]
+          }
+        ],
+        "presentation": {
+          "front_label": "队首",
+          "rear_label": "队尾",
+          "inner_structure": "固定容量数组加回绕指针",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "circular_queue_frozen.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "push_rear",
+          "args": {
+            "value": 3
+          }
+        },
+        {
+          "action": "pop_front",
+          "args": {}
+        },
+        {
+          "action": "peek_front",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "circular_queue_wraparound_order",
+          "actions": [
+            {
+              "action": "push_rear",
+              "args": {
+                "value": 3
+              }
+            },
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": 4
+              }
+            },
+            {
+              "action": "pop_front",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "items": [
+              3,
+              4
+            ],
+            "size": 2,
+            "last_result": 2
+          },
+          "violations": []
+        },
+        {
+          "name": "circular_queue_capacity_reject",
+          "actions": [
+            {
+              "action": "push_rear",
+              "args": {
+                "value": 3
+              }
+            },
+            {
+              "action": "push_rear",
+              "args": {
+                "value": 4
+              }
+            }
+          ],
+          "expected": {
+            "items": [
+              1,
+              2,
+              3
+            ],
+            "size": 3,
+            "last_result": null
+          },
+          "violations": [
+            {
+              "code": "capacity_full",
+              "step": 2
+            }
+          ]
+        },
+        {
+          "name": "circular_queue_empty_removal_and_reset",
+          "actions": [
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "pop_front",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "items": [
+              1,
+              2
+            ],
+            "size": 2,
+            "last_result": null
+          },
+          "violations": [
+            {
+              "code": "empty_removal_rejected",
+              "step": 3
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "recursion_factorial",
+      "topic": "递归阶乘",
+      "prompt": "设计一个递归阶乘演示：初值输入为 4，递归规则为每次减 1，基例为 1，返回阶段按当前帧乘以子结果合并，限制值域 1 到 6、最大深度 8。每次推进只展示一次函数调用、到达基例、弹栈或父帧消费返回值事件，并显示调用栈、当前值、阶段、最近返回值和来源帧；到达终态后必须标记完成，复位（不带参数或指定新初值）恢复初值 4，越界初值必须明确拒绝并保持原状态。",
+      "acceptance_ids": [
+        "recursion_factorial_c1"
+      ],
+      "error_prohibitions": [
+        "不得把一次返回跳过多个父帧",
+        "不得把未完成帧当成终态",
+        "不得在越界初值时改变已有状态或静默截断"
+      ],
+      "independent_method": "W14-A 有界递归状态模型逐步演算调用入栈、基例到达、弹栈与乘法返回组合，并按独立属性检查核验基例终止、返回传播、深度上限与复位；不依据页面自报状态。",
+      "data_seed": "w14-recursion-factorial-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "recursion_factorial_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：递归阶乘（乘积合并与值域约束，开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "recursion",
+          "operation": "product",
+          "base_case": 1,
+          "step": -1,
+          "start_value": 4,
+          "min_value": 1,
+          "max_value": 6,
+          "max_depth": 8
+        },
+        "initial_state": {
+          "input_value": 4,
+          "call_stack": [],
+          "current": null,
+          "phase": "idle",
+          "last_return": null,
+          "last_return_from": null,
+          "finished": false,
+          "initial_value": 4,
+          "initial_operation": "product"
+        },
+        "actions": [
+          {
+            "name": "advance",
+            "kind": "advance",
+            "params": [],
+            "preconditions": [
+              "尚未到达终态"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "call_stack",
+                "current",
+                "phase",
+                "last_return",
+                "last_return_from"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "call_stack",
+                "current",
+                "phase",
+                "last_return",
+                "last_return_from",
+                "finished"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [
+              {
+                "name": "value",
+                "kind": "number",
+                "required": false
+              }
+            ],
+            "preconditions": [
+              "value 位于允许区间且深度不超限"
+            ],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "input_value",
+                "call_stack",
+                "current",
+                "phase",
+                "last_return",
+                "last_return_from",
+                "finished",
+                "restored_value"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "input_value",
+                "call_stack",
+                "phase",
+                "finished"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "input_value": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "call_stack": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "当前活动调用栈"
+          },
+          "current": {
+            "kind": "number",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "phase": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_return": {
+            "kind": "number",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_return_from": {
+            "kind": "number",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "finished": {
+            "kind": "boolean",
+            "compare": "exact",
+            "timing": "terminal"
+          },
+          "restored_value": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "restore"
+          },
+          "initial_value": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_operation": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          }
+        },
+        "invariants": [
+          {
+            "id": "return_value_propagates",
+            "check": "每次返回结果等于当前帧与子结果按乘法组合",
+            "observables": [
+              "last_return",
+              "last_return_from",
+              "call_stack"
+            ]
+          },
+          {
+            "id": "base_case_terminates",
+            "check": "到达基例后调用栈清空且结果等于阶乘值",
+            "observables": [
+              "call_stack",
+              "finished",
+              "last_return"
+            ]
+          },
+          {
+            "id": "call_depth_bounded",
+            "check": "调用深度不超过约定上限 8",
+            "observables": [
+              "call_stack"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "recursion_factorial_c1",
+            "check": "逐次调用、到达基例 1、逐层乘法返回与父帧消费变量均符合约定；复位恢复初值 4，越界初值被拒绝并保持状态",
+            "observables": [
+              "call_stack",
+              "current",
+              "phase",
+              "last_return",
+              "last_return_from",
+              "finished"
+            ]
+          }
+        ],
+        "presentation": {
+          "animation": "frame-stack",
+          "highlight_return": true
+        },
+        "compatibility": {
+          "state_schema": "recursion_factorial_frozen.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "recursion_factorial_full",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "input_value": 4,
+            "call_stack": [],
+            "current": null,
+            "phase": "done",
+            "last_return": 24,
+            "last_return_from": 4,
+            "finished": true
+          },
+          "violations": []
+        },
+        {
+          "name": "recursion_factorial_reset_restores_start",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "input_value": 4,
+            "call_stack": [],
+            "current": null,
+            "phase": "idle",
+            "last_return": null,
+            "last_return_from": null,
+            "finished": false,
+            "restored_value": 4
+          },
+          "violations": []
+        },
+        {
+          "name": "recursion_factorial_reset_out_of_range",
+          "actions": [
+            {
+              "action": "reset",
+              "args": {
+                "value": 7
+              }
+            }
+          ],
+          "expected": {
+            "input_value": 4,
+            "call_stack": [],
+            "current": null,
+            "phase": "idle",
+            "last_return": null,
+            "last_return_from": null,
+            "finished": false
+          },
+          "violations": [
+            {
+              "code": "parameter_out_of_range",
+              "step": 1
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "editable_tree_alt",
+      "topic": "可编辑二叉树（叶子插入删除）",
+      "prompt": "设计一个可编辑二叉树实验：初始树根为 A，A 的左孩子为 B、右孩子为 C，B 与 C 均为叶子，节点标识唯一，容量为 6。支持向选中父节点的左/右孩子位插入新节点、删除非根叶子、复位；插入已占用孩子位、重复使用节点标识、删除根或非叶子节点必须明确拒绝并保持原树。实时显示前序、中序、后序与节点数，编辑后立即同步。",
+      "acceptance_ids": [
+        "tree_alt_c1"
+      ],
+      "error_prohibitions": [
+        "不得删除根或非叶子节点",
+        "不得重复使用节点标识或覆盖已占用的孩子位",
+        "不得在拒绝操作后改变树结构或遍历结果"
+      ],
+      "independent_method": "W14-A 树结构与三序遍历模型独立计算插入、删除、拒绝与复位后的节点关系与前中后序遍历；不读取页面自报快照值。",
+      "data_seed": "w14-editable-tree-alt-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "editable_tree_alt_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：可编辑二叉树（三节点初始树与叶子插入删除，开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "tree",
+          "tree_kind": "binary",
+          "capacity": 6,
+          "children": [
+            "left",
+            "right"
+          ],
+          "traversal_fields": [
+            "preorder",
+            "inorder",
+            "postorder"
+          ]
+        },
+        "initial_state": {
+          "root": "A",
+          "nodes": {
+            "A": {
+              "left": "B",
+              "right": "C"
+            },
+            "B": {
+              "left": null,
+              "right": null
+            },
+            "C": {
+              "left": null,
+              "right": null
+            }
+          },
+          "node_count": 3,
+          "preorder": [
+            "A",
+            "B",
+            "C"
+          ],
+          "inorder": [
+            "B",
+            "A",
+            "C"
+          ],
+          "postorder": [
+            "B",
+            "C",
+            "A"
+          ],
+          "last_deleted": null,
+          "initial_root": "A",
+          "initial_nodes": {
+            "A": {
+              "left": "B",
+              "right": "C"
+            },
+            "B": {
+              "left": null,
+              "right": null
+            },
+            "C": {
+              "left": null,
+              "right": null
+            }
+          },
+          "initial_node_count": 3
+        },
+        "actions": [
+          {
+            "name": "insert_child",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "parent",
+                "kind": "string",
+                "required": true
+              },
+              {
+                "name": "side",
+                "kind": "enum",
+                "values": [
+                  "left",
+                  "right"
+                ],
+                "required": true
+              },
+              {
+                "name": "label",
+                "kind": "string",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "父节点存在且目标孩子位为空",
+              "标签未被使用且容量未满"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "root",
+                "nodes",
+                "node_count",
+                "preorder",
+                "inorder",
+                "postorder"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "root",
+                "nodes",
+                "node_count",
+                "preorder",
+                "inorder",
+                "postorder"
+              ]
+            }
+          },
+          {
+            "name": "delete_leaf",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "label",
+                "kind": "string",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "目标存在、不是根且为叶子节点"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "root",
+                "nodes",
+                "node_count",
+                "preorder",
+                "inorder",
+                "postorder",
+                "last_deleted"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "root",
+                "nodes",
+                "node_count",
+                "preorder",
+                "inorder",
+                "postorder",
+                "last_deleted"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "root",
+                "nodes",
+                "node_count",
+                "preorder",
+                "inorder",
+                "postorder",
+                "last_deleted"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "root": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "nodes": {
+            "kind": "object",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "节点标签到左右孩子的映射"
+          },
+          "node_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "preorder": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "inorder": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "postorder": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_deleted": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "initial_root": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_nodes": {
+            "kind": "object",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_node_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "initial"
+          }
+        },
+        "invariants": [
+          {
+            "id": "node_count_equals_nodes_length",
+            "check": "node_count 等于 nodes 键数",
+            "observables": [
+              "node_count",
+              "nodes"
+            ]
+          },
+          {
+            "id": "traversals_cover_every_node",
+            "check": "三序均覆盖每个节点且不重复",
+            "observables": [
+              "preorder",
+              "inorder",
+              "postorder",
+              "nodes"
+            ]
+          },
+          {
+            "id": "delete_rejection_preserves_structure",
+            "check": "拒绝删除不改变树结构",
+            "observables": [
+              "root",
+              "nodes",
+              "node_count"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "tree_alt_c1",
+            "check": "左右孩子插入、非根叶子删除、拒绝保持与三序复位均自洽",
+            "observables": [
+              "root",
+              "nodes",
+              "preorder",
+              "inorder",
+              "postorder"
+            ]
+          }
+        ],
+        "presentation": {
+          "layout": "vertical",
+          "node_style": "circle"
+        },
+        "compatibility": {
+          "state_schema": "editable_tree_alt_frozen.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "insert_child",
+          "args": {
+            "parent": "B",
+            "side": "left",
+            "label": "D"
+          }
+        },
+        {
+          "action": "delete_leaf",
+          "args": {
+            "label": "D"
+          }
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "tree_alt_insert_then_delete_leaf",
+          "actions": [
+            {
+              "action": "insert_child",
+              "args": {
+                "parent": "B",
+                "side": "left",
+                "label": "D"
+              }
+            },
+            {
+              "action": "delete_leaf",
+              "args": {
+                "label": "D"
+              }
+            }
+          ],
+          "expected": {
+            "root": "A",
+            "node_count": 3,
+            "preorder": [
+              "A",
+              "B",
+              "C"
+            ],
+            "inorder": [
+              "B",
+              "A",
+              "C"
+            ],
+            "postorder": [
+              "B",
+              "C",
+              "A"
+            ],
+            "last_deleted": "D"
+          },
+          "violations": []
+        },
+        {
+          "name": "tree_alt_reject_preserves_tree",
+          "actions": [
+            {
+              "action": "insert_child",
+              "args": {
+                "parent": "B",
+                "side": "left",
+                "label": "D"
+              }
+            },
+            {
+              "action": "insert_child",
+              "args": {
+                "parent": "B",
+                "side": "left",
+                "label": "E"
+              }
+            },
+            {
+              "action": "insert_child",
+              "args": {
+                "parent": "B",
+                "side": "right",
+                "label": "D"
+              }
+            },
+            {
+              "action": "delete_leaf",
+              "args": {
+                "label": "A"
+              }
+            },
+            {
+              "action": "delete_leaf",
+              "args": {
+                "label": "B"
+              }
+            }
+          ],
+          "expected": {
+            "root": "A",
+            "node_count": 4,
+            "preorder": [
+              "A",
+              "B",
+              "D",
+              "C"
+            ],
+            "inorder": [
+              "D",
+              "B",
+              "A",
+              "C"
+            ],
+            "postorder": [
+              "D",
+              "B",
+              "C",
+              "A"
+            ],
+            "last_deleted": null
+          },
+          "violations": [
+            {
+              "code": "slot_occupied",
+              "step": 2
+            },
+            {
+              "code": "duplicate_label",
+              "step": 3
+            },
+            {
+              "code": "delete_root_rejected",
+              "step": 4
+            },
+            {
+              "code": "non_leaf_delete_rejected",
+              "step": 5
+            }
+          ]
+        },
+        {
+          "name": "tree_alt_insert_then_reset",
+          "actions": [
+            {
+              "action": "insert_child",
+              "args": {
+                "parent": "B",
+                "side": "left",
+                "label": "D"
+              }
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "root": "A",
+            "node_count": 3,
+            "preorder": [
+              "A",
+              "B",
+              "C"
+            ],
+            "inorder": [
+              "B",
+              "A",
+              "C"
+            ],
+            "postorder": [
+              "B",
+              "C",
+              "A"
+            ],
+            "last_deleted": null
+          },
+          "violations": []
+        }
+      ],
+      "metamorphic_cases": []
+    }
+  ]
+}
