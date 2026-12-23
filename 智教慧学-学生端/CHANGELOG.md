@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-23 feat: 为 W14 线性语义族增加可选 ring 模式与循环队列内部回绕零付费验证（slots/head/tail/count/wrap_count，后端视觉 1370 通过），并刷新清单至候选 232707a7。
 - 2026-12-23 feat: 新增 W14 零付费 5 扩展主题夹具与 9 主题 × 7 场景失败矩阵验证（63/63 通过，0 模型/网络/容器/令牌），并记录语义族扩展方案。
 - 2026-12-23 test: 第三轮 4 任务 C-only 最小闭环 smoke 4/4 ready（5 调用/46,006 令牌/1 修复/0 未知令牌，可编辑二叉树一次 repair 通过），保留证据与边界。
 - 2026-12-23 test: 第二轮 4 任务 C-only 最小闭环 smoke 2/4 ready（双端队列/锦标赛树首过，递归 evidence_incomplete、可编辑二叉树 repair 503 invalidvisualoutput:contract），保留证据并记录 repair 计量缺口。
