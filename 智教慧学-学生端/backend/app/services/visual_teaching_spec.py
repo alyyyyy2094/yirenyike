@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import math
-from typing import Any
+from typing import Any, NamedTuple
 
 from app.services import visual_w14_contracts as contracts
 
@@ -2311,12 +2311,73 @@ def _family_state_checks(family: str, state: Any, step: int | None, engine: Any)
         return _graph_state_checks(state, step, engine)
     return _recursion_state_checks(state, step, engine)
 
+class _ReplayRule(NamedTuple):
+    """逐步与终态共用同一投影，累计量仅在非复位动作检查。"""
+
+    code: str
+    fields: tuple[str, ...]
+    counter_code: str = ""
+    counters: tuple[str, ...] = ()
+
+    def matches(self, actual: dict, expected: dict) -> bool:
+        return all(_same_value(actual.get(k), expected.get(k)) for k in self.fields)
+
+    def monotonic(self, previous: dict, current: dict) -> bool:
+        for key in self.counters:
+            before, after = previous.get(key), current.get(key)
+            if type(before) is not int or type(after) is not int or after < before:
+                return False
+        return True
+
+
+def _replay_rule(family: str, engine: Any) -> _ReplayRule:
+    if family == FAMILY_LINEAR:
+        if engine.ring_mode:
+            return _ReplayRule("linear_items_match_semantics", ("items",),
+                               "ring_wrap_count_monotonic", ("wrap_count",))
+        return _ReplayRule("linear_items_match_semantics", ("items",))
+    if family == FAMILY_TREE:
+        return _ReplayRule("tree_structure_matches_semantics", ("nodes", "root"))
+    if family == FAMILY_TOURNAMENT:
+        return _ReplayRule("tournament_state_matches_semantics",
+                           ("leaves", "winner_value", "winner_index"))
+    if family == FAMILY_MULTI_STACK:
+        if engine.mode == "shared":
+            return _ReplayRule("multi_stack_state_matches_semantics", (
+                "slots", "stack_a", "stack_b", "size_a", "size_b",
+                "count", "top_a", "top_b", "last_result"))
+        return _ReplayRule("queue_adapter_state_matches_semantics", (
+            "in_stack", "out_stack", "items", "size", "in_size", "out_size",
+            "transfer_count", "last_result"), "queue_adapter_transfer_count_monotonic",
+            ("transfer_count",))
+    if family == FAMILY_SORTING:
+        return _ReplayRule("sorting_state_matches_semantics", (
+            "keys", "labels", "size", "algorithm", "done", "is_sorted",
+            "compare_count", "swap_count", "last_action", "pass_index", "cursor", "min_index"),
+            "sorting_counts_monotonic", ("compare_count", "swap_count"))
+    if family == FAMILY_HASH_TABLE:
+        return _ReplayRule("hash_state_matches_semantics", (
+            "capacity", "states", "keys", "values", "size", "tombstone_count",
+            "last_result", "last_action", "probes", "probe_count"),
+            "hash_probe_count_monotonic", ("probe_count",))
+    if family == FAMILY_GRAPH:
+        return _ReplayRule("graph_state_matches_semantics", (
+            "adjacency", "traversal", "start", "directed", "frontier",
+            "visited", "last_visited", "step_count", "done"),
+            "graph_step_count_monotonic", ("step_count",))
+    if family == FAMILY_RECURSION:
+        return _ReplayRule("recursion_state_matches_semantics", (
+            "call_stack", "current", "phase", "last_return", "last_return_from", "finished"))
+    _fail("语义族无法确定")
+
+
 
 def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
     """独立检查语义轨迹与规格不变量，不输出原值、原文或快照内容。"""
     contracts.validate_teaching_spec(spec)
     family = _family_of(spec)
     engine = _engine_for(spec, family)
+    rule = _replay_rule(family, engine)
     digest = contracts.teaching_spec_digest(spec)
     if type(trace) is not dict:
         return [{"code": "trace_structure_valid", "holds": False, "step": None}]
@@ -2469,89 +2530,9 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                 propagation_ok = expected_return is not None and _same_value(state.get("last_return"), expected_return)
                 add("recursion_return_propagation", propagation_ok, position)
 
-        if family == FAMILY_LINEAR:
-            add("linear_items_match_semantics",
-                _same_value(step["state"].get("items"), expected_state.get("items")), position)
-            if engine.ring_mode and action["name"] != "reset":
-                previous_wrap = previous_expected_state.get("wrap_count", 0)
-                current_wrap = step["state"].get("wrap_count")
-                add("ring_wrap_count_monotonic",
-                    type(previous_wrap) is int and type(current_wrap) is int
-                    and current_wrap >= previous_wrap, position)
-        elif family == FAMILY_TREE:
-            structure_matches = (_same_value(step["state"].get("nodes"), expected_state.get("nodes"))
-                                 and _same_value(step["state"].get("root"), expected_state.get("root")))
-            add("tree_structure_matches_semantics", structure_matches, position)
-        elif family == FAMILY_TOURNAMENT:
-            keys = ("leaves", "winner_value", "winner_index")
-            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
-                                for key in keys)
-            add("tournament_state_matches_semantics", state_matches, position)
-        elif family == FAMILY_MULTI_STACK:
-            if engine.mode == "shared":
-                keys = ("slots", "stack_a", "stack_b", "size_a", "size_b",
-                        "count", "top_a", "top_b", "last_result")
-                state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
-                                    for key in keys)
-                add("multi_stack_state_matches_semantics", state_matches, position)
-            else:
-                keys = ("in_stack", "out_stack", "items", "size", "in_size",
-                        "out_size", "transfer_count", "last_result")
-                state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
-                                    for key in keys)
-                add("queue_adapter_state_matches_semantics", state_matches, position)
-                if action["name"] != "reset":
-                    previous_transfer = previous_expected_state.get("transfer_count", 0)
-                    current_transfer = step["state"].get("transfer_count")
-                    add("queue_adapter_transfer_count_monotonic",
-                        type(previous_transfer) is int and type(current_transfer) is int
-                        and current_transfer >= previous_transfer, position)
-        elif family == FAMILY_SORTING:
-            keys = ("keys", "labels", "size", "algorithm", "done", "is_sorted",
-                    "compare_count", "swap_count", "last_action", "pass_index",
-                    "cursor", "min_index")
-            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
-                                for key in keys)
-            add("sorting_state_matches_semantics", state_matches, position)
-            if action["name"] != "reset":
-                previous_compare = previous_expected_state.get("compare_count", 0)
-                current_compare = step["state"].get("compare_count")
-                previous_swap = previous_expected_state.get("swap_count", 0)
-                current_swap = step["state"].get("swap_count")
-                add("sorting_counts_monotonic",
-                    type(previous_compare) is int and type(current_compare) is int
-                    and type(previous_swap) is int and type(current_swap) is int
-                    and current_compare >= previous_compare and current_swap >= previous_swap,
-                    position)
-        elif family == FAMILY_HASH_TABLE:
-            keys = ("capacity", "states", "keys", "values", "size", "tombstone_count",
-                    "last_result", "last_action", "probes", "probe_count")
-            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
-                                for key in keys)
-            add("hash_state_matches_semantics", state_matches, position)
-            if action["name"] != "reset":
-                previous_probes = previous_expected_state.get("probe_count", 0)
-                current_probes = step["state"].get("probe_count")
-                add("hash_probe_count_monotonic",
-                    type(previous_probes) is int and type(current_probes) is int
-                    and current_probes >= previous_probes, position)
-        elif family == FAMILY_GRAPH:
-            keys = ("adjacency", "traversal", "start", "directed", "frontier",
-                    "visited", "last_visited", "step_count", "done")
-            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
-                                for key in keys)
-            add("graph_state_matches_semantics", state_matches, position)
-            if action["name"] != "reset":
-                previous_steps = previous_expected_state.get("step_count", 0)
-                current_steps = step["state"].get("step_count")
-                add("graph_step_count_monotonic",
-                    type(previous_steps) is int and type(current_steps) is int
-                    and current_steps >= previous_steps, position)
-        else:
-            keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
-            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
-                                for key in keys)
-            add("recursion_state_matches_semantics", state_matches, position)
+        add(rule.code, rule.matches(step["state"], expected_state), position)
+        if rule.counters and action["name"] != "reset":
+            add(rule.counter_code, rule.monotonic(previous_expected_state, step["state"]), position)
         for code, holds, label in _family_state_checks(family, step["state"], position, engine):
             add(code, holds, label)
 
@@ -2565,53 +2546,10 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
     add("rejection_side_effects_absent", rejections_preserved)
     for code, holds, step in _family_state_checks(family, trace["terminal_state"], None, engine):
         add(code, holds, step)
-    if family == FAMILY_LINEAR:
-        add("linear_items_match_semantics",
-            _same_value(trace["terminal_state"].get("items"), expected_terminal.get("items")))
-    elif family == FAMILY_TREE:
-        add("tree_structure_matches_semantics",
-            _same_value(trace["terminal_state"].get("nodes"), expected_terminal.get("nodes")))
-    elif family == FAMILY_TOURNAMENT:
-        keys = ("leaves", "winner_value", "winner_index")
-        add("tournament_state_matches_semantics",
-            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
-                for key in keys))
-    elif family == FAMILY_MULTI_STACK:
-        if engine.mode == "shared":
-            keys = ("slots", "stack_a", "stack_b", "size_a", "size_b",
-                    "count", "top_a", "top_b", "last_result")
-            add("multi_stack_state_matches_semantics",
-                all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
-                    for key in keys))
-        else:
-            keys = ("in_stack", "out_stack", "items", "size", "in_size",
-                    "out_size", "transfer_count", "last_result")
-            add("queue_adapter_state_matches_semantics",
-                all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
-                    for key in keys))
-    elif family == FAMILY_SORTING:
-        keys = ("keys", "labels", "size", "algorithm", "done", "is_sorted",
-                "compare_count", "swap_count", "last_action", "pass_index",
-                "cursor", "min_index")
-        add("sorting_state_matches_semantics",
-            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
-                for key in keys))
-    elif family == FAMILY_HASH_TABLE:
-        keys = ("capacity", "states", "keys", "values", "size", "tombstone_count",
-                "last_result", "last_action", "probes", "probe_count")
-        add("hash_state_matches_semantics",
-            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
-                for key in keys))
-    elif family == FAMILY_GRAPH:
-        keys = ("adjacency", "traversal", "start", "directed", "frontier",
-                "visited", "last_visited", "step_count", "done")
-        add("graph_state_matches_semantics",
-            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
-                for key in keys))
-    else:
-        keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
-        add("recursion_state_matches_semantics",
-            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key)) for key in keys))
+    # 树终态的结构诊断沿用节点投影，根节点由完整终态比较覆盖。
+    if family == FAMILY_TREE:
+        rule = _ReplayRule(rule.code, ("nodes",))
+    add(rule.code, rule.matches(trace["terminal_state"], expected_terminal))
     if not replay_ok:
         add("trace_replay_complete", False)
     return checks
