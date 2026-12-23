@@ -15,3 +15,5 @@
 `visual_w14_paid_manifest.py`：W14 四题付费运行清单生成与零模型预检工具。`build` 冻结 12 个 A/B/C 请求、C 契约与语义用例绑定、候选摘要、模型/环境、预算、计价口径和停止条件；`check --preflight` 校验清单完整性与本机镜像摘要，保持 `execution_allowed=false` 直到用户确认；不读取模型凭据、不调用模型。
 
 `visual_w14_paid_run.py`：W14 12 任务付费执行器与零付费清单回放。`replay` 用固定模型替身、合成浏览器经真实 `visual_pipeline.generate` 消费清单，零真实模型/网络/容器；`run --execute --confirm-paid-screen` 按清单逐题路由执行、累计单题/每组/整批预算、记录停止条件与白名单日志，要求计价口径确认与 Agent/镜像预检；默认不执行付费调用。
+
+`visual_w14_minimal_loop.py`：W14 最小闭环原型。绕过旧多阶段模型测试链，仅执行一次 compose（页面错误且仲裁允许时最多一次 repair），由 TeachingSpec 自动生成 `#w14_<动作>_<参数>` 控件用例与独立终态预期，再经抓取浏览器结果与 W14-A/B 仲裁；`replay` 对 4 个 C 主题零付费验证并输出合成调用/阶段清单。
