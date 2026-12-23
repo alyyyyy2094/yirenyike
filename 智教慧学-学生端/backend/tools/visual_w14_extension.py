@@ -56,6 +56,26 @@ def _load_topics() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     return frozen_by_id, extension_by_id, extension
 
 
+def derive_spec(template: dict, semantics: dict, inputs: dict) -> dict:
+    """从可信模板重建初态，保留原字段范围，禁止把上一个案例的状态带进来。"""
+    spec = copy.deepcopy(template)
+    spec["semantics"].update(copy.deepcopy(semantics))
+    family = visual_teaching_spec._family_of(template)
+    if visual_teaching_spec._family_of(spec) != family:
+        raise ValueError("变体必须沿用模板语义族")
+    fields = tuple(spec["initial_state"])
+    spec["initial_state"] = copy.deepcopy(inputs)
+
+    engine = visual_teaching_spec._engine_for(spec, family)
+    state = engine.initial_state()
+    for key, value in inputs.items():
+        if key not in fields or not visual_teaching_spec._same_value(value, state[key]):
+            raise ValueError("初态输入与模板或语义不一致")
+    spec["initial_state"] = {key: state[key] for key in fields}
+    contracts.validate_teaching_spec(spec)
+    return spec
+
+
 def _contract_for(topic: dict[str, Any]) -> dict[str, Any]:
     spec = topic["spec"]
     contracts.validate_teaching_spec(spec)
