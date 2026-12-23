@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-23 test: 第三轮 4 任务 C-only 最小闭环 smoke 4/4 ready（5 调用/46,006 令牌/1 修复/0 未知令牌，可编辑二叉树一次 repair 通过），保留证据与边界。
 - 2026-12-23 test: 第二轮 4 任务 C-only 最小闭环 smoke 2/4 ready（双端队列/锦标赛树首过，递归 evidence_incomplete、可编辑二叉树 repair 503 invalidvisualoutput:contract），保留证据并记录 repair 计量缺口。
 - 2026-12-23 fix: 补齐确定性多字段预期差异映射、最小闭环 repair 完整制品提示与失败调用计量，重建付费/smoke 清单至候选 efc8f4d0/a7e0f6d8。
 - 2026-12-23 fix: 收敛 W14 最小闭环控件协议与浏览器失败映射，零付费 4 主题回放 4/4 ready 并覆盖四类确定性失败。
