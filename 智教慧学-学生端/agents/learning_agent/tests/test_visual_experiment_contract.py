@@ -68,6 +68,42 @@ class VisualExperimentContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("snapshot_fields", compose)
         self.assertIn("items", compose)
 
+    async def test_control_protocol_marker_adds_only_minimal_loop_controls(self):
+        slot = {
+            "id": "s1", "section_id": "main", "delivery": "canvas", "form": "队列实验",
+            "required_actions": ["点击"], "acceptance": [{"id": "a", "check": "检查队列"}],
+            "evidence_refs": [], "state_schema": "custom", "risk": "low",
+        }
+        base = dict(
+            student_id="42", instruction="队列实验", source={"kind": "workspace"},
+            mode="explicit", slot=slot, plan_hash="abc",
+            context={"experiment_contract": CONTRACT},
+        )
+
+        class Capture:
+            def __init__(self):
+                self.prompt = ""
+
+            async def complete(self, messages, **kwargs):
+                self.prompt = messages[0]["content"]
+                return SimpleNamespace(
+                    content=json.dumps({
+                        "title": "队列实验",
+                        "snapshot_fields": CONTRACT["snapshot_fields"],
+                        "html": '<button id="w14_push_front">插入</button>',
+                    }),
+                    prompt_tokens=1, completion_tokens=1,
+                )
+
+        for marker, expected in ((None, False), ("w14_controls_v1", True)):
+            request_data = dict(base)
+            if marker is not None:
+                request_data["context"] = {**base["context"], "experiment_control_protocol": marker}
+            transport = Capture()
+            await run_app(ModelSettings(api_key=SecretStr("test")), "compose",
+                          Request(**request_data), transport=transport)
+            self.assertEqual('id="w14_<动作名>"' in transport.prompt, expected)
+
     async def test_run_app_sends_contract_prompt_for_tests_phase(self):
         slot = {
             "id": "s1", "section_id": "main", "delivery": "canvas", "form": "队列实验",

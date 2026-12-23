@@ -34,6 +34,10 @@ def test_replay_manifest_consumes_all_twelve_tasks_zero_paid():
     assert report["route_groups"]["a"]["ready"] == 4
     assert report["route_groups"]["b"]["ready"] == 4
     assert report["route_groups"]["c"]["ready"] == 4
+    assert report["totals"]["unknown_tokens"] is None
+    assert all("complete_success" in item and item["complete_success"] is False
+               for item in report["tasks"])
+    assert all(item["unknown"] is False for item in report["tasks"])
     assert len(report["logs"]) == 12
     for log in report["logs"]:
         contracts.validate_log_record(log)

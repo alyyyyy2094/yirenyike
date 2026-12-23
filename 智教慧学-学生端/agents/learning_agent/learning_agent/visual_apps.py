@@ -781,6 +781,11 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
     if phase == "compose" and request.issues:
         prompt += _COMPOSE_RETRY
     prompt += _experiment_contract_prompt(phase, experiment_contract)
+    if (phase in {"compose", "repair"} and isinstance(request.context, dict)
+            and request.context.get("experiment_control_protocol") == "w14_controls_v1"):
+        prompt += ("本次采用 W14 最小闭环控件协议：每个动作提供按钮 id=\"w14_<动作名>\"，"
+                   "每个参数提供输入框 id=\"w14_<动作名>_<参数名>\"；点击按钮时读取对应参数输入并执行；"
+                   "不要更改这些 id。")
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],

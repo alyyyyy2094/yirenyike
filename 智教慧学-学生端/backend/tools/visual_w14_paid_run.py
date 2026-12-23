@@ -12,6 +12,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +40,15 @@ def _safe_int(value: Any, default: int = 0) -> int:
     if type(value) is int and value >= 0:
         return value
     return default
+
+
+def _failure_code(exc: Exception, base: str) -> str:
+    for attr in ("reason", "category", "contract_detail"):
+        detail = getattr(exc, attr, None)
+        if (isinstance(detail, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,32}", detail)
+                and detail not in {"unknown", "none"}):
+            return f"{base}:{detail}"
+    return base
 
 
 def _normalise_usage(usage: Any) -> dict[str, int | None]:
@@ -145,7 +155,8 @@ async def execute_manifest(manifest: dict[str, Any], worker: Any, *, mode: str) 
     from app.services import visual_w14_contracts as contracts
 
     started_at = datetime.now(timezone.utc).isoformat()
-    totals = {"calls": 0, "tokens": 0, "repairs": 0, "unknown_tokens": 0}
+    totals: dict[str, Any] = {"calls": 0, "tokens": 0, "repairs": 0, "unknown_tokens": 0}
+    unknown_token_seen = False
     groups = _route_totals()
     results: list[dict[str, Any]] = []
     logs: list[dict[str, Any]] = []
@@ -177,14 +188,10 @@ async def execute_manifest(manifest: dict[str, Any], worker: Any, *, mode: str) 
             "unknown_tokens": outcome.get("unknown_tokens"),
         })
         outcome = {**_empty_outcome(), **outcome, **usage}
-        if outcome["unknown_tokens"] is None:
-            outcome["unknown"] = True
         if outcome.get("failure_class") == "infrastructure_error":
             outcome["status"] = "infrastructure_event"
         if outcome["status"] == "ready" and outcome.get("repairs", 0) == 0:
             outcome["first_success"] = True
-        if outcome["status"] == "ready" and outcome.get("complete_success") is not False:
-            outcome["complete_success"] = True
         result = _make_task_result(task, outcome)
         results.append(result)
         log = _make_task_log(manifest, task, outcome)
@@ -198,6 +205,8 @@ async def execute_manifest(manifest: dict[str, Any], worker: Any, *, mode: str) 
             groups[route][key] += outcome[key]
         if type(outcome["unknown_tokens"]) is int:
             totals["unknown_tokens"] += outcome["unknown_tokens"]
+        else:
+            unknown_token_seen = True
         if outcome.get("stop_route"):
             stopped_routes.add(outcome["stop_route"])
             stop_events.append({"stop_id": "c_binding_mismatch", "route": outcome["stop_route"],
@@ -214,6 +223,8 @@ async def execute_manifest(manifest: dict[str, Any], worker: Any, *, mode: str) 
             batch_stop = "whole_batch_budget"
             stop_events.append({"stop_id": "whole_batch_budget", "route": None,
                                 "task_id": task["task_id"], "order": task["order"]})
+    if unknown_token_seen:
+        totals["unknown_tokens"] = None
     ready_count = sum(1 for item in results if item["status"] == "ready")
     summary = {
         "schema": REPLAY_SCHEMA if mode == "replay" else RUN_SCHEMA,
@@ -505,7 +516,7 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
             if isinstance(verification.get("reference_coverage"), dict) else None,
             "arbitration_actions": actions,
             "first_success": status == "ready" and usage["repairs"] == 0,
-            "complete_success": status == "ready",
+            "complete_success": False,
             "expected_arbitration": ({"actions": actions, "faults": faults, "all_hold": w14.get("all_hold")}
                                      if w14 else None),
         })
@@ -536,8 +547,8 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
             message_code = "verification_unavailable" if cls == "VerificationUnavailable" else "infrastructure_error"
         elif cls in {"RegressionBlocked", "OracleConflict", "ReferenceConflict", "RepeatedArtifact",
                      "ActionFailure", "InvalidVisualOutput", "ValueError"}:
-            failure_class = "pipeline_stop"
-            message_code = cls.lower()[:64]
+            failure_class = "invalid_output" if cls == "InvalidVisualOutput" else "pipeline_stop"
+            message_code = _failure_code(exc, cls.lower()[:64])
         last_arb = None
         for event in reversed(state["events"]):
             if event.get("arbitration"):
@@ -670,7 +681,7 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
             "reference_coverage": coverage.get("status") if isinstance(coverage, dict) else None,
             "arbitration_actions": actions,
             "first_success": status == "ready" and usage["repairs"] == 0,
-            "complete_success": status == "ready",
+            "complete_success": False,
         })
     except asyncio.TimeoutError:
         usage = _normalise_usage(usage_holder)
@@ -705,6 +716,10 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
             failure_class = "infrastructure_error"
             infra = True
             message_code = "verification_unavailable" if cls == "VerificationUnavailable" else "infrastructure_error"
+        elif cls in {"RegressionBlocked", "OracleConflict", "ReferenceConflict", "RepeatedArtifact",
+                     "ActionFailure", "InvalidVisualOutput", "ValueError"}:
+            failure_class = "invalid_output" if cls == "InvalidVisualOutput" else "pipeline_stop"
+            message_code = _failure_code(exc, cls.lower()[:64])
         last_arb = None
         for event in reversed(state["events"]):
             if event.get("arbitration"):
