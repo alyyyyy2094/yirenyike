@@ -22,6 +22,7 @@ FAMILY_LINEAR = "linear_sequence"
 FAMILY_TREE = "tree"
 FAMILY_RECURSION = "recursion"
 FAMILY_TOURNAMENT = "tournament_tree"
+FAMILY_MULTI_STACK = "multi_stack"
 
 
 def _fail(message: str) -> None:
@@ -56,7 +57,8 @@ def _family_of(spec: dict) -> str:
     sem = spec["semantics"]
     family = sem.get("family")
     if family is not None:
-        if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION, FAMILY_TOURNAMENT):
+        if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION,
+                          FAMILY_TOURNAMENT, FAMILY_MULTI_STACK):
             _fail("语义族非法")
         return family
     names = {action["name"] for action in spec["actions"]}
@@ -66,6 +68,8 @@ def _family_of(spec: dict) -> str:
         return FAMILY_TREE
     if "advance" in names:
         return FAMILY_RECURSION
+    if names & {"push_a", "push_b", "enqueue"}:
+        return FAMILY_MULTI_STACK
     _fail("语义族无法确定")
 
 
@@ -884,6 +888,263 @@ class _TournamentEngine:
         _fail("不支持的语义动作")
 
 
+class _MultiStackEngine:
+    def __init__(self, spec: dict) -> None:
+        self.spec = spec
+        sem = spec["semantics"]
+        self.mode = sem.get("mode")
+        if self.mode not in ("shared", "queue_adapter"):
+            _fail("多栈模式非法")
+        capacity = sem.get("capacity")
+        if not _is_int(capacity) or not 1 <= capacity <= MAX_STEPS:
+            _fail("多栈容量约定非法")
+        self.capacity = capacity
+        elements = sem.get("elements", ["string"])
+        if type(elements) is not list or len(elements) != 1 or elements[0] not in ("string", "number", "any"):
+            _fail("元素类型约定非法")
+        self.element_kind = elements[0]
+        initial = spec["initial_state"]
+        self.initial_result = self._initial_result(initial)
+        if self.mode == "shared":
+            raw_a = initial.get("stack_a", initial.get("initial_stack_a", []))
+            raw_b = initial.get("stack_b", initial.get("initial_stack_b", []))
+            if type(raw_a) is not list or type(raw_b) is not list:
+                _fail("初始共享栈状态非法")
+            self.initial_a = [self._validate_element(item) for item in raw_a]
+            self.initial_b = [self._validate_element(item) for item in raw_b]
+            if len(self.initial_a) + len(self.initial_b) > self.capacity:
+                _fail("初始状态超过容量")
+            self.initial_slots = self._shared_slots(self.initial_a, self.initial_b)
+        else:
+            raw_in = initial.get("in_stack", initial.get("initial_in_stack", []))
+            raw_out = initial.get("out_stack", initial.get("initial_out_stack", []))
+            if type(raw_in) is not list or type(raw_out) is not list:
+                _fail("初始双栈状态非法")
+            self.initial_in = [self._validate_element(item) for item in raw_in]
+            self.initial_out = [self._validate_element(item) for item in raw_out]
+            if len(self.initial_in) + len(self.initial_out) > self.capacity:
+                _fail("初始状态超过容量")
+            initial_transfer = initial.get("transfer_count", 0)
+            if not _is_int(initial_transfer) or initial_transfer < 0:
+                _fail("初始转移次数非法")
+            self.initial_transfer = initial_transfer
+        initial_state = self._render(self.initial_model())
+        for name, value in initial_state.items():
+            if name in initial and not _same_value(initial[name], value):
+                _fail("初始状态与语义不一致")
+
+    def _initial_result(self, initial: dict) -> Any:
+        for key in ("last_result", "removed_value", "result", "last_value"):
+            if key in initial:
+                return _clone(initial[key])
+        return None
+
+    def _validate_element(self, value: Any) -> Any:
+        if self.element_kind == "string":
+            ok = type(value) is str and 1 <= len(value) <= MAX_LABEL
+        elif self.element_kind == "number":
+            ok = _is_finite_number(value)
+        else:
+            ok = value is None or (type(value) in (str, int, float, bool) and
+                                   (type(value) is not float or math.isfinite(value)))
+        if not ok:
+            _fail("元素类型非法")
+        return _clone(value)
+
+    def _shared_slots(self, stack_a: list, stack_b: list) -> list:
+        gap = self.capacity - len(stack_a) - len(stack_b)
+        return _clone(stack_a) + [None] * gap + list(reversed(_clone(stack_b)))
+
+    def _render(self, model: dict) -> dict:
+        result = _clone(model["result"])
+        if self.mode == "shared":
+            slots = _clone(model["slots"])
+            size_a = model["size_a"]
+            size_b = model["size_b"]
+            stack_a = _clone(slots[:size_a])
+            stack_b = list(reversed(_clone(slots[self.capacity - size_b:]))) if size_b else []
+            values = {
+                "slots": slots,
+                "stack_a": stack_a,
+                "stack_b": stack_b,
+                "size_a": size_a,
+                "size_b": size_b,
+                "count": size_a + size_b,
+                "top_a": size_a - 1,
+                "top_b": self.capacity - size_b,
+                "last_result": result,
+                "result": result,
+                "removed_value": result,
+                "slots_on_rejection": slots,
+                "stack_a_on_rejection": stack_a,
+                "stack_b_on_rejection": stack_b,
+                "initial_slots": _clone(self.initial_slots),
+                "initial_stack_a": _clone(self.initial_a),
+                "initial_stack_b": _clone(self.initial_b),
+            }
+            return self._fill(values)
+        in_stack = _clone(model["in_stack"])
+        out_stack = _clone(model["out_stack"])
+        items = list(reversed(_clone(out_stack))) + _clone(in_stack)
+        values = {
+            "in_stack": in_stack,
+            "out_stack": out_stack,
+            "items": items,
+            "size": len(in_stack) + len(out_stack),
+            "in_size": len(in_stack),
+            "out_size": len(out_stack),
+            "count": len(in_stack) + len(out_stack),
+            "transfer_count": model["transfer_count"],
+            "last_result": result,
+            "result": result,
+            "removed_value": result,
+            "items_on_rejection": items,
+            "in_stack_on_rejection": in_stack,
+            "out_stack_on_rejection": out_stack,
+            "initial_in_stack": _clone(self.initial_in),
+            "initial_out_stack": _clone(self.initial_out),
+        }
+        return self._fill(values)
+
+    def _fill(self, values: dict) -> dict:
+        state: dict[str, Any] = {}
+        initial = self.spec["initial_state"]
+        for name in self.spec["observables"]:
+            if name in values:
+                state[name] = _clone(values[name])
+            elif name in initial:
+                state[name] = _clone(initial[name])
+            else:
+                _fail("可观察字段无法计算")
+        return state
+
+    def initial_model(self) -> dict:
+        if self.mode == "shared":
+            return {
+                "slots": self._shared_slots(self.initial_a, self.initial_b),
+                "size_a": len(self.initial_a),
+                "size_b": len(self.initial_b),
+                "result": _clone(self.initial_result),
+            }
+        return {
+            "in_stack": _clone(self.initial_in),
+            "out_stack": _clone(self.initial_out),
+            "result": _clone(self.initial_result),
+            "transfer_count": self.initial_transfer,
+        }
+
+    def initial_state(self) -> dict:
+        return self._render(self.initial_model())
+
+    def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
+        name = action["name"]
+        if name == "reset":
+            if action["kind"] != "reset":
+                _fail("动作类型与语义不一致")
+            if args:
+                _fail("动作参数非法")
+            return True, self.initial_model(), None
+        if self.mode == "shared":
+            return self._apply_shared(model, action, args)
+        return self._apply_queue(model, action, args)
+
+    def _apply_shared(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
+        parts = action["name"].split("_")
+        if len(parts) != 2 or parts[1] not in ("a", "b"):
+            _fail("不支持的语义动作")
+        verb, side = parts
+        size_a = model["size_a"]
+        size_b = model["size_b"]
+        if verb == "push":
+            if action["kind"] != "mutation":
+                _fail("动作类型与语义不一致")
+            if set(args) != {"value"}:
+                _fail("动作参数非法")
+            value = self._validate_element(args["value"])
+            if size_a + size_b >= self.capacity:
+                return False, _clone(model), "capacity_full"
+            slots = _clone(model["slots"])
+            if side == "a":
+                slots[size_a] = value
+                size_a += 1
+            else:
+                slots[self.capacity - size_b - 1] = value
+                size_b += 1
+            return True, {
+                "slots": slots, "size_a": size_a, "size_b": size_b,
+                "result": _clone(model["result"]),
+            }, None
+        if verb not in ("pop", "peek"):
+            _fail("不支持的语义动作")
+        if action["kind"] != "query":
+            _fail("动作类型与语义不一致")
+        if args:
+            _fail("动作参数非法")
+        size = size_a if side == "a" else size_b
+        if size == 0:
+            return False, _clone(model), "empty_removal_rejected"
+        index = size_a - 1 if side == "a" else self.capacity - size_b
+        slots = _clone(model["slots"])
+        value = _clone(slots[index])
+        if verb == "peek":
+            return True, {
+                "slots": slots, "size_a": size_a, "size_b": size_b, "result": value,
+            }, None
+        slots[index] = None
+        if side == "a":
+            size_a -= 1
+        else:
+            size_b -= 1
+        return True, {
+            "slots": slots, "size_a": size_a, "size_b": size_b, "result": value,
+        }, None
+
+    def _apply_queue(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
+        name = action["name"]
+        if name == "enqueue":
+            if action["kind"] != "mutation":
+                _fail("动作类型与语义不一致")
+            if set(args) != {"value"}:
+                _fail("动作参数非法")
+            value = self._validate_element(args["value"])
+            in_stack = _clone(model["in_stack"])
+            out_stack = _clone(model["out_stack"])
+            if len(in_stack) + len(out_stack) >= self.capacity:
+                return False, _clone(model), "capacity_full"
+            in_stack.append(value)
+            return True, {
+                "in_stack": in_stack, "out_stack": out_stack,
+                "result": _clone(model["result"]),
+                "transfer_count": model["transfer_count"],
+            }, None
+        if name not in ("dequeue", "peek_front"):
+            _fail("不支持的语义动作")
+        if action["kind"] != "query":
+            _fail("动作类型与语义不一致")
+        if args:
+            _fail("动作参数非法")
+        in_stack = _clone(model["in_stack"])
+        out_stack = _clone(model["out_stack"])
+        transfer_count = model["transfer_count"]
+        if not out_stack and not in_stack:
+            return False, _clone(model), "empty_removal_rejected"
+        if not out_stack:
+            while in_stack:
+                out_stack.append(in_stack.pop())
+                transfer_count += 1
+        if name == "peek_front":
+            value = _clone(out_stack[-1])
+            return True, {
+                "in_stack": in_stack, "out_stack": out_stack,
+                "result": value, "transfer_count": transfer_count,
+            }, None
+        value = _clone(out_stack.pop())
+        return True, {
+            "in_stack": in_stack, "out_stack": out_stack,
+            "result": value, "transfer_count": transfer_count,
+        }, None
+
+
 def _engine_for(spec: dict, family: str) -> Any:
     if family == FAMILY_LINEAR:
         return _LinearEngine(spec)
@@ -893,6 +1154,8 @@ def _engine_for(spec: dict, family: str) -> Any:
         return _TournamentEngine(spec)
     if family == FAMILY_RECURSION:
         return _RecursionEngine(spec)
+    if family == FAMILY_MULTI_STACK:
+        return _MultiStackEngine(spec)
     _fail("语义族无法确定")
 
 
@@ -1153,6 +1416,93 @@ def _tournament_state_checks(state: Any, step: int | None,
     return checks
 
 
+def _shared_stack_slots_consistent(state: Any, capacity: Any) -> bool:
+    if type(state) is not dict or type(capacity) is not int or capacity < 1:
+        return False
+    slots = state.get("slots")
+    stack_a = state.get("stack_a")
+    stack_b = state.get("stack_b")
+    size_a = state.get("size_a")
+    size_b = state.get("size_b")
+    count = state.get("count")
+    top_a = state.get("top_a")
+    top_b = state.get("top_b")
+    if type(slots) is not list or len(slots) != capacity:
+        return False
+    if not all(type(value) is int for value in (size_a, size_b, count, top_a, top_b)):
+        return False
+    if size_a < 0 or size_b < 0 or size_a + size_b > capacity or count != size_a + size_b:
+        return False
+    if top_a != size_a - 1 or top_b != capacity - size_b:
+        return False
+    if type(stack_a) is not list or type(stack_b) is not list:
+        return False
+    if len(stack_a) != size_a or len(stack_b) != size_b:
+        return False
+    if any(slots[index] is None for index in range(size_a)):
+        return False
+    if any(slots[index] is not None for index in range(size_a, capacity - size_b)):
+        return False
+    if any(slots[index] is None for index in range(capacity - size_b, capacity)):
+        return False
+    if not _same_value(stack_a, slots[:size_a]):
+        return False
+    expected_b = list(reversed(slots[capacity - size_b:])) if size_b else []
+    return _same_value(stack_b, expected_b)
+
+
+def _queue_adapter_state_consistent(state: Any, capacity: Any) -> bool:
+    if type(state) is not dict or type(capacity) is not int or capacity < 1:
+        return False
+    in_stack = state.get("in_stack")
+    out_stack = state.get("out_stack")
+    items = state.get("items")
+    size = state.get("size")
+    in_size = state.get("in_size")
+    out_size = state.get("out_size")
+    transfer_count = state.get("transfer_count")
+    if not all(type(value) is list for value in (in_stack, out_stack, items)):
+        return False
+    if not all(type(value) is int for value in (size, in_size, out_size, transfer_count)):
+        return False
+    if in_size != len(in_stack) or out_size != len(out_stack):
+        return False
+    if size != in_size + out_size or size > capacity or transfer_count < 0:
+        return False
+    expected = list(reversed(out_stack)) + in_stack
+    return _same_value(items, expected)
+
+
+def _multi_stack_state_checks(state: Any, step: int | None, engine: _MultiStackEngine) -> list[tuple[str, bool, int | None]]:
+    if type(state) is not dict:
+        if engine.mode == "shared":
+            return [
+                ("multi_stack_slots_consistent", False, step),
+                ("multi_stack_capacity_respected", False, step),
+            ]
+        return [
+            ("queue_adapter_stacks_consistent", False, step),
+            ("queue_adapter_capacity_respected", False, step),
+        ]
+    if engine.mode == "shared":
+        slots_ok = _shared_stack_slots_consistent(state, engine.capacity)
+        count = state.get("count")
+        capacity_ok = type(count) is int and 0 <= count <= engine.capacity
+        return [
+            ("multi_stack_slots_consistent", slots_ok, step),
+            ("multi_stack_capacity_respected", capacity_ok, step),
+        ]
+    stacks_ok = _queue_adapter_state_consistent(state, engine.capacity)
+    size = state.get("size")
+    items = state.get("items")
+    capacity_ok = (type(size) is int and type(items) is list
+                   and 0 <= size <= engine.capacity and size == len(items))
+    return [
+        ("queue_adapter_stacks_consistent", stacks_ok, step),
+        ("queue_adapter_capacity_respected", capacity_ok, step),
+    ]
+
+
 def _family_state_checks(family: str, state: Any, step: int | None, engine: Any) -> list[tuple[str, bool, int | None]]:
     if family == FAMILY_LINEAR:
         return _linear_state_checks(state, step, engine)
@@ -1160,6 +1510,8 @@ def _family_state_checks(family: str, state: Any, step: int | None, engine: Any)
         return _tree_state_checks(state, step, engine)
     if family == FAMILY_TOURNAMENT:
         return _tournament_state_checks(state, step, engine)
+    if family == FAMILY_MULTI_STACK:
+        return _multi_stack_state_checks(state, step, engine)
     return _recursion_state_checks(state, step, engine)
 
 
@@ -1287,6 +1639,9 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                     for key in ("leaves", "winner_value", "winner_index")
                 )
                 add("tournament_reset_restores_initial", restore_ok, position)
+            elif family == FAMILY_MULTI_STACK:
+                add("multi_stack_reset_restores_initial",
+                    _same_value(state, engine.initial_state()), position)
             else:
                 restore_ok = (state.get("call_stack") == [] and state.get("phase") == "idle"
                               and state.get("finished") is False and state.get("last_return") is None)
@@ -1326,6 +1681,25 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
             state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
                                 for key in keys)
             add("tournament_state_matches_semantics", state_matches, position)
+        elif family == FAMILY_MULTI_STACK:
+            if engine.mode == "shared":
+                keys = ("slots", "stack_a", "stack_b", "size_a", "size_b",
+                        "count", "top_a", "top_b", "last_result")
+                state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
+                                    for key in keys)
+                add("multi_stack_state_matches_semantics", state_matches, position)
+            else:
+                keys = ("in_stack", "out_stack", "items", "size", "in_size",
+                        "out_size", "transfer_count", "last_result")
+                state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
+                                    for key in keys)
+                add("queue_adapter_state_matches_semantics", state_matches, position)
+                if action["name"] != "reset":
+                    previous_transfer = previous_expected_state.get("transfer_count", 0)
+                    current_transfer = step["state"].get("transfer_count")
+                    add("queue_adapter_transfer_count_monotonic",
+                        type(previous_transfer) is int and type(current_transfer) is int
+                        and current_transfer >= previous_transfer, position)
         else:
             keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
             state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
@@ -1355,6 +1729,19 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
         add("tournament_state_matches_semantics",
             all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
                 for key in keys))
+    elif family == FAMILY_MULTI_STACK:
+        if engine.mode == "shared":
+            keys = ("slots", "stack_a", "stack_b", "size_a", "size_b",
+                    "count", "top_a", "top_b", "last_result")
+            add("multi_stack_state_matches_semantics",
+                all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
+                    for key in keys))
+        else:
+            keys = ("in_stack", "out_stack", "items", "size", "in_size",
+                    "out_size", "transfer_count", "last_result")
+            add("queue_adapter_state_matches_semantics",
+                all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
+                    for key in keys))
     else:
         keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
         add("recursion_state_matches_semantics",

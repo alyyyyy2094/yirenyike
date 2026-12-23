@@ -679,15 +679,15 @@ def test_extension_circular_queue_topic_uses_ring_storage_and_ring_observables()
             assert name in case_trace["terminal_state"], (case["name"], name)
 
 
-def test_extension_validation_still_reports_nine_topics_and_all_scenarios():
+def test_extension_validation_still_reports_ten_topics_and_all_scenarios():
     report = extension.run_extension_validation()
     summary = report["summary"]
     assert summary["all_ok"] is True
-    assert summary["topic_count"] == 9
+    assert summary["topic_count"] == 10
     assert summary["frozen_topic_count"] == 4
-    assert summary["extension_topic_count"] == 5
-    assert summary["scenario_count"] == 63
-    assert summary["scenarios_passed"] == 63
+    assert summary["extension_topic_count"] == 6
+    assert summary["scenario_count"] == 70
+    assert summary["scenarios_passed"] == 70
     assert summary["real_model_calls"] == 0
     assert summary["network_calls"] == 0
     assert summary["browser_containers"] == 0
@@ -697,7 +697,7 @@ def test_extension_validation_still_reports_nine_topics_and_all_scenarios():
     assert report["schema"] == extension.SCHEMA
     ids = {row["id"] for row in report["topics"]}
     assert "circular_queue" in ids
-    assert len(ids) == 9
+    assert len(ids) == 10
     for row in report["topics"]:
         assert row["ok"] is True
         assert row["semantic_ok"] is True

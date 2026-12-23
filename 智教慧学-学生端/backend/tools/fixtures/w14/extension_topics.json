@@ -359,16 +359,16 @@
     {
       "id": "two_stack_queue",
       "topic": "双栈实现队列",
-      "prompt": "设计一个用双栈实现队列的教学实验：外部行为按先进先出（FIFO）约定，内部可用双栈（入队栈与出队栈）实现，但外部只观察逻辑队列。元素类型为字符串，容量为 4，队首在左（front）、队尾在右（rear），初始自队首到队尾为 A、B。外部只提供 push_rear 入队、pop_front 出队、peek_front 查看队首与 reset 复位。容量已满时入队必须明确拒绝并保持原序列；空队出队或查看队首必须明确拒绝并保持原状态；复位恢复初始 A、B。界面必须实时显示逻辑队列顺序、长度 size 与最近一次出队或查看的结果 last_result，内部双栈的倒换不得改变外部逻辑顺序。",
+      "prompt": "设计一个用双栈实现队列的教学实验：元素类型为字符串，容量为 4，入队栈 in_stack 与出队栈 out_stack 均按栈底到栈顶显示，队首位于 out_stack 栈顶。初始入队栈自底到顶为 A、B，出队栈为空。只提供 enqueue 入队、dequeue 出队、peek_front 查看队首与 reset 复位。入队压入 in_stack；出队或查看队首时若 out_stack 为空且 in_stack 非空，必须先把 in_stack 逐个弹出并压入 out_stack，每搬移一个元素 transfer_count 加 1，再弹出或读取队首（因此空 out_stack 上的 peek_front 也会发生一次可见倒换）；容量按两栈元素总数计算，已满时入队必须拒绝并保持原状态；两栈均空时出队或查看队首必须拒绝并保持原状态；复位恢复初始 A、B 与 transfer_count=0。界面必须实时显示逻辑队列 items、两栈状态与 transfer_count。",
       "acceptance_ids": [
         "two_stack_queue_c1"
       ],
       "error_prohibitions": [
         "不得把外部行为做成后进先出（LIFO）",
-        "不得把内部双栈的中间状态当作外部逻辑序列",
-        "不得在满容量或空队时静默改变元素序列"
+        "不得在倒换时改写 in_stack 与 out_stack 之外的状态或漏记 transfer_count",
+        "不得在满容量或两栈全空时静默改变状态"
       ],
-      "independent_method": "W14-A 线性序列状态模型按 FIFO 端点约定逐步演算 push_rear / pop_front / peek_front / reset，独立计算终态与拒绝码并核验长度等于元素个数、容量上限与复位恢复；不读取页面实际输出。",
+      "independent_method": "W14-A multi_stack(queue_adapter) 状态模型按入队栈/出队栈倒换与 FIFO 规则逐步演算，独立核验 items=反序(out_stack)+in_stack、容量、transfer_count 与复位；不读取页面实际输出。",
       "data_seed": "w14-two-stack-queue-ext-20261223",
       "spec": {
         "schema": "visual_teaching_spec.v1",
@@ -377,34 +377,42 @@
         "source": {
           "origin": "clarified_default",
           "references": [
-            "W14 零付费扩展题：双栈实现队列（外部行为 FIFO，开发期合成夹具）"
+            "W14 零付费扩展题：双栈实现队列（内部双栈状态，开发期合成夹具）"
           ]
         },
         "semantics": {
-          "family": "linear_sequence",
-          "front": "left",
-          "rear": "right",
+          "family": "multi_stack",
+          "mode": "queue_adapter",
           "capacity": 4,
-          "empty_removal": "reject",
           "elements": [
             "string"
           ]
         },
         "initial_state": {
+          "in_stack": [
+            "A",
+            "B"
+          ],
+          "out_stack": [],
           "items": [
             "A",
             "B"
           ],
           "size": 2,
+          "in_size": 2,
+          "out_size": 0,
+          "count": 2,
+          "transfer_count": 0,
           "last_result": null,
-          "initial_items": [
+          "initial_in_stack": [
             "A",
             "B"
-          ]
+          ],
+          "initial_out_stack": []
         },
         "actions": [
           {
-            "name": "push_rear",
+            "name": "enqueue",
             "kind": "mutation",
             "params": [
               {
@@ -414,37 +422,55 @@
               }
             ],
             "preconditions": [
-              "当前容量未满（长度小于 4）"
+              "两栈元素总数小于容量 4"
             ],
             "completion": {
               "timing": "after_action",
               "observables": [
+                "in_stack",
+                "out_stack",
                 "items",
-                "size"
+                "size",
+                "in_size",
+                "out_size",
+                "transfer_count"
               ]
             },
             "rejection": {
               "preserves_state": true,
               "feedback_required": true,
               "observables": [
+                "in_stack",
+                "out_stack",
                 "items",
                 "size",
-                "items_on_rejection"
+                "in_size",
+                "out_size",
+                "transfer_count",
+                "last_result",
+                "items_on_rejection",
+                "in_stack_on_rejection",
+                "out_stack_on_rejection"
               ]
             }
           },
           {
-            "name": "pop_front",
+            "name": "dequeue",
             "kind": "query",
             "params": [],
             "preconditions": [
-              "当前队列非空"
+              "两栈不全为空"
             ],
             "completion": {
               "timing": "after_action",
               "observables": [
+                "in_stack",
+                "out_stack",
                 "items",
                 "size",
+                "in_size",
+                "out_size",
+                "transfer_count",
                 "last_result"
               ]
             },
@@ -452,10 +478,17 @@
               "preserves_state": true,
               "feedback_required": true,
               "observables": [
+                "in_stack",
+                "out_stack",
                 "items",
                 "size",
+                "in_size",
+                "out_size",
+                "transfer_count",
                 "last_result",
-                "items_on_rejection"
+                "items_on_rejection",
+                "in_stack_on_rejection",
+                "out_stack_on_rejection"
               ]
             }
           },
@@ -464,13 +497,18 @@
             "kind": "query",
             "params": [],
             "preconditions": [
-              "当前队列非空"
+              "两栈不全为空"
             ],
             "completion": {
               "timing": "after_action",
               "observables": [
+                "in_stack",
+                "out_stack",
                 "items",
                 "size",
+                "in_size",
+                "out_size",
+                "transfer_count",
                 "last_result"
               ]
             },
@@ -478,10 +516,17 @@
               "preserves_state": true,
               "feedback_required": true,
               "observables": [
+                "in_stack",
+                "out_stack",
                 "items",
                 "size",
+                "in_size",
+                "out_size",
+                "transfer_count",
                 "last_result",
-                "items_on_rejection"
+                "items_on_rejection",
+                "in_stack_on_rejection",
+                "out_stack_on_rejection"
               ]
             }
           },
@@ -493,25 +538,65 @@
             "completion": {
               "timing": "restore",
               "observables": [
+                "in_stack",
+                "out_stack",
                 "items",
                 "size",
+                "in_size",
+                "out_size",
+                "transfer_count",
                 "last_result"
               ]
             }
           }
         ],
         "observables": {
+          "in_stack": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "入队栈，按栈底到栈顶顺序"
+          },
+          "out_stack": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "出队栈，按栈底到栈顶顺序，队首位于栈顶（末尾）"
+          },
           "items": {
             "kind": "array",
             "item_kind": "string",
             "compare": "exact",
             "timing": "after_action",
-            "meaning": "外部逻辑队列顺序：左端为队首（front），右端为队尾（rear）"
+            "meaning": "逻辑队列顺序 = 反序(out_stack) + in_stack"
           },
           "size": {
             "kind": "number",
             "compare": "exact",
             "timing": "after_action"
+          },
+          "in_size": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "out_size": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "transfer_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "从 in_stack 搬移到 out_stack 的累计元素数"
           },
           "last_result": {
             "kind": "string",
@@ -524,49 +609,74 @@
             "kind": "array",
             "item_kind": "string",
             "compare": "exact",
-            "timing": "on_rejection",
-            "meaning": "拒绝时保持不变的元素序列"
+            "timing": "on_rejection"
           },
-          "initial_items": {
+          "in_stack_on_rejection": {
             "kind": "array",
             "item_kind": "string",
             "compare": "exact",
-            "timing": "initial",
-            "meaning": "冻结初态元素序列"
+            "timing": "on_rejection"
+          },
+          "out_stack_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "initial_in_stack": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_out_stack": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
           }
         },
         "invariants": [
           {
-            "id": "size_equals_items_length",
-            "check": "size 始终等于 items 长度",
+            "id": "queue_adapter_stacks_consistent",
+            "check": "items 等于反序(out_stack)+in_stack 且各 size 与栈长度一致",
             "observables": [
+              "in_stack",
+              "out_stack",
+              "items",
               "size",
-              "items"
+              "in_size",
+              "out_size"
             ]
           },
           {
             "id": "capacity_not_exceeded",
-            "check": "items 长度不超过容量 4",
+            "check": "两栈总元素数不超过容量 4",
             "observables": [
-              "items"
+              "size"
             ]
           },
           {
             "id": "empty_removal_preserves_state",
-            "check": "空队出队或查看被拒绝且状态保持",
+            "check": "两栈全空时出队或查看被拒绝且状态保持",
             "observables": [
+              "in_stack",
+              "out_stack",
               "items",
-              "size"
+              "last_result"
             ]
           }
         ],
         "acceptance": [
           {
             "id": "two_stack_queue_c1",
-            "check": "按 FIFO 顺序入队、出队、查看，满容量拒绝、空队拒绝与复位均符合约定",
+            "check": "入队、倒换、出队、查看、容量拒绝、空队拒绝与复位均符合双栈队列内部语义",
             "observables": [
+              "in_stack",
+              "out_stack",
               "items",
               "size",
+              "transfer_count",
               "last_result"
             ]
           }
@@ -574,22 +684,22 @@
         "presentation": {
           "front_label": "队首",
           "rear_label": "队尾",
-          "inner_structure": "双栈（入队栈与出队栈）",
+          "inner_structure": "双栈（in_stack 入队栈与 out_stack 出队栈）",
           "show_feedback": true
         },
         "compatibility": {
-          "state_schema": "two_stack_queue_frozen.v1"
+          "state_schema": "two_stack_queue_internal.v1"
         }
       },
       "preflight_actions": [
         {
-          "action": "push_rear",
+          "action": "enqueue",
           "args": {
             "value": "C"
           }
         },
         {
-          "action": "pop_front",
+          "action": "dequeue",
           "args": {}
         },
         {
@@ -599,22 +709,26 @@
       ],
       "semantic_cases": [
         {
-          "name": "two_stack_queue_fifo_order",
+          "name": "two_stack_queue_fifo_transfer_order",
           "actions": [
             {
-              "action": "push_rear",
+              "action": "enqueue",
               "args": {
                 "value": "C"
               }
             },
             {
-              "action": "push_rear",
+              "action": "enqueue",
               "args": {
                 "value": "D"
               }
             },
             {
-              "action": "pop_front",
+              "action": "dequeue",
+              "args": {}
+            },
+            {
+              "action": "dequeue",
               "args": {}
             },
             {
@@ -623,13 +737,56 @@
             }
           ],
           "expected": {
+            "in_stack": [],
+            "out_stack": [
+              "D",
+              "C"
+            ],
             "items": [
-              "B",
               "C",
               "D"
             ],
+            "size": 2,
+            "in_size": 0,
+            "out_size": 2,
+            "count": 2,
+            "transfer_count": 4,
+            "last_result": "C"
+          },
+          "violations": []
+        },
+        {
+          "name": "two_stack_queue_peek_triggers_transfer",
+          "actions": [
+            {
+              "action": "enqueue",
+              "args": {
+                "value": "C"
+              }
+            },
+            {
+              "action": "peek_front",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "in_stack": [],
+            "out_stack": [
+              "C",
+              "B",
+              "A"
+            ],
+            "items": [
+              "A",
+              "B",
+              "C"
+            ],
             "size": 3,
-            "last_result": "B"
+            "in_size": 0,
+            "out_size": 3,
+            "count": 3,
+            "transfer_count": 3,
+            "last_result": "A"
           },
           "violations": []
         },
@@ -637,25 +794,32 @@
           "name": "two_stack_queue_capacity_reject",
           "actions": [
             {
-              "action": "push_rear",
+              "action": "enqueue",
               "args": {
                 "value": "C"
               }
             },
             {
-              "action": "push_rear",
+              "action": "enqueue",
               "args": {
                 "value": "D"
               }
             },
             {
-              "action": "push_rear",
+              "action": "enqueue",
               "args": {
                 "value": "E"
               }
             }
           ],
           "expected": {
+            "in_stack": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "out_stack": [],
             "items": [
               "A",
               "B",
@@ -663,6 +827,10 @@
               "D"
             ],
             "size": 4,
+            "in_size": 4,
+            "out_size": 0,
+            "count": 4,
+            "transfer_count": 0,
             "last_result": null
           },
           "violations": [
@@ -676,15 +844,15 @@
           "name": "two_stack_queue_empty_removal_and_reset",
           "actions": [
             {
-              "action": "pop_front",
+              "action": "dequeue",
               "args": {}
             },
             {
-              "action": "pop_front",
+              "action": "dequeue",
               "args": {}
             },
             {
-              "action": "pop_front",
+              "action": "dequeue",
               "args": {}
             },
             {
@@ -693,11 +861,20 @@
             }
           ],
           "expected": {
+            "in_stack": [
+              "A",
+              "B"
+            ],
+            "out_stack": [],
             "items": [
               "A",
               "B"
             ],
             "size": 2,
+            "in_size": 2,
+            "out_size": 0,
+            "count": 2,
+            "transfer_count": 0,
             "last_result": null
           },
           "violations": [
@@ -706,6 +883,668 @@
               "step": 3
             }
           ]
+        }
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "shared_stack",
+      "topic": "共享栈",
+      "prompt": "设计一个共享栈教学实验：固定容量为 4 的共享槽数组 slots 供 A、B 两个栈共同使用，元素类型为字符串。A 栈从数组左端向右增长，B 栈从数组右端向左增长，两栈顶相撞即容量已满；空位用 null 表示。初始 A 栈自底到顶为 A，B 栈自底到顶为 B，slots 为 [A, null, null, B]。只提供 push_a、push_b 入栈，pop_a、pop_b 出栈，peek_a、peek_b 查看栈顶与 reset 复位。push 写入对应栈顶外侧槽位并更新 size 与 top 指针；满容量时任何 push 必须拒绝并保持完整状态；空栈出栈或查看必须拒绝并保持完整状态；peek 只更新 last_result；pop 清空槽位并更新结果；复位恢复初始槽位与指针。界面必须实时显示 slots、stack_a、stack_b、size_a、size_b、count、top_a、top_b 与 last_result。",
+      "acceptance_ids": [
+        "shared_stack_c1"
+      ],
+      "error_prohibitions": [
+        "不得让两栈数据互相覆盖或把空槽误当作元素",
+        "不得把物理下标顺序当作任一栈的栈底到栈顶顺序",
+        "不得在满容量或空栈时静默改变槽位与栈内容"
+      ],
+      "independent_method": "W14-A multi_stack(shared) 状态模型按共享槽数组、双栈顶指针与相向增长规则逐步演算，独立核验槽位占用、栈序、指针、拒绝码与复位；不读取页面实际输出。",
+      "data_seed": "w14-shared-stack-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "shared_stack_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：共享栈（双栈顶相向增长与碰撞拒绝，开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "multi_stack",
+          "mode": "shared",
+          "capacity": 4,
+          "elements": [
+            "string"
+          ]
+        },
+        "initial_state": {
+          "stack_a": [
+            "A"
+          ],
+          "stack_b": [
+            "B"
+          ],
+          "slots": [
+            "A",
+            null,
+            null,
+            "B"
+          ],
+          "size_a": 1,
+          "size_b": 1,
+          "count": 2,
+          "top_a": 0,
+          "top_b": 3,
+          "last_result": null,
+          "initial_slots": [
+            "A",
+            null,
+            null,
+            "B"
+          ],
+          "initial_stack_a": [
+            "A"
+          ],
+          "initial_stack_b": [
+            "B"
+          ]
+        },
+        "actions": [
+          {
+            "name": "push_a",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "value",
+                "kind": "string",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "共享栈未满（size_a+size_b<4）"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result",
+                "slots_on_rejection",
+                "stack_a_on_rejection",
+                "stack_b_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "pop_a",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "A 栈非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result",
+                "slots_on_rejection",
+                "stack_a_on_rejection",
+                "stack_b_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "peek_a",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "A 栈非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result",
+                "slots_on_rejection",
+                "stack_a_on_rejection",
+                "stack_b_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "push_b",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "value",
+                "kind": "string",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "共享栈未满（size_a+size_b<4）"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result",
+                "slots_on_rejection",
+                "stack_a_on_rejection",
+                "stack_b_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "pop_b",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "B 栈非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result",
+                "slots_on_rejection",
+                "stack_a_on_rejection",
+                "stack_b_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "peek_b",
+            "kind": "query",
+            "params": [],
+            "preconditions": [
+              "B 栈非空"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result",
+                "slots_on_rejection",
+                "stack_a_on_rejection",
+                "stack_b_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "slots",
+                "stack_a",
+                "stack_b",
+                "size_a",
+                "size_b",
+                "count",
+                "top_a",
+                "top_b",
+                "last_result"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "slots": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "固定容量共享槽数组，空位为 null；A 栈占左端，B 栈占右端"
+          },
+          "stack_a": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "左端 A 栈，按栈底到栈顶顺序"
+          },
+          "stack_b": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "右端 B 栈，按栈底到栈顶顺序"
+          },
+          "size_a": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "size_b": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "两栈元素总数"
+          },
+          "top_a": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "A 栈顶物理下标，空栈为 -1"
+          },
+          "top_b": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "B 栈顶物理下标，空栈为 capacity"
+          },
+          "last_result": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "最近一次弹出或查看栈顶的结果"
+          },
+          "slots_on_rejection": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "stack_a_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "stack_b_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "initial_slots": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_stack_a": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_stack_b": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          }
+        },
+        "invariants": [
+          {
+            "id": "shared_stack_slots_consistent",
+            "check": "slots 与两栈内容、size/top 指针一致且中间槽全空",
+            "observables": [
+              "slots",
+              "stack_a",
+              "stack_b",
+              "size_a",
+              "size_b",
+              "count",
+              "top_a",
+              "top_b"
+            ]
+          },
+          {
+            "id": "capacity_not_exceeded",
+            "check": "size_a+size_b 不超过容量 4",
+            "observables": [
+              "size_a",
+              "size_b",
+              "count"
+            ]
+          },
+          {
+            "id": "empty_removal_preserves_state",
+            "check": "空栈弹出或查看被拒绝且状态保持",
+            "observables": [
+              "slots",
+              "stack_a",
+              "stack_b",
+              "last_result"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "shared_stack_c1",
+            "check": "两栈相向增长、碰撞拒绝、弹出、查看与复位均符合共享栈内部语义",
+            "observables": [
+              "slots",
+              "stack_a",
+              "stack_b",
+              "count",
+              "top_a",
+              "top_b",
+              "last_result"
+            ]
+          }
+        ],
+        "presentation": {
+          "left_label": "A 栈（左）",
+          "right_label": "B 栈（右）",
+          "inner_structure": "固定容量共享槽数组，双栈顶相向增长",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "shared_stack_internal.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "push_a",
+          "args": {
+            "value": "C"
+          }
+        },
+        {
+          "action": "push_b",
+          "args": {
+            "value": "D"
+          }
+        },
+        {
+          "action": "pop_a",
+          "args": {}
+        },
+        {
+          "action": "peek_b",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "shared_stack_growth_and_collision",
+          "actions": [
+            {
+              "action": "push_a",
+              "args": {
+                "value": "C"
+              }
+            },
+            {
+              "action": "push_b",
+              "args": {
+                "value": "D"
+              }
+            },
+            {
+              "action": "push_a",
+              "args": {
+                "value": "E"
+              }
+            },
+            {
+              "action": "peek_a",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "slots": [
+              "A",
+              "C",
+              "D",
+              "B"
+            ],
+            "stack_a": [
+              "A",
+              "C"
+            ],
+            "stack_b": [
+              "B",
+              "D"
+            ],
+            "size_a": 2,
+            "size_b": 2,
+            "count": 4,
+            "top_a": 1,
+            "top_b": 2,
+            "last_result": "C"
+          },
+          "violations": [
+            {
+              "code": "capacity_full",
+              "step": 3
+            }
+          ]
+        },
+        {
+          "name": "shared_stack_pop_empty_and_reset",
+          "actions": [
+            {
+              "action": "pop_a",
+              "args": {}
+            },
+            {
+              "action": "pop_b",
+              "args": {}
+            },
+            {
+              "action": "pop_a",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "slots": [
+              "A",
+              null,
+              null,
+              "B"
+            ],
+            "stack_a": [
+              "A"
+            ],
+            "stack_b": [
+              "B"
+            ],
+            "size_a": 1,
+            "size_b": 1,
+            "count": 2,
+            "top_a": 0,
+            "top_b": 3,
+            "last_result": null
+          },
+          "violations": [
+            {
+              "code": "empty_removal_rejected",
+              "step": 3
+            }
+          ]
+        },
+        {
+          "name": "shared_stack_peek_and_reset",
+          "actions": [
+            {
+              "action": "push_b",
+              "args": {
+                "value": "C"
+              }
+            },
+            {
+              "action": "peek_a",
+              "args": {}
+            },
+            {
+              "action": "peek_b",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "slots": [
+              "A",
+              null,
+              null,
+              "B"
+            ],
+            "stack_a": [
+              "A"
+            ],
+            "stack_b": [
+              "B"
+            ],
+            "size_a": 1,
+            "size_b": 1,
+            "count": 2,
+            "top_a": 0,
+            "top_b": 3,
+            "last_result": null
+          },
+          "violations": []
         }
       ],
       "metamorphic_cases": []
