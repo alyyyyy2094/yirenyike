@@ -343,16 +343,18 @@ def _c_contract(spec, names=("deque-terminal",)):
             "size": {"kind": "number", "meaning": "当前长度"},
             "last_result": {"kind": "string", "nullable": True, "meaning": "最近结果"},
         },
-        "initial_snapshot": {"items": ["B", "C"], "size": 2, "last_result": None},
+        "initial_snapshot": {"items": [], "size": 0, "last_result": None},
         "allowed_expected_fields": ["items", "size", "last_result"],
         "semantic_cases": [{"name": name, "description": "队列操作终态"} for name in names],
     }
 
 
-def test_route_c_contract_reaches_plan_compose_tests_repair_but_not_review(monkeypatch):
+@pytest.mark.parametrize("initial", [{}, {"items": []}, {"items": [], "size": 0, "last_result": None}])
+def test_route_c_contract_reaches_plan_compose_tests_repair_but_not_review(monkeypatch, initial):
     monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "c")
     spec, actions, semantic_cases, slot, fields = _c_setup()
-    contract = _c_contract(spec)
+    expected = _c_contract(spec)
+    contract = dict(expected, initial_snapshot=copy.deepcopy(initial))
     phases, contexts = [], {}
     repair_issues = []
 
@@ -385,7 +387,7 @@ def test_route_c_contract_reaches_plan_compose_tests_repair_but_not_review(monke
 
     async def browser(html, cases):
         if cases is None:
-            return {"controls": [{"id": "go"}], "initial": {"items": ["B", "C"], "size": 2}}
+            return {"controls": [{"id": "go"}], "initial": {"items": [], "size": 0}}
         success = "第二版" in html
         return [{
             "name": "deque-terminal", "width": width, "ok": success, "matched": success,
@@ -406,9 +408,10 @@ def test_route_c_contract_reaches_plan_compose_tests_repair_but_not_review(monke
     )))
     assert result[0]["slot_id"] == "s"
     assert phases == ["plan", "compose", "tests", "loop-feedback", "repair", "review"]
-    assert contexts["plan"]["experiment_contract"] == contract
-    assert contexts["compose"]["experiment_contract"] == contract
-    assert contexts["tests"] == {"experiment_contract": contract}
+    assert contexts["plan"]["experiment_contract"] == expected
+    assert contexts["compose"]["experiment_contract"] == expected
+    assert contexts["tests"] == {"experiment_contract": expected}
+    assert contract["initial_snapshot"] == initial
     assert "experiment_contract" not in contexts["review"]
     assert "experiment_contract" not in repair_issues[0]
     assert result[0]["verification"]["w14_experiment"]["all_hold"] is True
@@ -530,3 +533,24 @@ def test_route_a_does_not_call_loop_feedback(monkeypatch):
     result = asyncio.run(pipeline.generate(dict(stu_id=1, instruction="实验", context={})))
     assert result[0]["slot_id"] == "s"
     assert phases == ["plan", "compose", "review"]
+
+
+@pytest.mark.parametrize("patch", [
+    {"initial_snapshot": {"items": ["B", "C"], "size": 2}},
+    {"initial_snapshot": {"size": False}},
+    {"spec_digest": "0" * 64},
+])
+def test_route_c_conflicting_initial_stops_before_model(monkeypatch, patch):
+    monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+    spec, actions, cases, _, _ = _c_setup()
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("契约冲突时不应调用生成端")
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", forbidden)
+    with pytest.raises(ValueError, match="实验契约.*不一致"):
+        asyncio.run(pipeline.generate(dict(
+            stu_id=1, instruction="实验", context={},
+            experiment_model_contract={**_c_contract(spec), **patch},
+            experiment_spec=spec, experiment_actions=actions, experiment_semantic_cases=cases,
+        )))

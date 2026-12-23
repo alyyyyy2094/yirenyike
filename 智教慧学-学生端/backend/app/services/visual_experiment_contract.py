@@ -18,6 +18,14 @@ _CONTRACT_CASE_NAME = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _DIGEST = re.compile(r"^[a-f0-9]{64}$")
 
 
+def _check_snapshot_size(initial: dict) -> None:
+    try:
+        if len(json.dumps(initial, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 4096:
+            raise ValueError("实验契约初始快照过大")
+    except (TypeError, ValueError):
+        raise ValueError("实验契约初始快照非法") from None
+
+
 def validate_experiment_contract(contract: Any) -> dict[str, Any]:
     """校验 C 实验请求中的模型契约；只允许固定字段和受限值，异常不含原文。"""
     if type(contract) is not dict or set(contract) != _CONTRACT_KEYS:
@@ -49,11 +57,7 @@ def validate_experiment_contract(contract: Any) -> dict[str, Any]:
     initial = contract["initial_snapshot"]
     if type(initial) is not dict or not set(initial) <= set(fields):
         raise ValueError("实验契约初始快照非法")
-    try:
-        if len(json.dumps(initial, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 4096:
-            raise ValueError("实验契约初始快照过大")
-    except (TypeError, ValueError):
-        raise ValueError("实验契约初始快照非法") from None
+    _check_snapshot_size(initial)
     allowed = contract["allowed_expected_fields"]
     if (type(allowed) is not list or not 1 <= len(allowed) <= 16
             or any(type(item) is not str or item not in fields for item in allowed)
@@ -73,3 +77,27 @@ def validate_experiment_contract(contract: Any) -> dict[str, Any]:
     if len(set(names)) != len(names):
         raise ValueError("实验契约语义用例名称重复")
     return copy.deepcopy(contract)
+
+
+def bind_initial_snapshot(spec: dict, raw: dict, *, trace: dict | None = None) -> dict:
+    """从已校验的预检轨迹或同一教学规格补齐生成快照，不改写调用方输入。"""
+    from app.services import visual_teaching_spec as teaching
+    from app.services import visual_w14_contracts as contracts
+
+    contract = validate_experiment_contract(raw)
+    digest = trace["spec_digest"] if trace is not None else contracts.teaching_spec_digest(spec)
+    if contract["spec_digest"] != digest:
+        raise ValueError("实验契约与教学规格摘要不一致")
+    state = teaching.derive_initial_state(spec, trace=trace)
+    fields = contract["snapshot_fields"]
+    if not fields.keys() <= state.keys():
+        raise ValueError("实验快照字段未在教学规格中声明")
+    # 复位和拒绝事件的专用值不能提前暴露为普通初态。
+    snapshot = {key: state[key] for key in fields
+                if spec["observables"][key]["timing"] not in ("restore", "on_rejection", "initial")}
+    for key, value in contract["initial_snapshot"].items():
+        if key not in snapshot or not teaching._same_value(snapshot[key], value):
+            raise ValueError("实验契约初态与教学规格不一致")
+    _check_snapshot_size(snapshot)
+    contract["initial_snapshot"] = copy.deepcopy(snapshot)
+    return contract

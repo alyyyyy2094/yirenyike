@@ -76,9 +76,10 @@ def test_paid_manifest_contains_four_topics_three_routes_and_frozen_requests():
             names = [item["name"] for item in contract["semantic_cases"]]
             assert list(payload["experiment_semantic_cases"]) == names
             assert contract["spec_digest"] == task["spec_digest"]
-            assert contract["initial_snapshot"] == manifest_tool._FIXTURE_BINDINGS[
-                task["topic_id"]
-            ]["initial_snapshot"]
+            assert contract["initial_snapshot"] == {
+                k: v for k, v in topic["spec"]["initial_state"].items()
+                if k in contract["snapshot_fields"]
+            }
             for name in names:
                 frozen_actions = next(
                     case["actions"] for case in topic["semantic_cases"] if case["name"] == name

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from app.services.visual_experiment_contract import (
-    EXPERIMENT_CONTRACT_SCHEMA,
+    EXPERIMENT_CONTRACT_SCHEMA, bind_initial_snapshot,
     validate_experiment_contract,
 )
 from app.services import visual_w14_contracts as contracts
@@ -67,7 +67,6 @@ _FIXTURE_BINDINGS: dict[str, dict[str, Any]] = {
             "size": {"kind": "number", "meaning": "当前元素个数"},
             "last_result": {"kind": "string", "nullable": True, "meaning": "最近一次删除或查看结果"},
         },
-        "initial_snapshot": {"items": ["B", "C"], "size": 2, "last_result": None},
         "allowed_expected_fields": ["items", "size", "last_result"],
         "descriptions": {
             "deque_endpoints": "从初态 B、C 开始，使用页面控件依次执行：队首插入 A、队尾插入 D、队首删除一次、查看队尾；断言 items、size、last_result 中至少一项。",
@@ -87,10 +86,6 @@ _FIXTURE_BINDINGS: dict[str, dict[str, Any]] = {
             "finished": {"kind": "boolean", "meaning": "递归是否已完整结束"},
             "restored_value": {"kind": "number", "meaning": "复位后恢复的输入值"},
         },
-        "initial_snapshot": {
-            "input_value": 3, "call_stack": [], "current": None, "phase": "idle",
-            "last_return": None, "last_return_from": None, "finished": False,
-        },
         "allowed_expected_fields": [
             "input_value", "call_stack", "current", "phase", "last_return",
             "last_return_from", "finished", "restored_value",
@@ -109,11 +104,6 @@ _FIXTURE_BINDINGS: dict[str, dict[str, Any]] = {
             "inorder": {"kind": "array", "item_kind": "string", "meaning": "当前树的中序遍历节点标识数组"},
             "postorder": {"kind": "array", "item_kind": "string", "meaning": "当前树的后序遍历节点标识数组"},
         },
-        "initial_snapshot": {
-            "preorder": ["A", "B", "D", "C"],
-            "inorder": ["D", "B", "A", "C"],
-            "postorder": ["D", "B", "C", "A"],
-        },
         "allowed_expected_fields": ["preorder", "inorder", "postorder"],
         "descriptions": {
             "tree_insert_delete_restore": "使用页面选择父节点、填写新标识与插入控件：在 D 的左孩子插入 E，再删除叶子 E；断言 preorder、inorder、postorder 中至少一项。",
@@ -131,7 +121,6 @@ _FIXTURE_BINDINGS: dict[str, dict[str, Any]] = {
             "winner_value": {"kind": "number", "meaning": "当前最大叶值"},
             "winner_index": {"kind": "number", "meaning": "最左最大叶下标"},
         },
-        "initial_snapshot": {"leaves": [8, 3, 6, 2], "winner_value": 8, "winner_index": 0},
         "allowed_expected_fields": ["leaves", "winner_value", "winner_index"],
         "descriptions": {
             "tournament_non_champion_update_holds": "将叶下标 1 的值改为 7；断言 leaves、winner_value、winner_index 中至少一项。",
@@ -274,13 +263,13 @@ def _build_contract(topic: dict[str, Any], fixture_topic: dict[str, Any]) -> dic
         "topic_id": topic["id"],
         "spec_digest": contracts.teaching_spec_digest(spec),
         "snapshot_fields": copy.deepcopy(binding["snapshot_fields"]),
-        "initial_snapshot": copy.deepcopy(binding["initial_snapshot"]),
+        "initial_snapshot": {},
         "allowed_expected_fields": list(binding["allowed_expected_fields"]),
         "semantic_cases": [
             {"name": name, "description": description_map[name]} for name in ordered
         ],
     }
-    return validate_experiment_contract(contract)
+    return bind_initial_snapshot(spec, contract)
 
 
 def _build_pricing() -> dict[str, Any]:
@@ -627,7 +616,7 @@ def _validate_tasks(manifest: dict[str, Any], fixture: dict[str, Any], fixture_s
                 errors.append(f"第 {position} 个 C 绑定元数据不一致")
             if contract["spec_digest"] != contracts.teaching_spec_digest(fixture_topic["spec"]):
                 errors.append(f"第 {position} 个 C 契约摘要不一致")
-            if contract["initial_snapshot"] != binding["initial_snapshot"]:
+            if contract["initial_snapshot"] != _build_contract(fixture_topic, binding)["initial_snapshot"]:
                 errors.append(f"第 {position} 个 C 契约初态不一致")
     if route_counts != {"a": 4, "b": 4, "c": 4}:
         errors.append("每条路线必须恰好 4 个任务")

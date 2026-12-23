@@ -114,7 +114,56 @@ def _validate_args(action: dict, args: Any) -> None:
             _fail("动作参数类型非法")
 
 
-class _LinearEngine:
+class _StateEngine:
+    """各族负责计算状态，共用字段投影与深拷贝，复位仍从各自模型生成。"""
+
+    spec: dict
+
+    def _fill(self, values: dict) -> dict:
+        state: dict[str, Any] = {}
+        initial = self.spec["initial_state"]
+        for name in self.spec["observables"]:
+            if name in values:
+                state[name] = _clone(values[name])
+            elif name in initial:
+                state[name] = _clone(initial[name])
+            else:
+                _fail("可观察字段无法计算")
+        return state
+
+    def initial_state(self) -> dict:
+        return self._render(self.initial_model())
+
+    def _check_initial(self) -> None:
+        initial = self.spec["initial_state"]
+        for name, value in self.initial_state().items():
+            if name in initial and not _same_value(initial[name], value):
+                _fail("初始状态与语义不一致")
+
+
+class _SequenceEngine(_StateEngine):
+    element_kind: str
+
+    def _initial_result(self, initial: dict) -> Any:
+        for key in ("last_result", "removed_value", "result", "last_value"):
+            if key in initial:
+                return _clone(initial[key])
+        return None
+
+    def _validate_element(self, value: Any, message: str = "元素类型非法") -> Any:
+        if self.element_kind == "string":
+            ok = type(value) is str and 1 <= len(value) <= MAX_LABEL
+        elif self.element_kind == "number":
+            ok = _is_finite_number(value)
+        else:
+            ok = value is None or (type(value) in (str, int, float, bool) and
+                                   (type(value) is not float or math.isfinite(value)))
+        if not ok:
+            _fail(message)
+        return _clone(value)
+
+
+class _LinearEngine(_SequenceEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -151,25 +200,7 @@ class _LinearEngine:
         if self.capacity is not None and len(self.initial_items) > self.capacity:
             _fail("初始状态超过容量")
         self.initial_result = self._initial_result(initial)
-        self._resolve_initial()
-
-    def _initial_result(self, initial: dict) -> Any:
-        for key in ("last_result", "removed_value", "result", "last_value"):
-            if key in initial:
-                return _clone(initial[key])
-        return None
-
-    def _validate_element(self, value: Any, message: str) -> Any:
-        if self.element_kind == "string":
-            ok = type(value) is str and 1 <= len(value) <= MAX_LABEL
-        elif self.element_kind == "number":
-            ok = _is_finite_number(value)
-        else:
-            ok = value is None or (type(value) in (str, int, float, bool) and
-                                   (type(value) is not float or math.isfinite(value)))
-        if not ok:
-            _fail(message)
-        return _clone(value)
+        self.initial_state()
 
     def _parse(self, name: str) -> tuple[str, str | None] | None:
         if name == "reset":
@@ -215,21 +246,6 @@ class _LinearEngine:
                 values[key] = _clone(model[key])
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
-    def _resolve_initial(self) -> None:
-        self._render(self.initial_model())
-
     def initial_model(self) -> dict:
         if self.ring_mode:
             capacity = self.capacity if self.capacity is not None else 0
@@ -244,9 +260,6 @@ class _LinearEngine:
                 "wrap_count": 0,
             }
         return {"items": _clone(self.initial_items), "result": _clone(self.initial_result)}
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def _ring_items(self, slots: list, head: int, count: int) -> list:
         capacity = len(slots)
@@ -405,7 +418,7 @@ def _tree_traversals(root: Any, nodes: Any) -> tuple[list, list, list] | None:
     return pre, mid, post
 
 
-class _TreeEngine:
+class _TreeEngine(_StateEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -437,7 +450,7 @@ class _TreeEngine:
         self.initial_root = root
         self.initial_nodes = _clone(nodes)
         self.initial_deleted = self._initial_deleted(initial)
-        self._resolve_initial()
+        self.initial_state()
 
     def _initial_deleted(self, initial: dict) -> Any:
         for key in ("last_deleted", "deleted", "removed_label"):
@@ -473,30 +486,12 @@ class _TreeEngine:
         }
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
-    def _resolve_initial(self) -> None:
-        self._render(self.initial_model())
-
     def initial_model(self) -> dict:
         return {
             "root": self.initial_root,
             "nodes": _clone(self.initial_nodes),
             "last_deleted": _clone(self.initial_deleted),
         }
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
         name = action["name"]
@@ -573,7 +568,7 @@ class _TreeEngine:
         _fail("不支持的语义动作")
 
 
-class _RecursionEngine:
+class _RecursionEngine(_StateEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -613,7 +608,7 @@ class _RecursionEngine:
         depth = self._depth(start)
         if depth is None or depth > max_depth or not self._in_bounds(start):
             _fail("递归语义约定非法")
-        self._resolve_initial()
+        self.initial_state()
 
     def _in_bounds(self, value: int) -> bool:
         if self.min_value is not None and value < self.min_value:
@@ -683,21 +678,6 @@ class _RecursionEngine:
         }
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
-    def _resolve_initial(self) -> None:
-        self._render(self.initial_model())
-
     def initial_model(self, value: int | None = None) -> dict:
         start = self.start_value if value is None else value
         return {
@@ -709,9 +689,6 @@ class _RecursionEngine:
             "last_return_from": None,
             "finished": False,
         }
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
         name = action["name"]
@@ -801,7 +778,7 @@ class _RecursionEngine:
         _fail("不支持的语义动作")
 
 
-class _TournamentEngine:
+class _TournamentEngine(_StateEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -823,7 +800,7 @@ class _TournamentEngine:
         if type(leaves) is not list or not 1 <= len(leaves) <= MAX_TOURNAMENT_LEAVES:
             _fail("锦标赛初始叶值非法")
         self.initial_leaves = [self._validate_value(item) for item in leaves]
-        self._resolve_initial()
+        self.initial_state()
 
     def _validate_value(self, value: Any) -> int | float:
         if not _is_finite_number(value):
@@ -849,26 +826,8 @@ class _TournamentEngine:
         }
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
-    def _resolve_initial(self) -> None:
-        self._render(self.initial_model())
-
     def initial_model(self) -> dict:
         return {"leaves": _clone(self.initial_leaves)}
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
         name = action["name"]
@@ -899,7 +858,7 @@ class _TournamentEngine:
         _fail("不支持的语义动作")
 
 
-class _MultiStackEngine:
+class _MultiStackEngine(_SequenceEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -939,28 +898,7 @@ class _MultiStackEngine:
             if not _is_int(initial_transfer) or initial_transfer < 0:
                 _fail("初始转移次数非法")
             self.initial_transfer = initial_transfer
-        initial_state = self._render(self.initial_model())
-        for name, value in initial_state.items():
-            if name in initial and not _same_value(initial[name], value):
-                _fail("初始状态与语义不一致")
-
-    def _initial_result(self, initial: dict) -> Any:
-        for key in ("last_result", "removed_value", "result", "last_value"):
-            if key in initial:
-                return _clone(initial[key])
-        return None
-
-    def _validate_element(self, value: Any) -> Any:
-        if self.element_kind == "string":
-            ok = type(value) is str and 1 <= len(value) <= MAX_LABEL
-        elif self.element_kind == "number":
-            ok = _is_finite_number(value)
-        else:
-            ok = value is None or (type(value) in (str, int, float, bool) and
-                                   (type(value) is not float or math.isfinite(value)))
-        if not ok:
-            _fail("元素类型非法")
-        return _clone(value)
+        self._check_initial()
 
     def _shared_slots(self, stack_a: list, stack_b: list) -> list:
         gap = self.capacity - len(stack_a) - len(stack_b)
@@ -1017,18 +955,6 @@ class _MultiStackEngine:
         }
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
     def initial_model(self) -> dict:
         if self.mode == "shared":
             return {
@@ -1043,9 +969,6 @@ class _MultiStackEngine:
             "result": _clone(self.initial_result),
             "transfer_count": self.initial_transfer,
         }
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
         name = action["name"]
@@ -1156,7 +1079,7 @@ class _MultiStackEngine:
         }, None
 
 
-class _SortingEngine:
+class _SortingEngine(_StateEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -1173,10 +1096,7 @@ class _SortingEngine:
             _fail("初始排序记录非法")
         self.initial_keys = [self._validate_key(item) for item in raw_keys]
         self.initial_labels = [self._validate_label(item) for item in raw_labels]
-        initial_state = self._render(self.initial_model())
-        for name, value in initial_state.items():
-            if name in initial and not _same_value(initial[name], value):
-                _fail("初始状态与语义不一致")
+        self._check_initial()
 
     def _validate_key(self, value: Any) -> int | float:
         if not _is_finite_number(value):
@@ -1220,18 +1140,6 @@ class _SortingEngine:
         }
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
     def initial_model(self) -> dict:
         n = len(self.initial_keys)
         if self.algorithm == "insertion":
@@ -1257,9 +1165,6 @@ class _SortingEngine:
             "swap_count": 0,
             "last_action": "init",
         }
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
         name = action["name"]
@@ -1333,7 +1238,7 @@ class _SortingEngine:
         }, None
 
 
-class _HashTableEngine:
+class _HashTableEngine(_StateEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -1347,11 +1252,7 @@ class _HashTableEngine:
         if not _is_int(capacity) or not 1 <= capacity <= MAX_HASH_TABLE:
             _fail("哈希容量约定非法")
         self.capacity = capacity
-        initial = spec["initial_state"]
-        initial_state = self._render(self.initial_model())
-        for name, value in initial_state.items():
-            if name in initial and not _same_value(initial[name], value):
-                _fail("初始状态与语义不一致")
+        self._check_initial()
 
     def _validate_key(self, value: Any) -> int:
         if not _is_int(value) or value < 0:
@@ -1390,18 +1291,6 @@ class _HashTableEngine:
         }
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
     def initial_model(self) -> dict:
         return {
             "states": ["empty"] * self.capacity,
@@ -1414,9 +1303,6 @@ class _HashTableEngine:
             "probes": [],
             "probe_count": 0,
         }
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def _model_with(self, states: list, keys: list, slot_values: list, size: int,
                     tombstone_count: int, last_result: Any, last_action: str,
@@ -1530,7 +1416,7 @@ class _HashTableEngine:
         return False, _clone(model), "key_not_found"
 
 
-class _GraphEngine:
+class _GraphEngine(_StateEngine):
     def __init__(self, spec: dict) -> None:
         self.spec = spec
         sem = spec["semantics"]
@@ -1553,10 +1439,7 @@ class _GraphEngine:
         self.initial_adjacency = self._normalize_adjacency(raw_adjacency)
         if self.start not in self.initial_adjacency:
             _fail("图起点不存在")
-        initial_state = self._render(self.initial_model())
-        for name, value in initial_state.items():
-            if name in initial and not _same_value(initial[name], value):
-                _fail("初始状态与语义不一致")
+        self._check_initial()
 
     def _normalize_adjacency(self, raw: Any) -> dict[str, list[str]]:
         if type(raw) is not dict or not 1 <= len(raw) <= MAX_GRAPH_VERTICES:
@@ -1611,18 +1494,6 @@ class _GraphEngine:
         }
         return self._fill(values)
 
-    def _fill(self, values: dict) -> dict:
-        state: dict[str, Any] = {}
-        initial = self.spec["initial_state"]
-        for name in self.spec["observables"]:
-            if name in values:
-                state[name] = _clone(values[name])
-            elif name in initial:
-                state[name] = _clone(initial[name])
-            else:
-                _fail("可观察字段无法计算")
-        return state
-
     def initial_model(self) -> dict:
         return {
             "frontier": [self.start],
@@ -1631,9 +1502,6 @@ class _GraphEngine:
             "step_count": 0,
             "done": False,
         }
-
-    def initial_state(self) -> dict:
-        return self._render(self.initial_model())
 
     def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
         name = action["name"]
@@ -1678,6 +1546,15 @@ def _engine_for(spec: dict, family: str) -> Any:
         _fail("语义族无法确定")
     return _FAMILIES[family].engine(spec)
     _fail("语义族无法确定")
+
+
+def derive_initial_state(spec: dict, *, trace: dict | None = None) -> dict:
+    """由引擎计算初态，拒绝与计算结果冲突的显式值。"""
+    state = trace["initial_state"] if trace is not None else _engine_for(spec, _family_of(spec)).initial_state()
+    for key, value in spec["initial_state"].items():
+        if key not in state or not _same_value(value, state[key]):
+            _fail("初态输入与模板或语义不一致")
+    return state
 
 
 def _selected_observables(spec: dict, action: dict, accepted: bool, is_last: bool) -> list[str]:

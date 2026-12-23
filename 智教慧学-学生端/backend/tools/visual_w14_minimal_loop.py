@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from app.services.visual_experiment_contract import validate_experiment_contract
+from app.services.visual_experiment_contract import bind_initial_snapshot, validate_experiment_contract
 from tools import visual_w14_paid_manifest as manifest_tool
 from tools import visual_w14_topics as topics
 
@@ -136,7 +136,7 @@ def _compose_request(topic: dict[str, Any], contract: dict[str, Any], student_id
         "mode": "explicit",
         "context": {
             "original": topic["prompt"],
-            "experiment_contract": copy.deepcopy(contract),
+            "experiment_contract": bind_initial_snapshot(topic["spec"], contract),
             "experiment_control_protocol": CONTROL_PROTOCOL,
         },
         "intent": intent,

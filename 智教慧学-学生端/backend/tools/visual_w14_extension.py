@@ -14,7 +14,7 @@ from typing import Any
 
 from app.services import visual_teaching_spec
 from app.services import visual_w14_contracts as contracts
-from app.services.visual_experiment_contract import validate_experiment_contract
+from app.services.visual_experiment_contract import bind_initial_snapshot
 from tools import visual_w14_minimal_loop as minimal
 from tools import visual_w14_topics as topics
 
@@ -66,11 +66,9 @@ def derive_spec(template: dict, semantics: dict, inputs: dict) -> dict:
     fields = tuple(spec["initial_state"])
     spec["initial_state"] = copy.deepcopy(inputs)
 
-    engine = visual_teaching_spec._engine_for(spec, family)
-    state = engine.initial_state()
-    for key, value in inputs.items():
-        if key not in fields or not visual_teaching_spec._same_value(value, state[key]):
-            raise ValueError("初态输入与模板或语义不一致")
+    if not inputs.keys() <= template["initial_state"].keys():
+        raise ValueError("初态输入与模板或语义不一致")
+    state = visual_teaching_spec.derive_initial_state(spec)
     spec["initial_state"] = {key: state[key] for key in fields}
     contracts.validate_teaching_spec(spec)
     return spec
@@ -80,7 +78,6 @@ def _contract_for(topic: dict[str, Any]) -> dict[str, Any]:
     spec = topic["spec"]
     contracts.validate_teaching_spec(spec)
     fields: dict[str, dict[str, Any]] = {}
-    initial: dict[str, Any] = {}
     for name, declaration in spec["observables"].items():
         if declaration.get("timing") == "initial" or name.endswith("_on_rejection"):
             continue
@@ -93,8 +90,6 @@ def _contract_for(topic: dict[str, Any]) -> dict[str, Any]:
         if "nullable" in declaration:
             entry["nullable"] = declaration["nullable"]
         fields[name] = entry
-        if name in spec["initial_state"]:
-            initial[name] = copy.deepcopy(spec["initial_state"][name])
     if not fields:
         raise ValueError("扩展主题缺少可观察字段")
     semantic_cases = []
@@ -107,11 +102,11 @@ def _contract_for(topic: dict[str, Any]) -> dict[str, Any]:
         "topic_id": topic["id"],
         "spec_digest": contracts.teaching_spec_digest(spec),
         "snapshot_fields": fields,
-        "initial_snapshot": initial,
+        "initial_snapshot": {},
         "allowed_expected_fields": list(fields),
         "semantic_cases": semantic_cases,
     }
-    return validate_experiment_contract(contract)
+    return bind_initial_snapshot(spec, contract)
 
 
 def _diagnostic(code: str) -> dict[str, Any]:

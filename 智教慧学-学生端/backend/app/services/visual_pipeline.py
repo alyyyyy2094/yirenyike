@@ -795,14 +795,13 @@ async def generate(payload, progress=None):
                     or (isinstance(value, dict) and type(value.get("actions")) is list)
                 ) for value in semantic_cases.values())):
             raise ValueError("实验路由 C 冻结语义用例绑定非法")
-        c_preflight = experiment_routes.c_preflight(spec, actions)
-        if not c_preflight["all_hold"]:
-            raise EvidenceIncomplete("实验规格预检未通过")
         raw_contract = payload.get("experiment_model_contract")
         if raw_contract is None and isinstance(payload.get("context"), dict):
             raw_contract = payload["context"].get("experiment_contract")
-        if raw_contract is not None:
-            experiment_contract = experiment_routes.validate_experiment_contract(raw_contract)
+        c_preflight, experiment_contract = experiment_routes.prepare_c(spec, actions, raw_contract)
+        if not c_preflight["all_hold"]:
+            raise EvidenceIncomplete("实验规格预检未通过")
+        if experiment_contract is not None:
             contract_names = [item["name"] for item in experiment_contract["semantic_cases"]]
             if contract_names != list(semantic_cases):
                 raise ValueError("实验契约与语义用例绑定不一致")

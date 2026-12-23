@@ -13,7 +13,9 @@ from typing import Any
 from app.core.config import settings
 from app.services import visual_review_budget as review_budget
 from app.services import visual_w14_contracts as contracts
-from app.services.visual_experiment_contract import EXPERIMENT_CONTRACT_SCHEMA, validate_experiment_contract
+from app.services.visual_experiment_contract import (
+    EXPERIMENT_CONTRACT_SCHEMA, bind_initial_snapshot, validate_experiment_contract,
+)
 
 ROUTES = ("a", "b", "c")
 PATCH_EFFECTS = ("none", "repair", "tests", "unknown")
@@ -142,21 +144,27 @@ def with_loop_feedback(issues: Any, feedback: Any) -> dict[str, Any]:
 
 
 def c_preflight(spec: Any, actions: Any) -> dict[str, Any]:
+    return prepare_c(spec, actions, None)[0]
+
+
+def prepare_c(spec: Any, actions: Any, raw_contract: Any) -> tuple[dict, dict | None]:
     """C 路共享规格预检：仅在显式调用时加载状态模型，默认 A 不触发。"""
     from app.services import visual_teaching_spec
 
-    contracts.validate_teaching_spec(spec)
     trace = visual_teaching_spec.evaluate_teaching_spec(spec, actions)
     contracts.validate_semantic_trace(trace, spec)
     checks = visual_teaching_spec.independent_property_checks(spec, trace)
     failed = [item["code"] for item in checks if item.get("holds") is not True]
+    contract = None
+    if raw_contract is not None and not failed:
+        contract = bind_initial_snapshot(spec, raw_contract, trace=trace)
     return {
         "spec_digest": trace["spec_digest"],
         "step_count": len(trace["steps"]),
         "property_count": len(checks),
         "all_hold": not failed,
         "failed_codes": failed,
-    }
+    }, contract
 
 
 def c_arbitrate(observation: Any) -> dict[str, Any]:
