@@ -5,9 +5,9 @@
   "status": "awaiting_user_confirmation",
   "scope": "W14 第一阶段付费筛选：4 个代表主题 × A/B/C 各独立 1 次 = 12 任务；不是正式 80 题；不是已获准调用。",
   "candidate": {
-    "sha": "ea253a0be962c40218c5eaf44c08db4a547ba92c",
+    "sha": "a1fff55ec62fb07538a7574244963b4eb3761464",
     "branch": "feature/generated-ui-v1",
-    "code_digest": "e50c6ebcafa3a66745112b1f00e4ce0d2d95b0ba6e86b7e898541d9becb2a724",
+    "code_digest": "ee2e8cf3680fda9255a58bbb0a94732c2cc762a5300947ef78930c22e88c637c",
     "runtime_scope": [
       "backend/app/**/*.py",
       "backend/tools/*.py",
@@ -18,6 +18,7 @@
       "frontend/tools/visual-check.mjs",
       "frontend/tools/visual-check-layout.mjs",
       "frontend/tools/visual-isolation/{Dockerfile,Dockerfile.dockerignore,run.mjs,chromium-seccomp.json}",
+      "frontend/tools/visual-trace.mjs",
       "frontend/src/features/visual-apps/runtime.ts"
     ],
     "note": "候选 SHA 为生成清单时的代码提交；清单/测试/文档在后续提交，不改变该运行时代码摘要。"
