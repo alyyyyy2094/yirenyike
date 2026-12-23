@@ -17,6 +17,7 @@ from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import InvalidVisualOutput, PlanningClient, VISUAL_CONTRACT_DETAILS
 from app.services import visual_review_budget as review_budget
 from app.services import visual_experiment_routes as experiment_routes
+from app.services import visual_spec_cases
 from app.services.visual_diagnosis import diagnose, failure_summary, run_failure_categories
 from app.services.visual_reference_coverage import (
     audit_reference_coverage_report,
@@ -805,10 +806,18 @@ async def generate(payload, progress=None):
             contract_names = [item["name"] for item in experiment_contract["semantic_cases"]]
             if contract_names != list(semantic_cases):
                 raise ValueError("实验契约与语义用例绑定不一致")
+    # 仅显式固定控件、完整规格的新建工作台任务复用单槽方案。编辑与开放入口保留规划。
+    fixed_cases = None
+    if (experiment_contract is not None and not payload.get("previous")
+            and payload.get("mode") == "explicit" and payload.get("source") == {"kind": "workspace"}
+            and payload["context"].get("experiment_control_protocol") == visual_spec_cases.CONTROL_PROTOCOL):
+        fixed_cases = visual_spec_cases.spec_cases(spec, experiment_contract, semantic_cases)
     client = PlanningClient()
     uid = payload["stu_id"]
     context = dict(payload["context"], preferences=payload.get("preferences", {}))
     context.pop("experiment_contract", None)
+    if route == "c" and fixed_cases is None:
+        context.pop("experiment_control_protocol", None)
     if experiment_contract is not None:
         context["experiment_contract"] = experiment_contract
     context["evidence_index"] = {k: k for k in ("evidence", "knowledge_pack", "question", "diagnosis", "excerpt")
@@ -878,7 +887,7 @@ async def generate(payload, progress=None):
             if isinstance(context_value, dict):
                 request["context"] = {k: v for k, v in context_value.items()
                                       if k not in {"preferences", "evidence_index",
-                                                   "previous_requirements", "experiment_contract"}}
+                                                   "previous_requirements", "experiment_contract", "experiment_control_protocol"}}
             slot_value = request.get("slot")
             if isinstance(slot_value, dict) and "evidence_refs" in slot_value:
                 request["slot"] = {k: v for k, v in slot_value.items() if k != "evidence_refs"}
@@ -898,6 +907,8 @@ async def generate(payload, progress=None):
                     safe_context["previous_requirements"] = context_value["previous_requirements"]
                 if route == "c" and "experiment_contract" in context_value:
                     safe_context["experiment_contract"] = context_value["experiment_contract"]
+                    if fixed_cases is not None:
+                        safe_context["experiment_control_protocol"] = visual_spec_cases.CONTROL_PROTOCOL
             request["context"] = safe_context
         return request
 
@@ -962,7 +973,7 @@ async def generate(payload, progress=None):
             dynamic = not (slot_value.get("delivery") == "static" and not slot_value.get("required_actions")
                            and slot_value.get("state_schema") not in TRAVERSAL_SCHEMAS)
         if phase in {"compose", "repair"}:
-            future_calls = len(review_holds) + (1 if dynamic and phase == "compose" else 0)
+            future_calls = len(review_holds) + (1 if dynamic and fixed_cases is None else 0)
         else:
             future_calls = len(review_holds)
         future_tokens = sum(int(value) for value in review_holds.values())
@@ -1032,10 +1043,16 @@ async def generate(payload, progress=None):
         return result
 
     await stage("planning")
-    try:
-        plan = await call("plan")
-    except InvalidVisualOutput:
-        plan = await call("plan", issues=["请严格核对计划字段、非空约定及验收条件。"])
+    if fixed_cases is not None:
+        plan = visual_spec_cases.spec_plan(spec, experiment_contract["topic"])
+        plan["plan"]["slots"][0]["acceptance"] = [
+            {"id": item["id"], "check": item["check"]} for item in spec["acceptance"]
+        ]
+    else:
+        try:
+            plan = await call("plan")
+        except InvalidVisualOutput:
+            plan = await call("plan", issues=["请严格核对计划字段、非空约定及验收条件。"])
     slots = plan["plan"]["slots"]
     if not slots:
         payload["clarification"] = plan["plan"].get("clarification", "").strip()
@@ -1258,8 +1275,8 @@ async def generate(payload, progress=None):
             others = len(other_holds)
             other_tokens = sum(int(value) for value in other_holds.values())
             obs = dict(phase=phase, **data)
-            budget = dict(calls_left=max(0, 16-usage["calls"]-others),
-                          tokens_left=max(0, 100000-usage["tokens"]-uncertain_tokens-reserved-other_tokens),
+            budget = dict(calls_left=max(0, review_budget.CALL_LIMIT-usage["calls"]-others),
+                          tokens_left=max(0, review_budget.TOKEN_LIMIT-usage["tokens"]-uncertain_tokens-reserved-other_tokens),
                           seconds_left=max(0, int(remaining())),
                           repairs_left=max(0, repair_limit-usage["repairs"]),
                           supplements_left=int(not supplemental),
@@ -1400,7 +1417,7 @@ async def generate(payload, progress=None):
 
         async def ensure_reference_coverage():
             nonlocal coverage, coverage_diagnostics
-            audited = list(model_cases) + list(supplement_cases)
+            audited = list(fixed_cases or model_cases) + list(supplement_cases)
             report = audit_reference_coverage_report(
                 instruction=base["instruction"], slot=slot,
                 initial=initial.get("initial") if isinstance(initial, dict) else None,
@@ -1492,13 +1509,16 @@ async def generate(payload, progress=None):
                         product = await repair(product, {"error": str(exc), "observed": initial},
                                                projection=projection_hint())
                         continue
-                    tests_reserve = review_projection(product, None)
-                    try:
-                        cases = (await call("tests", _reserve=tests_reserve, artifact=product,
-                                            observations=initial, **common))["cases"]
-                    except InvalidVisualOutput as exc:
-                        cases = (await call("tests", _reserve=tests_reserve, artifact=product, observations=initial,
-                                            issues=tests_retry_issues(exc.reason), **common))["cases"]
+                    if fixed_cases is not None:
+                        cases = fixed_cases
+                    else:
+                        tests_reserve = review_projection(product, None)
+                        try:
+                            cases = (await call("tests", _reserve=tests_reserve, artifact=product,
+                                                observations=initial, **common))["cases"]
+                        except InvalidVisualOutput as exc:
+                            cases = (await call("tests", _reserve=tests_reserve, artifact=product, observations=initial,
+                                                issues=tests_retry_issues(exc.reason), **common))["cases"]
                     if route == "c":
                         names = [case.get("name") for case in cases] if isinstance(cases, list) else []
                         if (not isinstance(cases, list)
@@ -1509,8 +1529,8 @@ async def generate(payload, progress=None):
                     if slot.get("risk") == "high" and not reference:
                         dynamic = await crosscheck(cases)
                     if isinstance(cases, list):
-                        model_cases = list(cases)
-                        case_origins = ["model_tests"] * len(cases)
+                        model_cases = list(cases) if fixed_cases is None else []
+                        case_origins = ["model_tests" if fixed_cases is None else "unknown"] * len(cases)
                     else:
                         model_cases = []
                         case_origins = []
@@ -1638,7 +1658,7 @@ async def generate(payload, progress=None):
                                                alignment=alignment)
             if action == "supplement":
                 missing = [c for c in checks if c["status"] == "unknown"]
-                if supplemental or not initial or not missing:
+                if fixed_cases is not None or supplemental or not initial or not missing:
                     raise EvidenceIncomplete("验收缺少可核实的运行证据")
                 supplemental = True
                 usage["supplements"] = usage.get("supplements", 0) + 1

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from app.services.visual_experiment_contract import bind_initial_snapshot, validate_experiment_contract
+from app.services.visual_spec_cases import CONTROL_PROTOCOL, spec_cases, spec_plan
 from tools import visual_w14_paid_manifest as manifest_tool
 from tools import visual_w14_topics as topics
 
@@ -22,9 +23,7 @@ SCHEMA = "visual_w14_minimal_loop.v1"
 SMOKE_SCHEMA = "visual_w14_minimal_smoke_manifest.v1"
 SMOKE_RUN_SCHEMA = "visual_w14_minimal_smoke_run.v1"
 SMOKE_PATH = manifest_tool.FIXTURE_PATH.with_name("minimal_loop_smoke_manifest.json")
-CONTROL_PROTOCOL = "w14_controls_v1"
 REPAIR_LIMIT = 1
-MAX_BROWSER_CASE_STEPS = 24
 SMOKE_TASK_BUDGET = {"calls": 2, "tokens": 60000, "repairs": 1}
 SMOKE_BATCH_BUDGET = {"tasks": 4, "calls": 8, "tokens": 240000}
 REPLAY_FAILURE_MODES = (
@@ -86,49 +85,9 @@ def _plan_hash(plan: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _control_actions(topic: dict[str, Any]) -> list[dict[str, Any]]:
-    actions = []
-    for action in topic["spec"]["actions"]:
-        name = action["name"]
-        params = [param["name"] for param in action["params"]]
-        actions.append({
-            "action": name,
-            "params": params,
-            "button": f"w14_{name}",
-            "inputs": [f"w14_{name}_{param}" for param in params],
-        })
-    return actions
-
-
 def _compose_request(topic: dict[str, Any], contract: dict[str, Any], student_id: int) -> dict[str, Any]:
-    actions = _control_actions(topic)
-    required_actions = []
-    action_summary = []
-    for item in actions:
-        action_summary.append(
-            f"{item['action']}(" + ",".join(item["params"]) + ")"
-        )
-        if item["params"]:
-            arg_ids = "、".join(f"#w14_{item['action']}_{param}" for param in item["params"])
-            required_actions.append(f"按钮 #w14_{item['action']}，参数输入 {arg_ids}")
-        else:
-            required_actions.append(f"按钮 #w14_{item['action']}，无参数")
-    intention_text = (
-        "按冻结题面与 W14 控件协议：#w14_<动作名> 为动作按钮，#w14_<动作名>_<参数名> 为参数输入框。"
-        "动作：" + "、".join(action_summary)
-    )
-    intent = {
-        "goal": topic["topic"], "required": ["实现冻结题面与可观察快照"],
-        "excluded": [], "data_policy": "exact", "givens": [],
-        "convention": intention_text, "assumptions": [], "supersedes": [],
-    }
-    slot = {
-        "id": "w14_slot", "section_id": "main", "delivery": "canvas",
-        "form": topic["topic"], "required_actions": required_actions,
-        "acceptance": [{"id": "w14_accept", "check": "满足冻结规格与语义用例"}],
-        "evidence_refs": [], "state_schema": "custom", "risk": "low",
-    }
-    plan = {"needed": True, "dominance": "ui", "slots": [slot], "clarification": ""}
+    planned = spec_plan(topic["spec"], topic["topic"])
+    plan = planned["plan"]
     return {
         "student_id": str(student_id),
         "instruction": topic["prompt"],
@@ -139,52 +98,16 @@ def _compose_request(topic: dict[str, Any], contract: dict[str, Any], student_id
             "experiment_contract": bind_initial_snapshot(topic["spec"], contract),
             "experiment_control_protocol": CONTROL_PROTOCOL,
         },
-        "intent": intent,
-        "slot": slot,
+        "intent": planned["intent"],
+        "slot": plan["slots"][0],
         "plan_hash": _plan_hash(plan),
     }
 
 
 def build_browser_cases(topic: dict[str, Any], contract: dict[str, Any]) -> list[dict[str, Any]]:
-    """从冻结语义动作生成固定 #w14_* 控件用例；期望由 TeachingSpec 独立计算。"""
-    from app.services import visual_teaching_spec
-
-    spec = topic["spec"]
-    fixture_cases = {item["name"]: item for item in topic["semantic_cases"]}
-    action_specs = {item["name"]: item for item in spec["actions"]}
-    allowed = set(contract["allowed_expected_fields"])
-    names = [item["name"] for item in contract["semantic_cases"]]
-    cases: list[dict[str, Any]] = []
-    for name in names:
-        frozen = fixture_cases[name]
-        actions = copy.deepcopy(frozen["actions"])
-        steps: list[dict[str, Any]] = []
-        for action in actions:
-            action_name = action["action"]
-            if action_name not in action_specs:
-                raise ValueError("语义动作未在规格声明")
-            for param in action_specs[action_name]["params"]:
-                cost = param["name"]
-                if cost in action.get("args", {}):
-                    steps.append({
-                        "action": "fill",
-                        "selector": f"#w14_{action_name}_{cost}",
-                        "value": str(action["args"][cost]),
-                    })
-            steps.append({"action": "click", "selector": f"#w14_{action_name}"})
-        if not 1 <= len(steps) <= MAX_BROWSER_CASE_STEPS:
-            raise ValueError("最小闭环浏览器步数超限")
-        trace = visual_teaching_spec.evaluate_teaching_spec(spec, actions)
-        terminal = trace["terminal_state"]
-        expected = {
-            key: copy.deepcopy(terminal[key])
-            for key in frozen["expected"]
-            if key in allowed and key in terminal
-        }
-        if not expected:
-            raise ValueError("语义用例无可断言字段")
-        cases.append({"name": name, "steps": steps, "expected": expected})
-    return cases
+    cases = {case["name"]: case for case in topic["semantic_cases"]}
+    return spec_cases(topic["spec"], contract, cases,
+                      projection={name: case["expected"] for name, case in cases.items()})
 
 
 def _rows_pass(rows: Any, cases: list[dict[str, Any]]) -> bool:

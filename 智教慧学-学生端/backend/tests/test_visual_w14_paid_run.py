@@ -52,6 +52,7 @@ def test_replay_manifest_consumes_all_twelve_tasks_zero_paid():
             assert result["repairs"] == 1 and result["first_success"] is False
         if task["route"] == "c":
             assert result["w14_arbitration_actions"] == ["repair_page"]
+            assert result["calls"] == 3
     assert any(item["route"] == "b" for item in report["tasks"])
     assert report["stop_events"] == []
 

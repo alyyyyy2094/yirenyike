@@ -554,3 +554,53 @@ def test_route_c_conflicting_initial_stops_before_model(monkeypatch, patch):
             experiment_model_contract={**_c_contract(spec), **patch},
             experiment_spec=spec, experiment_actions=actions, experiment_semantic_cases=cases,
         )))
+
+
+def test_fixed_workspace_uses_spec_plan_and_browser_cases(monkeypatch):
+    monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+    spec, actions, semantic_cases, _, _ = _c_setup()
+    contract = _c_contract(spec)
+    phases = []
+    controls = "w14_controls_v1"
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        phases.append(phase)
+        if phase == "compose":
+            assert payload["context"]["experiment_control_protocol"] == controls
+            assert "#w14_push_front" in str(payload["slot"]["required_actions"])
+            return dict(_c_product(payload, contract["snapshot_fields"], "<div>队列</div>"),
+                        slot_id=payload["slot"]["id"], state_schema=payload["slot"]["state_schema"])
+        assert phase == "review"
+        assert "experiment_contract" not in payload["context"]
+        assert "experiment_control_protocol" not in payload["context"]
+        return {"verdict": "pass", "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+                "checks": [{"id": item["id"], "status": "pass", "reason": "通过"}
+                           for item in spec["acceptance"]]}
+
+    async def browser(html, cases):
+        if cases is None:
+            return {"controls": [{"id": "w14_push_front"}], "initial": contract["initial_snapshot"]}
+        assert len(cases) == 1
+        assert cases[0]["expected"] == {"items": ["A"], "size": 1, "last_result": None}
+        assert cases[0]["steps"] == [
+            {"action": "fill", "selector": "#w14_push_front_value", "value": "A"},
+            {"action": "click", "selector": "#w14_push_front"},
+        ]
+        return [{"name": "deque-terminal", "width": w, "ok": True, "matched": True,
+                 "after": "a" * 64, "layout": {}, "mismatches": []} for w in (960, 360, 390, 768)]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    payload = dict(stu_id=1, instruction="双端队列", source={"kind": "workspace"}, mode="explicit",
+                   context={"experiment_contract": contract, "experiment_control_protocol": controls},
+                   experiment_spec=spec, experiment_actions=actions, experiment_semantic_cases=semantic_cases)
+    result = asyncio.run(pipeline.generate(payload))
+    assert phases == ["compose", "review"]
+    assert result[0]["_regression"]
+    assert result[0]["verification"]["w14_experiment"]["all_hold"]
+    phases.clear()
+    payload["experiment_semantic_cases"] = {"deque-terminal": []}
+    with pytest.raises(ValueError):
+        asyncio.run(pipeline.generate(payload))
+    assert not phases

@@ -297,7 +297,6 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
     _ensure_replay_env()
     from app.core.config import settings
     from app.services import visual_pipeline as pipeline
-    from app.services import visual_teaching_spec
     from app.services import visual_w14_contracts as contracts
 
     route = task["route"]
@@ -309,23 +308,19 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
             raise ValueError("C 回放请求缺少实验契约")
         initial = copy.deepcopy(contract["initial_snapshot"])
         product_fields = copy.deepcopy(contract["snapshot_fields"])
-        allowed_fields = list(contract["allowed_expected_fields"])
-        bound_names = list(task["c_binding"]["semantic_case_names"])
     else:
         initial = {"items": [], "size": 0}
         product_fields = {
             "items": {"kind": "array", "item_kind": "string", "meaning": "当前元素"},
             "size": {"kind": "number", "meaning": "当前长度"},
         }
-        allowed_fields = ["items", "size"]
-        bound_names = ["basic-case"]
     html_first = "<div><button id='go'>点击</button></div>"
     html_fixed = "<div data-fixed='1'><button id='go'>点击</button></div>"
-    state: dict[str, Any] = {"contexts": {}, "usage": {}, "expected": {}, "events": []}
+    state: dict[str, Any] = {"contexts": {}, "usage": {}, "events": []}
 
     def product(payload: dict[str, Any], html: str) -> dict[str, Any]:
         return {
-            "slot_id": "s1",
+            "slot_id": payload["slot"]["id"],
             "title": task["topic"],
             "plan_hash": payload.get("plan_hash", ""),
             "state_schema": "custom",
@@ -357,37 +352,14 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
         if phase == "compose":
             return product(payload, html_first)
         if phase == "tests":
-            names = list(bound_names)
             if route == "c":
-                spec = task["request"]["experiment_spec"]
-                expected_by_name = {}
-                for name in names:
-                    actions = task["request"]["experiment_semantic_cases"][name]["actions"]
-                    trace = visual_teaching_spec.evaluate_teaching_spec(spec, actions)
-                    terminal = trace["terminal_state"]
-                    selected = {}
-                    for field in allowed_fields:
-                        if field in terminal:
-                            selected[field] = copy.deepcopy(terminal[field])
-                        if len(selected) == 2:
-                            break
-                    if not selected:
-                        raise ValueError("回放语义用例无可断言字段")
-                    expected_by_name[name] = selected
-                state["expected"] = expected_by_name
-                cases = [{
-                    "name": name,
-                    "steps": [{"action": "click", "selector": f"#go{index}", "value": ""}],
-                    "expected": expected_by_name[name],
-                } for index, name in enumerate(names)]
-            else:
-                expected = {"items": copy.deepcopy(initial.get("items", [])), "size": 0}
-                state["expected"] = {"basic-case": expected}
-                cases = [{
-                    "name": "basic-case",
-                    "steps": [{"action": "click", "selector": "#go", "value": ""}],
-                    "expected": expected,
-                }]
+                raise AssertionError("固定规格不应调用模型编写测试")
+            expected = {"items": copy.deepcopy(initial.get("items", [])), "size": 0}
+            cases = [{
+                "name": "basic-case",
+                "steps": [{"action": "click", "selector": "#go", "value": ""}],
+                "expected": expected,
+            }]
             return {"cases": cases, "usage": {"prompt_tokens": 0, "completion_tokens": 0}}
         if phase == "loop-feedback":
             return _fake_feedback(payload)
@@ -396,7 +368,8 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
         if phase == "review":
             return {
                 "verdict": "pass",
-                "checks": [{"id": "a", "status": "pass", "reason": "回放一致"}],
+                "checks": [{"id": item["id"], "status": "pass", "reason": "回放一致"}
+                           for item in payload["slot"]["acceptance"]],
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0},
             }
         raise ValueError("回放遇到未知阶段")
@@ -424,7 +397,7 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
         for width in (960, 360, 390, 768):
             for case in cases:
                 name = case["name"]
-                expected = state["expected"].get(name, {})
+                expected = case["expected"]
                 if route == "a" or fixed:
                     rows.append({
                         "name": name, "width": width, "ok": True, "matched": True,
@@ -487,11 +460,11 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
         faults = [item.get("fault") for item in arbitrations if isinstance(item, dict)]
         contexts = state["contexts"]
         if route == "c":
-            for phase in ("plan", "compose", "tests"):
-                if not isinstance(contexts.get(phase), dict) or "experiment_contract" not in contexts[phase]:
+            if set(contexts) != {"compose", "repair", "review"}:
+                raise AssertionError("固定规格回放阶段不一致")
+            for phase in ("compose", "repair"):
+                if contexts[phase].get("experiment_contract") != contract:
                     raise AssertionError("C 契约未进入阶段上下文")
-            if contexts.get("tests") != {"experiment_contract": contract}:
-                raise AssertionError("C tests 上下文未隔离")
             if "experiment_contract" in (contexts.get("review") or {}):
                 raise AssertionError("review 不应携带实验契约")
             if w14 is None or not w14.get("all_hold") or not actions:

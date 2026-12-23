@@ -19,6 +19,7 @@ from app.services.visual_experiment_contract import (
     validate_experiment_contract,
 )
 from app.services import visual_w14_contracts as contracts
+from app.services.visual_spec_cases import CONTROL_PROTOCOL
 from tools import visual_w14_topics as topics
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -366,6 +367,7 @@ def build_manifest(candidate_sha: str | None = None, image_id: str | None = None
                 name: bound_cases[name] for name in names
             }
             payload["context"]["experiment_contract"] = copy.deepcopy(contract)
+            payload["context"]["experiment_control_protocol"] = CONTROL_PROTOCOL
         task = {
             "order": order,
             "task_id": task_id,
@@ -586,6 +588,8 @@ def _validate_tasks(manifest: dict[str, Any], fixture: dict[str, Any], fixture_s
             if task.get("c_binding") is not None:
                 errors.append(f"第 {position} 个 A/B 任务不得声明 C 绑定")
         else:
+            if context.get("experiment_control_protocol") != CONTROL_PROTOCOL:
+                errors.append(f"第 {position} 个 C 请求未绑定固定控件协议")
             spec = request.get("experiment_spec")
             if spec != fixture_topic["spec"]:
                 errors.append(f"第 {position} 个 C 请求规格与冻结夹具不一致")
