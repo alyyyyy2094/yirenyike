@@ -63,12 +63,32 @@ def derive_spec(template: dict, semantics: dict, inputs: dict) -> dict:
     family = visual_teaching_spec._family_of(template)
     if visual_teaching_spec._family_of(spec) != family:
         raise ValueError("变体必须沿用模板语义族")
+    # 结构模式决定可观察字段集合，切换布局须换模板。显式空列表与缺少输入分开处理。
+    for option, default in (("storage", "list"), ("mode", None)):
+        if spec["semantics"].get(option, default) != template["semantics"].get(option, default):
+            raise ValueError("变体必须沿用模板存储模式")
+    required = {"items"} if family == visual_teaching_spec.FAMILY_LINEAR else set()
+    if family == visual_teaching_spec.FAMILY_MULTI_STACK:
+        required = ({"stack_a", "stack_b"} if spec["semantics"]["mode"] == "shared"
+                    else {"in_stack", "out_stack"})
+    if not required <= inputs.keys():
+        raise ValueError("变体缺少初始序列")
     fields = tuple(spec["initial_state"])
     spec["initial_state"] = copy.deepcopy(inputs)
 
     if not inputs.keys() <= template["initial_state"].keys():
         raise ValueError("初态输入与模板或语义不一致")
     state = visual_teaching_spec.derive_initial_state(spec)
+    for key, value in inputs.items():
+        declaration = spec["observables"][key]
+        if value is None and declaration.get("nullable"):
+            continue
+        if declaration["kind"] == "string" and type(value) is not str:
+            raise ValueError("初始文本类型非法")
+        if declaration["kind"] == "number" and type(value) not in (int, float):
+            raise ValueError("初始数值类型非法")
+        if type(state[key]) is int and type(value) is not int:
+            raise ValueError("初始整数字段类型非法")
     spec["initial_state"] = {key: state[key] for key in fields}
     contracts.validate_teaching_spec(spec)
     return spec
