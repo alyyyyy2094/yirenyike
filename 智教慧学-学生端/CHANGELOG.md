@@ -1,4 +1,5 @@
 # 更新日志
+- 2026-12-23 feat: 新增 W14 零付费 5 扩展主题夹具与 9 主题 × 7 场景失败矩阵验证（63/63 通过，0 模型/网络/容器/令牌），并记录语义族扩展方案。
 - 2026-12-23 test: 第三轮 4 任务 C-only 最小闭环 smoke 4/4 ready（5 调用/46,006 令牌/1 修复/0 未知令牌，可编辑二叉树一次 repair 通过），保留证据与边界。
 - 2026-12-23 test: 第二轮 4 任务 C-only 最小闭环 smoke 2/4 ready（双端队列/锦标赛树首过，递归 evidence_incomplete、可编辑二叉树 repair 503 invalidvisualoutput:contract），保留证据并记录 repair 计量缺口。
 - 2026-12-23 fix: 补齐确定性多字段预期差异映射、最小闭环 repair 完整制品提示与失败调用计量，重建付费/smoke 清单至候选 efc8f4d0/a7e0f6d8。
