@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import math
-from typing import Any, NamedTuple
+from typing import Any, Callable, NamedTuple
 
 from app.services import visual_w14_contracts as contracts
 
@@ -63,9 +63,7 @@ def _family_of(spec: dict) -> str:
     sem = spec["semantics"]
     family = sem.get("family")
     if family is not None:
-        if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION,
-                          FAMILY_TOURNAMENT, FAMILY_MULTI_STACK, FAMILY_SORTING,
-                          FAMILY_HASH_TABLE, FAMILY_GRAPH):
+        if type(family) is not str or family not in _FAMILIES:
             _fail("语义族非法")
         return family
     names = {action["name"] for action in spec["actions"]}
@@ -1676,22 +1674,9 @@ class _GraphEngine:
 
 
 def _engine_for(spec: dict, family: str) -> Any:
-    if family == FAMILY_LINEAR:
-        return _LinearEngine(spec)
-    if family == FAMILY_TREE:
-        return _TreeEngine(spec)
-    if family == FAMILY_TOURNAMENT:
-        return _TournamentEngine(spec)
-    if family == FAMILY_RECURSION:
-        return _RecursionEngine(spec)
-    if family == FAMILY_MULTI_STACK:
-        return _MultiStackEngine(spec)
-    if family == FAMILY_SORTING:
-        return _SortingEngine(spec)
-    if family == FAMILY_HASH_TABLE:
-        return _HashTableEngine(spec)
-    if family == FAMILY_GRAPH:
-        return _GraphEngine(spec)
+    if type(family) is not str or family not in _FAMILIES:
+        _fail("语义族无法确定")
+    return _FAMILIES[family].engine(spec)
     _fail("语义族无法确定")
 
 
@@ -2294,23 +2279,6 @@ def _graph_state_checks(state: Any, step: int | None, engine: _GraphEngine) -> l
     return checks
 
 
-def _family_state_checks(family: str, state: Any, step: int | None, engine: Any) -> list[tuple[str, bool, int | None]]:
-    if family == FAMILY_LINEAR:
-        return _linear_state_checks(state, step, engine)
-    if family == FAMILY_TREE:
-        return _tree_state_checks(state, step, engine)
-    if family == FAMILY_TOURNAMENT:
-        return _tournament_state_checks(state, step, engine)
-    if family == FAMILY_MULTI_STACK:
-        return _multi_stack_state_checks(state, step, engine)
-    if family == FAMILY_SORTING:
-        return _sorting_state_checks(state, step, engine)
-    if family == FAMILY_HASH_TABLE:
-        return _hash_state_checks(state, step, engine)
-    if family == FAMILY_GRAPH:
-        return _graph_state_checks(state, step, engine)
-    return _recursion_state_checks(state, step, engine)
-
 class _ReplayRule(NamedTuple):
     """逐步与终态共用同一投影，累计量仅在非复位动作检查。"""
 
@@ -2330,54 +2298,82 @@ class _ReplayRule(NamedTuple):
         return True
 
 
-def _replay_rule(family: str, engine: Any) -> _ReplayRule:
-    if family == FAMILY_LINEAR:
-        if engine.ring_mode:
-            return _ReplayRule("linear_items_match_semantics", ("items",),
-                               "ring_wrap_count_monotonic", ("wrap_count",))
-        return _ReplayRule("linear_items_match_semantics", ("items",))
-    if family == FAMILY_TREE:
-        return _ReplayRule("tree_structure_matches_semantics", ("nodes", "root"))
-    if family == FAMILY_TOURNAMENT:
-        return _ReplayRule("tournament_state_matches_semantics",
-                           ("leaves", "winner_value", "winner_index"))
-    if family == FAMILY_MULTI_STACK:
-        if engine.mode == "shared":
-            return _ReplayRule("multi_stack_state_matches_semantics", (
-                "slots", "stack_a", "stack_b", "size_a", "size_b",
-                "count", "top_a", "top_b", "last_result"))
-        return _ReplayRule("queue_adapter_state_matches_semantics", (
-            "in_stack", "out_stack", "items", "size", "in_size", "out_size",
-            "transfer_count", "last_result"), "queue_adapter_transfer_count_monotonic",
-            ("transfer_count",))
-    if family == FAMILY_SORTING:
-        return _ReplayRule("sorting_state_matches_semantics", (
+class _Family(NamedTuple):
+    """只登记本地实现，外部规格不能指定类名或函数。"""
+
+    engine: type
+    checks: Callable[[Any, int | None, Any], list[tuple[str, bool, int | None]]]
+    replay: _ReplayRule | Callable[[Any], _ReplayRule]
+    reset_code: str
+
+
+def _linear_rule(engine: _LinearEngine) -> _ReplayRule:
+    if engine.ring_mode:
+        return _ReplayRule("linear_items_match_semantics", ("items",),
+                           "ring_wrap_count_monotonic", ("wrap_count",))
+    return _ReplayRule("linear_items_match_semantics", ("items",))
+
+
+def _stack_rule(engine: _MultiStackEngine) -> _ReplayRule:
+    if engine.mode == "shared":
+        return _ReplayRule("multi_stack_state_matches_semantics", (
+            "slots", "stack_a", "stack_b", "size_a", "size_b",
+            "count", "top_a", "top_b", "last_result"))
+    return _ReplayRule("queue_adapter_state_matches_semantics", (
+        "in_stack", "out_stack", "items", "size", "in_size", "out_size",
+        "transfer_count", "last_result"), "queue_adapter_transfer_count_monotonic",
+        ("transfer_count",))
+
+
+_FAMILIES = {
+    FAMILY_LINEAR: _Family(_LinearEngine, _linear_state_checks, _linear_rule,
+                           "linear_reset_restores_initial"),
+    FAMILY_MULTI_STACK: _Family(_MultiStackEngine, _multi_stack_state_checks, _stack_rule,
+                                "multi_stack_reset_restores_initial"),
+    FAMILY_TREE: _Family(
+        _TreeEngine, _tree_state_checks,
+        _ReplayRule("tree_structure_matches_semantics", ("nodes", "root")),
+        "tree_reset_restores_initial"),
+    FAMILY_TOURNAMENT: _Family(
+        _TournamentEngine, _tournament_state_checks,
+        _ReplayRule("tournament_state_matches_semantics", ("leaves", "winner_value", "winner_index")),
+        "tournament_reset_restores_initial"),
+    FAMILY_RECURSION: _Family(
+        _RecursionEngine, _recursion_state_checks,
+        _ReplayRule("recursion_state_matches_semantics", (
+            "call_stack", "current", "phase", "last_return", "last_return_from", "finished")),
+        "recursion_reset_restores_initial"),
+    FAMILY_SORTING: _Family(
+        _SortingEngine, _sorting_state_checks,
+        _ReplayRule("sorting_state_matches_semantics", (
             "keys", "labels", "size", "algorithm", "done", "is_sorted",
             "compare_count", "swap_count", "last_action", "pass_index", "cursor", "min_index"),
-            "sorting_counts_monotonic", ("compare_count", "swap_count"))
-    if family == FAMILY_HASH_TABLE:
-        return _ReplayRule("hash_state_matches_semantics", (
+            "sorting_counts_monotonic", ("compare_count", "swap_count")),
+        "sorting_reset_restores_initial"),
+    FAMILY_HASH_TABLE: _Family(
+        _HashTableEngine, _hash_state_checks,
+        _ReplayRule("hash_state_matches_semantics", (
             "capacity", "states", "keys", "values", "size", "tombstone_count",
             "last_result", "last_action", "probes", "probe_count"),
-            "hash_probe_count_monotonic", ("probe_count",))
-    if family == FAMILY_GRAPH:
-        return _ReplayRule("graph_state_matches_semantics", (
+            "hash_probe_count_monotonic", ("probe_count",)),
+        "hash_reset_restores_initial"),
+    FAMILY_GRAPH: _Family(
+        _GraphEngine, _graph_state_checks,
+        _ReplayRule("graph_state_matches_semantics", (
             "adjacency", "traversal", "start", "directed", "frontier",
             "visited", "last_visited", "step_count", "done"),
-            "graph_step_count_monotonic", ("step_count",))
-    if family == FAMILY_RECURSION:
-        return _ReplayRule("recursion_state_matches_semantics", (
-            "call_stack", "current", "phase", "last_return", "last_return_from", "finished"))
-    _fail("语义族无法确定")
-
+            "graph_step_count_monotonic", ("step_count",)),
+        "graph_reset_restores_initial"),
+}
 
 
 def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
     """独立检查语义轨迹与规格不变量，不输出原值、原文或快照内容。"""
     contracts.validate_teaching_spec(spec)
     family = _family_of(spec)
+    binding = _FAMILIES[family]
     engine = _engine_for(spec, family)
-    rule = _replay_rule(family, engine)
+    rule = binding.replay(engine) if callable(binding.replay) else binding.replay
     digest = contracts.teaching_spec_digest(spec)
     if type(trace) is not dict:
         return [{"code": "trace_structure_valid", "holds": False, "step": None}]
@@ -2402,7 +2398,7 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
     model = engine.initial_model()
     expected_initial = engine.initial_state()
     add("initial_state_matches_expected", _same_value(trace["initial_state"], expected_initial))
-    for code, holds, step in _family_state_checks(family, trace["initial_state"], None, engine):
+    for code, holds, step in binding.checks(trace["initial_state"], None, engine):
         add(code, holds, step)
 
     previous_trace_state = trace["initial_state"]
@@ -2485,34 +2481,21 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                         _same_value(state.get(key), initial_ring.get(key))
                         for key in ("slots", "head", "tail", "count", "wrap_count")
                     )
-                add("linear_reset_restores_initial", restore_ok, position)
             elif family == FAMILY_TREE:
                 restore_ok = (_same_value(state.get("nodes"), engine.initial_nodes)
                               and state.get("root") == engine.initial_root)
-                add("tree_reset_restores_initial", restore_ok, position)
             elif family == FAMILY_TOURNAMENT:
                 initial_tournament = engine.initial_state()
                 restore_ok = all(
                     _same_value(state.get(key), initial_tournament.get(key))
                     for key in ("leaves", "winner_value", "winner_index")
                 )
-                add("tournament_reset_restores_initial", restore_ok, position)
-            elif family == FAMILY_MULTI_STACK:
-                add("multi_stack_reset_restores_initial",
-                    _same_value(state, engine.initial_state()), position)
-            elif family == FAMILY_SORTING:
-                add("sorting_reset_restores_initial",
-                    _same_value(state, engine.initial_state()), position)
-            elif family == FAMILY_HASH_TABLE:
-                add("hash_reset_restores_initial",
-                    _same_value(state, engine.initial_state()), position)
-            elif family == FAMILY_GRAPH:
-                add("graph_reset_restores_initial",
-                    _same_value(state, engine.initial_state()), position)
-            else:
+            elif family == FAMILY_RECURSION:
                 restore_ok = (state.get("call_stack") == [] and state.get("phase") == "idle"
                               and state.get("finished") is False and state.get("last_return") is None)
-                add("recursion_reset_restores_initial", restore_ok, position)
+            else:
+                restore_ok = _same_value(state, engine.initial_state())
+            add(binding.reset_code, restore_ok, position)
 
         if family == FAMILY_RECURSION and accepted_actual and expected_accepted:
             state = step["state"]
@@ -2533,7 +2516,7 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
         add(rule.code, rule.matches(step["state"], expected_state), position)
         if rule.counters and action["name"] != "reset":
             add(rule.counter_code, rule.monotonic(previous_expected_state, step["state"]), position)
-        for code, holds, label in _family_state_checks(family, step["state"], position, engine):
+        for code, holds, label in binding.checks(step["state"], position, engine):
             add(code, holds, label)
 
         previous_trace_state = step["state"]
@@ -2544,7 +2527,7 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
     add("terminal_state_matches_expected", _same_value(trace["terminal_state"], expected_terminal))
     add("accepted_count_matches_expected", actual_accepted_count == expected_accepted_count)
     add("rejection_side_effects_absent", rejections_preserved)
-    for code, holds, step in _family_state_checks(family, trace["terminal_state"], None, engine):
+    for code, holds, step in binding.checks(trace["terminal_state"], None, engine):
         add(code, holds, step)
     # 树终态的结构诊断沿用节点投影，根节点由完整终态比较覆盖。
     if family == FAMILY_TREE:
