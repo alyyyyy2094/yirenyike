@@ -18,6 +18,7 @@ MAX_LABEL = 64
 MAX_TREE_NODES = 64
 MAX_TOURNAMENT_LEAVES = 32
 MAX_SORT_RECORDS = 16
+MAX_HASH_TABLE = 32
 
 FAMILY_LINEAR = "linear_sequence"
 FAMILY_TREE = "tree"
@@ -25,6 +26,7 @@ FAMILY_RECURSION = "recursion"
 FAMILY_TOURNAMENT = "tournament_tree"
 FAMILY_MULTI_STACK = "multi_stack"
 FAMILY_SORTING = "sorting"
+FAMILY_HASH_TABLE = "hash_table"
 
 
 def _fail(message: str) -> None:
@@ -60,7 +62,8 @@ def _family_of(spec: dict) -> str:
     family = sem.get("family")
     if family is not None:
         if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION,
-                          FAMILY_TOURNAMENT, FAMILY_MULTI_STACK, FAMILY_SORTING):
+                          FAMILY_TOURNAMENT, FAMILY_MULTI_STACK, FAMILY_SORTING,
+                          FAMILY_HASH_TABLE):
             _fail("语义族非法")
         return family
     names = {action["name"] for action in spec["actions"]}
@@ -70,6 +73,8 @@ def _family_of(spec: dict) -> str:
         return FAMILY_TREE
     if "algorithm" in sem:
         return FAMILY_SORTING
+    if "collision" in sem:
+        return FAMILY_HASH_TABLE
     if "advance" in names:
         return FAMILY_RECURSION
     if names & {"push_a", "push_b", "enqueue"}:
@@ -1326,6 +1331,203 @@ class _SortingEngine:
         }, None
 
 
+class _HashTableEngine:
+    def __init__(self, spec: dict) -> None:
+        self.spec = spec
+        sem = spec["semantics"]
+        if sem.get("hash", "mod") != "mod":
+            _fail("哈希函数约定非法")
+        if sem.get("collision", "linear_probe") != "linear_probe":
+            _fail("冲突解决约定非法")
+        if sem.get("deleted", "tombstone") != "tombstone":
+            _fail("删除标记约定非法")
+        capacity = sem.get("capacity")
+        if not _is_int(capacity) or not 1 <= capacity <= MAX_HASH_TABLE:
+            _fail("哈希容量约定非法")
+        self.capacity = capacity
+        initial = spec["initial_state"]
+        initial_state = self._render(self.initial_model())
+        for name, value in initial_state.items():
+            if name in initial and not _same_value(initial[name], value):
+                _fail("初始状态与语义不一致")
+
+    def _validate_key(self, value: Any) -> int:
+        if not _is_int(value) or value < 0:
+            _fail("键类型非法")
+        return value
+
+    def _validate_value(self, value: Any) -> str:
+        if type(value) is not str or not 1 <= len(value) <= MAX_LABEL:
+            _fail("值类型非法")
+        return value
+
+    def _render(self, model: dict) -> dict:
+        states = _clone(model["states"])
+        keys = _clone(model["keys"])
+        slot_values = _clone(model["values"])
+        result = _clone(model["last_result"])
+        values = {
+            "capacity": self.capacity,
+            "states": states,
+            "keys": keys,
+            "values": slot_values,
+            "size": model["size"],
+            "tombstone_count": model["tombstone_count"],
+            "last_result": result,
+            "result": result,
+            "removed_value": result,
+            "last_action": model["last_action"],
+            "probes": _clone(model["probes"]),
+            "probe_count": model["probe_count"],
+            "initial_states": ["empty"] * self.capacity,
+            "initial_keys": [None] * self.capacity,
+            "initial_values": [None] * self.capacity,
+            "states_on_rejection": states,
+            "keys_on_rejection": keys,
+            "values_on_rejection": slot_values,
+        }
+        return self._fill(values)
+
+    def _fill(self, values: dict) -> dict:
+        state: dict[str, Any] = {}
+        initial = self.spec["initial_state"]
+        for name in self.spec["observables"]:
+            if name in values:
+                state[name] = _clone(values[name])
+            elif name in initial:
+                state[name] = _clone(initial[name])
+            else:
+                _fail("可观察字段无法计算")
+        return state
+
+    def initial_model(self) -> dict:
+        return {
+            "states": ["empty"] * self.capacity,
+            "keys": [None] * self.capacity,
+            "values": [None] * self.capacity,
+            "size": 0,
+            "tombstone_count": 0,
+            "last_result": None,
+            "last_action": "init",
+            "probes": [],
+            "probe_count": 0,
+        }
+
+    def initial_state(self) -> dict:
+        return self._render(self.initial_model())
+
+    def _model_with(self, states: list, keys: list, slot_values: list, size: int,
+                    tombstone_count: int, last_result: Any, last_action: str,
+                    visited: list, base_probes: int) -> dict:
+        return {
+            "states": states,
+            "keys": keys,
+            "values": slot_values,
+            "size": size,
+            "tombstone_count": tombstone_count,
+            "last_result": last_result,
+            "last_action": last_action,
+            "probes": list(visited),
+            "probe_count": base_probes + len(visited),
+        }
+
+    def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
+        name = action["name"]
+        if name == "reset":
+            if action["kind"] != "reset":
+                _fail("动作类型与语义不一致")
+            if args:
+                _fail("动作参数非法")
+            return True, self.initial_model(), None
+        if name not in ("insert", "find", "delete"):
+            _fail("不支持的语义动作")
+        if name == "insert":
+            if action["kind"] != "mutation":
+                _fail("动作类型与语义不一致")
+            if set(args) != {"key", "value"}:
+                _fail("动作参数非法")
+            key = self._validate_key(args["key"])
+            value = self._validate_value(args["value"])
+            states = _clone(model["states"])
+            keys = _clone(model["keys"])
+            slot_values = _clone(model["values"])
+            visited: list[int] = []
+            first_tombstone: int | None = None
+            index = key % self.capacity
+            for _ in range(self.capacity):
+                visited.append(index)
+                slot_state = states[index]
+                if slot_state == "occupied":
+                    if keys[index] == key:
+                        slot_values[index] = value
+                        return True, self._model_with(
+                            states, keys, slot_values, model["size"],
+                            model["tombstone_count"], value, "update",
+                            visited, model["probe_count"]), None
+                elif slot_state == "tombstone":
+                    if first_tombstone is None:
+                        first_tombstone = index
+                else:
+                    target = first_tombstone if first_tombstone is not None else index
+                    tombstone_count = model["tombstone_count"]
+                    if first_tombstone is not None:
+                        tombstone_count -= 1
+                    states[target] = "occupied"
+                    keys[target] = key
+                    slot_values[target] = value
+                    return True, self._model_with(
+                        states, keys, slot_values, model["size"] + 1,
+                        tombstone_count, value, "insert",
+                        visited, model["probe_count"]), None
+                index = (index + 1) % self.capacity
+            if first_tombstone is not None:
+                states[first_tombstone] = "occupied"
+                keys[first_tombstone] = key
+                slot_values[first_tombstone] = value
+                return True, self._model_with(
+                    states, keys, slot_values, model["size"] + 1,
+                    model["tombstone_count"] - 1, value, "insert",
+                    visited, model["probe_count"]), None
+            return False, _clone(model), "capacity_full"
+        if name == "find":
+            if action["kind"] != "query":
+                _fail("动作类型与语义不一致")
+            if set(args) != {"key"}:
+                _fail("动作参数非法")
+        else:
+            if action["kind"] != "mutation":
+                _fail("动作类型与语义不一致")
+            if set(args) != {"key"}:
+                _fail("动作参数非法")
+        key = self._validate_key(args["key"])
+        states = _clone(model["states"])
+        keys = _clone(model["keys"])
+        slot_values = _clone(model["values"])
+        visited = []
+        index = key % self.capacity
+        for _ in range(self.capacity):
+            visited.append(index)
+            slot_state = states[index]
+            if slot_state == "empty":
+                return False, _clone(model), "key_not_found"
+            if slot_state == "occupied" and keys[index] == key:
+                old_value = _clone(slot_values[index])
+                if name == "find":
+                    return True, self._model_with(
+                        states, keys, slot_values, model["size"],
+                        model["tombstone_count"], old_value, "find",
+                        visited, model["probe_count"]), None
+                states[index] = "tombstone"
+                keys[index] = None
+                slot_values[index] = None
+                return True, self._model_with(
+                    states, keys, slot_values, model["size"] - 1,
+                    model["tombstone_count"] + 1, old_value, "delete",
+                    visited, model["probe_count"]), None
+            index = (index + 1) % self.capacity
+        return False, _clone(model), "key_not_found"
+
+
 def _engine_for(spec: dict, family: str) -> Any:
     if family == FAMILY_LINEAR:
         return _LinearEngine(spec)
@@ -1339,6 +1541,8 @@ def _engine_for(spec: dict, family: str) -> Any:
         return _MultiStackEngine(spec)
     if family == FAMILY_SORTING:
         return _SortingEngine(spec)
+    if family == FAMILY_HASH_TABLE:
+        return _HashTableEngine(spec)
     _fail("语义族无法确定")
 
 
@@ -1770,6 +1974,83 @@ def _sorting_state_checks(state: Any, step: int | None, engine: _SortingEngine) 
     return checks
 
 
+def _hash_state_checks(state: Any, step: int | None, engine: _HashTableEngine) -> list[tuple[str, bool, int | None]]:
+    base_codes = [
+        "hash_slots_valid",
+        "hash_size_tombstones_consistent",
+        "hash_occupied_keys_unique",
+        "hash_present_keys_findable",
+        "hash_probes_valid",
+    ]
+    if type(state) is not dict:
+        return [(code, False, step) for code in base_codes]
+    capacity = engine.capacity
+    states = state.get("states")
+    keys = state.get("keys")
+    slot_values = state.get("values")
+    slots_valid = (type(states) is list and type(keys) is list and type(slot_values) is list
+                   and len(states) == capacity and len(keys) == capacity
+                   and len(slot_values) == capacity)
+    occupied_keys: list[int] = []
+    occupied_count = 0
+    tombstone_slots = 0
+    if slots_valid:
+        for index in range(capacity):
+            slot_state = states[index]
+            key = keys[index]
+            value = slot_values[index]
+            if slot_state in ("empty", "tombstone"):
+                if key is not None or value is not None:
+                    slots_valid = False
+                    break
+                if slot_state == "tombstone":
+                    tombstone_slots += 1
+            elif slot_state == "occupied":
+                if (not _is_int(key) or key < 0 or type(value) is not str
+                        or not 1 <= len(value) <= MAX_LABEL):
+                    slots_valid = False
+                    break
+                occupied_count += 1
+                occupied_keys.append(key)
+            else:
+                slots_valid = False
+                break
+    checks: list[tuple[str, bool, int | None]] = []
+    checks.append(("hash_slots_valid", slots_valid, step))
+    size = state.get("size")
+    tombstone_count = state.get("tombstone_count")
+    size_ok = (slots_valid and type(size) is int and type(tombstone_count) is int
+               and size == occupied_count and tombstone_count == tombstone_slots
+               and 0 <= size + tombstone_count <= capacity)
+    checks.append(("hash_size_tombstones_consistent", size_ok, step))
+    unique_ok = slots_valid and len(set(occupied_keys)) == len(occupied_keys)
+    checks.append(("hash_occupied_keys_unique", unique_ok, step))
+    findable_ok = slots_valid
+
+    def findable(key: int) -> bool:
+        start = key % capacity
+        for offset in range(capacity):
+            index = (start + offset) % capacity
+            if states[index] == "empty":
+                return False
+            if states[index] == "occupied" and keys[index] == key:
+                return True
+        return False
+
+    if findable_ok:
+        findable_ok = all(findable(key) for key in occupied_keys)
+    checks.append(("hash_present_keys_findable", findable_ok, step))
+    probes = state.get("probes")
+    probe_count = state.get("probe_count")
+    probes_ok = (type(probes) is list and len(probes) <= capacity
+                 and all(_is_int(item) and 0 <= item < capacity for item in probes)
+                 and len(set(probes)) == len(probes)
+                 and type(probe_count) is int and probe_count >= 0
+                 and probe_count >= len(probes))
+    checks.append(("hash_probes_valid", probes_ok, step))
+    return checks
+
+
 def _family_state_checks(family: str, state: Any, step: int | None, engine: Any) -> list[tuple[str, bool, int | None]]:
     if family == FAMILY_LINEAR:
         return _linear_state_checks(state, step, engine)
@@ -1781,6 +2062,8 @@ def _family_state_checks(family: str, state: Any, step: int | None, engine: Any)
         return _multi_stack_state_checks(state, step, engine)
     if family == FAMILY_SORTING:
         return _sorting_state_checks(state, step, engine)
+    if family == FAMILY_HASH_TABLE:
+        return _hash_state_checks(state, step, engine)
     return _recursion_state_checks(state, step, engine)
 
 
@@ -1914,6 +2197,9 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
             elif family == FAMILY_SORTING:
                 add("sorting_reset_restores_initial",
                     _same_value(state, engine.initial_state()), position)
+            elif family == FAMILY_HASH_TABLE:
+                add("hash_reset_restores_initial",
+                    _same_value(state, engine.initial_state()), position)
             else:
                 restore_ok = (state.get("call_stack") == [] and state.get("phase") == "idle"
                               and state.get("finished") is False and state.get("last_return") is None)
@@ -1989,6 +2275,18 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                     and type(previous_swap) is int and type(current_swap) is int
                     and current_compare >= previous_compare and current_swap >= previous_swap,
                     position)
+        elif family == FAMILY_HASH_TABLE:
+            keys = ("capacity", "states", "keys", "values", "size", "tombstone_count",
+                    "last_result", "last_action", "probes", "probe_count")
+            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
+                                for key in keys)
+            add("hash_state_matches_semantics", state_matches, position)
+            if action["name"] != "reset":
+                previous_probes = previous_expected_state.get("probe_count", 0)
+                current_probes = step["state"].get("probe_count")
+                add("hash_probe_count_monotonic",
+                    type(previous_probes) is int and type(current_probes) is int
+                    and current_probes >= previous_probes, position)
         else:
             keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
             state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
@@ -2036,6 +2334,12 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                 "compare_count", "swap_count", "last_action", "pass_index",
                 "cursor", "min_index")
         add("sorting_state_matches_semantics",
+            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
+                for key in keys))
+    elif family == FAMILY_HASH_TABLE:
+        keys = ("capacity", "states", "keys", "values", "size", "tombstone_count",
+                "last_result", "last_action", "probes", "probe_count")
+        add("hash_state_matches_semantics",
             all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
                 for key in keys))
     else:

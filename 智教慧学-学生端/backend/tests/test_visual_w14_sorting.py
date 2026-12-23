@@ -840,7 +840,7 @@ def test_unknown_sorting_algorithm_and_unknown_family_raise_value_error():
 
 
 # ---------------------------------------------------------------------------
-# 五、扩展夹具与 11×7 场景矩阵
+# 五、扩展夹具与 12×7 场景矩阵
 # ---------------------------------------------------------------------------
 
 def test_extension_fixture_adds_sorting_stability_topic_with_selection_counterexample():
@@ -848,10 +848,10 @@ def test_extension_fixture_adds_sorting_stability_topic_with_selection_counterex
     assert payload["schema"] == "visual_w14_extension_topics.v1"
     assert payload["version"] == 1
     topics = {topic["id"]: topic for topic in payload["topics"]}
-    assert len(topics) == 7
+    assert len(topics) == 8
     assert "sorting_stability" in topics
     assert set(topics) == set(extension.EXPECTED_EXTENSION_IDS)
-    assert len(extension.EXPECTED_EXTENSION_IDS) == 7
+    assert len(extension.EXPECTED_EXTENSION_IDS) == 8
     assert "sorting_stability" in extension.EXPECTED_EXTENSION_IDS
 
     topic = topics["sorting_stability"]
@@ -917,17 +917,17 @@ def test_extension_fixture_adds_sorting_stability_topic_with_selection_counterex
     assert finished_reset_seen
 
 
-def test_extension_validation_reports_eleven_topics_and_seventy_seven_zero_paid_scenarios():
-    assert len(extension.EXPECTED_EXTENSION_IDS) == 7
+def test_extension_validation_reports_twelve_topics_and_eighty_four_zero_paid_scenarios():
+    assert len(extension.EXPECTED_EXTENSION_IDS) == 8
     assert "sorting_stability" in extension.EXPECTED_EXTENSION_IDS
     report = extension.run_extension_validation()
     summary = report["summary"]
     assert summary["all_ok"] is True
-    assert summary["topic_count"] == 11
+    assert summary["topic_count"] == 12
     assert summary["frozen_topic_count"] == 4
-    assert summary["extension_topic_count"] == 7
-    assert summary["scenario_count"] == 77
-    assert summary["scenarios_passed"] == 77
+    assert summary["extension_topic_count"] == 8
+    assert summary["scenario_count"] == 84
+    assert summary["scenarios_passed"] == 84
     assert summary["real_model_calls"] == 0
     assert summary["network_calls"] == 0
     assert summary["browser_containers"] == 0
@@ -937,11 +937,11 @@ def test_extension_validation_reports_eleven_topics_and_seventy_seven_zero_paid_
     assert report["schema"] == extension.SCHEMA
 
     rows = report["topics"]
-    assert len(rows) == 11
+    assert len(rows) == 12
     by_id = {row["id"]: row for row in rows}
-    assert len(by_id) == 11
+    assert len(by_id) == 12
     assert {row["source"] for row in rows} == {"frozen", "extension"}
-    assert len([row for row in rows if row["source"] == "extension"]) == 7
+    assert len([row for row in rows if row["source"] == "extension"]) == 8
     for row in rows:
         assert row["ok"] is True, row["id"]
         assert row["semantic_ok"] is True, row["id"]

@@ -24,6 +24,7 @@ SMOKE_RUN_SCHEMA = "visual_w14_minimal_smoke_run.v1"
 SMOKE_PATH = manifest_tool.FIXTURE_PATH.with_name("minimal_loop_smoke_manifest.json")
 CONTROL_PROTOCOL = "w14_controls_v1"
 REPAIR_LIMIT = 1
+MAX_BROWSER_CASE_STEPS = 24
 SMOKE_TASK_BUDGET = {"calls": 2, "tokens": 60000, "repairs": 1}
 SMOKE_BATCH_BUDGET = {"tasks": 4, "calls": 8, "tokens": 240000}
 REPLAY_FAILURE_MODES = (
@@ -171,7 +172,7 @@ def build_browser_cases(topic: dict[str, Any], contract: dict[str, Any]) -> list
                         "value": str(action["args"][cost]),
                     })
             steps.append({"action": "click", "selector": f"#w14_{action_name}"})
-        if not 1 <= len(steps) <= 16:
+        if not 1 <= len(steps) <= MAX_BROWSER_CASE_STEPS:
             raise ValueError("最小闭环浏览器步数超限")
         trace = visual_teaching_spec.evaluate_teaching_spec(spec, actions)
         terminal = trace["terminal_state"]

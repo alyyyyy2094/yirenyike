@@ -3305,6 +3305,808 @@
         }
       ],
       "metamorphic_cases": []
+    },
+    {
+      "id": "hash_table_tombstone",
+      "topic": "哈希表删除标记",
+      "prompt": "设计一个哈希表线性探测教学实验：固定容量 5 的槽数组，每个槽处于 empty、occupied 或 tombstone 三态。键为非负整数，值为字符串；哈希下标为 key % 5，冲突时按 (start+i) % 5 线性探测。只提供 insert(key,value)、find(key)、delete(key) 与 reset。insert 先继续探测确认同键是否存在：同键则更新该槽 value 并记 last_action=update；否则写入探测到的第一个 tombstone（若有）或第一个 empty 槽，并记 last_action=insert；若写满且无 empty 也无 tombstone 则拒绝 capacity_full 并保持完整状态。find 沿探测路径找到同键则返回其 value，遇到 empty 或扫描完未找到则拒绝 key_not_found 并保持完整状态。delete 找到同键则把该槽变为 tombstone（清空键值，tombstone_count+1，size-1），记 last_action=delete；未找到则拒绝 key_not_found 并保持完整状态。每次成功操作必须记录本次探测下标序列 probes 并使累计 probe_count 增加本次长度；reset 恢复空表与全部计数归零。界面必须实时显示 states、keys、values、size、tombstone_count、last_result、last_action、probes 与 probe_count。",
+      "acceptance_ids": [
+        "hash_table_tombstone_c1"
+      ],
+      "error_prohibitions": [
+        "不得把 tombstone 当作 empty 而提前中止查找，也不得让 tombstone 阻断后续同键探测",
+        "不得因插入同键而产生重复键或错误增加 size",
+        "不得在拒绝操作时静默改变槽位、探测序列或计数"
+      ],
+      "independent_method": "W14-A hash_table 状态模型按整数键取模、线性探测、tombstone 复用与累计探测计数逐步演算，独立核验槽位三态一致性、size/tombstone 计数、键唯一、占用键可查找性与复位恢复；不依赖页面自报结果。",
+      "data_seed": "w14-hash-table-tombstone-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "hash_table_tombstone_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：哈希表线性探测与删除标记（开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "hash_table",
+          "capacity": 5,
+          "hash": "mod",
+          "collision": "linear_probe",
+          "deleted": "tombstone"
+        },
+        "initial_state": {
+          "capacity": 5,
+          "states": [
+            "empty",
+            "empty",
+            "empty",
+            "empty",
+            "empty"
+          ],
+          "keys": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "values": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "size": 0,
+          "tombstone_count": 0,
+          "last_result": null,
+          "last_action": "init",
+          "probes": [],
+          "probe_count": 0,
+          "initial_states": [
+            "empty",
+            "empty",
+            "empty",
+            "empty",
+            "empty"
+          ],
+          "initial_keys": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "initial_values": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "actions": [
+          {
+            "name": "insert",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "key",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "value",
+                "kind": "string",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "表未满或存在同键/删除标记可复用"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "capacity",
+                "states",
+                "keys",
+                "values",
+                "size",
+                "tombstone_count",
+                "last_result",
+                "last_action",
+                "probes",
+                "probe_count"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "capacity",
+                "states",
+                "keys",
+                "values",
+                "size",
+                "tombstone_count",
+                "last_result",
+                "last_action",
+                "probes",
+                "probe_count",
+                "states_on_rejection",
+                "keys_on_rejection",
+                "values_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "find",
+            "kind": "query",
+            "params": [
+              {
+                "name": "key",
+                "kind": "number",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "键存在于可探测路径上"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "capacity",
+                "states",
+                "keys",
+                "values",
+                "size",
+                "tombstone_count",
+                "last_result",
+                "last_action",
+                "probes",
+                "probe_count"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "capacity",
+                "states",
+                "keys",
+                "values",
+                "size",
+                "tombstone_count",
+                "last_result",
+                "last_action",
+                "probes",
+                "probe_count",
+                "states_on_rejection",
+                "keys_on_rejection",
+                "values_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "delete",
+            "kind": "mutation",
+            "params": [
+              {
+                "name": "key",
+                "kind": "number",
+                "required": true
+              }
+            ],
+            "preconditions": [
+              "键存在"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "capacity",
+                "states",
+                "keys",
+                "values",
+                "size",
+                "tombstone_count",
+                "last_result",
+                "last_action",
+                "probes",
+                "probe_count"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "capacity",
+                "states",
+                "keys",
+                "values",
+                "size",
+                "tombstone_count",
+                "last_result",
+                "last_action",
+                "probes",
+                "probe_count",
+                "states_on_rejection",
+                "keys_on_rejection",
+                "values_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "capacity",
+                "states",
+                "keys",
+                "values",
+                "size",
+                "tombstone_count",
+                "last_result",
+                "last_action",
+                "probes",
+                "probe_count"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "capacity": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "states": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "每个槽的状态：empty/occupied/tombstone"
+          },
+          "keys": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "槽内整数键；空槽与删除标记为 null"
+          },
+          "values": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "槽内字符串值；空槽与删除标记为 null"
+          },
+          "size": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "tombstone_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_result": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_action": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "最近一次成功操作：init/insert/update/find/delete"
+          },
+          "probes": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "最近一次成功操作的探测下标序列"
+          },
+          "probe_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "states_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "keys_on_rejection": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "values_on_rejection": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "initial_states": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_keys": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_values": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "initial"
+          }
+        },
+        "invariants": [
+          {
+            "id": "hash_slots_valid",
+            "check": "槽状态与键值类型一致",
+            "observables": [
+              "states",
+              "keys",
+              "values"
+            ]
+          },
+          {
+            "id": "hash_size_tombstones_consistent",
+            "check": "size 等于占用槽数，tombstone_count 等于删除标记数",
+            "observables": [
+              "states",
+              "size",
+              "tombstone_count"
+            ]
+          },
+          {
+            "id": "hash_occupied_keys_unique",
+            "check": "占用槽中不存在重复键",
+            "observables": [
+              "states",
+              "keys"
+            ]
+          },
+          {
+            "id": "hash_present_keys_findable",
+            "check": "每个占用键按线性探测可在空槽前找到",
+            "observables": [
+              "states",
+              "keys",
+              "capacity"
+            ]
+          },
+          {
+            "id": "hash_probes_valid",
+            "check": "probes 为合法不重复下标且 probe_count 累计不少于本次长度",
+            "observables": [
+              "probes",
+              "probe_count"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "hash_table_tombstone_c1",
+            "check": "冲突探测、删除标记继续查找与复用、同键更新、缺失拒绝与复位均符合约定",
+            "observables": [
+              "capacity",
+              "states",
+              "keys",
+              "values",
+              "size",
+              "tombstone_count",
+              "last_result",
+              "last_action",
+              "probes",
+              "probe_count"
+            ]
+          }
+        ],
+        "presentation": {
+          "layout": "slots",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "hash_table_tombstone.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "insert",
+          "args": {
+            "key": 1,
+            "value": "a"
+          }
+        },
+        {
+          "action": "insert",
+          "args": {
+            "key": 6,
+            "value": "b"
+          }
+        },
+        {
+          "action": "find",
+          "args": {
+            "key": 6
+          }
+        },
+        {
+          "action": "delete",
+          "args": {
+            "key": 1
+          }
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "hash_collision_insert_and_find",
+          "actions": [
+            {
+              "action": "insert",
+              "args": {
+                "key": 1,
+                "value": "a"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 6,
+                "value": "b"
+              }
+            },
+            {
+              "action": "find",
+              "args": {
+                "key": 6
+              }
+            }
+          ],
+          "expected": {
+            "capacity": 5,
+            "states": [
+              "empty",
+              "occupied",
+              "occupied",
+              "empty",
+              "empty"
+            ],
+            "keys": [
+              null,
+              1,
+              6,
+              null,
+              null
+            ],
+            "values": [
+              null,
+              "a",
+              "b",
+              null,
+              null
+            ],
+            "size": 2,
+            "tombstone_count": 0,
+            "last_result": "b",
+            "last_action": "find",
+            "probes": [
+              1,
+              2
+            ],
+            "probe_count": 5
+          },
+          "violations": []
+        },
+        {
+          "name": "hash_delete_tombstone_and_reuse",
+          "actions": [
+            {
+              "action": "insert",
+              "args": {
+                "key": 1,
+                "value": "a"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 6,
+                "value": "b"
+              }
+            },
+            {
+              "action": "delete",
+              "args": {
+                "key": 1
+              }
+            },
+            {
+              "action": "find",
+              "args": {
+                "key": 6
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 11,
+                "value": "c"
+              }
+            }
+          ],
+          "expected": {
+            "capacity": 5,
+            "states": [
+              "empty",
+              "occupied",
+              "occupied",
+              "empty",
+              "empty"
+            ],
+            "keys": [
+              null,
+              11,
+              6,
+              null,
+              null
+            ],
+            "values": [
+              null,
+              "c",
+              "b",
+              null,
+              null
+            ],
+            "size": 2,
+            "tombstone_count": 0,
+            "last_result": "c",
+            "last_action": "insert",
+            "probes": [
+              1,
+              2,
+              3
+            ],
+            "probe_count": 9
+          },
+          "violations": []
+        },
+        {
+          "name": "hash_update_keeps_tombstone",
+          "actions": [
+            {
+              "action": "insert",
+              "args": {
+                "key": 1,
+                "value": "a"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 6,
+                "value": "b"
+              }
+            },
+            {
+              "action": "delete",
+              "args": {
+                "key": 1
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 6,
+                "value": "B"
+              }
+            }
+          ],
+          "expected": {
+            "capacity": 5,
+            "states": [
+              "empty",
+              "tombstone",
+              "occupied",
+              "empty",
+              "empty"
+            ],
+            "keys": [
+              null,
+              null,
+              6,
+              null,
+              null
+            ],
+            "values": [
+              null,
+              null,
+              "B",
+              null,
+              null
+            ],
+            "size": 1,
+            "tombstone_count": 1,
+            "last_result": "B",
+            "last_action": "update",
+            "probes": [
+              1,
+              2
+            ],
+            "probe_count": 6
+          },
+          "violations": []
+        },
+        {
+          "name": "hash_missing_and_reset",
+          "actions": [
+            {
+              "action": "insert",
+              "args": {
+                "key": 0,
+                "value": "x"
+              }
+            },
+            {
+              "action": "delete",
+              "args": {
+                "key": 0
+              }
+            },
+            {
+              "action": "find",
+              "args": {
+                "key": 0
+              }
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "capacity": 5,
+            "states": [
+              "empty",
+              "empty",
+              "empty",
+              "empty",
+              "empty"
+            ],
+            "keys": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "size": 0,
+            "tombstone_count": 0,
+            "last_result": null,
+            "last_action": "init",
+            "probes": [],
+            "probe_count": 0
+          },
+          "violations": [
+            {
+              "code": "key_not_found",
+              "step": 3
+            }
+          ]
+        },
+        {
+          "name": "hash_capacity_full_reject",
+          "actions": [
+            {
+              "action": "insert",
+              "args": {
+                "key": 0,
+                "value": "a"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 1,
+                "value": "b"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 2,
+                "value": "c"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 3,
+                "value": "d"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 4,
+                "value": "e"
+              }
+            },
+            {
+              "action": "insert",
+              "args": {
+                "key": 5,
+                "value": "f"
+              }
+            }
+          ],
+          "expected": {
+            "capacity": 5,
+            "states": [
+              "occupied",
+              "occupied",
+              "occupied",
+              "occupied",
+              "occupied"
+            ],
+            "keys": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "values": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e"
+            ],
+            "size": 5,
+            "tombstone_count": 0,
+            "last_result": "e",
+            "last_action": "insert",
+            "probes": [
+              4
+            ],
+            "probe_count": 5
+          },
+          "violations": [
+            {
+              "code": "capacity_full",
+              "step": 6
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
     }
   ]
 }
