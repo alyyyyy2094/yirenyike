@@ -31,6 +31,7 @@ from app.services.visual_oracle import (
     freeze_cases,
     reference_cases,
     same_value,
+    shared_stack_covered,
     traversal_cases,
 )
 from app.services.visual_regression_gate import RegressionBlocked, build_slot_pack
@@ -782,7 +783,16 @@ async def generate(payload, progress=None):
     route = experiment_routes.current_route()
     c_preflight = None
     experiment_contract = None
-    if route == "c":
+    # 正常工作台任务来自已解析的学习轮次。含任何实验材料的请求仍须完整通过冻结规格门。
+    source = payload.get("source") or {}
+    open_workspace = (
+        route == "c" and payload.get("mode") == "explicit" and not payload.get("previous")
+        and isinstance(source, dict) and source.get("kind") == "workspace"
+        and isinstance(source.get("id"), str) and source["id"].strip()
+        and isinstance(payload.get("context"), dict)
+        and not any(k.startswith("experiment_") for k in (*payload, *payload["context"]))
+    )
+    if route == "c" and not open_workspace:
         spec = payload.get("experiment_spec")
         actions = payload.get("experiment_actions")
         if "experiment_spec" not in payload or type(actions) is not list:
@@ -1417,7 +1427,8 @@ async def generate(payload, progress=None):
 
         async def ensure_reference_coverage():
             nonlocal coverage, coverage_diagnostics
-            audited = list(fixed_cases or model_cases) + list(supplement_cases)
+            primary = reference if open_workspace and cases == [] else fixed_cases or model_cases
+            audited = list(primary or []) + list(supplement_cases)
             report = audit_reference_coverage_report(
                 instruction=base["instruction"], slot=slot,
                 initial=initial.get("initial") if isinstance(initial, dict) else None,
@@ -1509,7 +1520,11 @@ async def generate(payload, progress=None):
                         product = await repair(product, {"error": str(exc), "observed": initial},
                                                projection=projection_hint())
                         continue
-                    if fixed_cases is not None:
+                    if (open_workspace and len(slots) == 1 and slot["state_schema"] == "shared.stack.v1"
+                            and reference and shared_stack_covered(product, initial)):
+                        # 专用参考自带逐步断言与恢复检查点，交给冻结器一次即可。
+                        cases = []
+                    elif fixed_cases is not None:
                         cases = fixed_cases
                     else:
                         tests_reserve = review_projection(product, None)
@@ -1519,7 +1534,7 @@ async def generate(payload, progress=None):
                         except InvalidVisualOutput as exc:
                             cases = (await call("tests", _reserve=tests_reserve, artifact=product, observations=initial,
                                                 issues=tests_retry_issues(exc.reason), **common))["cases"]
-                    if route == "c":
+                    if c_preflight is not None:
                         names = [case.get("name") for case in cases] if isinstance(cases, list) else []
                         if (not isinstance(cases, list)
                                 or any(type(name) is not str for name in names)
@@ -1607,7 +1622,7 @@ async def generate(payload, progress=None):
                                                                   screenshots=[r["after"] for r in runs],
                                                                   data_policy=plan["intent"]["data_policy"]),
                                                 _regression=None if static else build_slot_pack(frozen))
-                                if route == "c":
+                                if c_preflight is not None:
                                     accepted["verification"]["w14_experiment"] = {
                                         "spec_digest": c_preflight["spec_digest"],
                                         "property_count": c_preflight["property_count"],
@@ -1725,7 +1740,7 @@ async def generate(payload, progress=None):
                         })
                 evidence = {"review": evidence["review"], "examples": frozen.cases,
                             "observed": observed}
-            if route in {"b", "c"}:
+            if route == "b" or c_preflight is not None:
                 b_diagnostic = experiment_routes.diagnostic_from_runs(latest_runs)
                 if route == "b" or b_diagnostic is not None:
                     b_observation = (

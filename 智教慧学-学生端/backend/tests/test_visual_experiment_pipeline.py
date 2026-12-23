@@ -604,3 +604,21 @@ def test_fixed_workspace_uses_spec_plan_and_browser_cases(monkeypatch):
     with pytest.raises(ValueError):
         asyncio.run(pipeline.generate(payload))
     assert not phases
+
+
+@pytest.mark.parametrize("partial", [
+    {"experiment_spec": None}, {"experiment_semantic_cases": {}},
+    {"context": {"experiment_contract": None}},
+    {"context": {"experiment_control_protocol": "w14_controls_v1"}},
+])
+def test_partial_workspace_experiment_cannot_enter_open_planning(monkeypatch, partial):
+    monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("残缺的实验材料不能进入开放规划")
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", forbidden)
+    request = dict(stu_id=1, instruction="生成共享栈", context={}, mode="explicit",
+                   source={"kind": "workspace", "id": "synthetic-turn"})
+    with pytest.raises(ValueError, match="缺少冻结教学规格"):
+        asyncio.run(pipeline.generate({**request, **partial}))

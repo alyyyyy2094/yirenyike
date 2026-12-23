@@ -203,6 +203,32 @@ def reference_cases(instruction: str, product: dict, *, slot=None, multi=False) 
     return cases
 
 
+def shared_stack_covered(product: dict, discovery: dict) -> bool:
+    """仅在独立参考已校验映射、且页面恰好实现完整空双栈协议时省去首轮出题。"""
+    mapping = product.get("shared_stack")
+    if not isinstance(mapping, dict):
+        return False
+    controls = discovery.get("controls")
+    if not isinstance(controls, list) or len(controls) != 6:
+        return False
+    expected = {mapping["input"][1:]: "INPUT"}
+    for role in ("push_left", "push_right", "pop_left", "pop_right", "reset"):
+        expected[mapping[role][1:]] = "BUTTON"
+    for control in controls:
+        if not isinstance(control, dict) or control.get("disabled") is not False:
+            return False
+        name = control.get("id")
+        if type(name) is not str or name not in expected or expected.pop(name) != control.get("tag"):
+            return False
+    capacity = mapping["capacity"]
+    empty = {
+        mapping["cells"]: [None] * capacity, mapping["left"]: -1, mapping["right"]: capacity,
+        mapping["accepted"]: True, mapping["removed"]: None,
+    }
+    return (set(product.get("snapshot_fields") or {}) == set(empty)
+            and same_value(discovery.get("initial"), empty))
+
+
 TRAVERSAL_SCHEMAS = {"traversal.graph.v1": "graph-v1", "traversal.tree.v1": "tree-v1"}
 
 

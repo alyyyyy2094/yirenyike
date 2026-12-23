@@ -1505,3 +1505,95 @@ async def _failure_and_cancel(monkeypatch):
             async with env.session() as db:
                 assert await db.scalar(select(func.count()).select_from(App)) == 0
                 assert await db.scalar(select(func.count()).select_from(Version)) == 0
+
+
+@pytest.mark.parametrize("variant", ["standard", "extra_control", "nonempty", "disabled", "route_a"])
+def test_open_workspace_shared_stack_uses_reference_without_injected_spec(monkeypatch, variant):
+    asyncio.run(_open_shared_stack(monkeypatch, variant))
+
+
+async def _open_shared_stack(monkeypatch, variant):
+    instruction = "用容量 4 的数组演示左右两个栈相向增长、满栈拒绝和复位"
+    mapping = dict(capacity=4, input="#v", push_left="#pl", push_right="#pr",
+                   pop_left="#ol", pop_right="#orr", reset="#reset", cells="cells",
+                   left="top1", right="top2", accepted="ok", removed="removed")
+    controls = [dict(id=key, tag="INPUT" if key == "v" else "BUTTON", disabled=False)
+                for key in ("v", "pl", "pr", "ol", "orr", "reset")]
+    empty = dict(cells=[None] * 4, top1=-1, top2=4, ok=True, removed=None)
+    fields = {k: {"kind": kind, "meaning": k} for k, kind in
+              zip(empty, ("array", "number", "number", "boolean", "number"))}
+    fields["cells"]["item_kind"] = "mixed"
+    fields["removed"]["nullable"] = True
+    if variant == "extra_control":
+        controls.append(dict(id="extra", tag="BUTTON", disabled=False))
+    elif variant == "nonempty":
+        empty.update(cells=[7, None, None, None], top1=0)
+    elif variant == "disabled":
+        controls[1]["disabled"] = True
+    stages = []
+    observed = []
+
+    async def post(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        stages.append(phase)
+        assert "experiment_contract" not in payload["context"]
+        usage = {"prompt_tokens": 10, "completion_tokens": 5}
+        if phase == "plan":
+            assert payload["instruction"] == instruction
+            planned = dict(slot("shared.stack.v1"), form="共享栈", required_actions=["左右压栈、弹出、复位"],
+                           acceptance=[{"id": "a", "check": instruction}])
+            return dict(intent=dict(intent(), goal=instruction, required=["共享栈"], convention="左右相向"),
+                        plan={"slots": [planned]}, usage=usage)
+        if phase == "compose":
+            return dict(product(payload, "<div>共享栈</div>", fields), title="共享栈", shared_stack=mapping)
+        if phase == "tests":
+            return dict(cases=[dict(name="复位", steps=[dict(action="click", selector="#reset")],
+                                    expected={"top1": -1, "top2": 4})], usage=usage)
+        assert phase == "review"
+        return dict(verdict="pass", checks=[dict(id="a", status="pass", reason="符合预期")], usage=usage)
+
+    async def inspect(html, cases):
+        if cases is None:
+            return {"controls": controls, "initial": empty}
+        observed.extend(cases)
+        return await browser_ok()(html, cases)
+
+    route = "a" if variant == "route_a" else "c"
+    async with environment(monkeypatch, route=route, model=post, browser=inspect) as env:
+        async with env.session() as db:
+            await seed_workspace(db, STUDENT_A, "open-stack", instruction)
+            await db.commit()
+        job = await submit_job(env.client, request_id="open-stack-job", source_kind="workspace",
+                               source_id="open-stack", instruction=instruction)
+        assert await store.run_one()
+        result = (await env.client.get(f"/a/jobs/{job}")).json()
+        assert result["status"] == "ready", (result["status"], stages)
+        if variant == "standard":
+            assert stages == ["plan", "compose", "review"] and len(observed) == 3
+        else:
+            assert stages == ["plan", "compose", "tests", "review"] and len(observed) == 4
+        assert observed[0]["restoreAfter"] == 8
+        assert observed[0]["steps"][7]["expected"]["cells"] == [1, 3, 4, 2]
+        assert observed[0]["steps"][9]["expected"]["ok"] is False
+        aid = result["slots"][0]["app_id"]
+        detail = (await env.client.get(f"/a/{aid}/versions/1")).json()
+        verification = detail["verification"]
+        assert verification["oracle"]["reference_count"] == 3
+        assert "w14_experiment" not in verification
+
+
+def test_open_workspace_unmapped_topic_keeps_model_tests(monkeypatch):
+    async def run():
+        calls = []
+        async with environment(monkeypatch, route="c", model=model_handler(calls), browser=browser_ok()) as env:
+            async with env.session() as db:
+                await seed_workspace(db, STUDENT_A, "open-other", INSTRUCTION)
+                await db.commit()
+            job = await submit_job(env.client, request_id="open-other-job", source_kind="workspace",
+                                   source_id="open-other")
+            assert await store.run_one()
+            result = (await env.client.get(f"/a/jobs/{job}")).json()
+            assert result["status"] == "ready"
+            assert [c["phase"] for c in calls] == ["plan", "compose", "tests", "review"]
+
+    asyncio.run(run())
