@@ -1712,12 +1712,6 @@ def evaluate_teaching_spec(spec: dict, actions: list[dict]) -> dict:
     steps: list[dict] = []
     violations: list[dict] = []
 
-    def record_violation(code: str, index: int) -> None:
-        violations.append({"code": code, "step": index})
-        if len(violations) > MAX_VIOLATIONS:
-            trimmed = violations[-(MAX_VIOLATIONS - 1):]
-            violations[:] = [{"code": "violations_truncated", "step": None}] + trimmed
-
     total = len(actions)
     for position, raw in enumerate(actions, 1):
         if type(raw) is not dict or set(raw) - {"action", "args"} or "action" not in raw:
@@ -1744,7 +1738,7 @@ def evaluate_teaching_spec(spec: dict, actions: list[dict]) -> dict:
             "observables": observables,
         })
         if code is not None:
-            record_violation(code, position)
+            violations.append({"code": code, "step": position})
         model = updated_model
 
     terminal_state = engine._render(model)
@@ -1754,21 +1748,17 @@ def evaluate_teaching_spec(spec: dict, actions: list[dict]) -> dict:
         "initial_state": initial_state,
         "steps": steps,
         "terminal_state": terminal_state,
-        "violations": violations,
+        "violations": _bounded_violations(violations),
     }
     contracts.validate_semantic_trace(trace, spec)
     return trace
 
 
-def _observables_match_state(step: dict) -> bool:
-    observables = step.get("observables")
-    state = step.get("state")
-    if type(observables) is not dict or type(state) is not dict:
-        return False
-    for key, value in observables.items():
-        if key not in state or not _same_value(state[key], value):
-            return False
-    return True
+def _bounded_violations(rows: list[dict]) -> list[dict]:
+    """生成和回放共用截断规则，截断标记仅由真实违规数量决定。"""
+    if len(rows) <= MAX_VIOLATIONS:
+        return rows
+    return [{"code": "violations_truncated", "step": None}, *rows[1 - MAX_VIOLATIONS:]]
 
 
 def _ring_state_consistent(state: Any, capacity: Any) -> bool:
@@ -2411,10 +2401,7 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
     if type(violations) is not list:
         add("trace_violations_valid", False)
         violations = []
-    violations_truncated = any(
-        type(item) is dict and item.get("code") == "violations_truncated"
-        for item in violations
-    )
+    expected_violations: list[dict] = []
 
     for position, step in enumerate(trace["steps"], 1):
         if (type(step) is not dict or set(step) != {"index", "action", "args", "accepted", "state", "observables"}
@@ -2453,18 +2440,13 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
         expected_state = engine._render(next_model)
         add("step_accepted_matches_expected", accepted_actual == expected_accepted, position)
         add("step_state_matches_expected", _same_value(step["state"], expected_state), position)
-        add("step_observables_match_state", _observables_match_state(step), position)
-
-        actual_codes = {
-            item["code"] for item in violations
-            if type(item) is dict and item.get("step") == position and type(item.get("code")) is str
-        }
-        expected_codes = {expected_code} if expected_code is not None else set()
-        if violations_truncated and not actual_codes and expected_code is not None:
-            violation_ok = True
-        else:
-            violation_ok = actual_codes == expected_codes
-        add("step_violation_matches", violation_ok, position)
+        selected = _selected_observables(spec, action, expected_accepted, position == len(trace["steps"]))
+        add("step_observables_match_state",
+            set(step["observables"]) == set(selected) and all(
+                k in step["state"] and _same_value(step["observables"][k], step["state"][k])
+                for k in selected), position)
+        if expected_code is not None:
+            expected_violations.append({"code": expected_code, "step": position})
 
         if not expected_accepted or not accepted_actual:
             preserved = _same_value(step["state"], previous_trace_state)
@@ -2523,6 +2505,7 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
         previous_expected_state = expected_state
         model = next_model
 
+    add("step_violation_matches", _same_value(violations, _bounded_violations(expected_violations)))
     expected_terminal = engine._render(model)
     add("terminal_state_matches_expected", _same_value(trace["terminal_state"], expected_terminal))
     add("accepted_count_matches_expected", actual_accepted_count == expected_accepted_count)
