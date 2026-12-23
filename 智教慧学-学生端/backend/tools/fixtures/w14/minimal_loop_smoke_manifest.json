@@ -5,9 +5,9 @@
   "status": "awaiting_user_confirmation",
   "scope": "W14 C-only 最小闭环付费 smoke：4 个代表主题各 1 次；最多 8 次调用；不是 12 任务 A/B/C 矩阵，不是正式 80 题。",
   "candidate": {
-    "sha": "54882ace909c7f9870923d1d6c2cb41ead6d5912",
+    "sha": "42a8434e97c62be509f92d55287ad09c80f31790",
     "branch": "feature/generated-ui-v1",
-    "code_digest": "03abd4b964d08af671522e675eb26fd32c69f8e2b29c00da295a4d6f4c1d9bb8"
+    "code_digest": "4462edf47ef1280830a155c0869f41ba221c82198fc4a86cc3a9e591dc1d76ad"
   },
   "fixture": {
     "path": "智教慧学-学生端/backend/tools/fixtures/w14/representative_topics.json",
@@ -187,7 +187,8 @@
                 "description": "从初态依次删除队首、删除队尾使队列为空，再尝试队首删除一次（应被拒绝），最后点击复位；断言复位后的 items、size、last_result 中至少一项。"
               }
             ]
-          }
+          },
+          "experiment_control_protocol": "w14_controls_v1"
         },
         "experiment_spec": {
           "schema": "visual_teaching_spec.v1",
@@ -733,7 +734,8 @@
                 "description": "先使用页面推进控件推进 5 次，再点击复位；断言 input_value、call_stack、current、phase、last_return、last_return_from、finished、restored_value 中至少一项。"
               }
             ]
-          }
+          },
+          "experiment_control_protocol": "w14_controls_v1"
         },
         "experiment_spec": {
           "schema": "visual_teaching_spec.v1",
@@ -1198,7 +1200,8 @@
                 "description": "在 D 的左孩子插入 E，再点击复位；断言复位后的 preorder、inorder、postorder 中至少一项。"
               }
             ]
-          }
+          },
+          "experiment_control_protocol": "w14_controls_v1"
         },
         "experiment_spec": {
           "schema": "visual_teaching_spec.v1",
@@ -1730,7 +1733,8 @@
                 "description": "先将叶下标 3 的值改为 10，再点击复位；断言复位后的 leaves、winner_value、winner_index 中至少一项。"
               }
             ]
-          }
+          },
+          "experiment_control_protocol": "w14_controls_v1"
         },
         "experiment_spec": {
           "schema": "visual_teaching_spec.v1",
