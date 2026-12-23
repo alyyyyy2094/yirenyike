@@ -1,0 +1,139 @@
+"""W14 12 任务执行器与零付费清单回放测试；零真实模型/网络/容器。"""
+import asyncio
+import copy
+import json
+
+import pytest
+
+from app.services import visual_w14_contracts as contracts
+from tools import visual_w14_paid_manifest as manifest_tool
+from tools import visual_w14_paid_run as paid_run
+
+
+def _manifest():
+    return json.loads(manifest_tool.DEFAULT_MANIFEST_PATH.read_text(encoding="utf-8"))
+
+
+def _small_manifest(tasks):
+    return {
+        "candidate": {"sha": "a" * 40},
+        "fixture": {"sha256": "b" * 64},
+        "tasks": copy.deepcopy(tasks),
+    }
+
+
+def test_replay_manifest_consumes_all_twelve_tasks_zero_paid():
+    report = asyncio.run(paid_run.replay_manifest())
+    assert report["all_ready"] is True
+    assert report["started"] == 12 and report["ready"] == 12
+    assert report["task_count"] == 12 and report["not_started"] == []
+    assert report["real_model_calls"] == 0
+    assert report["network_calls"] == 0
+    assert report["browser_containers"] == 0
+    assert report["totals"]["tokens"] == 0
+    assert report["route_groups"]["a"]["ready"] == 4
+    assert report["route_groups"]["b"]["ready"] == 4
+    assert report["route_groups"]["c"]["ready"] == 4
+    assert len(report["logs"]) == 12
+    for log in report["logs"]:
+        contracts.validate_log_record(log)
+        assert "html" not in log and "prompt" not in log and "code" not in log
+    by_task = {item["task_id"]: item for item in report["tasks"]}
+    for task in _manifest()["tasks"]:
+        result = by_task[task["task_id"]]
+        assert result["status"] == "ready"
+        if task["route"] == "a":
+            assert result["repairs"] == 0 and result["first_success"] is True
+        else:
+            assert result["repairs"] == 1 and result["first_success"] is False
+        if task["route"] == "c":
+            assert result["w14_arbitration_actions"] == ["repair_page"]
+    assert any(item["route"] == "b" for item in report["tasks"])
+    assert report["stop_events"] == []
+
+
+def test_execute_manifest_enforces_group_and_batch_caps():
+    manifest = _manifest()
+    group_tasks = [manifest["tasks"][1], next(
+        task for task in manifest["tasks"]
+        if task["route"] == "b" and task["task_id"] != manifest["tasks"][1]["task_id"]
+    )]
+    calls = []
+
+    async def group_worker(task, current):
+        calls.append(task["task_id"])
+        return {"status": "ready", "failure_class": None, "calls": 1, "tokens": 400000,
+                "repairs": 0, "supplements": 0, "unknown_tokens": 0,
+                "elapsed_ms": 1, "spec_digest": task["spec_digest"],
+                "evidence_kinds": ["browser", "review"], "complete_success": True}
+
+    report = asyncio.run(paid_run.execute_manifest(_small_manifest(group_tasks), group_worker, mode="paid"))
+    assert report["started"] == 1
+    assert len(calls) == 1
+    assert report["not_started"] == [group_tasks[1]["task_id"]]
+    assert any(event["stop_id"] == "per_group_budget" for event in report["stop_events"])
+    for log in report["logs"]:
+        contracts.validate_log_record(log)
+
+    batch_tasks = manifest["tasks"][:3]
+    batch_calls = []
+
+    async def batch_worker(task, current):
+        batch_calls.append(task["task_id"])
+        return {"status": "ready", "failure_class": None, "calls": 1, "tokens": 700000,
+                "repairs": 0, "supplements": 0, "unknown_tokens": 0,
+                "elapsed_ms": 1, "spec_digest": task["spec_digest"],
+                "evidence_kinds": ["browser", "review"], "complete_success": True}
+
+    report = asyncio.run(paid_run.execute_manifest(_small_manifest(batch_tasks), batch_worker, mode="paid"))
+    assert report["started"] == 2 and len(batch_calls) == 2
+    assert report["batch_stop"] == "whole_batch_budget"
+    assert report["not_started"] == [batch_tasks[2]["task_id"]]
+    assert any(event["stop_id"] == "whole_batch_budget" for event in report["stop_events"])
+
+
+def test_execute_manifest_stops_c_route_on_binding_mismatch():
+    manifest = _manifest()
+    c_tasks = [task for task in manifest["tasks"] if task["route"] == "c"][:2]
+    tasks = [c_tasks[0], manifest["tasks"][3], c_tasks[1]]
+    calls = []
+
+    async def worker(task, current):
+        calls.append(task["task_id"])
+        if task["route"] == "c":
+            return {"status": "failed", "failure_class": "c_binding_mismatch",
+                    "stop_route": "c", "calls": 1, "tokens": 10, "repairs": 0,
+                    "supplements": 0, "unknown_tokens": 0, "elapsed_ms": 1,
+                    "spec_digest": task["spec_digest"], "evidence_kinds": []}
+        return {"status": "ready", "failure_class": None, "calls": 1, "tokens": 10,
+                "repairs": 0, "supplements": 0, "unknown_tokens": 0, "elapsed_ms": 1,
+                "spec_digest": task["spec_digest"], "evidence_kinds": ["browser", "review"],
+                "complete_success": True}
+
+    report = asyncio.run(paid_run.execute_manifest(_small_manifest(tasks), worker, mode="paid"))
+    assert calls == [tasks[0]["task_id"], tasks[1]["task_id"]]
+    assert report["started"] == 2
+    assert report["not_started"] == [tasks[2]["task_id"]]
+    assert any(event["stop_id"] == "c_binding_mismatch" for event in report["stop_events"])
+
+
+def test_paid_run_requires_explicit_confirmation_and_pricing_basis():
+    async def attempt(**overrides):
+        kwargs = {
+            "env_file": manifest_tool.DEFAULT_MANIFEST_PATH.with_name("not-used.env"),
+            "agent_port": 18081,
+            "output_dir": manifest_tool.DEFAULT_MANIFEST_PATH.with_name("unused-output"),
+            "pricing_note": "", "execute": False, "confirm_paid_screen": False,
+            "accept_unknown_rmb_cost": False,
+        }
+        kwargs.update(overrides)
+        await paid_run.run_paid_manifest(manifest_tool.DEFAULT_MANIFEST_PATH, **kwargs)
+
+    with pytest.raises(ValueError, match="未提供 --execute"):
+        asyncio.run(attempt())
+    with pytest.raises(ValueError, match="未确认付费筛选"):
+        asyncio.run(attempt(execute=True))
+    with pytest.raises(ValueError, match="缺少计价口径"):
+        asyncio.run(attempt(execute=True, confirm_paid_screen=True))
+    with pytest.raises(ValueError, match="人民币费用未知"):
+        asyncio.run(attempt(execute=True, confirm_paid_screen=True, pricing_note="按清单公式"))

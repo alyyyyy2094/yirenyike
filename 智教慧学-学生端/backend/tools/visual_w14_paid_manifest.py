@@ -147,7 +147,13 @@ ROUTE_ENV = {
     "b": {"VISUAL_EXPERIMENT_ROUTE": "b", "PLANNING_VISUAL_LOOP_EXPERIMENT": "true"},
     "c": {"VISUAL_EXPERIMENT_ROUTE": "c", "PLANNING_VISUAL_LOOP_EXPERIMENT": "true"},
 }
-TASK_EVIDENCE_FIELDS = [
+TASK_LOG_FIELDS = [
+    "schema", "batch_id", "suite", "candidate_sha", "source", "topic",
+    "task_id", "status", "failure_class", "fault", "action", "stage",
+    "message_code", "calls", "tokens", "unknown_tokens", "repairs",
+    "supplements", "elapsed_ms", "digest", "spec_digest", "evidence_kinds",
+]
+TASK_RESULT_FIELDS = [
     "task_id", "order", "topic_id", "route", "status", "first_success",
     "complete_success", "failure_stage", "failure_category", "attribution",
     "misreject", "wrong_release", "unknown", "repairs", "calls", "tokens",
@@ -384,7 +390,8 @@ def build_manifest(candidate_sha: str | None = None, image_id: str | None = None
             "budget": {"calls": 16, "tokens": 100000, "repairs": 2},
             "evidence": {
                 "log_schema": "visual_w14_experiment_task.v1",
-                "fields": list(TASK_EVIDENCE_FIELDS),
+                "log_fields": list(TASK_LOG_FIELDS),
+                "result_fields": list(TASK_RESULT_FIELDS),
                 "no_raw_html": True,
                 "retain_failures": True,
             },

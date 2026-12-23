@@ -43,6 +43,12 @@ def test_paid_manifest_contains_four_topics_three_routes_and_frozen_requests():
     assert [item["id"] for item in manifest["stop_conditions"]] == list(manifest_tool.STOP_IDS)
     assert manifest["confirmation"]["execution_allowed"] is False
     assert manifest["execution_order"] == [task["task_id"] for task in manifest["tasks"]]
+    assert all(task["evidence"]["log_schema"] == "visual_w14_experiment_task.v1"
+               for task in manifest["tasks"])
+    assert all(task["evidence"]["log_fields"] == manifest_tool.TASK_LOG_FIELDS
+               for task in manifest["tasks"])
+    assert all(task["evidence"]["result_fields"] == manifest_tool.TASK_RESULT_FIELDS
+               for task in manifest["tasks"])
     grouped = {}
     for task in manifest["tasks"]:
         grouped.setdefault((task["topic_id"], task["route"]), []).append(task)
