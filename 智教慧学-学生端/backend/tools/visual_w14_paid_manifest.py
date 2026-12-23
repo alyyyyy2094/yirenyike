@@ -183,6 +183,7 @@ def _is_runtime_path(relative: str) -> bool:
         "frontend/tools/visual-action-diagnostics.mjs",
         "frontend/tools/visual-check.mjs",
         "frontend/tools/visual-check-layout.mjs",
+        "frontend/tools/visual-trace.mjs",
         "frontend/src/features/visual-apps/runtime.ts",
     }:
         return True
@@ -215,6 +216,7 @@ def _runtime_file_list() -> list[Path]:
         "frontend/tools/visual-action-diagnostics.mjs",
         "frontend/tools/visual-check.mjs",
         "frontend/tools/visual-check-layout.mjs",
+        "frontend/tools/visual-trace.mjs",
         "frontend/src/features/visual-apps/runtime.ts",
     ):
         path = PROJECT_ROOT / relative
@@ -414,6 +416,7 @@ def build_manifest(candidate_sha: str | None = None, image_id: str | None = None
                 "frontend/tools/visual-action-diagnostics.mjs",
                 "frontend/tools/visual-check.mjs", "frontend/tools/visual-check-layout.mjs",
                 "frontend/tools/visual-isolation/{Dockerfile,Dockerfile.dockerignore,run.mjs,chromium-seccomp.json}",
+                "frontend/tools/visual-trace.mjs",
                 "frontend/src/features/visual-apps/runtime.ts",
             ],
             "note": "候选 SHA 为生成清单时的代码提交；清单/测试/文档在后续提交，不改变该运行时代码摘要。",

@@ -73,6 +73,18 @@ class FragmentGuard(HTMLParser):
                     raise FragmentRejected("resource", f"禁止外部资源属性 {key}")
 
 
+def bundle_trace(html: str) -> str:
+    """显式调用才内联，存档制品自包含，重复校验不二次装配。"""
+    entry = re.search(r"<script>\s*playTrace\s*\(", html)
+    if not entry:
+        return html
+    module = (_ROOT / "tools" / "visual-trace.mjs").read_text(encoding="utf-8")
+    _, export, body = module.partition("export function playTrace(")
+    if not export:
+        raise VerificationUnavailable("轨迹运行时不可用")
+    return html[:entry.start()] + "<script>(function playTrace(" + body.rstrip() + ")(" + html[entry.end():]
+
+
 def check_html(html):
     if not html.strip() or len(html.encode()) > 65536:
         raise FragmentRejected("size", "制品为空或过大")
@@ -1456,6 +1468,8 @@ async def generate(payload, progress=None):
                 raise ValueError("制品与计划不一致")
             if frozen_contract is not None and not same_value(state_contract(product), frozen_contract):
                 raise ValueError("修复不得改写状态表示契约")
+            if open_workspace:
+                product = dict(product, html=bundle_trace(product["html"]))
             html = product["html"]
             # 预检失败也计入重复检测，避免标题变化或来回切换掩盖同一无效制品。
             fingerprint = execution_fingerprint(product)
