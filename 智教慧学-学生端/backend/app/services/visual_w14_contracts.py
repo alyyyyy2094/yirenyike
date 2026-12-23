@@ -18,6 +18,7 @@ SEMANTIC_TRACE_SCHEMA = "visual_semantic_trace.v1"
 ARBITRATION_INPUT_SCHEMA = "visual_arbitration_input.v1"
 ARBITRATION_SCHEMA = "visual_arbitration.v1"
 BROWSER_DIAGNOSTIC_SCHEMA = "visual_browser_diagnostic.v1"
+AGENT_FEEDBACK_SCHEMA = "visual_agent_feedback.v1"
 EVIDENCE_BATCH_SCHEMA = "visual_w14_evidence.v1"
 EVIDENCE_CONSISTENCY_SCHEMA = "visual_w14_evidence_consistency.v1"
 FAULT_MATRIX_SCHEMA = "visual_w14_fault_matrix.v1"
@@ -125,6 +126,16 @@ BROWSER_ERROR_CODES = (
     "clipped",
     "no_visible_change",
     "unknown_error",
+)
+
+AGENT_FEEDBACK_REASON_CODES = (
+    "continue",
+    "budget_exhausted",
+    "unknown_evidence",
+    "fingerprint_unchanged",
+    "repeated_diagnostic",
+    "repair_limit",
+    "no_effective_change",
 )
 
 DEFAULT_BUDGET = {"calls": 16, "tokens": 100000, "repairs": 2}
@@ -672,6 +683,47 @@ def validate_browser_diagnostic(diagnostic: Any) -> None:
     if diagnostic["snapshot_consistent"] is not None:
         _bool(diagnostic["snapshot_consistent"], "snapshot_consistent")
     _bool(diagnostic["retryable"], "retryable")
+
+
+def validate_agent_feedback(feedback: Any) -> None:
+    """校验 W14 Agent 停止反馈；停止结论必须与原因码一致，字段固定不夹带原文。"""
+    if type(feedback) is not dict:
+        _fail("Agent 反馈必须为对象")
+    expected = {
+        "schema", "step_index", "code", "stage", "first_divergence",
+        "snapshot_consistent", "previous_fingerprint_changed", "fingerprint_changed",
+        "repeated_diagnostic_count", "attempt_count", "remaining", "stop", "reason_code",
+    }
+    if set(feedback) != expected:
+        _fail("Agent 反馈字段不完整或含未知键")
+    if feedback["schema"] != AGENT_FEEDBACK_SCHEMA:
+        _fail("Agent 反馈 schema 非法")
+    if feedback["step_index"] is not None:
+        _int(feedback["step_index"], "反馈步骤", maximum=2**31 - 1)
+    if feedback["code"] not in BROWSER_ERROR_CODES:
+        _fail("Agent 反馈错误码非法")
+    if feedback["stage"] not in BROWSER_STAGES:
+        _fail("Agent 反馈阶段非法")
+    _bool(feedback["first_divergence"], "first_divergence")
+    for key in ("snapshot_consistent", "previous_fingerprint_changed", "fingerprint_changed"):
+        if feedback[key] is not None:
+            _bool(feedback[key], key)
+    for key in ("repeated_diagnostic_count", "attempt_count"):
+        _int(feedback[key], key, maximum=2**31 - 1)
+    remaining = feedback["remaining"]
+    if type(remaining) is not dict or set(remaining) != {"calls", "tokens", "repairs"}:
+        _fail("Agent 反馈剩余额度非法")
+    for key, value in remaining.items():
+        if value is not None:
+            _int(value, "反馈剩余额度", maximum=2**31 - 1)
+    _bool(feedback["stop"], "stop")
+    reason = feedback["reason_code"]
+    if reason not in AGENT_FEEDBACK_REASON_CODES:
+        _fail("Agent 反馈停止原因非法")
+    if feedback["stop"] and reason == "continue":
+        _fail("Agent 反馈停止状态与原因矛盾")
+    if not feedback["stop"] and reason != "continue":
+        _fail("Agent 反馈停止状态与原因矛盾")
 
 
 def validate_log_record(record: Any) -> None:

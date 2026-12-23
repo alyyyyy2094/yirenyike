@@ -98,6 +98,21 @@ HISTORY_KEYS = ATTEMPT_KEYS | frozenset({
     "stop",
     "reason_code",
 })
+FEEDBACK_KEYS = frozenset({
+    "schema",
+    "step_index",
+    "code",
+    "stage",
+    "first_divergence",
+    "snapshot_consistent",
+    "previous_fingerprint_changed",
+    "fingerprint_changed",
+    "repeated_diagnostic_count",
+    "attempt_count",
+    "remaining",
+    "stop",
+    "reason_code",
+})
 
 
 def _fail(message):
@@ -263,6 +278,43 @@ def should_stop_loop(history, budget):
     return {"stop": False, "reason_code": "continue"}
 
 
+def validate_loop_feedback(feedback):
+    """校验固定形状的脱敏修复反馈；输入非法只抛固定 ValueError。"""
+    if type(feedback) is not dict or set(feedback) != FEEDBACK_KEYS:
+        _fail("反馈字段非法")
+    if feedback.get("schema") != FEEDBACK_SCHEMA:
+        _fail("反馈 schema 非法")
+    _optional_int(feedback.get("step_index"), "反馈步骤")
+    if feedback.get("code") not in DIAGNOSTIC_CODES:
+        _fail("反馈错误码非法")
+    if feedback.get("stage") not in STAGES:
+        _fail("反馈阶段非法")
+    if type(feedback.get("first_divergence")) is not bool:
+        _fail("反馈首分歧非法")
+    for key in ("snapshot_consistent", "previous_fingerprint_changed", "fingerprint_changed"):
+        _optional_bool(feedback.get(key), "反馈布尔字段")
+    for key in ("repeated_diagnostic_count", "attempt_count"):
+        value = _optional_int(feedback.get(key), "反馈计数")
+        if value is None:
+            _fail("反馈计数缺失")
+    remaining = feedback.get("remaining")
+    _mapping(remaining, "剩余额度", frozenset({"calls", "tokens", "repairs"}))
+    if set(remaining) != {"calls", "tokens", "repairs"}:
+        _fail("剩余额度字段不完整")
+    for key in ("calls", "tokens", "repairs"):
+        _optional_int(remaining.get(key), "剩余额度值")
+    stop = feedback.get("stop")
+    if type(stop) is not bool:
+        _fail("反馈停止标记非法")
+    reason = feedback.get("reason_code")
+    if type(reason) is not str or reason not in REASON_CODES:
+        _fail("反馈停止原因非法")
+    if stop and reason == "continue":
+        _fail("反馈停止状态与原因矛盾")
+    if not stop and reason != "continue":
+        _fail("反馈停止状态与原因矛盾")
+
+
 def build_loop_feedback(attempts, observation, budget):
     """把最新诊断与历史尝试组织为固定、脱敏、最小的修复反馈；不修改输入。"""
     if type(attempts) is not list:
@@ -288,7 +340,7 @@ def build_loop_feedback(attempts, observation, budget):
     previous_fingerprint = None
     if history and isinstance(history[-1].get("fingerprint_changed"), bool):
         previous_fingerprint = history[-1]["fingerprint_changed"]
-    return {
+    feedback = {
         "schema": FEEDBACK_SCHEMA,
         "step_index": observed["step_index"],
         "code": code,
@@ -307,3 +359,5 @@ def build_loop_feedback(attempts, observation, budget):
         "stop": decision["stop"],
         "reason_code": decision["reason_code"],
     }
+    validate_loop_feedback(feedback)
+    return feedback

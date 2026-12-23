@@ -1,0 +1,204 @@
+"""W14 默认关闭的实验路由选择与脱敏反馈适配器。
+
+纯标准库、零模型/网络/数据库调用；`visual_pipeline.generate` 仍走默认 a 路径，
+b/c 仅通过显式配置接入实验编排。适配器只传递固定字段和校验后的浏览器诊断，
+不读取页面原文、DOM、快照值或模型输出。
+"""
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+from app.core.config import settings
+from app.services import visual_review_budget as review_budget
+from app.services import visual_w14_contracts as contracts
+
+ROUTES = ("a", "b", "c")
+PATCH_EFFECTS = ("none", "repair", "tests", "unknown")
+_ACTION_ROLES = {
+    "accept": "verifier",
+    "repair_page": "generator",
+    "revise_tests": "arbiter",
+    "replan_spec": "arbiter",
+    "block": "arbiter",
+    "stop_infrastructure": "operations",
+    "recheck_reference": "operations",
+}
+
+
+def current_route() -> str:
+    route = getattr(settings, "VISUAL_EXPERIMENT_ROUTE", "a")
+    if route not in ROUTES:
+        raise ValueError("实验路由非法")
+    return route
+
+
+def is_experiment_route() -> bool:
+    return current_route() != "a"
+
+
+def diagnostic_from_runs(runs: Any) -> dict[str, Any] | None:
+    """从浏览器运行行提取首个合法的 W14 诊断；非法或缺失诊断返回 None。"""
+    if type(runs) is not list:
+        return None
+    for row in runs:
+        if type(row) is not dict:
+            continue
+        candidates = []
+        if type(row.get("diagnostic")) is dict:
+            candidates.append(row["diagnostic"])
+        if type(row.get("diagnostics")) is list:
+            candidates.extend(item for item in row["diagnostics"] if type(item) is dict)
+        for candidate in candidates:
+            try:
+                contracts.validate_browser_diagnostic(candidate)
+            except ValueError:
+                continue
+            return copy.deepcopy(candidate)
+    return None
+
+
+def loop_observation(diagnostic: dict[str, Any], *, fingerprint_changed: bool) -> dict[str, Any]:
+    if type(fingerprint_changed) is not bool:
+        raise ValueError("执行指纹标记非法")
+    contracts.validate_browser_diagnostic(diagnostic)
+    observation = copy.deepcopy(diagnostic)
+    observation["fingerprint_changed"] = fingerprint_changed
+    return observation
+
+
+def unknown_observation(*, fingerprint_changed: bool) -> dict[str, Any]:
+    if type(fingerprint_changed) is not bool:
+        raise ValueError("执行指纹标记非法")
+    return {
+        "code": "unknown_error",
+        "stage": "review",
+        "first_divergence": True,
+        "snapshot_consistent": None,
+        "fingerprint_changed": fingerprint_changed,
+    }
+
+
+def attempt_from_diagnostic(
+    diagnostic: dict[str, Any],
+    *,
+    fingerprint_changed: bool,
+    patch_effect: str,
+) -> dict[str, Any]:
+    if type(fingerprint_changed) is not bool or patch_effect not in PATCH_EFFECTS:
+        raise ValueError("修复尝试字段非法")
+    contracts.validate_browser_diagnostic(diagnostic)
+    return {
+        "diagnostic_code": diagnostic["code"],
+        "stage": diagnostic["stage"],
+        "step_index": diagnostic["step_index"],
+        "control_index": diagnostic["control_index"],
+        "action": diagnostic["action"],
+        "first_divergence": diagnostic["first_divergence"],
+        "snapshot_consistent": diagnostic["snapshot_consistent"],
+        "retryable": diagnostic["retryable"],
+        "fingerprint_changed": fingerprint_changed,
+        "patch_effect": patch_effect,
+    }
+
+
+def remaining_budget(
+    *,
+    calls_used: int,
+    tokens_used: int,
+    repairs_used: int,
+    repair_limit: int,
+    uncertain_tokens: int = 0,
+    reserved_tokens: int = 0,
+    other_calls: int = 0,
+    other_tokens: int = 0,
+) -> dict[str, int]:
+    values = (calls_used, tokens_used, repairs_used, repair_limit,
+              uncertain_tokens, reserved_tokens, other_calls, other_tokens)
+    if any(type(value) is not int or value < 0 for value in values) or repair_limit < 1:
+        raise ValueError("预算输入非法")
+    return {
+        "calls_left": max(0, review_budget.CALL_LIMIT - calls_used - other_calls),
+        "tokens_left": max(
+            0, review_budget.TOKEN_LIMIT - tokens_used - uncertain_tokens
+            - reserved_tokens - other_tokens
+        ),
+        "repairs_left": max(0, repair_limit - repairs_used),
+    }
+
+
+def with_loop_feedback(issues: Any, feedback: Any) -> dict[str, Any]:
+    """把校验后的非停止反馈附加到浏览器修复 issues；不改输入、不放行停止反馈。"""
+    if type(issues) is not dict:
+        raise ValueError("修复反馈必须为对象")
+    contracts.validate_agent_feedback(feedback)
+    if feedback["stop"] is True:
+        raise ValueError("停止反馈不得进入修复")
+    result = copy.deepcopy(issues)
+    result["loop_feedback"] = copy.deepcopy(feedback)
+    return result
+
+
+def c_preflight(spec: Any, actions: Any) -> dict[str, Any]:
+    """C 路共享规格预检：仅在显式调用时加载状态模型，默认 A 不触发。"""
+    from app.services import visual_teaching_spec
+
+    contracts.validate_teaching_spec(spec)
+    trace = visual_teaching_spec.evaluate_teaching_spec(spec, actions)
+    contracts.validate_semantic_trace(trace, spec)
+    checks = visual_teaching_spec.independent_property_checks(spec, trace)
+    failed = [item["code"] for item in checks if item.get("holds") is not True]
+    return {
+        "spec_digest": trace["spec_digest"],
+        "step_count": len(trace["steps"]),
+        "property_count": len(checks),
+        "all_hold": not failed,
+        "failed_codes": failed,
+    }
+
+
+def c_arbitrate(observation: Any) -> dict[str, Any]:
+    """C 路仲裁入口：输出通过共享契约和角色权限校验，不发布、不改冻结测试。"""
+    from app.services import visual_arbitration
+
+    contracts.validate_arbitration_input(observation)
+    decision = visual_arbitration.arbitrate(copy.deepcopy(observation))
+    contracts.validate_arbitration_result(decision)
+    role = _ACTION_ROLES.get(decision["action"])
+    if role is None:
+        if decision["action"] != "diagnose_controls":
+            raise ValueError("仲裁动作无授权角色")
+    elif decision["action"] not in contracts.permitted_actions(role):
+        raise ValueError("仲裁动作越权")
+    return copy.deepcopy(decision)
+
+
+async def request_loop_feedback(
+    client: Any,
+    *,
+    student,
+    attempts: list[dict[str, Any]],
+    observation: dict[str, Any],
+    budget: dict[str, int],
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """调用 Agent 默认关闭的实验反馈端点；无模型调用，响应必须是固定 schema。"""
+    payload = {
+        "student_id": str(student),
+        "attempts": copy.deepcopy(attempts),
+        "observation": copy.deepcopy(observation),
+        "budget": copy.deepcopy(budget),
+    }
+    response = await client._post(
+        "/visual-experiment/loop-feedback",
+        payload,
+        student=student,
+        timeout=timeout,
+        max_bytes=20000,
+        label="W14反馈",
+    )
+    try:
+        contracts.validate_agent_feedback(response)
+    except ValueError:
+        raise ValueError("W14 反馈响应非法") from None
+    return copy.deepcopy(response)

@@ -1,6 +1,8 @@
 # 学习 Agent 本地运行包
 栈与队列的 last_operation 未另行约定时，入栈、入队返回 null，成功标记与写入值另存。内部搬运不改变对外操作的返回值。模型响应校验日志将 JSON 对象解析失败、混合字段未声明的文本和其他契约冲突分别记为 json_object、undeclared_text、contract，保留 schema 和 sequence_schema。只记录固定分类。
 
+**W14 实验反馈端点（2026-12-23，默认关闭）**：新增受服务令牌与学生委托校验的 `POST /visual-experiment/loop-feedback`。仅当 `PLANNING_VISUAL_LOOP_EXPERIMENT=true` 时开放，否则返回 404；端点只调用纯函数 `visual_agent_loop.build_loop_feedback()` 返回固定 `visual_agent_feedback.v1`，不调用模型、不修改冻结测试或发布状态。`/visual-apps/repair` 仅在 `issues` 携带经校验的 `loop_feedback` 且 `stop=false` 时，将其作为受控反馈数据附加给模型提示；`stop=true` 在模型调用前拒绝，未携带该字段时原请求与提示保持不变。该端点仍是实验前置接线，未切换默认路径。
+
 单次操作计数使用 number 与 result_scope=last_operation，含查询在内的每次对外操作重新计数。累计操作量使用数值字段及 cumulative=true，不能同时标注 last_operation。计划复核优先列出可表达的逻辑序列轨迹，再判断验收项。
 
 plan_check 的 finding 可带 continues_from 指向更早的验收项 id。双方均须有 sequence，后项初态必须等于前项复算终态。独立实验和从原始初态完整重放的复位流程不填该字段。
@@ -174,6 +176,7 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_VISUAL_PLAN_MAX_OUTPUT_TOKENS | 互动图示规划输出上限；见 `settings.py` 默认 |
 | PLANNING_VISUAL_MAX_OUTPUT_TOKENS | 互动图示生成输出上限；见 `settings.py` 默认 |
 | PLANNING_VISUAL_RATE_LIMIT_PER_MINUTE | 互动图示端点独立限流桶；见 `settings.py` 默认 |
+| PLANNING_VISUAL_LOOP_EXPERIMENT | false；设为 true 才开放 W14 实验反馈端点 `/visual-experiment/loop-feedback`，不调用模型、不改默认 `/visual-apps` 路径 |
 | PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
 | PLANNING_ROUTE_CACHE_MAX_ENTRIES | 256，允许 1～4096；路由缓存 LRU 上限 |
 | PLANNING_AGENT_ENABLED | true；false 时业务端点返回 503，`/ready` 报告未就绪 |

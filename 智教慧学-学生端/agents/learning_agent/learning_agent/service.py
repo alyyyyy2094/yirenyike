@@ -43,6 +43,7 @@ from .shared import CallBudget, CompletionPolicy, Contract, Identifier, Proposal
 from .teaching_step import TeachingStepInput, decide_teaching_step, stream_teaching_step
 from .tool_decision import ToolDecisionAgent, ToolDecisionRequest
 from . import visual_apps
+from . import visual_loop_experiment
 from .visual_generation import VisualGenerateInput, VisualPlanInput, run_visual_generate, run_visual_plan
 from .workspace_step import WorkspaceStepInput, decide_workspace_step
 
@@ -363,6 +364,19 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
         except (RoleRejected, ValueError):
             logger.warning("visual_app_failed phase=%s", phase)
             raise HTTPException(503, "教学应用模型暂不可用或未返回有效结果。") from None
+
+    @app.post("/visual-experiment/loop-feedback")
+    async def visual_loop_feedback(payload: visual_loop_experiment.LoopFeedbackRequest,
+                                   _: None = Depends(require_service),
+                                   x_student_id: str = Header(default="")):
+        if not settings.visual_loop_experiment_enabled:
+            raise HTTPException(404, "实验反馈端点未启用")
+        verify_student(payload.student_id, x_student_id, visual_rate_limiter)
+        try:
+            return visual_loop_experiment.run_loop_feedback(payload)
+        except ValueError:
+            logger.warning("visual_loop_feedback_invalid")
+            raise HTTPException(422, "实验反馈输入不符合协议") from None
 
     @app.post("/visuals/plan")
     async def visual_plan(payload: VisualPlanInput, _: None = Depends(require_service),

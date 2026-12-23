@@ -49,6 +49,7 @@ class RoleRegistryTests(unittest.TestCase):
             ("POST", "/ask-section"), ("POST", "/tutor-section"), ("POST", "/extract-drawing-intent"),
             ("POST", "/teaching/step"), ("POST", "/route-capability"), ("POST", "/workspace/step"),
             ("POST", "/visuals/plan"), ("POST", "/visuals/generate"), ("POST", "/visual-apps/{phase}"),
+            ("POST", "/visual-experiment/loop-feedback"),
             ("GET", "/health"), ("GET", "/ready"), ("GET", "/version"), ("GET", "/metrics"),
             ("GET", "/capabilities"), ("POST", "/choose-learning-tool"),
         }

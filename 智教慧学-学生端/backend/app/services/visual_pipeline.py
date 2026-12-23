@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
 from app.services.planning_client import InvalidVisualOutput, PlanningClient, VISUAL_CONTRACT_DETAILS
 from app.services import visual_review_budget as review_budget
+from app.services import visual_experiment_routes as experiment_routes
 from app.services.visual_diagnosis import diagnose, failure_summary, run_failure_categories
 from app.services.visual_reference_coverage import (
     audit_reference_coverage_report,
@@ -777,6 +778,9 @@ def tests_retry_issues(reason):
 
 
 async def generate(payload, progress=None):
+    route = experiment_routes.current_route()
+    if route == "c":
+        raise ValueError("实验路由 C 尚未接线")
     client = PlanningClient()
     uid = payload["stu_id"]
     context = dict(payload["context"], preferences=payload.get("preferences", {}))
@@ -1297,6 +1301,8 @@ async def generate(payload, progress=None):
         audit_cache = None
         coverage = None
         coverage_diagnostics = []
+        b_attempts = []
+        b_last_fingerprint = None
 
         def reference_meta():
             if isinstance(reference, list) and reference:
@@ -1381,6 +1387,7 @@ async def generate(payload, progress=None):
 
         while True:
             latest_runs = []
+            b_diagnostic = None
             if (product["slot_id"], product["plan_hash"], product["runtime_version"],
                 product["state_schema"]) != (slot["id"], plan_hash, "2", slot["state_schema"]):
                 raise ValueError("制品与计划不一致")
@@ -1389,6 +1396,7 @@ async def generate(payload, progress=None):
             html = product["html"]
             # 预检失败也计入重复检测，避免标题变化或来回切换掩盖同一无效制品。
             fingerprint = execution_fingerprint(product)
+            fingerprint_changed = True if b_last_fingerprint is None else fingerprint != b_last_fingerprint
             if fingerprint in seen:
                 raise RepeatedArtifact("修复未改变制品")
             seen.add(fingerprint)
@@ -1648,6 +1656,54 @@ async def generate(payload, progress=None):
                         })
                 evidence = {"review": evidence["review"], "examples": frozen.cases,
                             "observed": observed}
+            if route == "b":
+                b_diagnostic = experiment_routes.diagnostic_from_runs(latest_runs)
+                b_observation = (
+                    experiment_routes.loop_observation(
+                        b_diagnostic, fingerprint_changed=fingerprint_changed,
+                    )
+                    if b_diagnostic is not None else
+                    experiment_routes.unknown_observation(fingerprint_changed=fingerprint_changed)
+                )
+                b_budget = experiment_routes.remaining_budget(
+                    calls_used=usage["calls"],
+                    tokens_used=usage["tokens"],
+                    repairs_used=usage["repairs"],
+                    repair_limit=repair_limit,
+                    uncertain_tokens=uncertain_tokens,
+                    reserved_tokens=reserved,
+                )
+                b_feedback = await experiment_routes.request_loop_feedback(
+                    client, student=uid, attempts=b_attempts,
+                    observation=b_observation, budget=b_budget,
+                )
+                if b_feedback["stop"]:
+                    stop_reason = {
+                        "budget_exhausted": "budget_insufficient",
+                        "unknown_evidence": "unknown_error",
+                        "fingerprint_unchanged": "repeat_limit_reached",
+                        "repeated_diagnostic": "repeat_limit_reached",
+                        "no_effective_change": "repeat_limit_reached",
+                        "repair_limit": "repeat_limit_reached",
+                    }.get(b_feedback["reason_code"], "unknown_error")
+                    await emit_evidence(
+                        evidence if isinstance(evidence, dict) else {"cases": frozen.cases},
+                        stop_reason=stop_reason, invalid=True,
+                    )
+                    if b_feedback["reason_code"] == "budget_exhausted":
+                        error = BudgetExceeded("复验或修复额度不足")
+                        error.reason = stop_reason
+                        error.phase = "browser"
+                        raise error
+                    raise EvidenceIncomplete(f"W14 反馈停止：{b_feedback['reason_code']}")
+                if b_diagnostic is not None:
+                    b_attempts.append(experiment_routes.attempt_from_diagnostic(
+                        b_diagnostic, fingerprint_changed=fingerprint_changed,
+                        patch_effect="repair",
+                    ))
+                if isinstance(evidence, dict):
+                    evidence = experiment_routes.with_loop_feedback(evidence, b_feedback)
+                b_last_fingerprint = fingerprint
             product = await repair(product, evidence, projection=projection_hint(latest_runs))
 
     await stage("composing")

@@ -110,6 +110,11 @@ CAPABILITY_DEFINITIONS = (
         "教学应用的规划、生成、测试设计、独立审查与修复。",
     ),
     CapabilityDefinition(
+        "tutoring.visual_loop_feedback", "tutoring", "POST", "/visual-experiment/loop-feedback", "specialized",
+        "LoopFeedbackRequest", "visual_agent_feedback.v1",
+        "W14 有状态修复停止反馈；默认关闭，纯函数不调用模型或修改冻结测试。",
+    ),
+    CapabilityDefinition(
         "tutoring.visual_generate", "tutoring", "POST", "/visuals/generate", "specialized",
         "VisualGenerateInput", "VisualGenerateOutput",
         "生成自包含互动图示 HTML 片段；后端负责校验、沙箱展示与持久化。",
