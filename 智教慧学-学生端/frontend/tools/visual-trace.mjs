@@ -1,31 +1,51 @@
-// 离线沙箱原型。只消费本页可信生成器，按需缓存已访问的步骤。
+// 离线沙箱原型。固定轨迹按需缓存，交互轨迹从初态重放当前分支的输入。
 export function playTrace(steps, render) {
   const limit = 256
   const frames = []
+  const interactive = typeof steps.applyInput === 'function'
+  let inputs = []
   let index = 0
 
-  function show(target, saved) {
-    if (target >= limit) return
+  function replay(actions) {
+    let state = structuredClone(steps.initial)
+    for (const input of actions) {
+      if (typeof input !== 'string' || input.length > 64) return
+      state = steps.applyInput(state, input)
+      if (!state) return
+    }
+    return { ...state, inputs: [...actions] }
+  }
+
+  function frame(target) {
     while (frames.length <= target) {
       const step = steps.next()
       if (step.done) break
       frames.push(structuredClone(step.value))
     }
     if (!frames.length) throw Error('缺少初态')
-    const next = Math.min(target, frames.length - 1)
-    const snapshot = { ...frames[next], index: next }
-    if (saved && (next !== target || Object.keys(saved).length !== Object.keys(snapshot).length ||
-        Object.keys(snapshot).some(key => JSON.stringify(saved[key]) !== JSON.stringify(snapshot[key])))) return
-    index = next
-    render(structuredClone(snapshot))
-    LearningUI.stateChanged(snapshot)
+    return frames[target]
   }
 
-  document.querySelector('#next').onclick = () => show(index + 1)
-  document.querySelector('#back').onclick = () => show(Math.max(0, index - 1))
-  document.querySelector('#reset').onclick = () => show(0)
+  function show(target, saved, actions = inputs) {
+    if (!Number.isSafeInteger(target) || target < 0 || target >= limit) return
+    if (interactive && (!Array.isArray(actions) || actions.length !== target)) return
+    const state = interactive ? replay(actions) : frame(target)
+    if (!state) return
+    const snapshot = { ...state, index: target }
+    if (saved && (Object.keys(saved).length !== Object.keys(snapshot).length ||
+        Object.keys(snapshot).some(key => JSON.stringify(saved[key]) !== JSON.stringify(snapshot[key])))) return
+    index = target
+    if (interactive) inputs = state.inputs
+    render(structuredClone(snapshot))
+    LearningUI.stateChanged(structuredClone(snapshot))
+  }
+
+  document.querySelector('#next').onclick = () =>
+    show(index + 1, null, interactive ? [...inputs, steps.read()] : inputs)
+  document.querySelector('#back').onclick = () => show(Math.max(0, index - 1), null, inputs.slice(0, -1))
+  document.querySelector('#reset').onclick = () => show(0, null, [])
   LearningUI.on('restore', saved => {
-    if (Number.isSafeInteger(saved?.index) && saved.index >= 0) show(saved.index, saved)
+    if (saved && (!interactive || Array.isArray(saved.inputs))) show(saved.index, saved, saved.inputs)
   })
   show(0)
 }

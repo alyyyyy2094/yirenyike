@@ -31,8 +31,8 @@ function* stack() {
   yield { items }
 }
 
-function check(lesson, draw, cases) {
-  const html = `<div id="view"></div><p id="step"></p>
+function check(lesson, draw, cases, controls = '') {
+  const html = `${controls}<div id="view"></div><p id="step"></p>
     <button id="back">上一步</button> <button id="next">下一步</button> <button id="reset">复位</button>
     <script>
       const view = document.querySelector('#view')
@@ -109,4 +109,96 @@ test('异常恢复不能驱动无界迭代或替换历史状态', t => {
   assert.deepEqual(snapshot, { index: 0, value: 0 })
   controls['#next'].onclick()
   assert.deepEqual(snapshot, { index: 1, value: 1 })
+})
+
+// 位置从 1 开始。无效操作不会写入历史。
+function insertion() {
+  return {
+    initial: { items: [3, 5, 8] },
+    read: () => document.querySelector('#command').value,
+    applyInput({ items }, input) {
+      if (!/^[1-9] -?\d{1,3}$/.test(input)) return
+      const [position, value] = input.split(' ').map(Number)
+      if (position > items.length + 1 || items.length >= 5) return
+      items.splice(position - 1, 0, value)
+      return { items }
+    },
+  }
+}
+
+const enter = (value, expected) => [{ action: 'fill', selector: '#command', value }, next(expected)]
+
+test('顺序表按位插入，回退后换输入并跨重载继续', () => {
+  const first = { items: [3, 4, 5, 8], index: 1 }
+  const branch = { items: [3, 4, 5, 8, 9], index: 2, inputs: ['2 4', '5 9'] }
+  check(insertion, ({ items }) => LearningUI.array(view, items), [
+    { name: '替换旧分支', steps: [
+      ...enter('2 4', first), ...enter('1 0', { items: [0, 3, 4, 5, 8] }),
+      click('back', first), ...enter('5 9', branch), click('back', first), ...enter('5 9'),
+    ], restoreAfter: 7, expected: branch },
+    { name: '越界与满表不改历史', steps: [
+      ...enter('2 4', first), ...enter('6 1', first), ...enter('5 9', branch), ...enter('1 7'),
+    ], expected: branch },
+    { name: '清空历史后重建', steps: [
+      ...enter('1 -1'), click('reset', { index: 0, inputs: [], items: [3, 5, 8] }), ...enter('2 4'),
+    ], expected: first },
+  ], '<label>位置和值 <input id="command" placeholder="例如 2 4"></label>')
+})
+
+function compareOrders() {
+  return {
+    initial: { queue: [], stack: [], fifo: [], lifo: [] },
+    read: () => document.querySelector('#command').value,
+    applyInput(state, input) {
+      if (/^\d$/.test(input)) {
+        state.queue.push(Number(input))
+        state.stack.push(Number(input))
+      } else if (input === '取' && state.queue.length) {
+        state.fifo.push(state.queue.shift())
+        state.lifo.push(state.stack.pop())
+      } else return
+      return state
+    },
+  }
+}
+
+test('相同输入同步驱动队列和栈，回退后两侧都走新分支', () => {
+  check(compareOrders, ({ queue, stack, fifo, lifo }) => {
+    view.textContent = '队列 ' + queue + ' 出队 ' + fifo + ' ｜ 栈 ' + stack + ' 出栈 ' + lifo
+  }, [
+    { name: '两种次序', steps: [
+      ...enter('1'), ...enter('2'), ...enter('3'), ...enter('取', { fifo: [1], lifo: [3] }),
+      ...enter('取'), ...enter('取'),
+    ], restoreAfter: 8, expected: { queue: [], stack: [], fifo: [1, 2, 3], lifo: [3, 2, 1] } },
+    { name: '同步回退', steps: [
+      ...enter('1'), ...enter('2'), ...enter('取'), click('back'), ...enter('9'), ...enter('取'),
+    ], expected: { queue: [2, 9], stack: [1, 2], fifo: [1], lifo: [9] } },
+  ], '<label>数字或取 <input id="command"></label>')
+})
+
+test('交互恢复拒绝伪造结果、非法操作与索引冲突，原分支仍可继续', t => {
+  const controls = {}
+  let restore, count = 0, snapshot
+  globalThis.document = { querySelector: id => controls[id] ??= {} }
+  globalThis.LearningUI = {
+    on: (_, handler) => { restore = handler },
+    stateChanged: value => { count++; snapshot = value },
+  }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.LearningUI
+  })
+  playTrace(insertion(), () => {})
+  const saved = { index: 1, inputs: ['2 4'], items: [3, 4, 5, 8] }
+  restore(saved)
+  assert.deepEqual(snapshot, saved)
+  restore({ ...saved, index: 2 })
+  restore({ ...saved, items: [4, 3, 5, 8] })
+  restore({ ...saved, inputs: ['9 4'] })
+  restore({ ...saved, inputs: [42] })
+  assert.equal(count, 2)
+  snapshot.inputs.length = 0
+  document.querySelector('#command').value = '5 9'
+  controls['#next'].onclick()
+  assert.deepEqual(snapshot, { index: 2, inputs: ['2 4', '5 9'], items: [3, 4, 5, 8, 9] })
 })
