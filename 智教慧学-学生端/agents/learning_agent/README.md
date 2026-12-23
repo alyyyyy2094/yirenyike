@@ -1,7 +1,7 @@
 # 学习 Agent 本地运行包
 栈与队列的 last_operation 未另行约定时，入栈、入队返回 null，成功标记与写入值另存。内部搬运不改变对外操作的返回值。模型响应校验日志将 JSON 对象解析失败、混合字段未声明的文本和其他契约冲突分别记为 json_object、undeclared_text、contract，保留 schema 和 sequence_schema。只记录固定分类。
 
-**W14 实验反馈端点（2026-12-23，默认关闭）**：新增受服务令牌与学生委托校验的 `POST /visual-experiment/loop-feedback`。仅当 `PLANNING_VISUAL_LOOP_EXPERIMENT=true` 时开放，否则返回 404；端点只调用纯函数 `visual_agent_loop.build_loop_feedback()` 返回固定 `visual_agent_feedback.v1`，不调用模型、不修改冻结测试或发布状态。`/visual-apps/repair` 仅在 `issues` 携带经校验的 `loop_feedback` 且 `stop=false` 时，将其作为受控反馈数据附加给模型提示；`stop=true` 在模型调用前拒绝，未携带该字段时原请求与提示保持不变。该端点仍是实验前置接线，未切换默认路径。W14 C 实验契约（2026-12-23）：`/visual-apps/{plan,compose,tests,repair}` 仅在请求 `context.experiment_contract` 通过 `visual_w14_c_model_contract.v1` 严格校验时追加快照字段/初值与精确用例名约束；普通请求无此键时提示与请求保持不变，`review` 不消费该契约。
+**W14 实验反馈端点（2026-12-23，默认关闭）**：新增受服务令牌与学生委托校验的 `POST /visual-experiment/loop-feedback`。仅当 `PLANNING_VISUAL_LOOP_EXPERIMENT=true` 时开放，否则返回 404；端点只调用纯函数 `visual_agent_loop.build_loop_feedback()` 返回固定 `visual_agent_feedback.v1`，不调用模型、不修改冻结测试或发布状态。`/visual-apps/repair` 仅在 `issues` 携带经校验的 `loop_feedback` 且 `stop=false` 时，将其作为受控反馈数据附加给模型提示；`stop=true` 在模型调用前拒绝，未携带该字段时原请求与提示保持不变。最小闭环实验请求带 `context.experiment_control_protocol=w14_controls_v1` 时，仅对 compose/repair 额外追加固定控件协议提示（按钮 `#w14_<动作名>`、参数输入 `#w14_<动作名>_<参数名>`、读取输入并上报完整快照、片段安全边界）；未带该标记的请求提示不变。该端点仍是实验前置接线，未切换默认路径。W14 C 实验契约（2026-12-23）：`/visual-apps/{plan,compose,tests,repair}` 仅在请求 `context.experiment_contract` 通过 `visual_w14_c_model_contract.v1` 严格校验时追加快照字段/初值与精确用例名约束；普通请求无此键时提示与请求保持不变，`review` 不消费该契约。
 
 单次操作计数使用 number 与 result_scope=last_operation，含查询在内的每次对外操作重新计数。累计操作量使用数值字段及 cumulative=true，不能同时标注 last_operation。计划复核优先列出可表达的逻辑序列轨迹，再判断验收项。
 
