@@ -17,12 +17,14 @@ MAX_VIOLATIONS = 32
 MAX_LABEL = 64
 MAX_TREE_NODES = 64
 MAX_TOURNAMENT_LEAVES = 32
+MAX_SORT_RECORDS = 16
 
 FAMILY_LINEAR = "linear_sequence"
 FAMILY_TREE = "tree"
 FAMILY_RECURSION = "recursion"
 FAMILY_TOURNAMENT = "tournament_tree"
 FAMILY_MULTI_STACK = "multi_stack"
+FAMILY_SORTING = "sorting"
 
 
 def _fail(message: str) -> None:
@@ -58,7 +60,7 @@ def _family_of(spec: dict) -> str:
     family = sem.get("family")
     if family is not None:
         if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION,
-                          FAMILY_TOURNAMENT, FAMILY_MULTI_STACK):
+                          FAMILY_TOURNAMENT, FAMILY_MULTI_STACK, FAMILY_SORTING):
             _fail("语义族非法")
         return family
     names = {action["name"] for action in spec["actions"]}
@@ -66,6 +68,8 @@ def _family_of(spec: dict) -> str:
         return FAMILY_LINEAR
     if "insert_child" in names or "delete_leaf" in names:
         return FAMILY_TREE
+    if "algorithm" in sem:
+        return FAMILY_SORTING
     if "advance" in names:
         return FAMILY_RECURSION
     if names & {"push_a", "push_b", "enqueue"}:
@@ -1145,6 +1149,183 @@ class _MultiStackEngine:
         }, None
 
 
+class _SortingEngine:
+    def __init__(self, spec: dict) -> None:
+        self.spec = spec
+        sem = spec["semantics"]
+        algorithm = sem.get("algorithm")
+        if algorithm not in ("insertion", "selection"):
+            _fail("排序算法约定非法")
+        self.algorithm = algorithm
+        initial = spec["initial_state"]
+        raw_keys = initial.get("keys", initial.get("initial_keys"))
+        raw_labels = initial.get("labels", initial.get("initial_labels"))
+        if (type(raw_keys) is not list or type(raw_labels) is not list
+                or len(raw_keys) != len(raw_labels)
+                or not 1 <= len(raw_keys) <= MAX_SORT_RECORDS):
+            _fail("初始排序记录非法")
+        self.initial_keys = [self._validate_key(item) for item in raw_keys]
+        self.initial_labels = [self._validate_label(item) for item in raw_labels]
+        initial_state = self._render(self.initial_model())
+        for name, value in initial_state.items():
+            if name in initial and not _same_value(initial[name], value):
+                _fail("初始状态与语义不一致")
+
+    def _validate_key(self, value: Any) -> int | float:
+        if not _is_finite_number(value):
+            _fail("排序键非法")
+        return value
+
+    def _validate_label(self, value: Any) -> str:
+        if type(value) is not str or not 1 <= len(value) <= MAX_LABEL:
+            _fail("排序标签非法")
+        return value
+
+    def _render(self, model: dict) -> dict:
+        keys = _clone(model["keys"])
+        labels = _clone(model["labels"])
+        is_sorted = all(keys[index] >= keys[index - 1] for index in range(1, len(keys)))
+        if self.algorithm == "insertion":
+            pass_index = model["i"]
+            cursor = model["j"]
+            min_index = -1
+        else:
+            pass_index = model["i"]
+            cursor = model["scan"]
+            min_index = model["min_index"]
+        values = {
+            "keys": keys,
+            "labels": labels,
+            "size": len(keys),
+            "algorithm": self.algorithm,
+            "done": model["done"],
+            "is_sorted": is_sorted,
+            "compare_count": model["compare_count"],
+            "swap_count": model["swap_count"],
+            "last_action": model["last_action"],
+            "pass_index": pass_index,
+            "cursor": cursor,
+            "min_index": min_index,
+            "initial_keys": _clone(self.initial_keys),
+            "initial_labels": _clone(self.initial_labels),
+            "keys_on_rejection": keys,
+            "labels_on_rejection": labels,
+        }
+        return self._fill(values)
+
+    def _fill(self, values: dict) -> dict:
+        state: dict[str, Any] = {}
+        initial = self.spec["initial_state"]
+        for name in self.spec["observables"]:
+            if name in values:
+                state[name] = _clone(values[name])
+            elif name in initial:
+                state[name] = _clone(initial[name])
+            else:
+                _fail("可观察字段无法计算")
+        return state
+
+    def initial_model(self) -> dict:
+        n = len(self.initial_keys)
+        if self.algorithm == "insertion":
+            start = 1 if n > 1 else n
+            return {
+                "keys": _clone(self.initial_keys),
+                "labels": _clone(self.initial_labels),
+                "i": start,
+                "j": start,
+                "done": n <= 1,
+                "compare_count": 0,
+                "swap_count": 0,
+                "last_action": "init",
+            }
+        return {
+            "keys": _clone(self.initial_keys),
+            "labels": _clone(self.initial_labels),
+            "i": 0,
+            "scan": 1 if n > 1 else 0,
+            "min_index": 0,
+            "done": n <= 1,
+            "compare_count": 0,
+            "swap_count": 0,
+            "last_action": "init",
+        }
+
+    def initial_state(self) -> dict:
+        return self._render(self.initial_model())
+
+    def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
+        name = action["name"]
+        if name == "reset":
+            if action["kind"] != "reset":
+                _fail("动作类型与语义不一致")
+            if args:
+                _fail("动作参数非法")
+            return True, self.initial_model(), None
+        if name != "advance":
+            _fail("不支持的语义动作")
+        if action["kind"] != "advance":
+            _fail("动作类型与语义不一致")
+        if args:
+            _fail("动作参数非法")
+        if model["done"]:
+            return False, _clone(model), "already_finished"
+        keys = _clone(model["keys"])
+        labels = _clone(model["labels"])
+        compare_count = model["compare_count"] + 1
+        swap_count = model["swap_count"]
+        n = len(keys)
+        if self.algorithm == "insertion":
+            pass_index = model["i"]
+            cursor = model["j"]
+            if keys[cursor] < keys[cursor - 1]:
+                keys[cursor - 1], keys[cursor] = keys[cursor], keys[cursor - 1]
+                labels[cursor - 1], labels[cursor] = labels[cursor], labels[cursor - 1]
+                swap_count += 1
+                last_action = "swap"
+                cursor -= 1
+            else:
+                last_action = "compare"
+                cursor = 0
+            if cursor == 0:
+                pass_index += 1
+                cursor = pass_index
+                done = pass_index >= n
+            else:
+                done = False
+            return True, {
+                "keys": keys, "labels": labels, "i": pass_index, "j": cursor,
+                "done": done, "compare_count": compare_count,
+                "swap_count": swap_count, "last_action": last_action,
+            }, None
+        pass_index = model["i"]
+        cursor = model["scan"]
+        min_index = model["min_index"]
+        if keys[cursor] < keys[min_index]:
+            min_index = cursor
+        cursor += 1
+        if cursor >= n:
+            if min_index != pass_index:
+                keys[pass_index], keys[min_index] = keys[min_index], keys[pass_index]
+                labels[pass_index], labels[min_index] = labels[min_index], labels[pass_index]
+                swap_count += 1
+                last_action = "swap"
+            else:
+                last_action = "commit"
+            pass_index += 1
+            cursor = pass_index + 1
+            min_index = pass_index
+            done = pass_index >= n - 1
+        else:
+            last_action = "compare"
+            done = False
+        return True, {
+            "keys": keys, "labels": labels, "i": pass_index, "scan": cursor,
+            "min_index": min_index, "done": done, "compare_count": compare_count,
+            "swap_count": swap_count, "last_action": last_action,
+        }, None
+
+
 def _engine_for(spec: dict, family: str) -> Any:
     if family == FAMILY_LINEAR:
         return _LinearEngine(spec)
@@ -1156,6 +1337,8 @@ def _engine_for(spec: dict, family: str) -> Any:
         return _RecursionEngine(spec)
     if family == FAMILY_MULTI_STACK:
         return _MultiStackEngine(spec)
+    if family == FAMILY_SORTING:
+        return _SortingEngine(spec)
     _fail("语义族无法确定")
 
 
@@ -1503,6 +1686,90 @@ def _multi_stack_state_checks(state: Any, step: int | None, engine: _MultiStackE
     ]
 
 
+def _record_multiset_equal(left_keys: Any, left_labels: Any,
+                           right_keys: Any, right_labels: Any) -> bool:
+    if not all(type(value) is list for value in (left_keys, left_labels, right_keys, right_labels)):
+        return False
+    if (len(left_keys) != len(left_labels) or len(right_keys) != len(right_labels)
+            or len(left_keys) != len(right_keys)):
+        return False
+    remaining = [[key, label] for key, label in zip(right_keys, right_labels)]
+    for key, label in zip(left_keys, left_labels):
+        for index, pair in enumerate(remaining):
+            if _same_value(key, pair[0]) and _same_value(label, pair[1]):
+                remaining.pop(index)
+                break
+        else:
+            return False
+    return not remaining
+
+
+def _sorting_stable_equal_order(initial_keys: Any, initial_labels: Any,
+                                keys: Any, labels: Any) -> bool:
+    if not all(type(value) is list for value in (initial_keys, initial_labels, keys, labels)):
+        return False
+    if (len(initial_keys) != len(initial_labels) or len(keys) != len(labels)
+            or len(initial_keys) != len(keys)):
+        return False
+    distinct_keys: list[Any] = []
+    for key in initial_keys:
+        if not any(_same_value(key, existing) for existing in distinct_keys):
+            distinct_keys.append(key)
+    for key in distinct_keys:
+        initial_order = [label for item_key, label in zip(initial_keys, initial_labels)
+                         if _same_value(item_key, key)]
+        current_order = [label for item_key, label in zip(keys, labels)
+                         if _same_value(item_key, key)]
+        if not _same_value(initial_order, current_order):
+            return False
+    return True
+
+
+def _sorting_state_checks(state: Any, step: int | None, engine: _SortingEngine) -> list[tuple[str, bool, int | None]]:
+    base_codes = [
+        "sorting_keys_labels_aligned",
+        "sorting_records_preserved",
+        "sorting_is_sorted_matches_keys",
+        "sorting_done_means_sorted",
+        "sorting_counts_valid",
+    ]
+    if engine.algorithm == "insertion":
+        base_codes.append("sorting_stable_preserves_equal_order")
+    if type(state) is not dict:
+        return [(code, False, step) for code in base_codes]
+    keys = state.get("keys")
+    labels = state.get("labels")
+    size = state.get("size")
+    aligned = (type(keys) is list and type(labels) is list and len(keys) == len(labels)
+               and type(size) is int and size == len(keys))
+    checks: list[tuple[str, bool, int | None]] = []
+    checks.append(("sorting_keys_labels_aligned", aligned, step))
+    initial_keys = state.get("initial_keys", engine.initial_keys)
+    initial_labels = state.get("initial_labels", engine.initial_labels)
+    preserved = aligned and _record_multiset_equal(
+        initial_keys, initial_labels, keys, labels)
+    checks.append(("sorting_records_preserved", preserved, step))
+    computed_sorted = (aligned and all(keys[index] >= keys[index - 1]
+                                       for index in range(1, len(keys))))
+    sorted_flag_ok = (aligned and type(state.get("is_sorted")) is bool
+                      and state.get("is_sorted") == computed_sorted)
+    checks.append(("sorting_is_sorted_matches_keys", sorted_flag_ok, step))
+    done = state.get("done")
+    done_ok = (aligned and type(done) is bool and (not done or computed_sorted))
+    checks.append(("sorting_done_means_sorted", done_ok, step))
+    compare_count = state.get("compare_count")
+    swap_count = state.get("swap_count")
+    counts_ok = (aligned and type(compare_count) is int and type(swap_count) is int
+                 and compare_count >= 0 and swap_count >= 0 and swap_count <= compare_count
+                 and compare_count <= len(keys) * (len(keys) - 1) // 2)
+    checks.append(("sorting_counts_valid", counts_ok, step))
+    if engine.algorithm == "insertion":
+        stable_ok = aligned and _sorting_stable_equal_order(
+            initial_keys, initial_labels, keys, labels)
+        checks.append(("sorting_stable_preserves_equal_order", stable_ok, step))
+    return checks
+
+
 def _family_state_checks(family: str, state: Any, step: int | None, engine: Any) -> list[tuple[str, bool, int | None]]:
     if family == FAMILY_LINEAR:
         return _linear_state_checks(state, step, engine)
@@ -1512,6 +1779,8 @@ def _family_state_checks(family: str, state: Any, step: int | None, engine: Any)
         return _tournament_state_checks(state, step, engine)
     if family == FAMILY_MULTI_STACK:
         return _multi_stack_state_checks(state, step, engine)
+    if family == FAMILY_SORTING:
+        return _sorting_state_checks(state, step, engine)
     return _recursion_state_checks(state, step, engine)
 
 
@@ -1642,6 +1911,9 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
             elif family == FAMILY_MULTI_STACK:
                 add("multi_stack_reset_restores_initial",
                     _same_value(state, engine.initial_state()), position)
+            elif family == FAMILY_SORTING:
+                add("sorting_reset_restores_initial",
+                    _same_value(state, engine.initial_state()), position)
             else:
                 restore_ok = (state.get("call_stack") == [] and state.get("phase") == "idle"
                               and state.get("finished") is False and state.get("last_return") is None)
@@ -1700,6 +1972,23 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                     add("queue_adapter_transfer_count_monotonic",
                         type(previous_transfer) is int and type(current_transfer) is int
                         and current_transfer >= previous_transfer, position)
+        elif family == FAMILY_SORTING:
+            keys = ("keys", "labels", "size", "algorithm", "done", "is_sorted",
+                    "compare_count", "swap_count", "last_action", "pass_index",
+                    "cursor", "min_index")
+            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
+                                for key in keys)
+            add("sorting_state_matches_semantics", state_matches, position)
+            if action["name"] != "reset":
+                previous_compare = previous_expected_state.get("compare_count", 0)
+                current_compare = step["state"].get("compare_count")
+                previous_swap = previous_expected_state.get("swap_count", 0)
+                current_swap = step["state"].get("swap_count")
+                add("sorting_counts_monotonic",
+                    type(previous_compare) is int and type(current_compare) is int
+                    and type(previous_swap) is int and type(current_swap) is int
+                    and current_compare >= previous_compare and current_swap >= previous_swap,
+                    position)
         else:
             keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
             state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
@@ -1742,6 +2031,13 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
             add("queue_adapter_state_matches_semantics",
                 all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
                     for key in keys))
+    elif family == FAMILY_SORTING:
+        keys = ("keys", "labels", "size", "algorithm", "done", "is_sorted",
+                "compare_count", "swap_count", "last_action", "pass_index",
+                "cursor", "min_index")
+        add("sorting_state_matches_semantics",
+            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
+                for key in keys))
     else:
         keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
         add("recursion_state_matches_semantics",

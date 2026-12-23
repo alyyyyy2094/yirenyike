@@ -2873,6 +2873,438 @@
         }
       ],
       "metamorphic_cases": []
+    },
+    {
+      "id": "sorting_stability",
+      "topic": "排序稳定性",
+      "prompt": "设计一个排序稳定性教学实验：每条记录由数值键 key 与字符串标签 label 组成，keys 与 labels 始终对齐。初始记录为 (2,a)、(2,b)、(1,c)，即 keys=[2,2,1]，labels=[a,b,c]。使用固定选择排序（selection sort）：每轮在当前未排序区间用 cursor 从左到右扫描找最小键，遇到严格更小的键才更新 min_index（相等不更新）；扫描到末尾后把 min_index 与 pass_index 交换，然后进入下一轮。只提供 advance 单步推进与 reset 复位。每次 advance 做一次比较：compare_count 加 1；若发生交换则 swap_count 加 1 且 last_action=swap；一轮扫描结束但未交换时 last_action=commit；未到轮末时 last_action=compare。到达终态后 done=true，再调用 advance 必须拒绝 already_finished 并保持完整状态；reset 恢复初始记录与计数。界面必须实时显示 keys、labels、done、is_sorted、compare_count、swap_count、last_action、pass_index、cursor 与 min_index，并让相同键的记录次序变化可见。",
+      "acceptance_ids": [
+        "sorting_stability_c1"
+      ],
+      "error_prohibitions": [
+        "不得在扫描或交换时丢失记录、改变键值或让 keys/labels 错位",
+        "不得把相等键当作严格更小来更新 min_index",
+        "不得在终态后继续推进或静默重置计数"
+      ],
+      "independent_method": "W14-A sorting 状态模型按固定 selection 单步规则独立演算 keys/labels、扫描/最小下标、计数与终态，核验记录多重集合守恒、完成即有序与复位恢复；不依赖页面自报动作结果。",
+      "data_seed": "w14-sorting-stability-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "sorting_stability_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：排序稳定性反例（selection sort，开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "sorting",
+          "algorithm": "selection"
+        },
+        "initial_state": {
+          "keys": [
+            2,
+            2,
+            1
+          ],
+          "labels": [
+            "a",
+            "b",
+            "c"
+          ],
+          "size": 3,
+          "algorithm": "selection",
+          "done": false,
+          "is_sorted": false,
+          "compare_count": 0,
+          "swap_count": 0,
+          "last_action": "init",
+          "pass_index": 0,
+          "cursor": 1,
+          "min_index": 0,
+          "initial_keys": [
+            2,
+            2,
+            1
+          ],
+          "initial_labels": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        "actions": [
+          {
+            "name": "advance",
+            "kind": "advance",
+            "params": [],
+            "preconditions": [
+              "尚未到达终态"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "keys",
+                "labels",
+                "size",
+                "algorithm",
+                "done",
+                "is_sorted",
+                "compare_count",
+                "swap_count",
+                "last_action",
+                "pass_index",
+                "cursor",
+                "min_index"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "keys",
+                "labels",
+                "size",
+                "algorithm",
+                "done",
+                "is_sorted",
+                "compare_count",
+                "swap_count",
+                "last_action",
+                "pass_index",
+                "cursor",
+                "min_index",
+                "keys_on_rejection",
+                "labels_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "keys",
+                "labels",
+                "size",
+                "algorithm",
+                "done",
+                "is_sorted",
+                "compare_count",
+                "swap_count",
+                "last_action",
+                "pass_index",
+                "cursor",
+                "min_index"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "keys": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "当前序列的排序键"
+          },
+          "labels": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "与 keys 对齐的记录标签，稳定性通过相同键的标签相对顺序观察"
+          },
+          "size": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "algorithm": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "done": {
+            "kind": "boolean",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "is_sorted": {
+            "kind": "boolean",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "当前 keys 是否非递减"
+          },
+          "compare_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "swap_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "last_action": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "最近一步固定动作类型：init/compare/swap/commit"
+          },
+          "pass_index": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "cursor": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "min_index": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "keys_on_rejection": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "labels_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "initial_keys": {
+            "kind": "array",
+            "item_kind": "number",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_labels": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          }
+        },
+        "invariants": [
+          {
+            "id": "sorting_keys_labels_aligned",
+            "check": "keys 与 labels 等长且 size 匹配",
+            "observables": [
+              "keys",
+              "labels",
+              "size"
+            ]
+          },
+          {
+            "id": "sorting_records_preserved",
+            "check": "排序过程只交换记录，不丢记录也不改键值/标签",
+            "observables": [
+              "keys",
+              "labels",
+              "initial_keys",
+              "initial_labels"
+            ]
+          },
+          {
+            "id": "sorting_is_sorted_matches_keys",
+            "check": "is_sorted 与 keys 非递减关系一致",
+            "observables": [
+              "keys",
+              "is_sorted"
+            ]
+          },
+          {
+            "id": "sorting_done_means_sorted",
+            "check": "done 为真时 keys 必须非递减",
+            "observables": [
+              "keys",
+              "done"
+            ]
+          },
+          {
+            "id": "sorting_counts_valid",
+            "check": "compare_count/swap_count 为非负整数且 swap_count<=compare_count",
+            "observables": [
+              "compare_count",
+              "swap_count"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "sorting_stability_c1",
+            "check": "逐步比较/交换/提交、结束拒绝与复位符合固定 selection 算法语义，并暴露稳定性反例",
+            "observables": [
+              "keys",
+              "labels",
+              "done",
+              "is_sorted",
+              "compare_count",
+              "swap_count",
+              "last_action",
+              "pass_index",
+              "cursor",
+              "min_index"
+            ]
+          }
+        ],
+        "presentation": {
+          "layout": "records",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "sorting_stability.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "sorting_selection_unstable_counterexample",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "keys": [
+              1,
+              2,
+              2
+            ],
+            "labels": [
+              "c",
+              "b",
+              "a"
+            ],
+            "size": 3,
+            "done": true,
+            "is_sorted": true,
+            "compare_count": 3,
+            "swap_count": 1,
+            "last_action": "commit",
+            "pass_index": 2,
+            "cursor": 3,
+            "min_index": 2,
+            "algorithm": "selection"
+          },
+          "violations": []
+        },
+        {
+          "name": "sorting_selection_single_advance",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "keys": [
+              2,
+              2,
+              1
+            ],
+            "labels": [
+              "a",
+              "b",
+              "c"
+            ],
+            "size": 3,
+            "done": false,
+            "is_sorted": false,
+            "compare_count": 1,
+            "swap_count": 0,
+            "last_action": "compare",
+            "pass_index": 0,
+            "cursor": 2,
+            "min_index": 0,
+            "algorithm": "selection"
+          },
+          "violations": []
+        },
+        {
+          "name": "sorting_selection_done_rejection_and_reset",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "keys": [
+              2,
+              2,
+              1
+            ],
+            "labels": [
+              "a",
+              "b",
+              "c"
+            ],
+            "size": 3,
+            "done": false,
+            "is_sorted": false,
+            "compare_count": 0,
+            "swap_count": 0,
+            "last_action": "init",
+            "pass_index": 0,
+            "cursor": 1,
+            "min_index": 0,
+            "algorithm": "selection"
+          },
+          "violations": [
+            {
+              "code": "already_finished",
+              "step": 4
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
     }
   ]
 }

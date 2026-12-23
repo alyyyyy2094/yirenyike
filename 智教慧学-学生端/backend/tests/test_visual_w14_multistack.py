@@ -1368,7 +1368,7 @@ def _fixture_topics():
 
 def test_extension_fixture_moves_two_stack_queue_and_adds_shared_stack_to_multi_stack():
     topics = _fixture_topics()
-    assert len(topics) == 6
+    assert len(topics) == 7
     assert {"two_stack_queue", "shared_stack"} <= set(topics)
 
     queue_topic = topics["two_stack_queue"]
@@ -1424,17 +1424,17 @@ def test_extension_fixture_moves_two_stack_queue_and_adds_shared_stack_to_multi_
             assert name in preflight["terminal_state"], (topic_id, name)
 
 
-def test_extension_validation_reports_ten_topics_and_seventy_zero_paid_scenarios():
-    assert len(extension.EXPECTED_EXTENSION_IDS) == 6
+def test_extension_validation_reports_eleven_topics_and_seventy_seven_zero_paid_scenarios():
+    assert len(extension.EXPECTED_EXTENSION_IDS) == 7
     assert "shared_stack" in extension.EXPECTED_EXTENSION_IDS
     report = extension.run_extension_validation()
     summary = report["summary"]
     assert summary["all_ok"] is True
-    assert summary["topic_count"] == 10
+    assert summary["topic_count"] == 11
     assert summary["frozen_topic_count"] == 4
-    assert summary["extension_topic_count"] == 6
-    assert summary["scenario_count"] == 70
-    assert summary["scenarios_passed"] == 70
+    assert summary["extension_topic_count"] == 7
+    assert summary["scenario_count"] == 77
+    assert summary["scenarios_passed"] == 77
     assert summary["real_model_calls"] == 0
     assert summary["network_calls"] == 0
     assert summary["browser_containers"] == 0
@@ -1444,11 +1444,11 @@ def test_extension_validation_reports_ten_topics_and_seventy_zero_paid_scenarios
     assert report["schema"] == extension.SCHEMA
 
     rows = report["topics"]
-    assert len(rows) == 10
+    assert len(rows) == 11
     by_id = {row["id"]: row for row in rows}
-    assert len(by_id) == 10
+    assert len(by_id) == 11
     assert {row["source"] for row in rows} == {"frozen", "extension"}
-    assert len([row for row in rows if row["source"] == "extension"]) == 6
+    assert len([row for row in rows if row["source"] == "extension"]) == 7
     for row in rows:
         assert row["ok"] is True, row["id"]
         assert row["semantic_ok"] is True, row["id"]
