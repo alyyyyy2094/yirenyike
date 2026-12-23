@@ -118,6 +118,12 @@ class _LinearEngine:
             _fail("线性容量约定非法")
         if sem.get("empty_removal", "reject") != "reject":
             _fail("空删除语义不支持")
+        storage = sem.get("storage", "list")
+        if storage not in ("list", "ring"):
+            _fail("线性存储模式非法")
+        self.ring_mode = storage == "ring"
+        if self.ring_mode and self.capacity is None:
+            _fail("环模式必须声明容量")
         elements = sem.get("elements", ["string"])
         if type(elements) is not list or len(elements) != 1 or elements[0] not in ("string", "number", "any"):
             _fail("元素类型约定非法")
@@ -189,6 +195,9 @@ class _LinearEngine:
             "last_value": result,
             "items_on_rejection": items,
         }
+        for key in ("slots", "head", "tail", "count", "wrap_count"):
+            if key in model:
+                values[key] = _clone(model[key])
         return self._fill(values)
 
     def _fill(self, values: dict) -> dict:
@@ -207,10 +216,26 @@ class _LinearEngine:
         self._render(self.initial_model())
 
     def initial_model(self) -> dict:
+        if self.ring_mode:
+            capacity = self.capacity if self.capacity is not None else 0
+            slots = _clone(self.initial_items) + [None] * (capacity - len(self.initial_items))
+            return {
+                "items": _clone(self.initial_items),
+                "result": _clone(self.initial_result),
+                "slots": slots,
+                "head": 0,
+                "tail": len(self.initial_items) % capacity,
+                "count": len(self.initial_items),
+                "wrap_count": 0,
+            }
         return {"items": _clone(self.initial_items), "result": _clone(self.initial_result)}
 
     def initial_state(self) -> dict:
         return self._render(self.initial_model())
+
+    def _ring_items(self, slots: list, head: int, count: int) -> list:
+        capacity = len(slots)
+        return [_clone(slots[(head + offset) % capacity]) for offset in range(count)]
 
     def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
         parsed = self._parse(action["name"])
@@ -224,6 +249,55 @@ class _LinearEngine:
             if args:
                 _fail("动作参数非法")
             return True, self.initial_model(), None
+        if self.ring_mode:
+            capacity = self.capacity if self.capacity is not None else 0
+            side = self._side(endpoint)
+            if op == "insert":
+                if set(args) != {"value"}:
+                    _fail("动作参数非法")
+                value = self._validate_element(args["value"], "动作参数类型非法")
+                if side != self.rear:
+                    _fail("环模式仅支持队尾插入")
+                if model["count"] >= capacity:
+                    return False, _clone(model), "capacity_full"
+                slots = _clone(model["slots"])
+                tail = model["tail"]
+                slots[tail] = value
+                next_tail = (tail + 1) % capacity
+                wrap_count = model["wrap_count"] + (1 if tail == capacity - 1 else 0)
+                count = model["count"] + 1
+                items = self._ring_items(slots, model["head"], count)
+                return True, {
+                    "items": items, "result": _clone(model["result"]),
+                    "slots": slots, "head": model["head"], "tail": next_tail,
+                    "count": count, "wrap_count": wrap_count,
+                }, None
+            if args:
+                _fail("动作参数非法")
+            if side != self.front:
+                _fail("环模式仅支持队首操作")
+            if model["count"] == 0:
+                return False, _clone(model), "empty_removal_rejected"
+            index = model["head"]
+            value = _clone(model["slots"][index])
+            if op == "peek":
+                return True, {
+                    "items": _clone(model["items"]), "result": value,
+                    "slots": _clone(model["slots"]), "head": model["head"],
+                    "tail": model["tail"], "count": model["count"],
+                    "wrap_count": model["wrap_count"],
+                }, None
+            slots = _clone(model["slots"])
+            slots[index] = None
+            next_head = (index + 1) % capacity
+            wrap_count = model["wrap_count"] + (1 if index == capacity - 1 else 0)
+            count = model["count"] - 1
+            items = self._ring_items(slots, next_head, count)
+            return True, {
+                "items": items, "result": value,
+                "slots": slots, "head": next_head, "tail": model["tail"],
+                "count": count, "wrap_count": wrap_count,
+            }, None
         items = _clone(model["items"])
         result = _clone(model["result"])
         if op == "insert":
@@ -913,11 +987,44 @@ def _observables_match_state(step: dict) -> bool:
     return True
 
 
+def _ring_state_consistent(state: Any, capacity: Any) -> bool:
+    if type(state) is not dict or type(capacity) is not int or capacity < 1:
+        return False
+    slots = state.get("slots")
+    items = state.get("items")
+    size = state.get("size")
+    head = state.get("head")
+    tail = state.get("tail")
+    count = state.get("count")
+    wrap_count = state.get("wrap_count")
+    if type(slots) is not list or len(slots) != capacity:
+        return False
+    if type(head) is not int or not 0 <= head < capacity:
+        return False
+    if type(tail) is not int or not 0 <= tail < capacity:
+        return False
+    if type(count) is not int or not 0 <= count <= capacity:
+        return False
+    if type(wrap_count) is not int or wrap_count < 0:
+        return False
+    if type(items) is not list or type(size) is not int or size != count or len(items) != count:
+        return False
+    if sum(1 for value in slots if value is not None) != count:
+        return False
+    if tail != (head + count) % capacity:
+        return False
+    expected = [slots[(head + offset) % capacity] for offset in range(count)]
+    return _same_value(items, expected)
+
+
 def _linear_state_checks(state: Any, step: int | None, engine: _LinearEngine) -> list[tuple[str, bool, int | None]]:
     checks: list[tuple[str, bool, int | None]] = []
     if type(state) is not dict:
-        return [("linear_size_matches_items", False, step),
-                ("linear_capacity_respected", False, step)]
+        checks = [("linear_size_matches_items", False, step),
+                  ("linear_capacity_respected", False, step)]
+        if engine.ring_mode:
+            checks.append(("ring_state_consistent", False, step))
+        return checks
     items = state.get("items")
     size = state.get("size")
     size_ok = type(items) is list and type(size) is int and size == len(items)
@@ -927,6 +1034,9 @@ def _linear_state_checks(state: Any, step: int | None, engine: _LinearEngine) ->
     else:
         cap_ok = False
     checks.append(("linear_capacity_respected", cap_ok, step))
+    if engine.ring_mode:
+        checks.append(("ring_state_consistent",
+                       _ring_state_consistent(state, engine.capacity), step))
     return checks
 
 
@@ -1159,6 +1269,12 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
             state = step["state"]
             if family == FAMILY_LINEAR:
                 restore_ok = _same_value(state.get("items"), engine.initial_items)
+                if engine.ring_mode:
+                    initial_ring = engine.initial_state()
+                    restore_ok = restore_ok and all(
+                        _same_value(state.get(key), initial_ring.get(key))
+                        for key in ("slots", "head", "tail", "count", "wrap_count")
+                    )
                 add("linear_reset_restores_initial", restore_ok, position)
             elif family == FAMILY_TREE:
                 restore_ok = (_same_value(state.get("nodes"), engine.initial_nodes)
@@ -1195,6 +1311,12 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
         if family == FAMILY_LINEAR:
             add("linear_items_match_semantics",
                 _same_value(step["state"].get("items"), expected_state.get("items")), position)
+            if engine.ring_mode and action["name"] != "reset":
+                previous_wrap = previous_expected_state.get("wrap_count", 0)
+                current_wrap = step["state"].get("wrap_count")
+                add("ring_wrap_count_monotonic",
+                    type(previous_wrap) is int and type(current_wrap) is int
+                    and current_wrap >= previous_wrap, position)
         elif family == FAMILY_TREE:
             structure_matches = (_same_value(step["state"].get("nodes"), expected_state.get("nodes"))
                                  and _same_value(step["state"].get("root"), expected_state.get("root")))

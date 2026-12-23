@@ -713,7 +713,7 @@
     {
       "id": "circular_queue",
       "topic": "循环队列",
-      "prompt": "设计一个循环队列教学实验：元素类型为数值，容量为 3，队首在左（front）、队尾在右（rear），初始自队首到队尾为 1、2。外部逻辑顺序为先进先出，内部可用固定容量数组配合回绕指针实现，但回绕不得改变逻辑序列。只提供 push_rear 入队、pop_front 出队、peek_front 查看队首与 reset 复位。容量已满时入队必须明确拒绝并保持原序列；空队出队或查看队首必须明确拒绝并保持原状态；复位恢复初始 1、2。界面必须实时显示逻辑队列顺序、长度 size 与最近一次出队或查看的结果 last_result，并遵循外部逻辑顺序与容量约定。",
+      "prompt": "设计一个循环队列教学实验：元素类型为数值，容量为 3，队首在左（front）、队尾在右（rear），初始自队首到队尾为 1、2。外部逻辑顺序为先进先出，内部使用固定容量数组配合回绕指针实现，但回绕不得改变逻辑序列。只提供 push_rear 入队、pop_front 出队、peek_front 查看队首与 reset 复位。容量已满时入队必须明确拒绝并保持原序列；空队出队或查看队首必须明确拒绝并保持原状态；复位恢复初始 1、2 与初始内部槽位。界面必须实时显示逻辑队列顺序、长度 size、最近一次出队或查看的结果 last_result，并能观察到固定容量槽位 slots、队首下标 head、下一次写入位置 tail、有效元素数 count 与回绕次数 wrap_count。",
       "acceptance_ids": [
         "circular_queue_c1"
       ],
@@ -722,7 +722,7 @@
         "不得把内部物理下标顺序当成逻辑队列顺序",
         "不得在满容量或空队时静默改变元素序列"
       ],
-      "independent_method": "W14-A 线性序列状态模型按逻辑队首队尾约定逐步演算循环队列的入队、出队、查看与复位，独立计算终态与拒绝码并核验长度等于元素个数、容量上限与复位恢复；不依赖页面自报的下标或快照。",
+      "independent_method": "W14-A 线性序列 ring 存储模式按逻辑队首队尾、固定容量槽位、head/tail/count 与取模回绕规则逐步演算，独立计算终态、拒绝码与回绕次数；不依赖页面自报的物理布局。",
       "data_seed": "w14-circular-queue-ext-20261223",
       "spec": {
         "schema": "visual_teaching_spec.v1",
@@ -742,7 +742,8 @@
           "empty_removal": "reject",
           "elements": [
             "number"
-          ]
+          ],
+          "storage": "ring"
         },
         "initial_state": {
           "items": [
@@ -754,7 +755,16 @@
           "initial_items": [
             1,
             2
-          ]
+          ],
+          "slots": [
+            1,
+            2,
+            null
+          ],
+          "head": 0,
+          "tail": 2,
+          "count": 2,
+          "wrap_count": 0
         },
         "actions": [
           {
@@ -774,7 +784,12 @@
               "timing": "after_action",
               "observables": [
                 "items",
-                "size"
+                "size",
+                "slots",
+                "head",
+                "tail",
+                "count",
+                "wrap_count"
               ]
             },
             "rejection": {
@@ -783,6 +798,11 @@
               "observables": [
                 "items",
                 "size",
+                "slots",
+                "head",
+                "tail",
+                "count",
+                "wrap_count",
                 "items_on_rejection"
               ]
             }
@@ -799,7 +819,12 @@
               "observables": [
                 "items",
                 "size",
-                "last_result"
+                "last_result",
+                "slots",
+                "head",
+                "tail",
+                "count",
+                "wrap_count"
               ]
             },
             "rejection": {
@@ -809,6 +834,11 @@
                 "items",
                 "size",
                 "last_result",
+                "slots",
+                "head",
+                "tail",
+                "count",
+                "wrap_count",
                 "items_on_rejection"
               ]
             }
@@ -825,7 +855,12 @@
               "observables": [
                 "items",
                 "size",
-                "last_result"
+                "last_result",
+                "slots",
+                "head",
+                "tail",
+                "count",
+                "wrap_count"
               ]
             },
             "rejection": {
@@ -835,6 +870,11 @@
                 "items",
                 "size",
                 "last_result",
+                "slots",
+                "head",
+                "tail",
+                "count",
+                "wrap_count",
                 "items_on_rejection"
               ]
             }
@@ -849,7 +889,12 @@
               "observables": [
                 "items",
                 "size",
-                "last_result"
+                "last_result",
+                "slots",
+                "head",
+                "tail",
+                "count",
+                "wrap_count"
               ]
             }
           }
@@ -887,6 +932,37 @@
             "compare": "exact",
             "timing": "initial",
             "meaning": "冻结初态元素序列"
+          },
+          "slots": {
+            "kind": "array",
+            "item_kind": "mixed",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "固定容量物理槽数组，空位为 null，按固定下标保存元素"
+          },
+          "head": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "队首元素所在物理下标（零基）"
+          },
+          "tail": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "下一次队尾写入的物理下标（零基，按容量取模）"
+          },
+          "count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "当前有效元素数，与逻辑长度 size 相同"
+          },
+          "wrap_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "head 或 tail 从下标 capacity-1 回绕到 0 的累计次数"
           }
         },
         "invariants": [
@@ -912,6 +988,18 @@
               "items",
               "size"
             ]
+          },
+          {
+            "id": "ring_slots_consistent",
+            "check": "slots/head/tail/count 与逻辑序列 items 一致且回绕次数单调不减",
+            "observables": [
+              "items",
+              "slots",
+              "head",
+              "tail",
+              "count",
+              "wrap_count"
+            ]
           }
         ],
         "acceptance": [
@@ -921,7 +1009,12 @@
             "observables": [
               "items",
               "size",
-              "last_result"
+              "last_result",
+              "slots",
+              "head",
+              "tail",
+              "count",
+              "wrap_count"
             ]
           }
         ],
@@ -982,7 +1075,16 @@
               4
             ],
             "size": 2,
-            "last_result": 2
+            "last_result": 2,
+            "slots": [
+              4,
+              null,
+              3
+            ],
+            "head": 2,
+            "tail": 1,
+            "count": 2,
+            "wrap_count": 1
           },
           "violations": []
         },
@@ -1009,7 +1111,16 @@
               3
             ],
             "size": 3,
-            "last_result": null
+            "last_result": null,
+            "slots": [
+              1,
+              2,
+              3
+            ],
+            "head": 0,
+            "tail": 0,
+            "count": 3,
+            "wrap_count": 1
           },
           "violations": [
             {
@@ -1044,7 +1155,16 @@
               2
             ],
             "size": 2,
-            "last_result": null
+            "last_result": null,
+            "slots": [
+              1,
+              2,
+              null
+            ],
+            "head": 0,
+            "tail": 2,
+            "count": 2,
+            "wrap_count": 0
           },
           "violations": [
             {
