@@ -5,6 +5,7 @@ import copy
 import pytest
 
 from app.core.config import settings
+from app.services import visual_experiment_routes as routes
 from app.services import visual_pipeline as pipeline
 from app.services import visual_teaching_spec
 from app.services import visual_w14_contracts as contracts
@@ -329,6 +330,178 @@ def test_route_c_wrong_test_blocks_without_page_repair_and_records_arbitration(m
     assert events[-1]["w14_arbitration"]["fault"] == "test_error"
     assert events[-1]["w14_arbitration"]["action"] == "block"
     assert events[-1]["summary"]["stop_reason"] == "requires_independent_arbitration"
+
+
+def _c_contract(spec, names=("deque-terminal",)):
+    return {
+        "schema": routes.EXPERIMENT_CONTRACT_SCHEMA,
+        "topic": "双端队列",
+        "topic_id": "deque_endpoints",
+        "spec_digest": contracts.teaching_spec_digest(spec),
+        "snapshot_fields": {
+            "items": {"kind": "array", "item_kind": "string", "meaning": "队列元素"},
+            "size": {"kind": "number", "meaning": "当前长度"},
+            "last_result": {"kind": "string", "nullable": True, "meaning": "最近结果"},
+        },
+        "initial_snapshot": {"items": ["B", "C"], "size": 2, "last_result": None},
+        "allowed_expected_fields": ["items", "size", "last_result"],
+        "semantic_cases": [{"name": name, "description": "队列操作终态"} for name in names],
+    }
+
+
+def test_route_c_contract_reaches_plan_compose_tests_repair_but_not_review(monkeypatch):
+    monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+    spec, actions, semantic_cases, slot, fields = _c_setup()
+    contract = _c_contract(spec)
+    phases, contexts = [], {}
+    repair_issues = []
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        phases.append(phase)
+        contexts[phase] = copy.deepcopy(payload.get("context"))
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [copy.deepcopy(slot)]},
+                        usage={"prompt_tokens": 10, "completion_tokens": 5})
+        if phase == "compose":
+            return _c_product(payload, fields, "<div>第一版</div>")
+        if phase == "tests":
+            return {
+                "cases": [{
+                    "name": "deque-terminal",
+                    "steps": [{"action": "click", "selector": "#go"}],
+                    "expected": {"items": ["A"], "size": 1},
+                }],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            }
+        if phase == "loop-feedback":
+            return _feedback(payload)
+        if phase == "repair":
+            repair_issues.append(copy.deepcopy(payload["issues"]))
+            return _c_product(payload, fields, "<div>第二版已修改</div>")
+        if phase == "review":
+            return dict(_successful_review(), usage={"prompt_tokens": 10, "completion_tokens": 5})
+        pytest.fail(f"未知阶段 {phase}")
+
+    async def browser(html, cases):
+        if cases is None:
+            return {"controls": [{"id": "go"}], "initial": {"items": ["B", "C"], "size": 2}}
+        success = "第二版" in html
+        return [{
+            "name": "deque-terminal", "width": width, "ok": success, "matched": success,
+            "after": ("b" if success else "a") * 64, "layout": {},
+            "mismatches": [] if success else [{
+                "index": 1, "key": "items", "expected": '["A"]', "actual": '["B"]',
+            }],
+            "diagnostic": _diagnostic(),
+        } for width in (960, 360, 390, 768)]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    result = asyncio.run(pipeline.generate(dict(
+        stu_id=1, instruction="实验",
+        context={"original": "实验", "experiment_contract": contract},
+        experiment_spec=spec, experiment_actions=actions,
+        experiment_semantic_cases=semantic_cases,
+    )))
+    assert result[0]["slot_id"] == "s"
+    assert phases == ["plan", "compose", "tests", "loop-feedback", "repair", "review"]
+    assert contexts["plan"]["experiment_contract"] == contract
+    assert contexts["compose"]["experiment_contract"] == contract
+    assert contexts["tests"] == {"experiment_contract": contract}
+    assert "experiment_contract" not in contexts["review"]
+    assert "experiment_contract" not in repair_issues[0]
+    assert result[0]["verification"]["w14_experiment"]["all_hold"] is True
+
+
+def test_route_a_strips_experiment_contract_before_model_calls(monkeypatch):
+    monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "a")
+    captured = []
+    spec, actions, semantic_cases, _, _ = _c_setup()
+    contract = _c_contract(spec)
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        captured.append(copy.deepcopy(payload.get("context")))
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [_static_slot()]},
+                        usage={"prompt_tokens": 10, "completion_tokens": 5})
+        if phase == "review":
+            return dict(_successful_review(), usage={"prompt_tokens": 10, "completion_tokens": 5})
+        return dict(html=f"<div>{phase}</div>", runtime_version="2", title="实验",
+                    slot_id="s", state_schema="v1", plan_hash=payload["plan_hash"],
+                    usage={"prompt_tokens": 10, "completion_tokens": 5})
+
+    async def browser(html, cases):
+        return [dict(ok=True, after="hash", layout={})]
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    asyncio.run(pipeline.generate(dict(
+        stu_id=1, instruction="实验",
+        context={"original": "实验", "experiment_contract": contract},
+        experiment_spec=spec, experiment_actions=actions,
+        experiment_semantic_cases=semantic_cases,
+    )))
+    assert captured and all("experiment_contract" not in context for context in captured)
+
+
+def test_route_c_semantic_binding_name_mismatch_stops_before_browser(monkeypatch):
+    monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+    spec, actions, semantic_cases, slot, fields = _c_setup()
+    phases, browser_calls = [], []
+
+    async def call(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        phases.append(phase)
+        if phase == "plan":
+            return dict(intent={"data_policy": "exact"}, plan={"slots": [copy.deepcopy(slot)]},
+                        usage={"prompt_tokens": 10, "completion_tokens": 5})
+        if phase == "compose":
+            return _c_product(payload, fields, "<div>第一版</div>")
+        if phase == "tests":
+            return {"cases": [{
+                "name": "renamed-case",
+                "steps": [{"action": "click", "selector": "#go"}],
+                "expected": {"items": ["A"], "size": 1},
+            }], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+        pytest.fail(f"不应调用阶段 {phase}")
+
+    async def browser(html, cases):
+        if cases is None:
+            return {"controls": [{"id": "go"}], "initial": {"items": ["B", "C"], "size": 2}}
+        browser_calls.append(cases)
+        return []
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", call)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    with pytest.raises(pipeline.EvidenceIncomplete, match="W14 语义用例绑定不完整"):
+        asyncio.run(pipeline.generate(dict(
+            stu_id=1, instruction="实验", context={},
+            experiment_spec=spec, experiment_actions=actions,
+            experiment_semantic_cases=semantic_cases,
+        )))
+    assert phases == ["plan", "compose", "tests"]
+    assert browser_calls == []
+
+
+def test_route_c_contract_binding_mismatch_fails_before_any_call(monkeypatch):
+    monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+    spec, actions, semantic_cases, _, _ = _c_setup()
+    contract = _c_contract(spec, names=("other-case",))
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("契约与绑定不一致不得调用模型或浏览器")
+
+    monkeypatch.setattr(pipeline.PlanningClient, "_post", forbidden)
+    monkeypatch.setattr(pipeline, "inspect_browser", forbidden)
+    with pytest.raises(ValueError, match="实验契约与语义用例绑定不一致"):
+        asyncio.run(pipeline.generate(dict(
+            stu_id=1, instruction="实验",
+            context={"original": "实验", "experiment_contract": contract},
+            experiment_spec=spec, experiment_actions=actions,
+            experiment_semantic_cases=semantic_cases,
+        )))
 
 
 def test_route_a_does_not_call_loop_feedback(monkeypatch):

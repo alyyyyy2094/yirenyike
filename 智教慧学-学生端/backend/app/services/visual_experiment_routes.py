@@ -13,6 +13,7 @@ from typing import Any
 from app.core.config import settings
 from app.services import visual_review_budget as review_budget
 from app.services import visual_w14_contracts as contracts
+from app.services.visual_experiment_contract import EXPERIMENT_CONTRACT_SCHEMA, validate_experiment_contract
 
 ROUTES = ("a", "b", "c")
 PATCH_EFFECTS = ("none", "repair", "tests", "unknown")

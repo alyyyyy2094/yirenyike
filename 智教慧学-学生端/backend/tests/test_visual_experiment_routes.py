@@ -48,6 +48,38 @@ def feedback(**overrides):
     return value
 
 
+def test_experiment_contract_is_strict_and_does_not_echo_sentinel():
+    spec = visual_teaching_spec.example_teaching_specs()["linear_deque"]
+    contract = {
+        "schema": routes.EXPERIMENT_CONTRACT_SCHEMA,
+        "topic": "双端队列",
+        "topic_id": "deque_endpoints",
+        "spec_digest": contracts.teaching_spec_digest(spec),
+        "snapshot_fields": {
+            "items": {"kind": "array", "item_kind": "string", "meaning": "队列元素"},
+            "size": {"kind": "number", "meaning": "当前长度"},
+            "last_result": {"kind": "string", "nullable": True, "meaning": "最近结果"},
+        },
+        "initial_snapshot": {"items": ["B", "C"], "size": 2, "last_result": None},
+        "allowed_expected_fields": ["items", "size", "last_result"],
+        "semantic_cases": [{"name": "deque-terminal", "description": "队列操作终态"}],
+    }
+    assert routes.validate_experiment_contract(contract) == contract
+    bad = dict(contract, extra="哨兵值")
+    with pytest.raises(ValueError) as error:
+        routes.validate_experiment_contract(bad)
+    assert "哨兵" not in str(error.value)
+    for broken in (
+        dict(contract, spec_digest="not-a-digest"),
+        dict(contract, allowed_expected_fields=["missing"]),
+        dict(contract, semantic_cases=[{"name": "same", "description": "a"},
+                                       {"name": "same", "description": "b"}]),
+        dict(contract, snapshot_fields={"items": {"kind": "array", "item_kind": "哨兵", "meaning": "x"}}),
+    ):
+        with pytest.raises(ValueError):
+            routes.validate_experiment_contract(broken)
+
+
 def test_default_route_is_a_and_unknown_route_rejected(monkeypatch):
     monkeypatch.setattr(settings, "VISUAL_EXPERIMENT_ROUTE", "a")
     assert routes.current_route() == "a"

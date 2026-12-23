@@ -780,17 +780,38 @@ def tests_retry_issues(reason):
 async def generate(payload, progress=None):
     route = experiment_routes.current_route()
     c_preflight = None
+    experiment_contract = None
     if route == "c":
         spec = payload.get("experiment_spec")
         actions = payload.get("experiment_actions")
         if "experiment_spec" not in payload or type(actions) is not list:
             raise ValueError("实验路由 C 缺少冻结教学规格与语义动作")
+        semantic_cases = payload.get("experiment_semantic_cases")
+        if type(semantic_cases) is not dict or not semantic_cases:
+            raise ValueError("实验路由 C 缺少冻结语义用例绑定")
+        if (any(type(name) is not str or not name for name in semantic_cases)
+                or any(not (
+                    type(value) is list
+                    or (isinstance(value, dict) and type(value.get("actions")) is list)
+                ) for value in semantic_cases.values())):
+            raise ValueError("实验路由 C 冻结语义用例绑定非法")
         c_preflight = experiment_routes.c_preflight(spec, actions)
         if not c_preflight["all_hold"]:
             raise EvidenceIncomplete("实验规格预检未通过")
+        raw_contract = payload.get("experiment_model_contract")
+        if raw_contract is None and isinstance(payload.get("context"), dict):
+            raw_contract = payload["context"].get("experiment_contract")
+        if raw_contract is not None:
+            experiment_contract = experiment_routes.validate_experiment_contract(raw_contract)
+            contract_names = [item["name"] for item in experiment_contract["semantic_cases"]]
+            if contract_names != list(semantic_cases):
+                raise ValueError("实验契约与语义用例绑定不一致")
     client = PlanningClient()
     uid = payload["stu_id"]
     context = dict(payload["context"], preferences=payload.get("preferences", {}))
+    context.pop("experiment_contract", None)
+    if experiment_contract is not None:
+        context["experiment_contract"] = experiment_contract
     context["evidence_index"] = {k: k for k in ("evidence", "knowledge_pack", "question", "diagnosis", "excerpt")
                                  if context.get(k)}
     base = {key: payload.get(key) for key in ("source", "mode", "selection")}
@@ -857,21 +878,28 @@ async def generate(payload, progress=None):
             context_value = request.get("context")
             if isinstance(context_value, dict):
                 request["context"] = {k: v for k, v in context_value.items()
-                                      if k not in {"preferences", "evidence_index", "previous_requirements"}}
+                                      if k not in {"preferences", "evidence_index",
+                                                   "previous_requirements", "experiment_contract"}}
             slot_value = request.get("slot")
             if isinstance(slot_value, dict) and "evidence_refs" in slot_value:
                 request["slot"] = {k: v for k, v in slot_value.items() if k != "evidence_refs"}
         elif phase == "tests":
             # 测试仅使用制品、观测与槽契约，不重复携带来源/诊断/原题上下文。
-            request["context"] = {}
-        elif phase == "repair":
             context_value = request.get("context")
-            if isinstance(context_value, dict) and "previous_requirements" in context_value:
-                request["context"] = {
-                    "previous_requirements": context_value["previous_requirements"],
-                }
+            if (route == "c" and isinstance(context_value, dict)
+                    and "experiment_contract" in context_value):
+                request["context"] = {"experiment_contract": context_value["experiment_contract"]}
             else:
                 request["context"] = {}
+        elif phase == "repair":
+            context_value = request.get("context")
+            safe_context = {}
+            if isinstance(context_value, dict):
+                if "previous_requirements" in context_value:
+                    safe_context["previous_requirements"] = context_value["previous_requirements"]
+                if route == "c" and "experiment_contract" in context_value:
+                    safe_context["experiment_contract"] = context_value["experiment_contract"]
+            request["context"] = safe_context
         return request
 
     async def report_budget(phase, reason, *, estimate=0, reserve=0,
@@ -1472,6 +1500,13 @@ async def generate(payload, progress=None):
                     except InvalidVisualOutput as exc:
                         cases = (await call("tests", _reserve=tests_reserve, artifact=product, observations=initial,
                                             issues=tests_retry_issues(exc.reason), **common))["cases"]
+                    if route == "c":
+                        names = [case.get("name") for case in cases] if isinstance(cases, list) else []
+                        if (not isinstance(cases, list)
+                                or any(type(name) is not str for name in names)
+                                or len(names) != len(set(names))
+                                or set(names) != set(payload["experiment_semantic_cases"])):
+                            raise EvidenceIncomplete("W14 语义用例绑定不完整")
                     if slot.get("risk") == "high" and not reference:
                         dynamic = await crosscheck(cases)
                     if isinstance(cases, list):

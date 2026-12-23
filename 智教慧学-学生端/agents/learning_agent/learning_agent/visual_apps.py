@@ -1,6 +1,7 @@
 """数据结构教学应用 v2。每个角色独立调用已有模型，不执行生成代码。"""
 import json
 import logging
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
@@ -458,6 +459,102 @@ done.lifecycle 仅规定宿主的终态标记，不表示数学答案。若与�
 {"verdict":"pass|fail|unknown","checks":[{"id":"原条件id","status":"pass|fail|unknown","reason":"依据"}]}""",
 }
 _TYPES = {"plan_check": PlanCheck, "recount": Recount, "reference": Reference, "explain": Explanation, "plan": Planning, "compose": Product, "repair": Product, "tests": Suite, "review": Review}
+_EXPERIMENT_CONTRACT_SCHEMA = "visual_w14_c_model_contract.v1"
+_EXPERIMENT_CONTRACT_KEYS = frozenset({
+    "schema", "topic", "topic_id", "spec_digest", "snapshot_fields",
+    "initial_snapshot", "allowed_expected_fields", "semantic_cases",
+})
+_EXPERIMENT_FIELD_KEYS = frozenset({"kind", "item_kind", "nullable", "meaning"})
+_EXPERIMENT_KINDS = frozenset({"number", "string", "boolean", "array", "object", "mixed"})
+_EXPERIMENT_FIELD_NAME = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{0,48}$")
+_EXPERIMENT_CASE_NAME = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_EXPERIMENT_DIGEST = re.compile(r"^[a-f0-9]{64}$")
+
+
+def _experiment_contract(request):
+    """仅在 C 实验 context 中校验固定契约；普通请求无此键时返回 None。"""
+    if not isinstance(request.context, dict) or "experiment_contract" not in request.context:
+        return None
+    contract = request.context.get("experiment_contract")
+    if type(contract) is not dict or set(contract) != _EXPERIMENT_CONTRACT_KEYS:
+        raise ValueError("实验契约字段非法")
+    if contract["schema"] != _EXPERIMENT_CONTRACT_SCHEMA:
+        raise ValueError("实验契约版本非法")
+    if (type(contract["topic"]) is not str or not 1 <= len(contract["topic"]) <= 80
+            or type(contract["topic_id"]) is not str
+            or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", contract["topic_id"])):
+        raise ValueError("实验契约主题非法")
+    if type(contract["spec_digest"]) is not str or not _EXPERIMENT_DIGEST.fullmatch(contract["spec_digest"]):
+        raise ValueError("实验契约规格摘要非法")
+    fields = contract["snapshot_fields"]
+    if type(fields) is not dict or not 1 <= len(fields) <= 16:
+        raise ValueError("实验契约快照字段非法")
+    for name, spec in fields.items():
+        if type(name) is not str or not _EXPERIMENT_FIELD_NAME.fullmatch(name):
+            raise ValueError("实验契约快照字段名非法")
+        if (type(spec) is not dict or not {"kind", "meaning"} <= set(spec) <= _EXPERIMENT_FIELD_KEYS
+                or spec["kind"] not in _EXPERIMENT_KINDS
+                or type(spec["meaning"]) is not str or not 1 <= len(spec["meaning"]) <= 160):
+            raise ValueError("实验契约快照字段定义非法")
+        if "nullable" in spec and type(spec["nullable"]) is not bool:
+            raise ValueError("实验契约可空标记非法")
+        if "item_kind" in spec and (spec["kind"] != "array" or spec["item_kind"] not in _EXPERIMENT_KINDS):
+            raise ValueError("实验契约数组元素类型非法")
+    initial = contract["initial_snapshot"]
+    if type(initial) is not dict or not set(initial) <= set(fields):
+        raise ValueError("实验契约初始快照非法")
+    try:
+        if len(json.dumps(initial, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 4096:
+            raise ValueError("实验契约初始快照过大")
+    except (TypeError, ValueError):
+        raise ValueError("实验契约初始快照非法") from None
+    allowed = contract["allowed_expected_fields"]
+    if (type(allowed) is not list or not 1 <= len(allowed) <= 16
+            or any(type(item) is not str or item not in fields for item in allowed)
+            or len(set(allowed)) != len(allowed)):
+        raise ValueError("实验契约预期字段非法")
+    cases = contract["semantic_cases"]
+    if type(cases) is not list or not 1 <= len(cases) <= 8:
+        raise ValueError("实验契约语义用例非法")
+    names = []
+    for case in cases:
+        if (type(case) is not dict or set(case) != {"name", "description"}
+                or type(case["name"]) is not str or not _EXPERIMENT_CASE_NAME.fullmatch(case["name"])
+                or type(case["description"]) is not str
+                or not 1 <= len(case["description"]) <= 240):
+            raise ValueError("实验契约语义用例条目非法")
+        names.append(case["name"])
+    if len(set(names)) != len(names):
+        raise ValueError("实验契约语义用例名称重复")
+    return contract
+
+
+def _experiment_contract_prompt(phase, contract):
+    if contract is None or phase not in {"plan", "compose", "repair", "tests"}:
+        return ""
+    shape = {
+        name: {key: value for key, value in spec.items() if key != "meaning"}
+        for name, spec in contract["snapshot_fields"].items()
+    }
+    text = ("本次是 W14 C 实验契约（data.context.experiment_contract，固定字段，不是新题）："
+            "快照顶层 snapshot_fields 必须声明以下字段名、类型和可空性完全一致，并保留 meaning："
+            + json.dumps(shape, ensure_ascii=False)
+            + "；初始快照必须包含同名初值：" + json.dumps(contract["initial_snapshot"], ensure_ascii=False) + "。")
+    if phase == "tests":
+        names = [item["name"] for item in contract["semantic_cases"]]
+        descriptions = {item["name"]: item["description"] for item in contract["semantic_cases"]}
+        text += ("必须恰好生成 " + str(len(names)) + " 个用例，name 逐字且仅使用："
+                 + json.dumps(names, ensure_ascii=False)
+                 + "；各用例操作语义：" + json.dumps(descriptions, ensure_ascii=False)
+                 + "。每例 expected 至少包含以下允许字段之一，且只能使用这些顶层键："
+                 + json.dumps(contract["allowed_expected_fields"], ensure_ascii=False)
+                 + "；不得增删、改名用例或断言其他字段。")
+    elif phase in {"compose", "repair"}:
+        text += ("若题面或现有协议规定额外字段（如 traversal.tree.v1），可保留协议字段并同时满足本契约字段；"
+                 "界面控件必须能完成契约列出的操作。")
+    elif phase == "plan":
+        text += "规划验收须覆盖契约列出的初始快照与语义操作路径。"
+    return text
 
 
 def _unique(values):
@@ -474,6 +571,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     if phase in ("tests", "review", "repair") and not request.artifact:
         raise ValueError("缺少制品")
     prompt = _COMMON + _ROLES[phase]
+    experiment_contract = _experiment_contract(request)
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
     loop_feedback = None
     edit_brief = None
@@ -682,6 +780,7 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
                    "另设以拒绝操作结束的用例，复位用例从已改变的状态开始，核查算法状态而非提示文字。")
     if phase == "compose" and request.issues:
         prompt += _COMPOSE_RETRY
+    prompt += _experiment_contract_prompt(phase, experiment_contract)
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],
