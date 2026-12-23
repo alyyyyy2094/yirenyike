@@ -422,7 +422,7 @@ def test_semantics_convention_errors_are_rejected():
     bad_empty = changed(linear, ("semantics", "empty_removal"), "ignore")
     with pytest.raises(ValueError, match="空删除语义"):
         spec_mod.evaluate_teaching_spec(bad_empty, [])
-    bad_family = changed(linear, ("semantics", "family"), "graph")
+    bad_family = changed(linear, ("semantics", "family"), "unknown_family")
     with pytest.raises(ValueError, match="语义族非法"):
         spec_mod.evaluate_teaching_spec(bad_family, [])
     bad_elements = changed(linear, ("semantics", "elements"), ["string", "number"])

@@ -1,4 +1,4 @@
-"""W14 零付费扩展验证：4 个冻结主题 + 8 个扩展主题的确定性协议与失败映射矩阵。
+"""W14 零付费扩展验证：4 个冻结主题 + 10 个扩展主题的确定性协议与失败映射矩阵。
 
 纯离线，零模型、零网络、零容器、零令牌、零文件写入；只消费冻结主题夹具与扩展夹具，
 通过固定模型替身和合成浏览器行验证最小闭环的泛化边界与失败路径。
@@ -23,7 +23,7 @@ EXTENSION_FIXTURE_PATH = topics.FIXTURE_PATH.with_name("extension_topics.json")
 EXPECTED_EXTENSION_IDS = frozenset({
     "stack_lifo", "two_stack_queue", "shared_stack", "circular_queue",
     "recursion_factorial", "editable_tree_alt", "sorting_stability",
-    "hash_table_tombstone",
+    "hash_table_tombstone", "graph_bfs", "graph_dfs",
 })
 FAILURE_MODES = ("control_missing", "control_disabled", "fragment_rejected", "expected_mismatch")
 WIDTHS = (960, 360, 390, 768)

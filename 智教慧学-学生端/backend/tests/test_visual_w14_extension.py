@@ -1,4 +1,4 @@
-"""W14 零付费扩展验证测试：12 主题协议暴露、失败矩阵与零成本边界。"""
+"""W14 零付费扩展验证测试：14 主题协议暴露、失败矩阵与零成本边界。"""
 import json
 
 from tools import visual_w14_extension as extension
@@ -6,14 +6,14 @@ from tools import visual_w14_minimal_loop as minimal
 from tools import visual_w14_topics as topics
 
 
-def test_extension_validation_covers_twelve_topics_and_seven_zero_paid_scenarios():
+def test_extension_validation_covers_fourteen_topics_and_seven_zero_paid_scenarios():
     report = extension.run_extension_validation()
     summary = report["summary"]
     assert summary["all_ok"] is True
-    assert summary["topic_count"] == 12
+    assert summary["topic_count"] == 14
     assert summary["frozen_topic_count"] == 4
-    assert summary["extension_topic_count"] == 8
-    assert summary["scenario_count"] == 12 * 7
+    assert summary["extension_topic_count"] == 10
+    assert summary["scenario_count"] == 14 * 7
     assert summary["scenarios_passed"] == summary["scenario_count"]
     assert summary["real_model_calls"] == 0
     assert summary["network_calls"] == 0
@@ -22,7 +22,7 @@ def test_extension_validation_covers_twelve_topics_and_seven_zero_paid_scenarios
     assert summary["unknown_tokens"] == 0
     assert report["paid_models_called"] is False
     assert {item["source"] for item in report["topics"]} == {"frozen", "extension"}
-    assert len([item for item in report["topics"] if item["source"] == "extension"]) == 8
+    assert len([item for item in report["topics"] if item["source"] == "extension"]) == 10
     for item in report["topics"]:
         assert item["ok"] is True
         assert item["semantic_ok"] is True
@@ -51,7 +51,7 @@ def test_extension_fixture_stays_data_driven_without_protocol_growth():
                 assert param["name"] in convention
     fixture = json.loads(extension.EXTENSION_FIXTURE_PATH.read_text(encoding="utf-8"))
     assert fixture["schema"] == "visual_w14_extension_topics.v1"
-    assert len(fixture["topics"]) == 8
+    assert len(fixture["topics"]) == 10
 
 def test_extension_fixture_rejects_duplicate_or_unknown_family_without_echo():
     import copy

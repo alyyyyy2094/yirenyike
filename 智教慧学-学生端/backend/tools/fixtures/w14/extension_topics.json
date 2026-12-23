@@ -4107,6 +4107,1086 @@
         }
       ],
       "metamorphic_cases": []
+    },
+    {
+      "id": "graph_bfs",
+      "topic": "图 BFS 遍历",
+      "prompt": "设计一个图遍历教学实验：无向图顶点与升序邻接表固定为 A:[B,C]、B:[A,D]、C:[A,D,E]、D:[B,C,F]、E:[C]、F:[D]，起点为 A，邻居按升序处理。frontier 表示待处理顶点集合，visited 表示已处理的遍历序列；已发现集合等于 visited ∪ frontier。使用 BFS：每次 advance 从 frontier 队首（下标 0）取出顶点 v，加入 visited 末尾，再把 v 尚未发现的邻居按升序追加到 frontier 队尾。 只提供 advance 单步推进与 reset 复位；frontier 为空时 done=true，再次 advance 必须拒绝 already_finished 并保持完整状态；reset 恢复 frontier=[A]、visited=[]、last_visited=null、step_count=0、done=false。界面必须实时显示 adjacency、traversal、start、directed、frontier、visited、last_visited、step_count 与 done。",
+      "acceptance_ids": [
+        "graph_bfs_c1"
+      ],
+      "error_prohibitions": [
+        "不得漏掉已发现集合导致同一顶点重复入 frontier 或重复访问",
+        "不得改变升序邻居处理规则或把 BFS/DFS 的 frontier 取出/压入端混用",
+        "不得在 done 后继续访问顶点或在 reset 时残留旧遍历状态"
+      ],
+      "independent_method": "W14-A graph(bfs) 状态模型按固定邻接表、已发现集合与 frontier 规则逐步演算，独立核验邻接表合法、frontier/visited 不交、访问序列连通、frontier 可达、done 与计数一致及复位恢复；不依赖页面自报结果。",
+      "data_seed": "w14-graph-bfs-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "graph_bfs_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：图 BFS 遍历（开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "graph",
+          "traversal": "bfs",
+          "directed": false,
+          "start": "A",
+          "neighbor_order": "ascending"
+        },
+        "initial_state": {
+          "adjacency": {
+            "A": [
+              "B",
+              "C"
+            ],
+            "B": [
+              "A",
+              "D"
+            ],
+            "C": [
+              "A",
+              "D",
+              "E"
+            ],
+            "D": [
+              "B",
+              "C",
+              "F"
+            ],
+            "E": [
+              "C"
+            ],
+            "F": [
+              "D"
+            ]
+          },
+          "traversal": "bfs",
+          "start": "A",
+          "directed": false,
+          "frontier": [
+            "A"
+          ],
+          "visited": [],
+          "last_visited": null,
+          "step_count": 0,
+          "done": false,
+          "initial_adjacency": {
+            "A": [
+              "B",
+              "C"
+            ],
+            "B": [
+              "A",
+              "D"
+            ],
+            "C": [
+              "A",
+              "D",
+              "E"
+            ],
+            "D": [
+              "B",
+              "C",
+              "F"
+            ],
+            "E": [
+              "C"
+            ],
+            "F": [
+              "D"
+            ]
+          },
+          "initial_frontier": [
+            "A"
+          ],
+          "initial_visited": []
+        },
+        "actions": [
+          {
+            "name": "advance",
+            "kind": "advance",
+            "params": [],
+            "preconditions": [
+              "尚未完成遍历（done 为 false）"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "adjacency",
+                "traversal",
+                "start",
+                "directed",
+                "frontier",
+                "visited",
+                "last_visited",
+                "step_count",
+                "done"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "adjacency",
+                "traversal",
+                "start",
+                "directed",
+                "frontier",
+                "visited",
+                "last_visited",
+                "step_count",
+                "done",
+                "frontier_on_rejection",
+                "visited_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "adjacency",
+                "traversal",
+                "start",
+                "directed",
+                "frontier",
+                "visited",
+                "last_visited",
+                "step_count",
+                "done"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "adjacency": {
+            "kind": "object",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "顶点到升序邻居列表的映射"
+          },
+          "traversal": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "start": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "directed": {
+            "kind": "boolean",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "frontier": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "待处理顶点集合（BFS 队首出队，DFS 栈顶出栈）"
+          },
+          "visited": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "已处理顶点序列（即遍历序列）"
+          },
+          "last_visited": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "step_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "done": {
+            "kind": "boolean",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "frontier_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "visited_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "initial_adjacency": {
+            "kind": "object",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_frontier": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_visited": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          }
+        },
+        "invariants": [
+          {
+            "id": "graph_adjacency_valid",
+            "check": "邻接表升序、无重复、无自环、无向对称且未被改写",
+            "observables": [
+              "adjacency",
+              "initial_adjacency"
+            ]
+          },
+          {
+            "id": "graph_frontier_visited_disjoint",
+            "check": "frontier 与 visited 各自无重复且彼此不相交",
+            "observables": [
+              "frontier",
+              "visited"
+            ]
+          },
+          {
+            "id": "graph_visited_count_matches_step",
+            "check": "step_count 等于 visited 长度且 last_visited 对齐",
+            "observables": [
+              "step_count",
+              "visited",
+              "last_visited"
+            ]
+          },
+          {
+            "id": "graph_done_means_no_frontier",
+            "check": "done 等价于 frontier 为空",
+            "observables": [
+              "done",
+              "frontier"
+            ]
+          },
+          {
+            "id": "graph_visited_order_connected",
+            "check": "visited 从 start 起且每个新顶点都有更早邻接",
+            "observables": [
+              "visited",
+              "adjacency",
+              "start"
+            ]
+          },
+          {
+            "id": "graph_frontier_reachable",
+            "check": "初始 frontier 恰为 [start]，之后每个 frontier 顶点都与 visited 相邻",
+            "observables": [
+              "frontier",
+              "visited",
+              "adjacency",
+              "start"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "graph_bfs_c1",
+            "check": "按升序邻居执行图 BFS 单步访问、完成拒绝与复位均符合约定",
+            "observables": [
+              "adjacency",
+              "traversal",
+              "start",
+              "directed",
+              "frontier",
+              "visited",
+              "last_visited",
+              "step_count",
+              "done"
+            ]
+          }
+        ],
+        "presentation": {
+          "layout": "graph",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "graph_bfs.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "graph_bfs_full_traversal",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "adjacency": {
+              "A": [
+                "B",
+                "C"
+              ],
+              "B": [
+                "A",
+                "D"
+              ],
+              "C": [
+                "A",
+                "D",
+                "E"
+              ],
+              "D": [
+                "B",
+                "C",
+                "F"
+              ],
+              "E": [
+                "C"
+              ],
+              "F": [
+                "D"
+              ]
+            },
+            "traversal": "bfs",
+            "start": "A",
+            "directed": false,
+            "frontier": [],
+            "visited": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            "last_visited": "F",
+            "step_count": 6,
+            "done": true
+          },
+          "violations": []
+        },
+        {
+          "name": "graph_bfs_single_step",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "adjacency": {
+              "A": [
+                "B",
+                "C"
+              ],
+              "B": [
+                "A",
+                "D"
+              ],
+              "C": [
+                "A",
+                "D",
+                "E"
+              ],
+              "D": [
+                "B",
+                "C",
+                "F"
+              ],
+              "E": [
+                "C"
+              ],
+              "F": [
+                "D"
+              ]
+            },
+            "traversal": "bfs",
+            "start": "A",
+            "directed": false,
+            "frontier": [
+              "B",
+              "C"
+            ],
+            "visited": [
+              "A"
+            ],
+            "last_visited": "A",
+            "step_count": 1,
+            "done": false
+          },
+          "violations": []
+        },
+        {
+          "name": "graph_bfs_done_rejection_and_reset",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "adjacency": {
+              "A": [
+                "B",
+                "C"
+              ],
+              "B": [
+                "A",
+                "D"
+              ],
+              "C": [
+                "A",
+                "D",
+                "E"
+              ],
+              "D": [
+                "B",
+                "C",
+                "F"
+              ],
+              "E": [
+                "C"
+              ],
+              "F": [
+                "D"
+              ]
+            },
+            "traversal": "bfs",
+            "start": "A",
+            "directed": false,
+            "frontier": [
+              "A"
+            ],
+            "visited": [],
+            "last_visited": null,
+            "step_count": 0,
+            "done": false
+          },
+          "violations": [
+            {
+              "code": "already_finished",
+              "step": 7
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
+    },
+    {
+      "id": "graph_dfs",
+      "topic": "图 DFS 遍历",
+      "prompt": "设计一个图遍历教学实验：无向图顶点与升序邻接表固定为 A:[B,C]、B:[A,D]、C:[A,D,E]、D:[B,C,F]、E:[C]、F:[D]，起点为 A，邻居按升序处理。frontier 表示待处理顶点集合，visited 表示已处理的遍历序列；已发现集合等于 visited ∪ frontier。使用 DFS：每次 advance 从 frontier 栈顶（末尾）取出顶点 v，加入 visited 末尾，再把 v 尚未发现的邻居按降序压入 frontier 末尾（使较小邻居先出栈）。 只提供 advance 单步推进与 reset 复位；frontier 为空时 done=true，再次 advance 必须拒绝 already_finished 并保持完整状态；reset 恢复 frontier=[A]、visited=[]、last_visited=null、step_count=0、done=false。界面必须实时显示 adjacency、traversal、start、directed、frontier、visited、last_visited、step_count 与 done。",
+      "acceptance_ids": [
+        "graph_dfs_c1"
+      ],
+      "error_prohibitions": [
+        "不得漏掉已发现集合导致同一顶点重复入 frontier 或重复访问",
+        "不得改变升序邻居处理规则或把 BFS/DFS 的 frontier 取出/压入端混用",
+        "不得在 done 后继续访问顶点或在 reset 时残留旧遍历状态"
+      ],
+      "independent_method": "W14-A graph(dfs) 状态模型按固定邻接表、已发现集合与 frontier 规则逐步演算，独立核验邻接表合法、frontier/visited 不交、访问序列连通、frontier 可达、done 与计数一致及复位恢复；不依赖页面自报结果。",
+      "data_seed": "w14-graph-dfs-ext-20261223",
+      "spec": {
+        "schema": "visual_teaching_spec.v1",
+        "spec_version": 1,
+        "topic": "graph_dfs_frozen",
+        "source": {
+          "origin": "clarified_default",
+          "references": [
+            "W14 零付费扩展题：图 DFS 遍历（开发期合成夹具）"
+          ]
+        },
+        "semantics": {
+          "family": "graph",
+          "traversal": "dfs",
+          "directed": false,
+          "start": "A",
+          "neighbor_order": "ascending"
+        },
+        "initial_state": {
+          "adjacency": {
+            "A": [
+              "B",
+              "C"
+            ],
+            "B": [
+              "A",
+              "D"
+            ],
+            "C": [
+              "A",
+              "D",
+              "E"
+            ],
+            "D": [
+              "B",
+              "C",
+              "F"
+            ],
+            "E": [
+              "C"
+            ],
+            "F": [
+              "D"
+            ]
+          },
+          "traversal": "dfs",
+          "start": "A",
+          "directed": false,
+          "frontier": [
+            "A"
+          ],
+          "visited": [],
+          "last_visited": null,
+          "step_count": 0,
+          "done": false,
+          "initial_adjacency": {
+            "A": [
+              "B",
+              "C"
+            ],
+            "B": [
+              "A",
+              "D"
+            ],
+            "C": [
+              "A",
+              "D",
+              "E"
+            ],
+            "D": [
+              "B",
+              "C",
+              "F"
+            ],
+            "E": [
+              "C"
+            ],
+            "F": [
+              "D"
+            ]
+          },
+          "initial_frontier": [
+            "A"
+          ],
+          "initial_visited": []
+        },
+        "actions": [
+          {
+            "name": "advance",
+            "kind": "advance",
+            "params": [],
+            "preconditions": [
+              "尚未完成遍历（done 为 false）"
+            ],
+            "completion": {
+              "timing": "after_action",
+              "observables": [
+                "adjacency",
+                "traversal",
+                "start",
+                "directed",
+                "frontier",
+                "visited",
+                "last_visited",
+                "step_count",
+                "done"
+              ]
+            },
+            "rejection": {
+              "preserves_state": true,
+              "feedback_required": true,
+              "observables": [
+                "adjacency",
+                "traversal",
+                "start",
+                "directed",
+                "frontier",
+                "visited",
+                "last_visited",
+                "step_count",
+                "done",
+                "frontier_on_rejection",
+                "visited_on_rejection"
+              ]
+            }
+          },
+          {
+            "name": "reset",
+            "kind": "reset",
+            "params": [],
+            "preconditions": [],
+            "completion": {
+              "timing": "restore",
+              "observables": [
+                "adjacency",
+                "traversal",
+                "start",
+                "directed",
+                "frontier",
+                "visited",
+                "last_visited",
+                "step_count",
+                "done"
+              ]
+            }
+          }
+        ],
+        "observables": {
+          "adjacency": {
+            "kind": "object",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "顶点到升序邻居列表的映射"
+          },
+          "traversal": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "start": {
+            "kind": "string",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "directed": {
+            "kind": "boolean",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "frontier": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "待处理顶点集合（BFS 队首出队，DFS 栈顶出栈）"
+          },
+          "visited": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "after_action",
+            "meaning": "已处理顶点序列（即遍历序列）"
+          },
+          "last_visited": {
+            "kind": "string",
+            "nullable": true,
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "step_count": {
+            "kind": "number",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "done": {
+            "kind": "boolean",
+            "compare": "exact",
+            "timing": "after_action"
+          },
+          "frontier_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "visited_on_rejection": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "on_rejection"
+          },
+          "initial_adjacency": {
+            "kind": "object",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_frontier": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          },
+          "initial_visited": {
+            "kind": "array",
+            "item_kind": "string",
+            "compare": "exact",
+            "timing": "initial"
+          }
+        },
+        "invariants": [
+          {
+            "id": "graph_adjacency_valid",
+            "check": "邻接表升序、无重复、无自环、无向对称且未被改写",
+            "observables": [
+              "adjacency",
+              "initial_adjacency"
+            ]
+          },
+          {
+            "id": "graph_frontier_visited_disjoint",
+            "check": "frontier 与 visited 各自无重复且彼此不相交",
+            "observables": [
+              "frontier",
+              "visited"
+            ]
+          },
+          {
+            "id": "graph_visited_count_matches_step",
+            "check": "step_count 等于 visited 长度且 last_visited 对齐",
+            "observables": [
+              "step_count",
+              "visited",
+              "last_visited"
+            ]
+          },
+          {
+            "id": "graph_done_means_no_frontier",
+            "check": "done 等价于 frontier 为空",
+            "observables": [
+              "done",
+              "frontier"
+            ]
+          },
+          {
+            "id": "graph_visited_order_connected",
+            "check": "visited 从 start 起且每个新顶点都有更早邻接",
+            "observables": [
+              "visited",
+              "adjacency",
+              "start"
+            ]
+          },
+          {
+            "id": "graph_frontier_reachable",
+            "check": "初始 frontier 恰为 [start]，之后每个 frontier 顶点都与 visited 相邻",
+            "observables": [
+              "frontier",
+              "visited",
+              "adjacency",
+              "start"
+            ]
+          }
+        ],
+        "acceptance": [
+          {
+            "id": "graph_dfs_c1",
+            "check": "按升序邻居执行图 DFS 单步访问、完成拒绝与复位均符合约定",
+            "observables": [
+              "adjacency",
+              "traversal",
+              "start",
+              "directed",
+              "frontier",
+              "visited",
+              "last_visited",
+              "step_count",
+              "done"
+            ]
+          }
+        ],
+        "presentation": {
+          "layout": "graph",
+          "show_feedback": true
+        },
+        "compatibility": {
+          "state_schema": "graph_dfs.v1"
+        }
+      },
+      "preflight_actions": [
+        {
+          "action": "advance",
+          "args": {}
+        },
+        {
+          "action": "advance",
+          "args": {}
+        }
+      ],
+      "semantic_cases": [
+        {
+          "name": "graph_dfs_full_traversal",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "adjacency": {
+              "A": [
+                "B",
+                "C"
+              ],
+              "B": [
+                "A",
+                "D"
+              ],
+              "C": [
+                "A",
+                "D",
+                "E"
+              ],
+              "D": [
+                "B",
+                "C",
+                "F"
+              ],
+              "E": [
+                "C"
+              ],
+              "F": [
+                "D"
+              ]
+            },
+            "traversal": "dfs",
+            "start": "A",
+            "directed": false,
+            "frontier": [],
+            "visited": [
+              "A",
+              "B",
+              "D",
+              "F",
+              "C",
+              "E"
+            ],
+            "last_visited": "E",
+            "step_count": 6,
+            "done": true
+          },
+          "violations": []
+        },
+        {
+          "name": "graph_dfs_single_step",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "adjacency": {
+              "A": [
+                "B",
+                "C"
+              ],
+              "B": [
+                "A",
+                "D"
+              ],
+              "C": [
+                "A",
+                "D",
+                "E"
+              ],
+              "D": [
+                "B",
+                "C",
+                "F"
+              ],
+              "E": [
+                "C"
+              ],
+              "F": [
+                "D"
+              ]
+            },
+            "traversal": "dfs",
+            "start": "A",
+            "directed": false,
+            "frontier": [
+              "C",
+              "B"
+            ],
+            "visited": [
+              "A"
+            ],
+            "last_visited": "A",
+            "step_count": 1,
+            "done": false
+          },
+          "violations": []
+        },
+        {
+          "name": "graph_dfs_done_rejection_and_reset",
+          "actions": [
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "advance",
+              "args": {}
+            },
+            {
+              "action": "reset",
+              "args": {}
+            }
+          ],
+          "expected": {
+            "adjacency": {
+              "A": [
+                "B",
+                "C"
+              ],
+              "B": [
+                "A",
+                "D"
+              ],
+              "C": [
+                "A",
+                "D",
+                "E"
+              ],
+              "D": [
+                "B",
+                "C",
+                "F"
+              ],
+              "E": [
+                "C"
+              ],
+              "F": [
+                "D"
+              ]
+            },
+            "traversal": "dfs",
+            "start": "A",
+            "directed": false,
+            "frontier": [
+              "A"
+            ],
+            "visited": [],
+            "last_visited": null,
+            "step_count": 0,
+            "done": false
+          },
+          "violations": [
+            {
+              "code": "already_finished",
+              "step": 7
+            }
+          ]
+        }
+      ],
+      "metamorphic_cases": []
     }
   ]
 }

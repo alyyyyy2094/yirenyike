@@ -4,7 +4,7 @@
 evaluate_teaching_spec / independent_property_checks / validate_teaching_spec 等公开入口
 验证：固定容量槽表初态、key % capacity 哈希与线性探测、tombstone 继续查找与复用、
 同键更新不产生重复键且不清理 tombstone、缺失与满容量拒绝保持完整状态、reset 恢复初态、
-独立属性检查与篡改检测、既有语义族回归，以及 4 冻结 + 8 扩展 = 12 主题 × 7 场景 = 84
+独立属性检查与篡改检测、既有语义族回归，以及 4 冻结 + 10 扩展 = 14 主题 × 7 场景 = 98
 场景的零付费扩展矩阵。
 """
 import copy
@@ -1326,10 +1326,10 @@ def _extension_topics():
 
 def test_extension_fixture_adds_hash_table_tombstone_topic_with_five_semantic_cases():
     payload, topics = _extension_topics()
-    assert len(payload["topics"]) == 8
-    assert len(topics) == 8
+    assert len(payload["topics"]) == 10
+    assert len(topics) == 10
     assert HASH_TOPIC_ID in topics
-    assert len(extension.EXPECTED_EXTENSION_IDS) == 8
+    assert len(extension.EXPECTED_EXTENSION_IDS) == 10
     assert HASH_TOPIC_ID in extension.EXPECTED_EXTENSION_IDS
     assert set(topics) == set(extension.EXPECTED_EXTENSION_IDS)
 
@@ -1481,17 +1481,17 @@ def test_extension_fixture_adds_hash_table_tombstone_topic_with_five_semantic_ca
     assert full_trace["steps"][4]["state"]["probe_count"] == 5
 
 
-def test_extension_validation_reports_twelve_topics_and_eighty_four_zero_paid_scenarios():
-    assert len(extension.EXPECTED_EXTENSION_IDS) == 8
+def test_extension_validation_reports_fourteen_topics_and_ninety_eight_zero_paid_scenarios():
+    assert len(extension.EXPECTED_EXTENSION_IDS) == 10
     assert HASH_TOPIC_ID in extension.EXPECTED_EXTENSION_IDS
     report = extension.run_extension_validation()
     summary = report["summary"]
     assert summary["all_ok"] is True
-    assert summary["topic_count"] == 12
+    assert summary["topic_count"] == 14
     assert summary["frozen_topic_count"] == 4
-    assert summary["extension_topic_count"] == 8
-    assert summary["scenario_count"] == 84
-    assert summary["scenarios_passed"] == 84
+    assert summary["extension_topic_count"] == 10
+    assert summary["scenario_count"] == 98
+    assert summary["scenarios_passed"] == 98
     assert summary["real_model_calls"] == 0
     assert summary["network_calls"] == 0
     assert summary["browser_containers"] == 0
@@ -1499,13 +1499,13 @@ def test_extension_validation_reports_twelve_topics_and_eighty_four_zero_paid_sc
     assert summary["unknown_tokens"] == 0
     assert report["paid_models_called"] is False
     assert report["schema"] == extension.SCHEMA
-    assert report["topics"] and len(report["topics"]) == 12
+    assert report["topics"] and len(report["topics"]) == 14
 
     rows = report["topics"]
     by_id = {row["id"]: row for row in rows}
-    assert len(by_id) == 12
+    assert len(by_id) == 14
     assert {row["source"] for row in rows} == {"frozen", "extension"}
-    assert len([row for row in rows if row["source"] == "extension"]) == 8
+    assert len([row for row in rows if row["source"] == "extension"]) == 10
     assert len([row for row in rows if row["source"] == "frozen"]) == 4
     for row in rows:
         assert row["ok"] is True, row["id"]

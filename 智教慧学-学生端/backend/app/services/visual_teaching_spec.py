@@ -19,6 +19,7 @@ MAX_TREE_NODES = 64
 MAX_TOURNAMENT_LEAVES = 32
 MAX_SORT_RECORDS = 16
 MAX_HASH_TABLE = 32
+MAX_GRAPH_VERTICES = 16
 
 FAMILY_LINEAR = "linear_sequence"
 FAMILY_TREE = "tree"
@@ -27,6 +28,7 @@ FAMILY_TOURNAMENT = "tournament_tree"
 FAMILY_MULTI_STACK = "multi_stack"
 FAMILY_SORTING = "sorting"
 FAMILY_HASH_TABLE = "hash_table"
+FAMILY_GRAPH = "graph"
 
 
 def _fail(message: str) -> None:
@@ -63,7 +65,7 @@ def _family_of(spec: dict) -> str:
     if family is not None:
         if family not in (FAMILY_LINEAR, FAMILY_TREE, FAMILY_RECURSION,
                           FAMILY_TOURNAMENT, FAMILY_MULTI_STACK, FAMILY_SORTING,
-                          FAMILY_HASH_TABLE):
+                          FAMILY_HASH_TABLE, FAMILY_GRAPH):
             _fail("语义族非法")
         return family
     names = {action["name"] for action in spec["actions"]}
@@ -75,6 +77,8 @@ def _family_of(spec: dict) -> str:
         return FAMILY_SORTING
     if "collision" in sem:
         return FAMILY_HASH_TABLE
+    if "traversal" in sem and "start" in sem:
+        return FAMILY_GRAPH
     if "advance" in names:
         return FAMILY_RECURSION
     if names & {"push_a", "push_b", "enqueue"}:
@@ -1528,6 +1532,149 @@ class _HashTableEngine:
         return False, _clone(model), "key_not_found"
 
 
+class _GraphEngine:
+    def __init__(self, spec: dict) -> None:
+        self.spec = spec
+        sem = spec["semantics"]
+        traversal = sem.get("traversal")
+        if traversal not in ("bfs", "dfs"):
+            _fail("图遍历算法约定非法")
+        self.traversal = traversal
+        directed = sem.get("directed", False)
+        if type(directed) is not bool:
+            _fail("图方向约定非法")
+        self.directed = directed
+        if sem.get("neighbor_order", "ascending") != "ascending":
+            _fail("邻居顺序约定非法")
+        start = sem.get("start")
+        if type(start) is not str or not 1 <= len(start) <= MAX_LABEL:
+            _fail("图起点约定非法")
+        self.start = start
+        initial = spec["initial_state"]
+        raw_adjacency = initial.get("adjacency", initial.get("initial_adjacency"))
+        self.initial_adjacency = self._normalize_adjacency(raw_adjacency)
+        if self.start not in self.initial_adjacency:
+            _fail("图起点不存在")
+        initial_state = self._render(self.initial_model())
+        for name, value in initial_state.items():
+            if name in initial and not _same_value(initial[name], value):
+                _fail("初始状态与语义不一致")
+
+    def _normalize_adjacency(self, raw: Any) -> dict[str, list[str]]:
+        if type(raw) is not dict or not 1 <= len(raw) <= MAX_GRAPH_VERTICES:
+            _fail("图邻接表非法")
+        for vertex in raw:
+            if type(vertex) is not str or not 1 <= len(vertex) <= MAX_LABEL:
+                _fail("图顶点非法")
+        adjacency: dict[str, list[str]] = {}
+        for vertex in sorted(raw):
+            neighbors = raw[vertex]
+            if type(neighbors) is not list or len(neighbors) > MAX_GRAPH_VERTICES:
+                _fail("图邻居列表非法")
+            clean: list[str] = []
+            for neighbor in neighbors:
+                if type(neighbor) is not str or not 1 <= len(neighbor) <= MAX_LABEL:
+                    _fail("图邻居非法")
+                if neighbor == vertex:
+                    _fail("图不允许自环")
+                if neighbor not in raw:
+                    _fail("图邻居不存在")
+                if neighbor in clean:
+                    _fail("图邻居重复")
+                clean.append(neighbor)
+            if clean != sorted(clean):
+                _fail("图邻居未升序")
+            adjacency[vertex] = clean
+        if not self.directed:
+            for vertex, neighbors in adjacency.items():
+                for neighbor in neighbors:
+                    if vertex not in adjacency[neighbor]:
+                        _fail("无向图邻接不对称")
+        return adjacency
+
+    def _render(self, model: dict) -> dict:
+        frontier = _clone(model["frontier"])
+        visited = _clone(model["visited"])
+        values = {
+            "adjacency": _clone(self.initial_adjacency),
+            "traversal": self.traversal,
+            "start": self.start,
+            "directed": self.directed,
+            "frontier": frontier,
+            "visited": visited,
+            "last_visited": _clone(model["last_visited"]),
+            "step_count": model["step_count"],
+            "done": model["done"],
+            "initial_adjacency": _clone(self.initial_adjacency),
+            "initial_frontier": [self.start],
+            "initial_visited": [],
+            "frontier_on_rejection": frontier,
+            "visited_on_rejection": visited,
+        }
+        return self._fill(values)
+
+    def _fill(self, values: dict) -> dict:
+        state: dict[str, Any] = {}
+        initial = self.spec["initial_state"]
+        for name in self.spec["observables"]:
+            if name in values:
+                state[name] = _clone(values[name])
+            elif name in initial:
+                state[name] = _clone(initial[name])
+            else:
+                _fail("可观察字段无法计算")
+        return state
+
+    def initial_model(self) -> dict:
+        return {
+            "frontier": [self.start],
+            "visited": [],
+            "last_visited": None,
+            "step_count": 0,
+            "done": False,
+        }
+
+    def initial_state(self) -> dict:
+        return self._render(self.initial_model())
+
+    def apply(self, model: dict, action: dict, args: dict) -> tuple[bool, dict, str | None]:
+        name = action["name"]
+        if name == "reset":
+            if action["kind"] != "reset":
+                _fail("动作类型与语义不一致")
+            if args:
+                _fail("动作参数非法")
+            return True, self.initial_model(), None
+        if name != "advance":
+            _fail("不支持的语义动作")
+        if action["kind"] != "advance":
+            _fail("动作类型与语义不一致")
+        if args:
+            _fail("动作参数非法")
+        if model["done"]:
+            return False, _clone(model), "already_finished"
+        frontier = _clone(model["frontier"])
+        visited = _clone(model["visited"])
+        vertex = frontier.pop(0) if self.traversal == "bfs" else frontier.pop()
+        visited.append(vertex)
+        undiscovered = [
+            neighbor for neighbor in self.initial_adjacency[vertex]
+            if neighbor not in visited and neighbor not in frontier
+        ]
+        if self.traversal == "bfs":
+            frontier.extend(undiscovered)
+        else:
+            for neighbor in reversed(undiscovered):
+                frontier.append(neighbor)
+        return True, {
+            "frontier": frontier,
+            "visited": visited,
+            "last_visited": vertex,
+            "step_count": model["step_count"] + 1,
+            "done": not frontier,
+        }, None
+
+
 def _engine_for(spec: dict, family: str) -> Any:
     if family == FAMILY_LINEAR:
         return _LinearEngine(spec)
@@ -1543,6 +1690,8 @@ def _engine_for(spec: dict, family: str) -> Any:
         return _SortingEngine(spec)
     if family == FAMILY_HASH_TABLE:
         return _HashTableEngine(spec)
+    if family == FAMILY_GRAPH:
+        return _GraphEngine(spec)
     _fail("语义族无法确定")
 
 
@@ -2051,6 +2200,100 @@ def _hash_state_checks(state: Any, step: int | None, engine: _HashTableEngine) -
     return checks
 
 
+def _graph_adjacency_valid(adjacency: Any, directed: bool, expected: dict[str, list[str]]) -> bool:
+    if type(adjacency) is not dict or not 1 <= len(adjacency) <= MAX_GRAPH_VERTICES:
+        return False
+    if not _same_value(adjacency, expected):
+        return False
+    for vertex, neighbors in adjacency.items():
+        if type(vertex) is not str or not 1 <= len(vertex) <= MAX_LABEL:
+            return False
+        if type(neighbors) is not list or len(neighbors) > MAX_GRAPH_VERTICES:
+            return False
+        if neighbors != sorted(neighbors) or len(set(neighbors)) != len(neighbors):
+            return False
+        for neighbor in neighbors:
+            if type(neighbor) is not str or not 1 <= len(neighbor) <= MAX_LABEL:
+                return False
+            if neighbor == vertex or neighbor not in adjacency:
+                return False
+    if not directed:
+        for vertex, neighbors in adjacency.items():
+            for neighbor in neighbors:
+                if vertex not in adjacency[neighbor]:
+                    return False
+    return True
+
+
+def _graph_state_checks(state: Any, step: int | None, engine: _GraphEngine) -> list[tuple[str, bool, int | None]]:
+    base_codes = [
+        "graph_adjacency_valid",
+        "graph_frontier_visited_disjoint",
+        "graph_visited_count_matches_step",
+        "graph_done_means_no_frontier",
+        "graph_visited_order_connected",
+        "graph_frontier_reachable",
+    ]
+    if type(state) is not dict:
+        return [(code, False, step) for code in base_codes]
+    checks: list[tuple[str, bool, int | None]] = []
+    adjacency = state.get("adjacency")
+    adjacency_ok = _graph_adjacency_valid(adjacency, engine.directed, engine.initial_adjacency)
+    if adjacency_ok and "initial_adjacency" in state:
+        adjacency_ok = _same_value(state.get("initial_adjacency"), adjacency)
+    checks.append(("graph_adjacency_valid", adjacency_ok, step))
+    frontier = state.get("frontier")
+    visited = state.get("visited")
+    lists_valid = (type(frontier) is list and type(visited) is list
+                   and all(type(vertex) is str and vertex in engine.initial_adjacency
+                           for vertex in [*frontier, *visited]))
+    disjoint_ok = (lists_valid
+                   and len(set(frontier)) == len(frontier)
+                   and len(set(visited)) == len(visited)
+                   and not (set(frontier) & set(visited)))
+    checks.append(("graph_frontier_visited_disjoint", disjoint_ok, step))
+    last_visited = state.get("last_visited")
+    step_count = state.get("step_count")
+    count_ok = (lists_valid and type(step_count) is int and step_count >= 0
+                and step_count == len(visited))
+    if count_ok:
+        if visited:
+            count_ok = (type(last_visited) is str and last_visited == visited[-1]
+                        and last_visited in engine.initial_adjacency)
+        else:
+            count_ok = last_visited is None
+    checks.append(("graph_visited_count_matches_step", count_ok, step))
+    done = state.get("done")
+    done_ok = (type(done) is bool and type(frontier) is list
+               and done == (len(frontier) == 0))
+    checks.append(("graph_done_means_no_frontier", done_ok, step))
+    order_ok = lists_valid
+    if order_ok and visited:
+        if visited[0] != engine.start:
+            order_ok = False
+        else:
+            for index in range(1, len(visited)):
+                vertex = visited[index]
+                if not any(vertex in engine.initial_adjacency[earlier]
+                           for earlier in visited[:index]
+                           if earlier in engine.initial_adjacency):
+                    order_ok = False
+                    break
+    checks.append(("graph_visited_order_connected", order_ok, step))
+    reachable_ok = lists_valid
+    if reachable_ok:
+        if not visited:
+            reachable_ok = frontier == [engine.start]
+        else:
+            reachable_ok = all(
+                any(vertex in engine.initial_adjacency[earlier] for earlier in visited
+                    if earlier in engine.initial_adjacency)
+                for vertex in frontier
+            )
+    checks.append(("graph_frontier_reachable", reachable_ok, step))
+    return checks
+
+
 def _family_state_checks(family: str, state: Any, step: int | None, engine: Any) -> list[tuple[str, bool, int | None]]:
     if family == FAMILY_LINEAR:
         return _linear_state_checks(state, step, engine)
@@ -2064,6 +2307,8 @@ def _family_state_checks(family: str, state: Any, step: int | None, engine: Any)
         return _sorting_state_checks(state, step, engine)
     if family == FAMILY_HASH_TABLE:
         return _hash_state_checks(state, step, engine)
+    if family == FAMILY_GRAPH:
+        return _graph_state_checks(state, step, engine)
     return _recursion_state_checks(state, step, engine)
 
 
@@ -2200,6 +2445,9 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
             elif family == FAMILY_HASH_TABLE:
                 add("hash_reset_restores_initial",
                     _same_value(state, engine.initial_state()), position)
+            elif family == FAMILY_GRAPH:
+                add("graph_reset_restores_initial",
+                    _same_value(state, engine.initial_state()), position)
             else:
                 restore_ok = (state.get("call_stack") == [] and state.get("phase") == "idle"
                               and state.get("finished") is False and state.get("last_return") is None)
@@ -2287,6 +2535,18 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
                 add("hash_probe_count_monotonic",
                     type(previous_probes) is int and type(current_probes) is int
                     and current_probes >= previous_probes, position)
+        elif family == FAMILY_GRAPH:
+            keys = ("adjacency", "traversal", "start", "directed", "frontier",
+                    "visited", "last_visited", "step_count", "done")
+            state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
+                                for key in keys)
+            add("graph_state_matches_semantics", state_matches, position)
+            if action["name"] != "reset":
+                previous_steps = previous_expected_state.get("step_count", 0)
+                current_steps = step["state"].get("step_count")
+                add("graph_step_count_monotonic",
+                    type(previous_steps) is int and type(current_steps) is int
+                    and current_steps >= previous_steps, position)
         else:
             keys = ("call_stack", "current", "phase", "last_return", "last_return_from", "finished")
             state_matches = all(_same_value(step["state"].get(key), expected_state.get(key))
@@ -2340,6 +2600,12 @@ def independent_property_checks(spec: dict, trace: dict) -> list[dict]:
         keys = ("capacity", "states", "keys", "values", "size", "tombstone_count",
                 "last_result", "last_action", "probes", "probe_count")
         add("hash_state_matches_semantics",
+            all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
+                for key in keys))
+    elif family == FAMILY_GRAPH:
+        keys = ("adjacency", "traversal", "start", "directed", "frontier",
+                "visited", "last_visited", "step_count", "done")
+        add("graph_state_matches_semantics",
             all(_same_value(trace["terminal_state"].get(key), expected_terminal.get(key))
                 for key in keys))
     else:
