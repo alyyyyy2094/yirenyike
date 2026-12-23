@@ -572,6 +572,11 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         raise ValueError("缺少制品")
     prompt = _COMMON + _ROLES[phase]
     experiment_contract = _experiment_contract(request)
+    control_protocol = (
+        phase in {"compose", "repair"}
+        and isinstance(request.context, dict)
+        and request.context.get("experiment_control_protocol") == "w14_controls_v1"
+    )
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
     loop_feedback = None
     edit_brief = None
@@ -632,7 +637,11 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         artifact_data = request.artifact if isinstance(request.artifact, dict) else {}
         if (isinstance(artifact_data.get("html"), str) and artifact_data.get("html")
                 and isinstance(request.issues, dict)):
-            prompt = _COMMON + """你负责修复制品中的具体错误，不能修改验收预期或移除功能。
+            if control_protocol:
+                prompt = _COMMON + """你负责修复制品中的具体错误，不能修改验收预期或移除功能。
+根据失败记录修复算法、渲染、事件或快照。本次必须直接返回完整制品 JSON 对象，顶层只含 title、snapshot_fields 和 html（共享栈按需 shared_stack），不要返回 changes 补丁、解释或额外字段。保留原有正确功能、协议控件 id、复位/恢复逻辑与 snapshot_fields 形状。""" + _BUILD
+            else:
+                prompt = _COMMON + """你负责修复制品中的具体错误，不能修改验收预期或移除功能。
 根据失败记录修复算法、渲染、事件或快照。注意 review.checks 中的反例。优先只返回
 {"changes":[{"before":"原始连续子串","after":"替换后的子串"}]}。
 每个 before 必须逐字复制制品 HTML 中唯一出现的片段，按顺序替换，每处都必须实际改变。
@@ -642,23 +651,34 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         prompt += ("优先定位 issues 中 first_failure 的错误，逐条检查缺失或类型错误的键。"
                    "禁止原样返回。不允许更改原控件、状态键或验证输入；修复真实逻辑与实际快照。"
                    "若修复简报的 observed_summary 显示 has_initial=false 或带 observed_error，先修复脚本初始化、语法或作用域错误，确保首屏立即 LearningUI.stateChanged(完整初态快照)；不得原样返回。"
-                   "仅修复 issues 指出的问题，不得改动未指出的既有算法、控件事件、复位恢复或状态语义；优先局部补丁，避免无关重写。"
-                   "不得改写 snapshot_fields 及其 fields 嵌套字段形状，不得删除断言或把深度比较改成局部匹配；"
+                   "仅修复 issues 指出的问题，不得改动未指出的既有算法、控件事件、复位恢复或状态语义；"
+                   + ("本次直接返回完整制品对象，不要返回 changes 补丁，避免无关重写。"
+                      if control_protocol else "优先局部补丁，避免无关重写。")
+                   + "不得改写 snapshot_fields 及其 fields 嵌套字段形状，不得删除断言或把深度比较改成局部匹配；"
                    "对象与对象数组严格按声明字段修复。")
         if (isinstance(request.issues, dict)
                 and isinstance(request.issues.get("first_failure"), dict)
                 and isinstance(request.issues["first_failure"].get("mismatches"), list)
                 and request.issues["first_failure"]["mismatches"]):
-            prompt += ("本次运行差异已给出 first_failure.mismatches 的 expected 与 actual。必须修改产生该字段的实际算法或数据结构计算逻辑"
-                       "（如顺序、边界、状态更新）使 actual 与 expected 一致；不得只改标题、说明、样式或日志，不得返回与当前 artifact 等价的 HTML/snapshot_fields。"
-                       "优先返回能唯一匹配的 changes 局部补丁；无法唯一匹配时返回完整制品并仅改必要计算逻辑。")
+            if control_protocol:
+                prompt += ("本次运行差异已给出 first_failure.mismatches 的 expected 与 actual。必须修改产生该字段的实际算法或数据结构计算逻辑"
+                           "（如顺序、边界、状态更新）使 actual 与 expected 一致；返回完整制品对象，不要返回 changes 补丁，"
+                           "不得只改标题、说明、样式或日志，不得返回与当前 artifact 等价的 HTML/snapshot_fields。")
+            else:
+                prompt += ("本次运行差异已给出 first_failure.mismatches 的 expected 与 actual。必须修改产生该字段的实际算法或数据结构计算逻辑"
+                           "（如顺序、边界、状态更新）使 actual 与 expected 一致；不得只改标题、说明、样式或日志，不得返回与当前 artifact 等价的 HTML/snapshot_fields。"
+                           "优先返回能唯一匹配的 changes 局部补丁；无法唯一匹配时返回完整制品并仅改必要计算逻辑。")
         if (isinstance(request.issues, list) and request.issues
                 and isinstance(request.issues[0], str)
                 and "初始化缺失兜底" in request.issues[0]):
             prompt += ("本次是初始化缺失后的完整重写兜底：必须从头重写完整 HTML 制品，不得返回旧 HTML 或仅做局部替换；"
                        "确保脚本无语法错误、作用域错误和初始化异常，加载完成首次渲染后立即 LearningUI.stateChanged(完整初始快照)，"
                        "并保留原有控件 id、状态契约与验收要求。")
-        prompt += REPAIR_GUIDANCE
+        if control_protocol:
+            prompt += ("本次修复必须返回完整制品对象，不要返回 changes；保留原有控件 id、复位/恢复、snapshot_fields 形状与冻结用例，"
+                       "不得删除断言或放宽比较，不得针对用例名写分支；按 data.repair_brief 定位根因并实际改变核心逻辑。")
+        else:
+            prompt += REPAIR_GUIDANCE
         if loop_feedback is not None:
             prompt += (
                 "本次修复附带 data.loop_feedback（visual_agent_feedback.v1，固定字段的受控反馈，"
@@ -781,8 +801,7 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
     if phase == "compose" and request.issues:
         prompt += _COMPOSE_RETRY
     prompt += _experiment_contract_prompt(phase, experiment_contract)
-    if (phase in {"compose", "repair"} and isinstance(request.context, dict)
-            and request.context.get("experiment_control_protocol") == "w14_controls_v1"):
+    if control_protocol:
         prompt += (
             "本次采用 W14 最小闭环控件协议：动作名与参数名逐字取自 data.slot.required_actions 与 "
             "data.intent.convention，不得改名、合并或换成其他 id。"

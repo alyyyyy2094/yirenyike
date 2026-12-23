@@ -76,6 +76,7 @@ def test_minimal_loop_replay_replaces_legacy_model_test_chain():
         assert task["status"] == "ready"
         assert task["phases"] == ["compose", "repair"]
         assert task["arbitration"] == {"fault": "page_error", "action": "repair_page"}
+        assert task["unknown_tokens"] == 0
     assert all(len(task["case_names"]) >= 2 for task in report["tasks"])
 
 
@@ -161,6 +162,122 @@ def test_protocol_failure_mapping_covers_control_and_layout_diagnostics():
         "layout": {}, "mismatches": [{"index": 1, "key": "items", "actual": "bad"}],
     }]
     assert minimal._protocol_failure_code(mixed) is None
+
+
+def test_deterministic_mismatch_over_four_fields_triggers_single_repair():
+    topic, contract = _topic_and_contract("recursion_call_return")
+    agent, phases = _fixed_agent(topic, contract, "<div data-first='1'></div>",
+                                 "<div data-fixed='1'></div>")
+    call_count = 0
+
+    async def fake_browser(html, cases):
+        nonlocal call_count
+        call_count += 1
+        if "data-fixed" in html:
+            return _ok_rows(cases)
+        rows = []
+        for width in (960, 360, 390, 768):
+            for case in cases:
+                keys = list(case["expected"])[:4]
+                rows.append({
+                    "name": case["name"], "width": width, "ok": False, "matched": False,
+                    "layout": {}, "mismatches": [
+                        {
+                            "index": 1, "key": key,
+                            "expected": json.dumps(case["expected"][key], ensure_ascii=False),
+                            "actual": json.dumps("__truncated__"),
+                        } for key in keys
+                    ],
+                })
+        return rows
+
+    result = asyncio.run(minimal.run_c_task(
+        topic, contract, student_id=9964, agent_post=agent, browser=fake_browser,
+    ))
+    assert result["status"] == "ready"
+    assert result["phases"] == ["compose", "repair"] and phases == ["compose", "repair"]
+    assert result["calls"] == 2 and result["repairs"] == 1
+    assert result["arbitration"] == {"fault": "page_error", "action": "repair_page"}
+    assert result["unknown_tokens"] == 0 and call_count == 2
+
+
+def test_repair_invalid_output_accounts_usage_and_preserves_arbitration():
+    from app.services.planning_client import InvalidVisualOutput
+
+    topic, contract = _topic_and_contract("editable_binary_tree")
+    calls = {"compose": 0, "repair": 0}
+
+    async def fake_agent(path, payload):
+        phase = path.rsplit("/", 1)[-1]
+        calls[phase] += 1
+        if phase == "compose":
+            return {
+                "slot_id": "w14_slot", "title": topic["topic"],
+                "plan_hash": payload.get("plan_hash", ""),
+                "state_schema": "custom", "runtime_version": "2",
+                "html": "<div data-first='1'></div>",
+                "snapshot_fields": copy.deepcopy(contract["snapshot_fields"]),
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            }
+        raise InvalidVisualOutput(
+            usage={"prompt_tokens": 7, "completion_tokens": 3},
+            reason="contract",
+        )
+
+    async def fake_browser(html, cases):
+        return [
+            {
+                "name": case["name"], "width": width, "ok": False, "matched": False,
+                "layout": {}, "mismatches": [{"index": 1, "error": "控件不可用"}],
+                "diagnostic": _diagnostic("control_missing"),
+            }
+            for width in (960, 360, 390, 768) for case in cases
+        ]
+
+    result = asyncio.run(minimal.run_c_task(
+        topic, contract, student_id=9965, agent_post=fake_agent, browser=fake_browser,
+    ))
+    assert result["status"] == "failed"
+    assert result["failure_code"] == "invalidvisualoutput:contract"
+    assert result["calls"] == 2 and result["repairs"] == 1
+    assert result["tokens"] == 25 and result["unknown_tokens"] == 0
+    assert result["phases"] == ["compose", "repair"]
+    assert result["arbitration"] == {"fault": "page_error", "action": "repair_page"}
+    assert calls == {"compose": 1, "repair": 1}
+
+
+def test_repair_failed_call_without_usage_keeps_unknown_tokens():
+    topic, contract = _topic_and_contract("tournament_tree")
+
+    async def fake_agent(path, payload):
+        if path.endswith("/compose"):
+            return {
+                "slot_id": "w14_slot", "title": topic["topic"],
+                "plan_hash": payload.get("plan_hash", ""),
+                "state_schema": "custom", "runtime_version": "2",
+                "html": "<div data-first='1'></div>",
+                "snapshot_fields": copy.deepcopy(contract["snapshot_fields"]),
+                "usage": {"prompt_tokens": 4, "completion_tokens": 2},
+            }
+        raise ValueError("upstream unavailable")
+
+    async def fake_browser(html, cases):
+        return [
+            {
+                "name": case["name"], "width": width, "ok": False, "matched": False,
+                "layout": {}, "mismatches": [{"index": 1, "error": "控件不可用"}],
+                "diagnostic": _diagnostic("control_missing"),
+            }
+            for width in (960, 360, 390, 768) for case in cases
+        ]
+
+    result = asyncio.run(minimal.run_c_task(
+        topic, contract, student_id=9966, agent_post=fake_agent, browser=fake_browser,
+    ))
+    assert result["status"] == "failed"
+    assert result["calls"] == 2 and result["repairs"] == 1
+    assert result["tokens"] == 6 and result["unknown_tokens"] is None
+    assert result["phases"] == ["compose", "repair"]
 
 
 def test_unknown_diagnostic_stays_evidence_incomplete_without_repair():

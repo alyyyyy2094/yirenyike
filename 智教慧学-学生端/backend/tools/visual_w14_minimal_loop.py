@@ -282,6 +282,53 @@ def _protocol_failure_code(rows: Any) -> str | None:
     return codes[0]
 
 
+def _deterministic_mismatch_code(rows: Any, cases: list[dict[str, Any]]) -> str | None:
+    """确定性用例的显式预期差异可由已验证参考映射为页面错误，不依赖完整值回显。"""
+    if type(rows) is not list or len(rows) != 4 * len(cases):
+        return None
+    by_name = {case["name"]: case for case in cases}
+    widths = {960, 360, 390, 768}
+    saw_failure = False
+    for row in rows:
+        if type(row) is not dict:
+            return None
+        case = by_name.get(row.get("name"))
+        if case is None or row.get("width") not in widths or type(row.get("ok")) is not bool:
+            return None
+        mismatches = row.get("mismatches") if isinstance(row.get("mismatches"), list) else []
+        if row.get("ok") is True and row.get("matched") is not False and not mismatches:
+            continue
+        if row.get("matched") is not False or not mismatches:
+            return None
+        valid = False
+        for diff in mismatches:
+            if type(diff) is not dict:
+                return None
+            key = diff.get("key")
+            if key is not None:
+                if type(key) is not str or key not in case["expected"]:
+                    return None
+                valid = True
+                continue
+            error = diff.get("error")
+            if not isinstance(error, str) or error not in _ERROR_FAILURE_CODES:
+                return None
+        if not valid:
+            return None
+        saw_failure = True
+    return "snapshot_mismatch" if saw_failure else None
+
+
+def _usage_tokens(value: Any) -> tuple[int, bool]:
+    usage = value.get("usage") if isinstance(value, dict) else None
+    if isinstance(usage, dict):
+        prompt = usage.get("prompt_tokens")
+        completion = usage.get("completion_tokens")
+        if type(prompt) is int and prompt >= 0 and type(completion) is int and completion >= 0:
+            return prompt + completion, True
+    return 0, False
+
+
 def _deterministic_page_observation(
     topic: dict[str, Any], cases: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
@@ -394,8 +441,21 @@ async def run_c_task(
     calls = 0
     tokens = 0
     repairs = 0
+    unknown = False
     phases: list[str] = []
-    decision: dict[str, Any] | None = None
+    arbitration: dict[str, Any] | None = None
+
+    def outcome(status: str, failure_code: str | None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        payload = {
+            "schema": SCHEMA, "topic_id": topic["id"], "status": status,
+            "failure_code": failure_code, "calls": calls, "tokens": tokens,
+            "repairs": repairs, "phases": phases,
+            "unknown_tokens": None if unknown else 0,
+            "arbitration": copy.deepcopy(arbitration) if arbitration else None,
+        }
+        if extra:
+            payload.update(extra)
+        return payload
 
     async def observe(html: str) -> tuple[str, Any]:
         try:
@@ -407,122 +467,99 @@ async def run_c_task(
                 return "fragment", _fragment_code(exc)
             raise
 
-    async def repair_once(issue_payload: dict[str, Any]) -> dict[str, Any]:
-        nonlocal calls, tokens, repairs, product
-        repair_request = copy.deepcopy(request)
-        repair_request.update(
-            artifact=copy.deepcopy(product),
-            issues=copy.deepcopy(issue_payload),
-        )
-        product = await agent_post("/visual-apps/repair", repair_request)
-        repairs += 1
+    async def post_model(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        nonlocal calls, tokens, unknown
         calls += 1
-        tokens += sum(int((product.get("usage") or {}).get(key, 0) or 0)
-                      for key in ("prompt_tokens", "completion_tokens"))
-        phases.append("repair")
+        try:
+            product = await agent_post(path, payload)
+        except Exception as exc:
+            total, known = _usage_tokens({"usage": getattr(exc, "usage", None)})
+            if known:
+                tokens += total
+            else:
+                unknown = True
+            raise
+        total, known = _usage_tokens(product)
+        if known:
+            tokens += total
+        else:
+            unknown = True
         return product
 
     product: dict[str, Any] = {}
     try:
-        product = await agent_post("/visual-apps/compose", request)
-        calls += 1
-        tokens += sum(int((product.get("usage") or {}).get(key, 0) or 0)
-                      for key in ("prompt_tokens", "completion_tokens"))
         phases.append("compose")
+        product = await post_model("/visual-apps/compose", request)
         kind, payload = await observe(product.get("html", ""))
-        protocol_code: str | None = None
         if kind == "fragment":
             observation = _deterministic_page_observation(topic, cases)
             if observation is None:
-                return {
-                    "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                    "failure_code": _fragment_failure_code(payload), "calls": calls,
-                    "tokens": tokens, "repairs": repairs, "phases": phases,
-                    "arbitration": None,
-                }
+                return outcome("failed", _fragment_failure_code(payload))
             decision = routes.c_arbitrate(observation)
+            arbitration = {"fault": decision["fault"], "action": decision["action"]}
             issue_payload = _fragment_issues(payload)
         else:
             rows = payload
             if _rows_pass(rows, cases):
-                return {
-                    "schema": SCHEMA, "topic_id": topic["id"], "status": "ready",
-                    "failure_code": None, "calls": calls, "tokens": tokens,
-                    "repairs": repairs, "phases": phases, "arbitration": None,
+                return outcome("ready", None, {
                     "case_names": [case["name"] for case in cases],
                     "snapshot_fields": list(contract["snapshot_fields"]),
-                }
+                })
             observation = routes.c_observation(
                 topic["spec"], semantic_cases, cases, rows,
             )
             protocol_code = _protocol_failure_code(rows)
-            if (observation is None or protocol_code is not None) and protocol_code is not None:
+            mismatch_code = None
+            if observation is None and protocol_code is None:
+                mismatch_code = _deterministic_mismatch_code(rows, cases)
+            detail_code = protocol_code or mismatch_code
+            if (observation is None or protocol_code is not None) and detail_code is not None:
                 fallback = _deterministic_page_observation(topic, cases)
                 if fallback is not None:
                     fallback_decision = routes.c_arbitrate(fallback)
                     if observation is None or fallback_decision["action"] == "repair_page":
                         observation = fallback
             if observation is None:
-                return {
-                    "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                    "failure_code": "evidence_incomplete", "calls": calls,
-                    "tokens": tokens, "repairs": repairs, "phases": phases,
-                    "arbitration": None,
-                }
+                return outcome("failed", "evidence_incomplete")
             decision = routes.c_arbitrate(observation)
-            issue_payload = (
-                _protocol_issues(rows, cases, protocol_code)
-                if protocol_code is not None else _first_failure(rows, cases)
-            )
+            arbitration = {"fault": decision["fault"], "action": decision["action"]}
+            if mismatch_code is not None:
+                issue_payload = _first_failure(rows, cases)
+            elif protocol_code is not None:
+                issue_payload = _protocol_issues(rows, cases, protocol_code)
+            else:
+                issue_payload = _first_failure(rows, cases)
         if decision["action"] != "repair_page":
-            return {
-                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                "failure_code": "arbitration_stop", "calls": calls,
-                "tokens": tokens, "repairs": repairs, "phases": phases,
-                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
-            }
+            return outcome("failed", "arbitration_stop")
         if repairs >= REPAIR_LIMIT:
-            return {
-                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                "failure_code": "repair_limit", "calls": calls,
-                "tokens": tokens, "repairs": repairs, "phases": phases,
-                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
-            }
-        await repair_once(issue_payload)
+            return outcome("failed", "repair_limit")
+        repair_request = copy.deepcopy(request)
+        repair_request.update(
+            artifact=copy.deepcopy(product),
+            issues=copy.deepcopy(issue_payload),
+        )
+        phases.append("repair")
+        repairs += 1
+        product = await post_model("/visual-apps/repair", repair_request)
         kind, payload = await observe(product.get("html", ""))
         if kind == "fragment":
-            return {
-                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                "failure_code": _fragment_failure_code(payload, repaired=True),
-                "calls": calls, "tokens": tokens, "repairs": repairs, "phases": phases,
-                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
-            }
+            return outcome("failed", _fragment_failure_code(payload, repaired=True))
         rows = payload
         if not _rows_pass(rows, cases):
-            detail = _protocol_failure_code(rows)
-            return {
-                "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-                "failure_code": f"repair_insufficient:{detail}" if detail else "repair_insufficient",
-                "calls": calls, "tokens": tokens, "repairs": repairs, "phases": phases,
-                "arbitration": {"fault": decision["fault"], "action": decision["action"]},
-            }
-        return {
-            "schema": SCHEMA, "topic_id": topic["id"], "status": "ready",
-            "failure_code": None, "calls": calls, "tokens": tokens,
-            "repairs": repairs, "phases": phases,
-            "arbitration": {"fault": decision["fault"], "action": decision["action"]},
+            detail = _protocol_failure_code(rows) or _deterministic_mismatch_code(rows, cases)
+            code = f"repair_insufficient:{detail}" if detail else "repair_insufficient"
+            return outcome("failed", code)
+        return outcome("ready", None, {
             "case_names": [case["name"] for case in cases],
             "snapshot_fields": list(contract["snapshot_fields"]),
-        }
+        })
     except Exception as exc:
         from tools import visual_w14_paid_run as paid_run
 
-        return {
-            "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-            "failure_code": paid_run._failure_code(exc, type(exc).__name__.lower()[:64]),
-            "calls": calls, "tokens": tokens, "repairs": repairs, "phases": phases,
-            "arbitration": None,
-        }
+        return outcome(
+            "failed",
+            paid_run._failure_code(exc, type(exc).__name__.lower()[:64]),
+        )
 
 
 def _fixture_topics() -> dict[str, dict[str, Any]]:
@@ -872,6 +909,7 @@ async def run_smoke(
     tasks = manifest["tasks"]
     results, logs = [], []
     totals = {"calls": 0, "tokens": 0, "repairs": 0, "unknown_tokens": 0}
+    unknown_seen = False
     stop_events, not_started = [], []
     batch_stop = False
     for task in tasks:
@@ -908,6 +946,10 @@ async def run_smoke(
         results.append(result)
         for key in ("calls", "tokens", "repairs"):
             totals[key] += result[key]
+        if result.get("unknown_tokens") is None:
+            unknown_seen = True
+        else:
+            totals["unknown_tokens"] += int(result.get("unknown_tokens") or 0)
         log = {
             "schema": "visual_w14_experiment_task.v1",
             "batch_id": f"w14-min-{manifest['candidate']['sha'][:12]}",
@@ -920,17 +962,20 @@ async def run_smoke(
             "failure_class": result.get("failure_code"),
             "message_code": result.get("failure_code"),
             "calls": result["calls"], "tokens": result["tokens"],
+            "unknown_tokens": result.get("unknown_tokens"),
             "repairs": result["repairs"], "supplements": 0,
             "elapsed_ms": 0,
             "spec_digest": task["spec_digest"],
             "evidence_kinds": result["phases"],
         }
-        log = {key: value for key, value in log.items() if value is not None}
+        log = {key: value for key, value in log.items() if value is not None or key == "unknown_tokens"}
         contracts.validate_log_record(log)
         logs.append(log)
         if totals["calls"] >= SMOKE_BATCH_BUDGET["calls"] or totals["tokens"] >= SMOKE_BATCH_BUDGET["tokens"]:
             batch_stop = True
             stop_events.append({"stop_id": "whole_batch_budget", "task_id": task["task_id"]})
+    if unknown_seen:
+        totals["unknown_tokens"] = None
     summary = {
         "schema": SMOKE_RUN_SCHEMA, "mode": "paid",
         "manifest_sha256": manifest_tool._sha256_bytes(manifest_path.read_bytes()),

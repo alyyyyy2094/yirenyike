@@ -112,6 +112,51 @@ class VisualExperimentContractTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("snapshot_fields", transport.prompt)
                 self.assertIn("eval/Function", transport.prompt)
 
+    async def test_repair_control_protocol_requests_full_artifact_not_changes(self):
+        slot = {
+            "id": "s1", "section_id": "main", "delivery": "canvas", "form": "队列实验",
+            "required_actions": ["按钮 #w14_push_front，参数输入 #w14_push_front_value"],
+            "acceptance": [{"id": "a", "check": "检查队列"}],
+            "evidence_refs": [], "state_schema": "custom", "risk": "low",
+        }
+        html = '<div id="app"><button id="w14_push_front">插入</button><input id="w14_push_front_value"></div>'
+        artifact = {
+            "title": "队列实验", "snapshot_fields": CONTRACT["snapshot_fields"], "html": html,
+        }
+
+        class Capture:
+            def __init__(self):
+                self.prompt = ""
+
+            async def complete(self, messages, **kwargs):
+                self.prompt = messages[0]["content"]
+                return SimpleNamespace(
+                    content=json.dumps({
+                        "title": "队列实验", "snapshot_fields": CONTRACT["snapshot_fields"],
+                        "html": html.replace("</div>", "<span>已修复</span></div>"),
+                    }),
+                    prompt_tokens=2, completion_tokens=2,
+                )
+
+        transport = Capture()
+        request = Request(
+            student_id="42", instruction="队列实验", source={"kind": "workspace"},
+            mode="explicit", slot=slot, artifact=artifact, plan_hash="abc",
+            issues={"first_failure": {"name": "deque-terminal", "mismatches": [{
+                "index": 1, "key": "items", "expected": "[]", "actual": "[]",
+            }]}, "cases": []},
+            context={"experiment_contract": CONTRACT,
+                     "experiment_control_protocol": "w14_controls_v1"},
+        )
+        result = await run_app(
+            ModelSettings(api_key=SecretStr("test")), "repair", request, transport=transport,
+        )
+        self.assertIn("本次必须直接返回完整制品", transport.prompt)
+        self.assertNotIn('{"changes":[{"before"', transport.prompt)
+        self.assertNotIn("优先局部补丁", transport.prompt)
+        self.assertIn("不要返回 changes", transport.prompt)
+        self.assertIn("w14_push_front", result["html"])
+
     async def test_run_app_sends_contract_prompt_for_tests_phase(self):
         slot = {
             "id": "s1", "section_id": "main", "delivery": "canvas", "form": "队列实验",
