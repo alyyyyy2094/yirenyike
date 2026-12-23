@@ -14,12 +14,18 @@ import os
 from pathlib import Path
 from typing import Any
 
+from app.services.visual_experiment_contract import validate_experiment_contract
 from tools import visual_w14_paid_manifest as manifest_tool
 from tools import visual_w14_topics as topics
 
 SCHEMA = "visual_w14_minimal_loop.v1"
+SMOKE_SCHEMA = "visual_w14_minimal_smoke_manifest.v1"
+SMOKE_RUN_SCHEMA = "visual_w14_minimal_smoke_run.v1"
+SMOKE_PATH = manifest_tool.FIXTURE_PATH.with_name("minimal_loop_smoke_manifest.json")
 CONTROL_PROTOCOL = "w14_controls_v1"
 REPAIR_LIMIT = 1
+SMOKE_TASK_BUDGET = {"calls": 2, "tokens": 60000, "repairs": 1}
+SMOKE_BATCH_BUDGET = {"tasks": 4, "calls": 8, "tokens": 240000}
 
 
 def _plan_hash(plan: dict[str, Any]) -> str:
@@ -222,10 +228,12 @@ async def run_c_task(
             "snapshot_fields": list(contract["snapshot_fields"]),
         }
     except Exception as exc:
+        from tools import visual_w14_paid_run as paid_run
+
         return {
             "schema": SCHEMA, "topic_id": topic["id"], "status": "failed",
-            "failure_code": type(exc).__name__.lower()[:64], "calls": calls,
-            "tokens": tokens, "repairs": repairs, "phases": phases,
+            "failure_code": paid_run._failure_code(exc, type(exc).__name__.lower()[:64]),
+            "calls": calls, "tokens": tokens, "repairs": repairs, "phases": phases,
             "arbitration": None,
         }
 
@@ -317,12 +325,369 @@ async def replay_minimal_loop(manifest_path: Path = manifest_tool.DEFAULT_MANIFE
     }
 
 
+def build_smoke_manifest(candidate_sha: str | None = None, image_id: str | None = None) -> dict[str, Any]:
+    """从冻结四题 C 任务生成 C-only 最小闭环付费 smoke 清单。"""
+    if topics.check_topics().get("all_ok") is not True:
+        raise ValueError("冻结主题夹具校验未通过")
+    paid = json.loads(manifest_tool.DEFAULT_MANIFEST_PATH.read_text(encoding="utf-8"))
+    c_tasks = [task for task in paid["tasks"] if task["route"] == "c"]
+    if len(c_tasks) != 4:
+        raise ValueError("C 任务数量必须为 4")
+    fixture_sha = manifest_tool._sha256_bytes(manifest_tool.FIXTURE_PATH.read_bytes())
+    if paid["fixture"]["sha256"] != fixture_sha:
+        raise ValueError("冻结夹具摘要不一致")
+    head = manifest_tool._git(["rev-parse", "HEAD"])
+    sha = candidate_sha or head
+    resolved = manifest_tool._git(["rev-parse", "--verify", f"{sha}^{{commit}}"])
+    if resolved != sha or len(sha) != 40 or head != sha:
+        raise ValueError("候选 SHA 必须为干净工作区的 HEAD")
+    if manifest_tool._git(["status", "--porcelain", "--untracked-files=all"]):
+        raise ValueError("生成 smoke 清单前工作区必须干净")
+    image = image_id or manifest_tool._image_id()
+    fixture_topics = {item["id"]: item for item in topics._read_json(manifest_tool.FIXTURE_PATH)["topics"]}
+    tasks = []
+    for index, source in enumerate(c_tasks, 1):
+        topic = fixture_topics[source["topic_id"]]
+        task = copy.deepcopy(source)
+        task["order"] = index
+        task["task_id"] = f"w14-min-{index:02d}-{source['topic_id']}-c"
+        task["request"]["stu_id"] = 9950 + index
+        task["budget"] = copy.deepcopy(SMOKE_TASK_BUDGET)
+        task["env"] = {"PLANNING_AGENT_ENABLED": "true", "DEEPSEEK_MODEL": manifest_tool.MODEL_NAME}
+        contract = task["request"]["context"]["experiment_contract"]
+        validate_experiment_contract(contract)
+        if task["prompt_sha256"] != manifest_tool._sha256_text(topic["prompt"]):
+            raise ValueError("题面摘要不一致")
+        tasks.append(task)
+    return {
+        "schema": SMOKE_SCHEMA, "version": 1, "created": "2026-12-23",
+        "status": "awaiting_user_confirmation",
+        "scope": "W14 C-only 最小闭环付费 smoke：4 个代表主题各 1 次；最多 8 次调用；不是 12 任务 A/B/C 矩阵，不是正式 80 题。",
+        "candidate": {
+            "sha": sha, "branch": manifest_tool._git(["branch", "--show-current"]),
+            "code_digest": manifest_tool.runtime_code_digest(),
+        },
+        "fixture": {"path": str(manifest_tool.FIXTURE_PATH.relative_to(manifest_tool.REPO_ROOT)).replace("\\", "/"),
+                    "sha256": fixture_sha},
+        "model": copy.deepcopy(paid["model"]),
+        "environment": {
+            "browser": {**copy.deepcopy(paid["environment"]["browser"]), "image_id": image},
+            "agent": {
+                "required_env": {"PLANNING_AGENT_ENABLED": "true", "DEEPSEEK_MODEL": manifest_tool.MODEL_NAME},
+                "config_source": "工程外 planning.env；密钥不入库",
+            },
+            "isolation": {
+                "synthetic_student_ids": [9951, 9952, 9953, 9954],
+                "fresh_session_per_task": True,
+                "logs_whitelist_only": True,
+            },
+        },
+        "budget": {
+            "per_task": copy.deepcopy(SMOKE_TASK_BUDGET),
+            "whole_batch": copy.deepcopy(SMOKE_BATCH_BUDGET),
+            "unknown_token_policy": "未知令牌保持未知，不按 0 计算",
+        },
+        "pricing": copy.deepcopy(paid["pricing"]),
+        "stop_conditions": [
+            {"id": "per_task_budget", "rule": "单题达到 2 次调用、60,000 令牌或 1 次修复后停止，不重跑。"},
+            {"id": "whole_batch_budget", "rule": "全批达到 8 次调用或 240,000 令牌立即停止。"},
+            {"id": "safety_stop", "rule": "错误发布、越权修改或严重教学错误立即停止。"},
+            {"id": "infrastructure_event", "rule": "503/超时/连接中断留痕，不伪造用量、不自动补跑。"},
+            {"id": "user_pause", "rule": "用户暂停或撤回确认立即停止。"},
+            {"id": "c_binding_mismatch", "rule": "控件协议或语义用例不一致立即停止该任务。"},
+        ],
+        "confirmation": {
+            "required": True, "status": "awaiting_user_confirmation", "confirmed": False,
+            "pricing_confirmed": False, "execution_allowed": False,
+        },
+        "tasks": tasks,
+    }
+
+
+def validate_smoke_manifest(manifest: Any) -> list[str]:
+    errors: list[str] = []
+    if type(manifest) is not dict or manifest.get("schema") != SMOKE_SCHEMA or manifest.get("version") != 1:
+        return ["smoke 清单版本非法"]
+    if manifest.get("status") != "awaiting_user_confirmation":
+        errors.append("smoke 清单必须等待用户确认")
+    tasks = manifest.get("tasks")
+    if type(tasks) is not list or len(tasks) != 4:
+        return errors + ["smoke 任务数量必须为 4"]
+    fixture_sha = manifest_tool._sha256_bytes(manifest_tool.FIXTURE_PATH.read_bytes())
+    if manifest.get("fixture", {}).get("sha256") != fixture_sha:
+        errors.append("smoke 夹具摘要不一致")
+    if topics.check_topics().get("all_ok") is not True:
+        errors.append("冻结主题夹具失效")
+    fixture = {item["id"]: item for item in topics._read_json(manifest_tool.FIXTURE_PATH)["topics"]}
+    seen_topics = set()
+    for index, task in enumerate(tasks, 1):
+        if type(task) is not dict or task.get("order") != index or task.get("route") != "c":
+            errors.append(f"smoke 第 {index} 个任务顺序/路线非法")
+            continue
+        topic = fixture.get(task.get("topic_id"))
+        if topic is None or task.get("topic_id") in seen_topics:
+            errors.append(f"smoke 第 {index} 个任务主题非法")
+            continue
+        seen_topics.add(task["topic_id"])
+        if task.get("budget") != SMOKE_TASK_BUDGET:
+            errors.append(f"smoke 第 {index} 个任务预算非法")
+        if task.get("prompt_sha256") != manifest_tool._sha256_text(topic["prompt"]):
+            errors.append(f"smoke 第 {index} 个任务题面摘要不一致")
+        request = task.get("request")
+        if type(request) is not dict or type(request.get("stu_id")) is not int:
+            errors.append(f"smoke 第 {index} 个任务请求非法")
+            continue
+        contract = request.get("context", {}).get("experiment_contract")
+        try:
+            validate_experiment_contract(contract)
+        except ValueError:
+            errors.append(f"smoke 第 {index} 个任务契约非法")
+            continue
+        if request.get("experiment_spec") != topic["spec"]:
+            errors.append(f"smoke 第 {index} 个任务规格不一致")
+        if list(request.get("experiment_semantic_cases") or {}) != [
+            item["name"] for item in contract["semantic_cases"]
+        ]:
+            errors.append(f"smoke 第 {index} 个任务语义用例绑定不一致")
+    if seen_topics != set(fixture):
+        errors.append("smoke 主题集合不完整")
+    if manifest.get("budget", {}).get("per_task") != SMOKE_TASK_BUDGET \
+            or manifest.get("budget", {}).get("whole_batch") != SMOKE_BATCH_BUDGET:
+        errors.append("smoke 预算口径不一致")
+    pricing = manifest.get("pricing")
+    if (type(pricing) is not dict or pricing.get("status") != "awaiting_user_confirmation"
+            or pricing.get("unit_prices") != {
+                "input_per_million_tokens": None, "output_per_million_tokens": None,
+                "cache_hit_input_per_million_tokens": None, "per_call": None,
+            }):
+        errors.append("smoke 计价口径非法")
+    confirmation = manifest.get("confirmation")
+    if (type(confirmation) is not dict or confirmation.get("execution_allowed") is not False
+            or confirmation.get("confirmed") is not False
+            or confirmation.get("pricing_confirmed") is not False):
+        errors.append("smoke 确认门必须未通过")
+    if [item.get("id") for item in manifest.get("stop_conditions", [])] != [
+        "per_task_budget", "whole_batch_budget", "safety_stop",
+        "infrastructure_event", "user_pause", "c_binding_mismatch",
+    ]:
+        errors.append("smoke 停止条件不一致")
+    candidate = manifest.get("candidate")
+    if (type(candidate) is not dict or type(candidate.get("sha")) is not str
+            or len(candidate["sha"]) != 40 or candidate.get("code_digest") != manifest_tool.runtime_code_digest()):
+        errors.append("smoke 候选摘要不一致")
+    else:
+        try:
+            resolved = manifest_tool._git(["rev-parse", "--verify", f"{candidate['sha']}^{{commit}}"])
+            if resolved != candidate["sha"]:
+                errors.append("smoke 候选 SHA 非法")
+            manifest_tool._git(["merge-base", "--is-ancestor", candidate["sha"], "HEAD"])
+            changed = manifest_tool._git(["diff", "--name-only", candidate["sha"], "HEAD"])
+            for path in changed.splitlines():
+                relative = path.removeprefix("智教慧学-学生端/")
+                if manifest_tool._is_runtime_path(relative):
+                    errors.append(f"smoke 候选后运行时代码变化：{relative}")
+        except ValueError:
+            errors.append("smoke 候选 SHA 不在历史中")
+    if manifest.get("environment", {}).get("agent", {}).get("required_env", {}).get("DEEPSEEK_MODEL") != manifest_tool.MODEL_NAME:
+        errors.append("smoke 模型环境非法")
+    return errors
+
+
+def check_smoke_manifest(path: Path = SMOKE_PATH, *, check_environment: bool = False) -> dict[str, Any]:
+    raw = path.read_bytes()
+    manifest = json.loads(raw.decode("utf-8"))
+    errors = validate_smoke_manifest(manifest)
+    image_matches = None
+    if check_environment:
+        try:
+            image_matches = manifest_tool._image_id() == manifest["environment"]["browser"]["image_id"]
+        except ValueError:
+            errors.append("本机隔离镜像不可用")
+        else:
+            if not image_matches:
+                errors.append("本机隔离镜像摘要不一致")
+    return {
+        "schema": "visual_w14_minimal_smoke_check.v1",
+        "manifest_sha256": manifest_tool._sha256_bytes(raw),
+        "candidate_sha": manifest.get("candidate", {}).get("sha"),
+        "code_digest": manifest.get("candidate", {}).get("code_digest"),
+        "image_matches_local": image_matches,
+        "task_count": len(manifest.get("tasks", [])) if type(manifest.get("tasks")) is list else 0,
+        "manifest_valid": not errors,
+        "execution_allowed": False,
+        "blocking_reasons": ["等待用户确认 C-only 最小闭环付费 smoke", "等待用户确认计价口径、单价与费用上限"],
+        "errors": errors,
+    }
+
+
+async def run_smoke(
+    manifest_path: Path = SMOKE_PATH, *, env_file: Path, agent_port: int, output_dir: Path,
+    pricing_note: str, execute: bool, confirm_paid_smoke: bool, accept_unknown_rmb_cost: bool,
+) -> dict[str, Any]:
+    from dotenv import dotenv_values
+    from app.services import visual_pipeline
+    from app.services import visual_w14_contracts as contracts
+    from tools import visual_w14_paid_run as paid_run
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    errors = validate_smoke_manifest(manifest)
+    if errors:
+        raise ValueError("smoke 清单校验未通过")
+    if not execute:
+        raise ValueError("未提供 --execute，拒绝真实模型调用")
+    if not confirm_paid_smoke:
+        raise ValueError("未确认 C-only 最小闭环付费 smoke，拒绝真实模型调用")
+    if not pricing_note.strip():
+        raise ValueError("缺少计价口径确认说明")
+    if not accept_unknown_rmb_cost:
+        raise ValueError("smoke 单价为空，需显式确认人民币费用未知口径")
+    check = check_smoke_manifest(manifest_path, check_environment=True)
+    if not check["manifest_valid"] or not check["image_matches_local"]:
+        raise ValueError("smoke 清单或镜像预检未通过")
+    env_info = paid_run._configure_paid_env(env_file, agent_port)
+    token = str(dotenv_values(env_file, interpolate=False).get("PLANNING_SERVICE_TOKEN") or "")
+    try:
+        health = paid_run._agent_get(agent_port, "/health", token)
+        version = paid_run._agent_get(agent_port, "/version", token)
+    except Exception:
+        raise ValueError("Agent 健康或版本预检失败") from None
+    if not health:
+        raise ValueError("Agent 未返回健康信息")
+    fixture = _fixture_topics()
+    tasks = manifest["tasks"]
+    results, logs = [], []
+    totals = {"calls": 0, "tokens": 0, "repairs": 0, "unknown_tokens": 0}
+    stop_events, not_started = [], []
+    batch_stop = False
+    for task in tasks:
+        if batch_stop:
+            not_started.append(task["task_id"])
+            continue
+        topic = fixture[task["topic_id"]]
+        contract = task["request"]["context"]["experiment_contract"]
+
+        async def agent_post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+            from app.services.planning_client import PlanningClient
+            client = PlanningClient()
+            return await client._post(
+                path, payload, student=payload["student_id"], timeout=150,
+                max_bytes=240000, label="W14最小闭环",
+            )
+
+        async def browser(html: str, cases: list[dict[str, Any]]):
+            return await visual_pipeline.inspect_browser(html, cases)
+
+        result = await run_c_task(
+            topic, contract, student_id=task["request"]["stu_id"],
+            agent_post=agent_post, browser=browser,
+        )
+        result.update({
+            "task_id": task["task_id"], "order": task["order"],
+            "topic_id": task["topic_id"], "route": "c",
+            "spec_digest": task["spec_digest"],
+        })
+        if result["tokens"] > SMOKE_TASK_BUDGET["tokens"] or result["calls"] > SMOKE_TASK_BUDGET["calls"]:
+            stop_events.append({"stop_id": "per_task_budget", "task_id": task["task_id"]})
+            result["status"] = "failed"
+            result["failure_code"] = result.get("failure_code") or "per_task_budget"
+        results.append(result)
+        for key in ("calls", "tokens", "repairs"):
+            totals[key] += result[key]
+        log = {
+            "schema": "visual_w14_experiment_task.v1",
+            "batch_id": f"w14-min-{manifest['candidate']['sha'][:12]}",
+            "suite": "minimal_smoke",
+            "candidate_sha": manifest["candidate"]["sha"],
+            "source": "workspace",
+            "topic": task["topic_id"],
+            "task_id": task["task_id"],
+            "status": result["status"],
+            "failure_class": result.get("failure_code"),
+            "message_code": result.get("failure_code"),
+            "calls": result["calls"], "tokens": result["tokens"],
+            "repairs": result["repairs"], "supplements": 0,
+            "elapsed_ms": 0,
+            "spec_digest": task["spec_digest"],
+            "evidence_kinds": result["phases"],
+        }
+        log = {key: value for key, value in log.items() if value is not None}
+        contracts.validate_log_record(log)
+        logs.append(log)
+        if totals["calls"] >= SMOKE_BATCH_BUDGET["calls"] or totals["tokens"] >= SMOKE_BATCH_BUDGET["tokens"]:
+            batch_stop = True
+            stop_events.append({"stop_id": "whole_batch_budget", "task_id": task["task_id"]})
+    summary = {
+        "schema": SMOKE_RUN_SCHEMA, "mode": "paid",
+        "manifest_sha256": manifest_tool._sha256_bytes(manifest_path.read_bytes()),
+        "candidate_sha": manifest["candidate"]["sha"], "fixture_sha256": manifest["fixture"]["sha256"],
+        "task_count": len(tasks), "started": len(results), "not_started": not_started,
+        "ready": sum(1 for item in results if item["status"] == "ready"),
+        "all_ready": len(results) == len(tasks) and all(item["status"] == "ready" for item in results),
+        "totals": totals, "stop_events": stop_events,
+        "pricing_note": pricing_note, "accept_unknown_rmb_cost": accept_unknown_rmb_cost,
+        "env": env_info, "agent_version": {key: version.get(key) for key in ("service", "build") if key in version},
+        "tasks": results, "logs": logs,
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "logs.jsonl").write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in logs) + "\n", encoding="utf-8")
+    (output_dir / "results.jsonl").write_text(
+        "\n".join(json.dumps(item, ensure_ascii=False) for item in results) + "\n", encoding="utf-8")
+    (output_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--manifest", type=Path, default=manifest_tool.DEFAULT_MANIFEST_PATH)
+    sub = parser.add_subparsers(dest="command")
+    replay = sub.add_parser("replay")
+    replay.add_argument("--manifest", type=Path, default=manifest_tool.DEFAULT_MANIFEST_PATH)
+    build = sub.add_parser("build-smoke")
+    build.add_argument("--candidate-sha")
+    build.add_argument("--image-id")
+    build.add_argument("--output", type=Path, default=SMOKE_PATH)
+    check = sub.add_parser("check-smoke")
+    check.add_argument("--manifest", type=Path, default=SMOKE_PATH)
+    check.add_argument("--preflight", action="store_true")
+    run = sub.add_parser("run")
+    run.add_argument("--manifest", type=Path, default=SMOKE_PATH)
+    run.add_argument("--env-file", type=Path, required=True)
+    run.add_argument("--agent-port", type=int, default=18081)
+    run.add_argument("--output-dir", type=Path, required=True)
+    run.add_argument("--pricing-note", default="")
+    run.add_argument("--execute", action="store_true")
+    run.add_argument("--confirm-paid-smoke", action="store_true")
+    run.add_argument("--accept-unknown-rmb-cost", action="store_true")
     args = parser.parse_args(argv)
-    report = asyncio.run(replay_minimal_loop(args.manifest))
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.command in (None, "replay"):
+        manifest = args.manifest if args.command == "replay" else manifest_tool.DEFAULT_MANIFEST_PATH
+        report = asyncio.run(replay_minimal_loop(manifest))
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report["all_ready"] else 1
+    if args.command == "build-smoke":
+        manifest = build_smoke_manifest(args.candidate_sha, args.image_id)
+        args.output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps({
+            "written": str(args.output), "candidate_sha": manifest["candidate"]["sha"],
+            "code_digest": manifest["candidate"]["code_digest"], "task_count": len(manifest["tasks"]),
+            "execution_allowed": False,
+        }, ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "check-smoke":
+        report = check_smoke_manifest(args.manifest, check_environment=args.preflight)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report["manifest_valid"] else 1
+    report = asyncio.run(run_smoke(
+        args.manifest, env_file=args.env_file, agent_port=args.agent_port,
+        output_dir=args.output_dir, pricing_note=args.pricing_note,
+        execute=args.execute, confirm_paid_smoke=args.confirm_paid_smoke,
+        accept_unknown_rmb_cost=args.accept_unknown_rmb_cost,
+    ))
+    print(json.dumps({
+        "summary_path": str(args.output_dir / "summary.json"),
+        "started": report["started"], "ready": report["ready"],
+        "totals": report["totals"], "stop_events": report["stop_events"],
+    }, ensure_ascii=False, indent=2))
     return 0 if report["all_ready"] else 1
 
 
