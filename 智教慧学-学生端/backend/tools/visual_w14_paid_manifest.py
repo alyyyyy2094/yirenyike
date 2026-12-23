@@ -173,6 +173,31 @@ def _git(args: list[str]) -> str:
     return result.stdout.rstrip("\n")
 
 
+def _is_runtime_path(relative: str) -> bool:
+    path = relative.replace("\\", "/")
+    if path.startswith("backend/app/") and path.endswith(".py"):
+        return True
+    if path.startswith("backend/tools/") and path.count("/") == 2 and path.endswith(".py"):
+        return True
+    if path.startswith("agents/learning_agent/learning_agent/") and path.endswith(".py"):
+        return True
+    if path in {
+        "backend/tools/fixtures/w14/representative_topics.json",
+        "backend/tools/fixtures/w14/representative_topics.manifest.json",
+        "frontend/tools/visual-action-diagnostics.mjs",
+        "frontend/tools/visual-check.mjs",
+        "frontend/tools/visual-check-layout.mjs",
+        "frontend/src/features/visual-apps/runtime.ts",
+    }:
+        return True
+    return (
+        path.startswith("frontend/tools/visual-isolation/")
+        and path.rsplit("/", 1)[-1] in {
+            "Dockerfile", "Dockerfile.dockerignore", "run.mjs", "chromium-seccomp.json",
+        }
+    )
+
+
 def _runtime_file_list() -> list[Path]:
     files: list[Path] = []
     for root in (PROJECT_ROOT / "backend" / "app", PROJECT_ROOT / "agents" / "learning_agent" / "learning_agent"):
@@ -199,7 +224,10 @@ def _runtime_file_list() -> list[Path]:
         path = PROJECT_ROOT / relative
         if path.is_file():
             files.append(path)
-    return sorted(set(files))
+    return sorted(set(
+        path for path in files
+        if _is_runtime_path(path.relative_to(PROJECT_ROOT).as_posix())
+    ))
 
 
 def runtime_code_digest() -> str:
@@ -654,16 +682,9 @@ def validate_manifest(manifest: Any, fixture: dict[str, Any] | None = None) -> l
                 except ValueError:
                     errors.append("候选 SHA 不是当前 HEAD 的祖先")
                 changed = _git(["diff", "--name-only", candidate["sha"], "HEAD"])
-                runtime_prefixes = (
-                    "backend/app/", "backend/tools/", "agents/learning_agent/learning_agent/",
-                    "frontend/tools/visual", "frontend/src/features/visual-apps/runtime.ts",
-                )
                 for path in changed.splitlines():
                     relative = path.removeprefix("智教慧学-学生端/")
-                    if relative != "backend/tools/fixtures/w14/paid_experiment_manifest.json" and (
-                        any(relative.startswith(prefix) for prefix in runtime_prefixes)
-                        and not relative.startswith("backend/tools/fixtures/")
-                    ):
+                    if _is_runtime_path(relative):
                         errors.append(f"候选之后运行时代码发生变化：{relative}")
                 if runtime_code_digest() != candidate["code_digest"]:
                     errors.append("当前运行时摘要与候选摘要不一致")
@@ -671,10 +692,7 @@ def validate_manifest(manifest: Any, fixture: dict[str, Any] | None = None) -> l
                 for line in status_lines.splitlines():
                     path = line[3:] if len(line) > 3 else line
                     relative = path.removeprefix("智教慧学-学生端/").strip('"')
-                    if (relative.startswith(("backend/app/", "agents/learning_agent/learning_agent/"))
-                            or relative.startswith("frontend/tools/visual")
-                            or relative == "frontend/src/features/visual-apps/runtime.ts"
-                            or (relative.startswith("backend/tools/") and relative.endswith(".py"))):
+                    if _is_runtime_path(relative):
                         errors.append(f"运行时文件有未提交修改：{relative}")
     fixture_info = manifest.get("fixture")
     if (type(fixture_info) is not dict
