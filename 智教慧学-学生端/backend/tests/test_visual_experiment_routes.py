@@ -170,6 +170,35 @@ def test_c_preflight_and_arbitration_adapter_keep_permissions_and_truth():
         routes.c_arbitrate({"bad": True})
 
 
+def test_c_observation_requires_semantic_mapping_and_complete_mismatch_data():
+    spec = visual_teaching_spec.example_teaching_specs()["linear_deque"]
+    actions = [{"action": "push_front", "args": {"value": "A"}}]
+    frozen = [{
+        "name": "deque-terminal",
+        "steps": [{"action": "click", "selector": "#go"}],
+        "expected": {"items": ["A"], "size": 1},
+    }]
+    runs = [{
+        "name": "deque-terminal", "width": 960, "ok": False, "matched": False,
+        "mismatches": [{
+            "index": 1, "key": "items", "expected": '["A"]', "actual": '["B"]',
+        }],
+    }]
+    assert routes.c_observation(spec, {}, frozen, runs) is None
+    observation = routes.c_observation(
+        spec, {"deque-terminal": actions}, frozen, runs,
+    )
+    assert observation["page_matches_test"] is False
+    assert observation["reference_matches_test"] is True
+    assert observation["reference_matches_page"] is False
+    assert observation["invariant_holds"] is True
+    broken = copy.deepcopy(runs)
+    broken[0]["mismatches"][0]["actual"] = "not-json"
+    assert routes.c_observation(
+        spec, {"deque-terminal": actions}, frozen, broken,
+    ) is None
+
+
 def test_request_loop_feedback_uses_fixed_endpoint_and_validates_response():
     class Client:
         def __init__(self, response):

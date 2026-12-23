@@ -779,8 +779,15 @@ def tests_retry_issues(reason):
 
 async def generate(payload, progress=None):
     route = experiment_routes.current_route()
+    c_preflight = None
     if route == "c":
-        raise ValueError("实验路由 C 尚未接线")
+        spec = payload.get("experiment_spec")
+        actions = payload.get("experiment_actions")
+        if "experiment_spec" not in payload or type(actions) is not list:
+            raise ValueError("实验路由 C 缺少冻结教学规格与语义动作")
+        c_preflight = experiment_routes.c_preflight(spec, actions)
+        if not c_preflight["all_hold"]:
+            raise EvidenceIncomplete("实验规格预检未通过")
     client = PlanningClient()
     uid = payload["stu_id"]
     context = dict(payload["context"], preferences=payload.get("preferences", {}))
@@ -1303,6 +1310,7 @@ async def generate(payload, progress=None):
         coverage_diagnostics = []
         b_attempts = []
         b_last_fingerprint = None
+        slot_arbitrations = []
 
         def reference_meta():
             if isinstance(reference, list) and reference:
@@ -1545,6 +1553,13 @@ async def generate(payload, progress=None):
                                                                   screenshots=[r["after"] for r in runs],
                                                                   data_policy=plan["intent"]["data_policy"]),
                                                 _regression=None if static else build_slot_pack(frozen))
+                                if route == "c":
+                                    accepted["verification"]["w14_experiment"] = {
+                                        "spec_digest": c_preflight["spec_digest"],
+                                        "property_count": c_preflight["property_count"],
+                                        "all_hold": c_preflight["all_hold"],
+                                        "arbitrations": copy.deepcopy(slot_arbitrations),
+                                    }
                             if action == "repair":
                                 pending_checks = [c for c in checks if c["status"] == "unknown"]
                                 if pending_checks and supplemental:
@@ -1656,53 +1671,88 @@ async def generate(payload, progress=None):
                         })
                 evidence = {"review": evidence["review"], "examples": frozen.cases,
                             "observed": observed}
-            if route == "b":
+            if route in {"b", "c"}:
                 b_diagnostic = experiment_routes.diagnostic_from_runs(latest_runs)
-                b_observation = (
-                    experiment_routes.loop_observation(
-                        b_diagnostic, fingerprint_changed=fingerprint_changed,
+                if route == "b" or b_diagnostic is not None:
+                    b_observation = (
+                        experiment_routes.loop_observation(
+                            b_diagnostic, fingerprint_changed=fingerprint_changed,
+                        )
+                        if b_diagnostic is not None else
+                        experiment_routes.unknown_observation(fingerprint_changed=fingerprint_changed)
                     )
-                    if b_diagnostic is not None else
-                    experiment_routes.unknown_observation(fingerprint_changed=fingerprint_changed)
-                )
-                b_budget = experiment_routes.remaining_budget(
-                    calls_used=usage["calls"],
-                    tokens_used=usage["tokens"],
-                    repairs_used=usage["repairs"],
-                    repair_limit=repair_limit,
-                    uncertain_tokens=uncertain_tokens,
-                    reserved_tokens=reserved,
-                )
-                b_feedback = await experiment_routes.request_loop_feedback(
-                    client, student=uid, attempts=b_attempts,
-                    observation=b_observation, budget=b_budget,
-                )
-                if b_feedback["stop"]:
-                    stop_reason = {
-                        "budget_exhausted": "budget_insufficient",
-                        "unknown_evidence": "unknown_error",
-                        "fingerprint_unchanged": "repeat_limit_reached",
-                        "repeated_diagnostic": "repeat_limit_reached",
-                        "no_effective_change": "repeat_limit_reached",
-                        "repair_limit": "repeat_limit_reached",
-                    }.get(b_feedback["reason_code"], "unknown_error")
-                    await emit_evidence(
-                        evidence if isinstance(evidence, dict) else {"cases": frozen.cases},
-                        stop_reason=stop_reason, invalid=True,
+                    b_budget = experiment_routes.remaining_budget(
+                        calls_used=usage["calls"],
+                        tokens_used=usage["tokens"],
+                        repairs_used=usage["repairs"],
+                        repair_limit=repair_limit,
+                        uncertain_tokens=uncertain_tokens,
+                        reserved_tokens=reserved,
                     )
-                    if b_feedback["reason_code"] == "budget_exhausted":
-                        error = BudgetExceeded("复验或修复额度不足")
-                        error.reason = stop_reason
-                        error.phase = "browser"
-                        raise error
-                    raise EvidenceIncomplete(f"W14 反馈停止：{b_feedback['reason_code']}")
-                if b_diagnostic is not None:
-                    b_attempts.append(experiment_routes.attempt_from_diagnostic(
-                        b_diagnostic, fingerprint_changed=fingerprint_changed,
-                        patch_effect="repair",
-                    ))
-                if isinstance(evidence, dict):
-                    evidence = experiment_routes.with_loop_feedback(evidence, b_feedback)
+                    b_feedback = await experiment_routes.request_loop_feedback(
+                        client, student=uid, attempts=b_attempts,
+                        observation=b_observation, budget=b_budget,
+                    )
+                    if b_feedback["stop"]:
+                        stop_reason = {
+                            "budget_exhausted": "budget_insufficient",
+                            "unknown_evidence": "unknown_error",
+                            "fingerprint_unchanged": "repeat_limit_reached",
+                            "repeated_diagnostic": "repeat_limit_reached",
+                            "no_effective_change": "repeat_limit_reached",
+                            "repair_limit": "repeat_limit_reached",
+                        }.get(b_feedback["reason_code"], "unknown_error")
+                        await emit_evidence(
+                            evidence if isinstance(evidence, dict) else {"cases": frozen.cases},
+                            stop_reason=stop_reason, invalid=True,
+                        )
+                        if b_feedback["reason_code"] == "budget_exhausted":
+                            error = BudgetExceeded("复验或修复额度不足")
+                            error.reason = stop_reason
+                            error.phase = "browser"
+                            raise error
+                        raise EvidenceIncomplete(f"W14 反馈停止：{b_feedback['reason_code']}")
+                    if b_diagnostic is not None:
+                        b_attempts.append(experiment_routes.attempt_from_diagnostic(
+                            b_diagnostic, fingerprint_changed=fingerprint_changed,
+                            patch_effect="repair",
+                        ))
+                    if isinstance(evidence, dict):
+                        evidence = experiment_routes.with_loop_feedback(evidence, b_feedback)
+                if route == "c":
+                    try:
+                        c_observation = experiment_routes.c_observation(
+                            payload["experiment_spec"],
+                            payload.get("experiment_semantic_cases"),
+                            frozen.cases if frozen is not None else (
+                                cases if isinstance(cases, list) else []),
+                            latest_runs,
+                        )
+                    except ValueError as exc:
+                        raise EvidenceIncomplete("W14 仲裁证据非法") from exc
+                    if c_observation is None:
+                        await emit_evidence(
+                            evidence if isinstance(evidence, dict) else {"cases": frozen.cases},
+                            stop_reason="requires_independent_arbitration", invalid=True,
+                        )
+                        raise EvidenceIncomplete("W14 仲裁证据不足")
+                    c_decision = experiment_routes.c_arbitrate(c_observation)
+                    slot_arbitrations.append(c_decision)
+                    if c_decision["action"] != "repair_page":
+                        fault = c_decision["fault"]
+                        if fault == "infrastructure_error":
+                            stop_reason = "verification_unavailable"
+                        elif fault in (
+                            "test_error", "reference_error", "reference_conflict",
+                            "shared_error", "spec_error", "unknown",
+                        ):
+                            stop_reason = "requires_independent_arbitration"
+                        else:
+                            stop_reason = "unknown_error"
+                        report = dict(evidence) if isinstance(evidence, dict) else {"cases": frozen.cases}
+                        report["w14_arbitration"] = copy.deepcopy(c_decision)
+                        await emit_evidence(report, stop_reason=stop_reason, invalid=True)
+                        raise EvidenceIncomplete(f"W14 仲裁动作：{c_decision['action']}")
                 b_last_fingerprint = fingerprint
             product = await repair(product, evidence, projection=projection_hint(latest_runs))
 
