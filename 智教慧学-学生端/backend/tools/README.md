@@ -11,3 +11,5 @@
 `visual_w14_offline_loop.py`：W14 零付费离线最小闭环夹具。执行三示例规格预检、线性双端队列状态派生场景与九场景已知真值故障矩阵（分母分离）、动作权限门、浏览器诊断契约与 Agent 停止反馈探针，并校验白名单日志；模型调用与令牌固定为 0，不接线生产默认路径。
 
 `visual_w14_topics.py`：W14 四代表主题冻结夹具独立验收工具。校验 `fixtures/w14/representative_topics.json` 与清单摘要、四题 TeachingSpec、14 个语义场景、独立属性与 3 个锦标赛变形关系；只读、零模型、零网络。
+
+`visual_w14_paid_manifest.py`：W14 四题付费运行清单生成与零模型预检工具。`build` 冻结 12 个 A/B/C 请求、C 契约与语义用例绑定、候选摘要、模型/环境、预算、计价口径和停止条件；`check --preflight` 校验清单完整性与本机镜像摘要，保持 `execution_allowed=false` 直到用户确认；不读取模型凭据、不调用模型。
