@@ -525,8 +525,6 @@ async def run_smoke(
     pricing_note: str, execute: bool, confirm_paid_smoke: bool, accept_unknown_rmb_cost: bool,
 ) -> dict[str, Any]:
     from dotenv import dotenv_values
-    from app.services import visual_pipeline
-    from app.services import visual_w14_contracts as contracts
     from tools import visual_w14_paid_run as paid_run
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -545,6 +543,8 @@ async def run_smoke(
     if not check["manifest_valid"] or not check["image_matches_local"]:
         raise ValueError("smoke 清单或镜像预检未通过")
     env_info = paid_run._configure_paid_env(env_file, agent_port)
+    from app.services import visual_pipeline
+    from app.services import visual_w14_contracts as contracts
     token = str(dotenv_values(env_file, interpolate=False).get("PLANNING_SERVICE_TOKEN") or "")
     try:
         health = paid_run._agent_get(agent_port, "/health", token)
