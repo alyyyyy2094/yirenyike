@@ -1,5 +1,5 @@
 # 更新日志
-- 2026-12-24 docs: 基于实际 HEAD、端口和清单摘要核对结果准备最终接续交接。
+- 2026-12-24 fix: 撤销 97f11348 的快照诊断改动，保留历史证据并更正接续记录。
 - 2026-12-24 test: 完成零付费同题盲测夹具并准备新对话主控交接。
 - 2026-12-24 feat: 开放 C 工作台可显式装配统一轨迹，顺序表、AVL、KMP 完成真实浏览器与内存版本对照。
 - 2026-12-24 feat: 离线轨迹支持输入分支、双视图同步和重放恢复，集成 AVL 与 KMP 独立判据及能力缺口分析。
@@ -1614,5 +1614,3 @@
 - 删除历史占位与死代码：GNN 模块（api/gnn、engines/gnn、scripts/train_gnn）、graphrag 占位引擎、kg_extract/build_kg 占位任务、frontend/tree.json（第三方组件库缓存）
 - 清理教师端遗留：teacher 登录分支、班级字段与展示（Dashboard/auth store/API 类型）、ChromaDB 配置、相关注释
 - 删除全部占位路由（learning 4 个、practice 2 个、knowledge 3 个、ai_gateway /recommend、ai /rag/query）与空壳文件（models/schemas/services 的 knowledge、schemas/gnn）
-
-- 2026-12-24 test: 增强 W14 smoke 快照失败诊断。
