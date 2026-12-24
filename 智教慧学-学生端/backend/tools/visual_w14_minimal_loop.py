@@ -472,8 +472,9 @@ async def run_c_task(
         if not _rows_pass(rows, cases):
             detail = _protocol_failure_code(rows) or _deterministic_mismatch_code(rows, cases)
             code = f"repair_insufficient:{detail}" if detail else "repair_insufficient"
-            return outcome("failed", code, {"diagnostics": {"failure_stage": "repair", "first_failure": _first_failure(rows, cases), "issue_payload": copy.deepcopy(issue_payload)}})
+            return outcome("failed", code)
         return outcome("ready", None, {
+            "case_names": [case["name"] for case in cases],
             "snapshot_fields": list(contract["snapshot_fields"]),
         })
     except Exception as exc:
@@ -976,5 +977,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
