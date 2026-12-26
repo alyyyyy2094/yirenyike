@@ -10,6 +10,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 
 from app.services import planning_client, visual_pipeline
+from visual_w14_open_result import record, summarize
 import test_visual_w14_entry_restore_isolation as workspace
 from test_visual_w14_fixed_browser_e2e import _install_real_browser_bridge
 from test_visual_w14_holdout_acceptance import build_model_input, verify_trajectory
@@ -40,7 +41,7 @@ def test_trace_repair(monkeypatch, unchanged):
 
 async def run_repair(monkeypatch, unchanged):
     prompt = build_model_input(QUESTION)["prompt"]
-    phases, reviews = [], []
+    phases, reviews, prompts = [], [], []
     fields = dict(events=dict(kind="array", item_kind="object", meaning="操作记录"),
                   inputs=dict(kind="array", item_kind="string", meaning="操作序号"),
                   index=dict(kind="number", meaning="步号"))
@@ -97,6 +98,8 @@ async def run_repair(monkeypatch, unchanged):
             data = json.loads(user["content"])
             assert "student_id" not in data
             assert "experiment_control_protocol" not in data.get("context", {})
+            if phase in ("compose", "repair"):
+                prompts.append(system["content"])
             answer = respond(phase, data)
             return SimpleNamespace(content=json.dumps(answer, ensure_ascii=False),
                                    prompt_tokens=10, completion_tokens=5)
@@ -127,6 +130,13 @@ async def run_repair(monkeypatch, unchanged):
             raise failures[0]
         assert requests == phases
         assert reviews and "fenwick_update_path_mismatch:step=1" in reviews[0], phases
+        runs = [call for call in log["calls"] if not call["discover"]]
+        original = fixed_page(prompt, TRACE, faulty=True)
+        first = record("c", prompts[0], original, visual_pipeline.bundle_trace(original),
+                       runs[0]["cases"], runs[0]["raw_observations"],
+                       observed_digest=runs[0]["artifact_digest"], violations=reviews[0])
+        assert first["entry"] and first["bundled"] and first["offered"]
+        assert first["status"] == "semantic_failed"
         if unchanged:
             assert phases == ["plan", "compose", "tests", "review", "repair"]
             assert result["status"] == "failed"
@@ -136,7 +146,6 @@ async def run_repair(monkeypatch, unchanged):
         assert result["status"] == "ready", (result, phases, reviews)
         assert phases == ["plan", "compose", "tests", "review", "repair", "review"]
         assert not reviews[1]
-        runs = [call for call in log["calls"] if not call["discover"]]
         assert len(runs) == 2 and runs[0]["cases"] == runs[1]["cases"]
         base = f"/a/{result['slots'][0]['app_id']}/versions/1"
         detail = (await env.client.get(base)).json()
@@ -157,4 +166,13 @@ async def run_repair(monkeypatch, unchanged):
         rows = await visual_pipeline.inspect_browser(restored["artifact"]["html"], [replay])
         assert not audit({"runs": rows})
         env.user["id"] = workspace.STUDENT_B
-        assert (await env.client.get(base)).status_code == 404
+        denied = (await env.client.get(base)).status_code == 404
+        assert denied
+        final = record("c", prompts[1], original.replace("i<size", "i<=size", 1), html,
+                       runs[1]["cases"], runs[1]["raw_observations"],
+                       observed_digest=runs[1]["artifact_digest"], violations=reviews[1],
+                       restored=all(row["matched"] for row in rows), saved=persisted == snapshot,
+                       isolated=denied)
+        summary = summarize([[first, final]])
+        assert summary["tasks"] == summary["complete"] == summary["bundled"] == 1
+        assert summary["first_complete"] == summary["fallback"] == 0

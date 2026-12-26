@@ -726,6 +726,7 @@ def _install_real_browser_bridge(monkeypatch):
         assert isinstance(cases, list), "浏览器用例非法"
         entry = {
             "source": "direct_visual_check_stdout",
+            "artifact_digest": pipeline.digest(request["html"]),
             "discover": bool(request.get("discover")),
             "cases": copy.deepcopy(cases),
             "case_count": len(cases),
