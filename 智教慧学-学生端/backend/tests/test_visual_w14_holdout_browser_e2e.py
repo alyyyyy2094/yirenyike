@@ -22,8 +22,7 @@ PAGE = """
 const size = 容量
 const commands = 操作序列
 const initial = {events:[{op:'init',state:{tree:Array(size).fill(0)}}]}
-function calculate(previous, index) {
-  const command = commands[index]
+function calculate(previous, index, command = commands[index]) {
   if (!command) return
   const [op,a,b] = command
   const tree = previous.tree.slice()

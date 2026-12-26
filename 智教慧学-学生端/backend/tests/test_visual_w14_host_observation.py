@@ -28,12 +28,13 @@ playTrace({
 """
 
 
-def read_frames(rows, count):
-    """提取连续点击用例的宿主快照。缺帧和截断不得进入算法判定。"""
+def read_frames(rows, count, *, positions=None):
+    """核对采样顺序与每次操作后的运行时游标。缺帧和截断不得进入算法判定。"""
     desktop, = [row for row in rows if row["width"] == 960]
     trace = desktop.get("trace") or []
     if len(trace) != count + 1:
         raise pipeline.EvidenceIncomplete("缺少逐步快照")
+    positions = range(count + 1) if positions is None else positions
     frames = []
     for index, sample in enumerate(trace):
         try:
@@ -41,7 +42,7 @@ def read_frames(rows, count):
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
             raise pipeline.EvidenceIncomplete(f"第 {index} 步快照缺失或截断") from exc
         if (not isinstance(frame, dict) or sample.get("index") != index
-                or frame.get("index") != index):
+                or frame.get("index") != positions[index]):
             raise pipeline.EvidenceIncomplete(f"第 {index} 步快照错位")
         frames.append(frame)
     return frames

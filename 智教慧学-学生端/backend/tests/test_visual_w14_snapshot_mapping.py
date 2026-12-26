@@ -58,7 +58,7 @@ def observe(frames, fields, mapping, required):
 
 
 # 固定页面只上报当前值，字段名与声明由页面提供。保留同类型的无关数组。
-SCRIPT = """
+PACK = """
 function pack(event) {
   return {
     ACTION: event.op, PARAMS: event.args ?? null, STATUS: event.result ?? null,
@@ -66,7 +66,8 @@ function pack(event) {
     SUM: event.state.range_sum ?? null, offsets: event.state.tree.map((_,i) => i+1)
   }
 }
-let cursor = 0
+"""
+SCRIPT = PACK + """let cursor = 0
 </script><script>
 playTrace({
   initial: pack(initial.events[0]),
@@ -82,7 +83,7 @@ playTrace({
 """
 
 
-def artifact(prompt, keys, faulty=False):
+def artifact(prompt, keys, faulty=False, *, script=SCRIPT):
     action, params, status, nodes, path, total = keys
     fields = {
         action: dict(kind="string", meaning="当前操作"),
@@ -96,7 +97,6 @@ def artifact(prompt, keys, faulty=False):
         "inputs": dict(kind="array", item_kind="string", meaning="历史输入"),
         "index": dict(kind="number", meaning="当前步号"),
     }
-    script = SCRIPT
     for placeholder, key in zip(("ACTION", "PARAMS", "STATUS", "NODES", "PATH", "SUM"), keys, strict=True):
         script = script.replace(placeholder, key)
     html = fixed_page(prompt, script, faulty, history=False)
