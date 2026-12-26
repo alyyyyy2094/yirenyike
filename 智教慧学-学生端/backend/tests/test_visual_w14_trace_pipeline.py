@@ -171,6 +171,8 @@ async def run_workspace(monkeypatch, name, route):
     async def post(self, path, payload, **kwargs):
         phase = path.rsplit("/", 1)[-1]
         phases.append(phase)
+        expected = "playTrace" if route == "c" and phase == "compose" else None
+        assert payload["context"].get("experiment_control_protocol") == expected
         usage = {"prompt_tokens": 10, "completion_tokens": 5}
         if phase == "plan":
             slot = dict(workspace.slot(schema), form=title, required_actions=["执行与回退"],

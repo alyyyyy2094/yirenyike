@@ -863,6 +863,9 @@ async def generate(payload, progress=None):
     uid = payload["stu_id"]
     context = dict(payload["context"], preferences=payload.get("preferences", {}))
     context.pop("experiment_contract", None)
+    # 能力仅由后端按路由授予，不继承来源材料中的同名标记。
+    if context.get("experiment_control_protocol") == "playTrace":
+        context.pop("experiment_control_protocol")
     if route == "c" and fixed_cases is None:
         context.pop("experiment_control_protocol", None)
     if experiment_contract is not None:
@@ -957,6 +960,11 @@ async def generate(payload, progress=None):
                     if fixed_cases is not None:
                         safe_context["experiment_control_protocol"] = visual_spec_cases.CONTROL_PROTOCOL
             request["context"] = safe_context
+        slot = request.get("slot") or {}
+        if (open_workspace and phase in {"compose", "repair"} and slot.get("delivery") == "canvas"
+                and slot.get("state_schema") not in TRAVERSAL_SCHEMAS
+                and slot.get("state_schema") != "shared.stack.v1"):
+            request["context"] = dict(request["context"], experiment_control_protocol="playTrace")
         return request
 
     async def report_budget(phase, reason, *, estimate=0, reserve=0,
@@ -1205,7 +1213,7 @@ async def generate(payload, progress=None):
             await stage("repairing")
             reserve = review_projection(current, projection)
             try:
-                fixed = await call("repair", _reserve=reserve, artifact=current, issues=issues, **common)
+                fixed = await call("repair", _reserve=reserve, artifact=source_product, issues=issues, **common)
                 # 浏览器已给出差异时，只改标题也应走原有的有界重写路径，保留冻结用例。
                 if execution_fingerprint(fixed) != execution_fingerprint(current):
                     return fixed
@@ -1216,7 +1224,7 @@ async def generate(payload, progress=None):
             if usage["repairs"] >= repair_limit:
                 raise ValueError("修复未产生有效变更")
             usage["repairs"] += 1
-            return await call("repair", _reserve=reserve, artifact=current,
+            return await call("repair", _reserve=reserve, artifact=source_product,
                               issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
 
         async def rewrite_after_missing_initial(current, issues, projection=None):
@@ -1493,6 +1501,8 @@ async def generate(payload, progress=None):
                 raise ValueError("制品与计划不一致")
             if frozen_contract is not None and not same_value(state_contract(product), frozen_contract):
                 raise ValueError("修复不得改写状态表示契约")
+            # 只向修复端回传原片段。指纹、检查和保存均使用装配后的制品。
+            source_product = product
             if open_workspace:
                 product = dict(product, html=bundle_trace(product["html"]))
             html = product["html"]
@@ -1547,7 +1557,7 @@ async def generate(payload, progress=None):
                         if missing_initial_rewritten:
                             raise EvidenceIncomplete("初始化缺失：完整重写后仍无法读取初态")
                         missing_initial_rewritten = True
-                        product = await rewrite_after_missing_initial(product, {
+                        product = await rewrite_after_missing_initial(source_product, {
                             "error": "请检查初始化异常，确保存在可操作控件，并在首次渲染立即上报受限快照。",
                             "observed": initial}, projection=projection_hint())
                         continue
@@ -1764,6 +1774,7 @@ async def generate(payload, progress=None):
                         review_projection(product, {"cases": frozen.cases, "runs": latest_runs}))
                 # 只增加测试，原制品原样复跑一次；后续再次缺证据直接停止。
                 seen.remove(fingerprint)
+                product = source_product
                 continue
             if action != "repair":
                 raise EvidenceIncomplete("缺少可执行的诊断结论")

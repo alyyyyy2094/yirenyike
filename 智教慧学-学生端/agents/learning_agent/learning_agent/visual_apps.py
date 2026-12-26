@@ -353,6 +353,18 @@ _BUILD_EXAMPLE = (
     '"html":"<button id=\\"step\\">执行一次操作</button><output id=\\"out\\">就绪</output>"}'
 )
 
+_MANUAL_EVENTS = """脚本加载并完成首次渲染后必须立即调用 LearningUI.stateChanged(完整初始快照)，不得等待首次点击才上报；事件绑定、状态变量与函数必须在同一脚本作用域内可访问，禁止初始化阶段抛出异常或留下未定义引用。提供复位控件。对模拟器每次入队、插入等都是一次完整操作，result 是可直接复算的操作结果。默认示例须可复现，禁止初始化时使用随机值。算法应提供明确的终态、原始输入和可核查的结果字段。自行实现真实算法，初始和每次操作后立即LearningUI.stateChanged(snapshot)，对象含可验证变量与结果，禁止传递DOM或代码。
+LearningUI.on("restore",snapshot=>{...})接收宿主持久化快照：按 snapshot_fields 恢复全部状态、输入与显示后，立即调用 LearningUI.stateChanged(恢复后的完整快照) 重新上报（包含未变化字段）；恢复后的快照必须与恢复前一致，不得只重绘不上报。"""
+
+_TRACE_EVENTS = """
+确定性逐步交互可用统一运行时。提供 id 为 next、back、reset 的按钮。在独立无属性脚本首句写
+<script>playTrace({initial,read,applyInput},render)</script>，仅调用一次，不复制运行时。依赖在前一个脚本定义。
+initial 是初态对象。read() 返回单次输入字符串（最多64字符）；applyInput(state,input) 纯计算新状态，禁止副作用，最多255次操作。
+render(snapshot) 只负责显示和同步控件。snapshot_fields 同时声明 index 数字和 inputs 字符串数组，由运行时维护。
+运行时绑定上述按钮、重放历史、恢复并上报完整快照，不重复绑定或主动上报。默认示例可复现，不用随机值。快照不含 DOM 或代码。仍须实现真实算法、result 和题目所需控件。
+无法满足全部操作或恢复要求时保留手写方式：自行绑定事件，首次渲染、每次操作及 restore 恢复后立即用 LearningUI.stateChanged 上报完整快照。
+"""
+
 _BUILD = """输出一个严格 JSON 对象，顶层只含 title、snapshot_fields 和 html；仅共享栈再加 shared_stack。无 Markdown，不加字段，也不输出解释。
 交互应用须先声明快照顶层可验证字段的表示契约 snapshot_fields，再按契约写代码。最短正例（字段名与 HTML 可按题意替换，结构必须完整且能通过校验）：
 """ + _BUILD_EXAMPLE + """
@@ -383,8 +395,7 @@ _BUILD = """输出一个严格 JSON 对象，顶层只含 title、snapshot_field
 可自由创造SVG、Canvas、DOM或组合实验，按目标选择空间结构和表现。流程图要画出有向连线、判断与分支，不能以列表替代。每次操作即时标亮完整路径并保留到下一次操作，给经过的节点和有向边加 active 类及语义 id，用可读的状态栏解释判断结果。
 动画支持暂停、调速、复位。逐步运行的算法必须在快照里包含 done 布尔值，终态禁用下一步，还需提供可立即执行至终态的按钮，便于对照最终结果。参数可调整，确保小规模例子16次操作内可达关键边界，实验有输入校验、操作反馈和复位。步骤可前后导航。键盘可用，文字解释图形，适配320px与桌面及深浅色。窄屏压缩顶部说明，在操作控件旁持续显示操作反馈；拒绝操作时也要让学生在当前视口直接看到具体原因，不能只追加到下方日志。禁止根容器或子元素超出视口宽度：不得使用固定宽度超过320px、负外边距或未裁剪的绝对定位；表格、日志、长文本与代码区使用 max-width:100% 和 overflow-wrap:anywhere，窄屏允许换行，页面不得出现横向滚动。
 禁止外链、网络、浏览器存储、跨窗、动态执行、下载、表单和导航。不得使用parent、top、opener、location等浏览器全局对象名作局部变量或状态字段，函数用箭头表达式。使用稳定唯一控件id，仅用英文字母开头及字母数字下划线。状态仅用JSON，大小控制在8KiB内。
-严格遵守 convention，在界面明确展示所选约定。可操作节点应有稳定的英文 id。根据 acceptance 复算微型实验，默认载入其中的数据。快照中用 result 字段表示当前可见的核心算法结果（数值或简短序列，不能只是判断成功），原始输入及其他可恢复字段另存。仅对有明确运行终点的分步算法声明 done，持续交互模拟器不得把单次操作结束当成整个算法完成。可分步的算法应始终有 id=runAll 的按钮，在一次点击内同步计算并立即渲染终态，不使用定时器来实现此按钮。脚本加载并完成首次渲染后必须立即调用 LearningUI.stateChanged(完整初始快照)，不得等待首次点击才上报；事件绑定、状态变量与函数必须在同一脚本作用域内可访问，禁止初始化阶段抛出异常或留下未定义引用。提供复位控件。对模拟器每次入队、插入等都是一次完整操作，result 是可直接复算的操作结果。默认示例须可复现，禁止初始化时使用随机值。算法应提供明确的终态、原始输入和可核查的结果字段。自行实现真实算法，初始和每次操作后立即LearningUI.stateChanged(snapshot)，对象含可验证变量与结果，禁止传递DOM或代码。
-LearningUI.on("restore",snapshot=>{...})接收宿主持久化快照：按 snapshot_fields 恢复全部状态、输入与显示后，立即调用 LearningUI.stateChanged(恢复后的完整快照) 重新上报（包含未变化字段）；恢复后的快照必须与恢复前一致，不得只重绘不上报。LearningUI.on("pause",()=>{...})停止播放。不能写测试专用逻辑。
+严格遵守 convention，在界面明确展示所选约定。可操作节点应有稳定的英文 id。根据 acceptance 复算微型实验，默认载入其中的数据。快照中用 result 字段表示当前可见的核心算法结果（数值或简短序列，不能只是判断成功），原始输入及其他可恢复字段另存。仅对有明确运行终点的分步算法声明 done，持续交互模拟器不得把单次操作结束当成整个算法完成。可分步的算法应始终有 id=runAll 的按钮，在一次点击内同步计算并立即渲染终态，不使用定时器来实现此按钮。""" + _MANUAL_EVENTS + """LearningUI.on("pause",()=>{...})停止播放。不能写测试专用逻辑。
 """
 
 _COMPOSE_RETRY = """本次是结构重试：上次输出未通过制品结构校验，必须重新输出完整对象，不得沿用或修剪上次的错误结构。
@@ -577,6 +588,11 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         and isinstance(request.context, dict)
         and request.context.get("experiment_control_protocol") == "w14_controls_v1"
     )
+    trace_protocol = (phase in {"compose", "repair"} and request.mode == "explicit"
+            and request.source.get("kind") == "workspace" and request.previous is None
+            and experiment_contract is None and slot.delivery == "canvas"
+            and isinstance(request.context, dict)
+            and request.context.get("experiment_control_protocol") == "playTrace")
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
     loop_feedback = None
     edit_brief = None
@@ -648,9 +664,10 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
 涉及多个视图时，修复根因并同步关联视图。禁止针对用例分支。不要输出解释。
 如必须重写，则按以下完整制品规范输出，不能同时返回 changes。""" + _BUILD
             data = {"issues": data.pop("issues", {}), **data}
+        initial_report = "上报完整初态（使用运行时时由其自动完成）" if trace_protocol else "LearningUI.stateChanged(完整初态快照)"
         prompt += ("优先定位 issues 中 first_failure 的错误，逐条检查缺失或类型错误的键。"
                    "禁止原样返回。不允许更改原控件、状态键或验证输入；修复真实逻辑与实际快照。"
-                   "若修复简报的 observed_summary 显示 has_initial=false 或带 observed_error，先修复脚本初始化、语法或作用域错误，确保首屏立即 LearningUI.stateChanged(完整初态快照)；不得原样返回。"
+                   f"若修复简报的 observed_summary 显示 has_initial=false 或带 observed_error，先修复脚本初始化、语法或作用域错误，确保首屏立即 {initial_report}；不得原样返回。"
                    "仅修复 issues 指出的问题，不得改动未指出的既有算法、控件事件、复位恢复或状态语义；"
                    + ("本次直接返回完整制品对象，不要返回 changes 补丁，避免无关重写。"
                       if control_protocol else "优先局部补丁，避免无关重写。")
@@ -671,8 +688,10 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         if (isinstance(request.issues, list) and request.issues
                 and isinstance(request.issues[0], str)
                 and "初始化缺失兜底" in request.issues[0]):
+            if not trace_protocol:
+                initial_report = "LearningUI.stateChanged(完整初始快照)"
             prompt += ("本次是初始化缺失后的完整重写兜底：必须从头重写完整 HTML 制品，不得返回旧 HTML 或仅做局部替换；"
-                       "确保脚本无语法错误、作用域错误和初始化异常，加载完成首次渲染后立即 LearningUI.stateChanged(完整初始快照)，"
+                       f"确保脚本无语法错误、作用域错误和初始化异常，加载完成首次渲染后立即 {initial_report}，"
                        "并保留原有控件 id、状态契约与验收要求。")
         if control_protocol:
             prompt += ("本次修复必须返回完整制品对象，不要返回 changes；保留原有控件 id、复位/恢复、snapshot_fields 形状与冻结用例，"
@@ -814,6 +833,10 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
             "页面只使用本地安全 HTML/JS 片段，禁止 html/head/body/a/link/iframe/object/embed/form 标签、"
             "外部 src/href、文档声明与 eval/Function/location/parent/top/opener/postMessage 等接口。"
         )
+    # 在修复分支重建提示后统一替换手写事件说明，避免同时要求两套状态管理。
+    if trace_protocol:
+        prompt = prompt.replace(_MANUAL_EVENTS, _TRACE_EVENTS)
+        data["context"].pop("experiment_control_protocol", None)
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],

@@ -1537,6 +1537,7 @@ async def _open_shared_stack(monkeypatch, variant):
         phase = path.rsplit("/", 1)[-1]
         stages.append(phase)
         assert "experiment_contract" not in payload["context"]
+        assert "experiment_control_protocol" not in payload["context"]
         usage = {"prompt_tokens": 10, "completion_tokens": 5}
         if phase == "plan":
             assert payload["instruction"] == instruction
@@ -1582,10 +1583,19 @@ async def _open_shared_stack(monkeypatch, variant):
         assert "w14_experiment" not in verification
 
 
-def test_open_workspace_unmapped_topic_keeps_model_tests(monkeypatch):
+@pytest.mark.parametrize("route", ["a", "b", "c"])
+def test_open_workspace_unmapped_topic_keeps_model_tests(monkeypatch, route):
     async def run():
         calls = []
-        async with environment(monkeypatch, route="c", model=model_handler(calls), browser=browser_ok()) as env:
+        generate = pipeline.generate
+
+        async def forward(payload, *args, **kwargs):
+            if route != "c":
+                payload["context"]["experiment_control_protocol"] = "playTrace"
+            return await generate(payload, *args, **kwargs)
+
+        async with environment(monkeypatch, route=route, generate=forward,
+                               model=model_handler(calls), browser=browser_ok()) as env:
             async with env.session() as db:
                 await seed_workspace(db, STUDENT_A, "open-other", INSTRUCTION)
                 await db.commit()
@@ -1595,5 +1605,9 @@ def test_open_workspace_unmapped_topic_keeps_model_tests(monkeypatch):
             result = (await env.client.get(f"/a/jobs/{job}")).json()
             assert result["status"] == "ready"
             assert [c["phase"] for c in calls] == ["plan", "compose", "tests", "review"]
+
+            for call in calls:
+                protocol = call["payload"]["context"].get("experiment_control_protocol")
+                assert protocol == ("playTrace" if route == "c" and call["phase"] == "compose" else None)
 
     asyncio.run(run())

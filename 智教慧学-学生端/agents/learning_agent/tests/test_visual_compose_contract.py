@@ -115,6 +115,27 @@ class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
             )
         return exc, transport, joined
 
+    async def test_trace_messages(self):
+        options = dict(mode="explicit", source={"kind": "workspace"},
+                       context={"experiment_control_protocol": "playTrace"})
+        product = dict(title="合成操作实验", html=HTML, snapshot_fields={})
+        for phase in ("compose", "repair"):
+            extra = {} if phase == "compose" else dict(
+                artifact=product, issues={"error": "按钮反馈不清晰"})
+            for override in ({}, {"context": {}}, {"mode": "auto"}, {"source": {"kind": "question"}}):
+                with self.subTest(phase=phase, override=override):
+                    request = make_request(**{**options, **override, **extra})
+                    transport = ScriptedTransport(dict(product, html=HTML.replace("就绪", "准备就绪")))
+                    await run_app(settings(), phase, request, transport=transport)
+                    prompt, = transport.prompts
+                    self.assertEqual(prompt.count("<script>playTrace("), int(not override))
+                    self.assertEqual("脚本加载并完成首次渲染后" in prompt, bool(override))
+                    if not override:
+                        self.assertIn("runAll", prompt)
+                        self.assertNotIn("立即 LearningUI.stateChanged(", prompt)
+                        self.assertNotIn("experiment_control_protocol", transport.sent[0]["context"])
+                        self.assertEqual(request.context["experiment_control_protocol"], "playTrace")
+
     async def test_prompt_example_validates_and_old_prompt_contradictions_fail(self):
         valid = {
             "title": "合成示例",

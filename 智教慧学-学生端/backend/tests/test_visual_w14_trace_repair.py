@@ -44,6 +44,8 @@ async def run_repair(monkeypatch, unchanged):
     async def post(self, path, payload, **kwargs):
         phase = path.rsplit("/", 1)[-1]
         phases.append(phase)
+        protocol = payload["context"].get("experiment_control_protocol")
+        assert protocol == ("playTrace" if phase in ("compose", "repair") else None)
         if phase == "plan":
             slot = dict(workspace.slot(SCHEMA), form="树状数组", required_actions=["下一步"],
                         acceptance=[dict(id="a", check="逐步核验树节点、更新路径与区间和")])
@@ -56,7 +58,7 @@ async def run_repair(monkeypatch, unchanged):
             else:
                 assert payload["issues"]["review"]["checks"][0]["reason"] == REASON
                 current = payload["artifact"]["html"]
-                assert current.count("function playTrace(") == 1 and current.count("i<size") == 1
+                assert current == fixed_page(prompt, TRACE, faulty=True) and current.count("i<size") == 1
                 # 对实际收到的制品作一次局部修改。反例重交未装配的原片段，装配后应命中重复检测。
                 page = (fixed_page(payload["instruction"], TRACE, faulty=True) if unchanged
                         else current.replace("i<size", "i<=size", 1))
