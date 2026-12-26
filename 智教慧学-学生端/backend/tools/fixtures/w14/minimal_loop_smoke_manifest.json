@@ -5,9 +5,9 @@
   "status": "awaiting_user_confirmation",
   "scope": "W14 C-only 最小闭环付费 smoke：4 个代表主题各 1 次；最多 8 次调用；不是 12 任务 A/B/C 矩阵，不是正式 80 题。",
   "candidate": {
-    "sha": "6970e737d078fa49f7328379914e96593267478f",
+    "sha": "1c656e9a20792e378c8a7af10bcf8441ae13e48a",
     "branch": "feature/generated-ui-v1",
-    "code_digest": "963349cbb6d3c4b39c3484ee70b988b8fcec7c05c347db0b20514e8c15336e62"
+    "code_digest": "dacfefdbe3a3e2aa6fd20e65ff45b136fce5d3247ae1c6b4b9ee3cd65394d726"
   },
   "fixture": {
     "path": "智教慧学-学生端/backend/tools/fixtures/w14/representative_topics.json",
