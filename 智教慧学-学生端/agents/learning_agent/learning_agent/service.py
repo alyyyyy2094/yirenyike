@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import hmac
 import json
 import logging
@@ -24,7 +25,7 @@ from .goal_understanding import (
     GoalUnderstandContext, GoalUnderstandInput, GoalUnderstandRun, GoalUnderstandingAgent,
 )
 from .llm_diagnosis import DiagnosisContext, DiagnosisModelInput, DiagnosisRun, LlmDiagnosisAgent
-from .llm_planning import DeepSeekTransport, SharedModelClient
+from .llm_planning import DeepSeekTransport, ModelOutputRejected, SharedModelClient
 from .llm_tutoring import LlmTutoringAgent, TutoringContext, TutoringModelInput, TutoringRun
 from .local_replanning import LlmLocalReplanner, LocalReplanContext, LocalReplanInput, LocalReplanRun
 from .metrics import record_route, record_route_cache, record_route_path, render_metrics
@@ -361,9 +362,20 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
             if exc.completion_tokens is not None:
                 headers["X-Visual-Completion-Tokens"] = str(exc.completion_tokens)
             raise HTTPException(503, "教学应用模型输出不符合协议", headers=headers) from None
-        except (RoleRejected, ValueError):
-            logger.warning("visual_app_failed phase=%s", phase)
-            raise HTTPException(503, "教学应用模型暂不可用或未返回有效结果。") from None
+        except (RoleRejected, ValueError) as exc:
+            code = exc.code if isinstance(exc, RoleRejected) else None
+            allowed = ("MODEL_BUSY", "MODEL_TIMEOUT", "MODEL_UNAVAILABLE", "MODEL_INCOMPLETE",
+                       "MODEL_RESPONSE_INVALID", "MODEL_RESPONSE_TOO_LARGE", "MODEL_EMPTY_OUTPUT")
+            if not isinstance(code, str) or (code not in allowed and not re.fullmatch(
+                    r"MODEL_HTTP_[345][0-9]{2}", code)):
+                code = "UNCLASSIFIED"
+            headers = {"X-Visual-Failure": code}
+            if isinstance(exc, ModelOutputRejected):
+                for name, count in (("Prompt", exc.prompt_tokens), ("Completion", exc.completion_tokens)):
+                    if type(count) is int and 0 <= count <= 2**53 - 1:
+                        headers[f"X-Visual-{name}-Tokens"] = str(count)
+            logger.warning("visual_app_failed phase=%s category=%s", phase, code)
+            raise HTTPException(503, "教学应用模型暂不可用或未返回有效结果。", headers=headers) from None
 
     @app.post("/visual-experiment/loop-feedback")
     async def visual_loop_feedback(payload: visual_loop_experiment.LoopFeedbackRequest,

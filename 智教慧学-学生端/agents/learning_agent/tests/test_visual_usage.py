@@ -86,6 +86,52 @@ class VisualInvalidUsageTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("X-Visual-Completion-Tokens", response.headers)
         self.assertNotIn("上游连接哨兵", response.text)
 
+    async def test_model_failures_keep_only_verified_counts(self):
+        sentinel = "上游私密正文"
+        cases = [
+            (httpx.ReadTimeout(sentinel), "MODEL_TIMEOUT", None, None),
+            (httpx.ConnectError(sentinel), "MODEL_UNAVAILABLE", None, None),
+            (httpx.Response(429, json={"error": sentinel, "usage": {"prompt_tokens": 6}}),
+             "MODEL_HTTP_429", None, None),
+            (httpx.Response(200, json={"choices": [{"finish_reason": "length"}],
+                                       "usage": {"prompt_tokens": 17, "completion_tokens": 9}}),
+             "MODEL_INCOMPLETE", "17", "9"),
+            (httpx.Response(200, json={"choices": [], "usage": {"prompt_tokens": True,
+                                                                  "completion_tokens": 0}}),
+             "MODEL_RESPONSE_INVALID", None, "0"),
+            (httpx.Response(200, json={"choices": [{"finish_reason": "stop",
+                                                    "message": {"content": ""}}],
+                                       "usage": {"prompt_tokens": MAX_TOKENS + 1}}),
+             "MODEL_EMPTY_OUTPUT", None, None),
+        ]
+        for outcome, category, prompt, completion in cases:
+            def handle(request):
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as upstream:
+                with self.subTest(category=category), self.assertLogs(level="WARNING") as logs, patch(
+                    "learning_agent.llm_planning.SharedModelClient.get", return_value=upstream
+                ):
+                    response = await self.client.post("/visual-apps/plan", json=self.body)
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.headers.get("X-Visual-Failure"), category)
+                    self.assertNotIn("X-Visual-Error", response.headers)
+                    self.assertEqual(response.headers.get("X-Visual-Prompt-Tokens"), prompt)
+                    self.assertEqual(response.headers.get("X-Visual-Completion-Tokens"), completion)
+                    self.assertNotIn(sentinel, str(logs.output) + response.text + str(response.headers))
+
+    async def test_untrusted_error_code_is_redacted(self):
+        from learning_agent.shared import RoleRejected
+        with self.assertLogs(level="WARNING") as logs, patch(
+            "learning_agent.visual_apps.DeepSeekTransport.complete",
+            side_effect=RoleRejected("MODEL_HTTP_401-private", "private"),
+        ):
+            response = await self.client.post("/visual-apps/plan", json=self.body)
+        self.assertEqual(response.headers.get("X-Visual-Failure"), "UNCLASSIFIED")
+        self.assertNotIn("private", str(logs.output) + response.text + str(response.headers))
+
     async def test_success_does_not_expose_usage_headers(self):
         slot = dict(
             id="s1", section_id="main", delivery="canvas", form="操作实验",

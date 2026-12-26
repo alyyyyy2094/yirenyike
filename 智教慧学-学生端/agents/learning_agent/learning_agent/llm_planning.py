@@ -108,6 +108,15 @@ class Completion:
     prompt_sha256: str | None = None
 
 
+class ModelOutputRejected(RoleRejected):
+    """上游已返回成功状态，但内容不可用。只保留可核实的计数。"""
+
+    def __init__(self, code, message, usage):
+        super().__init__(code, message)
+        self.prompt_tokens = _token_count(usage.get("prompt_tokens"))
+        self.completion_tokens = _token_count(usage.get("completion_tokens"))
+
+
 def _token_count(value):
     return value if type(value) is int and value >= 0 else None
 
@@ -244,9 +253,7 @@ class DeepSeekTransport:
                             attempt += 1
                             continue
                         if response.status_code != 200:
-                            body = (await response.aread()).decode("utf-8", errors="replace")[:800]
-                            logger.error("model_stream_http_error status=%s body=%s",
-                                         response.status_code, body.replace("\n", " ")[:800])
+                            logger.error("model_stream_http_error status=%s", response.status_code)
                             raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应")
                         reason = None
                         usage = {}
@@ -300,6 +307,7 @@ class DeepSeekTransport:
         prompt_sha256 = _prompt_sha256(messages)
         # 共享 provider 复用连接；测试或单次调用仍可注入 client。
         client, owned = await self._client()
+        usage = {}
         attempt = 0
         retry_limit = self.settings.max_retries if retries is None else max(0, int(retries))
         try:
@@ -322,20 +330,20 @@ class DeepSeekTransport:
                         attempt += 1
                         continue
                     if response.status_code != 200:
-                        logger.error("model_http_error status=%s body=%s",
-                                     response.status_code, response.text[:800].replace("\n", " "))
+                        logger.error("model_http_error status=%s", response.status_code)
                         raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应；未采纳任何安排")
                     break
                 if len(response.content) > 1_000_000:
                     raise RoleRejected("MODEL_RESPONSE_TOO_LARGE", "模型响应超过容量限制")
                 data = response.json()
+                if isinstance(data.get("usage"), dict):
+                    usage = data["usage"]
                 choice = data["choices"][0]
                 if choice.get("finish_reason") != "stop":
-                    raise RoleRejected("MODEL_INCOMPLETE", "模型结果未完整结束，不能采纳")
+                    raise ModelOutputRejected("MODEL_INCOMPLETE", "模型结果未完整结束，不能采纳", usage)
                 content = choice["message"]["content"]
                 if not isinstance(content, str) or not content.strip():
-                    raise RoleRejected("MODEL_EMPTY_OUTPUT", "模型未返回有效 JSON 内容")
-                usage = data.get("usage") or {}
+                    raise ModelOutputRejected("MODEL_EMPTY_OUTPUT", "模型未返回有效 JSON 内容", usage)
                 return Completion(content, _token_count(usage.get("prompt_tokens")),
                                   _token_count(usage.get("completion_tokens")), prompt_sha256)
         except httpx.TimeoutException:
@@ -345,7 +353,7 @@ class DeepSeekTransport:
         except RoleRejected:
             raise
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise RoleRejected("MODEL_RESPONSE_INVALID", "模型服务响应格式不符合约定") from None
+            raise ModelOutputRejected("MODEL_RESPONSE_INVALID", "模型服务响应格式不符合约定", usage) from None
         finally:
             if owned:
                 await client.aclose()
