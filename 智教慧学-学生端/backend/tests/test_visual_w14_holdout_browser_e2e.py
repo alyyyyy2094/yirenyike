@@ -17,17 +17,16 @@ PAGE = """
 <h3>树状数组</h3><p>题面</p>
 <button id="next">下一步</button> <button id="back">回退</button>
 <button id="reset">复位</button>
-<p id="view"></p><strong>操作记录</strong>
-<div id="log" style="overflow-wrap:anywhere"></div>
+<p id="view"></p>记录区域
 <script>
 const size = 容量
 const commands = 操作序列
 const initial = {events:[{op:'init',state:{tree:Array(size).fill(0)}}]}
-function advance({events}, input) {
-  const command = commands[events.length - 1]
-  if (!command || input !== String(events.length - 1)) return
+function calculate(previous, index) {
+  const command = commands[index]
+  if (!command) return
   const [op,a,b] = command
-  const tree = events.at(-1).state.tree.slice()
+  const tree = previous.tree.slice()
   const state = {tree}
   let args
   if (op === 'add') {
@@ -46,16 +45,39 @@ function advance({events}, input) {
     }
     state.range_sum = prefix(b) - prefix(a-1)
   }
-  return {events:[...events,{op,args,state,result:'ok'}]}
+  return {op,args,state,result:'ok'}
 }
-function render({events}) {
-  const state = events.at(-1).state
+function display(event) {
+  const state = event.state
   document.querySelector('#view').textContent = '树节点值 ' + state.tree.join(' ') +
     (state.affected ? '，更新节点 ' + state.affected.join(' → ') :
       state.range_sum !== undefined ? '，区间和 ' + state.range_sum : '')
-  document.querySelector('#log').textContent = JSON.stringify(events)
 }
 """
+
+# 历史对照页保留可见记录。单步观测页仅复用算法与教学显示，不生成记录区。
+HISTORY = """
+function advance({events}, input) {
+  if (input !== String(events.length - 1)) return
+  const next = calculate(events.at(-1).state, events.length - 1)
+  if (next) return {events:[...events,next]}
+}
+function render({events}) {
+  display(events.at(-1))
+  document.querySelector('#log').textContent = JSON.stringify(记录内容)
+}
+"""
+
+
+def assemble(page, interaction, history, *, graph=False):
+    if history:
+        label = "当前操作" if graph else "操作记录"
+        log = f'<strong>{label}</strong><div id="log" style="overflow-wrap:anywhere"></div>'
+        page = page.replace("记录区域", log) + HISTORY.replace("记录内容", "events.at(-1)" if graph else "events")
+    else:
+        page = page.replace("记录区域", "")
+    return page + interaction + "</script>"
+
 
 MANUAL = """
 let historyFrames = [initial]
@@ -90,7 +112,7 @@ playTrace({
 """
 
 
-def fixed_page(prompt, interaction, faulty):
+def fixed_page(prompt, interaction, faulty, *, history=True):
     size = re.search(r"容量 (\d+)", prompt).group(1)
     commands = [["add", int(i), int(d)] for i, d in re.findall(r"add\((\d+),(\d+)\)", prompt)]
     left, right = re.search(r"区间 \[(\d+),(\d+)\]", prompt).groups()
@@ -98,7 +120,7 @@ def fixed_page(prompt, interaction, faulty):
     page = PAGE.replace("容量", size).replace("操作序列", json.dumps(commands))
     if faulty:
         page = page.replace("i<=size", "i<size")
-    return page.replace("题面", escape(prompt)) + interaction + "</script>"
+    return assemble(page.replace("题面", escape(prompt)), interaction, history)
 
 
 def scenario(name, indices, restore=None):
@@ -160,16 +182,16 @@ GRAPH_PAGE = """
 <button id="next">下一条边</button> <button id="back">回退</button>
 <button id="reset">复位</button>
 <p id="decision"></p><p id="forest"></p><p id="sets"></p>
-<strong>当前操作</strong><div id="event" style="overflow-wrap:anywhere"></div>
+记录区域
 <script>
 const edges = 边表.sort((a,b) => a.weight-b.weight)
 const vertices = new Set(edges.flatMap(item => item.edge.split('-')))
 const links = Object.fromEntries([...vertices].map(v => [v,v]))
 const initial = {events:[{op:'init',state:{links,selected:[],total:0}}]}
-function advance({events}, input) {
-  const args = edges[events.length-1]
-  if (!args || input !== String(events.length-1)) return
-  const state = structuredClone(events.at(-1).state)
+function calculate(previous, index) {
+  const args = edges[index]
+  if (!args) return
+  const state = structuredClone(previous)
   const [u,v] = args.edge.split('-')
   function root(x) {
     while (state.links[x] !== x) x = state.links[x]
@@ -183,10 +205,9 @@ function advance({events}, input) {
     state.total += args.weight
   }
   const result = take ? 'selected' : 'skipped'
-  return {events:[...events,{op:'consider',args,state,result}]}
+  return {op:'consider',args,state,result}
 }
-function render({events}) {
-  const event = events.at(-1)
+function display(event) {
   const {links,selected,total} = event.state
   document.querySelector('#decision').textContent = event.args ?
     event.args.edge + ' 权重 ' + event.args.weight +
@@ -194,19 +215,18 @@ function render({events}) {
   document.querySelector('#forest').textContent = '已选边 ' + selected.join(' → ') + '，总权重 ' + total
   document.querySelector('#sets').textContent = '并查集父节点 ' +
     Object.entries(links).map(([v,p]) => v+'→'+p).join('  ')
-  document.querySelector('#event').textContent = JSON.stringify(event)
 }
 """
 
 
-def graph_page(prompt, interaction, faulty):
+def graph_page(prompt, interaction, faulty, *, history=True):
     edges = [dict(edge=edge, weight=int(weight))
              for edge, weight in re.findall(r"([A-Z]-[A-Z])=(\d+)", prompt)]
     page = GRAPH_PAGE.replace("题面", escape(prompt)).replace("边表", json.dumps(edges))
     if faulty:
         # 只比较直接父节点，深度大于一时会错误接受环边。
         page = page.replace("a !== b", "state.links[u] !== state.links[v]")
-    return page + interaction + "</script>"
+    return assemble(page, interaction, history, graph=True)
 
 
 @pytest.mark.parametrize("interaction", [MANUAL, TRACE], ids=["A", "C"])
@@ -226,7 +246,10 @@ def test_kruskal_browser(monkeypatch, interaction, faulty):
         scenario("回退", path[:4] + [3], 4),
         scenario("重做", path[:4] + [3, 4, 5], 4),
     ])
-    rows = asyncio.run(pipeline.isolated_report({"html": page, "cases": cases}))
+    # 每次独立执行三个场景，避免九场景四视口共用一次浏览器超时额度。
+    rows = []
+    for start in range(0, len(cases), 3):
+        rows.extend(asyncio.run(pipeline.inspect_browser(page, cases[start:start + 3])))
     assert len(rows) == 36
     for width in (360, 390, 768, 960):
         observed = {}
