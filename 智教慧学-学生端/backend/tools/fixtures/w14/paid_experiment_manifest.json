@@ -5,9 +5,9 @@
   "status": "awaiting_user_confirmation",
   "scope": "W14 第一阶段付费筛选：4 个代表主题 × A/B/C 各独立 1 次 = 12 任务；不是正式 80 题；不是已获准调用。",
   "candidate": {
-    "sha": "850a95cb334c8529fbda17ce303f24ba39cb79ef",
+    "sha": "2bfd8bc4344e24bbef3b6aa087f576e04ca63a59",
     "branch": "feature/generated-ui-v1",
-    "code_digest": "dacfefdbe3a3e2aa6fd20e65ff45b136fce5d3247ae1c6b4b9ee3cd65394d726",
+    "code_digest": "d3b4cad5786aa54cc0f42e64f3a0474abb8b97ad7cdefd8e2a1ca2e0a2c67189",
     "runtime_scope": [
       "backend/app/**/*.py",
       "backend/tools/*.py",
