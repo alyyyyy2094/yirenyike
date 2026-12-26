@@ -1,6 +1,6 @@
-"""统一轨迹显式装配的零付费盲测夹具。
+"""统一轨迹显式装配的零付费边界夹具。
 
-页面内容为合成页面。盲测只判断装配边界和旧路线安全回退，不推断模型是否会主动选择运行时。
+页面内容为合成页面。测试只判断装配边界和旧路线安全回退，不推断模型是否会主动选择运行时。
 """
 from __future__ import annotations
 
@@ -27,13 +27,11 @@ document.querySelector('#go').onclick = () => { value += 1; render() }
 render()
 </script>"""
 
-SIMILAR = """<p id="state">普通页面文本 playTrace()</p>
-<script>
-const note = 'playTrace('
-LearningUI.stateChanged({})
- </script>"""
+SIMILAR = "<p>顺序表、KMP、AVL 和 playTrace()</p>" + LEGACY.replace(
+    "let value", "const note = 'playTrace('; let value"
+)
 
-EXPLICIT = """<div id="view"></div><input id="value" value="1">
+EXPLICIT = r"""<div id="view"></div><input id="value" value="1">
 <button id="next">执行</button><button id="back">回退</button><button id="reset">复位</button>
 <script>playTrace({
   initial: {result: 0},
@@ -47,13 +45,17 @@ EXPLICIT = """<div id="view"></div><input id="value" value="1">
 })</script>"""
 
 
-def test_blind_pages_without_explicit_runtime_are_byte_stable():
+def test_legacy_pages_without_explicit_runtime_are_byte_stable():
     for page in (LEGACY, SIMILAR):
         assert pipeline.bundle_trace(page) == page
         pipeline.check_html(page)
 
 
 def test_explicit_runtime_is_the_only_assembly_trigger():
+    with pytest.raises(pipeline.FragmentRejected):
+        pipeline.bundle_trace(EXPLICIT + EXPLICIT)
+    prefix = "<!-- <script>playTrace() -->\n"
+    assert pipeline.bundle_trace(prefix + EXPLICIT) == prefix + pipeline.bundle_trace(EXPLICIT)
     assembled = pipeline.bundle_trace(EXPLICIT)
     assert assembled != EXPLICIT
     assert assembled.count("function playTrace(") == 1
@@ -63,6 +65,10 @@ def test_explicit_runtime_is_the_only_assembly_trigger():
 
 def test_invalid_or_indirect_runtime_reference_falls_back_without_assembly():
     for page in (
+        "<!-- <script>playTrace()</script> -->",
+        '<input value="<script>playTrace()">',
+        '<script>const example = "<script>playTrace("</script>',
+        "<textarea><script>playTrace()</script></textarea>",
         "<script>window.playTrace()</script>",
         "<script>const call = playTrace; call()</script>",
         "<script>/* playTrace( */</script>",
@@ -75,13 +81,13 @@ def test_legacy_fallback_runs_in_offline_chrome(page):
     node = shutil.which("node")
     assert node and CHECK.is_file()
     cases = [{
-        "name": "初始状态",
-        "steps": [],
-        "expected": {"result": 0} if page is LEGACY else {},
+        "name": "执行一次",
+        "steps": [{"action": "click", "selector": "#go"}],
+        "expected": {"result": 1},
     }]
     proc = subprocess.run(
         [node, "--experimental-strip-types", str(CHECK)],
-        input=json.dumps({"html": page, "cases": cases}, ensure_ascii=False).encode(),
+        input=json.dumps({"html": pipeline.bundle_trace(page), "cases": cases}, ensure_ascii=False).encode(),
         cwd=str(FRONTEND),
         capture_output=True,
         timeout=115,
@@ -89,5 +95,5 @@ def test_legacy_fallback_runs_in_offline_chrome(page):
     )
     assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")[-500:]
     rows = json.loads(proc.stdout.decode("utf-8"))
-    assert len(rows) == 4
-    assert all(row["ok"] is True for row in rows)
+    assert sorted(row["width"] for row in rows) == [360, 390, 768, 960]
+    assert all(row["ok"] and row["matched"] and row["stateChanged"] for row in rows)

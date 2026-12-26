@@ -73,9 +73,34 @@ class FragmentGuard(HTMLParser):
                     raise FragmentRejected("resource", f"禁止外部资源属性 {key}")
 
 
+class _TraceEntry(HTMLParser):
+    """仅定位单一脚本入口，跳过注释、属性、脚本字符串和原始文本。"""
+    CDATA_CONTENT_ELEMENTS = (*HTMLParser.CDATA_CONTENT_ELEMENTS, "textarea", "title",
+                              "xmp", "iframe", "noembed", "noframes", "noscript")
+    entry = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and self.get_starttag_text() == "<script>":
+            line, column = self.getpos()
+            match = re.compile(r"<script>\s*playTrace\s*\(").match(self.source, self.lines[line-1] + column)
+            if match:
+                if self.entry:
+                    raise FragmentRejected("api", "统一轨迹只支持一个脚本入口")
+                self.entry = match
+
+    def locate(self, html):
+        self.source = html
+        self.lines = [0] + [m.end() for m in re.finditer("\n", html)]
+        self.feed(html)
+        self.close()
+        return self.entry
+
+
 def bundle_trace(html: str) -> str:
     """显式调用才内联，存档制品自包含，重复校验不二次装配。"""
-    entry = re.search(r"<script>\s*playTrace\s*\(", html)
+    if "playTrace" not in html or len(html.encode()) > 65536:
+        return html
+    entry = _TraceEntry().locate(html)
     if not entry:
         return html
     module = (_ROOT / "tools" / "visual-trace.mjs").read_text(encoding="utf-8")
