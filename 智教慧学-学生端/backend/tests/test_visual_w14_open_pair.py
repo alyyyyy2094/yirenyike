@@ -135,3 +135,63 @@ def test_run_all_from_actual_prompt(monkeypatch, question, total):
         assert len(seen) == len(cases), rows
         assert seen["逐步"] == seen["重建后完成"] == seen["重做"]
         assert seen["回退"] != seen["逐步"]
+
+@pytest.mark.parametrize("question,commands", [
+    (QUESTION, ["add(1,3)", "add(4,5)", "add(2,2)", "sum(1,4)"]),
+    (KRUSKAL, ["边甲", "边乙", "边丙", "边丁", "边戊"]),
+])
+def test_fixed_inputs_from_prompt(monkeypatch, question, commands):
+    from test_visual_w14_holdout_browser_e2e import fixed_page, graph_page, _install_real_browser_bridge
+
+    monkeypatch.syspath_prepend(str(ROOT / "agents" / "learning_agent"))
+    prompt = build_model_input(question)["prompt"]
+    system = asyncio.run(capture(monkeypatch, "c", prompt))[1][1][0]["content"]
+    entry, = [line for line in system.splitlines() if line.startswith("<script>playTrace(")]
+    build = fixed_page if question == QUESTION else graph_page
+    # 接入既有逐步算法，错误输入必须拒绝。页面本身不提供游标、done 或按钮事件。
+    code = '''const fixedInputs = 序列
+function applyInput(s, input) {
+  const i = s.events.length - 1
+  if (input === fixedInputs[i]) return advance(s, String(i))
+}
+</script>'''.replace("序列", json.dumps(commands)) + entry.removesuffix("</script>")
+    fragment = '<button id="runAll">完成</button>' + build(prompt, code, False)
+    page = pipeline.bundle_trace(fragment)
+    assert page != fragment and pipeline.bundle_trace(page) == page
+    _install_real_browser_bridge(monkeypatch)
+    end = len(commands)
+
+    def state(i):
+        return dict(inputs=commands[:i], index=i, done=i == end)
+
+    def case(name, actions, cut=None):
+        steps = [dict(action="click", selector="#" + a, expected=state(i)) for a, i in actions]
+        return dict(name=name, steps=steps, expected=steps[-1]["expected"], restoreAfter=cut)
+
+    cases = [case("逐步", [("next", i) for i in range(1, end + 1)]),
+             case("重载后完成", [("next", 1), ("runAll", end)], 1),
+             case("终态重载再回退", [("runAll", end), ("back", end - 1), ("next", end)], 1),
+             case("复位", [("runAll", end), ("reset", 0)])]
+    rows = asyncio.run(pipeline.inspect_browser(page, cases))
+    assert len(rows) == 16 and all(r["ok"] and r["matched"] for r in rows), rows
+    for width in (360, 390, 768, 960):
+        seen = {r["name"]: r["layout"]["text"] for r in rows if r["width"] == width}
+        assert seen["逐步"] == seen["重载后完成"] == seen["终态重载再回退"]
+        assert seen["复位"] != seen["逐步"]
+
+
+def test_misplaced_call_is_not_manual_fallback(monkeypatch):
+    from test_visual_w14_fixed_browser_e2e import _install_real_browser_bridge
+    from visual_w14_open_result import record
+
+    _install_real_browser_bridge(monkeypatch)
+    html = '''<button id="next">前进</button><script>
+const initial={result:0};playTrace({initial},render)
+</script>'''
+    assert pipeline.bundle_trace(html) == html
+    cases = [dict(name="点击", steps=[dict(action="click", selector="#next")], expected={"result": 1})]
+    rows = asyncio.run(pipeline.inspect_browser(html, cases))
+    assert len(rows) == 4 and all(not r["stateChanged"] and not r["ok"] for r in rows)
+    item = record("c", "<script>playTrace(", html, html, cases, rows, observed_digest=pipeline.digest(html))
+    assert not item["entry"] and not item["bundled"] and not item["fallback"]
+    assert item["status"] == "browser_failed"

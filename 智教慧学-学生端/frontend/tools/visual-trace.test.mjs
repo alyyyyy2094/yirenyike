@@ -202,3 +202,69 @@ test('交互恢复拒绝伪造结果、非法操作与索引冲突，原分支�
   controls['#next'].onclick()
   assert.deepEqual(snapshot, { index: 2, inputs: ['2 4', '5 9'], items: [3, 4, 5, 8, 9] })
 })
+
+test('固定输入只恢复原序列前缀，终态由序列长度决定', t => {
+  const buttons = {}
+  let restore, snapshot, count = 0
+  globalThis.document = { querySelector: id => buttons[id] ??= {} }
+  globalThis.LearningUI = {
+    on: (_, fn) => { restore = fn },
+    stateChanged: s => { count++; snapshot = s },
+  }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.LearningUI
+  })
+  const spec = {
+    initial: { result: 0 },
+    fixedInputs: ['+2', '+3'],
+    applyInput: (s, input) => ({ result: s.result + Number(input) }),
+  }
+  for (const fixedInputs of [[], null, ['x'.repeat(65)], [1], Array(256).fill('a'), Array(1)]) {
+    assert.throws(() => playTrace({ ...spec, fixedInputs }, () => {}))
+  }
+  assert.throws(() => playTrace({ ...spec, read: () => '0' }, () => {}))
+  playTrace(spec, () => {})
+  spec.fixedInputs[0] = '+9'
+  buttons['#runAll'].onclick()
+  assert.deepEqual(snapshot, { result: 5, inputs: ['+2', '+3'], index: 2, done: true })
+  assert.equal(buttons['#next'].disabled, true)
+  buttons['#next'].onclick()
+  assert.equal(count, 2)
+  buttons['#back'].onclick()
+  assert.equal(buttons['#next'].disabled, false)
+  const saved = snapshot
+  buttons['#reset'].onclick()
+  restore({ ...saved, inputs: ['2'] })
+  restore({ ...saved, done: true })
+  assert.equal(count, 4)
+  restore(saved)
+  assert.equal(count, 5)
+  buttons['#next'].onclick()
+  assert.equal(snapshot.result, 5)
+  assert.equal(snapshot.done, true)
+})
+
+test('区分步号误传、终止字段缺失和固定指令重放', t => {
+  const buttons = {}
+  let snapshot
+  globalThis.document = { querySelector: id => buttons[id] ??= {} }
+  globalThis.LearningUI = { on() {}, stateChanged: s => { snapshot = s } }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.LearningUI
+  })
+  const lesson = {
+    initial: { result: 0 },
+    applyInput: (s, input) => ({ result: s.result + (input === 'add(1,3)' ? 3 : 0) }),
+  }
+  function run(mode) {
+    playTrace({ ...lesson, ...mode }, () => {})
+    buttons['#next'].onclick()
+    return snapshot
+  }
+  assert.deepEqual(run({ read: () => '0' }), { result: 0, inputs: ['0'], index: 1 })
+  const command = 'add(1,3)'
+  assert.deepEqual(run({ read: () => command }), { result: 3, inputs: [command], index: 1 })
+  assert.deepEqual(run({ fixedInputs: [command] }), { result: 3, inputs: [command], index: 1, done: true })
+})

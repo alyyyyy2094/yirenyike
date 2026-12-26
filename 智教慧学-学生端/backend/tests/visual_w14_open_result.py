@@ -15,7 +15,7 @@ def record(route, system, fragment, html, cases, rows, *, observed_digest, viola
     bundled = entry and route == "c" and fragment != html and pipeline.bundle_trace(fragment) == html
     checks = dict(restored=restored, saved=saved, isolated=isolated)
     result = dict(route=route, offered=offered, entry=entry, bundled=bundled,
-                  fallback=route == "c" and offered and entry is False,
+                  fallback=False,
                   source_digest=pipeline.digest(fragment), artifact_digest=pipeline.digest(html),
                   violations=violations, checks=checks, rows=len(rows))
     expected = Counter((case["name"], width) for case in cases for width in (360, 390, 768, 960))
@@ -25,6 +25,10 @@ def record(route, system, fragment, html, cases, rows, *, observed_digest, viola
     except pipeline.FragmentRejected:
         status = "unsafe"
     else:
+        # 未装配且无状态变化不能证明页面自行接管了交互。
+        result["fallback"] = (route == "c" and offered and entry is False and fragment == html
+                              and observed_digest == result["artifact_digest"] and expected == observed
+                              and any(row.get("stateChanged") is True for row in rows))
         if route not in ("a", "c") or (route == "a" and offered):
             status = "route_conflict"
         elif entry is None or (entry and not bundled) or (not entry and fragment != html):
