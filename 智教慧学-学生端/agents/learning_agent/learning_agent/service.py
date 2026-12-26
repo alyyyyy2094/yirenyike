@@ -25,7 +25,7 @@ from .goal_understanding import (
     GoalUnderstandContext, GoalUnderstandInput, GoalUnderstandRun, GoalUnderstandingAgent,
 )
 from .llm_diagnosis import DiagnosisContext, DiagnosisModelInput, DiagnosisRun, LlmDiagnosisAgent
-from .llm_planning import DeepSeekTransport, ModelOutputRejected, SharedModelClient
+from .llm_planning import DeepSeekTransport, ModelOutputRejected, ModelTimeout, SharedModelClient
 from .llm_tutoring import LlmTutoringAgent, TutoringContext, TutoringModelInput, TutoringRun
 from .local_replanning import LlmLocalReplanner, LocalReplanContext, LocalReplanInput, LocalReplanRun
 from .metrics import record_route, record_route_cache, record_route_path, render_metrics
@@ -370,11 +370,14 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
                     r"MODEL_HTTP_[345][0-9]{2}", code)):
                 code = "UNCLASSIFIED"
             headers = {"X-Visual-Failure": code}
+            if isinstance(exc, ModelTimeout) and exc.stage in ("connect", "write", "read", "pool"):
+                headers["X-Visual-Timeout-Stage"] = exc.stage
             if isinstance(exc, ModelOutputRejected):
                 for name, count in (("Prompt", exc.prompt_tokens), ("Completion", exc.completion_tokens)):
                     if type(count) is int and 0 <= count <= 2**53 - 1:
                         headers[f"X-Visual-{name}-Tokens"] = str(count)
-            logger.warning("visual_app_failed phase=%s category=%s", phase, code)
+            logger.warning("visual_app_failed phase=%s category=%s timeout_stage=%s",
+                           phase, code, headers.get("X-Visual-Timeout-Stage", "unknown"))
             raise HTTPException(503, "教学应用模型暂不可用或未返回有效结果。", headers=headers) from None
 
     @app.post("/visual-experiment/loop-feedback")

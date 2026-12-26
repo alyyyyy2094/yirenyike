@@ -108,6 +108,19 @@ class Completion:
     prompt_sha256: str | None = None
 
 
+class ModelTimeout(RoleRejected):
+    """保留原错误码，只根据客户端异常类型标注等待阶段。"""
+
+    def __init__(self, error: httpx.TimeoutException, message: str):
+        super().__init__("MODEL_TIMEOUT", message)
+        self.stage = {
+            httpx.ConnectTimeout: "connect",
+            httpx.WriteTimeout: "write",
+            httpx.ReadTimeout: "read",
+            httpx.PoolTimeout: "pool",
+        }.get(type(error))
+
+
 class ModelOutputRejected(RoleRejected):
     """上游已返回成功状态，但内容不可用。只保留可核实的计数。"""
 
@@ -287,8 +300,8 @@ class DeepSeekTransport:
                                 raise RoleRejected("MODEL_RESPONSE_TOO_LARGE", "模型响应超过容量限制")
                             yield Completion(delta, prompt_sha256=prompt_sha256)
                         raise RoleRejected("MODEL_INCOMPLETE", "模型流提前结束")
-        except httpx.TimeoutException:
-            raise RoleRejected("MODEL_TIMEOUT", "模型请求超时") from None
+        except httpx.TimeoutException as exc:
+            raise ModelTimeout(exc, "模型请求超时") from None
         except httpx.HTTPError:
             raise RoleRejected("MODEL_UNAVAILABLE", "模型连接失败") from None
         except RoleRejected:
@@ -346,8 +359,8 @@ class DeepSeekTransport:
                     raise ModelOutputRejected("MODEL_EMPTY_OUTPUT", "模型未返回有效 JSON 内容", usage)
                 return Completion(content, _token_count(usage.get("prompt_tokens")),
                                   _token_count(usage.get("completion_tokens")), prompt_sha256)
-        except httpx.TimeoutException:
-            raise RoleRejected("MODEL_TIMEOUT", "模型请求超时；未用固定样例冒充模型结果") from None
+        except httpx.TimeoutException as exc:
+            raise ModelTimeout(exc, "模型请求超时；未用固定样例冒充模型结果") from None
         except httpx.HTTPError:
             raise RoleRejected("MODEL_UNAVAILABLE", "模型连接失败，稍后可重新请求") from None
         except RoleRejected:

@@ -36,12 +36,17 @@ def collect(response: httpx.Response | None, *, limit: int) -> dict:
     status = response.status_code if response is not None else None
     failure = "NO_RESPONSE"
     reason = None
+    timeout_stage = None
     counts = {}
     if status == 503:
         headers = response.headers
         failure = "UNCLASSIFIED"
         if "X-Visual-Error" not in headers:
             failure = _failure(headers)
+            if failure == "MODEL_TIMEOUT":
+                stages = headers.get_list("X-Visual-Timeout-Stage")
+                if len(stages) == 1 and stages[0] in ("connect", "write", "read", "pool"):
+                    timeout_stage = stages[0]
             if len(headers.get_list("X-Visual-Failure")) == 1 and failure in {
                 "MODEL_INCOMPLETE", "MODEL_EMPTY_OUTPUT", "MODEL_RESPONSE_INVALID"
             }:
@@ -71,7 +76,7 @@ def collect(response: httpx.Response | None, *, limit: int) -> dict:
     total = None if None in usage.values() else sum(usage.values())
     stop = ("unknown_usage" if total is None else "budget" if total >= limit else
             "failure" if failure else "diagnostic_complete")
-    return dict(status=status, failure=failure, reason=reason, usage=usage,
+    return dict(status=status, failure=failure, timeout_stage=timeout_stage, reason=reason, usage=usage,
                 total_tokens=total, cost_rmb=None, stop=stop, retry=False)
 
 

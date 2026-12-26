@@ -59,7 +59,22 @@ def test_interrupted(tmp_path):
     assert json.loads((dest / "result.json").read_text())["failure"] == "NO_RESPONSE"
 
 
-def test_agent_compose(monkeypatch, tmp_path):
+@pytest.mark.parametrize("category,values", [
+    ("MODEL_TIMEOUT", []), ("MODEL_TIMEOUT", ["read", "connect"]),
+    ("MODEL_TIMEOUT", ["private"]), ("MODEL_UNAVAILABLE", ["read"]),
+])
+def test_untrusted_stage(category, values):
+    headers = [("X-Visual-Failure", category)] + [("X-Visual-Timeout-Stage", v) for v in values]
+    row = collect(httpx.Response(503, headers=headers), limit=30000)
+    assert row["timeout_stage"] is None and row["failure"] == category
+    assert row["total_tokens"] is None and "private" not in str(row)
+
+
+@pytest.mark.parametrize("error,stage", [
+    (None, None), (httpx.ConnectTimeout, "connect"), (httpx.ReadTimeout, "read"),
+    (httpx.WriteTimeout, "write"), (httpx.PoolTimeout, "pool"), (httpx.TimeoutException, None),
+])
+def test_agent_compose(monkeypatch, tmp_path, error, stage):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents/learning_agent"))
     from learning_agent import visual_apps
     from learning_agent.llm_planning import SharedModelClient
@@ -82,6 +97,8 @@ def test_agent_compose(monkeypatch, tmp_path):
 
     def respond(request):
         calls.append(1)
+        if error:
+            raise error("private")
         return httpx.Response(200, json={"choices": [{"finish_reason": "length"}],
                                          "usage": {"prompt_tokens": 17, "completion_tokens": 9}})
 
@@ -99,8 +116,14 @@ def test_agent_compose(monkeypatch, tmp_path):
 
     row = asyncio.run(run())
     assert calls == [1]
-    assert (row["status"], row["failure"], row["total_tokens"], row["stop"]) == (
-        503, "MODEL_INCOMPLETE", 26, "failure")
+    assert row["status"] == 503 and row["timeout_stage"] == stage and not row["retry"]
+    assert json.loads((tmp_path / "run/result.json").read_text()) == row
+    if error:
+        assert row["failure"] == "MODEL_TIMEOUT" and row["stop"] == "unknown_usage"
+        assert row["total_tokens"] is None and all(v is None for v in row["usage"].values())
+    else:
+        assert (row["failure"], row["total_tokens"], row["stop"]) == (
+            "MODEL_INCOMPLETE", 26, "failure")
     for path in (tmp_path / "run").iterdir():
         data = path.read_text(encoding="utf8")
         assert "private" not in data and requests[0]["instruction"] not in data

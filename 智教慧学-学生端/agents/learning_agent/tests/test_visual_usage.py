@@ -117,6 +117,8 @@ class VisualInvalidUsageTests(unittest.IsolatedAsyncioTestCase):
                     response = await self.client.post("/visual-apps/plan", json=self.body)
                     self.assertEqual(response.status_code, 503)
                     self.assertEqual(response.headers.get("X-Visual-Failure"), category)
+                    self.assertEqual(response.headers.get("X-Visual-Timeout-Stage"),
+                                     "read" if isinstance(outcome, httpx.ReadTimeout) else None)
                     self.assertNotIn("X-Visual-Error", response.headers)
                     self.assertEqual(response.headers.get("X-Visual-Prompt-Tokens"), prompt)
                     self.assertEqual(response.headers.get("X-Visual-Completion-Tokens"), completion)
