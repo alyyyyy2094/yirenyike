@@ -1,0 +1,96 @@
+"""开放工作台单次诊断采集。只接收响应，不启动服务、不授权调用、不自动重试。"""
+import hashlib
+import json
+import re
+import time
+from pathlib import Path
+
+import httpx
+
+from app.services.planning_client import (
+    _VISUAL_TOKEN_MAX, _visual_invalid_reason, _visual_invalid_usage,
+)
+
+
+def _unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("重复字段")
+    return obj
+
+
+def _failure(headers):
+    values = headers.get_list("X-Visual-Failure")
+    if len(values) == 1 and re.fullmatch(
+        r"MODEL_(?:BUSY|TIMEOUT|UNAVAILABLE|INCOMPLETE|RESPONSE_INVALID|"
+        r"RESPONSE_TOO_LARGE|EMPTY_OUTPUT|HTTP_[345][0-9]{2})", values[0]
+    ):
+        return values[0]
+    return "UNCLASSIFIED"
+
+
+def collect(response: httpx.Response | None, *, limit: int) -> dict:
+    """只保留内部分类与用量。诊断完成也不允许据此继续下一次调用。"""
+    if type(limit) is not int or not 0 < limit <= 60000:
+        raise ValueError("单任务剩余令牌上限无效")
+    status = response.status_code if response is not None else None
+    failure = "NO_RESPONSE"
+    reason = None
+    counts = {}
+    if status == 503:
+        headers = response.headers
+        failure = "UNCLASSIFIED"
+        if "X-Visual-Error" not in headers:
+            failure = _failure(headers)
+            if len(headers.get_list("X-Visual-Failure")) == 1 and failure in {
+                "MODEL_INCOMPLETE", "MODEL_EMPTY_OUTPUT", "MODEL_RESPONSE_INVALID"
+            }:
+                counts = _visual_invalid_usage(response) or {}
+        elif (headers.get_list("X-Visual-Error") == ["invalid_output"]
+              and "X-Visual-Failure" not in headers):
+            failure = "INVALID_OUTPUT"
+            reason = _visual_invalid_reason(response)
+            counts = _visual_invalid_usage(response) or {}
+    elif status == 200:
+        failure = "INVALID_ENVELOPE"
+        try:
+            data = json.loads(response.content, object_pairs_hook=_unique)
+        except (ValueError, RecursionError):
+            data = None
+        if (isinstance(data, dict) and isinstance(data.get("usage"), dict)
+                and not any(k in response.headers for k in ("X-Visual-Failure", "X-Visual-Error"))):
+            counts = data["usage"]
+            if isinstance(data.get("html"), str) and data["html"].strip():
+                failure = None
+    elif status is not None:
+        failure = "AGENT_HTTP_ERROR"
+    usage = {}
+    for key in ("prompt_tokens", "completion_tokens"):
+        value = counts.get(key)
+        usage[key] = value if type(value) is int and 0 <= value <= _VISUAL_TOKEN_MAX else None
+    total = None if None in usage.values() else sum(usage.values())
+    stop = ("unknown_usage" if total is None else "budget" if total >= limit else
+            "failure" if failure else "diagnostic_complete")
+    return dict(status=status, failure=failure, reason=reason, usage=usage,
+                total_tokens=total, cost_rmb=None, stop=stop, retry=False)
+
+
+def _write(path, data):
+    with path.open("x", encoding="utf8") as stream:
+        json.dump(data, stream, ensure_ascii=False, allow_nan=False)
+
+
+async def capture_once(directory: Path, request: dict, receive, *, limit: int) -> dict:
+    """外层负责授权、冻结请求及安全校验。只给已批准的单次 compose 委托记账。"""
+    missing = collect(None, limit=limit)
+    body = json.dumps(request, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+    directory.mkdir()
+    _write(directory / "started.json", dict(time=time.time(), phase="compose", limit=limit,
+                                            request_sha256=hashlib.sha256(body).hexdigest(),
+                                            usage=missing["usage"]))
+    row = missing
+    try:
+        row = collect(await receive(request), limit=limit)
+    finally:
+        _write(directory / "result.json", row)
+    return row

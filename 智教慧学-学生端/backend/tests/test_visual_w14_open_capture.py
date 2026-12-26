@@ -1,0 +1,106 @@
+"""开放单次诊断的脱敏、停机和进程内 Agent 回归。"""
+import asyncio
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+from pydantic import SecretStr
+
+from tools.visual_w14_open_capture import capture_once, collect
+from test_visual_w14_open_pair import QUESTION, build_model_input, capture
+
+
+@pytest.mark.parametrize("status,headers,body,failure,total,stop", [
+    (503, {}, {}, "UNCLASSIFIED", None, "unknown_usage"),
+    (503, {"X-Visual-Failure": "MODEL_HTTP_429", "X-Visual-Prompt-Tokens": "8"},
+     {}, "MODEL_HTTP_429", None, "unknown_usage"),
+    (503, {"X-Visual-Failure": "MODEL_HTTP_401private"}, {}, "UNCLASSIFIED", None, "unknown_usage"),
+    (503, {"X-Visual-Error": "invalid_output", "X-Visual-Prompt-Tokens": "0",
+           "X-Visual-Completion-Tokens": "4"}, {}, "INVALID_OUTPUT", 4, "failure"),
+    (503, {"X-Visual-Error": "invalid_output", "X-Visual-Failure": "MODEL_INCOMPLETE"},
+     {}, "UNCLASSIFIED", None, "unknown_usage"),
+    (200, {}, {"html": "private", "usage": {"prompt_tokens": 0, "completion_tokens": 0}},
+     None, 0, "diagnostic_complete"),
+    (200, {}, {"html": "private", "usage": {"prompt_tokens": 9, "completion_tokens": 1}},
+     None, 10, "budget"),
+    (200, {}, {"html": "private", "usage": {"prompt_tokens": True, "completion_tokens": 1}},
+     None, None, "unknown_usage"),
+    (200, {}, {"usage": {"prompt_tokens": 2, "completion_tokens": 1}},
+     "INVALID_ENVELOPE", 3, "failure"),
+])
+def test_stop(status, headers, body, failure, total, stop):
+    row = collect(httpx.Response(status, headers=headers, json=body), limit=10)
+    assert (row["failure"], row["total_tokens"], row["stop"]) == (failure, total, stop)
+    assert not row["retry"] and row["cost_rmb"] is None and "private" not in str(row)
+
+
+def test_duplicate_fields():
+    headers = [("X-Visual-Failure", "MODEL_INCOMPLETE"), ("X-Visual-Prompt-Tokens", "2"),
+               ("X-Visual-Prompt-Tokens", "3"), ("X-Visual-Completion-Tokens", "0")]
+    row = collect(httpx.Response(503, headers=headers), limit=10)
+    assert row["usage"] == dict(prompt_tokens=None, completion_tokens=0)
+    raw = b'{"html":"x","usage":{"prompt_tokens":1,"prompt_tokens":0,"completion_tokens":0}}'
+    assert collect(httpx.Response(200, content=raw), limit=10)["stop"] == "unknown_usage"
+
+
+def test_interrupted(tmp_path):
+    calls = []
+
+    async def timeout(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("private")
+
+    dest = tmp_path / "run"
+    for error in (httpx.ReadTimeout, FileExistsError):
+        with pytest.raises(error):
+            asyncio.run(capture_once(dest, {}, timeout, limit=60000))
+    assert len(calls) == 1
+    assert json.loads((dest / "result.json").read_text())["failure"] == "NO_RESPONSE"
+
+
+def test_agent_compose(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents/learning_agent"))
+    from learning_agent import visual_apps
+    from learning_agent.llm_planning import SharedModelClient
+    from learning_agent.service import create_app
+    from learning_agent.settings import ModelSettings
+
+    requests = []
+    original = visual_apps.run_app
+
+    async def spy(settings, phase, request, **kwargs):
+        if phase == "compose":
+            requests.append(request.model_dump(mode="json", exclude_none=True))
+        return await original(settings, phase, request, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(visual_apps, "run_app", spy)
+        asyncio.run(capture(monkeypatch, "a", build_model_input(QUESTION)["prompt"]))
+    app = create_app(ModelSettings(api_key=SecretStr("offline")), SecretStr("private"))
+    calls = []
+
+    def respond(request):
+        calls.append(1)
+        return httpx.Response(200, json={"choices": [{"finish_reason": "length"}],
+                                         "usage": {"prompt_tokens": 17, "completion_tokens": 9}})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as upstream:
+            async def get(self):
+                return upstream
+            monkeypatch.setattr(SharedModelClient, "get", get)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                         base_url="http://offline") as agent:
+                async def receive(payload):
+                    return await agent.post("/visual-apps/compose", json=payload,
+                                            headers={"X-Service-Token": "private", "X-Student-ID": "42"})
+                return await capture_once(tmp_path / "run", requests[0], receive, limit=60000)
+
+    row = asyncio.run(run())
+    assert calls == [1]
+    assert (row["status"], row["failure"], row["total_tokens"], row["stop"]) == (
+        503, "MODEL_INCOMPLETE", 26, "failure")
+    for path in (tmp_path / "run").iterdir():
+        data = path.read_text(encoding="utf8")
+        assert "private" not in data and requests[0]["instruction"] not in data
