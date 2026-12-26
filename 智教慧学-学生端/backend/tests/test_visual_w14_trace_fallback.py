@@ -97,3 +97,18 @@ def test_legacy_fallback_runs_in_offline_chrome(page):
     rows = json.loads(proc.stdout.decode("utf-8"))
     assert sorted(row["width"] for row in rows) == [360, 390, 768, 960]
     assert all(row["ok"] and row["matched"] and row["stateChanged"] for row in rows)
+
+
+def test_declared_trace_boundary():
+    marker = "@playTrace:fixedInputs\n"
+    assert pipeline.bundle_trace(marker + LEGACY, declarations=False) == marker + LEGACY
+    for source in [f"<!--{marker}-->", f'<p title="{marker}">提示</p>',
+                   f"<script>const note = `{marker}`</script>", "<p>说明</p>" + marker]:
+        assert pipeline.bundle_trace(source) == source
+    for source in [marker, marker + marker + LEGACY, marker + "@playTrace:read\n" + LEGACY,
+                   "@playTrace:alert(1)\n", marker + "<script>playTrace(a,b)</script>",
+                   marker + "<script>const x=1"]:
+        with pytest.raises(pipeline.FragmentRejected):
+            pipeline.bundle_trace(source)
+    with pytest.raises(pipeline.FragmentRejected):
+        pipeline.check_html(pipeline.bundle_trace(marker + '<script>fetch("https://example.org")</script>'))

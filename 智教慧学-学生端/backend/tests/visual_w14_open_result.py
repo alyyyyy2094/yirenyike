@@ -7,9 +7,9 @@ from app.services import visual_pipeline as pipeline
 def record(route, system, fragment, html, cases, rows, *, observed_digest, violations=None,
            restored=None, saved=None, isolated=None):
     """每次尝试单独记录。None 表示尚未取得证据，空违规列表才表示已核验。"""
-    offered = "<script>playTrace(" in system
+    offered = "<script>playTrace(" in system or "@playTrace:fixedInputs" in system
     try:
-        entry = pipeline._TraceEntry().locate(fragment) is not None
+        entry = pipeline.trace_entry(fragment)[1] is not None
     except pipeline.FragmentRejected:
         entry = None
     bundled = entry and route == "c" and fragment != html and pipeline.bundle_trace(fragment) == html

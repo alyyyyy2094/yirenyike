@@ -73,6 +73,11 @@ class FragmentGuard(HTMLParser):
                     raise FragmentRejected("resource", f"禁止外部资源属性 {key}")
 
 
+def _open_trace_slot(slot):
+    schema = slot.get("state_schema")
+    return slot.get("delivery") == "canvas" and schema not in TRAVERSAL_SCHEMAS and schema != "shared.stack.v1"
+
+
 class _TraceEntry(HTMLParser):
     """仅定位单一脚本入口，跳过注释、属性、脚本字符串和原始文本。"""
     CDATA_CONTENT_ELEMENTS = (*HTMLParser.CDATA_CONTENT_ELEMENTS, "textarea", "title",
@@ -96,11 +101,33 @@ class _TraceEntry(HTMLParser):
         return self.entry
 
 
-def bundle_trace(html: str) -> str:
-    """显式调用才内联，存档制品自包含，重复校验不二次装配。"""
+def trace_entry(html: str, *, declarations=True):
+    """只消费片段开头的独立声明行，生成的末尾入口也必须被原解析器唯一识别。"""
+    source = html.lstrip()
+    if declarations and source.startswith("@playTrace:"):
+        header, newline, content = source.partition("\n")
+        mode = header.rstrip()
+        if not newline or not content.strip() or content.lstrip().startswith("@playTrace:"):
+            raise FragmentRejected("api", "统一轨迹声明缺失正文或重复")
+        if mode == "@playTrace:fixedInputs":
+            args = "{initial,fixedInputs,applyInput}"
+        elif mode == "@playTrace:read":
+            args = "{initial,read,applyInput}"
+        else:
+            raise FragmentRejected("api", "未知统一轨迹模式")
+        html = content + "\n<script>playTrace(" + args + ",render)</script>"
+        entry = _TraceEntry().locate(html)
+        if not entry or entry.start() != len(content) + 1:
+            raise FragmentRejected("api", "无法装配统一轨迹入口")
+        return html, entry
+    return html, _TraceEntry().locate(html)
+
+
+def bundle_trace(html: str, *, declarations=True) -> str:
+    """显式调用或声明才内联，存档制品自包含，重复校验不二次装配。"""
     if "playTrace" not in html or len(html.encode()) > 65536:
         return html
-    entry = _TraceEntry().locate(html)
+    html, entry = trace_entry(html, declarations=declarations)
     if not entry:
         return html
     module = (_ROOT / "tools" / "visual-trace.mjs").read_text(encoding="utf-8")
@@ -1030,9 +1057,7 @@ async def generate(payload, progress=None):
                         safe_context["experiment_control_protocol"] = visual_spec_cases.CONTROL_PROTOCOL
             request["context"] = safe_context
         slot = request.get("slot") or {}
-        if (open_workspace and phase in {"compose", "repair"} and slot.get("delivery") == "canvas"
-                and slot.get("state_schema") not in TRAVERSAL_SCHEMAS
-                and slot.get("state_schema") != "shared.stack.v1"):
+        if open_workspace and phase in {"compose", "repair"} and _open_trace_slot(slot):
             request["context"] = dict(request["context"], experiment_control_protocol="playTrace")
         return request
 
@@ -1573,7 +1598,7 @@ async def generate(payload, progress=None):
             # 只向修复端回传原片段。指纹、检查和保存均使用装配后的制品。
             source_product = product
             if open_workspace:
-                product = dict(product, html=bundle_trace(product["html"]))
+                product = dict(product, html=bundle_trace(product["html"], declarations=_open_trace_slot(slot)))
             html = product["html"]
             # 预检失败也计入重复检测，避免标题变化或来回切换掩盖同一无效制品。
             fingerprint = execution_fingerprint(product)

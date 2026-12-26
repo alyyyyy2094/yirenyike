@@ -36,12 +36,21 @@ def audit(observations):
 
 
 @pytest.mark.parametrize("unchanged", [False, True], ids=["修复", "重复故障"])
-def test_trace_repair(monkeypatch, unchanged):
-    asyncio.run(run_repair(monkeypatch, unchanged))
+@pytest.mark.parametrize("declared", [False, True])
+def test_trace_repair(monkeypatch, unchanged, declared):
+    asyncio.run(run_repair(monkeypatch, unchanged, declared))
 
 
-async def run_repair(monkeypatch, unchanged):
+async def run_repair(monkeypatch, unchanged, declared):
     prompt = build_model_input(QUESTION)["prompt"]
+    original = fixed_page(prompt, TRACE, faulty=True)
+    if declared:
+        original = "@playTrace:read\n" + fixed_page(prompt, """
+let cursor = 0
+const read = () => String(cursor)
+function render(state) { cursor = state.index; paint(state) }
+const applyInput = advance
+""", faulty=True).replace("function render({events})", "function paint({events})")
     phases, reviews, prompts = [], [], []
     fields = dict(events=dict(kind="array", item_kind="object", meaning="操作记录"),
                   inputs=dict(kind="array", item_kind="string", meaning="操作序号"),
@@ -59,11 +68,11 @@ async def run_repair(monkeypatch, unchanged):
         if phase in ("compose", "repair"):
             assert payload["instruction"] == prompt
             if phase == "compose":
-                page = fixed_page(payload["instruction"], TRACE, faulty=True)
+                page = original
             else:
                 assert REASON in json.dumps(payload, ensure_ascii=False)
                 current = payload["artifact"]["html"]
-                assert current == fixed_page(prompt, TRACE, faulty=True) and current.count("i<size") == 1
+                assert current == original and current.count("i<size") == 1
                 if not unchanged:
                     # 只给局部补丁，由真实 Agent 执行唯一匹配、合并和契约校验。
                     return dict(changes=[dict(before="i<size", after="i<=size")])
@@ -95,7 +104,7 @@ async def run_repair(monkeypatch, unchanged):
         phases.append(phase)
         try:
             system, user = messages
-            assert ("<script>playTrace(" in system["content"]) == (phase in ("compose", "repair"))
+            assert ("@playTrace:fixedInputs" in system["content"]) == (phase in ("compose", "repair"))
             data = json.loads(user["content"])
             assert "student_id" not in data
             assert "experiment_control_protocol" not in data.get("context", {})
@@ -135,7 +144,6 @@ async def run_repair(monkeypatch, unchanged):
         assert len(runs[0]["cases"]) == 3
         assert runs[0]["cases"][2]["restoreAfter"] == 2 and runs[0]["cases"][2]["resumeOnly"]
         assert runs[0]["cases"][1]["restoreAfter"] == 4
-        original = fixed_page(prompt, TRACE, faulty=True)
         first = record("c", prompts[0], original, visual_pipeline.bundle_trace(original),
                        runs[0]["cases"], runs[0]["raw_observations"],
                        observed_digest=runs[0]["artifact_digest"], violations=reviews[0])

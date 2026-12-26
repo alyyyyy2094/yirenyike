@@ -80,7 +80,7 @@ def test_open_pair(monkeypatch, question, digest):
         assert not {"student_id", "artifact", "observations", "issues"}.intersection(data)
     a, c = a_system["content"], c_system["content"]
     assert a.count(_MANUAL_EVENTS) == 1 and "playTrace(" not in a
-    assert c.count("<script>playTrace(") == 1
+    assert c.count("@playTrace:fixedInputs") == 1
     assert 'LearningUI.on("restore"' in _TRACE_EVENTS
     assert "重放时运行时尚未注入" in c
     assert c == a.replace(_MANUAL_EVENTS, _TRACE_EVENTS)
@@ -146,7 +146,7 @@ def test_fixed_inputs_from_prompt(monkeypatch, question, commands):
     monkeypatch.syspath_prepend(str(ROOT / "agents" / "learning_agent"))
     prompt = build_model_input(question)["prompt"]
     system = asyncio.run(capture(monkeypatch, "c", prompt))[1][1][0]["content"]
-    entry, = [line for line in system.splitlines() if line.startswith("<script>playTrace(")]
+    entry, = [line for line in system.splitlines() if line == "@playTrace:fixedInputs"]
     build = fixed_page if question == QUESTION else graph_page
     # 接入既有逐步算法，错误输入必须拒绝。页面本身不提供游标、done 或按钮事件。
     code = '''const fixedInputs = 序列
@@ -154,8 +154,8 @@ function applyInput(s, input) {
   const i = s.events.length - 1
   if (input === fixedInputs[i]) return advance(s, String(i))
 }
-</script>'''.replace("序列", json.dumps(commands)) + entry.removesuffix("</script>")
-    fragment = '<button id="runAll">完成</button>' + build(prompt, code, False)
+'''.replace("序列", json.dumps(commands))
+    fragment = entry + "\n" + '<button id="runAll">完成</button>' + build(prompt, code, False)
     page = pipeline.bundle_trace(fragment)
     assert page != fragment and pipeline.bundle_trace(page) == page
     _install_real_browser_bridge(monkeypatch)
@@ -194,4 +194,23 @@ const initial={result:0};playTrace({initial},render)
     assert len(rows) == 4 and all(not r["stateChanged"] and not r["ok"] for r in rows)
     item = record("c", "<script>playTrace(", html, html, cases, rows, observed_digest=pipeline.digest(html))
     assert not item["entry"] and not item["bundled"] and not item["fallback"]
+    assert item["status"] == "browser_failed"
+
+
+def test_declared_missing_render_is_browser_failure(monkeypatch):
+    from test_visual_w14_fixed_browser_e2e import _install_real_browser_bridge
+    from visual_w14_open_result import record
+
+    log = _install_real_browser_bridge(monkeypatch)
+    marker = "@playTrace:fixedInputs"
+    fragment = marker + """
+<button id="next">前进</button><button id="back">回退</button><button id="reset">复位</button>
+<button id="runAll">完成</button>
+<script>const initial={result:0}, fixedInputs=['加一'], applyInput=()=>({result:1})</script>"""
+    html = pipeline.bundle_trace(fragment)
+    cases = [dict(name="点击", steps=[dict(action="click", selector="#next")], expected={"result": 1})]
+    rows = asyncio.run(pipeline.inspect_browser(html, cases))
+    item = record("c", marker, fragment, html, cases, rows, observed_digest=log["calls"][-1]["artifact_digest"])
+    assert item["entry"] and item["bundled"] and not item["fallback"]
+    assert len(rows) == 4 and all(not r["stateChanged"] for r in rows)
     assert item["status"] == "browser_failed"

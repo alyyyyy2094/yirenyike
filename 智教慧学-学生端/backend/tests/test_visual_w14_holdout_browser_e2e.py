@@ -228,12 +228,22 @@ def graph_page(prompt, interaction, faulty, *, history=True):
     return assemble(page, interaction, history, graph=True)
 
 
-@pytest.mark.parametrize("interaction", [MANUAL, TRACE], ids=["A", "C"])
+DECLARED = """
+const fixedInputs = ['甲','乙','丙','丁','戊']
+function applyInput(s, input) {
+  return advance(s, String(fixedInputs.indexOf(input)))
+}
+"""
+
+
+@pytest.mark.parametrize("interaction", [MANUAL, TRACE, DECLARED], ids=["A", "C", "声明"])
 @pytest.mark.parametrize("faulty", [False, True], ids=["正常", "误选环边"])
 def test_kruskal_browser(monkeypatch, interaction, faulty):
     fragment = graph_page(**build_model_input(KRUSKAL), interaction=interaction, faulty=faulty)
+    if interaction == DECLARED:
+        fragment = '@playTrace:fixedInputs\n<button id="runAll">完成</button>' + fragment
     page = pipeline.bundle_trace(fragment)
-    assert ("function playTrace(" in page) == (interaction == TRACE)
+    assert ("function playTrace(" in page) == (interaction != MANUAL)
     pipeline.check_html(page)
     _install_real_browser_bridge(monkeypatch)
     # 整段记录超出检查器截断长度。每个前缀独立运行，直接读取当前事件。

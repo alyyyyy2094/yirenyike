@@ -128,7 +128,7 @@ class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
                     transport = ScriptedTransport(dict(product, html=HTML.replace("就绪", "准备就绪")))
                     await run_app(settings(), phase, request, transport=transport)
                     prompt, = transport.prompts
-                    self.assertEqual(prompt.count("<script>playTrace("), int(not override))
+                    self.assertEqual(prompt.count("@playTrace:fixedInputs"), int(not override))
                     self.assertEqual("脚本加载并完成首次渲染后" in prompt, bool(override))
                     if not override:
                         self.assertIn("runAll", prompt)
