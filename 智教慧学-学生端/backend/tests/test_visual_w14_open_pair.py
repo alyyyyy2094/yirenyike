@@ -1,4 +1,4 @@
-"""W14-AU：只读开放工作台同题输入预检，无付费入口，不生成制品。"""
+"""开放工作台同题输入预检及提示片段的合成页面验证，无付费入口。"""
 import asyncio
 import hashlib
 import json
@@ -81,6 +81,8 @@ def test_open_pair(monkeypatch, question, digest):
     a, c = a_system["content"], c_system["content"]
     assert a.count(_MANUAL_EVENTS) == 1 and "playTrace(" not in a
     assert c.count("<script>playTrace(") == 1
+    assert 'LearningUI.on("restore"' in _TRACE_EVENTS
+    assert "重放时运行时尚未注入" in c
     assert c == a.replace(_MANUAL_EVENTS, _TRACE_EVENTS)
     print(question, "题面摘要", digest,
           "生成系统消息字节 A/C", len(a.encode()), len(c.encode()))
@@ -95,3 +97,41 @@ def test_existing_manifests_do_not_cover_open_c(filename):
     assert len(tasks) == 4
     for task in tasks:
         assert task["request"]["context"].get("experiment_contract")
+
+
+@pytest.mark.parametrize("question,total", [(QUESTION, 4), (KRUSKAL, 5)])
+def test_run_all_from_actual_prompt(monkeypatch, question, total):
+    from test_visual_w14_holdout_browser_e2e import (
+        TRACE, fixed_page, graph_page, _install_real_browser_bridge,
+    )
+
+    monkeypatch.syspath_prepend(str(ROOT / "agents" / "learning_agent"))
+    prompt = build_model_input(question)["prompt"]
+    system = asyncio.run(capture(monkeypatch, "c", prompt))[1][1][0]["content"]
+    handler, = [line for line in system.splitlines() if line.startswith("document.querySelector('#runAll').onclick")]
+    build = fixed_page if question == QUESTION else graph_page
+    # 只替换按钮接法，保留原页面的逐步算法和可见事件。
+    trace = TRACE.replace("let cursor", handler + "\nlet cursor").replace(
+        "cursor = state.index;", f"cursor = state.index; document.querySelector('#next').disabled = cursor === {total};")
+    html = pipeline.bundle_trace('<button id="runAll">完成</button>' + build(prompt, trace, False))
+    _install_real_browser_bridge(monkeypatch)
+
+    def case(name, actions, end, restore=None):
+        steps = [dict(action="click", selector="#" + action) for action in actions]
+        if restore:
+            steps[restore - 1]["expected"] = {"index": 1}
+        return dict(name=name, steps=steps, restoreAfter=restore,
+                    expected={"index": end, "inputs": list(map(str, range(end)))})
+
+    cases = [case("逐步", ["next"] * total, total),
+             case("重建后完成", ["next", "runAll"], total, 1),
+             case("回退", ["runAll", "back"], total - 1),
+             case("重做", ["runAll", "back", "runAll"], total),
+             case("复位", ["runAll", "reset"], 0)]
+    rows = asyncio.run(pipeline.inspect_browser(html, cases))
+    assert len(rows) == 20
+    for width in (360, 390, 768, 960):
+        seen = {r["name"]: r["layout"]["text"] for r in rows if r["width"] == width and r["ok"] and r["matched"]}
+        assert len(seen) == len(cases), rows
+        assert seen["逐步"] == seen["重建后完成"] == seen["重做"]
+        assert seen["回退"] != seen["逐步"]
