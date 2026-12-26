@@ -152,3 +152,101 @@ def test_fenwick_browser(monkeypatch, interaction, faulty):
         else:
             assert not violations, violations
     print(f"交互字节={len(interaction.encode())} 页面字节={len(fragment.encode())} 装配后={len(page.encode())} 行数={len(rows)}")
+
+
+KRUSKAL = "holdout_kruskal_specified_28"
+GRAPH_PAGE = """
+<h3>Kruskal 最小生成树</h3><p>题面</p>
+<button id="next">下一条边</button> <button id="back">回退</button>
+<button id="reset">复位</button>
+<p id="decision"></p><p id="forest"></p><p id="sets"></p>
+<strong>当前操作</strong><div id="event" style="overflow-wrap:anywhere"></div>
+<script>
+const edges = 边表.sort((a,b) => a.weight-b.weight)
+const vertices = new Set(edges.flatMap(item => item.edge.split('-')))
+const links = Object.fromEntries([...vertices].map(v => [v,v]))
+const initial = {events:[{op:'init',state:{links,selected:[],total:0}}]}
+function advance({events}, input) {
+  const args = edges[events.length-1]
+  if (!args || input !== String(events.length-1)) return
+  const state = structuredClone(events.at(-1).state)
+  const [u,v] = args.edge.split('-')
+  function root(x) {
+    while (state.links[x] !== x) x = state.links[x]
+    return x
+  }
+  const a = root(u), b = root(v)
+  const take = a !== b
+  if (take) {
+    state.links[a] = b
+    state.selected.push(args.edge)
+    state.total += args.weight
+  }
+  const result = take ? 'selected' : 'skipped'
+  return {events:[...events,{op:'consider',args,state,result}]}
+}
+function render({events}) {
+  const event = events.at(-1)
+  const {links,selected,total} = event.state
+  document.querySelector('#decision').textContent = event.args ?
+    event.args.edge + ' 权重 ' + event.args.weight +
+    (event.result === 'selected' ? '，连接两个分量，选入' : '，形成环，跳过') : '按权重从小到大检查边'
+  document.querySelector('#forest').textContent = '已选边 ' + selected.join(' → ') + '，总权重 ' + total
+  document.querySelector('#sets').textContent = '并查集父节点 ' +
+    Object.entries(links).map(([v,p]) => v+'→'+p).join('  ')
+  document.querySelector('#event').textContent = JSON.stringify(event)
+}
+"""
+
+
+def graph_page(prompt, interaction, faulty):
+    edges = [dict(edge=edge, weight=int(weight))
+             for edge, weight in re.findall(r"([A-Z]-[A-Z])=(\d+)", prompt)]
+    page = GRAPH_PAGE.replace("题面", escape(prompt)).replace("边表", json.dumps(edges))
+    if faulty:
+        # 只比较直接父节点，深度大于一时会错误接受环边。
+        page = page.replace("a !== b", "state.links[u] !== state.links[v]")
+    return page + interaction + "</script>"
+
+
+@pytest.mark.parametrize("interaction", [MANUAL, TRACE], ids=["A", "C"])
+@pytest.mark.parametrize("faulty", [False, True], ids=["正常", "误选环边"])
+def test_kruskal_browser(monkeypatch, interaction, faulty):
+    fragment = graph_page(**build_model_input(KRUSKAL), interaction=interaction, faulty=faulty)
+    page = pipeline.bundle_trace(fragment)
+    assert ("function playTrace(" in page) == (interaction == TRACE)
+    pipeline.check_html(page)
+    _install_real_browser_bridge(monkeypatch)
+    # 整段记录超出检查器截断长度。每个前缀独立运行，直接读取当前事件。
+    path = [1, 2, 3, 4, 5]
+    cases = [scenario("初态", [1, 0])]
+    cases.extend(scenario(str(i), path[:i]) for i in path)
+    cases.extend([
+        scenario("重载", path[:4], 4),
+        scenario("回退", path[:4] + [3], 4),
+        scenario("重做", path[:4] + [3, 4, 5], 4),
+    ])
+    rows = asyncio.run(pipeline.isolated_report({"html": page, "cases": cases}))
+    assert len(rows) == 36
+    for width in (360, 390, 768, 960):
+        observed = {}
+        for row in rows:
+            if row["width"] != width:
+                continue
+            assert row["ok"] and row["domChanged"] and row["stateChanged"], row
+            observed[row["name"]] = json.loads(row["layout"]["text"].split("当前操作")[-1])
+        events = [observed["初态"], *(observed[str(i)] for i in path)]
+        assert observed["重载"] == events[4]
+        assert observed["回退"] == events[3]
+        assert observed["重做"] == events[5]
+        for event in events:
+            event["state"]["parent"] = event["state"].pop("links")
+        violations = verify_trajectory(KRUSKAL, {"events": events})
+        if faulty:
+            assert "kruskal_cycle_selected:step=4" in violations
+            assert "kruskal_selection_rule_violated:step=4" in violations
+            assert "kruskal_spanning_tree_invalid" in violations
+            assert "kruskal_mst_not_minimal" in violations
+        else:
+            assert not violations, violations
+    print(f"交互字节={len(interaction.encode())} 页面字节={len(fragment.encode())} 装配后={len(page.encode())} 行数={len(rows)}")
