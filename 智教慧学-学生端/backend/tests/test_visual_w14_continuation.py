@@ -89,6 +89,13 @@ def test_local_frozen_replay():
     assert not pipeline.restoration_probe(cases[:3], {"index": 0}, [], [])
     extra = [item for pos in (1, 2, 3) for item in checkpoints(cases[0], {"index": 0}, pos)]
     assert len(extra) == 6
+    # 浏览器夹具使用 null，正式冻结用例以省略该字段表示不重建。
+    base = deepcopy(cases[0])
+    del base["restoreAfter"]
+    derived = pipeline.workspace_restore_cases([base], {"index": 0})
+    assert len(derived) == 2
+    for probe, expected in zip(freeze_cases([], derived).cases, extra[2:4]):
+        assert dict(probe, name=expected["name"]) == expected
     from tempfile import mkdtemp
     out = Path(mkdtemp(prefix="w14-bf-", dir=root))
     print(out)
@@ -116,3 +123,52 @@ def test_local_frozen_replay():
                     for frame in row["trace"]:
                         state = json.loads(frame["snapshot"])
                         assert state["inputs"] == ["add(1,3)", "add(4,5)", "add(2,2)", "query(1,4)"][:state["index"]]
+
+
+@pytest.mark.parametrize("route", ["a", "c"])
+@pytest.mark.parametrize("repaired", [False, True])
+def test_restore_failure_blocks_publication(monkeypatch, route, repaired):
+    import test_visual_w14_entry_restore_isolation as workspace
+    from sqlalchemy import select
+
+    async def run():
+        calls, suites, issues = [], [], []
+        base = workspace.cases_basic()[0]
+        source = [base, dict(base, name="再入队", steps=base["steps"] * 2,
+                             expected={"items": ["A", "A"], "size": 2})]
+        handler = workspace.model_handler(calls, cases=lambda: source)
+
+        async def model(self, path, payload, **kwargs):
+            if path.endswith("/repair"):
+                issues.append(payload["issues"])
+                return workspace.product(payload, f"<div>修改版{len(issues)}</div>", workspace.fields_basic())
+            return await handler(self, path, payload, **kwargs)
+
+        async def browser(html, cases):
+            rows = await workspace.browser_ok()(html, cases)
+            if cases is None:
+                return rows
+            suites.append(deepcopy(cases))
+            for row in rows:
+                if row["name"] == "重建沙箱后从第1步继续" and not (issues and repaired):
+                    row.update(ok=False, matched=False,
+                               mismatches=[dict(index=2, key="size", expected="2", actual="1")])
+            return rows
+
+        async with workspace.environment(monkeypatch, route=route, model=model, browser=browser) as env:
+            async with env.session() as db:
+                await workspace.seed_workspace(db, workspace.STUDENT_A, "resume", workspace.INSTRUCTION)
+                await db.commit()
+            job = await workspace.submit_job(env.client, request_id="restore-check", source_kind="workspace",
+                                             source_id="resume")
+            assert await workspace.store.run_one()
+            result = (await env.client.get(f"/a/jobs/{job}")).json()
+            assert issues and all(item["first_failure"]["restore_after"] == 1 for item in issues)
+            assert len(suites[0]) == 4 and all(suite == suites[0] for suite in suites)
+            assert len(issues) == (1 if repaired else 2)
+            assert len([call for call in calls if call["phase"] == "review"]) == int(repaired)
+            assert result["status"] == ("ready" if repaired else "failed")
+            async with env.session() as db:
+                assert len((await db.scalars(select(workspace.Version))).all()) == int(repaired)
+
+    asyncio.run(run())

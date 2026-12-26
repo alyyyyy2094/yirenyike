@@ -26,3 +26,26 @@ def test_no_unrelated_or_vacuous_checkpoint():
     assert not restoration_probe([CASE], CASE["expected"], MISSING, ACCEPTANCE)
     assert not restoration_probe([CASE], None, MISSING, ACCEPTANCE)
     assert not restoration_probe([dict(CASE, restoreAfter=1)], INITIAL, MISSING, ACCEPTANCE)
+
+
+def test_workspace_probe_reuses_independent_prefix_without_mutation():
+    from app.services.visual_pipeline import workspace_restore_cases
+
+    click = dict(action="click", selector="#next")
+    cases = [dict(name="执行到底", steps=[click] * 4, expected={"index": 4}),
+             dict(name="前两步", steps=[click] * 2, expected={"index": 2})]
+    before = deepcopy(cases)
+    prefix, resume = workspace_restore_cases(cases, {"index": 0})
+    assert prefix["expected"] == resume["steps"][1]["expected"] == {"index": 2}
+    assert resume["expected"] == {"index": 4}
+    assert prefix["restoreAfter"] == resume["restoreAfter"] == 2
+    assert freeze_cases([], cases + [prefix, resume]).cases[:2] == before
+    assert not workspace_restore_cases([resume], {"index": 0})
+    assert not workspace_restore_cases(cases, {})
+    assert not workspace_restore_cases([dict(cases[0], expected={"index": 0})], {"index": 0})
+    assert not workspace_restore_cases([dict(cases[0], steps=[dict(click, action="fill")])], {"index": 0})
+    terminal, = workspace_restore_cases(cases[:1], {"index": 0})
+    assert terminal["restoreAfter"] == 4
+    assert terminal["steps"][-1]["expected"] == terminal["expected"] == {"index": 4}
+    resume["steps"][1]["expected"]["index"] = 99
+    assert cases == before and prefix["expected"] == {"index": 2}

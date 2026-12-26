@@ -590,6 +590,52 @@ class EvidenceIncomplete(RuntimeError):
     """缺证据不能当成应用错误，也不能发布。"""
 
 
+def workspace_restore_cases(cases, initial):
+    """在冻结前派生一个恢复断点。只复用已有断言，不从浏览器轨迹推算答案。"""
+    if not isinstance(initial, dict):
+        return []
+
+    def changed(expected):
+        return any(key in initial and not same_value(initial[key], value)
+                   for key, value in expected.items())
+
+    paths = {}
+    for case in cases:
+        if "restoreAfter" in case:
+            continue
+        path = operation_path(case)
+        if path and all(action[0] == "click" for action in path):
+            paths.setdefault(path, {}).update(case["expected"])
+
+    candidates = []
+    for case in cases:
+        path = operation_path(case)
+        if path not in paths:
+            continue
+        for pos, step in enumerate(case["steps"], 1):
+            expected = {**paths.get(path[:pos], {}), **step.get("expected", {})}
+            if not changed(expected):
+                continue
+            # 优先可继续的中间断点，其次选择靠近中点的断言。
+            rank = (pos == len(path), abs(2 * pos - len(path)), len(path))
+            candidates.append((rank, case, pos, expected))
+    if not candidates:
+        return []
+    _, case, pos, expected = min(candidates, key=lambda item: item[0])
+    steps = [copy.deepcopy(step) for step in case["steps"]]
+    steps[pos - 1]["expected"] = copy.deepcopy(expected)
+    probes = [dict(name=f"重建沙箱并核对第{pos}步", steps=steps[:pos],
+                   restoreAfter=pos, expected=copy.deepcopy(expected))]
+    if pos < len(steps):
+        probes.append(dict(name=f"重建沙箱后从第{pos}步继续", steps=copy.deepcopy(steps),
+                           restoreAfter=pos, expected=copy.deepcopy(case["expected"])))
+    names = {item["name"] for item in cases}
+    for probe in probes:
+        while probe["name"] in names:
+            probe["name"] += "（恢复）"
+    return probes
+
+
 def restoration_probe(cases, initial, missing, acceptance):
     """仅在审查缺少恢复证据时，复用已核验的非初始终态进行沙箱重建。"""
     if not isinstance(initial, dict):
@@ -822,13 +868,14 @@ async def generate(payload, progress=None):
     experiment_contract = None
     # 正常工作台任务来自已解析的学习轮次。含任何实验材料的请求仍须完整通过冻结规格门。
     source = payload.get("source") or {}
-    open_workspace = (
-        route == "c" and payload.get("mode") == "explicit" and not payload.get("previous")
+    fresh_workspace = (
+        payload.get("mode") == "explicit" and not payload.get("previous")
         and isinstance(source, dict) and source.get("kind") == "workspace"
         and isinstance(source.get("id"), str) and source["id"].strip()
         and isinstance(payload.get("context"), dict)
         and not any(k.startswith("experiment_") for k in (*payload, *payload["context"]))
     )
+    open_workspace = route == "c" and fresh_workspace
     if route == "c" and not open_workspace:
         spec = payload.get("experiment_spec")
         actions = payload.get("experiment_actions")
@@ -1606,6 +1653,16 @@ async def generate(payload, progress=None):
             if frozen is None:
                 frozen = freeze_cases(reference, cases, static=(
                     slot["delivery"] == "static" and not slot.get("required_actions")))
+                if (fresh_workspace and route in ("a", "c") and slot["delivery"] == "canvas"
+                        and not reference and fixed_cases is None and initial
+                        and slot["state_schema"] not in TRAVERSAL_SCHEMAS
+                        and slot["state_schema"] != "shared.stack.v1"):
+                    probes = workspace_restore_cases(frozen.cases, initial["initial"])
+                    if probes:
+                        cases = cases + probes
+                        case_origins.extend(["supplement"] * len(probes))
+                        supplement_cases.extend(probes)
+                        frozen = freeze_cases(reference, cases)
                 if frozen_contract is None:
                     frozen_contract = state_contract(product)
                 await ensure_reference_coverage()

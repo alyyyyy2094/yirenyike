@@ -22,7 +22,8 @@ REASON = "首步漏更新祖先节点，检查更新循环的容量上界"
 
 def audit(observations):
     rows = observations["runs"]
-    assert sorted(row["width"] for row in rows) == [360, 390, 768, 960]
+    for name in {row["name"] for row in rows}:
+        assert sorted(row["width"] for row in rows if row["name"] == name) == [360, 390, 768, 960]
     findings = []
     for row in rows:
         assert row["ok"] and row["matched"]
@@ -131,6 +132,8 @@ async def run_repair(monkeypatch, unchanged):
         assert requests == phases
         assert reviews and "fenwick_update_path_mismatch:step=1" in reviews[0], phases
         runs = [call for call in log["calls"] if not call["discover"]]
+        assert len(runs[0]["cases"]) == 2
+        assert runs[0]["cases"][1]["restoreAfter"] == 4
         original = fixed_page(prompt, TRACE, faulty=True)
         first = record("c", prompts[0], original, visual_pipeline.bundle_trace(original),
                        runs[0]["cases"], runs[0]["raw_observations"],
