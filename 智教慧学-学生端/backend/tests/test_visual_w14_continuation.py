@@ -127,14 +127,19 @@ def test_local_frozen_replay():
 
 @pytest.mark.parametrize("route", ["a", "c"])
 @pytest.mark.parametrize("repaired", [False, True])
-def test_restore_failure_blocks_publication(monkeypatch, route, repaired):
+@pytest.mark.parametrize("mixed", [False, True])
+def test_restore_failure_blocks_publication(monkeypatch, route, repaired, mixed):
     import test_visual_w14_entry_restore_isolation as workspace
     from sqlalchemy import select
 
     async def run():
         calls, suites, issues = [], [], []
         base = workspace.cases_basic()[0]
-        source = [base, dict(base, name="再入队", steps=base["steps"] * 2,
+        if mixed:
+            base["steps"][:0] = [dict(action="fill", selector="#item", value="A"),
+                                 dict(action="select", selector="#side", value="left")]
+        checkpoint = len(base["steps"])
+        source = [base, dict(base, name="再入队", steps=base["steps"] + [base["steps"][-1]],
                              expected={"items": ["A", "A"], "size": 2})]
         handler = workspace.model_handler(calls, cases=lambda: source)
 
@@ -150,9 +155,9 @@ def test_restore_failure_blocks_publication(monkeypatch, route, repaired):
                 return rows
             suites.append(deepcopy(cases))
             for row in rows:
-                if row["name"] == "重建沙箱后从第1步继续" and not (issues and repaired):
+                if row["name"] == f"重建沙箱后从第{checkpoint}步继续" and not (issues and repaired):
                     row.update(ok=False, matched=False,
-                               mismatches=[dict(index=2, key="size", expected="2", actual="1")])
+                               mismatches=[dict(index=checkpoint + 1, key="size", expected="2", actual="1")])
             return rows
 
         async with workspace.environment(monkeypatch, route=route, model=model, browser=browser) as env:
@@ -163,7 +168,7 @@ def test_restore_failure_blocks_publication(monkeypatch, route, repaired):
                                              source_id="resume")
             assert await workspace.store.run_one()
             result = (await env.client.get(f"/a/jobs/{job}")).json()
-            assert issues and all(item["first_failure"]["restore_after"] == 1 for item in issues)
+            assert issues and all(item["first_failure"]["restore_after"] == checkpoint for item in issues)
             assert len(suites[0]) == 4 and all(suite == suites[0] for suite in suites)
             assert len(issues) == (1 if repaired else 2)
             assert len([call for call in calls if call["phase"] == "review"]) == int(repaired)

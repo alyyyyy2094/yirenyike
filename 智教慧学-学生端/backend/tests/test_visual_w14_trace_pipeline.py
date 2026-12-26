@@ -211,3 +211,48 @@ async def run_workspace(monkeypatch, name, route):
         assert (await env.client.get(base)).json()["state"]["snapshot"] == snapshot
         env.user["id"] = workspace.STUDENT_B
         assert (await env.client.get(base)).status_code == 404
+
+
+@pytest.mark.parametrize("lost", ["none", "value", "side"])
+def test_mixed_controls_after_reload(monkeypatch, lost):
+    """快照仍正确但控件丢值时，只有不重新填写的第二次提交能暴露错误。"""
+    _install_real_browser_bridge(monkeypatch)
+    fragment_html = """<label>元素<input id="item" value="B"></label>
+<label>位置<select id="side"><option value="right">队尾</option><option value="left">队首</option></select></label>
+<button id="next">入队</button><button id="back">回退</button><button id="reset">复位</button>
+<p id="view"></p><script>
+const item=document.querySelector('#item'), side=document.querySelector('#side')
+const initial={items:['X']}
+const read=()=>JSON.stringify([item.value,side.value])
+function applyInput(state,input){
+ const [value,where]=JSON.parse(input)
+ return {items:where==='left'?[value,...state.items]:[...state.items,value]}
+}
+function render(s){
+ const [value,where]=s.index?JSON.parse(s.inputs.at(-1)):['B','right']
+ item.value=value
+ side.value=where
+ document.querySelector('#view').textContent=s.items.join(' → ')
+}
+</script><script>playTrace({initial,read,applyInput},render)</script>"""
+    if lost == "value":
+        fragment_html = fragment_html.replace("item.value=value", "")
+    if lost == "side":
+        fragment_html = fragment_html.replace("side.value=where", "")
+    html = pipeline.bundle_trace(fragment_html)
+    steps = [dict(action="fill", selector="#item", value="A"),
+             dict(action="select", selector="#side", value="left"),
+             dict(action="click", selector="#next")]
+    cases = [dict(name="一次提交", steps=steps, expected={"items": ["A", "X"]}),
+             dict(name="再次提交", steps=steps + [steps[-1]], expected={"items": ["A", "A", "X"]})]
+    probes = pipeline.workspace_restore_cases(cases, {"items": ["X"]})
+    assert len(probes) == 2
+    rows = asyncio.run(pipeline.inspect_browser(html, cases + probes))
+    assert len(rows) == 16
+    for i, row in enumerate(rows):
+        if lost == "none" or i % 4 != 3:
+            assert row["matched"] and row["ok"], row
+        else:
+            assert not row["matched"] and not row["ok"]
+            wrong = '["B","A","X"]' if lost == "value" else '["A","X","A"]'
+            assert any(diff["key"] == "items" and diff["actual"] == wrong for diff in row["mismatches"])

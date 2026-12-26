@@ -49,3 +49,39 @@ def test_workspace_probe_reuses_independent_prefix_without_mutation():
     assert terminal["steps"][-1]["expected"] == terminal["expected"] == {"index": 4}
     resume["steps"][1]["expected"]["index"] = 99
     assert cases == before and prefix["expected"] == {"index": 2}
+
+
+def test_mixed_restore_requires_same_submitted_parameters():
+    from app.services.visual_pipeline import workspace_restore_cases
+
+    def path(value, side):
+        return [dict(action="fill", selector="#item", value=value),
+                dict(action="select", selector="#side", value=side),
+                dict(action="click", selector="#push")]
+
+    submitted = path("01", "left")
+    long = dict(name="重复提交", steps=submitted + [submitted[-1]], expected={"count": 2})
+    short = dict(name="首次提交", steps=submitted, expected={"count": 1})
+    initial = {"count": 0}
+    for different in (path("1", "left"), path("01", "right"), path("01", "left")[1:]):
+        wrong = dict(short, steps=different)
+        probe, = workspace_restore_cases([long, wrong], initial)
+        assert probe["restoreAfter"] == len(probe["steps"])
+    refill = dict(long, name="重新填写", steps=submitted * 2)
+    _, chosen = workspace_restore_cases([short, refill, long], initial)
+    assert chosen["steps"][3]["action"] == "click"
+    before = deepcopy([short, long])
+    prefix, resume = workspace_restore_cases([short, long], initial)
+    assert prefix["restoreAfter"] == resume["restoreAfter"] == 3
+    assert prefix["expected"] == resume["steps"][2]["expected"] == {"count": 1}
+    assert resume["expected"] == {"count": 2}
+    assert [step.get("value") for step in resume["steps"]] == ["01", "left", None, None]
+    assert freeze_cases([], before + [prefix, resume]).cases[:2] == [short, long] == before
+    for action in ("fill", "select", "advance"):
+        draft = dict(short, steps=submitted + [dict(action=action, selector="#item")])
+        assert not workspace_restore_cases([draft], initial)
+    # 即便草稿有临时断言，也不能将输入事件当成提交断点。
+    draft = deepcopy(short)
+    draft["steps"][1]["expected"] = {"count": 9}
+    terminal, = workspace_restore_cases([draft], initial)
+    assert terminal["restoreAfter"] == 3

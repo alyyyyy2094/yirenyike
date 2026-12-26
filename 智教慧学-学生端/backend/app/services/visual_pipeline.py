@@ -604,7 +604,8 @@ def workspace_restore_cases(cases, initial):
         if "restoreAfter" in case:
             continue
         path = operation_path(case)
-        if path and all(action[0] == "click" for action in path):
+        # 归一化路径保留输入值和选项。只在点击提交后重载，不承诺恢复未提交的草稿。
+        if path and path[-1][0] == "click" and all(action[0] in ("fill", "select", "click") for action in path):
             paths.setdefault(path, {}).update(case["expected"])
 
     candidates = []
@@ -613,11 +614,15 @@ def workspace_restore_cases(cases, initial):
         if path not in paths:
             continue
         for pos, step in enumerate(case["steps"], 1):
+            if step["action"] != "click":
+                continue
             expected = {**paths.get(path[:pos], {}), **step.get("expected", {})}
             if not changed(expected):
                 continue
-            # 优先可继续的中间断点，其次选择靠近中点的断言。
-            rank = (pos == len(path), abs(2 * pos - len(path)), len(path))
+            # 优先选择重载后不重新填写就继续点击的断点，避免新输入掩盖控件丢值。
+            direct = (pos < len(path) and path[pos][0] == "click"
+                      and any(action[0] in ("fill", "select") for action in path[:pos]))
+            rank = (pos == len(path), not direct, abs(2 * pos - len(path)), len(path))
             candidates.append((rank, case, pos, expected))
     if not candidates:
         return []
