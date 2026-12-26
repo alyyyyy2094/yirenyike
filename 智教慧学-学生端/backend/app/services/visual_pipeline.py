@@ -101,13 +101,17 @@ class _TraceEntry(HTMLParser):
         return self.entry
 
 
+def _declares_trace(html: str) -> bool:
+    return html.lstrip().startswith("@playTrace:")
+
+
 def trace_entry(html: str, *, declarations=True):
     """只消费片段开头的独立声明行，生成的末尾入口也必须被原解析器唯一识别。"""
-    source = html.lstrip()
-    if declarations and source.startswith("@playTrace:"):
+    if declarations and _declares_trace(html):
+        source = html.lstrip()
         header, newline, content = source.partition("\n")
         mode = header.rstrip()
-        if not newline or not content.strip() or content.lstrip().startswith("@playTrace:"):
+        if not newline or not content.strip() or _declares_trace(content):
             raise FragmentRejected("api", "统一轨迹声明缺失正文或重复")
         if mode == "@playTrace:fixedInputs":
             args = "{initial,fixedInputs,applyInput}"
@@ -1300,7 +1304,7 @@ async def generate(payload, progress=None):
         def execution_fingerprint(candidate):
             return digest([candidate["html"], candidate.get("shared_stack"), candidate.get("snapshot_fields")])
 
-        async def repair(current, issues, projection=None):
+        async def repair(current, issues, projection=None, *, entry=False):
             if usage["repairs"] >= repair_limit:
                 raise ValueError("修复预算耗尽")
             usage["repairs"] += 1
@@ -1308,18 +1312,36 @@ async def generate(payload, progress=None):
             reserve = review_projection(current, projection)
             try:
                 fixed = await call("repair", _reserve=reserve, artifact=source_product, issues=issues, **common)
+                # 入口故障只允许一次定向修复，原片段不能与内联成品直接比较。
+                if entry:
+                    if execution_fingerprint(fixed) == execution_fingerprint(source_product):
+                        raise RepeatedArtifact("修复未改变入口制品")
+                    return fixed
                 # 浏览器已给出差异时，只改标题也应走原有的有界重写路径，保留冻结用例。
                 if execution_fingerprint(fixed) != execution_fingerprint(current):
                     return fixed
                 if not (isinstance(issues, dict) and issues.get("first_failure")) and digest(fixed) != digest(current):
                     return fixed
             except InvalidVisualOutput:
-                pass
+                if entry:
+                    raise
             if usage["repairs"] >= repair_limit:
                 raise ValueError("修复未产生有效变更")
             usage["repairs"] += 1
             return await call("repair", _reserve=reserve, artifact=source_product,
                               issues=["局部修复无效，请重写完整制品，保留状态与控件协议。", issues], **common)
+
+        async def repair_entry(error):
+            nonlocal entry_repaired
+            if entry_repaired:
+                raise EvidenceIncomplete("入口修复后仍无法装配或初始化")
+            entry_repaired = True
+            return await repair(product, {
+                "error": error,
+                "instruction": "仅修正入口。保留一个首行模式声明和完整页面，检查顶层绑定 initial、"
+                               "applyInput、render 和声明对应的 read 或 fixedInputs，确保控件可用。"
+                               "不要自行调用运行时或上报状态。",
+            }, projection=projection_hint(), entry=True)
 
         async def rewrite_after_missing_initial(current, issues, projection=None):
             if usage["repairs"] >= repair_limit:
@@ -1488,6 +1510,7 @@ async def generate(payload, progress=None):
         pending_checks = []
         initial = None
         missing_initial_rewritten = False
+        entry_repaired = False
         dynamic = {}
         frozen = None
         frozen_contract = None
@@ -1597,8 +1620,17 @@ async def generate(payload, progress=None):
                 raise ValueError("修复不得改写状态表示契约")
             # 只向修复端回传原片段。指纹、检查和保存均使用装配后的制品。
             source_product = product
+            declared = open_workspace and _open_trace_slot(slot) and _declares_trace(product["html"])
             if open_workspace:
-                product = dict(product, html=bundle_trace(product["html"], declarations=_open_trace_slot(slot)))
+                try:
+                    product = dict(product, html=bundle_trace(product["html"], declarations=declared))
+                except FragmentRejected as exc:
+                    if not declared:
+                        raise
+                    if payload.get("on_evidence"):
+                        await payload["on_evidence"](slot["id"], {"error": "fragment_invalid", "rule": exc.code})
+                    product = await repair_entry(str(exc))
+                    continue
             html = product["html"]
             # 预检失败也计入重复检测，避免标题变化或来回切换掩盖同一无效制品。
             fingerprint = execution_fingerprint(product)
@@ -1648,6 +1680,9 @@ async def generate(payload, progress=None):
                     if discovery:
                         await discovery(slot["id"], {"status": "missing_initial" if missing_initial else "ready"})
                     if missing_initial:
+                        if declared:
+                            product = await repair_entry("统一轨迹已装配，但无法取得初态或可操作控件。")
+                            continue
                         if missing_initial_rewritten:
                             raise EvidenceIncomplete("初始化缺失：完整重写后仍无法读取初态")
                         missing_initial_rewritten = True

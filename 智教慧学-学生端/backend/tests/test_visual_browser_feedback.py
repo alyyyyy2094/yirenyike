@@ -731,6 +731,31 @@ def test_discovery_and_terminal_exceptions_are_recorded_once(monkeypatch, phase)
     assert "SECRET" not in json.dumps(summary)
 
 
+@pytest.mark.parametrize("replacement", ["@playTrace:other", "@playTrace:read"])
+def test_entry_repair_cannot_chain_into_another_entry_failure(monkeypatch, replacement):
+    handler, repairs = base_handler(slot_def("s"), make_cases(1))
+    monkeypatch.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+
+    def respond(phase, payload):
+        response = handler(phase, payload)
+        if phase in ("compose", "repair"):
+            header = "@playTrace:bad" if phase == "compose" else replacement
+            response["html"] = header + "\n<button id='next'>继续</button>"
+        return response
+
+    async def browser(html, suite):
+        assert replacement == "@playTrace:read" and "function playTrace(" in html and suite is None
+        return {"error": "初始化失败", "controls": [], "initial": None}
+
+    model = FakeModel(respond).install(monkeypatch)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    request = payload_for(mode="explicit", source={"kind": "workspace", "id": "synthetic"})
+    with pytest.raises(pipeline.EvidenceIncomplete, match="入口修复后"):
+        asyncio.run(pipeline.generate(request))
+    assert [call["phase"] for call in model.calls] == ["plan", "compose", "repair"]
+    assert len(repairs) == 1 and repairs[0]["error"] == "未知统一轨迹模式"
+
+
 def test_missing_initial_uses_full_rewrite_fallback_and_recovers(monkeypatch):
     slot = slot_def("s", acceptance=[{"id": "c", "check": "一致"}])
     cases = make_cases(1)

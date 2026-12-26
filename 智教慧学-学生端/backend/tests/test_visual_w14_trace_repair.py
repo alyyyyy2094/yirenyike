@@ -41,7 +41,13 @@ def test_trace_repair(monkeypatch, unchanged, declared):
     asyncio.run(run_repair(monkeypatch, unchanged, declared))
 
 
-async def run_repair(monkeypatch, unchanged, declared):
+@pytest.mark.parametrize("fault", ["mode", "render"])
+@pytest.mark.parametrize("unchanged", [False, True])
+def test_entry_repair(monkeypatch, fault, unchanged):
+    asyncio.run(run_repair(monkeypatch, unchanged, True, fault))
+
+
+async def run_repair(monkeypatch, unchanged, declared, fault=None):
     prompt = build_model_input(QUESTION)["prompt"]
     original = fixed_page(prompt, TRACE, faulty=True)
     if declared:
@@ -51,6 +57,15 @@ const read = () => String(cursor)
 function render(state) { cursor = state.index; paint(state) }
 const applyInput = advance
 """, faulty=True).replace("function render({events})", "function paint({events})")
+    before, after, reason = "i<size", "i<=size", REASON
+    if fault:
+        correct = original.replace(before, after)
+        if fault == "mode":
+            before, after, reason = "@playTrace:unknown", "@playTrace:read", "未知统一轨迹模式"
+        else:
+            before, after, reason = "function draw(", "function render(", "检查顶层绑定"
+        assert correct.count(after) == 1
+        original = correct.replace(after, before)
     phases, reviews, prompts = [], [], []
     fields = dict(events=dict(kind="array", item_kind="object", meaning="操作记录"),
                   inputs=dict(kind="array", item_kind="string", meaning="操作序号"),
@@ -70,12 +85,14 @@ const applyInput = advance
             if phase == "compose":
                 page = original
             else:
-                assert REASON in json.dumps(payload, ensure_ascii=False)
+                assert reason in json.dumps(payload["issues"], ensure_ascii=False)
+                if fault:
+                    assert "完整重写" not in json.dumps(payload["issues"], ensure_ascii=False)
                 current = payload["artifact"]["html"]
-                assert current == original and current.count("i<size") == 1
+                assert current == original and current.count(before) == 1
                 if not unchanged:
                     # 只给局部补丁，由真实 Agent 执行唯一匹配、合并和契约校验。
-                    return dict(changes=[dict(before="i<size", after="i<=size")])
+                    return dict(changes=[dict(before=before, after=after)])
                 page = current
             return dict(title="树状数组", html=page, snapshot_fields=fields)
         if phase == "tests":
@@ -139,8 +156,23 @@ const applyInput = advance
         if failures:
             raise failures[0]
         assert requests == phases
-        assert reviews and "fenwick_update_path_mismatch:step=1" in reviews[0], phases
         runs = [call for call in log["calls"] if not call["discover"]]
+        if fault:
+            assert phases == ["plan", "compose", "repair"] + ([] if unchanged else ["tests", "review"])
+            discovery = [call for call in log["calls"] if call["discover"]]
+            assert len(discovery) == int(fault == "render") + int(not unchanged)
+            if unchanged:
+                assert result["status"] == "failed" and not runs and not reviews
+                async with env.session() as db:
+                    assert (await db.scalars(select(workspace.Version))).all() == []
+            else:
+                assert result["status"] == "ready" and reviews == [[]]
+                base = f"/a/{result['slots'][0]['app_id']}/versions/1"
+                html = (await env.client.get(base)).json()["artifact"]["html"]
+                assert html == visual_pipeline.bundle_trace(correct)
+                assert len(runs) == 1 and runs[0]["artifact_digest"] == visual_pipeline.digest(html)
+            return
+        assert reviews and "fenwick_update_path_mismatch:step=1" in reviews[0], phases
         assert len(runs[0]["cases"]) == 3
         assert runs[0]["cases"][2]["restoreAfter"] == 2 and runs[0]["cases"][2]["resumeOnly"]
         assert runs[0]["cases"][1]["restoreAfter"] == 4
