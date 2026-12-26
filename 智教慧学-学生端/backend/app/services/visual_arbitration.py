@@ -909,7 +909,7 @@ def evaluate_test_revision(
         base_restore = base_case.get("restoreAfter")
         revised_restore = revised_case.get("restoreAfter")
         if base_restore is not None or revised_restore is not None:
-            if base_restore != revised_restore:
+            if base_restore != revised_restore or base_case.get("resumeOnly") != revised_case.get("resumeOnly"):
                 _degrade(reasons, checks, "restore_checkpoints", "restore_checkpoint_changed")
             elif type(base_restore) is int and 1 <= base_restore <= len(base_steps):
                 revised_checkpoint = (

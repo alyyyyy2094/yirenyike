@@ -62,6 +62,21 @@ def make_metadata(count=1, *, core_indices=(), features=None):
     ]
 
 
+def test_resume_only_requires_original_and_preserves_checkpoint():
+    from app.services.visual_pipeline import workspace_restore_cases
+
+    base = make_case(2)
+    base["steps"] *= 2
+    frozen = freeze_cases([], [base] + workspace_restore_cases([base], {"value": 0}))
+    pack = regression.build_pack(frozen, make_metadata(3))
+    assert pack["cases"] == frozen.cases
+    assert pack["cases"][2]["resumeOnly"] and pack["cases"][2]["restoreAfter"] == 1
+    assert pack["digest"] == compute_digest(pack)
+    del pack["cases"][2]["resumeOnly"]
+    with pytest.raises(ValueError):
+        regression.build_pack(freeze_cases([], pack["cases"]), make_metadata(3))
+
+
 def test_build_pack_real_shared_stack_cases_roundtrip():
     references = reference_cases("共享栈", dict(shared_stack=SHARED_SPEC))
     frozen = freeze_cases(references, [])

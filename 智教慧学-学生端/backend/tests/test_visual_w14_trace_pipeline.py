@@ -214,7 +214,8 @@ async def run_workspace(monkeypatch, name, route):
 
 
 @pytest.mark.parametrize("lost", ["none", "value", "side"])
-def test_mixed_controls_after_reload(monkeypatch, lost):
+@pytest.mark.parametrize("terminal_only", [False, True])
+def test_mixed_controls_after_reload(monkeypatch, lost, terminal_only):
     """快照仍正确但控件丢值时，只有不重新填写的第二次提交能暴露错误。"""
     _install_real_browser_bridge(monkeypatch)
     fragment_html = """<label>元素<input id="item" value="B"></label>
@@ -245,12 +246,19 @@ function render(s){
              dict(action="click", selector="#next")]
     cases = [dict(name="一次提交", steps=steps, expected={"items": ["A", "X"]}),
              dict(name="再次提交", steps=steps + [steps[-1]], expected={"items": ["A", "A", "X"]})]
+    if terminal_only:
+        cases = cases[1:]
     probes = pipeline.workspace_restore_cases(cases, {"items": ["X"]})
+    if terminal_only:
+        assert probes[0]["restoreAfter"] == 4 and probes[1]["restoreAfter"] == 3
+        assert probes[1]["resumeOnly"] and probes[1]["steps"][2]["expected"] == {}
+        assert pipeline.freeze_cases([], cases + probes).cases == cases + probes
     assert len(probes) == 2
     rows = asyncio.run(pipeline.inspect_browser(html, cases + probes))
-    assert len(rows) == 16
+    count = 3 if terminal_only else 4
+    assert len(rows) == 4 * count
     for i, row in enumerate(rows):
-        if lost == "none" or i % 4 != 3:
+        if lost == "none" or i % count != count - 1:
             assert row["matched"] and row["ok"], row
         else:
             assert not row["matched"] and not row["ok"]

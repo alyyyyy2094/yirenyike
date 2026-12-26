@@ -44,7 +44,18 @@ def test_workspace_probe_reuses_independent_prefix_without_mutation():
     assert not workspace_restore_cases(cases, {})
     assert not workspace_restore_cases([dict(cases[0], expected={"index": 0})], {"index": 0})
     assert not workspace_restore_cases([dict(cases[0], steps=[dict(click, action="fill")])], {"index": 0})
-    terminal, = workspace_restore_cases(cases[:1], {"index": 0})
+    terminal, continued = workspace_restore_cases(cases[:1], {"index": 0})
+    assert continued["resumeOnly"] and continued["restoreAfter"] == 2
+    assert continued["steps"][1]["expected"] == {} and continued["expected"] == {"index": 4}
+    assert freeze_cases([], [cases[0], continued]).cases[1] == continued
+    import pytest
+    from app.services.visual_oracle import OracleConflict
+    for patch in (dict(resumeOnly=1), dict(restoreAfter=True), dict(restoreAfter=4),
+                  dict(expected={"index": True}), dict(expected={"index": 5}), dict(steps=cases[0]["steps"])):
+        with pytest.raises(OracleConflict):
+            freeze_cases([], [cases[0], dict(continued, **patch)])
+    with pytest.raises(OracleConflict):
+        freeze_cases([], [continued])
     assert terminal["restoreAfter"] == 4
     assert terminal["steps"][-1]["expected"] == terminal["expected"] == {"index": 4}
     resume["steps"][1]["expected"]["index"] = 99
@@ -65,7 +76,8 @@ def test_mixed_restore_requires_same_submitted_parameters():
     initial = {"count": 0}
     for different in (path("1", "left"), path("01", "right"), path("01", "left")[1:]):
         wrong = dict(short, steps=different)
-        probe, = workspace_restore_cases([long, wrong], initial)
+        probe, continuation = workspace_restore_cases([long, wrong], initial)
+        assert continuation["resumeOnly"] and continuation["steps"][2]["expected"] == {}
         assert probe["restoreAfter"] == len(probe["steps"])
     refill = dict(long, name="重新填写", steps=submitted * 2)
     _, chosen = workspace_restore_cases([short, refill, long], initial)

@@ -92,8 +92,24 @@ def freeze_cases(reference: list[dict], cases: list[dict], *, static=False) -> F
     """按实际动作前缀核对独立参考、动态用例的交集，绝不取制品输出当作预期。"""
     if not isinstance(reference, list) or not isinstance(cases, list) or not (reference or cases):
         raise OracleConflict("验证用例缺失")
-    for case in list(reference) + list(cases):
+    suite = reference + cases
+    for case in suite:
         _validate_case_payload(case)
+        if isinstance(case, dict) and "resumeOnly" in case:
+            steps, cut = case.get("steps"), case.get("restoreAfter")
+            if (case["resumeOnly"] is not True or not isinstance(steps, list)
+                    or type(cut) is not int or not 1 <= cut < len(steps)
+                    or not case.get("expected") or not isinstance(case["expected"], dict)
+                    or any(not isinstance(s, dict) or s.get("action") not in ("fill", "select", "click")
+                           or ("expected" in s) != (i == cut) for i, s in enumerate(steps, 1))
+                    or steps[cut-1]["expected"] != {} or steps[cut-1]["action"] != "click"
+                    or steps[-1]["action"] != "click"):
+                raise _RestoreConflict("续做断点无效")
+            original = [{k: v for k, v in s.items() if k != "expected"} for s in steps]
+            if not any(isinstance(base, dict) and "restoreAfter" not in base
+                       and base.get("steps") == original and _same_value(base.get("expected"), case["expected"])
+                       for base in suite):
+                raise _RestoreConflict("续做缺少同操作同终态的原用例")
     try:
         payload = json.dumps(reference + cases, sort_keys=True, allow_nan=False, separators=(",", ":"))
     except (ValueError, TypeError, RecursionError) as exc:

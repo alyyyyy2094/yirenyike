@@ -165,7 +165,7 @@ def _validate_cases(cases: Any) -> list[Any]:
     safe = _clone_json(cases, 1)
     # 冻结器核对动作语义，归档层另行拒绝动作和用例夹带的非协议字段。
     for case in safe:
-        if type(case) is not dict or set(case) - {"name", "steps", "expected", "restoreAfter"}:
+        if type(case) is not dict or set(case) - {"name", "steps", "expected", "restoreAfter", "resumeOnly"}:
             _fail("验证用例结构无效")
         steps = case.get("steps")
         if type(steps) is not list:
@@ -177,7 +177,7 @@ def _validate_cases(cases: Any) -> list[Any]:
         if "restoreAfter" in case:
             position = case["restoreAfter"]
             if (type(position) is not int or not 1 <= position <= len(steps)
-                    or not steps[position-1].get("expected")):
+                    or (not steps[position-1].get("expected") and case.get("resumeOnly") is not True)):
                 _fail("恢复检查点无效")
     try:
         freeze_cases([], safe)

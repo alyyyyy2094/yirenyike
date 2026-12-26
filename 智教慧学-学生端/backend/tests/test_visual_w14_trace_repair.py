@@ -132,7 +132,8 @@ async def run_repair(monkeypatch, unchanged):
         assert requests == phases
         assert reviews and "fenwick_update_path_mismatch:step=1" in reviews[0], phases
         runs = [call for call in log["calls"] if not call["discover"]]
-        assert len(runs[0]["cases"]) == 2
+        assert len(runs[0]["cases"]) == 3
+        assert runs[0]["cases"][2]["restoreAfter"] == 2 and runs[0]["cases"][2]["resumeOnly"]
         assert runs[0]["cases"][1]["restoreAfter"] == 4
         original = fixed_page(prompt, TRACE, faulty=True)
         first = record("c", prompts[0], original, visual_pipeline.bundle_trace(original),

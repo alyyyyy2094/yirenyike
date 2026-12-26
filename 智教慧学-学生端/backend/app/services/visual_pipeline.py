@@ -634,6 +634,23 @@ def workspace_restore_cases(cases, initial):
     if pos < len(steps):
         probes.append(dict(name=f"重建沙箱后从第{pos}步继续", steps=copy.deepcopy(steps),
                            restoreAfter=pos, expected=copy.deepcopy(case["expected"])))
+    else:
+        # 缺少中途真值时，保留终态重载，再用原用例的完整操作和终态检查续做。
+        choices = []
+        for _, source, end, _ in candidates:
+            actions = source["steps"]
+            if end != len(actions) or any("expected" in action for action in actions):
+                continue
+            for i, action in enumerate(actions[:-1], 1):
+                if action["action"] == "click":
+                    choices.append(((actions[i]["action"] != "click", abs(2*i-end), end), source, i))
+        if choices:
+            _, source, cut = min(choices, key=lambda item: item[0])
+            actions = [copy.deepcopy(action) for action in source["steps"]]
+            # 固定版浏览器用对象触发重建，空对象没有任何可比较字段。
+            actions[cut - 1]["expected"] = {}
+            probes.append(dict(name=f"第{cut}步重建后继续（仅复核终态）", steps=actions,
+                               restoreAfter=cut, resumeOnly=True, expected=copy.deepcopy(source["expected"])))
     names = {item["name"] for item in cases}
     for probe in probes:
         while probe["name"] in names:
