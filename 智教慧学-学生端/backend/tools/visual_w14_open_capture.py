@@ -1,4 +1,5 @@
-"""开放工作台单次诊断采集。只接收响应，不启动服务、不授权调用、不自动重试。"""
+"""开放工作台单次诊断采集。先做无鉴权预检，不启动服务、不授权调用、不自动重试。"""
+import asyncio
 import hashlib
 import json
 import re
@@ -85,11 +86,52 @@ def _write(path, data):
         json.dump(data, stream, ensure_ascii=False, allow_nan=False)
 
 
-async def capture_once(directory: Path, request: dict, receive, *, limit: int) -> dict:
+async def preflight(settings) -> dict:
+    """两次独立建连，使用与模型一致的证书和代理路径，不发送密钥或题目。"""
+    from learning_agent.llm_planning import SharedModelClient
+    from learning_agent.settings import ModelSettings
+
+    checks = []
+    if not isinstance(settings, ModelSettings) or settings.base_url.rstrip("/") != "https://api.deepseek.com":
+        return dict(passed=False, failure="UNSUPPORTED_ENDPOINT", checks=checks)
+    clean = ModelSettings(model_proxy=settings.model_proxy)
+    for seconds in (15, 5):
+        pool = SharedModelClient(clean)
+        check = dict(connect_seconds=seconds, status=None)
+        checks.append(check)
+        start = time.monotonic()
+        try:
+            client = await pool.get()
+            timeout = httpx.Timeout(connect=seconds, read=5, write=5, pool=5)
+            response = await asyncio.wait_for(
+                client.head("https://api.deepseek.com/chat/completions",
+                            timeout=timeout, follow_redirects=False),
+                timeout=seconds + 5,
+            )
+            check["status"] = response.status_code
+            if response.status_code != 401:
+                return dict(passed=False, failure="UNEXPECTED_STATUS", checks=checks)
+        except (httpx.HTTPError, OSError, TimeoutError) as exc:
+            failure = {httpx.ConnectTimeout: "CONNECT_TIMEOUT", httpx.ReadTimeout: "READ_TIMEOUT",
+                       TimeoutError: "DEADLINE"}.get(type(exc), "TRANSPORT_ERROR")
+            return dict(passed=False, failure=failure, checks=checks)
+        finally:
+            check["elapsed_ms"] = round((time.monotonic() - start) * 1000)
+            await pool.aclose()
+    return dict(passed=True, failure=None, checks=checks)
+
+
+async def capture_once(directory: Path, request: dict, receive, *, limit: int, settings) -> dict:
     """外层负责授权、冻结请求及安全校验。只给已批准的单次 compose 委托记账。"""
     missing = collect(None, limit=limit)
     body = json.dumps(request, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
     directory.mkdir()
+    probe = await preflight(settings)
+    _write(directory / "preflight.json", probe)
+    if not probe["passed"]:
+        row = dict(missing, failure="PREFLIGHT_BLOCKED", stop="infrastructure", dispatched=False)
+        _write(directory / "result.json", row)
+        return row
     _write(directory / "started.json", dict(time=time.time(), phase="compose", limit=limit,
                                             request_sha256=hashlib.sha256(body).hexdigest(),
                                             usage=missing["usage"]))

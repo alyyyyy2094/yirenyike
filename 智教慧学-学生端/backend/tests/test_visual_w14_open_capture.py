@@ -44,7 +44,59 @@ def test_duplicate_fields():
     assert collect(httpx.Response(200, content=raw), limit=10)["stop"] == "unknown_usage"
 
 
-def test_interrupted(tmp_path):
+@pytest.fixture
+def network(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents" / "learning_agent"))
+    from learning_agent.settings import ModelSettings
+
+    sent = []
+    outcomes = [401, 401]
+
+    async def handle(self, request):
+        assert request.method == "HEAD" and not request.content
+        assert str(request.url) == "https://api.deepseek.com/chat/completions"
+        assert not {"authorization", "cookie", "x-service-token"} & set(request.headers)
+        assert all(self is not previous for previous in sent)
+        assert request.extensions["timeout"]["connect"] == (15, 5)[len(sent)]
+        sent.append(self)
+        status = outcomes.pop(0)
+        if isinstance(status, Exception):
+            raise status
+        return httpx.Response(status, headers={"Location": "https://private.invalid/"})
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    return ModelSettings(api_key=SecretStr("private")), sent, outcomes
+
+
+@pytest.mark.parametrize("responses", [
+    [302], [200], [403], [429], [503], [httpx.ConnectTimeout("private")],
+    [401, httpx.ConnectTimeout("private")], [401, httpx.ReadTimeout("private")],
+    [401, httpx.ConnectError("private")], [401, 503],
+])
+def test_preflight_blocks(tmp_path, network, responses):
+    settings, sent, outcomes = network
+    outcomes[:] = responses
+    dest = tmp_path / "run"
+
+    async def forbidden(request):
+        pytest.fail("预检失败后不得委托生成")
+
+    row = asyncio.run(capture_once(dest, {}, forbidden, limit=30000, settings=settings))
+    assert not row["dispatched"] and row["stop"] == "infrastructure"
+    assert not (dest / "started.json").exists() and len(sent) == len(responses)
+    evidence = (dest / "preflight.json").read_text()
+    assert "private" not in evidence and not json.loads(evidence)["passed"]
+    assert json.loads((dest / "result.json").read_text()) == row
+
+
+def test_unapproved_endpoint(network):
+    from tools.visual_w14_open_capture import preflight
+    settings, sent, _ = network
+    result = asyncio.run(preflight(settings.model_copy(update={"base_url": "https://private.invalid"})))
+    assert not sent and result["failure"] == "UNSUPPORTED_ENDPOINT"
+
+
+def test_interrupted(tmp_path, network):
     calls = []
 
     async def timeout(request):
@@ -54,7 +106,7 @@ def test_interrupted(tmp_path):
     dest = tmp_path / "run"
     for error in (httpx.ReadTimeout, FileExistsError):
         with pytest.raises(error):
-            asyncio.run(capture_once(dest, {}, timeout, limit=60000))
+            asyncio.run(capture_once(dest, {}, timeout, limit=60000, settings=network[0]))
     assert len(calls) == 1
     assert json.loads((dest / "result.json").read_text())["failure"] == "NO_RESPONSE"
 
@@ -74,7 +126,7 @@ def test_untrusted_stage(category, values):
     (None, None), (httpx.ConnectTimeout, "connect"), (httpx.ReadTimeout, "read"),
     (httpx.WriteTimeout, "write"), (httpx.PoolTimeout, "pool"), (httpx.TimeoutException, None),
 ])
-def test_agent_compose(monkeypatch, tmp_path, error, stage):
+def test_agent_compose(monkeypatch, tmp_path, error, stage, network):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents/learning_agent"))
     from learning_agent import visual_apps
     from learning_agent.llm_planning import SharedModelClient
@@ -104,7 +156,11 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage):
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as upstream:
+            original_get = SharedModelClient.get
+
             async def get(self):
+                if not self.settings.api_key:
+                    return await original_get(self)
                 return upstream
             monkeypatch.setattr(SharedModelClient, "get", get)
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
@@ -112,10 +168,11 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage):
                 async def receive(payload):
                     return await agent.post("/visual-apps/compose", json=payload,
                                             headers={"X-Service-Token": "private", "X-Student-ID": "42"})
-                return await capture_once(tmp_path / "run", requests[0], receive, limit=60000)
+                return await capture_once(tmp_path / "run", requests[0], receive, limit=60000, settings=network[0])
 
     row = asyncio.run(run())
-    assert calls == [1]
+    assert calls == [1] and len(network[1]) == 2
+    assert json.loads((tmp_path / "run/preflight.json").read_text())["passed"]
     assert row["status"] == 503 and row["timeout_stage"] == stage and not row["retry"]
     assert json.loads((tmp_path / "run/result.json").read_text()) == row
     if error:
