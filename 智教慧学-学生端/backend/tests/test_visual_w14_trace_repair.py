@@ -1,14 +1,19 @@
-"""开放工作台 C：固定生成替身，独立判据只消费审查请求中的真实页面证据。"""
+"""开放工作台 C：进程内 Agent 接收真实委托，仅替换模型传输，独立判据只消费审查请求中的真实页面证据。"""
 import asyncio
 import json
+from pathlib import Path
+from types import SimpleNamespace
 
+import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import select
 
+from app.services import planning_client, visual_pipeline
 import test_visual_w14_entry_restore_isolation as workspace
 from test_visual_w14_fixed_browser_e2e import _install_real_browser_bridge
 from test_visual_w14_holdout_acceptance import build_model_input, verify_trajectory
-from test_visual_w14_holdout_browser_e2e import QUESTION, TRACE, fixed_page
+from test_visual_w14_holdout_browser_e2e import QUESTION, TRACE, fixed_page, scenario
 
 SCHEMA = "lesson.fenwick.v1"
 REASON = "首步漏更新祖先节点，检查更新循环的容量上界"
@@ -39,41 +44,77 @@ async def run_repair(monkeypatch, unchanged):
     fields = dict(events=dict(kind="array", item_kind="object", meaning="操作记录"),
                   inputs=dict(kind="array", item_kind="string", meaning="操作序号"),
                   index=dict(kind="number", meaning="步号"))
-    usage = dict(prompt_tokens=10, completion_tokens=5)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents" / "learning_agent"))
+    from learning_agent.service import create_app, DeepSeekTransport
+    from learning_agent.settings import ModelSettings
 
-    async def post(self, path, payload, **kwargs):
-        phase = path.rsplit("/", 1)[-1]
-        phases.append(phase)
-        protocol = payload["context"].get("experiment_control_protocol")
-        assert protocol == ("playTrace" if phase in ("compose", "repair") else None)
+    def respond(phase, payload):
         if phase == "plan":
             slot = dict(workspace.slot(SCHEMA), form="树状数组", required_actions=["下一步"],
                         acceptance=[dict(id="a", check="逐步核验树节点、更新路径与区间和")])
             return dict(intent=dict(workspace.intent(), goal=prompt, required=[prompt], convention="下标从一开始"),
-                        plan=dict(slots=[slot]), usage=usage)
+                        plan=dict(needed=True, dominance="ui", slots=[slot]))
         if phase in ("compose", "repair"):
             assert payload["instruction"] == prompt
             if phase == "compose":
                 page = fixed_page(payload["instruction"], TRACE, faulty=True)
             else:
-                assert payload["issues"]["review"]["checks"][0]["reason"] == REASON
+                assert REASON in json.dumps(payload, ensure_ascii=False)
                 current = payload["artifact"]["html"]
                 assert current == fixed_page(prompt, TRACE, faulty=True) and current.count("i<size") == 1
-                # 对实际收到的制品作一次局部修改。反例重交未装配的原片段，装配后应命中重复检测。
-                page = (fixed_page(payload["instruction"], TRACE, faulty=True) if unchanged
-                        else current.replace("i<size", "i<=size", 1))
-            return dict(workspace.product(payload, page, fields), title="树状数组")
+                if not unchanged:
+                    # 只给局部补丁，由真实 Agent 执行唯一匹配、合并和契约校验。
+                    return dict(changes=[dict(before="i<size", after="i<=size")])
+                page = current
+            return dict(title="树状数组", html=page, snapshot_fields=fields)
         if phase == "tests":
             steps = [dict(action="click", selector="#next") for _ in range(4)]
-            return dict(cases=[dict(name="依次更新并查询", steps=steps, expected={"index": 4})], usage=usage)
+            return dict(cases=[dict(name="依次更新并查询", steps=steps, expected={"index": 4})])
         assert phase == "review"
         violations = audit(payload["observations"])
         reviews.append(violations)
         status = "fail" if violations else "pass"
         return dict(verdict=status, checks=[dict(id="a", status=status,
-                    reason=REASON if violations else "更新路径、节点和区间和一致")], usage=usage)
+                    reason=REASON if violations else "更新路径、节点和区间和一致")])
 
-    async with workspace.environment(monkeypatch, route="c", model=post) as env:
+    requests = []
+    failures = []
+
+    async def capture(request):
+        data = json.loads(request.content)
+        assert request.headers["X-Student-ID"] == data["student_id"] == str(workspace.STUDENT_A)
+        phase = request.url.path.rsplit("/", 1)[-1]
+        protocol = data["context"].get("experiment_control_protocol")
+        assert protocol == ("playTrace" if phase in ("compose", "repair") else None)
+        requests.append(phase)
+
+    async def complete(self, messages, **kwargs):
+        phase = requests[-1]
+        phases.append(phase)
+        try:
+            system, user = messages
+            assert ("<script>playTrace(" in system["content"]) == (phase in ("compose", "repair"))
+            data = json.loads(user["content"])
+            assert "student_id" not in data
+            assert "experiment_control_protocol" not in data.get("context", {})
+            answer = respond(phase, data)
+            return SimpleNamespace(content=json.dumps(answer, ensure_ascii=False),
+                                   prompt_tokens=10, completion_tokens=5)
+        except Exception as error:
+            failures.append(error)
+            raise
+
+    monkeypatch.setattr(DeepSeekTransport, "complete", complete)
+    token = SecretStr("offline-agent")
+    agent = create_app(ModelSettings(api_key=SecretStr("offline-model")), token)
+    monkeypatch.setattr(planning_client, "settings", SimpleNamespace(
+        AGENTARTS_WORKSPACE_RUNTIME=False, PLANNING_AGENT_URL="http://offline-agent",
+        AI_SERVICE_TOKEN=token.get_secret_value(), PLANNING_AGENT_SIGNING_SECRET=SecretStr(""),
+        PLANNING_AGENT_CONNECT_TIMEOUT_SECONDS=1))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=agent),
+                                 event_hooks={"request": [capture]}) as client, \
+            workspace.environment(monkeypatch, route="c") as env:
+        monkeypatch.setattr(planning_client, "_shared_client", client)
         log = _install_real_browser_bridge(monkeypatch)
         async with env.session() as db:
             await workspace.seed_workspace(db, workspace.STUDENT_A, "fenwick", prompt)
@@ -82,6 +123,9 @@ async def run_repair(monkeypatch, unchanged):
                                          source_id="fenwick", instruction=prompt)
         assert await workspace.store.run_one()
         result = (await env.client.get(f"/a/jobs/{job}")).json()
+        if failures:
+            raise failures[0]
+        assert requests == phases
         assert reviews and "fenwick_update_path_mismatch:step=1" in reviews[0], phases
         if unchanged:
             assert phases == ["plan", "compose", "tests", "review", "repair"]
@@ -104,6 +148,13 @@ async def run_repair(monkeypatch, unchanged):
         saved = await env.client.put(base + "/state", json=dict(
             schema=SCHEMA, revision=0, last_seq=1, snapshot=snapshot))
         assert saved.status_code == 200, saved.text
-        assert (await env.client.get(base)).json()["state"]["snapshot"] == snapshot
+        restored = (await env.client.get(base)).json()
+        persisted = restored["state"]["snapshot"]
+        assert persisted == snapshot
+        # 检查器重建 iframe 并恢复现场快照。以后端读回值核对回退重做后的全部字段。
+        replay = scenario("存档重载后回退再查询", [1, 2, 3, 4, 3, 4], restore=4)
+        replay["expected"] = persisted
+        rows = await visual_pipeline.inspect_browser(restored["artifact"]["html"], [replay])
+        assert not audit({"runs": rows})
         env.user["id"] = workspace.STUDENT_B
         assert (await env.client.get(base)).status_code == 404
