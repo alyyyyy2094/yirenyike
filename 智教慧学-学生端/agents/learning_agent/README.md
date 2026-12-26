@@ -368,3 +368,5 @@ learning_agent/
 ## 教学应用模型故障（2026-12-26）
 
 受保护的 `/visual-apps/{phase}` 调用在模型故障 503 上增加 `X-Visual-Failure`，限定为 MODEL_BUSY、MODEL_TIMEOUT、MODEL_UNAVAILABLE、MODEL_HTTP_300 至 MODEL_HTTP_599、MODEL_INCOMPLETE、MODEL_RESPONSE_INVALID、MODEL_RESPONSE_TOO_LARGE、MODEL_EMPTY_OUTPUT 或 UNCLASSIFIED。已有 invalid_output 单独处理。上游 200 的内容截断、空输出或结构异常仅按已知项发送 X-Visual-Prompt-Tokens 和 X-Visual-Completion-Tokens，计数须为 0 至 2^53−1 的整数。缺项保持未知，不据此重试。普通后端仍返回通用错误，分类仅供内部 Agent 调用方使用。
+
+受保护的 `/visual-apps/{phase}` 在 503 且 X-Visual-Failure 为 MODEL_TIMEOUT 时，可附加 X-Visual-Timeout-Stage。仅按 HTTPX 异常类型记录 connect（建立连接）、write（写入请求）、read（读取响应）或 pool（等待连接池）。采集器只接受单个合法值，字段缺失、重复、异常或分类不符时 timeout_stage 为 null。阶段不证明供应商已接收或计费。超时不补记零令牌，不自动重试。
