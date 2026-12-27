@@ -621,6 +621,23 @@ class EvidenceIncomplete(RuntimeError):
     """缺证据不能当成应用错误，也不能发布。"""
 
 
+def _trace_test_artifact(source, initial):
+    """控件可直接定位时，出题只看字段契约和浏览器观测，不看待测实现。"""
+    # 发现器截断到 48 项、ID 截断到 64 字符。定位不确定时保留未内联原片段。
+    ids = [item.get("id") for item in initial["controls"]]
+    if (0 < len(ids) < 48 and all(isinstance(k, str) and re.fullmatch(r"[a-zA-Z_][\w-]{0,62}", k, re.ASCII)
+                                   for k in ids) and len(set(ids)) == len(ids)):
+        return {key: value for key, value in source.items() if key != "html"}
+    return source
+
+
+def _require_trace_assertion(product, cases):
+    """拒绝整套只验证播放进度的用例。通过此检查仍不能证明算法正确。"""
+    fields = set(product.get("snapshot_fields") or {}) - {"index", "inputs", "done"}
+    if not any(fields.intersection(case["expected"]) for case in cases):
+        raise EvidenceIncomplete("统一轨迹用例缺少播放进度以外的已声明状态断言")
+
+
 def workspace_restore_cases(cases, initial):
     """在冻结前派生一个恢复断点。只复用已有断言，不从浏览器轨迹推算答案。"""
     if not isinstance(initial, dict):
@@ -1658,6 +1675,9 @@ async def generate(payload, progress=None):
                                        projection=projection_hint())
                 continue
             await stage("validating")
+            if declared and cases is not None:
+                # 修复可以从手写页改为声明页，冻结用例仍须满足同一个下限。
+                _require_trace_assertion(product, cases)
             if cases is None:
                 if (slot["delivery"] == "static" and not slot["required_actions"]
                         and slot["state_schema"] not in TRAVERSAL_SCHEMAS):
@@ -1706,11 +1726,12 @@ async def generate(payload, progress=None):
                         cases = fixed_cases
                     else:
                         tests_reserve = review_projection(product, None)
+                        test_product = _trace_test_artifact(source_product, initial) if declared else product
                         try:
-                            cases = (await call("tests", _reserve=tests_reserve, artifact=product,
+                            cases = (await call("tests", _reserve=tests_reserve, artifact=test_product,
                                                 observations=initial, **common))["cases"]
                         except InvalidVisualOutput as exc:
-                            cases = (await call("tests", _reserve=tests_reserve, artifact=product, observations=initial,
+                            cases = (await call("tests", _reserve=tests_reserve, artifact=test_product, observations=initial,
                                                 issues=tests_retry_issues(exc.reason), **common))["cases"]
                     if c_preflight is not None:
                         names = [case.get("name") for case in cases] if isinstance(cases, list) else []
@@ -1719,6 +1740,8 @@ async def generate(payload, progress=None):
                                 or len(names) != len(set(names))
                                 or set(names) != set(payload["experiment_semantic_cases"])):
                             raise EvidenceIncomplete("W14 语义用例绑定不完整")
+                    if declared:
+                        _require_trace_assertion(product, cases)
                     if slot.get("risk") == "high" and not reference:
                         dynamic = await crosscheck(cases)
                     if isinstance(cases, list):
@@ -1869,7 +1892,8 @@ async def generate(payload, progress=None):
                 current_evidence = {"cases": frozen.cases, "runs": latest_runs}
                 supplement_reserve = review_projection(product, current_evidence,
                                                        extra_bytes=supplement_allowance(current_evidence))
-                more = (await call("tests", _reserve=supplement_reserve, artifact=product, observations=initial,
+                test_product = _trace_test_artifact(source_product, initial) if declared else product
+                more = (await call("tests", _reserve=supplement_reserve, artifact=test_product, observations=initial,
                                    issues=dict(missing_checks=missing, existing=cases), **common))["cases"]
                 # 过滤改名重复之前，先核对全批前缀断言，不得丢弃同路径冲突。
                 restoration = restoration_probe(frozen.cases, initial["initial"], missing, slot["acceptance"])

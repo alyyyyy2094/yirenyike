@@ -47,7 +47,12 @@ def test_entry_repair(monkeypatch, fault, unchanged):
     asyncio.run(run_repair(monkeypatch, unchanged, True, fault))
 
 
-async def run_repair(monkeypatch, unchanged, declared, fault=None):
+def test_runtime_only_cannot_publish(monkeypatch):
+    """故意让审查替身误判，验证服务端能否独立阻断只有步号的用例。"""
+    asyncio.run(run_repair(monkeypatch, False, True, blind=True))
+
+
+async def run_repair(monkeypatch, unchanged, declared, fault=None, *, blind=False):
     prompt = build_model_input(QUESTION)["prompt"]
     original = fixed_page(prompt, TRACE, faulty=True)
     if declared:
@@ -57,6 +62,14 @@ const read = () => String(cursor)
 function render(state) { cursor = state.index; paint(state) }
 const applyInput = advance
 """, faulty=True).replace("function render({events})", "function paint({events})")
+    if declared and not blind:
+        # 终态区间和 10 即便漏更新第八节点仍然成立，继续用独立路径判据检出错误。
+        original = original.replace("const applyInput = advance", """
+function applyInput(s, input) {
+  const next = advance(s, input)
+  return next && {...next, result:next.events.at(-1).state.range_sum ?? null}
+}
+""").replace("const initial = {events:", "const initial = {result:null, events:")
     before, after, reason = "i<size", "i<=size", REASON
     if fault:
         correct = original.replace(before, after)
@@ -70,6 +83,8 @@ const applyInput = advance
     fields = dict(events=dict(kind="array", item_kind="object", meaning="操作记录"),
                   inputs=dict(kind="array", item_kind="string", meaning="操作序号"),
                   index=dict(kind="number", meaning="步号"))
+    if declared and not blind:
+        fields["result"] = dict(kind="number", nullable=True, meaning="查询区间和")
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents" / "learning_agent"))
     from learning_agent.service import create_app, DeepSeekTransport
     from learning_agent.settings import ModelSettings
@@ -97,13 +112,18 @@ const applyInput = advance
             return dict(title="树状数组", html=page, snapshot_fields=fields)
         if phase == "tests":
             steps = [dict(action="click", selector="#next") for _ in range(4)]
-            return dict(cases=[dict(name="依次更新并查询", steps=steps, expected={"index": 4})])
+            assert ("html" in payload["artifact"]) == (not declared)
+            assert payload["artifact"]["snapshot_fields"].keys() == fields.keys()
+            expected = {"index": 4}
+            if declared and not blind:
+                expected["result"] = 10
+            return dict(cases=[dict(name="依次更新并查询", steps=steps, expected=expected)])
         assert phase == "review"
         violations = audit(payload["observations"])
         reviews.append(violations)
-        status = "fail" if violations else "pass"
+        status = "fail" if violations and not blind else "pass"
         return dict(verdict=status, checks=[dict(id="a", status=status,
-                    reason=REASON if violations else "更新路径、节点和区间和一致")])
+                    reason=REASON if status == "fail" else "更新路径、节点和区间和一致")])
 
     requests = []
     failures = []
@@ -157,6 +177,12 @@ const applyInput = advance
             raise failures[0]
         assert requests == phases
         runs = [call for call in log["calls"] if not call["discover"]]
+        if blind:
+            async with env.session() as db:
+                versions = (await db.scalars(select(workspace.Version))).all()
+            assert phases == ["plan", "compose", "tests"] and not runs and not reviews
+            assert result["status"] == "failed" and not versions
+            return
         if fault:
             assert phases == ["plan", "compose", "repair"] + ([] if unchanged else ["tests", "review"])
             discovery = [call for call in log["calls"] if call["discover"]]

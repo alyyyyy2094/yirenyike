@@ -99,6 +99,20 @@ def test_legacy_fallback_runs_in_offline_chrome(page):
     assert all(row["ok"] and row["matched"] and row["stateChanged"] for row in rows)
 
 
+def test_declared_test_projection_and_progress():
+    product = dict(html="原片段", snapshot_fields=dict(index={}, inputs={}, done={}, selected={}))
+    for controls in [[{"id": "next"}, {"id": "next"}], [{"id": ""}], [{"id": "a" * 64}],
+                     [{"id": f"b{i}"} for i in range(48)]]:
+        assert pipeline._trace_test_artifact(product, dict(controls=controls)) == product
+    projected = pipeline._trace_test_artifact(product, dict(controls=[{"id": "next"}]))
+    assert projected == {"snapshot_fields": product["snapshot_fields"]}
+    assert "html" in product
+    progress = [dict(expected={"index": 1}), dict(expected={"done": True, "inputs": ["A"]})]
+    with pytest.raises(pipeline.EvidenceIncomplete, match="状态断言"):
+        pipeline._require_trace_assertion(product, progress + [dict(expected={"unknown": 1})])
+    pipeline._require_trace_assertion(product, progress + [dict(expected={"selected": []})])
+
+
 def test_declared_trace_boundary():
     marker = "@playTrace:fixedInputs\n"
     assert pipeline.bundle_trace(marker + LEGACY, declarations=False) == marker + LEGACY
