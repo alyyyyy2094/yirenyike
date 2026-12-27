@@ -290,12 +290,12 @@ def make_handler(calls, *, failures=1, reason_headers=(), token_headers=()):
     return handler
 
 
-async def run_generate(handler, **extra):
+async def run_generate(handler, *, strict=False, **extra):
     payload = dict(stu_id=1, instruction="单步操作", context={}, **extra)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         set_shared_http_client(client)
         try:
-            return await pipeline.generate(payload)
+            return await pipeline.generate(payload, strict_experiment=strict)
         finally:
             set_shared_http_client(None)
 
@@ -512,7 +512,8 @@ def test_cancel_during_tests_retry_keeps_cancellation_and_ledger(monkeypatch):
     ("plan_check_ids", "制品契约校验失败"), (SENTINEL, "制品契约校验失败"),
     ("duplicate", "制品契约校验失败"),
 ])
-def test_compose_contract_retry(monkeypatch, detail, term):
+@pytest.mark.parametrize("strict", [False, True])
+def test_compose_contract_retry(monkeypatch, detail, term, strict):
     install_browser(monkeypatch)
     calls = []
     success = make_handler(calls, failures=0)
@@ -527,7 +528,12 @@ def test_compose_contract_retry(monkeypatch, detail, term):
                 *(("X-Visual-Contract", code) for code in details)), json={"detail": SENTINEL})
         return success(request)
 
-    result = asyncio.run(run_generate(handler))
+    if strict and detail not in pipeline.VISUAL_PRODUCT_HINTS:
+        with pytest.raises(ValueError):
+            asyncio.run(run_generate(handler, strict=True))
+        assert len(calls) == 2
+        return
+    result = asyncio.run(run_generate(handler, strict=strict))
     assert [phase for phase, _ in calls] == ["plan", "compose", "compose", "tests", "review"]
     assert term in calls[2][1]["issues"][0]
     assert SENTINEL not in str(calls)
@@ -590,3 +596,88 @@ def test_compose_budget(monkeypatch, cost, attempts, stop):
     else:
         cause = InvalidVisualOutput if stop == "invalid" else pipeline.BudgetExceeded
         assert isinstance(caught.value.__cause__, cause)
+
+
+@pytest.mark.parametrize("prompt,completion,count,reason", [
+    (None, None, 1, "unknown_usage"), (200, None, 1, "unknown_usage"),
+    (None, 300, 1, "unknown_usage"), (0, 0, 1, "unknown_usage"),
+    (1000, 98988, 1, "tokens_insufficient"), (1000, 98989, 1, "usage_exceeded"),
+    (1000, 72000, 1, "tokens_insufficient"), (1000, 89000, 1, "tokens_insufficient"), (1000, 9000, 2, None),
+    (1000, 9000, 2, "usage_exceeded"),
+])
+def test_strict_compose_budget(monkeypatch, prompt, completion, count, reason):
+    install_browser(monkeypatch)
+    calls, events = [], []
+
+    async def account(usage, delta):
+        events.append((usage, delta))
+
+    def handler(request):
+        phase = request.url.path.rsplit("/", 1)[-1]
+        calls.append(phase)
+        if phase == "plan":
+            return httpx.Response(200, json=plan_body())
+        assert phase == "compose"
+        output = 90000 if len(calls) == 3 and reason else completion
+        tokens = [(f"X-Visual-{key}-Tokens", str(value)) for key, value in
+                  (("Prompt", prompt), ("Completion", output)) if value is not None]
+        return httpx.Response(503, headers=invalid_headers(
+            ("X-Visual-Reason", "contract"), ("X-Visual-Contract", "text_kind"), *tokens), json={})
+
+    with pytest.raises(ValueError) as caught:
+        asyncio.run(run_generate(handler, strict=True, record_usage=account))
+    assert calls == ["plan"] + ["compose"] * count
+    assert [delta for _, delta in events] == [1, -1] * len(calls)
+    final = events[-1][0]
+    assert final.get("unknown_calls", 0) == int(reason == "unknown_usage")
+    assert final["tokens"] == 12 + (prompt or 0) + (completion or 0) + (
+        0 if count == 1 else 91000 if reason else 10000)
+    if reason:
+        assert caught.value.reason == reason
+    else:
+        assert isinstance(caught.value.__cause__, InvalidVisualOutput)
+
+
+@pytest.mark.parametrize("case", ["partial", "cancel", "incomplete", "multi", "missing_success"])
+def test_strict_single_task_ledger(monkeypatch, case):
+    from tools import visual_w14_paid_run as runner
+
+    install_browser(monkeypatch)
+    calls = []
+
+    async def handler(request):
+        calls.append(request.url.path)
+        if case == "cancel":
+            await asyncio.Event().wait()
+        if case == "incomplete":
+            return httpx.Response(503, headers={"X-Visual-Failure": "MODEL_INCOMPLETE",
+                "X-Visual-Prompt-Tokens": "3920", "X-Visual-Completion-Tokens": "8192"})
+        if case == "partial":
+            return httpx.Response(503, headers=invalid_headers(("X-Visual-Prompt-Tokens", "88")))
+        body = plan_body()
+        if case == "multi":
+            body["plan"]["slots"].append(dict(slot_def(), id="b"))
+        else:
+            body.pop("usage")
+        return httpx.Response(200, json=body)
+
+    async def run():
+        task = dict(route="a", spec_digest="a" * 64, request=dict(stu_id=1, instruction="单步操作", context={}))
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            set_shared_http_client(client)
+            try:
+                if case == "cancel":
+                    wait = asyncio.wait_for
+                    monkeypatch.setattr(asyncio, "wait_for", lambda coro, timeout: wait(coro, 0.1))
+                return await runner._paid_worker(task, {})
+            finally:
+                set_shared_http_client(None)
+
+    result = asyncio.run(run())
+    assert calls == ["/visual-apps/plan"]
+    assert result["status"] != "ready"
+    assert result["tokens"] == {"partial": 88, "multi": 12, "incomplete": 12112}.get(case, 0)
+    assert result["inflight"] == int(case == "cancel")
+    assert result["unknown_calls"] == int(case in {"partial", "cancel", "missing_success"})
+    if result["unknown_calls"]:
+        assert result["unknown"] and result["unknown_tokens"] is None

@@ -142,3 +142,17 @@ def test_paid_run_requires_explicit_confirmation_and_pricing_basis():
         asyncio.run(attempt(execute=True, confirm_paid_screen=True))
     with pytest.raises(ValueError, match="人民币费用未知"):
         asyncio.run(attempt(execute=True, confirm_paid_screen=True, pricing_note="按清单公式"))
+
+
+def test_unsettled_task_stops_next_route():
+    tasks = _manifest()["tasks"][:2]
+
+    async def worker(task, manifest):
+        return dict(status="failed", failure_class="budget_exhausted", calls=1, tokens=88,
+                    unknown=True, unknown_calls=1, inflight=1, unknown_tokens=None)
+
+    report = asyncio.run(paid_run.execute_manifest(_small_manifest(tasks), worker, mode="paid"))
+    assert report["started"] == 1 and report["not_started"] == [tasks[1]["task_id"]]
+    assert report["batch_stop"] == "unknown_partial"
+    assert report["tasks"][0]["inflight"] == report["tasks"][0]["unknown_calls"] == 1
+    assert report["totals"]["tokens"] == 88 and report["totals"]["unknown_tokens"] is None

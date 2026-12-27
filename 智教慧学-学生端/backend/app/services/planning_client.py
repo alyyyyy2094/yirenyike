@@ -176,6 +176,13 @@ class PlanningClient:
                         reason=reason,
                         contract_detail=_visual_invalid_contract(response, path, reason),
                     )
+                if (response.status_code == 503 and path.startswith("/visual-apps/")
+                        and "X-Visual-Error" not in response.headers
+                        and response.headers.get("X-Visual-Failure") in {
+                            "MODEL_INCOMPLETE", "MODEL_EMPTY_OUTPUT", "MODEL_RESPONSE_INVALID"}):
+                    error = HTTPException(503, f"{label}连接失败或响应异常，未采纳任何业务操作")
+                    error.usage = _visual_invalid_usage(response)
+                    raise error
                 if response.status_code == 429 and path.startswith("/visual-apps/"):
                     raise HTTPException(429, "教学应用调用受限，请稍后重试")
                 if response.status_code in (401, 403):

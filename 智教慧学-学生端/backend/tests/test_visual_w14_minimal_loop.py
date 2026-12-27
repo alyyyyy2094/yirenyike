@@ -375,6 +375,9 @@ def test_smoke_manifest_is_frozen_four_c_tasks_with_explicit_gates():
     assert report["errors"] == []
     manifest = json.loads(minimal.SMOKE_PATH.read_text(encoding="utf-8"))
     assert manifest["status"] == "awaiting_user_confirmation"
+    altered = copy.deepcopy(manifest)
+    altered["model"]["thinking"]["type"] = "disabled"
+    assert "smoke 模型参数不一致" in minimal.validate_smoke_manifest(altered)
     assert manifest["budget"]["per_task"] == {"calls": 2, "tokens": 60000, "repairs": 1}
     assert manifest["budget"]["whole_batch"] == {"tasks": 4, "calls": 8, "tokens": 240000}
     assert manifest["pricing"]["status"] == "awaiting_user_confirmation"
@@ -409,3 +412,29 @@ def test_smoke_run_refuses_without_confirmation_and_pricing_basis():
         asyncio.run(attempt(execute=True, confirm_paid_smoke=True))
     with pytest.raises(ValueError, match="人民币费用未知"):
         asyncio.run(attempt(execute=True, confirm_paid_smoke=True, pricing_note="按公式"))
+
+
+def test_strict_smoke_stops_before_repair():
+    from app.services.visual_pipeline import check_html
+
+    topic, contract = _topic_and_contract("editable_binary_tree")
+
+    async def browser(html, cases):
+        check_html(html)
+        raise AssertionError("反例应被拒绝")
+
+    for usage, tokens, reason in [
+        ({}, 0, "unknown_usage"),
+        (dict(prompt_tokens=8), 8, "unknown_usage"),
+        (dict(prompt_tokens=0, completion_tokens=0), 0, "unknown_usage"),
+        (dict(prompt_tokens=59998, completion_tokens=1), 59999, "per_task_budget"),
+        (dict(prompt_tokens=59999, completion_tokens=1), 60000, "per_task_budget"),
+    ]:
+        async def agent(path, payload):
+            return dict(html="<a href='x'>示例</a>", usage=usage)
+
+        result = asyncio.run(minimal.run_c_task(
+            topic, contract, student_id=42, agent_post=agent, browser=browser, strict_experiment=True))
+        assert result["failure_code"] == reason
+        assert result["tokens"] == tokens and result["calls"] == 1
+        assert (result["unknown_tokens"] is None) == (reason == "unknown_usage")

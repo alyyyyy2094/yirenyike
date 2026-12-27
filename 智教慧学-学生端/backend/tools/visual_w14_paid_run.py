@@ -193,6 +193,19 @@ async def execute_manifest(manifest: dict[str, Any], worker: Any, *, mode: str) 
         if outcome["status"] == "ready" and outcome.get("repairs", 0) == 0:
             outcome["first_success"] = True
         result = _make_task_result(task, outcome)
+        if mode == "paid":
+            result.update(inflight=outcome.get("inflight", 0), unknown_calls=outcome.get("unknown_calls", 0))
+            if outcome["status"] == "infrastructure_event":
+                batch_stop = "infrastructure_event"
+            elif outcome["unknown_tokens"] is None or result["unknown"] or result["inflight"] or result["unknown_calls"]:
+                batch_stop = "unknown_partial"
+            elif outcome["failure_class"] == "budget_exhausted":
+                batch_stop = "per_task_budget"
+            elif outcome["repairs"] and outcome["status"] == "failed":
+                batch_stop = "no_retry_replacement"
+            if batch_stop:
+                stop_events.append({"stop_id": batch_stop, "route": route,
+                                    "task_id": task["task_id"], "order": task["order"]})
         results.append(result)
         log = _make_task_log(manifest, task, outcome)
         contracts.validate_log_record(log)
@@ -601,8 +614,10 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
 
     async def record_usage(current, delta):
         if isinstance(current, dict):
+            inflight = usage_holder.get("inflight", 0) + delta
             usage_holder.clear()
             usage_holder.update(copy.deepcopy(current))
+            usage_holder["inflight"] = inflight
 
     async def capture_evidence(slot_id, event):
         if isinstance(event, dict):
@@ -631,7 +646,7 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
     outcome = _empty_outcome()
     try:
         settings.VISUAL_EXPERIMENT_ROUTE = route
-        rows = await asyncio.wait_for(pipeline.generate(payload), 620)
+        rows = await asyncio.wait_for(pipeline.generate(payload, strict_experiment=True), 620)
         verification = rows[0].get("verification", {}) if rows and isinstance(rows[0], dict) else {}
         usage = _normalise_usage(verification.get("usage") or usage_holder)
         status = "ready" if rows and all(isinstance(row, dict) and row.get("status", "ready") == "ready" for row in rows) else "degraded"
@@ -715,6 +730,13 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
         })
     finally:
         settings.VISUAL_EXPERIMENT_ROUTE = original_route
+    outcome["inflight"] = usage_holder.get("inflight", 0)
+    outcome["unknown_calls"] = usage_holder.get("unknown_calls", 0)
+    if outcome["inflight"] or outcome["unknown_calls"]:
+        outcome["unknown"] = True
+        outcome["unknown_tokens"] = None
+    elif usage_holder.get("calls"):
+        outcome["unknown_tokens"] = 0
     return outcome
 
 

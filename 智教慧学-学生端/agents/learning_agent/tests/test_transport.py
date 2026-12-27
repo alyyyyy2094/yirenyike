@@ -102,6 +102,22 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await client.aclose()
 
+    async def test_visual_zero_retries_overrides_transport_default(self):
+        for status in (429, 503):
+            calls = []
+
+            def handler(request):
+                calls.append(request)
+                return httpx.Response(status)
+
+            settings = ModelSettings(api_key=SecretStr("test"), max_retries=2)
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with self.assertRaises(RoleRejected) as caught:
+                    await DeepSeekTransport(settings, client).complete(
+                        [{"role": "user", "content": "仅输出 JSON"}], thinking=True, retries=0)
+                self.assertEqual(caught.exception.code, f"MODEL_HTTP_{status}")
+                self.assertEqual(len(calls), 1)
+
     async def test_non_retryable_status_is_not_retried(self):
         calls = []
 

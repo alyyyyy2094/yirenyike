@@ -30,6 +30,12 @@ def test_paid_manifest_contains_four_topics_three_routes_and_frozen_requests():
     assert manifest["candidate"]["code_digest"] == manifest_tool.runtime_code_digest()
     assert manifest["model"]["model"] == "deepseek-flash"
     assert manifest["model"]["visual_model_retries"] == 0
+    assert manifest["model"]["reasoning_effort"] == "high"
+    assert manifest["model"]["thinking"] == {"type": "enabled"}
+    assert "temperature" not in manifest["model"]
+    altered = copy.deepcopy(manifest)
+    altered["model"]["reasoning_effort"] = "low"
+    assert manifest_tool.validate_manifest(altered)
     assert manifest["environment"]["browser"]["image"] == "gui-visual-check:v3"
     assert manifest["environment"]["browser"]["image_id"].startswith("sha256:")
     assert manifest["environment"]["browser"]["network"] == "none"
@@ -62,7 +68,7 @@ def test_paid_manifest_contains_four_topics_three_routes_and_frozen_requests():
         assert task["env"]["VISUAL_EXPERIMENT_ROUTE"] == task["route"]
         assert task["env"]["PLANNING_VISUAL_LOOP_EXPERIMENT"] == (
             "false" if task["route"] == "a" else "true")
-        assert task["budget"] == {"calls": 16, "tokens": 100000, "repairs": 2}
+        assert task["budget"] == {"calls": 16, "tokens": 100000, "repairs": 1}
         if task["route"] in {"a", "b"}:
             assert "experiment_spec" not in payload
             assert "experiment_actions" not in payload

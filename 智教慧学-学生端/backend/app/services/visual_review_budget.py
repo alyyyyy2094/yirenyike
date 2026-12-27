@@ -9,6 +9,7 @@ import math
 
 CALL_LIMIT = 16
 TOKEN_LIMIT = 100000
+EXPERIMENT_OUTPUT_LIMIT = 24576
 REVIEW_HOLD_FLOOR = 9000
 FOLLOWUP_MIN_SECONDS = 10
 BASE_PHASE_TOKENS = 3000
@@ -32,6 +33,7 @@ LIMIT_REASONS = (
     "tokens_insufficient",
     "deadline_insufficient",
     "usage_exceeded",
+    "unknown_usage",
     "repairs_insufficient",
     "supplements_insufficient",
     "budget_insufficient",
@@ -61,6 +63,11 @@ def estimate_for_bytes(phase, size):
     _int(size, "请求大小")
     extra = COMPOSE_PHASE_TOKENS if phase in {"compose", "repair"} else BASE_PHASE_TOKENS
     return size // 3 + extra
+
+
+def experiment_reserve(size, predicted=0):
+    """预留整次输出和请求字节对应的输入余量。Agent 另组提示，仍不能保证输入上界。"""
+    return max(predicted, EXPERIMENT_OUTPUT_LIMIT + size)
 
 
 def request_estimate(phase, request):

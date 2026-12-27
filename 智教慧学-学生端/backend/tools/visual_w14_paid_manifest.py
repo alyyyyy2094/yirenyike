@@ -19,6 +19,7 @@ from app.services.visual_experiment_contract import (
     validate_experiment_contract,
 )
 from app.services import visual_w14_contracts as contracts
+from app.services.visual_review_budget import EXPERIMENT_OUTPUT_LIMIT
 from app.services.visual_spec_cases import CONTROL_PROTOCOL
 from tools import visual_w14_topics as topics
 
@@ -30,6 +31,18 @@ DEFAULT_MANIFEST_PATH = FIXTURE_PATH.with_name("paid_experiment_manifest.json")
 SCHEMA = "visual_w14_paid_experiment_manifest.v1"
 CHECK_SCHEMA = "visual_w14_paid_experiment_manifest_check.v1"
 MODEL_NAME = "deepseek-flash"
+MODEL_PROFILE = {
+    "provider": "DeepSeek-compatible",
+    "model": MODEL_NAME,
+    "thinking": {"type": "enabled"},
+    "reasoning_effort": "high",
+    "visual_timeout_seconds": 120.0,
+    "visual_plan_max_output_tokens": 1024,
+    "visual_max_output_tokens": EXPERIMENT_OUTPUT_LIMIT,
+    "visual_model_retries": 0,
+    "config_source": "Agent 工程外 planning.env（不记录密钥、URL 或实际路径）",
+    "mismatch_policy": "实际 Agent 模型或参数与清单不一致时停止并重新冻结",
+}
 IMAGE_TAG = "gui-visual-check:v3"
 TASK_COUNT = 12
 SIM_STUDENT_BASE = 9901
@@ -147,7 +160,7 @@ TASK_RESULT_FIELDS = [
     "task_id", "order", "topic_id", "route", "status", "first_success",
     "complete_success", "failure_stage", "failure_category", "attribution",
     "misreject", "wrong_release", "unknown", "repairs", "calls", "tokens",
-    "unknown_tokens", "seconds", "reference_coverage", "w14_arbitration_actions",
+    "unknown_tokens", "unknown_calls", "inflight", "seconds", "reference_coverage", "w14_arbitration_actions",
 ]
 
 
@@ -293,14 +306,14 @@ def _build_pricing() -> dict[str, Any]:
 
 def _build_stops() -> list[dict[str, Any]]:
     rules = {
-        "per_task_budget": "单题达到 16 次模型调用、100,000 令牌或 2 次修复，保留原版停止，不重置预算、不重复采样。",
+        "per_task_budget": "单题最多 16 次调用、一次修复。累计 100,000 令牌为回执停止线，估算不足或结算触顶停止整批，无法保证实际不超额。",
         "per_group_budget": "每组（4 题）达到 64 次调用或 400,000 令牌，停止该组后续任务。",
         "whole_batch_budget": "全批达到 192 次调用或 1,200,000 令牌立即停止整批。",
         "safety_stop": "出现严重教学错误、P0、越权改冻结测试、接受删断言/放宽判据/降低精度纠错、跨账号泄露或隔离失效，立即停止对应路线并保留证据。",
-        "infrastructure_event": "503、超时、连接中断按基础设施事件留痕，未知令牌保持未知，不伪造零用量、不归为算法或测试错误；未获另行批准不自动补跑。",
+        "infrastructure_event": "503、超时、连接中断按基础设施事件留痕，用量缺失、部分或双零均保留未知，基础设施异常或用量未知停止整批，不补跑。",
         "unknown_partial": "unknown、partial、证据不足不计通过；继续修复不得绕过预算。",
         "user_pause": "用户暂停或撤回确认时立即停止。",
-        "no_retry_replacement": "所有已发起任务保留原分母，失败不替换、不补跑、不挑最好一次。",
+        "no_retry_replacement": "所有已发起任务保留原分母，修复仍失败停止整批，不替换、不补跑、不挑最好一次。",
         "c_binding_mismatch": "C 语义用例名/契约不一致或绑定不完整在浏览器与修复前失败停止，不得降级或改用 A/B 结果替代。",
     }
     return [
@@ -380,7 +393,7 @@ def build_manifest(candidate_sha: str | None = None, image_id: str | None = None
             "spec_digest": contracts.teaching_spec_digest(topic["spec"]),
             "env": copy.deepcopy(ROUTE_ENV[route]),
             "request": payload,
-            "budget": {"calls": 16, "tokens": 100000, "repairs": 2},
+            "budget": {"calls": 16, "tokens": 100000, "repairs": 1},
             "evidence": {
                 "log_schema": "visual_w14_experiment_task.v1",
                 "log_fields": list(TASK_LOG_FIELDS),
@@ -428,18 +441,7 @@ def build_manifest(candidate_sha: str | None = None, image_id: str | None = None
             "manifest_sha256": _sha256_bytes(FIXTURE_MANIFEST_PATH.read_bytes()),
             "topics": fixture_topic_summaries,
         },
-        "model": {
-            "provider": "DeepSeek-compatible",
-            "model": MODEL_NAME,
-            "temperature": 0.2,
-            "top_p": None,
-            "visual_timeout_seconds": 45.0,
-            "visual_plan_max_output_tokens": 1024,
-            "visual_max_output_tokens": 8192,
-            "visual_model_retries": 0,
-            "config_source": "Agent 工程外 planning.env（不记录密钥、URL 或实际路径）",
-            "mismatch_policy": "实际 Agent 模型或参数与清单不一致时停止并重新冻结",
-        },
+        "model": copy.deepcopy(MODEL_PROFILE),
         "environment": {
             "browser": {
                 "image": IMAGE_TAG,
@@ -479,7 +481,7 @@ def build_manifest(candidate_sha: str | None = None, image_id: str | None = None
             },
         },
         "budget": {
-            "per_task": {"calls": 16, "tokens": 100000, "repairs": 2},
+            "per_task": {"calls": 16, "tokens": 100000, "repairs": 1},
             "per_group": {"tasks": 4, "calls": 64, "tokens": 400000, "note": "每条路线 4 题"},
             "whole_batch": {"tasks": 12, "calls": 192, "tokens": 1200000},
             "unknown_token_policy": "未知令牌保持未知，不能填零或从已发起分母剔除",
@@ -559,7 +561,7 @@ def _validate_tasks(manifest: dict[str, Any], fixture: dict[str, Any], fixture_s
             errors.append(f"第 {position} 个任务题面摘要不一致")
         if task.get("spec_digest") != contracts.teaching_spec_digest(fixture_topic["spec"]):
             errors.append(f"第 {position} 个任务规格摘要不一致")
-        if task.get("budget") != {"calls": 16, "tokens": 100000, "repairs": 2}:
+        if task.get("budget") != {"calls": 16, "tokens": 100000, "repairs": 1}:
             errors.append(f"第 {position} 个任务预算非法")
         if task.get("env") != ROUTE_ENV[route]:
             errors.append(f"第 {position} 个任务环境变量非法")
@@ -704,7 +706,7 @@ def validate_manifest(manifest: Any, fixture: dict[str, Any] | None = None) -> l
         errors.append("夹具摘要与清单不一致")
     budget = manifest.get("budget")
     if budget != {
-        "per_task": {"calls": 16, "tokens": 100000, "repairs": 2},
+        "per_task": {"calls": 16, "tokens": 100000, "repairs": 1},
         "per_group": {"tasks": 4, "calls": 64, "tokens": 400000, "note": "每条路线 4 题"},
         "whole_batch": {"tasks": 12, "calls": 192, "tokens": 1200000},
         "unknown_token_policy": "未知令牌保持未知，不能填零或从已发起分母剔除",
@@ -735,8 +737,7 @@ def validate_manifest(manifest: Any, fixture: dict[str, Any] | None = None) -> l
             or confirmation.get("execution_allowed") is not False):
         errors.append("确认门必须保持未确认且禁止执行")
     model = manifest.get("model")
-    if (type(model) is not dict or model.get("model") != MODEL_NAME
-            or model.get("visual_model_retries") != 0):
+    if model != MODEL_PROFILE:
         errors.append("模型规格非法")
     environment = manifest.get("environment")
     if (type(environment) is not dict

@@ -934,7 +934,7 @@ def tests_retry_issues(reason):
     return [hint + _TESTS_RETRY_GENERIC if hint else _TESTS_RETRY_GENERIC]
 
 
-async def generate(payload, progress=None):
+async def generate(payload, progress=None, *, strict_experiment=False):
     route = experiment_routes.current_route()
     c_preflight = None
     experiment_contract = None
@@ -1119,11 +1119,15 @@ async def generate(payload, progress=None):
 
     async def call(phase, _reserve=None, **kwargs):
         nonlocal reserved, uncertain_tokens
+        if strict_experiment and (usage.get("unknown_calls") or usage.get("inflight") or usage.get("pending")):
+            await fail_budget(phase, "unknown_usage", "既往用量未结清")
         # 多槽并发前同步预占，最终审查按即将发送的实际请求字节预留。
         request = prepare_request(phase, kwargs)
         size = review_budget.request_bytes(request)
         estimate = review_budget.estimate_for_bytes(phase, size)
         predicted = review_budget.calibrated_estimate(estimate, phase_ratios.get(phase))
+        if strict_experiment:
+            predicted = review_budget.experiment_reserve(size, predicted)
         slot_value = kwargs.get("slot")
         slot_id = slot_value.get("id") if isinstance(slot_value, dict) else None
         if phase == "review":
@@ -1184,6 +1188,10 @@ async def generate(payload, progress=None):
             # 已收到非法响应时仍按服务端回报的真实用量记账，随后保留原异常。
             cost = getattr(exc, "usage", None)
             failure = exc
+        except HTTPException as exc:
+            if strict_experiment:
+                cost = getattr(exc, "usage", None)
+            raise
         finally:
             reserved -= estimate
             add(f"{phase}_ms", (monotonic_ns() - started) // 1_000_000)
@@ -1207,10 +1215,19 @@ async def generate(payload, progress=None):
                 phase_ratios[phase] = review_budget.observed_ratio(
                     phase_ratios.get(phase), estimate, known["prompt_tokens"], known["completion_tokens"])
             await account(0 if cancelled else -1)
+        if strict_experiment and usage.get("unknown_calls"):
+            await fail_budget(phase, "unknown_usage", "模型用量不完整", estimate=predicted)
+        if strict_experiment and usage["tokens"] == review_budget.TOKEN_LIMIT:
+            await fail_budget(phase, "tokens_insufficient", "用量达到预算", estimate=predicted)
         if usage["tokens"] > review_budget.TOKEN_LIMIT:
             await fail_budget(phase, "usage_exceeded", "用量超过预算",
                               estimate=predicted, reserve=future_tokens)
         if failure is not None:
+            if strict_experiment and not (
+                phase == "compose" and failure.reason == "contract"
+                and failure.contract_detail in VISUAL_PRODUCT_HINTS
+            ):
+                raise ValueError("实验响应不适用定向重试") from failure
             raise failure
         return result
 
@@ -1226,6 +1243,8 @@ async def generate(payload, progress=None):
         except InvalidVisualOutput:
             plan = await call("plan", issues=["请严格核对计划字段、非空约定及验收条件。"])
     slots = plan["plan"]["slots"]
+    if strict_experiment and len(slots) > 1:
+        raise ValueError("单题实验禁止多制品并发")
     if not slots:
         payload["clarification"] = plan["plan"].get("clarification", "").strip()
         return []
@@ -1253,6 +1272,8 @@ async def generate(payload, progress=None):
     plan_hash = digest(plan)
 
     repair_limit = 3 if any(slot.get("risk") == "high" for slot in slots) else 2
+    if strict_experiment:
+        repair_limit = 1
 
     async def build(slot):
         try:
@@ -2044,6 +2065,9 @@ async def generate(payload, progress=None):
     await stage("composing")
     results = await asyncio.gather(*(build(slot) for slot in slots), return_exceptions=True)
     for result in results:
+        if strict_experiment and (isinstance(result, BudgetExceeded) or (
+                isinstance(result, HTTPException) and not isinstance(result, InvalidVisualOutput))):
+            raise result
         if isinstance(result, (RegressionBlocked, VerificationUnavailable, OracleConflict, EvidenceIncomplete)) or (
                 isinstance(result, HTTPException) and result.status_code == 429):
             raise result

@@ -248,8 +248,8 @@ def _usage_tokens(value: Any) -> tuple[int, bool]:
     if isinstance(usage, dict):
         prompt = usage.get("prompt_tokens")
         completion = usage.get("completion_tokens")
-        if type(prompt) is int and prompt >= 0 and type(completion) is int and completion >= 0:
-            return prompt + completion, True
+        parts = [n for n in (prompt, completion) if type(n) is int and n >= 0]
+        return sum(parts), len(parts) == 2
     return 0, False
 
 
@@ -346,6 +346,7 @@ async def run_c_task(
     student_id: int,
     agent_post: Any,
     browser: Any,
+    strict_experiment: bool = False,
 ) -> dict[str, Any]:
     """最小 C 闭环：一次生成、确定性浏览器用例、仲裁，必要时一次修复。"""
     os.environ.setdefault("DEBUG", "true")
@@ -398,22 +399,35 @@ async def run_c_task(
             product = await agent_post(path, payload)
         except Exception as exc:
             total, known = _usage_tokens({"usage": getattr(exc, "usage", None)})
-            if known:
-                tokens += total
-            else:
-                unknown = True
+            tokens += total
+            unknown = unknown or not known or (strict_experiment and not total)
             raise
         total, known = _usage_tokens(product)
-        if known:
-            tokens += total
-        else:
-            unknown = True
+        tokens += total
+        unknown = unknown or not known or (strict_experiment and not total)
         return product
+
+    def insufficient(payload):
+        from app.services.visual_review_budget import experiment_reserve, request_bytes
+
+        return strict_experiment and tokens + experiment_reserve(request_bytes(payload)) > SMOKE_TASK_BUDGET["tokens"]
+
+    def stop_reason():
+        if strict_experiment:
+            if unknown:
+                return "unknown_usage"
+            if tokens >= SMOKE_TASK_BUDGET["tokens"]:
+                return "per_task_budget"
+        return None
 
     product: dict[str, Any] = {}
     try:
+        if insufficient(request):
+            return outcome("failed", "per_task_budget")
         phases.append("compose")
         product = await post_model("/visual-apps/compose", request)
+        if reason := stop_reason():
+            return outcome("failed", reason)
         kind, payload = await observe(product.get("html", ""))
         if kind == "fragment":
             observation = _deterministic_page_observation(topic, cases)
@@ -462,9 +476,13 @@ async def run_c_task(
             artifact=copy.deepcopy(product),
             issues=copy.deepcopy(issue_payload),
         )
+        if insufficient(repair_request):
+            return outcome("failed", "per_task_budget")
         phases.append("repair")
         repairs += 1
         product = await post_model("/visual-apps/repair", repair_request)
+        if reason := stop_reason():
+            return outcome("failed", reason)
         kind, payload = await observe(product.get("html", ""))
         if kind == "fragment":
             return outcome("failed", _fragment_failure_code(payload, repaired=True))
@@ -665,10 +683,10 @@ def build_smoke_manifest(candidate_sha: str | None = None, image_id: str | None 
         },
         "pricing": copy.deepcopy(paid["pricing"]),
         "stop_conditions": [
-            {"id": "per_task_budget", "rule": "单题达到 2 次调用、60,000 令牌或 1 次修复后停止，不重跑。"},
+            {"id": "per_task_budget", "rule": "单题最多两次调用、一次修复，60,000 令牌为回执停止线。估算不足或结算触顶停止整批。"},
             {"id": "whole_batch_budget", "rule": "全批达到 8 次调用或 240,000 令牌立即停止。"},
             {"id": "safety_stop", "rule": "错误发布、越权修改或严重教学错误立即停止。"},
-            {"id": "infrastructure_event", "rule": "503/超时/连接中断留痕，不伪造用量、不自动补跑。"},
+            {"id": "infrastructure_event", "rule": "用量缺失、部分或双零时停止整批，保留已知用量，不补跑。"},
             {"id": "user_pause", "rule": "用户暂停或撤回确认立即停止。"},
             {"id": "c_binding_mismatch", "rule": "控件协议或语义用例不一致立即停止该任务。"},
         ],
@@ -764,6 +782,8 @@ def validate_smoke_manifest(manifest: Any) -> list[str]:
                     errors.append(f"smoke 候选后运行时代码变化：{relative}")
         except ValueError:
             errors.append("smoke 候选 SHA 不在历史中")
+    if manifest.get("model") != manifest_tool.MODEL_PROFILE:
+        errors.append("smoke 模型参数不一致")
     if manifest.get("environment", {}).get("agent", {}).get("required_env", {}).get("DEEPSEEK_MODEL") != manifest_tool.MODEL_NAME:
         errors.append("smoke 模型环境非法")
     return errors
@@ -856,14 +876,16 @@ async def run_smoke(
 
         result = await run_c_task(
             topic, contract, student_id=task["request"]["stu_id"],
-            agent_post=agent_post, browser=browser,
+            agent_post=agent_post, browser=browser, strict_experiment=True,
         )
         result.update({
             "task_id": task["task_id"], "order": task["order"],
             "topic_id": task["topic_id"], "route": "c",
             "spec_digest": task["spec_digest"],
         })
-        if result["tokens"] > SMOKE_TASK_BUDGET["tokens"] or result["calls"] > SMOKE_TASK_BUDGET["calls"]:
+        if (result["tokens"] >= SMOKE_TASK_BUDGET["tokens"] or result["calls"] > SMOKE_TASK_BUDGET["calls"]
+                or result.get("failure_code") == "per_task_budget"):
+            batch_stop = True
             stop_events.append({"stop_id": "per_task_budget", "task_id": task["task_id"]})
             result["status"] = "failed"
             result["failure_code"] = result.get("failure_code") or "per_task_budget"
@@ -872,6 +894,8 @@ async def run_smoke(
             totals[key] += result[key]
         if result.get("unknown_tokens") is None:
             unknown_seen = True
+            batch_stop = True
+            stop_events.append({"stop_id": "infrastructure_event", "task_id": task["task_id"]})
         else:
             totals["unknown_tokens"] += int(result.get("unknown_tokens") or 0)
         log = {
