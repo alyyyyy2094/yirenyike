@@ -44,7 +44,7 @@ import {sandbox,validSnapshot} from './src/features/visual-apps/runtime.ts'
 import {randomUUID} from 'node:crypto'
 let input=''
 for await(const part of process.stdin)input+=part
-const {html,snapshot}=JSON.parse(input)
+const {html,snapshot,actions}=JSON.parse(input)
 const browser=await chromium.launch({channel:'chrome',chromiumSandbox:true})
 try {
   const page=await browser.newPage({offline:true,serviceWorkers:'block'})
@@ -71,7 +71,11 @@ try {
     frame.srcdoc=src
   },{channel,src:sandbox(html,channel),snapshot})
   const frames=[]
-  for(const [button,index] of [['',2],['back',1],['runAll',3],['reset',0]]){
+  for(const [button,index] of actions){
+    if(button==='arg'){
+      await page.frameLocator('iframe').locator('#arg').fill(index)
+      continue
+    }
     if(button)await page.frameLocator('iframe').locator('#'+button).click()
     await page.waitForFunction(i=>window.states.at(-1)?.index===i,index)
     const s=await page.evaluate(()=>window.states.at(-1))
@@ -156,9 +160,15 @@ async def run_saved(monkeypatch):
         html = detail["artifact"]["html"]
         assert html == pipeline.bundle_trace(PAGE)
         data = dict(html=html, snapshot=detail["state"]["snapshot"])
-        proc = await asyncio.to_thread(subprocess.run, [shutil.which("node"), "--experimental-strip-types",
-                                       "--input-type=module", "-e", REOPEN], cwd=FRONTEND,
-                                       input=json.dumps(data).encode(), capture_output=True, timeout=30)
-        assert proc.returncode == 0, proc.stderr.decode("utf8", "replace")[:700]
-        assert json.loads(proc.stdout) == [[state(i), f"{i} 步：" + " ".join(map(str, state(i)["items"]))]
-                                          for i in (2, 1, 3, 0)]
+        frames = await reopen(data, [['', 2], ['back', 1], ['runAll', 3], ['reset', 0]])
+        assert frames == [[state(i), f"{i} 步：" + " ".join(map(str, state(i)["items"]))]
+                          for i in (2, 1, 3, 0)]
+
+
+async def reopen(data, actions):
+    data = dict(data, actions=actions)
+    proc = await asyncio.to_thread(subprocess.run, [shutil.which("node"), "--experimental-strip-types",
+                                   "--input-type=module", "-e", REOPEN], cwd=FRONTEND,
+                                   input=json.dumps(data).encode(), capture_output=True, timeout=30)
+    assert proc.returncode == 0, proc.stderr.decode("utf8", "replace")[:700]
+    return json.loads(proc.stdout)

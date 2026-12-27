@@ -9,7 +9,7 @@ from test_visual_w14_fixed_browser_e2e import _install_real_browser_bridge
 from test_visual_w14_open_representatives import DEQUE, TREE
 
 
-def page(code, actions):
+def source_page(code, actions):
     buttons = "".join(f'<button id="do_{op}" data-trace="{op}">{label}</button>'
                       for op, label in actions.items())
     source = """@playTrace:read
@@ -31,6 +31,11 @@ function render(s){
   document.querySelector('#arg').value=(s.inputs.at(-1)||'').split(' ').slice(1).join(' ')
 }
 </script>""".replace("操作区", buttons).replace("算法", code)
+    return source
+
+
+def page(code, actions):
+    source = source_page(code, actions)
     html = pipeline.bundle_trace(source)
     assert source != html and pipeline.bundle_trace(html) == html
     pipeline.check_html(html)
