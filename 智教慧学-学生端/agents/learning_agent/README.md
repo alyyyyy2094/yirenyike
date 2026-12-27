@@ -335,7 +335,7 @@ learning_agent/
 
 ## 生成式教学应用 v2
 
-复用已有模型和服务鉴权。后端发送 X-Service-Token、X-Student-ID 以及与请求头一致的 student_id 字符串。POST /visual-apps/{phase} 与旧互动图共用学生限流、visual_timeout_seconds 和 visual_max_output_tokens。每个阶段一次独立请求，模型重试为零。成功响应附 usage 的 prompt_tokens 和 completion_tokens。模型失败或返回非法结构为 503。
+复用已有模型和服务鉴权。后端发送 X-Service-Token、X-Student-ID 以及与请求头一致的 student_id 字符串。POST /visual-apps/{phase} 与旧互动图共用学生限流、visual_timeout_seconds 和 visual_max_output_tokens。每个阶段一次独立请求，模型重试为零。成功响应附 usage 的 prompt_tokens 和 completion_tokens。制品累计字段、文本标记或字节数不合规时，本地日志仅追加固定 rule 编号，不含模型内容或字段路径，HTTP 分类不变。模型失败或返回非法结构为 503。
 
 - plan 接收 instruction、source、mode、selection、context 和 previous。返回 intent、plan，最多四个槽，缺条件可返回 clarification。
 - 当 mixed 字段的值为字符串时，真实文本数据须显式声明 text_data=true，状态码须列入 labels。两种声明互斥。测试不能将未声明的显示文案用作混合字段的返回值断言。可选 result_scope 仅区分 last_operation（最近一次操作）、history（历史累计）、state（当前状态），不携带实例结果。
