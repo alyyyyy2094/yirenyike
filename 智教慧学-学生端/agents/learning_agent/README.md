@@ -191,7 +191,7 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_BUILD_ID | unknown；部署时写入构建标识，供 `/version` 核对 |
 | PLANNING_AGENT_HOST | 127.0.0.1；`main()` 的绑定地址，容器部署时改成 `0.0.0.0` |
 
-配置由 `settings.py` 管理，进程环境变量优先于显式文件；不自动搜索业务 `.env`。2026-11-03 核对[官方模型表](https://api-docs.deepseek.com/)，用户指定 V4.1 Flash 对应 API 标识 `deepseek-flash`。使用 [JSON 模式](https://api-docs.deepseek.com/guides/json_mode/)并[关闭思考模式](https://api-docs.deepseek.com/guides/thinking_mode/)；超时、非成功状态、截断、空内容、格式/规则不符都会失败，不自动重试或退回固定样例。
+配置由 `settings.py` 管理，进程环境变量优先于显式文件；不自动搜索业务 `.env`。2026-11-03 核对[官方模型表](https://api-docs.deepseek.com/)，用户指定 V4.1 Flash 对应 API 标识 `deepseek-flash`。使用 [JSON 模式](https://api-docs.deepseek.com/guides/json_mode/)。生成式 UI 的 /visual-apps 全阶段及 /visuals 规划和生成显式[开启思考](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)，强度 high，不传 temperature 和 top_p。成功响应须有非空推理内容或正数推理令牌回执，只消费公开答案，不保存推理正文。原有其他调用仍默认关闭思考；超时、非成功状态、截断、空内容、格式/规则不符都会失败，不自动重试或退回固定样例。
 
 `LlmPlanningAgent.plan(model_input, context, budget)` 返回 `ModelPlanningRun`，只有 `success=true` 且 `proposal.status=proposed` 才得到候选安排；仍需 A 再鉴权/查版本并事务采纳。输入简介必须与所有合法候选逐一对应且版本相同；模型不接收 JWT、学生 ID、原作答、邮箱或正文。简介/目标按不可信数据处理，不能提升候选权限。
 
