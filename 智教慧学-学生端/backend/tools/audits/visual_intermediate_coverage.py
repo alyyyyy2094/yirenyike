@@ -5,8 +5,8 @@ from app.services.visual_mismatch_audit import operation_path
 from app.services.visual_oracle import FrozenCases
 
 
-def audit_intermediate(frozen: FrozenCases, snapshot_fields: dict, origins=None):
-    """来源按冻结顺序传入，独立参考只认冻结器的参考段。输出不携带原始输入。"""
+def audit_intermediate(frozen: FrozenCases, snapshot_fields: dict, origins=None, *, field=None):
+    """来源按冻结顺序传入，独立参考只认冻结器的参考段。可限定单字段，进度统计始终按全部业务字段判定。"""
     cases = frozen.cases
     references = frozen.evidence["reference_count"]
     if origins is None:
@@ -15,15 +15,24 @@ def audit_intermediate(frozen: FrozenCases, snapshot_fields: dict, origins=None)
             or any(o not in ("model_tests", "supplement", "unknown") for o in origins[references:])):
         raise ValueError("来源与冻结段不一致")
 
-    fields = set(snapshot_fields) - {"index", "inputs", "done"}
+    progress_fields = {"index", "inputs", "done"}
+    business = set(snapshot_fields) - progress_fields
+    fields = business
+    if field is not None:
+        if type(field) is not str or field not in fields:
+            raise ValueError("只能审计已声明的非进度字段")
+        fields = {field}
     targets = {}
     evidence = defaultdict(set)
     progress = set()
+    has_business = set()
 
     def record(prefix, expected, origin):
         if fields.intersection(expected):
             evidence[prefix].add(origin)
-        if {"index", "inputs", "done"}.intersection(expected):
+        if business.intersection(expected):
+            has_business.add(prefix)
+        if progress_fields.intersection(expected):
             progress.add(prefix)
 
     for number, (case, origin) in enumerate(zip(cases, origins, strict=True), 1):
@@ -48,6 +57,6 @@ def audit_intermediate(frozen: FrozenCases, snapshot_fields: dict, origins=None)
         "asserted": len(targets) - len(missing),
         "sources": {origin: sum(origin in evidence[p] for p in targets)
                     for origin in ("reference", "model_tests", "supplement", "unknown")},
-        "progress_only": sum(p in progress and not evidence[p] for p in targets),
+        "progress_only": sum(p in progress and p not in has_business for p in targets),
         "missing": missing,
     }

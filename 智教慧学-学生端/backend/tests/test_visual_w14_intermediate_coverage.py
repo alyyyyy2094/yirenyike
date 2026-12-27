@@ -65,3 +65,19 @@ def test_frozen_topics(topic):
     assert (baseline["prefixes"], baseline["asserted"]) == counts[topic["id"]]
     assert baseline["asserted"] <= enriched["asserted"] == baseline["prefixes"]
     assert enriched["sources"]["reference"] == 0
+
+
+def test_reference_count_does_not_certify_model_order():
+    reference = case("甲", 1)
+    reference["expected"] = {"size": 1}
+    frozen = freeze_cases([reference], [case("甲", 2, expected={"items": ["甲"]}),
+                                       case("甲", 2, expected={"index": 1})])
+    fields = {**FIELDS, "size": {}, "items": {}}
+    origins = ["reference", "model_tests", "supplement"]
+    report = audit_intermediate(frozen, fields, origins, field="items")
+    assert report["sources"] == dict(reference=0, model_tests=1, supplement=0, unknown=0)
+    missing = audit_intermediate(frozen, fields, origins, field="value")
+    assert missing["missing"] == [(2, 2)] and missing["progress_only"] == 0
+    for invalid in ("index", "inputs", "done", "undeclared"):
+        with pytest.raises(ValueError):
+            audit_intermediate(frozen, fields, origins, field=invalid)
