@@ -866,8 +866,9 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         if phase in ("compose", "repair"):
             field_category = _field_category(exc)
             logger.warning(
-                "visual_structure_rejected phase=%s category=%s field_category=%s",
+                "visual_structure_rejected phase=%s category=%s field_category=%s%s",
                 phase, code, field_category,
+                " rule=" + exc.rule if isinstance(exc, _ProductViolation) else "",
             )
         raise InvalidVisualResponse(
             code,
@@ -901,6 +902,23 @@ class InvalidVisualResponse(ValueError):
     @staticmethod
     def _known_tokens(value):
         return value if type(value) is int and 0 <= value <= 2**53 - 1 else None
+
+
+class _ProductViolation(ValueError):
+    """制品校验仅在本地日志区分固定规则，不输出字段名和原文。"""
+
+    rules = {
+        "cumulative_kind": "累计量必须是数值",
+        "cumulative_scope": "累计量不能声明为单次操作结果",
+        "text_kind": "字符串数据标记仅用于混合字段",
+        "text_labels": "字符串数据标记与枚举冲突",
+        "fields_bytes": "状态字段说明过大",
+        "html_bytes": "制品过大",
+    }
+
+    def __init__(self, rule):
+        super().__init__(self.rules[rule])
+        self.rule = rule
 
 
 class _MalformedObject(ValueError):
@@ -1081,13 +1099,17 @@ def _parse_completion(phase, request, slot, completion):
                 _check_expected_assertion(fields.get(key), value)
     elif isinstance(parsed, Product):
         for field in parsed.snapshot_fields.values():
-            if field.cumulative and (field.kind != "number" or field.result_scope == "last_operation"):
-                raise ValueError("累计量必须是数值且不能声明为单次操作结果")
-            if field.text_data and (field.kind != "mixed" or field.labels):
-                raise ValueError("字符串数据标记与字段类型或枚举冲突")
+            if field.cumulative and field.kind != "number":
+                raise _ProductViolation("cumulative_kind")
+            if field.cumulative and field.result_scope == "last_operation":
+                raise _ProductViolation("cumulative_scope")
+            if field.text_data and field.kind != "mixed":
+                raise _ProductViolation("text_kind")
+            if field.text_data and field.labels:
+                raise _ProductViolation("text_labels")
         result["snapshot_fields"] = {k: v.model_dump(exclude_defaults=True) for k, v in parsed.snapshot_fields.items()}
         if len(json.dumps(result["snapshot_fields"], ensure_ascii=False).encode()) > 8192:
-            raise ValueError("状态字段说明过大")
+            raise _ProductViolation("fields_bytes")
         if phase == "repair":
             old = request.artifact.get("snapshot_fields")
             if not isinstance(old, dict):
@@ -1096,7 +1118,7 @@ def _parse_completion(phase, request, slot, completion):
                 raise ValueError("修复不得改写状态表示契约")
             result["snapshot_fields"] = old
         if len(parsed.html.encode()) > 65536:
-            raise ValueError("制品过大")
+            raise _ProductViolation("html_bytes")
         result.update(slot_id=slot.id, plan_hash=request.plan_hash, runtime_version="2",
                       state_schema=slot.state_schema)
         if phase == "compose" and request.previous is not None:

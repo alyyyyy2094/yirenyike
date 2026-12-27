@@ -252,6 +252,9 @@ class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
             ("empty_meaning", {"title": "实验", "snapshot_fields": {"size": {"kind": "number", "meaning": ""}}, "html": HTML}, "schema", "snapshot_field"),
             ("empty_label_value", {"title": "实验", "snapshot_fields": {"kind_field": {"kind": "string", "meaning": "状态", "labels": {"ok": ""}}}, "html": HTML}, "schema", "snapshot_field"),
             ("too_many_labels", {"title": "实验", "snapshot_fields": {"kind_field": {"kind": "string", "meaning": "状态", "labels": {f"k{i}": "含义" for i in range(25)}}}, "html": HTML}, "schema", "snapshot_field"),
+            ("html_bytes", dict(base, html=SENTINEL + "文" * 22000), "contract", "product"),
+            ("cumulative_kind", dict(base, snapshot_fields={"privateName": dict(kind="string", meaning=SENTINEL, cumulative=True)}), "contract", "product"),
+            ("text_kind", dict(base, snapshot_fields={"privateName": dict(kind="string", meaning=SENTINEL, text_data=True)}), "contract", "product"),
             ("cumulative_last_operation", {"title": "实验", "snapshot_fields": {"count": {"kind": "number", "meaning": "次数", "cumulative": True, "result_scope": "last_operation"}}, "html": HTML}, "contract", "product"),
             ("text_data_with_labels", {"title": "实验", "snapshot_fields": {"value": {"kind": "mixed", "meaning": "值", "labels": {"ok": "成功"}, "text_data": True}}, "html": HTML}, "contract", "product"),
             ("snapshot_fields_too_large", {"title": "实验", "snapshot_fields": large_fields, "html": HTML}, "contract", "product"),
@@ -261,6 +264,15 @@ class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
                 exc, _, joined = await self.assert_rejected(
                     output, expected_code=code, expected_field=field_category,
                 )
+                if code == "contract":
+                    rule = {"cumulative_last_operation": "cumulative_scope",
+                            "text_data_with_labels": "text_labels",
+                            "snapshot_fields_too_large": "fields_bytes"}.get(name, name)
+                    self.assertIn(" rule=" + rule, joined)
+                    self.assertNotIn("privateName", joined)
+                    self.assertEqual(str(exc), "contract")
+                else:
+                    self.assertNotIn(" rule=", joined)
                 self.assertNotIn(SENTINEL, str(exc))
                 self.assertNotIn(SENTINEL, joined)
                 self.assertNotIn("size", joined)
