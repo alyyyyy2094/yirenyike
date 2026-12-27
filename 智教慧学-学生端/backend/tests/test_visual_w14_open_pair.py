@@ -228,7 +228,7 @@ def test_batch_long_input(monkeypatch):
     check_batch_long_input()
 
 
-def check_batch_long_input():
+def check_batch_long_input(*, overflow=False):
     html = pipeline.bundle_trace("""@playTrace:batch
 <input id="limit" value="3"><button id="next">前进</button><button id="back">回退</button>
 <button id="reset">复位</button><button id="runAll">完成</button><output id="value"></output>
@@ -241,7 +241,27 @@ function render(s){
   document.querySelector('#value').textContent=String(s.result)
 }
 </script>""")
+    if overflow:
+        html = html.replace("return document.querySelector('#limit').value",
+                            "return document.querySelector('#limit').value.padStart(64,'中')").replace(
+                                "Number(input)", "Number(input.slice(-3))")
     pipeline.check_html(html)
+    if overflow:
+        steps = [dict(action="fill", selector="#limit", value="130"),
+                 dict(action="click", selector="#next"), dict(action="click", selector="#runAll")]
+        cases = [dict(name="超限保留", steps=steps,
+                      expected=dict(index=1, result=1, done=False, inputs=["中"*61+"130"])),
+                 dict(name="缩短后续做", steps=steps + [dict(action="fill", selector="#limit", value="003"),
+                      dict(action="click", selector="#runAll", expected=dict(index=3))],
+                      restoreAfter=5, expected=dict(index=3, result=3, done=True,
+                          inputs=["中"*61+"130"] + ["中"*61+"003"]*2))]
+        rows = asyncio.run(pipeline.inspect_browser(html, cases))
+        assert len(rows) == 8
+        for row in rows:
+            assert row["ok"] and row["matched"], row
+            assert ("16 KiB" in row["layout"]["text"]) == (row["name"] == "超限保留")
+        return
+
     def step(button, n):
         return dict(action="click", selector="#" + button,
                     expected=dict(result=n, index=n, inputs=["130"]*n, done=n == 130))
@@ -250,3 +270,9 @@ function render(s){
     case = dict(name="长序列重建", steps=steps, restoreAfter=3, expected=steps[-1]["expected"])
     rows = asyncio.run(pipeline.inspect_browser(html, [case]))
     assert len(rows) == 4 and all(r["ok"] and r["matched"] for r in rows), rows
+
+
+def test_batch_overflow(monkeypatch):
+    from test_visual_w14_fixed_browser_e2e import _install_real_browser_bridge
+    _install_real_browser_bridge(monkeypatch)
+    check_batch_long_input(overflow=True)

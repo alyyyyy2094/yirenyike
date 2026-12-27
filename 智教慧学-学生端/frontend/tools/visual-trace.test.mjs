@@ -305,3 +305,44 @@ test('批量推进只提交一次，非法输入或越界不覆盖断点', t => 
   restore(saved)
   assert.equal(snapshot.done, true)
 })
+
+test('按完整快照的 UTF-8 字节保护提交，保留断点并允许缩短输入续做', async t => {
+  const { validSnapshot } = await import('../src/features/visual-apps/runtime.ts')
+  const controls = {}
+  let snapshot, restore, notice, renders = 0, reports = 0, input = 'a'
+  globalThis.document = {
+    querySelector: id => controls[id] ??= {},
+    createElement: () => ({ setAttribute() {}, remove() { notice = null } }),
+    body: { append(node) { notice = node } },
+  }
+  globalThis.LearningUI = {
+    on: (_, fn) => { restore = fn },
+    stateChanged(s) { reports++; snapshot = s },
+  }
+  t.after(() => { delete globalThis.document; delete globalThis.LearningUI })
+  const initial = { data: Array(16).fill('x'.repeat(1000)), n: 0 }
+  const base = { ...initial, n: 1, inputs: ['a'], index: 1 }
+  initial.data.push('x'.repeat(16384 - Buffer.byteLength(JSON.stringify(base)) - 3))
+  playTrace({ initial, read: () => input, applyInput: s => ({ ...s, n:s.n+1 }) }, () => renders++)
+  controls['#next'].onclick()
+  const saved = snapshot
+  assert.equal(Buffer.byteLength(JSON.stringify(saved)), 16384)
+  assert.equal(validSnapshot(saved), true)
+  controls['#next'].onclick()
+  assert.equal(snapshot, saved)
+  assert.equal(reports, 2)
+  assert.equal(renders, 2)
+  assert.match(notice.textContent, /16 KiB/)
+  controls['#back'].onclick()
+  assert.equal(snapshot.index, 0)
+  assert.equal(notice, null)
+  input = 'ab'
+  controls['#next'].onclick()
+  assert.equal(snapshot.index, 0)
+  input = '中'
+  controls['#next'].onclick()
+  assert.equal(snapshot.index, 0)
+  restore(saved)
+  assert.deepEqual(snapshot, saved)
+  assert.equal(notice, null)
+})

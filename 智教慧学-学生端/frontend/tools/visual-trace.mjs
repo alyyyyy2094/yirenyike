@@ -16,6 +16,8 @@ export function playTrace(steps, render) {
       steps.initial?.done !== false)) throw Error('批量入口无效')
   let inputs = []
   let index = 0
+  let notice
+  const encoder = new TextEncoder()
 
   function advance(state, input) {
     if (typeof input !== 'string' || input.length > 64 || (batch && state.done)) return
@@ -60,6 +62,18 @@ export function playTrace(steps, render) {
     if (fixed) snapshot.done = target === fixed.length
     if (saved && (Object.keys(saved).length !== Object.keys(snapshot).length ||
         Object.keys(snapshot).some(key => JSON.stringify(saved[key]) !== JSON.stringify(snapshot[key])))) return
+    // 与宿主 validSnapshot 的 UTF-8 限额一致。拒绝整次提交，不截断恢复历史。
+    if (encoder.encode(JSON.stringify(snapshot)).length > 16384) {
+      if (!notice) {
+        notice = document.createElement('p')
+        notice.setAttribute('role', 'alert')
+        notice.textContent = '状态超过 16 KiB，本次操作未生效。请缩短输入或减少步骤。'
+        document.body.append(notice)
+      }
+      return
+    }
+    notice?.remove()
+    notice = undefined
     index = target
     if (interactive) inputs = snapshot.inputs
     render(structuredClone(snapshot))
