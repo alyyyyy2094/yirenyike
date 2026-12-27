@@ -36,6 +36,17 @@ def test_stop(status, headers, body, failure, total, stop):
     assert not row["retry"] and row["cost_rmb"] is None and "private" not in str(row)
 
 
+def test_thinking_task_budget():
+    for limit in (100001, True, 0):
+        with pytest.raises(ValueError):
+            collect(None, limit=limit)
+    for n in (95999, 96000, 96001):
+        response = httpx.Response(200, json={"html": "page", "usage": dict(prompt_tokens=4000, completion_tokens=n)})
+        row = collect(response, limit=100000)
+        assert row["stop"] == ("budget" if n >= 96000 else "diagnostic_complete")
+        assert row["total_tokens"] == 4000 + n and not row["retry"]
+
+
 def test_duplicate_fields():
     headers = [("X-Visual-Failure", "MODEL_INCOMPLETE"), ("X-Visual-Prompt-Tokens", "2"),
                ("X-Visual-Prompt-Tokens", "3"), ("X-Visual-Completion-Tokens", "0")]
@@ -166,12 +177,22 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route, samp
     def respond(request):
         calls.append(1)
         body = json.loads(request.content)
+        assert body["max_tokens"] == 24576
         assert body["thinking"] == {"type": "enabled"} and body["reasoning_effort"] == "high"
         assert "temperature" not in body and "top_p" not in body
         if route == "c":
             marker = "@playTrace:read" if sample == "cg" else "@playTrace:fixedInputs"
             assert marker in body["messages"][0]["content"]
             assert "experiment_contract" not in body["messages"][1]["content"]
+            if sample == "cg":
+                for cap, expected in (
+                    (24576, "8b4e135d9acfe3bc693b574d128877231ff34b770b2d90ca4158318255dcdcd1"),
+                    (96000, "36b178ae7327133cf9e1ad85ce7c9e446cd2f7493f79c78d30b212c41a1472e0"),
+                ):
+                    encoded = json.dumps(dict(body, max_tokens=cap), sort_keys=True, ensure_ascii=False)
+                    assert hashlib.sha256(encoded.encode()).hexdigest() == expected
+            # 只还原历史载荷的输出上限，其他字段必须完全一致。
+            body = dict(body, max_tokens=8192)
             digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
                                                allow_nan=False).encode()).hexdigest()
             # 历史单次提案不随提示修改；新载荷独立锁定，不能复用旧授权。

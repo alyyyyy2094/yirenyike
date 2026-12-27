@@ -18,9 +18,9 @@ class ModelSettings(Contract):
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(""), repr=False)
     timeout_seconds: float = Field(default=30.0, ge=1, le=60)
     max_output_tokens: int = Field(default=4096, ge=256, le=8192)
-    visual_timeout_seconds: float = Field(default=45.0, ge=1, le=120)
+    visual_timeout_seconds: float = Field(default=120.0, ge=1, le=120)
     visual_plan_max_output_tokens: int = Field(default=1024, ge=128, le=4096)
-    visual_max_output_tokens: int = Field(default=8192, ge=512, le=16384)
+    visual_max_output_tokens: int = Field(default=24576, ge=512, le=100000)
     visual_rate_limit_per_minute: int = Field(default=10, ge=0, le=600)
     # W14 有状态反馈实验端点；默认关闭，不改变既有 /visual-apps 调用链。
     visual_loop_experiment_enabled: bool = False
@@ -84,9 +84,9 @@ class ModelSettings(Contract):
             api_key=SecretStr(values.get("DEEPSEEK_API_KEY") or ""),
             timeout_seconds=float(values.get("PLANNING_TIMEOUT_SECONDS") or "30"),
             max_output_tokens=int(values.get("PLANNING_MAX_OUTPUT_TOKENS") or "4096"),
-            visual_timeout_seconds=float(values.get("PLANNING_VISUAL_TIMEOUT_SECONDS") or "45"),
+            visual_timeout_seconds=float(values.get("PLANNING_VISUAL_TIMEOUT_SECONDS") or "120"),
             visual_plan_max_output_tokens=int(values.get("PLANNING_VISUAL_PLAN_MAX_OUTPUT_TOKENS") or "1024"),
-            visual_max_output_tokens=int(values.get("PLANNING_VISUAL_MAX_OUTPUT_TOKENS") or "8192"),
+            visual_max_output_tokens=int(values.get("PLANNING_VISUAL_MAX_OUTPUT_TOKENS") or "24576"),
             visual_rate_limit_per_minute=int(values.get("PLANNING_VISUAL_RATE_LIMIT_PER_MINUTE") or "10"),
             visual_loop_experiment_enabled=(values.get("PLANNING_VISUAL_LOOP_EXPERIMENT") or "false")
             .strip().lower() not in {"0", "false", "no", "off"},

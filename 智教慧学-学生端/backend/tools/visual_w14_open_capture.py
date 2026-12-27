@@ -32,7 +32,7 @@ def _failure(headers):
 
 def collect(response: httpx.Response | None, *, limit: int) -> dict:
     """只保留内部分类与用量。诊断完成也不允许据此继续下一次调用。"""
-    if type(limit) is not int or not 0 < limit <= 60000:
+    if type(limit) is not int or not 0 < limit <= 100000:
         raise ValueError("单任务剩余令牌上限无效")
     status = response.status_code if response is not None else None
     failure = "NO_RESPONSE"

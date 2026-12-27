@@ -78,6 +78,13 @@ class LlmPlanningTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("student_id", request.content.decode())
         self.assertNotIn("test-only-secret", request.content.decode())
 
+    def test_visual_budget_bounds(self):
+        self.assertEqual(self.settings.visual_max_output_tokens, 24576)
+        self.assertEqual(self.settings.visual_timeout_seconds, 120)
+        self.assertEqual(ModelSettings(visual_max_output_tokens=100000).visual_max_output_tokens, 100000)
+        with self.assertRaises(ValidationError):
+            ModelSettings(visual_max_output_tokens=100001)
+
     async def test_visual_thinking_requires_evidence_and_keeps_only_public_output(self):
         from learning_agent.llm_planning import ModelOutputRejected
 

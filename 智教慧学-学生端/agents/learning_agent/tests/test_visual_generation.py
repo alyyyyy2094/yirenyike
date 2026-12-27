@@ -102,7 +102,7 @@ class VisualGenerationRunTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result["title"], GENERATED["title"])
         self.assertEqual(result["usage"]["completion_tokens"], 80)
-        self.assertEqual(fake.complete.await_args.kwargs["max_tokens"], 8192)
+        self.assertEqual(fake.complete.await_args.kwargs["max_tokens"], 24576)
         self.assertIs(fake.complete.await_args.kwargs["thinking"], True)
 
     async def test_generate_tolerates_optional_type_and_rejects_other_extra_keys(self):

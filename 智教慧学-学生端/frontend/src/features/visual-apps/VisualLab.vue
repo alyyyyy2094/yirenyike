@@ -4,6 +4,7 @@ import request from '@/utils/request'
 import {accountStorageKey,accountSnapshot,isCurrentAccount} from '@/utils/accountSession'
 import {base,preferences,preferenceOptions,type Preferences,type Detail,type Version,type Kind} from './api'
 import AppFrame from './AppFrame.vue'
+import JobProgress from './JobProgress.vue'
 import VersionCenter from './VersionCenter.vue'
 import {
   layoutClasses,shouldHandleLayoutEscape,escapeReturnMode,sharedLayoutCoordinator,LAYOUT_MESSAGES,
@@ -21,6 +22,8 @@ const labels={workspace:'互动实验',wrong:'对照纠错',diagnosis:'补救挑
 const defaults={workspace:'按原始问题设计互动实验',wrong:'对比我的答案与正确过程，用实验纠错，推测路径须标明',diagnosis:'针对主要薄弱点设计补救实验和可跳过的挑战',material:'提取资料结构，关联例题并制作可探索实验'}
 const stages:Record<string,string>={accepted:'等待处理',planning:'设计教学目标',waiting_evidence:'核对依据',composing:'构建实验',validating:'验证交互',repairing:'修复实验',cancelling:'正在取消',cancelled:'已取消',failed:'生成未通过，原版本保留',skipped:'本次无需实验',needs_input:'请补充具体需求',degraded:'部分内容未通过，当前展示可用部分',ready:'已完成'}
 const expanded=ref(false),busy=ref(false),job=ref(''),status=ref(''),error=ref('')
+const sequence=ref(0)
+watch(job,()=>{sequence.value=0;if(job.value)status.value='正在同步任务状态'},{flush:'sync'})
 const instruction=ref(''),selection=ref(''),prefs=ref<Preferences>()
 const results=ref<Detail[]>([]),selected=ref<Detail>()
 const shortcuts=['换种视觉表达','增加可操作步骤','降低难度','补充细节','增加代码联动','换一个例子','核查并纠正错误']
@@ -715,8 +718,10 @@ async function poll(){
   busy.value=true
   error.value=''
   try{
-    const data=await request.get<{status:string;code?:string;clarification?:string;slots?:{app_id?:string;version?:number}[]}>(base+'/jobs/'+encodeURIComponent(job.value))
-    if(!alive())return
+    const current=job.value
+    const data=await request.get<{status:string;sequence?:number;code?:string;clarification?:string;slots?:{app_id?:string;version?:number}[]}>(base+'/jobs/'+encodeURIComponent(job.value))
+    if(!alive()||job.value!==current)return
+    sequence.value=data.sequence??0
     status.value=data.code==='evidence_changed'
       ?'回答补充了演算依据，请重新生成实验。'
       :regressionMessage(data.status,data.code)||data.clarification||stages[data.status]||'处理中'
@@ -839,7 +844,9 @@ onBeforeUnmount(()=>{
 <template>
 <section ref="root" class="lab" :class="layoutClass" :data-layout="expanded?layoutMode:'inline'" :data-fullscreen-kind="expanded&&layoutMode==='fullscreen'?(fullscreenKind??undefined):undefined" @click.stop>
   <button type="button" @click="toggle">{{expanded?'收起':labels[kind]}}</button>
-  <span role="status">{{status}}</span>
+  <span v-if="!job" role="status">{{status}}</span>
+  <JobProgress v-else :key="job" :job="job" :sequence="sequence" :status="status"
+    :connected="busy" :stages="stages" />
   <button v-if="job" type="button" :disabled="disabled" @click="cancel">取消生成</button>
   <button v-if="job&&!busy" type="button" @click="poll">重连</button>
   <div v-show="expanded">

@@ -37,6 +37,37 @@ try{
     })
     await page.goto(server.resolvedUrls.local[0]+'fixture')
     await page.getByText('资料实验',{exact:true}).click()
+    let polls=0
+    let disconnected=false
+    const steps=['accepted','planning','planning','composing','validating','repairing','validating']
+    const url='**/api/visual-apps/jobs'
+    await page.route(url,r=>r.fulfill({json:{job_id:'demo'}}))
+    await page.route(url+'/demo',r=>{
+      if(polls===1&&!disconnected){
+        disconnected=true
+        return r.fulfill({status:503,json:{}})
+      }
+      polls++
+      const sequence=polls===1?4:steps.length
+      return r.fulfill({json:{sequence,status:polls>2?'ready':steps[sequence-1]}})
+    })
+    await page.route(url+'/demo/events?*',r=>{
+      const cursor=Number(new URL(r.request().url()).searchParams.get('cursor'))
+      const body=steps.map((stage,i)=>'data: '+JSON.stringify({seq:i+1,stage,elapsed_ms:i*1300})+'\n\n').slice(cursor).join('')
+      return r.fulfill({contentType:'text/event-stream',body})
+    })
+    await page.getByRole('button',{name:'新建实验',exact:true}).click()
+    const progress=page.getByRole('region',{name:'实验生成进度'})
+    await progress.getByText('构建实验',{exact:true}).first().waitFor()
+    await progress.getByText(/状态同步中断/).waitFor()
+    await page.getByRole('button',{name:'重连',exact:true}).click()
+    await progress.getByText(/修复实验/).waitFor()
+    assert.equal(await progress.locator('li').count(),6)
+    assert.match(await progress.innerText(),/本次等待/)
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await progress.screenshot({path:resolve(tmpdir(),'gui-progress-'+width+'.png')})
+    await page.getByText('已完成',{exact:true}).waitFor()
+    assert.equal(await progress.count(),0)
     await page.getByText(/操作计数/).click()
     const counter=page.frameLocator('iframe').locator('button')
     await Promise.all([page.waitForResponse(r=>r.url().endsWith('/state')),counter.click()])
