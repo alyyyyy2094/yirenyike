@@ -544,3 +544,49 @@ def test_product_detail_is_scoped(phase, reason):
                                                      ("X-Visual-Contract", "text_kind")),
                              json_body={})
     assert exc.contract_detail is None
+
+
+@pytest.mark.parametrize("cost,attempts,stop", [
+    (None, 3, "invalid"), (10000, 3, "invalid"), (30000, 3, "invalid"),
+    (45000, 2, "reserve"), (60000, 1, "reserve"), (90000, 1, "reserve"),
+    (99988, 1, "reserve"), (99989, 1, "settlement"), ((10000, 91000), 2, "settlement"),
+])
+def test_compose_budget(monkeypatch, cost, attempts, stop):
+    """记录通用流程的实际预估与结算边界，未知用量继续重试不适用于付费实验。"""
+    assert pipeline.review_budget.TOKEN_LIMIT == 100000
+    costs = cost if isinstance(cost, tuple) else (cost,) * attempts
+    install_browser(monkeypatch)
+    calls, events = [], []
+
+    async def account(usage, delta):
+        events.append((copy.deepcopy(usage), delta))
+
+    def handler(request):
+        phase = request.url.path.rsplit("/", 1)[-1]
+        calls.append(phase)
+        if phase == "plan":
+            return httpx.Response(200, json=plan_body())
+        assert phase == "compose"
+        current = costs[len(calls) - 2]
+        tokens = [] if current is None else [
+            ("X-Visual-Prompt-Tokens", "1000"),
+            ("X-Visual-Completion-Tokens", str(current - 1000)),
+        ]
+        return httpx.Response(503, headers=invalid_headers(
+            ("X-Visual-Reason", "contract"), ("X-Visual-Contract", "text_kind"), *tokens),
+            json={})
+
+    error = pipeline.BudgetExceeded if stop == "settlement" else ValueError
+    with pytest.raises(error) as caught:
+        asyncio.run(run_generate(handler, record_usage=account))
+    assert calls == ["plan"] + ["compose"] * attempts
+    assert sum(delta for _, delta in events) == 0
+    final = events[-1][0]
+    assert final["compose_calls"] == attempts
+    assert final["tokens"] == 12 + sum(value for value in costs if value is not None)
+    assert final.get("unknown_calls", 0) == costs.count(None)
+    if stop == "settlement":
+        assert final["tokens"] > 100000
+    else:
+        cause = InvalidVisualOutput if stop == "invalid" else pipeline.BudgetExceeded
+        assert isinstance(caught.value.__cause__, cause)
