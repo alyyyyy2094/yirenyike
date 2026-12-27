@@ -137,6 +137,13 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route, samp
 
     proposal = json.loads((Path(__file__).parent / f"fixtures/w14_{sample}_proposal.json").read_text("utf8"))
     if sample == "cg":
+        # 同一请求只模拟一次，同时核对历史对照和新候选，不继承授权。
+        ck = json.loads((Path(__file__).parent / "fixtures/w14_ck_proposal.json").read_text("utf8"))
+        for key in ("样本", "题面摘要", "路由", "请求摘要", "操作", "用例", "模型", "温度", "思考",
+                    "流式", "超时秒", "调用次数上限", "最大输出令牌", "总令牌停止线", "修复", "重试"):
+            assert ck[key] == proposal[key], key
+        assert ck["证据目录"] != proposal["证据目录"]
+        assert ck["状态"] == "仅提案，未授权，禁止自动执行"
         from test_visual_w14_open_representatives import TOPICS
         prompt = next(t["prompt"] for t in TOPICS if t["id"] == proposal["样本"])
     else:
@@ -166,11 +173,12 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route, samp
             digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
                                                allow_nan=False).encode()).hexdigest()
             # 历史单次提案不随提示修改；新载荷独立锁定，不能复用旧授权。
-            current = {
-                "ca": "6d9a84ca65dd614973c39e449116349ae7b26b86e0262971af10f4489917f1df",
-                "cg": "29d6e507791eb4b82f4c127db0366ef0eab9fcbe89a28ffaa0e81325e1212eb3",
-            }
-            assert digest == current[sample] and digest != proposal["模型载荷摘要"]
+            if sample == "cg":
+                assert "data-trace" in body["messages"][0]["content"]
+                assert digest == ck["模型载荷摘要"]
+            else:
+                assert digest == "6d9a84ca65dd614973c39e449116349ae7b26b86e0262971af10f4489917f1df"
+            assert digest != proposal["模型载荷摘要"]
         if error:
             raise error("private")
         return httpx.Response(200, json={"choices": [{"finish_reason": "length"}],
