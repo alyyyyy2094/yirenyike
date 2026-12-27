@@ -102,18 +102,24 @@ def test_existing_manifests_do_not_cover_open_c(filename):
 @pytest.mark.parametrize("question,total", [(QUESTION, 4), (KRUSKAL, 5)])
 def test_run_all_from_actual_prompt(monkeypatch, question, total):
     from test_visual_w14_holdout_browser_e2e import (
-        TRACE, fixed_page, graph_page, _install_real_browser_bridge,
+        fixed_page, graph_page, _install_real_browser_bridge,
     )
 
     monkeypatch.syspath_prepend(str(ROOT / "agents" / "learning_agent"))
     prompt = build_model_input(question)["prompt"]
     system = asyncio.run(capture(monkeypatch, "c", prompt))[1][1][0]["content"]
-    handler, = [line for line in system.splitlines() if line.startswith("document.querySelector('#runAll').onclick")]
+    marker, = [line for line in system.splitlines() if line == "@playTrace:batch"]
+    assert "n.click()" not in system
     build = fixed_page if question == QUESTION else graph_page
-    # 只替换按钮接法，保留原页面的逐步算法和可见事件。
-    trace = TRACE.replace("let cursor", handler + "\nlet cursor").replace(
-        "cursor = state.index;", f"cursor = state.index; document.querySelector('#next').disabled = cursor === {total};")
-    html = pipeline.bundle_trace('<button id="runAll">完成</button>' + build(prompt, trace, False))
+    trace = """
+initial.done = false
+function read(s) { return String(s.events.length - 1) }
+function applyInput(s, input) {
+  const next = advance(s,input)
+  return {...next, done:next.events.length === 终点}
+}
+""".replace("终点", str(total + 1))
+    html = pipeline.bundle_trace(marker + '\n<button id="runAll">完成</button>' + build(prompt, trace, False))
     _install_real_browser_bridge(monkeypatch)
 
     def case(name, actions, end, restore=None):
@@ -214,3 +220,33 @@ def test_declared_missing_render_is_browser_failure(monkeypatch):
     assert item["entry"] and item["bundled"] and not item["fallback"]
     assert len(rows) == 4 and all(not r["stateChanged"] for r in rows)
     assert item["status"] == "browser_failed"
+
+
+def test_batch_long_input(monkeypatch):
+    from test_visual_w14_fixed_browser_e2e import _install_real_browser_bridge
+    _install_real_browser_bridge(monkeypatch)
+    check_batch_long_input()
+
+
+def check_batch_long_input():
+    html = pipeline.bundle_trace("""@playTrace:batch
+<input id="limit" value="3"><button id="next">前进</button><button id="back">回退</button>
+<button id="reset">复位</button><button id="runAll">完成</button><output id="value"></output>
+<script>
+const initial={result:0,done:false}
+function read(s){return document.querySelector('#limit').value}
+function applyInput(s,input){return {result:s.result+1,done:s.result+1===Number(input)}}
+function render(s){
+  document.querySelector('#limit').value=s.inputs.at(-1)??'3'
+  document.querySelector('#value').textContent=String(s.result)
+}
+</script>""")
+    pipeline.check_html(html)
+    def step(button, n):
+        return dict(action="click", selector="#" + button,
+                    expected=dict(result=n, index=n, inputs=["130"]*n, done=n == 130))
+    steps = [dict(action="fill", selector="#limit", value="130"), step("next", 1),
+             step("runAll", 130), step("back", 129), step("next", 130)]
+    case = dict(name="长序列重建", steps=steps, restoreAfter=3, expected=steps[-1]["expected"])
+    rows = asyncio.run(pipeline.inspect_browser(html, [case]))
+    assert len(rows) == 4 and all(r["ok"] and r["matched"] for r in rows), rows

@@ -365,9 +365,9 @@ _TRACE_EVENTS = """
 render(snapshot) 只负责显示和同步控件。snapshot_fields 同时声明 index 数字和 inputs 字符串数组，由运行时维护。
 运行时绑定上述按钮、重放历史、恢复并上报完整快照，不重复绑定或主动上报。默认示例可复现，不用随机值。快照不含 DOM 或代码。仍须实现真实算法、result 和题目所需控件。
 initial 是初态对象。applyInput 只依赖传入的状态和输入，重放时运行时尚未注入 index、inputs。
-仅自由输入模式且有明确终点时，由 render 在终点禁用 next，回退后重新启用。在定义脚本绑定额外按钮，同步委托前进，保留每一步历史：
-document.querySelector('#runAll').onclick=()=>{const n=document.querySelector('#next');for(let i=0;i<255&&!n.disabled;i++)n.click()}
-不要另写一套历史或直接跳到终态。持续交互无终点时不使用该循环。修复时保留已有正确交互方式。
+若用户给定参数后可自动推进至明确终点，首行改用
+@playTrace:batch
+提供 runAll 按钮。用 read(state) 从传入状态和当前参数生成下一条字符串；不可依赖 render 更新游标。initial.done=false，applyInput 每步返回布尔 done，终态为 true。框架处理单步与一键完成，不循环点击。必须逐步等待新输入时仍用 read 模式。修复时保留已有正确交互方式。
 无法满足全部操作或恢复要求时保留手写方式：自行绑定事件，必须注册 LearningUI.on("restore",snapshot=>{...})，恢复全部状态、输入及显示，首次渲染、每次操作及恢复后立即用 LearningUI.stateChanged 上报完整快照。
 """
 

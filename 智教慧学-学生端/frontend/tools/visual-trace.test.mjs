@@ -268,3 +268,40 @@ test('区分步号误传、终止字段缺失和固定指令重放', t => {
   assert.deepEqual(run({ read: () => command }), { result: 3, inputs: [command], index: 1 })
   assert.deepEqual(run({ fixedInputs: [command] }), { result: 3, inputs: [command], index: 1, done: true })
 })
+
+test('批量推进只提交一次，非法输入或越界不覆盖断点', t => {
+  const buttons = {}
+  let restore, snapshot, count = 0, renders = 0, calls = 0, end = 256
+  globalThis.document = { querySelector: id => buttons[id] ??= {} }
+  globalThis.LearningUI = { on: (_, fn) => { restore = fn }, stateChanged(s) { count++; snapshot = s } }
+  t.after(() => { delete globalThis.document; delete globalThis.LearningUI })
+  playTrace({
+    batch: true, initial: { n: 0, done: false },
+    read: s => end === 0 && s.n === 3 ? null : String(s.n),
+    applyInput(s, input) {
+      calls++
+      assert.equal(input, String(s.n))
+      return { n: s.n + 1, done: s.n + 1 === end }
+    },
+  }, () => renders++)
+  buttons['#next'].onclick()
+  buttons['#runAll'].onclick()
+  end = 0
+  buttons['#runAll'].onclick()
+  assert.equal(count, 2)
+  assert.equal(snapshot.n, 1)
+  end = 255
+  calls = 0
+  buttons['#runAll'].onclick()
+  assert.equal(calls, 255)
+  assert.equal(snapshot.inputs.length, 255)
+  assert.equal(count, 3)
+  assert.equal(renders, 3)
+  const saved = snapshot
+  buttons['#back'].onclick()
+  assert.equal(snapshot.n, 254)
+  restore({ ...saved, done: false })
+  assert.equal(snapshot.n, 254)
+  restore(saved)
+  assert.equal(snapshot.done, true)
+})

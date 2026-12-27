@@ -115,6 +115,8 @@ def trace_entry(html: str, *, declarations=True):
             raise FragmentRejected("api", "统一轨迹声明缺失正文或重复")
         if mode == "@playTrace:fixedInputs":
             args = "{initial,fixedInputs,applyInput}"
+        elif mode == "@playTrace:batch":
+            args = "{initial,read,applyInput,batch:true}"
         elif mode == "@playTrace:read":
             args = "{initial,read,applyInput}"
         else:

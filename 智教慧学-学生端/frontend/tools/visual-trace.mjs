@@ -11,17 +11,25 @@ export function playTrace(steps, render) {
     fixed = [...steps.fixedInputs]
     if (fixed.some(v => typeof v !== 'string' || v.length > 64)) throw Error('固定操作无效')
   }
+  const batch = steps.batch === true
+  if (batch && (fixed || !interactive || typeof steps.read !== 'function' ||
+      steps.initial?.done !== false)) throw Error('批量入口无效')
   let inputs = []
   let index = 0
+
+  function advance(state, input) {
+    if (typeof input !== 'string' || input.length > 64 || (batch && state.done)) return
+    const next = steps.applyInput(state, input)
+    if (next && (!batch || typeof next.done === 'boolean')) return next
+  }
 
   function replay(actions) {
     let state = structuredClone(steps.initial)
     for (const input of actions) {
-      if (typeof input !== 'string' || input.length > 64) return
-      state = steps.applyInput(state, input)
+      state = advance(state, input)
       if (!state) return
     }
-    return { ...state, inputs: [...actions] }
+    return state
   }
 
   function frame(target) {
@@ -43,24 +51,44 @@ export function playTrace(steps, render) {
     if (interactive && (!Array.isArray(actions) || actions.length !== target)) return
     const state = interactive ? replay(actions) : frame(target)
     if (!state) return
+    commit(state, target, actions, saved)
+  }
+
+  function commit(state, target, actions, saved) {
     const snapshot = { ...state, index: target }
+    if (interactive) snapshot.inputs = [...actions]
     if (fixed) snapshot.done = target === fixed.length
     if (saved && (Object.keys(saved).length !== Object.keys(snapshot).length ||
         Object.keys(snapshot).some(key => JSON.stringify(saved[key]) !== JSON.stringify(snapshot[key])))) return
     index = target
-    if (interactive) inputs = state.inputs
+    if (interactive) inputs = snapshot.inputs
     render(structuredClone(snapshot))
-    if (fixed) document.querySelector('#next').disabled = snapshot.done
+    if (fixed || batch) document.querySelector('#next').disabled = snapshot.done
     LearningUI.stateChanged(structuredClone(snapshot))
   }
 
-  document.querySelector('#next').onclick = () =>
+  // 在局部副本中一次重放前缀，批量失败时不提交半途状态。
+  function progress(all) {
+    const actions = [...inputs]
+    let state = replay(actions)
+    if (!state || state.done) return
+    do {
+      if (actions.length >= limit - 1) return
+      const input = steps.read(structuredClone(state))
+      state = advance(state, input)
+      if (!state) return
+      actions.push(input)
+    } while (all && !state.done)
+    commit(state, actions.length, actions)
+  }
+
+  document.querySelector('#next').onclick = batch ? () => progress(false) : () =>
     show(index + 1, null, interactive && !fixed ? [...inputs, steps.read()] : inputs)
   document.querySelector('#back').onclick = () => show(Math.max(0, index - 1), null, inputs.slice(0, -1))
   document.querySelector('#reset').onclick = () => show(0, null, [])
-  if (fixed) {
+  if (fixed || batch) {
     const runAll = document.querySelector('#runAll')
-    if (runAll) runAll.onclick = () => show(fixed.length)
+    if (runAll) runAll.onclick = batch ? () => progress(true) : () => show(fixed.length)
   }
   LearningUI.on('restore', saved => {
     if (saved && (!interactive || Array.isArray(saved.inputs))) show(saved.index, saved, saved.inputs)
