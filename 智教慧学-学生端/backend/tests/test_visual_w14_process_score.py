@@ -6,6 +6,7 @@ import pytest
 
 from app.services import visual_pipeline as pipeline
 from app.services.visual_teaching_spec import evaluate_teaching_spec
+from tools.audits.visual_intermediate_coverage import audit_intermediate
 from tools.visual_w14_minimal_loop import _rows_pass, build_browser_cases
 from test_visual_w14_fixed_browser_e2e import (
     _deque_html, _install_real_browser_bridge, _raw_contract, _tree_html,
@@ -42,6 +43,10 @@ def test_terminal_score_misses_transient_fault(monkeypatch, topic_id, page, old,
     enriched = with_intermediate_checks(topic, terminal)
     assert enriched[0]["expected"] == terminal[0]["expected"]
     enriched[0]["name"] += "_过程"
+    fields = _raw_contract(topic)["snapshot_fields"]
+    before = audit_intermediate(pipeline.freeze_cases([], terminal), fields)
+    after = audit_intermediate(pipeline.freeze_cases([], enriched), fields)
+    assert (1, index) in before["missing"] and not after["missing"]
     cases = terminal + enriched
     _install_real_browser_bridge(monkeypatch)
     source = page()
