@@ -682,7 +682,8 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
         if (isinstance(request.issues, dict)
                 and isinstance(request.issues.get("first_failure"), dict)
                 and isinstance(request.issues["first_failure"].get("mismatches"), list)
-                and request.issues["first_failure"]["mismatches"]):
+                and any(isinstance(diff, dict) and "expected" in diff and "actual" in diff
+                        for diff in request.issues["first_failure"]["mismatches"])):
             if control_protocol:
                 prompt += ("本次运行差异已给出 first_failure.mismatches 的 expected 与 actual。必须修改产生该字段的实际算法或数据结构计算逻辑"
                            "（如顺序、边界、状态更新）使 actual 与 expected 一致；返回完整制品对象，不要返回 changes 补丁，"
@@ -847,7 +848,7 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],
         max_tokens=settings.visual_max_output_tokens,
-        timeout_seconds=settings.visual_timeout_seconds, retries=0,
+        thinking=True, timeout_seconds=settings.visual_timeout_seconds, retries=0,
     )
     try:
         return _parse_completion(phase, request, slot, completion)

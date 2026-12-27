@@ -194,14 +194,19 @@ class DeepSeekTransport:
 
     def _request_body(self, messages: list[dict], *, stream: bool,
                       temperature: float | None = None,
-                      max_tokens: int | None = None) -> dict:
+                      max_tokens: int | None = None, thinking: bool = False) -> dict:
         body = {
             "model": self.settings.model, "messages": messages, "stream": stream,
             "response_format": {"type": "json_object"}, "thinking": {"type": "disabled"},
             "max_tokens": max_tokens or self.settings.max_output_tokens,
             "temperature": self.settings.temperature if temperature is None else temperature,
         }
-        if self.settings.top_p is not None:
+        if thinking:
+            # 思考模式不使用温度，沿用服务的默认采样策略。
+            body["thinking"] = {"type": "enabled"}
+            body["reasoning_effort"] = "high"
+            del body["temperature"]
+        elif self.settings.top_p is not None:
             body["top_p"] = self.settings.top_p
         return body
 
@@ -316,7 +321,7 @@ class DeepSeekTransport:
                        temperature: float | None = None,
                        max_tokens: int | None = None,
                        timeout_seconds: float | None = None,
-                       retries: int | None = None) -> Completion:
+                       retries: int | None = None, thinking: bool = False) -> Completion:
         prompt_sha256 = _prompt_sha256(messages)
         # 共享 provider 复用连接；测试或单次调用仍可注入 client。
         client, owned = await self._client()
@@ -330,7 +335,7 @@ class DeepSeekTransport:
                         self.settings.base_url.rstrip("/") + "/chat/completions",
                         headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
                         json=self._request_body(messages, stream=False, temperature=temperature,
-                                                max_tokens=max_tokens),
+                                                max_tokens=max_tokens, thinking=thinking),
                         timeout=httpx.Timeout(connect=5.0, read=timeout_seconds or self.settings.timeout_seconds,
                                               write=10.0, pool=5.0),
                         follow_redirects=False,
@@ -357,6 +362,13 @@ class DeepSeekTransport:
                 content = choice["message"]["content"]
                 if not isinstance(content, str) or not content.strip():
                     raise ModelOutputRejected("MODEL_EMPTY_OUTPUT", "模型未返回有效 JSON 内容", usage)
+                if thinking:
+                    # 只核对回执信号，不保存、记录或转发推理正文。
+                    details = usage.get("completion_tokens_details")
+                    count = _token_count(details.get("reasoning_tokens")) if isinstance(details, dict) else None
+                    reasoning = choice["message"].get("reasoning_content")
+                    if not count and not (isinstance(reasoning, str) and reasoning.strip()):
+                        raise ModelOutputRejected("MODEL_RESPONSE_INVALID", "未收到思考模式执行证据", usage)
                 return Completion(content, _token_count(usage.get("prompt_tokens")),
                                   _token_count(usage.get("completion_tokens")), prompt_sha256)
         except httpx.TimeoutException as exc:

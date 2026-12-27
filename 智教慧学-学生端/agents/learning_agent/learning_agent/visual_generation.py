@@ -269,7 +269,7 @@ async def run_visual_plan(settings: ModelSettings, payload: VisualPlanInput,
     completion = await transport.complete(
         [{"role": "system", "content": _PLAN_SYSTEM}, *_message_payload(payload)],
         max_tokens=settings.visual_plan_max_output_tokens,
-        timeout_seconds=settings.visual_timeout_seconds,
+        thinking=True, timeout_seconds=settings.visual_timeout_seconds,
         retries=0,
     )
     parsed = parse_json_object(completion.content)
@@ -286,7 +286,7 @@ async def run_visual_generate(settings: ModelSettings, payload: VisualGenerateIn
     completion = await transport.complete(
         [{"role": "system", "content": _GENERATE_SYSTEM}, *_message_payload(payload)],
         max_tokens=settings.visual_max_output_tokens,
-        timeout_seconds=settings.visual_timeout_seconds,
+        thinking=True, timeout_seconds=settings.visual_timeout_seconds,
         retries=0,
     )
     parsed = parse_json_object(completion.content)

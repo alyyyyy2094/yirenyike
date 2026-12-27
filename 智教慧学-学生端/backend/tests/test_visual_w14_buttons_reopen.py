@@ -56,6 +56,7 @@ async def run(monkeypatch, scenario):
         phases.append(phase)
 
         async def complete(messages, **options):
+            assert options["thinking"] is True and options["retries"] == 0
             data = json.loads(messages[1]["content"])
             if phase == "plan":
                 slot = dict(workspace.slot(SCHEMA), form="双端队列", required_actions=["首尾插入与删除"],
@@ -65,6 +66,7 @@ async def run(monkeypatch, scenario):
             elif phase in ("compose", "repair"):
                 assert "data-trace" in messages[0]["content"]
                 if phase == "repair":
+                    assert data["artifact"]["html"] == page
                     issues.append(data["issues"])
                 if phase == "repair" and scenario == "patch":
                     answer = dict(changes=[dict(before="s.last_result=null;return", after="return")])

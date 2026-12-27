@@ -165,8 +165,10 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route, samp
 
     def respond(request):
         calls.append(1)
+        body = json.loads(request.content)
+        assert body["thinking"] == {"type": "enabled"} and body["reasoning_effort"] == "high"
+        assert "temperature" not in body and "top_p" not in body
         if route == "c":
-            body = json.loads(request.content)
             marker = "@playTrace:read" if sample == "cg" else "@playTrace:fixedInputs"
             assert marker in body["messages"][0]["content"]
             assert "experiment_contract" not in body["messages"][1]["content"]
@@ -175,9 +177,13 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route, samp
             # 历史单次提案不随提示修改；新载荷独立锁定，不能复用旧授权。
             if sample == "cg":
                 assert "data-trace" in body["messages"][0]["content"]
-                assert digest == ck["模型载荷摘要"]
+                assert digest == "d7c9c6e6edbf70b8b489de854cd071b5af54922303bb3aed0d588e80c0ae99c3"
+                # 只在本地还原历史参数，验证消息与 CL 完全相同。
+                old = dict(body, thinking={"type": "disabled"}, temperature=ck["温度"])
+                del old["reasoning_effort"]
+                assert hashlib.sha256(json.dumps(old, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == ck["模型载荷摘要"]
             else:
-                assert digest == "6d9a84ca65dd614973c39e449116349ae7b26b86e0262971af10f4489917f1df"
+                assert digest == "12a432774f39dad2a9ee9931b6370263e87e743c026d1497e77417345dd8ab92"
             assert digest != proposal["模型载荷摘要"]
         if error:
             raise error("private")

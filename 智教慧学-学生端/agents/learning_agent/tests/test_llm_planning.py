@@ -78,6 +78,36 @@ class LlmPlanningTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("student_id", request.content.decode())
         self.assertNotIn("test-only-secret", request.content.decode())
 
+    async def test_visual_thinking_requires_evidence_and_keeps_only_public_output(self):
+        from learning_agent.llm_planning import ModelOutputRejected
+
+        for text, count, accepted in (("private-marker", None, True), (None, 3, True),
+                                      (" ", 0, False), (None, True, False), (None, None, False)):
+            async def handle(request):
+                self.requests.append(request)
+                body = json.loads(request.content)
+                self.assertEqual(body["thinking"], {"type": "enabled"})
+                self.assertEqual(body["reasoning_effort"], "high")
+                self.assertNotIn("temperature", body)
+                self.assertNotIn("top_p", body)
+                message = dict(content="{}", reasoning_content=text)
+                return httpx.Response(200, json=dict(
+                    choices=[dict(finish_reason="stop", message=message)],
+                    usage=dict(prompt_tokens=12, completion_tokens=7,
+                               completion_tokens_details=dict(reasoning_tokens=count))))
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+                transport = DeepSeekTransport(self.settings.model_copy(update={"top_p": 0.5}), client)
+                if accepted:
+                    result = await transport.complete([], thinking=True)
+                    self.assertEqual((result.content, result.completion_tokens), ("{}", 7))
+                    self.assertNotIn("private-marker", repr(result))
+                else:
+                    with self.assertRaises(ModelOutputRejected) as error:
+                        await transport.complete([], thinking=True)
+                    self.assertEqual(error.exception.completion_tokens, 7)
+        self.assertEqual(len(self.requests), 5)
+
     async def test_stream_yields_only_public_content_and_final_usage(self):
         frames = [
             {"choices": [{"delta": {"reasoning_content": "内部内容", "content": "第一段"}}]},
