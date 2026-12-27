@@ -142,11 +142,12 @@ function applyInput(s, input) {
         assert seen["逐步"] == seen["重建后完成"] == seen["重做"]
         assert seen["回退"] != seen["逐步"]
 
-@pytest.mark.parametrize("question,commands", [
-    (QUESTION, ["add(1,3)", "add(4,5)", "add(2,2)", "sum(1,4)"]),
-    (KRUSKAL, ["边甲", "边乙", "边丙", "边丁", "边戊"]),
+@pytest.mark.parametrize("question,commands,faulty", [
+    (QUESTION, ["add(1,3)", "add(4,5)", "add(2,2)", "sum(1,4)"], False),
+    (QUESTION, ["add(1,3)", "add(4,5)", "add(2,2)", "sum(1,4)"], True),
+    (KRUSKAL, ["边甲", "边乙", "边丙", "边丁", "边戊"], False),
 ])
-def test_fixed_inputs_from_prompt(monkeypatch, question, commands):
+def test_fixed_inputs_from_prompt(monkeypatch, question, commands, faulty):
     from test_visual_w14_holdout_browser_e2e import fixed_page, graph_page, _install_real_browser_bridge
 
     monkeypatch.syspath_prepend(str(ROOT / "agents" / "learning_agent"))
@@ -161,7 +162,7 @@ function applyInput(s, input) {
   if (input === fixedInputs[i]) return advance(s, String(i))
 }
 '''.replace("序列", json.dumps(commands))
-    fragment = entry + "\n" + '<button id="runAll">完成</button>' + build(prompt, code, False)
+    fragment = entry + "\n" + '<button id="runAll">完成</button>' + build(prompt, code, faulty)
     page = pipeline.bundle_trace(fragment)
     assert page != fragment and pipeline.bundle_trace(page) == page
     _install_real_browser_bridge(monkeypatch)
@@ -180,6 +181,18 @@ function applyInput(s, input) {
              case("复位", [("runAll", end), ("reset", 0)])]
     rows = asyncio.run(pipeline.inspect_browser(page, cases))
     assert len(rows) == 16 and all(r["ok"] and r["matched"] for r in rows), rows
+    if question == QUESTION:
+        from test_visual_w14_holdout_acceptance import verify_trajectory
+
+        for row in rows:
+            if row["name"] == "逐步":
+                events = json.loads(row["layout"]["text"].split("操作记录")[-1])
+                violations = verify_trajectory(question, {"events": events})
+                if faulty:
+                    assert "fenwick_update_path_mismatch:step=1" in violations
+                    assert "fenwick_range_sum_mismatch:step=4" not in violations
+                else:
+                    assert not violations
     for width in (360, 390, 768, 960):
         seen = {r["name"]: r["layout"]["text"] for r in rows if r["width"] == width}
         assert seen["逐步"] == seen["重载后完成"] == seen["终态重载再回退"]

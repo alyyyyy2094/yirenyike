@@ -1,5 +1,6 @@
 """开放单次诊断的脱敏、停机和进程内 Agent 回归。"""
 import asyncio
+import hashlib
 import json
 from pathlib import Path
 
@@ -126,13 +127,15 @@ def test_untrusted_stage(category, values):
     (None, None), (httpx.ConnectTimeout, "connect"), (httpx.ReadTimeout, "read"),
     (httpx.WriteTimeout, "write"), (httpx.PoolTimeout, "pool"), (httpx.TimeoutException, None),
 ])
-def test_agent_compose(monkeypatch, tmp_path, error, stage, network):
+@pytest.mark.parametrize("route", ["a", "c"])
+def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents/learning_agent"))
     from learning_agent import visual_apps
     from learning_agent.llm_planning import SharedModelClient
     from learning_agent.service import create_app
     from learning_agent.settings import ModelSettings
 
+    proposal = json.loads((Path(__file__).parent / "fixtures/w14_ca_proposal.json").read_text("utf8"))
     requests = []
     original = visual_apps.run_app
 
@@ -143,12 +146,19 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network):
 
     with monkeypatch.context() as patch:
         patch.setattr(visual_apps, "run_app", spy)
-        asyncio.run(capture(monkeypatch, "a", build_model_input(QUESTION)["prompt"]))
+        asyncio.run(capture(monkeypatch, route, build_model_input(QUESTION)["prompt"]))
     app = create_app(ModelSettings(api_key=SecretStr("offline")), SecretStr("private"))
     calls = []
 
     def respond(request):
         calls.append(1)
+        if route == "c":
+            body = json.loads(request.content)
+            assert "@playTrace:fixedInputs" in body["messages"][0]["content"]
+            assert "experiment_contract" not in body["messages"][1]["content"]
+            digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
+                                               allow_nan=False).encode()).hexdigest()
+            assert digest == proposal["模型载荷摘要"]
         if error:
             raise error("private")
         return httpx.Response(200, json={"choices": [{"finish_reason": "length"}],
@@ -168,9 +178,11 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network):
                 async def receive(payload):
                     return await agent.post("/visual-apps/compose", json=payload,
                                             headers={"X-Service-Token": "private", "X-Student-ID": "42"})
-                return await capture_once(tmp_path / "run", requests[0], receive, limit=60000, settings=network[0])
+                return await capture_once(tmp_path / "run", requests[0], receive, limit=proposal["总令牌停止线"] if route == "c" else 60000, settings=network[0])
 
     row = asyncio.run(run())
+    if route == "c":
+        assert json.loads((tmp_path / "run/started.json").read_text())["request_sha256"] == proposal["请求摘要"]
     assert calls == [1] and len(network[1]) == 2
     assert json.loads((tmp_path / "run/preflight.json").read_text())["passed"]
     assert row["status"] == 503 and row["timeout_stage"] == stage and not row["retry"]
