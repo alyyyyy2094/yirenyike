@@ -165,7 +165,12 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route, samp
             assert "experiment_contract" not in body["messages"][1]["content"]
             digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
                                                allow_nan=False).encode()).hexdigest()
-            assert digest == proposal["模型载荷摘要"]
+            # 历史单次提案不随提示修改；新载荷独立锁定，不能复用旧授权。
+            current = {
+                "ca": "6d9a84ca65dd614973c39e449116349ae7b26b86e0262971af10f4489917f1df",
+                "cg": "29d6e507791eb4b82f4c127db0366ef0eab9fcbe89a28ffaa0e81325e1212eb3",
+            }
+            assert digest == current[sample] and digest != proposal["模型载荷摘要"]
         if error:
             raise error("private")
         return httpx.Response(200, json={"choices": [{"finish_reason": "length"}],

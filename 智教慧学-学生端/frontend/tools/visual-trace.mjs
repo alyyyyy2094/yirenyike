@@ -96,8 +96,25 @@ export function playTrace(steps, render) {
     commit(state, actions.length, actions)
   }
 
-  document.querySelector('#next').onclick = batch ? () => progress(false) : () =>
-    show(index + 1, null, interactive && !fixed ? [...inputs, steps.read()] : inputs)
+  const next = document.querySelector('#next')
+  if (interactive && !fixed && !batch) {
+    // 旧入口保持无参调用。并列操作只在提交时读取控件，恢复时仅重放历史字符串。
+    const submit = input => show(index + 1, null, [...inputs, input])
+    if (next) next.onclick = () => submit(steps.read())
+    else {
+      const actions = [...document.querySelectorAll('button[data-trace]')]
+      if (!actions.length) throw Error('缺少操作按钮')
+      if (actions.some(b => !b.dataset.trace.trim() || ['back', 'reset'].includes(b.id))) {
+        throw Error('操作按钮无效')
+      }
+      for (const button of actions) {
+        const action = button.dataset.trace
+        button.onclick = () => submit(steps.read(action))
+      }
+    }
+  } else {
+    next.onclick = batch ? () => progress(false) : () => show(index + 1, null, inputs)
+  }
   document.querySelector('#back').onclick = () => show(Math.max(0, index - 1), null, inputs.slice(0, -1))
   document.querySelector('#reset').onclick = () => show(0, null, [])
   if (fixed || batch) {

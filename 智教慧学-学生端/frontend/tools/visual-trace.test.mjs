@@ -346,3 +346,25 @@ test('按完整快照的 UTF-8 字节保护提交，保留断点并允许缩短�
   assert.deepEqual(snapshot, saved)
   assert.equal(notice, null)
 })
+
+test('自由输入入口互斥，非法标记不留下半绑定，旧 next 仍无参读取', t => {
+  const buttons = { '#back': {}, '#reset': {} }
+  const actions = []
+  globalThis.document = { querySelector: id => buttons[id], querySelectorAll: () => actions }
+  globalThis.LearningUI = { on() {}, stateChanged() {} }
+  t.after(() => { delete globalThis.document; delete globalThis.LearningUI })
+  const seen = []
+  const steps = { initial: {}, read(...args) { seen.push(args); return '操作' }, applyInput: s => s }
+  const mount = () => playTrace(steps, () => {})
+  assert.throws(mount, /缺少操作按钮/)
+  actions.push({id:'a',dataset:{trace:'左'}}, {id:'reset',dataset:{trace:'右'}})
+  assert.throws(mount, /操作按钮无效/)
+  assert.equal(actions[0].onclick, undefined)
+  actions[1] = {id:'b',dataset:{trace:' '}}
+  assert.throws(mount, /操作按钮无效/)
+  buttons['#next'] = {}
+  mount()
+  buttons['#next'].onclick()
+  assert.deepEqual(seen, [[]])
+  assert.equal(actions[0].onclick, undefined)
+})

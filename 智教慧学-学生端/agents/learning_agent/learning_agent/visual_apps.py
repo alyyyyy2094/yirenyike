@@ -357,11 +357,11 @@ _MANUAL_EVENTS = """脚本加载并完成首次渲染后必须立即调用 Learn
 LearningUI.on("restore",snapshot=>{...})接收宿主持久化快照：按 snapshot_fields 恢复全部状态、输入与显示后，立即调用 LearningUI.stateChanged(恢复后的完整快照) 重新上报（包含未变化字段）；恢复后的快照必须与恢复前一致，不得只重绘不上报。"""
 
 _TRACE_EVENTS = """
-新建确定性逐步交互，若能从初态按输入序列重放且不超过255步，优先用统一运行时。提供 id 为 next、back、reset 的按钮。在 html 首行单独写模式声明，下一行开始正常页面。在普通顶层脚本定义 initial、applyInput、render 和对应输入。框架在末尾自动调用，不写调用、不复制运行时。
+新建确定性逐步交互，若能从初态按输入序列重放且不超过255步，优先用统一运行时。提供 id 为 back、reset 的按钮，单入口另提供 next。在 html 首行单独写模式声明，下一行开始正常页面。在普通顶层脚本定义 initial、applyInput、render 和对应输入。框架在末尾自动调用，不写调用、不复制运行时。
 题目给定固定操作序列时，定义 fixedInputs 为按题意排列的1至255个操作字符串（每个最多64字符），applyInput 逐个接收这些原字符串，不要传步号代替操作。首行写
 @playTrace:fixedInputs
 此模式不写 read、游标或按钮事件。提供 runAll 按钮，运行时负责一键完成、前进按钮禁用、done 布尔值（须声明）及历史。
-用户自由输入时首行改写 @playTrace:read，只定义 read，不定义 fixedInputs。read() 返回单次输入字符串（最多64字符）；applyInput(state,input) 纯计算新状态，禁止副作用，最多255次操作。
+用户自由输入时首行改写 @playTrace:read，只定义 read，不定义 fixedInputs。单入口用 read()；多个并列操作不放 next，给每个操作按钮独立 id 和 data-trace="操作名"，运行时点击时调用 read(操作名)。返回包含操作和参数的字符串（最多64字符）；applyInput(state,input) 纯计算新状态，禁止副作用，最多255次操作。
 render(snapshot) 只负责显示和同步控件。snapshot_fields 同时声明 index 数字和 inputs 字符串数组，由运行时维护。
 运行时绑定上述按钮、重放历史、恢复并上报完整快照，不重复绑定或主动上报。默认示例可复现，不用随机值。快照不含 DOM 或代码。仍须实现真实算法、result 和题目所需控件。
 initial 是初态对象。applyInput 只依赖传入的状态和输入，重放时运行时尚未注入 index、inputs。
