@@ -83,6 +83,15 @@ export function sandbox(html: string, channel: string) {
 </script>${html}`
 }
 
+// 宿主和离线检查器在各自可信父窗口内使用同一计数规则。
+export function messageBudget() {
+  let count = 0, since = 0
+  return (now: number) => {
+    if (now - since > 1000) { count = 0; since = now }
+    return ++count <= 120
+  }
+}
+
 export function validSnapshot(value: unknown): value is Record<string, unknown> {
   function safe(x: unknown, depth: number): boolean {
     if (depth > 8) return false

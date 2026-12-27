@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-import { sandbox, validSnapshot } from '../src/features/visual-apps/runtime.ts'
+import { sandbox, validSnapshot, messageBudget } from '../src/features/visual-apps/runtime.ts'
 import { SAMPLE_RATIOS, evaluateControl, evaluateInteraction, evaluateLayout } from './visual-check-layout.mjs'
 import { randomUUID, createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -29,18 +29,20 @@ try {
       const channel = randomUUID()
       await page.route('https://validator.invalid/', route => route.fulfill({contentType:'text/html',body:'<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:100%;height:710px"></iframe>'}))
       await page.goto('https://validator.invalid/')
+      // 仅注入本地可信的纯函数，跨窗口载荷在 JSON 转换之前校验。
+      await page.addScriptTag({content: `${validSnapshot}\n${messageBudget}`})
       await page.evaluate(({channel,src}) => {
+        const allowMessage=messageBudget()
         const frame=document.querySelector('iframe')
         window.report={count:0}
         addEventListener('message', e=>{
           if(e.source!==frame.contentWindow || e.data?.channel!==channel)return
-          if(++report.count>500 || e.data.type==='error') report.error=true
+          if(++report.count>500 || !allowMessage(performance.now()) || e.data.type==='error') report.error=true
           if(e.data.type==='ready') report.ready=true
           if(e.data.type==='stateChanged'){
             try {
-              const json=JSON.stringify(e.data.payload)
-              if(json.length>16384) report.error=true
-              else report.state=JSON.parse(json)
+              if(!validSnapshot(e.data.payload)) report.error=true
+              else report.state=e.data.payload
             } catch {report.error=true}
           }
         })
@@ -317,6 +319,11 @@ try {
             await page.waitForTimeout(80)
             previousDom=await readDom()
             previousState=await page.evaluate(()=>window.report.state)
+            // 只检查恢复可逆性，算法预期仍来自冻结断言。
+            if(!validSnapshot(nowState) || !isDeepStrictEqual(nowState,previousState)){
+              mismatches.push({index,error:'恢复后快照不一致'})
+              recordFailure({stage:'restore',restore_failed:true})
+            }
           }
         }
       }

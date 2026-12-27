@@ -9,7 +9,7 @@ export function command(name) {
     '--security-opt=seccomp='+fileURLToPath(new URL('./chromium-seccomp.json',import.meta.url)),
     '--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=256m,mode=1777','--shm-size=256m',
     '--memory=1g','--memory-swap=1g','--cpus=1','--pids-limit=128',
-    '--ulimit=nofile=1024:1024','--log-driver=none','-i','gui-visual-check:v2']
+    '--ulimit=nofile=1024:1024','--log-driver=none','-i','gui-visual-check:v3']
 }
 
 // 仅在独立的无网受限容器内计算。宿主不解释程序，源码和输入只经标准输入进入容器。

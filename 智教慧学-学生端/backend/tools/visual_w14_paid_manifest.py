@@ -30,7 +30,7 @@ DEFAULT_MANIFEST_PATH = FIXTURE_PATH.with_name("paid_experiment_manifest.json")
 SCHEMA = "visual_w14_paid_experiment_manifest.v1"
 CHECK_SCHEMA = "visual_w14_paid_experiment_manifest_check.v1"
 MODEL_NAME = "deepseek-flash"
-IMAGE_TAG = "gui-visual-check:v2"
+IMAGE_TAG = "gui-visual-check:v3"
 TASK_COUNT = 12
 SIM_STUDENT_BASE = 9901
 ROUTE_ORDER = (
@@ -468,7 +468,7 @@ def build_manifest(candidate_sha: str | None = None, image_id: str | None = None
             },
             "pre_start_fingerprints": [
                 "candidate.code_digest", "Agent /version build", "Agent 实际模型 deepseek-flash",
-                "gui-visual-check:v2 image_id",
+                "gui-visual-check:v3 image_id",
             ],
             "isolation": {
                 "synthetic_student_ids": [SIM_STUDENT_BASE + index for index in range(TASK_COUNT)],

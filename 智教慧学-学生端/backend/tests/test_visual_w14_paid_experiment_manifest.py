@@ -30,7 +30,7 @@ def test_paid_manifest_contains_four_topics_three_routes_and_frozen_requests():
     assert manifest["candidate"]["code_digest"] == manifest_tool.runtime_code_digest()
     assert manifest["model"]["model"] == "deepseek-flash"
     assert manifest["model"]["visual_model_retries"] == 0
-    assert manifest["environment"]["browser"]["image"] == "gui-visual-check:v2"
+    assert manifest["environment"]["browser"]["image"] == "gui-visual-check:v3"
     assert manifest["environment"]["browser"]["image_id"].startswith("sha256:")
     assert manifest["environment"]["browser"]["network"] == "none"
     assert manifest["environment"]["browser"]["read_only"] is True

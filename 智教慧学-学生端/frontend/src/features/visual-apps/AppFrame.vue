@@ -3,7 +3,7 @@ import { onMounted,onBeforeUnmount,ref,watch } from 'vue'
 import request from '@/utils/request'
 import { accountSnapshot,isCurrentAccount } from '@/utils/accountSession'
 import { base,type Detail } from './api'
-import { sandbox,validSnapshot } from './runtime'
+import { sandbox,validSnapshot,messageBudget } from './runtime'
 import { registerFrame } from './liveFrames'
 import { FrameSync } from './frameSync'
 const props=defineProps<{detail:Detail; motion?:string; disabled?:boolean}>()
@@ -15,7 +15,8 @@ const height=ref(400), error=ref(''), paused=ref(props.motion==='manual'), destr
 const src=sandbox(artifact.html,channel)
 const motionQuery=typeof window!=='undefined'&&typeof window.matchMedia==='function'
   ?window.matchMedia('(prefers-reduced-motion: reduce)'):undefined
-let received=0, count=0, since=0, ready=false, loaded=false, restored=false
+const allowMessage=messageBudget()
+let received=0, ready=false, loaded=false, restored=false
 let restoreTimer:number|undefined
 let active=true
 let observation=0, invalidSnapshot=false
@@ -124,8 +125,7 @@ function receive(e:MessageEvent){
   const d=e.data
   if(!d||d.channel!==channel||!Number.isSafeInteger(d.seq)||d.seq<=received)return
   received=d.seq
-  if(performance.now()-since>1000){count=0;since=performance.now()}
-  if(++count>120)return stop('消息过于频繁，已停止实验。')
+  if(!allowMessage(performance.now()))return stop('消息过于频繁，已停止实验。')
   if(d.type==='ready'&&!ready){
     ready=true
     send('init',{version})
