@@ -875,7 +875,8 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
             prompt_tokens=getattr(completion, "prompt_tokens", None),
             completion_tokens=getattr(completion, "completion_tokens", None),
             field_category=field_category,
-            contract_detail=(exc.code if isinstance(exc, _ContractViolation)
+            contract_detail=(exc.rule if phase == "compose" and isinstance(exc, _ProductViolation)
+                             else exc.code if isinstance(exc, _ContractViolation)
                              and exc.code in PLAN_CHECK_CONTRACT_DETAILS else None),
         ) from exc
 
@@ -895,7 +896,8 @@ class InvalidVisualResponse(ValueError):
         self.code = code
         self.field_category = field_category if field_category in _STRUCTURE_FIELD_CATEGORIES else None
         self.contract_detail = (contract_detail if isinstance(contract_detail, str)
-                                and contract_detail in PLAN_CHECK_CONTRACT_DETAILS else None)
+                                and (contract_detail in PLAN_CHECK_CONTRACT_DETAILS
+                                     or contract_detail in _ProductViolation.rules) else None)
         self.prompt_tokens = self._known_tokens(prompt_tokens)
         self.completion_tokens = self._known_tokens(completion_tokens)
 
@@ -905,7 +907,7 @@ class InvalidVisualResponse(ValueError):
 
 
 class _ProductViolation(ValueError):
-    """制品校验仅在本地日志区分固定规则，不输出字段名和原文。"""
+    """制品校验仅传递固定规则，不输出字段名和原文。"""
 
     rules = {
         "cumulative_kind": "累计量必须是数值",
@@ -919,6 +921,16 @@ class _ProductViolation(ValueError):
     def __init__(self, rule):
         super().__init__(self.rules[rule])
         self.rule = rule
+
+
+def contract_detail_for_phase(phase, reason, detail):
+    if reason != "contract" or not isinstance(detail, str):
+        return None
+    if phase == "compose" and detail in _ProductViolation.rules:
+        return detail
+    if phase == "plan_check" and detail in PLAN_CHECK_CONTRACT_DETAILS:
+        return detail
+    return None
 
 
 class _MalformedObject(ValueError):

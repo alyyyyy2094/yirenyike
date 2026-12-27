@@ -61,6 +61,14 @@ VISUAL_OUTPUT_REASONS = frozenset({
 VISUAL_CONTRACT_DETAILS = frozenset({
     "plan_check_ids", "plan_check_continuation", "plan_check_correction",
 })
+VISUAL_PRODUCT_HINTS = {
+    "cumulative_kind": "仅 number 可标记 cumulative，非数值字段去掉累计标记。",
+    "cumulative_scope": "累计量不能使用 last_operation，按实际含义修正作用域或取消累计标记。",
+    "text_kind": "仅 mixed 可设置 text_data=true，其他类型去掉此标记，保留实际数据类型。",
+    "text_labels": "text_data=true 与非空 labels 互斥，枚举保留 labels，自由文本去掉枚举。",
+    "fields_bytes": "精简 snapshot_fields 的说明和枚举，序列化后不超过 8192 个 UTF-8 字节，保留验收所需状态。",
+    "html_bytes": "精简样式和重复代码，html 不超过 65536 个 UTF-8 字节，保留教学交互。",
+}
 _VISUAL_REASON_MAX_LENGTH = 32
 _VISUAL_CONTRACT_MAX_LENGTH = 32
 
@@ -75,7 +83,8 @@ class InvalidVisualOutput(HTTPException):
         self.completion_tokens = self.usage.get("completion_tokens") if self.usage else None
         self.reason = reason if isinstance(reason, str) and reason in VISUAL_OUTPUT_REASONS else None
         self.contract_detail = (contract_detail if isinstance(contract_detail, str)
-                                and contract_detail in VISUAL_CONTRACT_DETAILS else None)
+                                and (contract_detail in VISUAL_CONTRACT_DETAILS
+                                      or contract_detail in VISUAL_PRODUCT_HINTS) else None)
 
 
 _VISUAL_TOKEN_MAX = 2**53 - 1
@@ -121,14 +130,18 @@ def _visual_invalid_reason(response: httpx.Response):
     return raw
 
 
-def _visual_invalid_contract(response: httpx.Response):
-    """仅接受单个固定枚举的计划复核契约子分类，其余一律丢弃。"""
+def _visual_invalid_contract(response: httpx.Response, path: str, reason):
+    """只接受当前阶段的单个固定契约子分类。"""
+    if reason != "contract":
+        return None
+    allowed = {"/visual-apps/compose": VISUAL_PRODUCT_HINTS,
+               "/visual-apps/plan_check": VISUAL_CONTRACT_DETAILS}.get(path, ())
     values = response.headers.get_list("X-Visual-Contract")
     if len(values) != 1:
         return None
     raw = values[0]
     if (not isinstance(raw, str) or not raw.isascii()
-            or len(raw) > _VISUAL_CONTRACT_MAX_LENGTH or raw not in VISUAL_CONTRACT_DETAILS):
+            or len(raw) > _VISUAL_CONTRACT_MAX_LENGTH or raw not in allowed):
         return None
     return raw
 
@@ -157,10 +170,11 @@ class PlanningClient:
                     headers=headers, timeout=_timeout(timeout))
                 if (response.status_code == 503 and path.startswith("/visual-apps/")
                         and response.headers.get("X-Visual-Error") == "invalid_output"):
+                    reason = _visual_invalid_reason(response)
                     raise InvalidVisualOutput(
                         usage=_visual_invalid_usage(response),
-                        reason=_visual_invalid_reason(response),
-                        contract_detail=_visual_invalid_contract(response),
+                        reason=reason,
+                        contract_detail=_visual_invalid_contract(response, path, reason),
                     )
                 if response.status_code == 429 and path.startswith("/visual-apps/"):
                     raise HTTPException(429, "教学应用调用受限，请稍后重试")

@@ -503,3 +503,44 @@ def test_cancel_during_tests_retry_keeps_cancellation_and_ledger(monkeypatch):
     assert events[-1][0]["calls"] == 4
     assert events[-1][0]["tests_calls"] == 2
     assert events[-1][0]["tests_unknown_calls"] == 1
+
+
+@pytest.mark.parametrize("detail,term", [
+    ("cumulative_kind", "number"), ("cumulative_scope", "last_operation"),
+    ("text_kind", "mixed"), ("text_labels", "labels"),
+    ("fields_bytes", "8192"), ("html_bytes", "65536"),
+    ("plan_check_ids", "制品契约校验失败"), (SENTINEL, "制品契约校验失败"),
+    ("duplicate", "制品契约校验失败"),
+])
+def test_compose_contract_retry(monkeypatch, detail, term):
+    install_browser(monkeypatch)
+    calls = []
+    success = make_handler(calls, failures=0)
+
+    def handler(request):
+        if request.url.path.endswith("/compose") and len(calls) == 1:
+            calls.append(("compose", json.loads(request.content)))
+            details = ["text_kind"] * 2 if detail == "duplicate" else [detail]
+            return httpx.Response(503, headers=invalid_headers(
+                ("X-Visual-Reason", "contract"), ("X-Visual-Prompt-Tokens", "8"),
+                ("X-Visual-Completion-Tokens", "2"),
+                *(("X-Visual-Contract", code) for code in details)), json={"detail": SENTINEL})
+        return success(request)
+
+    result = asyncio.run(run_generate(handler))
+    assert [phase for phase, _ in calls] == ["plan", "compose", "compose", "tests", "review"]
+    assert term in calls[2][1]["issues"][0]
+    assert SENTINEL not in str(calls)
+    assert all("issues" not in body for i, (_, body) in enumerate(calls) if i != 2)
+    usage = result[0]["verification"]["usage"]
+    assert (usage["calls"], usage["repairs"], usage["tokens"]) == (5, 1, 58)
+
+
+@pytest.mark.parametrize("phase,reason", [("plan_check", "contract"), ("repair", "contract"),
+                                           ("compose", "schema")])
+def test_product_detail_is_scoped(phase, reason):
+    _, exc = run_client_post("/visual-apps/" + phase, status=503,
+                             headers=invalid_headers(("X-Visual-Reason", reason),
+                                                     ("X-Visual-Contract", "text_kind")),
+                             json_body={})
+    assert exc.contract_detail is None

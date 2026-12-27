@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 from fastapi import HTTPException
 
 from app.services.generated_visuals import _CANVAS_API, _CANVAS_FORBIDDEN
-from app.services.planning_client import InvalidVisualOutput, PlanningClient, VISUAL_CONTRACT_DETAILS
+from app.services.planning_client import InvalidVisualOutput, PlanningClient, VISUAL_CONTRACT_DETAILS, VISUAL_PRODUCT_HINTS
 from app.services import visual_review_budget as review_budget
 from app.services import visual_experiment_routes as experiment_routes
 from app.services import visual_spec_cases
@@ -1315,7 +1315,8 @@ async def generate(payload, progress=None):
                     "json_object": "仅输出一个完整 JSON 对象，正确转义 HTML 内引号和换行，不加代码围栏。",
                     "schema": schema_hint,
                     "sequence_schema": schema_hint,
-                    "contract": "制品与计划不一致，核对槽位、计划摘要、运行时版本和状态契约。",
+                    "contract": VISUAL_PRODUCT_HINTS.get(
+                        exc.contract_detail, "制品契约校验失败，核对状态字段、内容大小和计划要求。"),
                 }.get(exc.reason, "上轮未取得完整制品，请精简装饰并保留全部教学交互。")
                 common = {**common, "issues": [hint]}
         common.pop("issues", None)

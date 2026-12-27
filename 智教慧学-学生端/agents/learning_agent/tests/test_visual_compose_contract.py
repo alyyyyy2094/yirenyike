@@ -269,6 +269,7 @@ class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
                             "text_data_with_labels": "text_labels",
                             "snapshot_fields_too_large": "fields_bytes"}.get(name, name)
                     self.assertIn(" rule=" + rule, joined)
+                    self.assertEqual(exc.contract_detail, rule)
                     self.assertNotIn("privateName", joined)
                     self.assertEqual(str(exc), "contract")
                 else:
@@ -558,6 +559,25 @@ class VisualComposeHttpContractTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(model.call_count, 2)
                 self.assertFalse(any(key.lower().startswith("x-visual")
                                      for key in retried.headers))
+
+
+        bad_field = dict(kind="string", meaning=SENTINEL, text_data=True)
+        rejected = dict(good, snapshot_fields={"privateName": bad_field})
+        bad_completion.content = json.dumps(rejected)
+        with patch("learning_agent.visual_apps.DeepSeekTransport.complete",
+                   side_effect=[bad_completion, good_completion]) as model:
+            failed = await client.post("/visual-apps/compose", json=body)
+            self.assertEqual(failed.status_code, 503)
+            self.assertEqual(failed.headers["X-Visual-Contract"], "text_kind")
+            self.assertNotIn(SENTINEL, str(failed.headers))
+            issues = ["仅 mixed 可设置 text_data=true，其他类型去掉此标记，保留实际数据类型。"]
+            retried = await client.post("/visual-apps/compose", json=dict(body, issues=issues))
+            self.assertEqual(retried.status_code, 200)
+            data = json.loads(model.call_args.args[0][1]["content"])
+            self.assertEqual(data["issues"], issues)
+            self.assertNotIn(SENTINEL, str(data))
+            self.assertTrue(model.call_args.kwargs["thinking"])
+            self.assertEqual(model.call_args.kwargs["retries"], 0)
 
 
 if __name__ == "__main__":

@@ -348,8 +348,7 @@ def create_app(settings: ModelSettings, token: SecretStr, diagnosis_agent=None,
             return await visual_apps.run_app(settings, phase, payload, transport=shared_transport)
         except visual_apps.InvalidVisualResponse as exc:
             category = exc.code if isinstance(exc.code, str) and exc.code in _VISUAL_OUTPUT_REASONS else None
-            contract = (exc.contract_detail if isinstance(exc.contract_detail, str)
-                        and exc.contract_detail in visual_apps.PLAN_CHECK_CONTRACT_DETAILS else None)
+            contract = visual_apps.contract_detail_for_phase(phase, category, exc.contract_detail)
             logger.warning("visual_invalid_output phase=%s category=%s contract=%s",
                            phase, category or "unknown", contract or "none")
             headers = {"X-Visual-Error": "invalid_output"}
