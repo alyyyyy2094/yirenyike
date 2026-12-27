@@ -81,10 +81,14 @@ def local_candidate(agent, page):
     try:
         compose(agent, page, calls=calls)
     except agent.InvalidVisualResponse as exc:
-        if not isinstance(exc.__cause__, agent._ProductViolation) or exc.__cause__.rule != "text_kind":
-            raise
-    else:
-        raise ValueError("无需修正")
+        return recheck_candidate(agent, request_for(agent, page), calls, exc)
+    raise ValueError("无需修正")
+
+
+def recheck_candidate(agent, request, calls, rejection):
+    if (request.previous is not None or not isinstance(rejection.__cause__, agent._ProductViolation)
+            or rejection.__cause__.rule != "text_kind"):
+        raise rejection
     original, = calls
     candidate = agent.parse_json_object(original.content)
     targets = [field for field in candidate["snapshot_fields"].values()
@@ -93,7 +97,6 @@ def local_candidate(agent, page):
         raise ValueError("没有唯一可修正字段")
     del targets[0]["text_data"]
     # 再校验只使用内存中的候选，不触发第二次模型调用。
-    request = request_for(agent, page)
     completion = SimpleNamespace(content=json.dumps(candidate, ensure_ascii=False),
                                  prompt_tokens=original.prompt_tokens, completion_tokens=original.completion_tokens)
     result = agent._parse_completion("compose", request, agent.Slot.model_validate(request.slot), completion)
@@ -119,6 +122,21 @@ def test_local_vs_full_replacement(agent, monkeypatch, tree, faulty):
             assert not row["ok"] and [(m["index"], m["key"]) for m in row["mismatches"]] == [(3, "last_result")]
         else:
             assert row["ok"] and row["matched"], row["mismatches"]
+
+
+def test_recheck_rejects_edit_and_preserves_unknown_usage(agent):
+    page, _ = sample()
+    calls = []
+    with pytest.raises(agent.InvalidVisualResponse) as failure:
+        compose(agent, page, calls=calls)
+    request = request_for(agent, page)
+    edit = request.model_copy(update={"previous": {"artifact": page}})
+    with pytest.raises(agent.InvalidVisualResponse) as refused:
+        recheck_candidate(agent, edit, calls, failure.value)
+    assert refused.value is failure.value
+    calls[0].completion_tokens = None
+    result = recheck_candidate(agent, request, calls, failure.value)
+    assert result["usage"] == dict(prompt_tokens=10, completion_tokens=None)
 
 
 def test_reject_ambiguous_or_unsafe(agent):

@@ -28,7 +28,22 @@ def test_buttons_reopen(monkeypatch, scenario):
     asyncio.run(run(monkeypatch, scenario))
 
 
-async def run(monkeypatch, scenario):
+def test_recovered_matches_canonical(monkeypatch):
+    monkeypatch.syspath_prepend(str(FRONTEND.parent / "agents/learning_agent"))
+    with monkeypatch.context() as baseline:
+        canonical = asyncio.run(run(baseline, "correct"))
+    recovered = asyncio.run(run(monkeypatch, "correct", recover=True))
+    assert canonical == recovered
+
+
+def test_recovered_wrong_algorithm_cannot_publish(monkeypatch):
+    monkeypatch.syspath_prepend(str(FRONTEND.parent / "agents/learning_agent"))
+    asyncio.run(run(monkeypatch, "unchanged", recover=True))
+
+
+async def run(monkeypatch, scenario, *, recover=False):
+    from learning_agent import visual_apps
+    from test_visual_w14_product_recovery import recheck_candidate
     from learning_agent.visual_apps import Request, run_app
     from learning_agent.settings import ModelSettings
 
@@ -38,7 +53,7 @@ async def run(monkeypatch, scenario):
                             "if(!s.size){s.last_result=null;return 'empty_removal_rejected'}")
     page = source_page(code, dict(push_front="队首插入", push_rear="队尾插入",
                                   pop_front="队首删除", pop_rear="队尾删除"))
-    phases, issues = [], []
+    phases, issues, corrections = [], [], []
     fields = dict(items=dict(kind="array", item_kind="string", meaning="从首到尾"),
                   size=dict(kind="number", meaning="长度"),
                   inputs=dict(kind="array", item_kind="string", meaning="输入历史"),
@@ -54,6 +69,7 @@ async def run(monkeypatch, scenario):
     async def post(self, path, payload, **kwargs):
         phase = path.rsplit("/", 1)[-1]
         phases.append(phase)
+        calls = []
 
         async def complete(messages, **options):
             assert options["thinking"] is True and options["retries"] == 0
@@ -72,6 +88,8 @@ async def run(monkeypatch, scenario):
                     answer = dict(changes=[dict(before="s.last_result=null;return", after="return")])
                 else:
                     answer = dict(title="双端队列", html=page, snapshot_fields=fields)
+                    if recover and phase == "compose":
+                        answer["snapshot_fields"] = dict(fields, reason=dict(fields["reason"], text_data=True))
             elif phase == "tests":
                 assert "html" not in data["artifact"]
                 answer = dict(cases=[
@@ -82,10 +100,22 @@ async def run(monkeypatch, scenario):
                 assert phase == "review"
                 # 不匹配的原件必须在进入审查前转入修复。
                 answer = dict(verdict="pass", checks=[dict(id="a", status="pass", reason="操作符合要求")])
-            return SimpleNamespace(content=json.dumps(answer), prompt_tokens=10, completion_tokens=5)
+            response = SimpleNamespace(content=json.dumps(answer), prompt_tokens=10, completion_tokens=5)
+            calls.append(response)
+            return response
 
-        return await run_app(ModelSettings(api_key=SecretStr("offline")), phase, Request.model_validate(payload),
-                             transport=SimpleNamespace(complete=complete))
+        request = Request.model_validate(payload)
+        try:
+            return await run_app(ModelSettings(api_key=SecretStr("offline")), phase, request,
+                                 transport=SimpleNamespace(complete=complete))
+        except visual_apps.InvalidVisualResponse as exc:
+            if not recover or phase != "compose":
+                raise
+            # 只在替身传输边界模拟首次拒绝后的本地修正，后端走原发布流程。
+            candidate = recheck_candidate(visual_apps, request, calls, exc)
+            assert candidate["html"] == page and candidate["snapshot_fields"] == fields
+            corrections.append(phase)
+            return candidate
 
     async with workspace.environment(monkeypatch, route="c", model=post) as env:
         log = _install_real_browser_bridge(monkeypatch)
@@ -96,6 +126,11 @@ async def run(monkeypatch, scenario):
                                          source_id="deque", instruction=TITLE)
         assert await workspace.store.run_one()
         result = (await env.client.get(f"/a/jobs/{job}")).json()
+        assert corrections == (["compose"] if recover else []), (result, phases)
+        async with env.session() as db:
+            stored_job = (await db.scalars(select(workspace.store.Job))).one()
+            usage, pending = workspace.store.budget(stored_job)
+            assert pending == 0 and usage["calls"] == len(phases) and usage["tokens"] == 15 * len(phases)
         assert phases[:3] == ["plan", "compose", "tests"] and log["calls"], (result, phases)
         runs = [call for call in log["calls"] if not call["discover"]]
         assert len(runs) == (2 if scenario == "patch" else 1), (result, phases)
@@ -140,6 +175,10 @@ async def run(monkeypatch, scenario):
         env.user["id"] = workspace.STUDENT_A
         detail = (await env.client.get(base)).json()
         assert detail["state"]["snapshot"] == saved and detail["state"]["revision"] == 1
+        async with env.session() as db:
+            version = (await db.scalars(select(workspace.Version))).one()
+            assert version.digest == workspace.store.digest(version.artifact)
+            artifact_digest = version.digest
         html = detail["artifact"]["html"]
         assert html == pipeline.bundle_trace(page.replace("s.last_result=null;return", "return"))
         frames = await reopen(dict(html=html, snapshot=detail["state"]["snapshot"]),
@@ -151,3 +190,5 @@ async def run(monkeypatch, scenario):
         assert (await save(1, frames[-1][0])).status_code == 200
         final = (await env.client.get(base)).json()["state"]
         assert final["revision"] == 2 and final["snapshot"] == expected[-1]
+        return dict(artifact_digest=artifact_digest, cases=runs[0]["cases"], frames=frames,
+                    snapshot=final["snapshot"], phases=phases, tokens=usage["tokens"])
