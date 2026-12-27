@@ -127,15 +127,21 @@ def test_untrusted_stage(category, values):
     (None, None), (httpx.ConnectTimeout, "connect"), (httpx.ReadTimeout, "read"),
     (httpx.WriteTimeout, "write"), (httpx.PoolTimeout, "pool"), (httpx.TimeoutException, None),
 ])
-@pytest.mark.parametrize("route", ["a", "c"])
-def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route):
+@pytest.mark.parametrize("route,sample", [("a", "ca"), ("c", "ca"), ("c", "cg")])
+def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route, sample):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents/learning_agent"))
     from learning_agent import visual_apps
     from learning_agent.llm_planning import SharedModelClient
     from learning_agent.service import create_app
     from learning_agent.settings import ModelSettings
 
-    proposal = json.loads((Path(__file__).parent / "fixtures/w14_ca_proposal.json").read_text("utf8"))
+    proposal = json.loads((Path(__file__).parent / f"fixtures/w14_{sample}_proposal.json").read_text("utf8"))
+    if sample == "cg":
+        from test_visual_w14_open_representatives import TOPICS
+        prompt = next(t["prompt"] for t in TOPICS if t["id"] == proposal["样本"])
+    else:
+        prompt = build_model_input(QUESTION)["prompt"]
+    assert hashlib.sha256(prompt.encode()).hexdigest() == proposal["题面摘要"]
     requests = []
     original = visual_apps.run_app
 
@@ -146,7 +152,7 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route):
 
     with monkeypatch.context() as patch:
         patch.setattr(visual_apps, "run_app", spy)
-        asyncio.run(capture(monkeypatch, route, build_model_input(QUESTION)["prompt"]))
+        asyncio.run(capture(monkeypatch, route, prompt, required_actions=proposal.get("操作")))
     app = create_app(ModelSettings(api_key=SecretStr("offline")), SecretStr("private"))
     calls = []
 
@@ -154,7 +160,8 @@ def test_agent_compose(monkeypatch, tmp_path, error, stage, network, route):
         calls.append(1)
         if route == "c":
             body = json.loads(request.content)
-            assert "@playTrace:fixedInputs" in body["messages"][0]["content"]
+            marker = "@playTrace:read" if sample == "cg" else "@playTrace:fixedInputs"
+            assert marker in body["messages"][0]["content"]
             assert "experiment_contract" not in body["messages"][1]["content"]
             digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
                                                allow_nan=False).encode()).hexdigest()

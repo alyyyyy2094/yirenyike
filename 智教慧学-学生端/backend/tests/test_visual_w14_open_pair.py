@@ -20,7 +20,7 @@ class ComposeCaptured(Exception):
     """到达模型传输边界即停止，绝不获取生成响应。"""
 
 
-async def capture(monkeypatch, route, prompt):
+async def capture(monkeypatch, route, prompt, *, required_actions=None):
     from learning_agent.settings import ModelSettings
     from learning_agent.visual_apps import Request, run_app
 
@@ -36,7 +36,7 @@ async def capture(monkeypatch, route, prompt):
                 raise ComposeCaptured
             assert phase == "plan"
             # 两组完全相同的合成规划，只测开放交互槽的输入，不推断模型会选此槽。
-            planned = dict(slot("lesson.probe.v1"), form="交互实验", required_actions=["下一步"],
+            planned = dict(slot("lesson.probe.v1"), form="交互实验", required_actions=required_actions or ["下一步"],
                            acceptance=[dict(id="a", check=prompt)])
             result = dict(intent=dict(intent(), goal=prompt, required=[prompt], convention=prompt),
                           plan=dict(needed=True, dominance="ui", slots=[planned]))
