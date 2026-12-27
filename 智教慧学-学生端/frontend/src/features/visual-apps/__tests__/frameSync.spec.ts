@@ -496,3 +496,25 @@ it('恢复原样回报不递增修订，未保存操作回退到初值仍要入�
   expect(h.sync.pending).toEqual({ n: 0 })
   h.sync.cancelScheduled()
 })
+
+it('冲突恢复更新去重基准，字段换序不写入，数组换序和保存后回退仍写入', async () => {
+  const h = harness()
+  h.sync.enqueue({ n: 1 })
+  const failed = h.sync.flush()
+  h.calls[0].deferred.reject({ status: 409 })
+  await expect(failed).rejects.toBeDefined()
+  h.setLatest({ app_id: 'a', version: 1, artifact: { state_schema: 's' },
+    state: { schema: 's', revision: 3, last_seq: 5, snapshot: { n: 2, data: { a: 1, b: [1,2] } } } })
+  const restored = await h.sync.reload()
+  h.sync.enqueue({ data: { b: [1,2], a: 1 }, n: 2 })
+  expect(h.sync.pending).toBeUndefined()
+  expect(await h.sync.flush()).toBe(3)
+  expect(h.calls).toHaveLength(1)
+  h.sync.enqueue({ data: { b: [2,1], a: 1 }, n: 2 })
+  const saved = h.sync.flush()
+  h.calls[1].deferred.resolve({ revision: 4 })
+  await saved
+  h.sync.enqueue(restored.snapshot)
+  expect(h.sync.pending).toEqual(restored.snapshot)
+  h.sync.dispose()
+})

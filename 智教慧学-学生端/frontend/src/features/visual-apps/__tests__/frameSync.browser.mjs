@@ -1,3 +1,4 @@
+import { playTrace } from '../../../../tools/visual-trace.mjs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
 import vue from '@vitejs/plugin-vue'
@@ -238,7 +239,7 @@ async function freePort() {
 const port = await freePort()
 assert.ok(port > 0, '获取随机本机端口')
 const server = await createServer({
-  configFile: false,
+  configFile: false, envFile: false, envDir: false,
   resolve: { alias: { '@': resolve('src') } },
   server: { host: '127.0.0.1', port, strictPort: true },
   plugins: [vue(), {
@@ -277,6 +278,50 @@ try {
       created.setDefaultTimeout(8000)
       created.on('pageerror', error => pageErrors.push(error.message))
       return created
+    }
+
+    // 固定序列恢复后立即操作，刷新后模拟另一窗口更新与冲突恢复。
+    {
+      const page = await freshPage()
+      const api = createMockApi(page)
+      const html = `<button id="next">插入</button><button id="back">回退</button>
+        <button id="reset">复位</button><output id="view"></output>
+        <script>(${playTrace})({
+          initial:{items:[]},fixedInputs:['5','2','4'],
+          applyInput(s,x){return {items:[...s.items,Number(x)].sort((a,b)=>a-b)}}
+        },s=>{document.querySelector('#view').textContent=s.items.join(',')})</script>`
+      const saved = { items: [2,5], index: 2, inputs: ['5','2'], done: false }
+      const detail = api.setApp('fixed', { html, state: {revision: 1, last_seq: 1, snapshot: saved} })
+      await page.goto(origin + '/frame')
+      await mountFrames(page, [{key:'fixed',detail}])
+      const frame = page.frameLocator('iframe')
+      await waitFrameText(frame, '#view', '2,5')
+      await frame.locator('#next').click()
+      await waitFor(() => detail.state.revision === 2)
+      assert.deepEqual(api.putBodies('fixed'), [{schema:'s', revision:1, last_seq:2,
+        snapshot:{items:[2,4,5],index:3,inputs:['5','2','4'],done:true}}])
+      await page.reload()
+      await mountFrames(page, [{key:'fixed',detail}])
+      await waitFrameText(frame, '#view', '2,4,5')
+      await page.waitForTimeout(650)
+      assert.equal(api.putCount('fixed'), 1, '刷新不重复保存')
+      api.updateState('fixed', {revision:3,last_seq:3,snapshot:saved})
+      await frame.locator('#reset').click()
+      page.once('dialog', dialog => dialog.accept())
+      await page.getByRole('button',{name:'放弃本地修改并读取最新状态'}).click()
+      await waitFrameText(frame, '#view', '2,5')
+      await page.waitForTimeout(650)
+      assert.equal(api.putCount('fixed'), 2, '冲突恢复不应产生第三次写入')
+      await frame.locator('#back').click()
+      await waitFor(() => detail.state.revision === 4)
+      assert.deepEqual(api.putBodies('fixed')[2], {schema:'s',revision:3,last_seq:4,
+        snapshot:{items:[5],index:1,inputs:['5'],done:false}})
+      await frame.locator('#next').click()
+      await waitFrameText(frame, '#view', '2,5')
+      await page.evaluate(() => {localStorage.token='other'})
+      await page.waitForTimeout(650)
+      assert.equal(api.putCount('fixed'), 3, '切换账号后不提交旧断点')
+      await page.close()
     }
 
     // 1. VisualLab：历史状态恢复、连点合并、保存中更新与修改前 flush。

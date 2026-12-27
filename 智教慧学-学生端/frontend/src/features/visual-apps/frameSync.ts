@@ -63,6 +63,14 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
+// 服务端可重排对象键，数组顺序仍属于学习状态。
+function snapshotKey(snapshot: Snapshot): string {
+  return JSON.stringify(snapshot, (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+      : value)
+}
+
 function statusOf(error: unknown): number | undefined {
   if (!error || typeof error !== 'object') return undefined
   const value = error as { status?: unknown; response?: { status?: unknown } }
@@ -79,6 +87,7 @@ export class FrameSync {
   private readonly options: FrameSyncOptions
   private revisionValue: number
   private lastSeqValue: number
+  private restoredKey: string | undefined
   private pendingSnapshot: Snapshot | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private draining: Promise<number> | undefined
@@ -95,6 +104,9 @@ export class FrameSync {
     this.debounceMs = options.debounceMs ?? 450
     this.revisionValue = options.state?.revision ?? 0
     this.lastSeqValue = options.state?.last_seq ?? 0
+    if (options.state?.schema === this.schema && validSnapshot(options.state.snapshot)) {
+      this.restoredKey = snapshotKey(options.state.snapshot)
+    }
   }
 
   get revision(): number {
@@ -128,10 +140,8 @@ export class FrameSync {
       return false
     }
     // 恢复时制品可能原样回报已保存快照。存在本地操作时必须保留回退到初值的意图。
-    const initial = this.options.state
-    if (initial && initial.schema === this.schema && initial.revision === this.revisionValue &&
-        !this.conflict && !this.draining && this.pendingSnapshot === undefined &&
-        JSON.stringify(initial.snapshot) === JSON.stringify(snapshot)) return true
+    if (this.restoredKey !== undefined && !this.conflict && !this.draining &&
+        this.pendingSnapshot === undefined && snapshotKey(snapshot) === this.restoredKey) return true
     this.pendingSnapshot = clone(snapshot)
     if (this.conflict) return true
     this.armTimer()
@@ -209,6 +219,7 @@ export class FrameSync {
         this.fail(MESSAGES.network, 'network')
         throw new Error('状态响应无效')
       }
+      this.restoredKey = undefined
       this.revisionValue = result.revision
       this.options.onAck?.(result.revision)
     }
@@ -257,6 +268,7 @@ export class FrameSync {
       last_seq: state.last_seq,
       snapshot: clone(state.snapshot),
     }
+    this.restoredKey = snapshotKey(recovered.snapshot)
     this.revisionValue = recovered.revision
     this.lastSeqValue = recovered.last_seq
     this.pendingSnapshot = undefined
