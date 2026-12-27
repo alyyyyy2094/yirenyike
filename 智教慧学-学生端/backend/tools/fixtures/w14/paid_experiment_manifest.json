@@ -5,9 +5,9 @@
   "status": "awaiting_user_confirmation",
   "scope": "W14 第一阶段付费筛选：4 个代表主题 × A/B/C 各独立 1 次 = 12 任务；不是正式 80 题；不是已获准调用。",
   "candidate": {
-    "sha": "6eab7a76a9c34b55f74488586f7abf6d22fbfc93",
+    "sha": "8526abcab4efba1d6b2e62ef6eec353cf78517da",
     "branch": "feature/generated-ui-v1",
-    "code_digest": "ba9720c393d788c334be3eafe82d53b4978fd13872863321419dda1ed4e3a438",
+    "code_digest": "58e7c5b1efe577f5640dcb0502896d5bfbd3c47d247a83db4befaa49fc954691",
     "runtime_scope": [
       "backend/app/**/*.py",
       "backend/tools/*.py",
@@ -81,8 +81,8 @@
   },
   "environment": {
     "browser": {
-      "image": "gui-visual-check:v2",
-      "image_id": "sha256:967c01f5eb77d99912ce52e50a96f3ae4813b227b07e72d7e2a502c7a97d099f",
+      "image": "gui-visual-check:v3",
+      "image_id": "sha256:71ddac2f964b2593dc4b69b77591f49e2e3f181221d1e47e90d9478f2299c8dd",
       "network": "none",
       "read_only": true,
       "chromium_sandbox": true,
@@ -122,7 +122,7 @@
       "candidate.code_digest",
       "Agent /version build",
       "Agent 实际模型 deepseek-flash",
-      "gui-visual-check:v2 image_id"
+      "gui-visual-check:v3 image_id"
     ],
     "isolation": {
       "synthetic_student_ids": [
