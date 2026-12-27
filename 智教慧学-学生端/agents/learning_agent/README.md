@@ -174,9 +174,9 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 | PLANNING_MAX_RETRIES | 2，允许 0～3；仅重试 429/5xx，流式正文发布后不重试 |
 | PLANNING_RETRY_BASE_SECONDS | 0.5，允许 0.1～5；指数退避基数，支持 `Retry-After` |
 | PLANNING_RATE_LIMIT_PER_MINUTE | 30，允许 0～600；0 关闭按学生分钟限流 |
-| PLANNING_VISUAL_TIMEOUT_SECONDS | 互动图示规划/生成单次模型读取超时；见 `settings.py` 默认 |
+| PLANNING_VISUAL_TIMEOUT_SECONDS | 互动图示规划/生成单次读取超时，默认 120 秒，范围 1～120 秒 |
 | PLANNING_VISUAL_PLAN_MAX_OUTPUT_TOKENS | 互动图示规划输出上限；见 `settings.py` 默认 |
-| PLANNING_VISUAL_MAX_OUTPUT_TOKENS | 互动图示生成输出上限；见 `settings.py` 默认 |
+| PLANNING_VISUAL_MAX_OUTPUT_TOKENS | 互动图示单次生成输出上限（含推理），默认 24576，允许 512～100000。任务总预算另计，已有显式配置优先 |
 | PLANNING_VISUAL_RATE_LIMIT_PER_MINUTE | 互动图示端点独立限流桶；见 `settings.py` 默认 |
 | PLANNING_VISUAL_LOOP_EXPERIMENT | false；设为 true 才开放 W14 实验反馈端点 `/visual-experiment/loop-feedback`，不调用模型、不改默认 `/visual-apps` 路径 |
 | PLANNING_ROUTE_CACHE_TTL_SECONDS | 0，允许 0～3600；0 关闭进程内路由短 TTL 缓存 |
