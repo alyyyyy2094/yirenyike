@@ -19,17 +19,17 @@ TASK = tree.TASK + """
 用一句话解释根的访问时机。显示最近一次成功删除的节点。将操作和当前结果放在上方，便于手机查看。"""
 
 
-def messages():
+def messages(task=TASK):
     return [dict(role="system", content=compact.SYSTEM + """
 运行时会用 applyInput 的返回对象重放每步，包括拒绝，初态和返回值都应包含三序数组。
 仅 read 读取输入框。避免使用宿主名称 parent、location、opener。"""),
-            dict(role="user", content=TASK)]
+            dict(role="user", content=task)]
 
 
-def repair(page, feedback):
+def repair(page, feedback, task=TASK):
     items = public.public_messages(page, feedback)
     data = json.loads(items[1]["content"])
-    data["task"] = TASK
+    data["task"] = task
     items[1]["content"] = json.dumps(data, ensure_ascii=False)
     return items
 
@@ -43,10 +43,10 @@ def save(directory, name, obj):
     return hashlib.sha256(raw).hexdigest()
 
 
-async def inspect(agent, directory, completion, report):
+async def inspect(agent, directory, completion, report, task):
     report["stage"] = "parse"
     request = tree.request(agent)
-    request.instruction = TASK
+    request.instruction = task
     page = agent._parse_completion("compose", request, agent.Slot.model_validate(request.slot), completion)
     report["stage"] = "static"
     html = pipeline.bundle_trace(page["html"])
@@ -87,17 +87,21 @@ async def inspect(agent, directory, completion, report):
     return source
 
 
-async def evaluate(agent, directory, completion):
+async def evaluate(agent, directory, completion, *, task=TASK, diagnostic=None):
     report = dict(stage="parse", response=hashlib.sha256(completion.content.encode()).hexdigest())
     candidate = None
     try:
-        candidate = await inspect(agent, directory, completion, report)
+        candidate = await inspect(agent, directory, completion, report, task)
     except agent._ProductViolation as exc:
         report.update(stage="contract", reason=exc.rule)
     except ValidationError as exc:
         report.update(stage="contract", reason="schema", errors=[e["type"] for e in exc.errors()[:6]])
     except pipeline.FragmentRejected as exc:
         report.update(stage="static", reason=exc.code)
+        if diagnostic is not None:
+            hint = diagnostic(exc)
+            if hint:
+                report["diagnostic"] = hint
     except (ValueError, AssertionError, pipeline.ActionFailure, pipeline.VerificationUnavailable) as exc:
         report["reason"] = type(exc).__name__
     save(directory, "check.json", report)

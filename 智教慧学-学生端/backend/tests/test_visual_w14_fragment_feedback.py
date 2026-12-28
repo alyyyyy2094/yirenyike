@@ -28,8 +28,13 @@ def tag_hint(exc):
     return None
 
 
+TASK = tree.TASK + """
+我想在手机上对照删除叶子前后的遍历结果。请用简洁的树形图，三行分别标明根在何时访问，
+用文字和颜色一起标出最近删除的字母。输入框、操作和拒绝原因靠近放置，不用动画。"""
+
+
 def messages():
-    items = generated.messages()
+    items = generated.messages(TASK)
     items[0]["content"] += ("输出嵌入现有页面的局部片段。宿主提供文档外壳和视口，"
                             "无需文档声明、页面头部或元数据。控件用普通容器和按钮，不用表单、链接或嵌入页面。")
     return items
@@ -98,3 +103,21 @@ def test_markup_repair(agent, tmp_path):
             assert candidate["html"] == page["html"].replace(marker, "")
         else:
             assert reason != "verified"
+
+
+def test_host_boundary(agent, tmp_path, monkeypatch):
+    page, _ = sample(tree=True)
+    del page["snapshot_fields"]["reason"]["text_data"]
+    page["html"] = page["html"].replace("<input", '<form title="哨兵"></form><input')
+    monkeypatch.setattr(pipeline, "inspect_browser", lambda *_: pytest.fail("被拒页面不可运行"))
+    assert asyncio.run(generated.evaluate(agent, tmp_path, tree.answer(page),
+                                          task=TASK, diagnostic=tag_hint)) is None
+    assert [p.name for p in tmp_path.iterdir()] == ["check.json"]
+    raw = (tmp_path / "check.json").read_text("utf8")
+    assert json.loads(raw)["diagnostic"] == {"rule": "tag", "tag": "form"}
+    assert "哨兵" not in raw and "html" not in raw and "feedback" not in raw
+    items = messages()
+    assert "宿主提供" in items[0]["content"] and items[1]["content"] == TASK
+    fix = generated.repair(page, {"field": "last_deleted"}, TASK)
+    assert json.loads(fix[1]["content"])["task"] == TASK
+    assert all(c["name"] not in str(items) for c in tree.cases()[1:])
