@@ -5,9 +5,9 @@
   "status": "awaiting_user_confirmation",
   "scope": "W14 C-only 最小闭环付费 smoke：4 个代表主题各 1 次；最多 8 次调用；不是 12 任务 A/B/C 矩阵，不是正式 80 题。",
   "candidate": {
-    "sha": "7e3e22bdd80f76cde17f6eda02b5de2675faa45e",
+    "sha": "377f80f32f8d111af7082fa5835a93974d515a37",
     "branch": "feature/generated-ui-v1",
-    "code_digest": "c0db74b852735375287c8c1ea4ba2edfdd72d2cafe663891e45925dbd8c6b7fc"
+    "code_digest": "d7eba601cdd02b8e22ada8bcb68ed1043b30d8c927b9ab2bee8165b62377f847"
   },
   "fixture": {
     "path": "智教慧学-学生端/backend/tools/fixtures/w14/representative_topics.json",
@@ -16,11 +16,13 @@
   "model": {
     "provider": "DeepSeek-compatible",
     "model": "deepseek-flash",
-    "temperature": 0.2,
-    "top_p": null,
-    "visual_timeout_seconds": 45.0,
+    "thinking": {
+      "type": "enabled"
+    },
+    "reasoning_effort": "high",
+    "visual_timeout_seconds": 120.0,
     "visual_plan_max_output_tokens": 1024,
-    "visual_max_output_tokens": 8192,
+    "visual_max_output_tokens": 24576,
     "visual_model_retries": 0,
     "config_source": "Agent 工程外 planning.env（不记录密钥、URL 或实际路径）",
     "mismatch_policy": "实际 Agent 模型或参数与清单不一致时停止并重新冻结"
@@ -87,7 +89,7 @@
   "stop_conditions": [
     {
       "id": "per_task_budget",
-      "rule": "单题达到 2 次调用、60,000 令牌或 1 次修复后停止，不重跑。"
+      "rule": "单题最多两次调用、一次修复，60,000 令牌为回执停止线。估算不足或结算触顶停止整批。"
     },
     {
       "id": "whole_batch_budget",
@@ -99,7 +101,7 @@
     },
     {
       "id": "infrastructure_event",
-      "rule": "503/超时/连接中断留痕，不伪造用量、不自动补跑。"
+      "rule": "用量缺失、部分或双零时停止整批，保留已知用量，不补跑。"
     },
     {
       "id": "user_pause",
@@ -620,6 +622,8 @@
           "calls",
           "tokens",
           "unknown_tokens",
+          "unknown_calls",
+          "inflight",
           "seconds",
           "reference_coverage",
           "w14_arbitration_actions"
@@ -1093,6 +1097,8 @@
           "calls",
           "tokens",
           "unknown_tokens",
+          "unknown_calls",
+          "inflight",
           "seconds",
           "reference_coverage",
           "w14_arbitration_actions"
@@ -1634,6 +1640,8 @@
           "calls",
           "tokens",
           "unknown_tokens",
+          "unknown_calls",
+          "inflight",
           "seconds",
           "reference_coverage",
           "w14_arbitration_actions"
@@ -2024,6 +2032,8 @@
           "calls",
           "tokens",
           "unknown_tokens",
+          "unknown_calls",
+          "inflight",
           "seconds",
           "reference_coverage",
           "w14_arbitration_actions"
