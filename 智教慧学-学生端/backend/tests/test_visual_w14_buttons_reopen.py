@@ -41,7 +41,7 @@ def test_recovered_wrong_algorithm_cannot_publish(monkeypatch):
     asyncio.run(run(monkeypatch, "unchanged", recover=True))
 
 
-async def run(monkeypatch, scenario, *, recover=False):
+async def run(monkeypatch, scenario, *, recover=False, lab=None):
     from learning_agent import visual_apps
     from test_visual_w14_product_recovery import recheck_candidate
     from learning_agent.visual_apps import Request, run_app
@@ -100,10 +100,15 @@ async def run(monkeypatch, scenario, *, recover=False):
                 assert phase == "review"
                 # 不匹配的原件必须在进入审查前转入修复。
                 answer = dict(verdict="pass", checks=[dict(id="a", status="pass", reason="操作符合要求")])
-            response = SimpleNamespace(content=json.dumps(answer), prompt_tokens=10, completion_tokens=5)
+            if lab is not None:
+                response = lab.respond(phase, messages, answer)
+            else:
+                response = SimpleNamespace(content=json.dumps(answer), prompt_tokens=10, completion_tokens=5)
             calls.append(response)
             return response
 
+        if lab is not None and phase == "repair":
+            payload = dict(payload, context=dict(payload["context"], host_api=lab.host_api))
         request = Request.model_validate(payload)
         try:
             return await run_app(ModelSettings(api_key=SecretStr("offline")), phase, request,
@@ -117,7 +122,8 @@ async def run(monkeypatch, scenario, *, recover=False):
             corrections.append(phase)
             return candidate
 
-    async with workspace.environment(monkeypatch, route="c", model=post) as env:
+    async with workspace.environment(monkeypatch, route="c", model=post,
+                                     generate=lab.generate if lab is not None else None) as env:
         log = _install_real_browser_bridge(monkeypatch)
         async with env.session() as db:
             await workspace.seed_workspace(db, workspace.STUDENT_A, "deque", TITLE)
@@ -130,9 +136,17 @@ async def run(monkeypatch, scenario, *, recover=False):
         async with env.session() as db:
             stored_job = (await db.scalars(select(workspace.store.Job))).one()
             usage, pending = workspace.store.budget(stored_job)
-            assert pending == 0 and usage["calls"] == len(phases) and usage["tokens"] == 15 * len(phases)
+            assert pending == 0 and usage["calls"] == len(phases)
+            assert usage["tokens"] == (lab.tokens if lab is not None else 15 * len(phases))
         assert phases[:3] == ["plan", "compose", "tests"] and log["calls"], (result, phases)
         runs = [call for call in log["calls"] if not call["discover"]]
+        if lab is not None:
+            lab.check(result, phases, runs, usage)
+            if result["status"] == "failed":
+                async with env.session() as db:
+                    for model in (workspace.App, workspace.Version):
+                        assert not (await db.scalars(select(model))).all()
+                return
         assert len(runs) == (2 if scenario == "patch" else 1), (result, phases)
         assert all(call["cases"] == runs[0]["cases"] and len(call["raw_observations"]) == 16
                    for call in runs)
