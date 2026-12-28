@@ -1,0 +1,58 @@
+{
+  "任务": "W14-DY 二叉树重插后提示单次定位修复",
+  "状态": "用户直接调用，独占一次",
+  "候选": "92f3159c95e2db84dfca954a9001ae7d8dbe926b",
+  "运行时摘要": "9dd71015ba48204126934b78be0daaa40f20dfbb672d70d37789df8f41c7eeda",
+  "三路线清单摘要": "21949fafd81cc55e6781cfa7dd5cba05d6fff96c7c23fac80ae142b6222b15a0",
+  "最小闭环清单摘要": "7c21016048c0d582030f61aa95777c22140a5f40c5ea862b5cbc8653a7275cae",
+  "镜像标识": "sha256:71ddac2f964b2593dc4b69b77591f49e2e3f181221d1e47e90d9478f2299c8dd",
+  "隔离镜像": "gui-visual-check:v3",
+  "生成方式": "test_visual_w14_tree_probe.baseline。发送完整合成页面、教学任务与首个公开浏览器矛盾，未指定目标行、变量、答案或未公开轨迹。",
+  "组别": [
+    {
+      "组别": "显示修复",
+      "消息字节": 2597,
+      "消息摘要": "138a2974f044a62b9ae6595f1243d7a308ea88538fac37f54842a664910b1960",
+      "正文字节": 2766,
+      "正文摘要": "d57d673c6607d558414bfc5fa32965b8a0569256724d619003ab57facbb9717e",
+      "预留": 27342
+    }
+  ],
+  "范围": "合成账号42，DX 树页，单补丁，宿主独立限定显示函数体。",
+  "摘要口径": "夹具、消息、模型正文、裁判为原键序紧凑 UTF-8 JSON，ensure_ascii=False。原片段为 UTF-8 原字节。两份清单使用预检 SHA256。",
+  "裁判摘要": "1245ac8d74add7fd45a5265f5041cf86cd8e1ad32461d6ef1b4fecda02fc9983",
+  "模型": "deepseek-flash",
+  "思考强度": "high",
+  "思考": true,
+  "流式": false,
+  "最大调用次数": 1,
+  "传输重试": 0,
+  "累计输入输出停止线": 100000,
+  "费用": "实际计费，人民币总额与 AW、AZ 历史用量未知。累计量以回执结算，推理含在输出内，不保证供应商硬封顶。若需固定金额上限则不执行。",
+  "证据目录": "tmp/w14-dy-92f3159c-run01",
+  "预检": "执行前，核对清洁工作树、候选祖先、提案及全部摘要、镜像、两份清单仅预检且禁止执行。独占全新目录。一次性进程在内存加载工程外 Agent 配置，不打印密钥或启动服务。只允许 https://api.deepseek.com、deepseek-flash、配置默认输出 24576、读取 120 秒，本次修复使用默认上限。沿用 open_capture.preflight 两次同路径无鉴权 HEAD 均为 401。",
+  "发送": "使用 DeepSeekTransport.complete，连接 5 秒、修复读取 120 秒、外层 150 秒。预留对应输出上限加正文字节。禁止重定向、降级和重试。按组在发送钩子核对完整 HTTPS 端点、方法、正文摘要与次数。调用前按已知累计与本组预留判定，写入在途记录。每组各自记录脱敏回执，不保存思维链、鉴权头、配置或未通过验证的正文。",
+  "停止": "用户暂停、安全或越界、配置或摘要不一致、HTTP 异常、响应截断、无思考证据、超时、基础设施异常、未知或双零或部分回执、在途未决、预算不足或触顶均停止整批，不补跑。保留已知输入、输出、可用推理令牌及未知标记。本次仅一次修复。非成功 HTTP 与无回执异常接入 provider_failure。不重试或自动补题，DC、DJ 未知独立保留。",
+  "验证": "四宽公开错误复现后，无凭据进程验证补丁范围、契约、静态和恢复。行为12项通过后保存候选。独立复验公开4和未公开8项提示与三序，未知措辞人工复核，不改原判。禁止发布。",
+  "生成上限": 24576,
+  "夹具摘要": {
+    "backend/tests/test_visual_w14_tree_probe.py": "fa595d7c4dc1396fdebe0af8ba985270527dff3a83111a35701393975178bb05",
+    "backend/tests/test_visual_w14_blind_repair.py": "9c95eb8a93acd8ef877cdc9930754fac13e8f0b3cdf2ab3734c582e61f6055e0",
+    "backend/tests/test_visual_w14_tree_history.py": "c9fe93a82a1a7408ef0dfaa0325d8151a4c0c9f78ca3ef0f634b978061f4f813",
+    "backend/tests/test_visual_w14_action_buttons.py": "9c01d9b2ba33a7be4eed26d52a474b06c37541c9ac458bc42c35040bb594184b",
+    "backend/tests/test_visual_w14_visible_merge.py": "6ace08a59c78be4512ee89052e40ed59ba88a0e8b8ea7418c4eeff4f3ddbd189",
+    "backend/tools/visual_w14_repair_lab.py": "6d302b9a841b9c17fb097c1ef8c595307f33c8d6ef75cb4dae51951f07c8cf0c",
+    "backend/tests/test_visual_w14_recursion_teaching.py": "8b4e34844a5654fe3a8c7cc5c883896e5d185b429bc841e20064e046df46ab6e",
+    "backend/tests/test_visual_w14_recursion_events.py": "3d9822a0652d0722bbc50e3754b1a071efa8ce4c4c3334f79c457b83a7e890e1",
+    "backend/tests/test_visual_w14_open_representatives.py": "295632fd3a95537aafd036fc69990e9f20ef240a37b8f7dbf9930407d3c0a43e",
+    "backend/tests/test_visual_w14_product_recovery.py": "21389900037482f05dccd9b5ae8a5a7e673ccb04493332cf36f382f2de235787",
+    "backend/tests/test_visual_w14_deque_teaching.py": "e117487500db27fce88a740d6695cd7058c789d58fcf7e710d1b1d5f32715d9c",
+    "backend/tools/visual_w14_open_capture.py": "c3a010c07915e75decec5c805e63b713b66a8a29a98b909db4df1d1bba526bdb",
+    "backend/tests/test_visual_w14_compact_tree.py": "230c743914afee120dd18a8776755769fb9986b130e98d8109caf7d81584dfb2"
+  },
+  "原件摘要": "ba57d9eb1b79be000070cd38de0f375a41b50a40edab27f8efb4429dc59da3d9",
+  "允许行": [
+    43,
+    44
+  ]
+}
