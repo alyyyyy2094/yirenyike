@@ -1,0 +1,49 @@
+{
+  "任务": "W14-DR 最大锦标赛树同分与冠军来源",
+  "状态": "用户直接调用，独占一次",
+  "候选": "43c4ebf9568936a0bf04426c5d7706f0da0a26f6",
+  "运行时摘要": "9dd71015ba48204126934b78be0daaa40f20dfbb672d70d37789df8f41c7eeda",
+  "三路线清单摘要": "21949fafd81cc55e6781cfa7dd5cba05d6fff96c7c23fac80ae142b6222b15a0",
+  "最小闭环清单摘要": "7c21016048c0d582030f61aa95777c22140a5f40c5ea862b5cbc8653a7275cae",
+  "镜像标识": "sha256:71ddac2f964b2593dc4b69b77591f49e2e3f181221d1e47e90d9478f2299c8dd",
+  "隔离镜像": "gui-visual-check:v3",
+  "生成方式": "test_visual_w14_tournament_teaching.messages。发送合成题面与宿主接口，不发送独立判据、用例或参考实现。",
+  "组别": [
+    {
+      "组别": "生成",
+      "消息字节": 2382,
+      "消息摘要": "0d91363495fe144133bc62da39b718dfed8783decd5d9b5b018d905eab912a9e",
+      "正文字节": 2551,
+      "正文摘要": "9112bb4eba78761d382e5941816f4dd96ea85ab2c205a36e6f1087ee0b1f63bd",
+      "预留": 51703
+    }
+  ],
+  "范围": "合成账号42，固定规划，新题面，单次生成。九组独立用例，不执行批次。",
+  "摘要口径": "夹具、消息、模型正文、裁判为原键序紧凑 UTF-8 JSON，ensure_ascii=False。原片段为 UTF-8 原字节。两份清单使用预检 SHA256。",
+  "裁判摘要": "a1ac84fb3901028440670975a1dc48eb5e0ba8cdd1bc3844b6f6c0d43c47f484",
+  "模型": "deepseek-flash",
+  "思考强度": "high",
+  "思考": true,
+  "流式": false,
+  "最大调用次数": 1,
+  "传输重试": 0,
+  "累计输入输出停止线": 100000,
+  "费用": "实际计费，人民币总额与 AW、AZ 历史用量未知。累计量以回执结算，推理含在输出内，不保证供应商硬封顶。若需固定金额上限则不执行。",
+  "证据目录": "tmp/w14-dr-43c4ebf9-run01",
+  "预检": "执行前，核对清洁工作树、候选祖先、提案及全部摘要、镜像、两份清单仅预检且禁止执行。独占全新目录。一次性进程在内存加载工程外 Agent 配置，不打印密钥或启动服务。只允许 https://api.deepseek.com、deepseek-flash、配置默认输出 24576、读取 120 秒，生成请求单独指定 49152、240 秒。沿用 open_capture.preflight 两次同路径无鉴权 HEAD 均为 401。",
+  "发送": "使用 DeepSeekTransport.complete，连接 5 秒、生成读取 240 秒、外层 270 秒。预留对应输出上限加正文字节。禁止重定向、降级和重试。按组在发送钩子核对完整 HTTPS 端点、方法、正文摘要与次数。调用前按已知累计与本组预留判定，写入在途记录。每组各自记录脱敏回执，不保存思维链、鉴权头、配置或未通过验证的正文。",
+  "停止": "用户暂停、安全或越界、配置或摘要不一致、HTTP 异常、响应截断、无思考证据、超时、基础设施异常、未知或双零或部分回执、在途未决、预算不足或触顶均停止整批，不补跑。保留已知输入、输出、可用推理令牌及未知标记。本次仅一次生成。非成功 HTTP 与无回执异常接入 provider_failure。不重试或自动补题，DC、DJ 未知独立保留。",
+  "验证": "无凭据进程原解析与静态门，拒绝只留受限分类。静态通过才留存合成原件。无网浏览器四宽九例，36/36 仅表示行为通过。另复验屏幕文字中各轮胜者与平局解释。禁止业务库、发布和批量执行。",
+  "生成上限": 49152,
+  "夹具摘要": {
+    "backend/tests/test_visual_w14_tournament_teaching.py": "6084a67dfdf1cf224885991ddd626f9b6c7a4e51fe638c30af3640ceeb519fd5",
+    "backend/tests/test_visual_w14_open_representatives.py": "295632fd3a95537aafd036fc69990e9f20ef240a37b8f7dbf9930407d3c0a43e",
+    "backend/tests/test_visual_w14_action_buttons.py": "9c01d9b2ba33a7be4eed26d52a474b06c37541c9ac458bc42c35040bb594184b",
+    "backend/tests/test_visual_w14_deque_teaching.py": "e117487500db27fce88a740d6695cd7058c789d58fcf7e710d1b1d5f32715d9c",
+    "backend/tests/test_visual_w14_history_facts.py": "738c4cd5bc6a39a278212db5b464eaede3750a627ff37f72390c803f7abc6628",
+    "backend/tools/visual_w14_open_capture.py": "c3a010c07915e75decec5c805e63b713b66a8a29a98b909db4df1d1bba526bdb",
+    "backend/tests/test_visual_w14_fragment_feedback.py": "2c83bd87f27fd8cc2f1f4f6699cd3a11c5a0fc3f50401299f4081b29472852df",
+    "backend/tests/test_visual_w14_generated_repair.py": "4519aa0a21c616988b98c6f6a9b6286bfe9bc74eb37dd6bc51860a85781c3b0d",
+    "backend/tests/test_visual_w14_compact_tree.py": "230c743914afee120dd18a8776755769fb9986b130e98d8109caf7d81584dfb2"
+  }
+}
