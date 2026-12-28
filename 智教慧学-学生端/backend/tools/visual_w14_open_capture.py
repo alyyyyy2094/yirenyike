@@ -30,6 +30,62 @@ def _failure(headers):
     return "UNCLASSIFIED"
 
 
+def _usage(counts):
+    usage = {}
+    for key in ("prompt_tokens", "completion_tokens"):
+        value = counts.get(key)
+        usage[key] = value if type(value) is int and 0 <= value <= _VISUAL_TOKEN_MAX else None
+    # 保留原始双零计数，但它不能证明本次请求没有消耗。
+    total = None if None in usage.values() else sum(usage.values()) or None
+    return usage, total
+
+
+def provider_failure(response: httpx.Response | None, error: Exception | None = None) -> dict:
+    """直连实验已发送一次后的失败回执。仅接收完成读取的响应或传输异常，绝不重试。"""
+    status = response.status_code if response is not None else None
+    stage = category = parameter = None
+    counts = {}
+    if response is not None:
+        if status == 200:
+            raise ValueError("成功响应应走原有制品与用量核验")
+        failure = "http"
+        data = None
+        if len(response.content) <= 1_000_000:
+            try:
+                data = json.loads(response.content, object_pairs_hook=_unique)
+            except (ValueError, RecursionError):
+                pass
+        if isinstance(data, dict):
+            if isinstance(data.get("usage"), dict):
+                counts = data["usage"]
+            detail = data.get("error")
+            if isinstance(detail, dict):
+                # 仅采信明确枚举，不截取或推断自由文本中的原因。
+                for field in ("code", "type"):
+                    value = detail.get(field)
+                    if value in ("invalid_request_error", "invalid_parameter", "context_length_exceeded",
+                                 "rate_limit_exceeded", "insufficient_quota", "authentication_error",
+                                 "server_error", "content_filter"):
+                        category = value
+                        break
+                if detail.get("param") in ("model", "messages", "max_tokens", "thinking",
+                                           "reasoning_effort", "response_format", "stream"):
+                    parameter = detail["param"]
+    elif getattr(error, "code", None) == "MODEL_TIMEOUT":
+        failure = "timeout"
+        value = getattr(error, "stage", None)
+        stage = value if value in ("connect", "read", "write", "pool") else "unknown"
+    elif isinstance(error, TimeoutError):
+        failure, stage = "timeout", "deadline"
+    else:
+        failure = "no_response"
+    usage, total = _usage(counts)
+    return dict(http=status, failure=failure, category=category, parameter=parameter,
+                timeout_stage=stage, usage=usage, total_tokens=total, pending=int(response is None),
+                calls=1, unknown_calls=int(total is None), retry=False,
+                stop="unknown_usage" if total is None else "failure")
+
+
 def collect(response: httpx.Response | None, *, limit: int) -> dict:
     """只保留内部分类与用量。诊断完成也不允许据此继续下一次调用。"""
     if type(limit) is not int or not 0 < limit <= 100000:
@@ -70,11 +126,7 @@ def collect(response: httpx.Response | None, *, limit: int) -> dict:
                 failure = None
     elif status is not None:
         failure = "AGENT_HTTP_ERROR"
-    usage = {}
-    for key in ("prompt_tokens", "completion_tokens"):
-        value = counts.get(key)
-        usage[key] = value if type(value) is int and 0 <= value <= _VISUAL_TOKEN_MAX else None
-    total = None if None in usage.values() else sum(usage.values())
+    usage, total = _usage(counts)
     stop = ("unknown_usage" if total is None else "budget" if total >= limit else
             "failure" if failure else "diagnostic_complete")
     return dict(status=status, failure=failure, timeout_stage=timeout_stage, reason=reason, usage=usage,

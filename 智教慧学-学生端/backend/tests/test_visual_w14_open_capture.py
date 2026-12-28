@@ -22,7 +22,7 @@ from test_visual_w14_open_pair import QUESTION, build_model_input, capture
     (503, {"X-Visual-Error": "invalid_output", "X-Visual-Failure": "MODEL_INCOMPLETE"},
      {}, "UNCLASSIFIED", None, "unknown_usage"),
     (200, {}, {"html": "private", "usage": {"prompt_tokens": 0, "completion_tokens": 0}},
-     None, 0, "diagnostic_complete"),
+     None, None, "unknown_usage"),
     (200, {}, {"html": "private", "usage": {"prompt_tokens": 9, "completion_tokens": 1}},
      None, 10, "budget"),
     (200, {}, {"html": "private", "usage": {"prompt_tokens": True, "completion_tokens": 1}},
