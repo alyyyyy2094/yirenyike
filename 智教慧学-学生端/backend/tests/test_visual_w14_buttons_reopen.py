@@ -48,7 +48,11 @@ async def run(monkeypatch, scenario, *, recover=False, lab=None):
     from learning_agent.settings import ModelSettings
 
     code = DEQUE
-    if scenario != "correct":
+    if scenario == "size":
+        code = code.replace("s.size=s.items.length", "s.size=s.items.length\n  s.size=1;")
+    elif scenario == "decoy":
+        code = code.replace("if(!s.size)return", "// s.last_result=null;\n    if(!s.size)s.last_result=initial.last_result;\n    if(!s.size)return")
+    elif scenario != "correct":
         code = code.replace("if(!s.size)return 'empty_removal_rejected'",
                             "if(!s.size){s.last_result=null;return 'empty_removal_rejected'}")
     page = source_page(code, dict(push_front="队首插入", push_rear="队尾插入",
@@ -84,7 +88,10 @@ async def run(monkeypatch, scenario, *, recover=False, lab=None):
                 if phase == "repair":
                     assert data["artifact"]["html"] == page
                     issues.append(data["issues"])
-                if phase == "repair" and scenario == "patch":
+                if phase == "repair" and lab is not None:
+                    # 定位实验不接收夹具预写的修复答案。
+                    answer = None
+                elif phase == "repair" and scenario == "patch":
                     answer = dict(changes=[dict(before="s.last_result=null;return", after="return")])
                 else:
                     answer = dict(title="双端队列", html=page, snapshot_fields=fields)
@@ -147,7 +154,7 @@ async def run(monkeypatch, scenario, *, recover=False, lab=None):
                     for model in (workspace.App, workspace.Version):
                         assert not (await db.scalars(select(model))).all()
                 return
-        assert len(runs) == (2 if scenario == "patch" else 1), (result, phases)
+        assert len(runs) == (2 if scenario in ("patch", "size") else 1), (result, phases)
         assert all(call["cases"] == runs[0]["cases"] and len(call["raw_observations"]) == 16
                    for call in runs)
         rows = runs[0]["raw_observations"]
@@ -157,9 +164,15 @@ async def run(monkeypatch, scenario, *, recover=False, lab=None):
             assert [r["name"] for r in group[2:]] == ["重建沙箱并核对第3步", "第1步重建后继续（仅复核终态）"]
         if scenario != "correct":
             assert phases[3] == "repair" and len(issues) == 1, phases
-            assert "last_result" in json.dumps(issues[0]["first_failure"]["mismatches"])
+            if scenario == "size":
+                assert "size" in json.dumps(issues[0]["first_failure"]["mismatches"])
+            else:
+                assert "last_result" in json.dumps(issues[0]["first_failure"]["mismatches"])
             for r in rows:
-                if r["name"] != "两端插入":
+                if scenario == "size":
+                    if r["name"] == "两端插入":
+                        assert not r["ok"] and any(m["key"] == "size" for m in r["mismatches"])
+                elif r["name"] != "两端插入":
                     assert not r["ok"] and {m["key"] for m in r["mismatches"]} == {"last_result"}, r
                 else:
                     assert r["ok"], r
@@ -194,7 +207,9 @@ async def run(monkeypatch, scenario, *, recover=False, lab=None):
             assert version.digest == workspace.store.digest(version.artifact)
             artifact_digest = version.digest
         html = detail["artifact"]["html"]
-        assert html == pipeline.bundle_trace(page.replace("s.last_result=null;return", "return"))
+        expected_page = page.replace("s.size=1;", "") if scenario == "size" else page.replace(
+            "s.last_result=null;return", "return")
+        assert html == pipeline.bundle_trace(expected_page)
         frames = await reopen(dict(html=html, snapshot=detail["state"]["snapshot"]),
                               [["", 2], ["back", 1], ["arg", "Y"], ["do_push_front", 2], ["do_pop_rear", 3]])
         branch = ["push_front A", "push_front Y"]
