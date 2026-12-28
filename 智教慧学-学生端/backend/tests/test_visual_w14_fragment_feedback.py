@@ -13,19 +13,7 @@ from test_visual_w14_repair_probe import patch
 
 
 def tag_hint(exc):
-    if exc.code != "tag":
-        return None
-    match = re.fullmatch(r"禁止标签 ([a-z]{1,16})", str(exc))
-    if not match:
-        return None
-    name = match[1]
-    # 由同一静态门确认，避免维护两套标签清单或转发任意异常文本。
-    try:
-        pipeline.FragmentGuard().handle_starttag(name, [])
-    except pipeline.FragmentRejected as confirmed:
-        if confirmed.code == "tag":
-            return dict(rule="tag", tag=name)
-    return None
+    return exc.diagnostic if exc.code == "tag" else None
 
 
 TASK = tree.TASK + """

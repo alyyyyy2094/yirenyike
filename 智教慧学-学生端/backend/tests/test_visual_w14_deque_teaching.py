@@ -12,7 +12,6 @@ from tools.visual_w14_open_capture import provider_failure
 import test_visual_w14_history_facts as history
 from test_visual_w14_action_buttons import DEQUE, click, fill, source_page
 from test_visual_w14_compact_tree import SYSTEM
-from test_visual_w14_fragment_feedback import tag_hint
 from test_visual_w14_generated_repair import save
 from test_visual_w14_product_recovery import agent, request_for, sample
 from test_visual_w14_tree_loop import answer
@@ -100,7 +99,7 @@ async def evaluate_suite(agent, directory, completion, req, suite, public_facts=
     except ValidationError as exc:
         report.update(stage="contract", reason="schema", errors=[e["type"] for e in exc.errors()[:6]])
     except pipeline.FragmentRejected as exc:
-        report.update(stage="static", reason=exc.code, diagnostic=tag_hint(exc))
+        report.update(stage="static", reason=exc.code, diagnostic=exc.diagnostic)
     except (ValueError, pipeline.ActionFailure, pipeline.VerificationUnavailable) as exc:
         report["reason"] = type(exc).__name__
     finally:

@@ -1,7 +1,6 @@
 """静态拦截仅返回固定类别。补丁仍须通过原安全门及独立浏览器。"""
 import asyncio
 import json
-import re
 
 import pytest
 
@@ -12,11 +11,10 @@ import test_visual_w14_tree_loop as tree
 
 
 def static_hint(exc):
-    if exc.code != "global":
-        return None
-    match = re.match(r"禁止标签或接口 ([a-zA-Z]+)\s*[.(=,\[]，位置 ", str(exc))
-    if match and match[1].lower() in {"parent", "location", "opener"}:
-        return {"rule": "global", "name": match[1].lower()}
+    # 旧实验只允许三个局部名称进入反馈，沿用原范围。
+    detail = exc.diagnostic
+    if detail and detail.get("name") in {"parent", "location", "opener"}:
+        return {"rule": "global", "name": detail["name"]}
     return None
 
 

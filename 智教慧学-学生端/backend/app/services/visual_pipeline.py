@@ -51,9 +51,18 @@ def digest(value):
 class FragmentRejected(ValueError):
     """只把固定类别交给试测记录，原错误用于定位待修复的制品。"""
 
-    def __init__(self, code, message):
+    def __init__(self, code, message, *, tag=None, match=None):
         super().__init__(message)
         self.code = code
+        self.diagnostic = None
+        # 只由实际拒绝规则提供诊断。与面向修复的错误正文分离，不保存匹配对象或位置。
+        if code == "tag" and tag in FragmentGuard.blocked_tags:
+            self.diagnostic = dict(rule=code, tag=tag)
+        if code == "global" and match is not None and match.re is _FORBIDDEN:
+            forms = {".": "member", "(": "paren", "=": "equals", ",": "comma", "[": "bracket"}
+            token = match[0][:-1].strip()
+            if token.isascii() and token.isalpha() and match[0][-1] in forms:
+                self.diagnostic = dict(rule=code, name=token.lower(), form=forms[match[0][-1]])
 
 
 class FragmentGuard(HTMLParser):
@@ -62,10 +71,12 @@ class FragmentGuard(HTMLParser):
     def handle_decl(self, decl):
         raise FragmentRejected("document", "制品不得包含文档声明")
 
+    blocked_tags = frozenset({"html", "head", "body", "meta", "base", "a", "area", "frame",
+                              "portal", "link", "iframe", "object", "embed", "form"})
+
     def handle_starttag(self, tag, attrs):
-        if tag in {"html", "head", "body", "meta", "base", "a", "area", "frame", "portal",
-                   "link", "iframe", "object", "embed", "form"}:
-            raise FragmentRejected("tag", f"禁止标签 {tag}")
+        if tag in self.blocked_tags:
+            raise FragmentRejected("tag", f"禁止标签 {tag}", tag=tag)
         for key, value in attrs:
             if key in {"src", "href", "xlink:href", "srcset", "action", "formaction", "ping"}:
                 if not (value and (value.startswith("#") or
@@ -154,7 +165,8 @@ def check_html(html):
             if (match[0].strip().startswith("parent") and match[0].endswith("=")
                     and re.search(r"\b(?:let|const|var)\s+$", html[:match.start()])):
                 continue
-            raise FragmentRejected(code, f"禁止标签或接口 {match[0][:30]}，位置 {match.start()}，请使用本地安全实现")
+            raise FragmentRejected(code, f"禁止标签或接口 {match[0][:30]}，位置 {match.start()}，请使用本地安全实现",
+                                   match=match)
 
 
 class VerificationUnavailable(RuntimeError):
