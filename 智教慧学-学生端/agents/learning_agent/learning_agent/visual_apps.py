@@ -865,10 +865,14 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         field_category = None
         if phase in ("compose", "repair"):
             field_category = _field_category(exc)
+            rule = ""
+            if isinstance(exc, (_ProductViolation, PatchViolation)):
+                rule = " rule=" + exc.rule
+            elif isinstance(exc, ValidationError) and exc.title == "Patch":
+                rule = " rule=patch_schema"
             logger.warning(
                 "visual_structure_rejected phase=%s category=%s field_category=%s%s",
-                phase, code, field_category,
-                " rule=" + exc.rule if isinstance(exc, _ProductViolation) else "",
+                phase, code, field_category, rule,
             )
         raise InvalidVisualResponse(
             code,
@@ -931,6 +935,24 @@ def contract_detail_for_phase(phase, reason, detail):
     if phase == "plan_check" and detail in PLAN_CHECK_CONTRACT_DETAILS:
         return detail
     return None
+
+
+class PatchViolation(ValueError):
+    """仅在本地诊断中区分补丁错误，不携带待匹配片段。"""
+
+    rules = {
+        "patch_required": "要求局部补丁",
+        "patch_count": "仅允许单处修改",
+        "artifact_missing": "修复缺少原制品字段",
+        "match_missing": "未匹配修复位置",
+        "match_multiple": "修复位置不唯一",
+        "unchanged": "补丁未改变内容",
+        "patch_bytes": "修复制品过大",
+    }
+
+    def __init__(self, rule):
+        super().__init__(self.rules[rule])
+        self.rule = rule
 
 
 class _MalformedObject(ValueError):
@@ -1037,23 +1059,35 @@ def _check_expected_assertion(field, value):
         _check_nested_assertion(field, value, 0)
 
 
-def _parse_completion(phase, request, slot, completion):
+def _parse_completion(phase, request, slot, completion, *, single_patch=False):
     try:
         raw = parse_json_object(completion.content)
     except ValueError as exc:
         raise _MalformedObject() from exc
+    if single_patch and "changes" not in raw:
+        raise PatchViolation("patch_required")
     if phase == "repair" and "changes" in raw:
         artifact = request.artifact if isinstance(request.artifact, dict) else {}
         html = artifact.get("html")
         title = artifact.get("title")
         if not isinstance(html, str) or not html or not isinstance(title, str) or not title:
-            raise ValueError("修复缺少原制品字段")
-        for change in Patch.model_validate(raw).changes:
-            if html.count(change.before) != 1 or change.before == change.after:
-                raise ValueError("修复位置必须唯一且内容有变更")
+            raise PatchViolation("artifact_missing")
+        changes = Patch.model_validate(raw).changes
+        if single_patch and len(changes) != 1:
+            raise PatchViolation("patch_count")
+        for change in changes:
+            position = html.find(change.before)
+            if position < 0:
+                raise PatchViolation("match_missing")
+            # 严格诊断也拒绝重叠匹配，普通修复保留原来的非重叠计数口径。
+            offset = 1 if single_patch else len(change.before)
+            if html.find(change.before, position + offset) >= 0:
+                raise PatchViolation("match_multiple")
+            if change.before == change.after:
+                raise PatchViolation("unchanged")
             html = html.replace(change.before, change.after, 1)
             if len(html.encode()) > 65536:
-                raise ValueError("修复制品过大")
+                raise PatchViolation("patch_bytes")
         fields = artifact.get("snapshot_fields")
         if not isinstance(fields, dict):
             fields = {}

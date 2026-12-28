@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+**修复诊断（2026-12-28）** repair 本地结构日志使用固定规则区分补丁结构、原件缺失、未命中、匹配多处、未改变和尺寸问题，不输出原代码或异常内容。普通调用仍接受原有整页或多项补丁。仅离线工具 visual_w14_repair_lab 启用单点限制，拒绝重叠匹配，复验范围和结果见 W14 验收第 100 节。客户端错误与模型调用次数不变。
+
 **制品纠错（2026-12-27）** compose 的 contract 错误可通过内部 X-Visual-Contract 返回 cumulative_kind、cumulative_scope、text_kind、text_labels、fields_bytes、html_bytes 之一。后端在原有修复预算内将固定中文提示放入下一次 compose 的 issues，不回传被拒制品或字段路径。
 
 **开放工作台 C（2026-12-27）** 后端复用 context.experiment_control_protocol 的可选值 playTrace。显式新建工作台的交互槽在 compose、repair 阶段可获得统一运行时说明，排除共享栈与专用遍历。运行时管理 next、back、reset、inputs、index、恢复和状态上报，页面负责算法和渲染。补丁针对未内联的原片段。确定性可重放的短序列优先采用运行时，固定输入序列使用 fixedInputs 取代 read，由运行时绑定 runAll 并维护 done、步号、输入历史和前进按钮状态。自由输入有 next 时调用 read()。多按钮时去掉 next，给每个操作按钮独立 id 和 data-trace 属性，read(操作名) 返回包含操作和参数的单个字符串。新建时在 html 首个非空行单写 @playTrace:fixedInputs 或 @playTrace:read，在普通顶层脚本定义 initial、applyInput、render 和对应输入，由后端追加唯一入口。勿再调用 playTrace。旧独立调用仍兼容。声明或初始化失败时，后端可在原预算内针对原片段定向修复一次。声明页控件可定位时 tests 的 artifact 不含 HTML，依据题面、控件、初态和 snapshot_fields 推导预期，整套不能只检查播放进度。参数给定后能确定推进到终态时可声明 @playTrace:batch，用 read(state) 生成单步输入，applyInput 返回布尔 done，禁止循环点击。输入历史与算法状态合计须满足 16 KiB 快照限制，避免重复保存冗长记录。见 W14 接口第 3.22～3.29 节。手写交互须注册恢复监听并重新上报完整状态。见 W14 接口第 3.21 节。固定控件协议 w14_controls_v1 保持独立，见 W14 接口第 3.13 节。

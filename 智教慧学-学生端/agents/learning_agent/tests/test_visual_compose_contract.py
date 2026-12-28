@@ -88,6 +88,23 @@ def assert_prompt_example(testcase, prompt):
 
 
 class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
+    async def test_patch_log_distinguishes_failures_without_source(self):
+        secret = "合成源码哨兵"
+        artifact = dict(title="实验", html="<p>" + secret + secret + "</p>", snapshot_fields={})
+        for before, after, rule in (("不存在", "", "match_missing"), (secret, "", "match_multiple"),
+                                    ("<p>", "<p>", "unchanged"), ("", "", "patch_schema")):
+            transport = ScriptedTransport(dict(changes=[dict(before=before, after=after)]))
+            with self.assertLogs("learning_agent.access", level="WARNING") as logs:
+                with self.assertRaises(InvalidVisualResponse) as caught:
+                    await run_app(settings(), "repair", make_request(artifact=artifact, issues=["核对原件"]),
+                                  transport=transport)
+            message = " ".join(logs.output)
+            self.assertIn("rule=" + rule, message)
+            self.assertNotIn(secret, message)
+            self.assertNotIn("不存在", message)
+            self.assertIsNone(caught.exception.contract_detail)
+            self.assertEqual(transport.calls, 1)
+
     async def assert_rejected(self, output, *, phase="compose", expected_code,
                               expected_field, request_overrides=None,
                               transport=None, expect_log=True):
