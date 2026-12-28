@@ -92,6 +92,7 @@ def test_browser_evidence_is_not_forwarded(monkeypatch, frozen, tmp_path):
     ("statement", patch(FAULT), 20),
     ("line", patch("    " + FAULT + "\n"), 20),
     ("space", patch(FAULT, " "), 20),
+    ("joint", patch("    // " + COMMENT + "\n    " + FAULT + "\n"), 20),
     ("block", patch(FAULT + "\n    " + GUARD, "if(s.size===0){return 'empty_removal_rejected'}"), 20),
     ("comment", patch(COMMENT), 4),
     ("wrong", patch(FAULT, "if(!s.size)s.last_result='B';"), 8),
