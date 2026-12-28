@@ -136,6 +136,9 @@ def read(directory):
     (httpx.Response(429), "MODEL_HTTP_429", None, None),
     (reply({}, reasoning=0), "MODEL_RESPONSE_INVALID", 1300, 300),
     (reply({}, finish="length"), "MODEL_INCOMPLETE", 1300, 300),
+    # DA 计数边界。这里合成 length，真实回执没有保留具体结束原因。
+    (reply({}, prompt=3549, output=24576, reasoning=24576, finish="length"),
+     "MODEL_INCOMPLETE", 3549, 24576),
     (reply({}, prompt=None), "unknown_usage", None, 300),
     (reply({}, prompt=0, output=0), "unknown_usage", 0, 0),
     (reply({}, prompt=99701), "budget", 99701, 300),
