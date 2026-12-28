@@ -1,0 +1,48 @@
+{
+  "任务": "W14-DN 递归调用、弹栈与返回值消费",
+  "状态": "用户直接调用，独占一次",
+  "候选": "124fcb76a598ae2965ec0d27b5ebc62c4dfb83a6",
+  "运行时摘要": "9909b7a886e10313ed565dcb7978eb239ea8942b3713bf16431c6fe416884ed2",
+  "三路线清单摘要": "fc61eb068e8f34a73b8d63955634d0886f36a2fb15ca398bb8fb27596c066a43",
+  "最小闭环清单摘要": "1d2150294379174caad0c7b14075832b893e9b8cdfae37d40bc1972dbc84cff3",
+  "镜像标识": "sha256:71ddac2f964b2593dc4b69b77591f49e2e3f181221d1e47e90d9478f2299c8dd",
+  "隔离镜像": "gui-visual-check:v3",
+  "生成方式": "test_visual_w14_recursion_teaching.messages。手机端递归求和教学，发送题面和批量轨迹接口，不发送手列事件表、测试、答案或实现。",
+  "组别": [
+    {
+      "组别": "生成",
+      "消息字节": 2345,
+      "消息摘要": "ee2ffdf49df6415a8601d376e9532c50c49562bfeb1b570ad1056e4b7ee56e81",
+      "正文字节": 2514,
+      "正文摘要": "95360781bd088c1ff55e57b9b3d5072fe05d64f506cb19853e3633600752ca7a",
+      "预留": 51666
+    }
+  ],
+  "范围": "合成账号42，固定规划，单次生成。七组独立用例，不执行正式矩阵。",
+  "摘要口径": "夹具、消息、模型正文、裁判为原键序紧凑 UTF-8 JSON，ensure_ascii=False。原片段为 UTF-8 原字节。两份清单使用预检 SHA256。",
+  "裁判摘要": "9b6df6563dc5a8ec488c4e391d7872cf30204f4bbfc11f8ccdfc0ebea66ff364",
+  "模型": "deepseek-flash",
+  "思考强度": "high",
+  "思考": true,
+  "流式": false,
+  "最大调用次数": 1,
+  "传输重试": 0,
+  "累计输入输出停止线": 100000,
+  "费用": "实际计费，人民币总额与 AW、AZ 历史用量未知。累计量以回执结算，推理含在输出内，不保证供应商硬封顶。若需固定金额上限则不执行。",
+  "证据目录": "tmp/w14-dn-124fcb76-run01",
+  "预检": "执行前，核对清洁工作树、候选祖先、提案及全部摘要、镜像、两份清单仅预检且禁止执行。独占全新目录。一次性进程在内存加载工程外 Agent 配置，不打印密钥或启动服务。只允许 https://api.deepseek.com、deepseek-flash、配置默认输出 24576、读取 120 秒，生成请求单独指定 49152、240 秒。沿用 open_capture.preflight 两次同路径无鉴权 HEAD 均为 401。",
+  "发送": "使用 DeepSeekTransport.complete，连接 5 秒、生成读取 240 秒、外层 270 秒。预留对应输出上限加正文字节。禁止重定向、降级和重试。按组在发送钩子核对完整 HTTPS 端点、方法、正文摘要与次数。调用前按已知累计与本组预留判定，写入在途记录。每组各自记录脱敏回执，不保存思维链、鉴权头、配置或未通过验证的正文。",
+  "停止": "用户暂停、安全或越界、配置或摘要不一致、HTTP 异常、响应截断、无思考证据、超时、基础设施异常、未知或双零或部分回执、在途未决、预算不足或触顶均停止整批，不补跑。保留已知输入、输出、可用推理令牌及未知标记。本次仅一次生成。非成功 HTTP 与无回执异常接入 provider_failure。不重试或自动补题，DC、DJ 未知独立保留。",
+  "验证": "无凭据进程解析与原静态门通过才保留合成制品。无网浏览器四宽七例，28/28 仅代表行为通过。另复验可见文字，检查基例、弹栈与父帧消费解释。禁止业务库、发布或批量执行。",
+  "生成上限": 49152,
+  "夹具摘要": {
+    "backend/tests/test_visual_w14_recursion_teaching.py": "8b4e34844a5654fe3a8c7cc5c883896e5d185b429bc841e20064e046df46ab6e",
+    "backend/tests/test_visual_w14_recursion_events.py": "3d9822a0652d0722bbc50e3754b1a071efa8ce4c4c3334f79c457b83a7e890e1",
+    "backend/tests/test_visual_w14_deque_teaching.py": "8f89ee441e848f63950c6aaa0178ae76c5661087d7c5c284019885d9f1032ced",
+    "backend/tests/test_visual_w14_history_facts.py": "738c4cd5bc6a39a278212db5b464eaede3750a627ff37f72390c803f7abc6628",
+    "backend/tools/visual_w14_open_capture.py": "c3a010c07915e75decec5c805e63b713b66a8a29a98b909db4df1d1bba526bdb",
+    "backend/tests/test_visual_w14_fragment_feedback.py": "2eb13e6c30a5764e9d4e2cfa770c3a4db0d5e339b5f530af0eb6303c82bd0cdc",
+    "backend/tests/test_visual_w14_generated_repair.py": "4519aa0a21c616988b98c6f6a9b6286bfe9bc74eb37dd6bc51860a85781c3b0d",
+    "backend/tests/test_visual_w14_compact_tree.py": "230c743914afee120dd18a8776755769fb9986b130e98d8109caf7d81584dfb2"
+  }
+}

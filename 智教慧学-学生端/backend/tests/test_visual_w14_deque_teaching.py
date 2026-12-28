@@ -67,24 +67,31 @@ def failure(record, *, response=None, error=None):
 
 
 async def evaluate(agent, directory, completion):
+    req = request_for(agent, {"title": "双端队列"})
+    req.instruction = TASK
+    req.slot.update(state_schema="lesson.deque.v1", acceptance=[dict(id="a", check="双端删除与同值数量")])
+    return await evaluate_suite(agent, directory, completion, req, cases(), deque_facts)
+
+
+def deque_facts(suite, rows):
+    return history.public_facts(suite[0], rows, removed_step=3, result_key="last_result", members_key="items")
+
+
+async def evaluate_suite(agent, directory, completion, req, suite, public_facts=None):
     report = dict(stage="parse", response=hashlib.sha256(completion.content.encode()).hexdigest())
     try:
-        req = request_for(agent, {"title": "双端队列"})
-        req.instruction = TASK
-        req.slot.update(state_schema="lesson.deque.v1", acceptance=[dict(id="a", check="双端删除与同值数量")])
         product = agent._parse_completion("compose", req, agent.Slot.model_validate(req.slot), completion)
         report["stage"] = "static"
         html = pipeline.bundle_trace(product["html"])
         pipeline.check_html(html)
         report.update(stage="browser", original=save(directory, "source.json",
                       agent.parse_json_object(completion.content)), bundle=pipeline.digest(html))
-        suite = cases()
         rows = await pipeline.inspect_browser(html, suite)
         if len(rows) != 4 * len(suite) or any(type(r.get("matched")) is not bool or
                                                not isinstance(r.get("mismatches"), list) for r in rows):
             raise ValueError("不完整报告")
         passed = sum(r["ok"] and r["matched"] and not r["mismatches"] for r in rows)
-        facts = history.public_facts(suite[0], rows, removed_step=3, result_key="last_result", members_key="items")
+        facts = public_facts(suite, rows) if public_facts else None
         report.update(total=len(rows), passed=passed, public=facts,
                       reason="behavior_verified" if passed == len(rows) else "behavior_mismatch")
         return rows
