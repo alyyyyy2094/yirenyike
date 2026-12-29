@@ -294,3 +294,53 @@ def test_hosted_requires_live_controls(monkeypatch, change):
     monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
     with pytest.raises(check.pipeline.VerificationUnavailable):
         asyncio.run(check.compose_hosted("演示", "deque", AsyncMock(return_value='{"script":"const initial={}"}')))
+
+
+def test_selector_binds_choices_by_id_without_reordering():
+    complete = AsyncMock(return_value='{"2":"custom","1":"text","0":"pair"}')
+    questions = ["按位置插入", "只讲解", "自定义绘图"]
+    assert asyncio.run(check.select_interactions(questions, complete)) == ["pair", "text", "custom"]
+    system, data = complete.await_args.args[0]
+    assert system["role"] == "system" and data["role"] == "user"
+    assert json.loads(data["content"]) == {str(i): q for i, q in enumerate(questions)}
+
+
+@pytest.mark.parametrize("raw", [
+    '{"0":"deque","0":"pair"}',
+    '{"0":"deque","1":"text"}',
+    '{"1":"pair"}',
+    '{"0":"not-supported"}',
+    '{"0":[]}',
+    '["pair"]',
+])
+def test_selector_rejects_unbound_responses(raw):
+    with pytest.raises(ValueError):
+        asyncio.run(check.select_interactions(["问题"], AsyncMock(return_value=raw)))
+
+
+@pytest.mark.parametrize("items", [[], [" "], ["x"] * 17, ["x" * 1201], [None]])
+def test_selector_invalid_input_has_no_charge(items):
+    complete = AsyncMock()
+    with pytest.raises(ValueError):
+        asyncio.run(check.select_interactions(items, complete))
+    complete.assert_not_awaited()
+
+
+@pytest.mark.parametrize("choice", ["clarify", "text", "custom"])
+def test_non_hosted_choice_does_not_generate(choice):
+    generate = AsyncMock()
+    assert asyncio.run(check.compose_selected(
+        "学习需求", AsyncMock(return_value=json.dumps({"0": choice})), generate
+    )) == (choice, None)
+    generate.assert_not_awaited()
+
+
+def test_selected_mode_binds_original_need_once(monkeypatch):
+    hosted = AsyncMock(return_value="装配结果")
+    monkeypatch.setattr(check, "compose_hosted", hosted)
+    generate = AsyncMock()
+    result = asyncio.run(check.compose_selected(
+        "点击图节点", AsyncMock(return_value='{"0":"diamond"}'), generate
+    ))
+    assert result == ("diamond", "装配结果")
+    hosted.assert_awaited_once_with("点击图节点", "diamond", generate)
