@@ -125,3 +125,52 @@ def test_batch_binds_input_and_checks_ids():
     sent["a"]["operations"].append("不在原记录中的操作")
     with pytest.raises(ValueError):
         check.assess_batch(observations, sent, raw)
+
+
+@pytest.mark.parametrize(
+    "contract,source",
+    [
+        (False, "<div>普通页面</div>"),
+        (True, "<script>LearningUI.on('restore', render)</script>"),
+        (True, "@playTrace:read\n<div>已有声明</div>"),
+    ],
+)
+def test_no_inferred_or_duplicate_entry(monkeypatch, contract, source):
+    inspect = AsyncMock(return_value={"controls": [{"id": "next"}], "initial": None})
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    with pytest.raises(check.pipeline.VerificationUnavailable):
+        asyncio.run(check.prepare_interactive(source, read_contract=contract))
+    assert inspect.await_count == 1
+
+
+def test_host_entry_requires_new_browser_evidence(monkeypatch):
+    absent = {"controls": [{"id": "next"}], "initial": None}
+    present = dict(absent, initial={"index": 0})
+    inspect = AsyncMock(side_effect=[absent, present, present, absent, absent])
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    source = "<div>交互片段</div>"
+    candidate, changed = asyncio.run(
+        check.prepare_interactive(source, read_contract=True)
+    )
+    assert changed and candidate == check.pipeline.bundle_trace(
+        "@playTrace:read\n" + source
+    )
+    assert asyncio.run(check.prepare_interactive(source, read_contract=True)) == (
+        source,
+        False,
+    )
+    with pytest.raises(check.pipeline.VerificationUnavailable):
+        asyncio.run(check.prepare_interactive(source, read_contract=True))
+    assert inspect.await_count == 5
+
+
+@pytest.mark.parametrize(
+    "report",
+    [{}, {"controls": [{}]}, {"controls": [{}], "initial": None, "error": True}],
+)
+def test_collection_failure_does_not_trigger_reassembly(monkeypatch, report):
+    inspect = AsyncMock(return_value=report)
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    with pytest.raises(check.pipeline.VerificationUnavailable):
+        asyncio.run(check.prepare_interactive("<div>页面</div>", read_contract=True))
+    assert inspect.await_count == 1

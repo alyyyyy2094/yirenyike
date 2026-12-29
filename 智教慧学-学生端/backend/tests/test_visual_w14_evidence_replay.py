@@ -15,6 +15,7 @@ from tools.visual_w14_evidence_check import (
     assess_batch,
     checked_reference,
     collect,
+    prepare_interactive,
 )
 
 ROOT = Path(__file__).resolve().parents[2] / "tmp/w14-iterate-10b"
@@ -56,9 +57,11 @@ async def exercise(monkeypatch, files):
         nonlocal snap
         assert payload["instruction"] == TASK
         await progress("composing")
-        # 原件漏掉宿主声明。仅对照副本补入口，不把原件算作首次成功。
-        h = p.bundle_trace("@playTrace:read\n" + result("page")["html"])
-        p.check_html(h)
+        # 本次生成前已约定逐条输入。保留首次初态缺失，另验宿主补入口后的副本。
+        h, adapted = await prepare_interactive(
+            result("page")["html"], read_contract=True
+        )
+        assert adapted
         await progress("validating")
         tests = files["reference_check.json"]
         out = await checked_reference(

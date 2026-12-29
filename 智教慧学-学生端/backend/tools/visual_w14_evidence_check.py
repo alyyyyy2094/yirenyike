@@ -8,6 +8,39 @@ from dataclasses import dataclass
 from app.services import visual_pipeline as pipeline
 
 
+async def prepare_interactive(
+    html: str, *, read_contract: bool = False
+) -> tuple[str, bool]:
+    """仅在宿主事先指定逐条输入且发现明确缺失初态时尝试补入口。"""
+    bundled = pipeline.bundle_trace(html)
+    pipeline.check_html(bundled)
+    for attempt in range(2):
+        report = await pipeline.inspect_browser(bundled, None)
+        if (
+            not isinstance(report, dict)
+            or report.get("error")
+            or not isinstance(report.get("controls"), list)
+            or not report["controls"]
+            or "initial" not in report
+        ):
+            raise pipeline.VerificationUnavailable("缺少可信的入口观测")
+        if isinstance(report["initial"], dict):
+            return bundled, bool(attempt)
+        if (
+            attempt
+            or read_contract is not True
+            or report["initial"] is not None
+            or bundled != html
+            or "playTrace" in html
+            or "LearningUI" in html
+        ):
+            break
+        # 不猜测主题、不覆盖已有声明或自管生命周期，沿用同一解析器和安全门。
+        bundled = pipeline.bundle_trace("@playTrace:read\n" + html)
+        pipeline.check_html(bundled)
+    raise pipeline.VerificationUnavailable("没有可验证的交互初态")
+
+
 class ReferenceRejected(ValueError):
     """参考与独立用例冲突，不归因给应用。"""
 
