@@ -100,9 +100,12 @@ async function explain(){
     if(active&&!props.disabled&&!destroyed.value&&isCurrentAccount(session))response.value=start!==observation?'操作状态已改变，请重新提问。':'未能解释当前状态，请检查同步状态后重试。'
   }finally{asking.value=false}
 }
+function hasUnsaved(){
+  return active&&!destroyed.value&&isCurrentAccount(session)&&
+    (sync.pending!==undefined||sync.saving||sync.inConflict)
+}
 function guardUnsaved(event:BeforeUnloadEvent){
-  if(!active||destroyed.value||!isCurrentAccount(session))return
-  if(sync.pending===undefined&&!sync.saving&&!sync.inConflict)return
+  if(!hasUnsaved())return
   // 浏览器不会等待异步写入，提示用户留在当前页，避免重复提交。
   event.preventDefault()
   event.returnValue=true
@@ -190,7 +193,7 @@ watch(()=>props.disabled,disabled=>{
 let unregisterFrame:(()=>void)|undefined
 onMounted(()=>{
   unregisterFrame=registerFrame(app_id,version,{
-    flush,
+    flush,hasUnsaved,
     revision:()=>sync.revision,
     settled:()=>!props.disabled&&active&&!destroyed.value&&isCurrentAccount(session)&&!invalidSnapshot&&
       sync.pending===undefined&&!sync.saving&&!sync.inConflict,

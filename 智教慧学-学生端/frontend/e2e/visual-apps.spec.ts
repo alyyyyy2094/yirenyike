@@ -237,7 +237,17 @@ test('未保存的实验在刷新前提示，保存成功后解除',async({page}
     const warning=await dialog
     await warning.dismiss()
     expect(warning.type()).toBe('beforeunload')
+    const confirmation=page.waitForEvent('dialog',{timeout:5000})
+    const leaving=page.locator('a.brand:visible').first().click()
+    const prompt=await confirmation
+    const message=prompt.message()
+    await prompt.dismiss()
+    await leaving
+    expect(message).toContain('实验进度尚未保存')
+    await expect(page).toHaveURL(/practice\?tab=records/)
     await expect(frame.locator('output')).toHaveText('4')
   }finally{release()}
   await expect.poll(blocked).toBe(false)
+  await page.locator('a.brand:visible').first().click()
+  await expect(page).toHaveURL(/student\/home/)
 })

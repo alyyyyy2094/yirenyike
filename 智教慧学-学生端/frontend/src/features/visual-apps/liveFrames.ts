@@ -1,6 +1,7 @@
 type LiveFrame = {
   flush: () => Promise<number>
   settled: () => boolean
+  hasUnsaved?: () => boolean
   revision?: () => number
 }
 
@@ -15,6 +16,13 @@ export function registerFrame(appId: string, version: number, frame: LiveFrame) 
     group.delete(frame)
     if (!group.size) frames.delete(key)
   }
+}
+
+export function hasUnsavedExperiment(): boolean {
+  for (const group of frames.values()) {
+    for (const frame of group) if (frame.hasUnsaved?.()) return true
+  }
+  return false
 }
 
 function revisionsOf(list: LiveFrame[]): number[] | null {

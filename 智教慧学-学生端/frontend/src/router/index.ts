@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { hasUnsavedExperiment } from '@/features/visual-apps/liveFrames'
 import { setupGuards } from './guards'
 import { isAgentArtsDemoEnabled } from '@/api/agentarts'
 import {
@@ -111,5 +112,11 @@ const router = createRouter({
 })
 
 setupGuards(router)
+
+// 多个实验共用一次确认，账号失效时不阻碍退出。
+router.beforeResolve((to, from) => {
+  if (to.path === LOGIN_PATH || to.fullPath.split('#')[0] === from.fullPath.split('#')[0]) return
+  if (hasUnsavedExperiment()) return window.confirm('实验进度尚未保存，离开可能丢失最近操作。确认离开吗？')
+})
 
 export default router
