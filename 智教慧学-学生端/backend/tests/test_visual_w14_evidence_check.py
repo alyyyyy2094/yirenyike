@@ -204,3 +204,33 @@ def test_compose_read_binds_message_before_missing_header_retry(monkeypatch):
     (message,) = complete.await_args.args[0]
     assert message["content"].startswith("演示入栈 ")
     assert "首行独占 @playTrace:read" in message["content"]
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    [
+        "<div id='view'></div><script>render()</script>",
+        "@playTrace:fixedInputs\n<div id='view'></div><script>render()</script>",
+        "@playTrace:read\n<button id='next'></button><div id='view'></div><script></script>",
+        "@playTrace:read\n<div id='view'>文本</div><script></script>",
+        "@playTrace:read\n<div id='view'></div><script>LearningUI.stateChanged({})</script>",
+        "@playTrace:read\n<div id='view'></div><script></script><script></script>",
+    ],
+)
+def test_read_shell_rejects_ambiguous_fragment(fragment):
+    with pytest.raises(ValueError):
+        asyncio.run(check.mount_read_shell(fragment))
+
+
+def test_read_shell_preserves_script_and_rechecks_initial(monkeypatch):
+    source = "@playTrace:read\n<style></style><div id='view'></div><script>const initial={}</script>"
+    inspect = AsyncMock(return_value={"controls": [{"id": "next"}], "initial": None})
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    with pytest.raises(check.pipeline.VerificationUnavailable):
+        asyncio.run(check.mount_read_shell(source))
+    inspect.return_value = {"controls": [{"id": "next"}], "initial": {"index": 0}}
+    html = asyncio.run(check.mount_read_shell(source))
+    assert inspect.await_count == 2
+    assert "const initial={}" in html
+    for name in ("arg", "next", "back", "reset"):
+        assert html.count(f'id="{name}"') == 1
