@@ -344,3 +344,95 @@ def test_selected_mode_binds_original_need_once(monkeypatch):
     ))
     assert result == ("diamond", "装配结果")
     hosted.assert_awaited_once_with("点击图节点", "diamond", generate)
+
+
+def planning_reply():
+    return {
+        "intent": {"goal": "取货"},
+        "plan": {"needed": True, "slots": [{"id": "s1", "delivery": "component"}]},
+        "interaction": {"mode": "deque", "slot_id": "s1", "history": "each_submit"},
+    }
+
+
+@pytest.mark.parametrize("field,value", [
+    ("slot_id", "s2"), ("mode", "unknown"), ("history", "success_only"), ("extra", True),
+])
+def test_interaction_binding_rejects_mismatch(field, value):
+    data = planning_reply()
+    data["interaction"][field] = value
+    with pytest.raises(ValueError):
+        check.separate_interaction(json.dumps(data))
+
+
+@pytest.mark.parametrize("change", [
+    {"needed": False}, {"clarification": "请确认"}, {"slots": []},
+    {"slots": [{"id": "s1", "delivery": "static"}]},
+    {"slots": [{"id": "s1", "delivery": "canvas"}, {"id": "s2", "delivery": "component"}]},
+])
+def test_interaction_binding_rejects_incompatible_plan(change):
+    data = planning_reply()
+    data["plan"].update(change)
+    with pytest.raises(ValueError):
+        check.separate_interaction(json.dumps(data))
+
+
+def test_fused_planner_keeps_original_validation_and_usage():
+    from dataclasses import dataclass
+    from types import SimpleNamespace
+
+    @dataclass(frozen=True)
+    class Reply:
+        content: str
+        prompt_tokens: int
+
+    data = planning_reply()
+    transport = SimpleNamespace(complete=AsyncMock(return_value=Reply(json.dumps(data), 17)))
+    messages = [{"role": "system", "content": "规划"}, {"role": "user", "content": "取货"}]
+
+    async def run(client):
+        reply = await client.complete(messages, thinking=True, retries=0)
+        assert reply.prompt_tokens == 17
+        assert json.loads(reply.content) == {"intent": data["intent"], "plan": data["plan"]}
+        return json.loads(reply.content)
+
+    validated, mode = asyncio.run(check.plan_and_select(run, transport))
+    assert mode == "deque" and validated["plan"] == data["plan"]
+    assert messages[0]["content"] == "规划"
+    assert transport.complete.await_count == 1
+
+    async def reject(client):
+        await run(client)
+        raise ValueError("原规划未通过")
+
+    with pytest.raises(ValueError, match="原规划未通过"):
+        asyncio.run(check.plan_and_select(reject, transport))
+
+
+def test_null_interaction_uses_no_preset():
+    data = planning_reply()
+    data["interaction"] = None
+    assert check.separate_interaction(json.dumps(data))[1] == "custom"
+
+
+@pytest.mark.parametrize("thinking,retries", [(False, 0), (True, 1)])
+def test_planning_experiment_rejects_downgrade_or_retry(thinking, retries):
+    from types import SimpleNamespace
+
+    transport = SimpleNamespace(complete=AsyncMock())
+
+    async def run(client):
+        await client.complete([], thinking=thinking, retries=retries)
+
+    with pytest.raises(ValueError, match="高强度"):
+        asyncio.run(check.plan_and_select(run, transport))
+    transport.complete.assert_not_awaited()
+
+
+def test_contradictory_clarification_is_never_silently_removed():
+    data = planning_reply()
+    data["plan"]["clarification"] = "无需澄清"
+    with pytest.raises(ValueError, match="不匹配"):
+        check.separate_interaction(json.dumps(data))
+    data["interaction"] = None
+    raw, _ = check.separate_interaction(json.dumps(data))
+    assert json.loads(raw)["plan"]["clarification"] == "无需澄清"

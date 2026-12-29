@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.services import visual_pipeline as pipeline
 
@@ -372,3 +372,73 @@ async def compose_selected(
     if mode not in _INTERACTIONS:
         return mode, None
     return mode, await compose_hosted(instruction, mode, generate)
+
+
+def interaction_prompt(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    """仅对实验规划追加选择要求，不修改正式提示或原始请求。"""
+    if [m.get("role") for m in messages] != ["system", "user"]:
+        raise ValueError("需要单条规划请求")
+    extra = (
+        "\n实验附加输出：原 intent、plan 完整保留，另在 JSON 最外层增加 interaction 字段，"
+        '值为 {"slot_id":"原槽编号","mode":"入口代号","history":"each_submit"}。先独立规划，不得为适配入口删减需求。'
+        "仅单个交互槽且全部需求能满足时选择以下入口。deque 只有左出和右出按钮；"
+        "pair 只有位置和值两个输入框及插入按钮，值最多8字符；"
+        "diamond 只有固定无向图 AB、AC、BD、CD 四条边，点击 A、B、C、D 节点。"
+        "预设只支持按提交回退，每次提交（含空取或非法输入）都计入历史，回退一步撤销最近一次提交，复位清空历史。"
+        "选择预设时必须在 convention 和操作要求中保持这一规则，验收需包含失败后回退；若用户要求仅撤销成功操作，必须选 null。"
+        "均支持回退和复位。其余情况（含多槽、无槽、增删边、拖拽）interaction 必须为 null。plan.slots 非空时，plan.clarification 必须是长度为零的空字符串，不得填写任何文字或空格。"
+    )
+    return [dict(messages[0], content=messages[0]["content"] + extra), dict(messages[1])]
+
+
+def separate_interaction(raw: str) -> tuple[str, str]:
+    """分离附加建议。返回的原计划必须通过 Agent 原校验后才可消费入口。"""
+    data = parse_reply(raw)
+    if not isinstance(data, dict) or set(data) != {"intent", "plan", "interaction"}:
+        raise ValueError("规划附加输出不完整")
+    choice = data.pop("interaction")
+    plan = data["plan"]
+    if not isinstance(plan, dict) or not isinstance(plan.get("slots"), list):
+        raise TypeError("计划缺少槽位")
+    slots = plan["slots"]
+    if choice is None:
+        mode = "custom" if slots else ("clarify" if plan.get("clarification") else "text")
+    else:
+        if (
+            not isinstance(choice, dict)
+            or set(choice) != {"slot_id", "mode", "history"}
+            or choice["history"] != "each_submit"
+            or not isinstance(choice["mode"], str)
+            or choice["mode"] not in _INTERACTIONS
+            or plan.get("needed") is not True
+            or plan.get("clarification")
+            or len(slots) != 1
+            or not isinstance(slots[0], dict)
+            or not isinstance(choice["slot_id"], str)
+            or choice["slot_id"] != slots[0].get("id")
+            or slots[0].get("delivery") not in {"component", "canvas"}
+        ):
+            raise ValueError("交互入口与规划槽不匹配")
+        mode = choice["mode"]
+    return json.dumps(data, ensure_ascii=False, allow_nan=False), mode
+
+
+async def plan_and_select(run_plan, transport) -> tuple[dict, str]:
+    """仅供合成实验。调用方注入原规划器及有预算的传输，原规划校验失败不交付入口。"""
+    mode = None
+    called = False
+
+    class PlanningTransport:
+        async def complete(self, messages, **options):
+            nonlocal called, mode
+            if called or options.get("thinking") is not True or options.get("retries") != 0:
+                raise ValueError("规划实验仅允许一次高强度无重试请求")
+            called = True
+            completion = await transport.complete(interaction_prompt(messages), **options)
+            content, mode = separate_interaction(completion.content)
+            return replace(completion, content=content)
+
+    validated = await run_plan(PlanningTransport())
+    if mode is None or not isinstance(validated, dict):
+        raise ValueError("缺少完整规划回执")
+    return validated, mode
