@@ -234,3 +234,63 @@ def test_read_shell_preserves_script_and_rechecks_initial(monkeypatch):
     assert "const initial={}" in html
     for name in ("arg", "next", "back", "reset"):
         assert html.count(f'id="{name}"') == 1
+
+
+@pytest.mark.parametrize(
+    "mode,buttons",
+    [
+        ("deque", ["left", "right"]),
+        ("pair", ["pos", "val", "next"]),
+        ("diamond", ["A", "B", "C", "D"]),
+    ],
+)
+def test_hosted_controls_are_bound_before_generation(monkeypatch, mode, buttons):
+    script = "const initial={};function applyInput(s,x){return s}function render(){}"
+    complete = AsyncMock(return_value=json.dumps({"script": script}))
+    controls = [
+        {"id": key, "tag": "INPUT" if key in {"pos", "val"} else "BUTTON", "disabled": False}
+        for key in [*buttons, "back", "reset"]
+    ]
+    inspect = AsyncMock(return_value={"controls": controls, "initial": {"index": 0}})
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    html = asyncio.run(check.compose_hosted("演示", mode, complete))
+    assert html == inspect.await_args.args[0]
+    assert script in html
+    assert complete.await_count == inspect.await_count == 1
+    for key in [*buttons, "back", "reset"]:
+        assert html.count(f'id="{key}"') == 1
+    assert ('id="next"' in html) == (mode == "pair")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"script":"x","mode":"pair"}',
+        '{"script":"x","script":"y"}',
+        '{"script":"</ScRiPt><input>"}',
+        '{"script":null}',
+    ],
+)
+def test_hosted_rejects_control_override(monkeypatch, reply):
+    inspect = AsyncMock()
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    with pytest.raises(ValueError):
+        asyncio.run(check.compose_hosted("演示", "diamond", AsyncMock(return_value=reply)))
+    inspect.assert_not_awaited()
+
+
+def test_hosted_unknown_mode_never_calls_model():
+    complete = AsyncMock()
+    with pytest.raises(ValueError):
+        asyncio.run(check.compose_hosted("演示", "unknown", complete))
+    complete.assert_not_awaited()
+
+
+@pytest.mark.parametrize("change", [{"id": "other"}, {"disabled": True}, {"tag": "INPUT"}])
+def test_hosted_requires_live_controls(monkeypatch, change):
+    controls = [{"tag": "BUTTON", "id": key, "disabled": False} for key in ("left", "right", "back", "reset")]
+    controls[0].update(change)
+    inspect = AsyncMock(return_value={"controls": controls, "initial": {"index": 0}})
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    with pytest.raises(check.pipeline.VerificationUnavailable):
+        asyncio.run(check.compose_hosted("演示", "deque", AsyncMock(return_value='{"script":"const initial={}"}')))

@@ -64,7 +64,7 @@ async def mount_read_shell(fragment: str) -> str:
 
 
 async def _prepare_interactive(
-    html: str, *, read_contract: bool = False
+    html: str, *, read_contract: bool = False, expected_controls: tuple[tuple[str, str], ...] = ()
 ) -> tuple[str, bool]:
     """仅在宿主事先指定逐条输入且发现明确缺失初态时尝试补入口。"""
     bundled = pipeline.bundle_trace(html)
@@ -79,6 +79,14 @@ async def _prepare_interactive(
             or "initial" not in report
         ):
             raise pipeline.VerificationUnavailable("缺少可信的入口观测")
+        if expected_controls:
+            actual = tuple(
+                (item.get("tag"), item.get("id"))
+                for item in report["controls"]
+                if isinstance(item, dict) and item.get("disabled") is False
+            )
+            if actual != expected_controls or len(actual) != len(report["controls"]):
+                raise pipeline.VerificationUnavailable("宿主控件缺失、不可用或被替换")
         if isinstance(report["initial"], dict):
             return bundled, bool(attempt)
         if (
@@ -257,3 +265,64 @@ def assess_batch(observations, sent, raw):
             raise ValueError("送审操作或页面与证据不符")
         statuses[key] = assess(item, reply[key])
     return statuses
+
+
+# 合成实验的交互入口由调用方预选。模型只提供状态转移与展示脚本。
+_INTERACTIONS = {
+    "deque": (
+        ('<button id="left" data-trace="left">左出</button>'
+        '<button id="right" data-trace="right">右出</button>'),
+        "function read(action){return action}",
+        "按钮提交字符串 left 或 right。",
+    ),
+    "pair": (
+        ('<label>位置<input id="pos" inputmode="numeric" size="4"></label>'
+        '<label>值<input id="val" maxlength="8" size="6"></label>'
+        '<button id="next">插入</button>'),
+        ('function read(){return JSON.stringify([document.querySelector("#pos").value,'
+        'document.querySelector("#val").value])}'),
+        "两个输入框一起提交，input 是包含两个原始字符串的位置和值数组的 JSON 字符串，请 JSON.parse(input)。",
+    ),
+    "diamond": (
+        ('<div style="width:168px;display:grid;grid-template-columns:repeat(3,56px);text-align:center">'
+        '<span></span><button id="A" data-trace="A">A</button><span></span>'
+        '<span>╱</span><span></span><span>╲</span>'
+        '<button id="B" data-trace="B">B</button><span></span><button id="C" data-trace="C">C</button>'
+        '<span>╲</span><span></span><span>╱</span>'
+        '<span></span><button id="D" data-trace="D">D</button></div>'),
+        "function read(action){return action}",
+        "宿主已画好菱形无向图，点击节点提交单个大写字母 A、B、C 或 D。",
+    ),
+}
+
+
+async def compose_hosted(instruction: str, mode: str, complete: Callable[[list[dict[str, str]]], Awaitable[str]]) -> str:
+    """实验专用。固定入口与可重绘展示区分离，不从模型回执选模式。"""
+    if not isinstance(instruction, str) or not instruction.strip() or mode not in _INTERACTIONS:
+        raise ValueError("宿主缺少任务或交互约定")
+    controls, reader, contract = _INTERACTIONS[mode]
+    prompt = (
+        instruction + contract
+        + "仅返回 JSON 对象，唯一字段 script 为纯 JS 源码字符串，无 script 标签。"
+        "顶层定义 const initial 初态、纯函数 applyInput(state,input) 返回新状态、render(state) "
+        "仅渲染到 document.querySelector('#view')，内容适配手机，包含变化原因。"
+        "宿主管理控件、事件、index、inputs、回退复位与初次渲染。不要定义 read、绑定事件或主动执行。"
+        "不访问网络、存储、父窗口。使用纯数据状态，代码简洁。"
+    )
+    reply = parse_reply(await complete([{"role": "user", "content": prompt}]))
+    if not isinstance(reply, dict) or set(reply) != {"script"}:
+        raise ValueError("只接受展示脚本")
+    script = reply["script"]
+    if not isinstance(script, str) or not script.strip() or re.search(r"<\s*/?\s*script\b", script, re.IGNORECASE):
+        raise ValueError("无效的展示脚本")
+    source = (
+        '@playTrace:read\n<style>button{min-height:44px;min-width:44px}#view{overflow-wrap:anywhere}</style>'
+        + controls
+        + '<button id="back">回退</button><button id="reset">复位</button><div id="view"></div>'
+        + '<script>' + reader + '\n' + script + '\n</script>'
+    )
+    expected = tuple(
+        (tag.upper(), key) for tag, key in re.findall(r'<(button|input) id="([^"]+)"', controls)
+    ) + (("BUTTON", "back"), ("BUTTON", "reset"))
+    html, _ = await _prepare_interactive(source, read_contract=True, expected_controls=expected)
+    return html
