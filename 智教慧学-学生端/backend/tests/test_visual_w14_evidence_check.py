@@ -1,0 +1,127 @@
+"""合成断点和隔离执行替身，不联网，不访问学生记录。"""
+
+import asyncio
+import json
+from unittest.mock import AsyncMock
+
+import pytest
+
+from tools import visual_w14_evidence_check as check
+
+TARGET = {"stack": [3, 1], "min": 1}
+CASES = {"弹出": (["P 3", "P 1", "P 1", "O"], TARGET)}
+
+
+def rows():
+    return [
+        {
+            "name": "弹出",
+            "width": width,
+            "ok": True,
+            "matched": True,
+            "mismatches": [],
+            "layout": {
+                "text": "弹出后最小值仍为 1",
+                "clipped": [],
+                "obscured": [],
+                "overflow": False,
+            },
+        }
+        for width in [960, 360, 390, 768]
+    ]
+
+
+def test_reference_requires_every_step(monkeypatch):
+    run = AsyncMock(return_value=[[TARGET, TARGET]])
+    monkeypatch.setattr(check.pipeline, "isolated_report", run)
+    ops = [["P 1", "O"]]
+    with pytest.raises(check.ReferenceRejected, match="第1组第2步"):
+        asyncio.run(
+            check.checked_reference("code", ops, [[TARGET, {"stack": [], "min": None}]])
+        )
+    run.assert_awaited_once_with({"program": "code", "inputs": ops}, reference=True)
+
+
+@pytest.mark.parametrize(
+    "invalid", [[], {}, [[None]], [[{"min": True}]], [[{"min": 1.0}]]]
+)
+def test_reference_failure_is_not_a_page_error(monkeypatch, invalid):
+    monkeypatch.setattr(
+        check.pipeline, "isolated_report", AsyncMock(return_value=invalid)
+    )
+    with pytest.raises(check.ReferenceRejected):
+        asyncio.run(check.checked_reference("code", [["M"]], [[{"min": 1}]]))
+
+
+def test_blind_input_excludes_expected_and_state():
+    data = rows()
+    data[0]["trace"] = [{"snapshot": "私有状态"}]
+    blind = check.collect(data, CASES)[0].blind()
+    assert blind == {"operations": CASES["弹出"][0], "text": "弹出后最小值仍为 1"}
+
+
+@pytest.mark.parametrize(
+    "change", ["missing", "duplicate", "clipped", "blank", "failed", "wrong_case"]
+)
+def test_invalid_evidence_stops(change):
+    data = rows()
+    if change == "missing":
+        data.pop()
+    elif change == "duplicate":
+        data[-1] = data[0]
+    elif change == "clipped":
+        data[-1]["layout"]["clipped"] = ["按钮"]
+    elif change == "blank":
+        data[-1]["layout"]["text"] = " "
+    elif change == "failed":
+        data[-1]["matched"] = False
+    else:
+        data[-1]["name"] = "别页"
+    with pytest.raises(check.pipeline.VerificationUnavailable):
+        check.collect(data, CASES)
+
+
+def test_verdict_is_bound_to_page():
+    observation = check.collect(rows(), CASES)[0]
+    reply = {"values": TARGET, "quote": "最小值仍为 1", "verdict": "一致"}
+    assert check.assess(observation, reply) == "consistent"
+    assert check.assess(observation, dict(reply, verdict="矛盾")) == "teaching_review"
+    assert (
+        check.assess(observation, dict(reply, quote="另一页", verdict="矛盾"))
+        == "incomplete"
+    )
+    assert check.assess(observation, dict(reply, values={"min": 1})) == "incomplete"
+    assert (
+        check.assess(observation, dict(reply, values=dict(TARGET, min=True)))
+        == "incomplete"
+    )
+    assert (
+        check.assess(observation, dict(reply, values=dict(TARGET, min=3)))
+        == "value_review"
+    )
+
+
+def test_duplicate_key():
+    assert check.parse_reply(json.dumps(TARGET)) == TARGET
+    with pytest.raises(ValueError):
+        check.parse_reply('{"a":{"x":1,"x":2}}')
+
+
+def test_batch_binds_input_and_checks_ids():
+    one = check.collect(rows(), CASES)[0]
+    two = check.Observation("另一页", 360, "最小值已改变", TARGET, ("M",))
+    observations = {"a": one, "b": two}
+    sent = {key: item.blind() for key, item in observations.items()}
+    row = {"values": TARGET, "quote": "仍为 1", "verdict": "一致"}
+    raw = json.dumps({"b": row, "a": row})
+    assert check.assess_batch(observations, sent, raw) == {
+        "a": "consistent",
+        "b": "incomplete",
+    }
+    with pytest.raises(ValueError):
+        check.assess_batch(observations, sent, json.dumps({"a": row}))
+    with pytest.raises(ValueError):
+        check.assess_batch(observations, {"a": two.blind(), "b": one.blind()}, raw)
+    sent["a"]["operations"].append("不在原记录中的操作")
+    with pytest.raises(ValueError):
+        check.assess_batch(observations, sent, raw)

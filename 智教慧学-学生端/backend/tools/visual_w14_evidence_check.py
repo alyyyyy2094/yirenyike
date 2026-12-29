@@ -1,0 +1,171 @@
+"""四宽合成工作台实验：先校准参考，再逐页核对证据。仅诊断，不决定发布或修复。"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+from app.services import visual_pipeline as pipeline
+
+
+class ReferenceRejected(ValueError):
+    """参考与独立用例冲突，不归因给应用。"""
+
+
+def _valid_row(row):
+    return (
+        isinstance(row, dict)
+        and bool(row)
+        and all(
+            type(key) is str
+            and key
+            and (
+                value is None
+                or type(value) is int
+                or isinstance(value, list)
+                and all(type(x) is int for x in value)
+            )
+            for key, value in row.items()
+        )
+    )
+
+
+async def checked_reference(program, sequences, oracle):
+    """每条轨迹的每一步都与独立预期比对，先校验全组再交付结果。"""
+    if not isinstance(program, str) or not program.strip() or len(program) > 12000:
+        raise ReferenceRejected("参考源码无效")
+    if not isinstance(sequences, list) or not 1 <= len(sequences) <= 8:
+        raise ReferenceRejected("参考输入数量无效")
+    if not isinstance(oracle, list) or len(oracle) != len(sequences):
+        raise ReferenceRejected("缺少独立预期")
+    for ops, expected in zip(sequences, oracle):
+        if (
+            not isinstance(ops, list)
+            or not 1 <= len(ops) <= 255
+            or not all(isinstance(op, str) and len(op) <= 64 for op in ops)
+            or not isinstance(expected, list)
+            or len(expected) != len(ops)
+            or not all(_valid_row(row) for row in expected)
+        ):
+            raise ReferenceRejected("输入与预期未对齐")
+    outputs = await pipeline.isolated_report(
+        {"program": program, "inputs": sequences}, reference=True
+    )
+    if not isinstance(outputs, list) or len(outputs) != len(sequences):
+        raise ReferenceRejected("参考执行无有效结果")
+    for i, (actual, expected) in enumerate(zip(outputs, oracle), 1):
+        if not isinstance(actual, list) or len(actual) != len(expected):
+            raise ReferenceRejected("参考未覆盖全部步骤")
+        for j, (row, target) in enumerate(zip(actual, expected), 1):
+            if not _valid_row(row) or row != target:
+                raise ReferenceRejected(f"参考冲突：第{i}组第{j}步")
+    return outputs
+
+
+@dataclass(frozen=True)
+class Observation:
+    name: str
+    width: int
+    text: str
+    expected: dict
+    operations: tuple[str, ...]
+
+    def blind(self):
+        # 来源标识与独立预期留在宿主；不传测试真值、内部状态或其他页面。
+        return {"operations": list(self.operations), "text": self.text}
+
+
+def collect(rows, checkpoints):
+    """检查每一宽度的操作与布局，拒绝用重复行凑齐缺失证据。"""
+    widths = (360, 390, 768, 960)
+    if not checkpoints or not isinstance(rows, list):
+        raise pipeline.VerificationUnavailable("缺少验证断点")
+    pending = {(name, width) for name in checkpoints for width in widths}
+    observations = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise pipeline.VerificationUnavailable("浏览器行无效")
+        name, width = row.get("name"), row.get("width")
+        if (
+            not isinstance(name, str)
+            or type(width) is not int
+            or (name, width) not in pending
+        ):
+            raise pipeline.VerificationUnavailable("断点重复或来源不明")
+        pending.remove((name, width))
+        layout = row.get("layout")
+        if (
+            row.get("ok") is not True
+            or row.get("matched") is not True
+            or row.get("mismatches") != []
+            or not isinstance(layout, dict)
+            or layout.get("clipped") != []
+            or layout.get("obscured") != []
+            or layout.get("overflow") is not False
+            or not isinstance(layout.get("text"), str)
+            or not layout["text"].strip()
+        ):
+            raise pipeline.VerificationUnavailable("操作或可见内容证据不足")
+        ops, target = checkpoints[name]
+        if (
+            not _valid_row(target)
+            or not ops
+            or not all(isinstance(op, str) for op in ops)
+        ):
+            raise ReferenceRejected("断点没有可核对的预期或操作")
+        observations.append(
+            Observation(name, width, layout["text"], target, tuple(ops))
+        )
+    if pending:
+        raise pipeline.VerificationUnavailable("断点缺失")
+    return observations
+
+
+def parse_reply(raw):
+    """避免同名字段被后值静默覆盖。"""
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("重复字段")
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def assess(observation, reply):
+    """引用属本页只证明文字存在。疑似矛盾必须另行核对，不自动修复。"""
+    if not isinstance(reply, dict) or set(reply) != {"values", "quote", "verdict"}:
+        return "incomplete"
+    values, quote, verdict = reply["values"], reply["quote"], reply["verdict"]
+    if (
+        not _valid_row(values)
+        or values.keys() != observation.expected.keys()
+        or verdict not in ("一致", "矛盾")
+        or not isinstance(quote, str)
+        or not quote.strip()
+        or quote not in observation.text
+    ):
+        return "incomplete"
+    if values != observation.expected:
+        return "value_review"
+    if verdict == "矛盾":
+        return "teaching_review"
+    return "consistent"
+
+
+def assess_batch(observations, sent, raw):
+    """按宿主给定的编号、操作和原文绑定回执，不依赖模型返回顺序。"""
+    if not isinstance(observations, dict) or not observations:
+        raise ValueError("缺少送审对象")
+    if not isinstance(sent, dict) or sent.keys() != observations.keys():
+        raise ValueError("送审编号不完整")
+    reply = parse_reply(raw)
+    if not isinstance(reply, dict) or reply.keys() != observations.keys():
+        raise ValueError("回执编号不完整")
+    statuses = {}
+    for key, item in observations.items():
+        if sent[key] != item.blind():
+            raise ValueError("送审操作或页面与证据不符")
+        statuses[key] = assess(item, reply[key])
+    return statuses
