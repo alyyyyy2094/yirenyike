@@ -75,8 +75,9 @@ for (const width of [390,1366]) test('实验宿主实际交互、历史恢复、
   await expect(frame.locator('output')).toHaveText('4')
   await lab.getByText('收藏',{exact:true}).click()
   await expect.poll(()=>favorite).toEqual({version:1,favorite:true})
+  page.once('dialog',dialog=>dialog.accept())
   await lab.getByText('恢复为新版').click()
-  await expect(lab.locator('strong')).toContainText('v3')
+  await expect(lab.getByText('操作实验 · v3',{exact:true})).toBeVisible()
 })
 
 for(const [kind,path,label,id] of [
@@ -192,4 +193,51 @@ test('明确要求流程图时文字未返回就发起实验且不重复提交',
   try{await expect.poll(()=>jobs).toBe(1)}finally{release()}
   await expect(page.locator('.lab iframe')).toHaveCount(1)
   expect(jobs).toBe(1)
+})
+
+test('未保存的实验在刷新前提示，保存成功后解除',async({page})=>{
+  let release!:()=>void
+  const hold=new Promise<void>(resolve=>{release=resolve})
+  let writing=false
+  await mockApi(page,{
+    '/practice/wrong-records/grouped':{1:{course_name:'数据结构',records:[{do_id:35,question_id:15,question_description:'何为树'}]}},
+    [root+'/preferences']:prefs,
+    [root]:{items:[]},
+    [root+'/jobs']:{job_id:'j'},
+    [root+'/jobs/j']:{status:'ready',slots:[slot]},
+    [root+'/a1/versions/1']:detail,
+    [root+'/a1/versions/1/state']:async(route:Route)=>{
+      writing=true
+      await hold
+      await route.fulfill({json:{revision:2}})
+    },
+  })
+  await page.goto('/student/practice?tab=records')
+  const lab=page.locator('.lab')
+  await lab.getByText('对照纠错').click()
+  await lab.getByText('新建实验').click()
+  const frame=lab.frameLocator('iframe')
+  await expect(frame.locator('output')).toHaveText('3')
+  const blocked=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})))
+  expect(await blocked()).toBe(false)
+  await page.evaluate(()=>{
+    window.addEventListener('message',e=>{
+      if(e.data?.type==='stateChanged'){
+        document.body.dataset.leaveGuard=String(!window.dispatchEvent(new Event('beforeunload',{cancelable:true})))
+      }
+    })
+  })
+  try{
+    await frame.getByText('增加').click()
+    await expect.poll(()=>writing).toBe(true)
+    expect(await page.locator('body').getAttribute('data-leave-guard')).toBe('true')
+    expect(await blocked()).toBe(true)
+    const dialog=page.waitForEvent('dialog',{timeout:3000})
+    await page.evaluate(()=>{setTimeout(()=>location.reload(),0)})
+    const warning=await dialog
+    await warning.dismiss()
+    expect(warning.type()).toBe('beforeunload')
+    await expect(frame.locator('output')).toHaveText('4')
+  }finally{release()}
+  await expect.poll(blocked).toBe(false)
 })

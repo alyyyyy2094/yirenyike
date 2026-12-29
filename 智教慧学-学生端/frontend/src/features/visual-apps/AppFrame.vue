@@ -100,6 +100,13 @@ async function explain(){
     if(active&&!props.disabled&&!destroyed.value&&isCurrentAccount(session))response.value=start!==observation?'操作状态已改变，请重新提问。':'未能解释当前状态，请检查同步状态后重试。'
   }finally{asking.value=false}
 }
+function guardUnsaved(event:BeforeUnloadEvent){
+  if(!active||destroyed.value||!isCurrentAccount(session))return
+  if(sync.pending===undefined&&!sync.saving&&!sync.inConflict)return
+  // 浏览器不会等待异步写入，提示用户留在当前页，避免重复提交。
+  event.preventDefault()
+  event.returnValue=true
+}
 function save(){
   if(!active||destroyed.value||props.disabled||!isCurrentAccount(session))return
   void flush().catch(()=>{})
@@ -190,6 +197,7 @@ onMounted(()=>{
   })
   window.addEventListener('message',receive)
   window.addEventListener('blur',save)
+  window.addEventListener('beforeunload',guardUnsaved)
   document.addEventListener('visibilitychange',visibility)
   motionQuery?.addEventListener?.('change',syncMotion)
   theme=new MutationObserver(syncTheme)
@@ -210,6 +218,7 @@ onBeforeUnmount(()=>{
   motionQuery?.removeEventListener?.('change',syncMotion)
   window.removeEventListener('message',receive)
   window.removeEventListener('blur',save)
+  window.removeEventListener('beforeunload',guardUnsaved)
   document.removeEventListener('visibilitychange',visibility)
 })
 </script>
