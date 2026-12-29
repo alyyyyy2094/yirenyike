@@ -442,3 +442,52 @@ async def plan_and_select(run_plan, transport) -> tuple[dict, str]:
     if mode is None or not isinstance(validated, dict):
         raise ValueError("缺少完整规划回执")
     return validated, mode
+
+
+async def compose_success_history(
+    instruction: str,
+    validated: dict,
+    mode: str,
+    complete: Callable[[list[dict[str, str]]], Awaitable[str]],
+) -> str:
+    """仅用于撤销成功操作的自定义实验。生成结果须再经浏览器独验，不直接发布。"""
+    if mode != "custom" or not isinstance(instruction, str) or not instruction.strip():
+        raise ValueError("缺少自定义生成需求")
+    if not isinstance(validated, dict):
+        raise TypeError("缺少已校验的规划")
+    intent, plan = validated.get("intent"), validated.get("plan")
+    if not isinstance(intent, dict) or intent.get("original") != instruction:
+        raise ValueError("需求与规划来源不符")
+    if not isinstance(plan, dict) or plan.get("needed") is not True or plan.get("clarification"):
+        raise ValueError("规划未就绪")
+    slots = plan.get("slots")
+    if not isinstance(slots, list) or len(slots) != 1 or not isinstance(slots[0], dict):
+        raise ValueError("仅支持单个交互槽")
+    slot = slots[0]
+    if slot.get("delivery") not in {"canvas", "component"} or not slot.get("required_actions"):
+        raise ValueError("需要可操作的计划")
+    brief = {
+        "需求": instruction, "约定": intent["convention"],
+        "操作": slot["required_actions"], "排除": intent["excluded"],
+    }
+    system = (
+        "生成手机可用的数据结构互动教学应用。只返回 JSON 对象，唯一字段 html 为本地页面片段，"
+        "含 style、界面和末尾 script，不含文档标签、meta、form、外链或网络存储、父窗口、eval。"
+        "自主管理交互。按钮用独立 id 和脚本绑定，勿用内联事件。用户输入按纯文本显示。"
+        "宿主提供 LearningUI。初次立即渲染，初始、操作及恢复后均调用 LearningUI.stateChanged(state)，"
+        "state 为完整纯 JSON 对象，含 index（可撤销的成功操作数）、可恢复历史和当前状态，"
+        "总量不超过16 KiB，超限拒绝本次操作并提示。LearningUI.on('restore',s=>{...}) 恢复并重绘、"
+        "上报相同快照。无效操作只提示，不占成功历史。回退只撤销上一次成功操作，复位清空历史。"
+        "无需等待 init，不用 playTrace。"
+    )
+    reply = parse_reply(await complete([
+        {"role": "system", "content": system},
+        {"role": "user", "content": json.dumps(brief, ensure_ascii=False)},
+    ]))
+    if not isinstance(reply, dict) or set(reply) != {"html"} or not isinstance(reply["html"], str):
+        raise ValueError("自定义片段格式无效")
+    html = reply["html"]
+    if html.lstrip().startswith("@playTrace:") or pipeline.bundle_trace(html) != html:
+        raise ValueError("自定义片段不可切换协议")
+    pipeline.check_html(html)
+    return html

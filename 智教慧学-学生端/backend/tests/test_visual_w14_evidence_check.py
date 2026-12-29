@@ -436,3 +436,58 @@ def test_contradictory_clarification_is_never_silently_removed():
     data["interaction"] = None
     raw, _ = check.separate_interaction(json.dumps(data))
     assert json.loads(raw)["plan"]["clarification"] == "无需澄清"
+
+
+def custom_plan():
+    return {
+        "intent": {"original": "操作", "convention": "只撤销成功操作", "excluded": []},
+        "plan": {
+            "needed": True, "clarification": "",
+            "slots": [{
+                "delivery": "canvas", "required_actions": ["取货"],
+                "acceptance": [{"check": "隐藏的独立预期"}],
+            }],
+        },
+    }
+
+
+def test_custom_branch_keeps_checks_out_of_prompt():
+    complete = AsyncMock(return_value='{"html":"<button>取货</button>"}')
+    html = asyncio.run(check.compose_success_history("操作", custom_plan(), "custom", complete))
+    assert html == "<button>取货</button>"
+    messages = complete.await_args.args[0]
+    assert "隐藏的独立预期" not in str(messages)
+    assert json.loads(messages[1]["content"])["约定"] == "只撤销成功操作"
+    assert complete.await_count == 1
+
+
+@pytest.mark.parametrize("mode,question", [
+    ("custom", "另一需求"), ("clarify", "操作"), ("text", "操作"), ("deque", "操作"),
+])
+def test_custom_branch_rejects_wrong_source_or_mode(mode, question):
+    complete = AsyncMock()
+    with pytest.raises(ValueError):
+        asyncio.run(check.compose_success_history(question, custom_plan(), mode, complete))
+    complete.assert_not_awaited()
+
+
+@pytest.mark.parametrize("change", [
+    {"needed": False}, {"clarification": "确认"}, {"slots": []},
+    {"slots": [{"delivery": "static"}]}, {"slots": [{}, {}]},
+])
+def test_custom_branch_rejects_ineligible_plan(change):
+    plan = custom_plan()
+    plan["plan"].update(change)
+    complete = AsyncMock()
+    with pytest.raises(ValueError):
+        asyncio.run(check.compose_success_history("操作", plan, "custom", complete))
+    complete.assert_not_awaited()
+
+
+@pytest.mark.parametrize("answer", [
+    '{"html":"<meta>"}', '{"html":"@playTrace:read"}', '{"html":"<iframe></iframe>"}',
+    '{"html":"a","html":"b"}', '{"html":"a","mode":"custom"}', '{"html":null}',
+])
+def test_custom_branch_rejects_unsafe_or_ambiguous_fragment(answer):
+    with pytest.raises((ValueError, check.pipeline.FragmentRejected)):
+        asyncio.run(check.compose_success_history("操作", custom_plan(), "custom", AsyncMock(return_value=answer)))
