@@ -15,7 +15,7 @@ from tools.visual_w14_evidence_check import (
     assess_batch,
     checked_reference,
     collect,
-    prepare_interactive,
+    compose_read,
 )
 
 ROOT = Path(__file__).resolve().parents[2] / "tmp/w14-iterate-10b"
@@ -27,8 +27,9 @@ FILES = (
     "mapping.json",
     "readout/live/frozen.json",
     "readout/live/result.json",
+    "page/live/frozen.json",
 )
-DIGEST = "2f5dd028746973eb8c0862f838fb9a44be5e533389f7fbf252f5eceaf0b410b7"
+DIGEST = "0b6e8081e10597467d10dbeaa6a4010c74cf6a0f86cda633bd8a6f8c9034a989"
 TASK = "我在学最小栈，做个中文手机实验台。初始空，逐条输入 P n 压入整数（-9到9）、O 弹出、M 查询最小值。展示从底到顶的全部元素、当前最小值和本步解释，特别让我看懂重复最小值弹出一次后为什么仍然保留。空栈弹出、空栈查询、非法命令要说明原因且不改变栈。可以回退和复位。"
 
 
@@ -57,10 +58,13 @@ async def exercise(monkeypatch, files):
         nonlocal snap
         assert payload["instruction"] == TASK
         await progress("composing")
-        # 本次生成前已约定逐条输入。保留首次初态缺失，另验宿主补入口后的副本。
-        h, adapted = await prepare_interactive(
-            result("page")["html"], read_contract=True
-        )
+
+        async def replay(messages):
+            # 连同宿主约定与原始指令逐字核对，禁止借用其他请求的回执。
+            assert messages == files["page/live/frozen.json"]["body"]["messages"]
+            return files["page/live/result.json"]["answer"]
+
+        h, adapted = await compose_read(payload["instruction"], replay)
         assert adapted
         await progress("validating")
         tests = files["reference_check.json"]

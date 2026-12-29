@@ -139,7 +139,7 @@ def test_no_inferred_or_duplicate_entry(monkeypatch, contract, source):
     inspect = AsyncMock(return_value={"controls": [{"id": "next"}], "initial": None})
     monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
     with pytest.raises(check.pipeline.VerificationUnavailable):
-        asyncio.run(check.prepare_interactive(source, read_contract=contract))
+        asyncio.run(check._prepare_interactive(source, read_contract=contract))
     assert inspect.await_count == 1
 
 
@@ -150,17 +150,17 @@ def test_host_entry_requires_new_browser_evidence(monkeypatch):
     monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
     source = "<div>交互片段</div>"
     candidate, changed = asyncio.run(
-        check.prepare_interactive(source, read_contract=True)
+        check._prepare_interactive(source, read_contract=True)
     )
     assert changed and candidate == check.pipeline.bundle_trace(
         "@playTrace:read\n" + source
     )
-    assert asyncio.run(check.prepare_interactive(source, read_contract=True)) == (
+    assert asyncio.run(check._prepare_interactive(source, read_contract=True)) == (
         source,
         False,
     )
     with pytest.raises(check.pipeline.VerificationUnavailable):
-        asyncio.run(check.prepare_interactive(source, read_contract=True))
+        asyncio.run(check._prepare_interactive(source, read_contract=True))
     assert inspect.await_count == 5
 
 
@@ -172,5 +172,35 @@ def test_collection_failure_does_not_trigger_reassembly(monkeypatch, report):
     inspect = AsyncMock(return_value=report)
     monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
     with pytest.raises(check.pipeline.VerificationUnavailable):
-        asyncio.run(check.prepare_interactive("<div>页面</div>", read_contract=True))
+        asyncio.run(check._prepare_interactive("<div>页面</div>", read_contract=True))
     assert inspect.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"html":"x","read_contract":true}',
+        '{"html":"x","html":"y"}',
+        '{"html":"@playTrace:batch\\n<div>页面</div>"}',
+        '{"html":null}',
+        "{}",
+    ],
+)
+def test_reply_cannot_change_host_mode(monkeypatch, raw):
+    inspect = AsyncMock()
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    with pytest.raises(ValueError):
+        asyncio.run(check.compose_read("实验", AsyncMock(return_value=raw)))
+    inspect.assert_not_awaited()
+
+
+def test_compose_read_binds_message_before_missing_header_retry(monkeypatch):
+    absent = {"controls": [{"id": "next"}], "initial": None}
+    inspect = AsyncMock(side_effect=[absent, dict(absent, initial={"index": 0})])
+    monkeypatch.setattr(check.pipeline, "inspect_browser", inspect)
+    complete = AsyncMock(return_value=json.dumps({"html": "<div>片段</div>"}))
+    _, changed = asyncio.run(check.compose_read("演示入栈", complete))
+    assert changed and complete.await_count == 1 and inspect.await_count == 2
+    (message,) = complete.await_args.args[0]
+    assert message["content"].startswith("演示入栈 ")
+    assert "首行独占 @playTrace:read" in message["content"]

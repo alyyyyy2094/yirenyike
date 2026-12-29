@@ -3,12 +3,43 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from app.services import visual_pipeline as pipeline
 
+_READ_REQUIREMENTS = (
+    " 仅返回JSON对象，唯一键html，值为完整本地HTML片段字符串。"
+    "首行独占 @playTrace:read 后换行写片段，含style和末尾script，不用外链存储网络iframe父窗口eval或整页标签。"
+    "input#arg，按钮#next #back #reset 由宿主绑定推进回退复位，勿禁用，#view包含教学输出。"
+    "脚本顶层定义const initial初始状态和函数read()读取原始字符串，纯函数applyInput(state,input)返回新状态，"
+    "render(state)渲染。宿主自动调用、重放并管理index和inputs，不要自行绑定点击或调用playTrace。"
+    "状态字段自主设计。文字清楚，代码紧凑。"
+)
 
-async def prepare_interactive(
+
+async def compose_read(
+    instruction: str, complete: Callable[[list[dict[str, str]]], Awaitable[str]]
+) -> tuple[str, bool]:
+    """宿主预选逐条输入，直接消费此次调用的回复。预算和用量由传输侧负责。"""
+    if not isinstance(instruction, str) or not instruction.strip():
+        raise ValueError("缺少生成需求")
+    messages = [{"role": "user", "content": instruction + _READ_REQUIREMENTS}]
+    response = parse_reply(await complete(messages))
+    if not isinstance(response, dict) or set(response) != {"html"}:
+        raise ValueError("制品只能包含页面片段")
+    html = response["html"]
+    if not isinstance(html, str) or not html.strip():
+        raise ValueError("页面片段无效")
+    if (
+        html.lstrip().startswith("@playTrace:")
+        and html.lstrip().splitlines()[0].rstrip() != "@playTrace:read"
+    ):
+        raise ValueError("制品声明与宿主模式不符")
+    return await _prepare_interactive(html, read_contract=True)
+
+
+async def _prepare_interactive(
     html: str, *, read_contract: bool = False
 ) -> tuple[str, bool]:
     """仅在宿主事先指定逐条输入且发现明确缺失初态时尝试补入口。"""
