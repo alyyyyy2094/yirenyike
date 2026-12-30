@@ -1053,3 +1053,49 @@ async def _failure_receipt(mp, fault, category, stage):
             response = await env.client.get(f"/a/jobs/{jid}{suffix}")
             assert response.status_code == 200
             assert all(key not in response.text for key in ("failure_detail", category, "PRIVATE"))
+
+
+def test_review_budget_block_is_private_and_does_not_bill(monkeypatch):
+    asyncio.run(_review_budget_block(monkeypatch))
+
+
+async def _review_budget_block(mp):
+    from test_visual_pipeline_budget import install_static_browser, plan_result, product_result, slot_def
+
+    phases = []
+
+    generate = pipeline.generate
+
+    async def strict(payload, progress):
+        return await generate(payload, progress, strict_experiment=True)
+
+    async def post(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        phases.append(phase)
+        if phase == "plan":
+            return plan_result([slot_def("s1", risk="low")], dict(prompt_tokens=6, completion_tokens=2))
+        assert phase == "compose"
+        return product_result(payload, dict(prompt_tokens=61000, completion_tokens=19000))
+
+    async with environment(mp, strict) as env:
+        mp.setattr(pipeline, "time", env.clock)
+        mp.setattr(pipeline.PlanningClient, "_post", post)
+        mp.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", "a")
+        install_static_browser(mp)
+        jid = await submit(env.client, body("review-budget"))
+        assert await store.run_one()
+        state = await read_state(env.session, jid)
+        assert state["status"] == "failed" and state["version_count"] == 0
+        assert phases == ["plan", "compose"]
+        limits = [e["budget_limit"] for e in state["events"] if "budget_limit" in e]
+        assert len(limits) == 1
+        limit = limits[0]
+        assert (limit["phase"], limit["reason"]) == ("review", "tokens_insufficient")
+        assert limit["tokens_left"] == 19992 < limit["estimate_tokens"]
+        last = usage_entries(state["events"])[-1]
+        assert last["pending"] == 0 and last["usage"]["tokens"] == limit["tokens_used"] == 80008
+        assert last["usage"]["calls"] == limit["calls_used"] == 2
+        for suffix in ("", "/events"):
+            response = await env.client.get(f"/a/jobs/{jid}{suffix}")
+            assert response.status_code == 200
+            assert "budget_limit" not in response.text and "tokens_insufficient" not in response.text

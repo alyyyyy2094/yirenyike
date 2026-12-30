@@ -222,13 +222,26 @@ async def run_one():
                     row.events[-1]["failure_detail"] = diagnostic
                 await db.commit()
 
+        async def record_budget(report):
+            # 预算门在发送前即可停止，单独记录原因，不伪造调用或结算事件。
+            from app.services.visual_review_budget import budget_event
+            detail = budget_event(**report)
+            async with async_session() as db:
+                row = await db.scalar(select(Job).filter_by(
+                    id=jid, stu_id=uid, generation=generation).with_for_update())
+                if not lease_valid(row):
+                    raise TimeoutError
+                event(row, row.status)
+                row.events[-1]["budget_limit"] = detail
+                await db.commit()
+
         # 仅接受同一任务上一代的内部规划，不信任请求体中的同名字段。
         resume = {"job": jid}
         if generation == 2:
             resume["prior"] = next((e["resume_plan"] for e in reversed(job.events)
                                     if "resume_plan" in e), None)
         payload.update(usage=usage, record_usage=record_usage, deadline=job.deadline,
-                       _plan_resume=resume, record_failure_usage=record_usage)
+                       _plan_resume=resume, record_failure_usage=record_usage, on_budget=record_budget)
 
         async def progress(stage):
             if stage not in ACTIVE:
