@@ -63,6 +63,9 @@ def detail(app, v, full=True):
 
 
 def event(job, stage, code=None):
+    # 规划仅在租约可重领期间保留，不向终态任务追加私有内容。
+    if stage not in ACTIVE and any("resume_plan" in e for e in job.events):
+        job.events = [{k: v for k, v in e.items() if k != "resume_plan"} for e in job.events]
     job.status = stage
     job.events = [*job.events, dict(seq=len(job.events)+1, stage=stage,
                                     code=code, elapsed_ms=int((time()-job.created)*1000))]
@@ -182,7 +185,7 @@ async def run_one():
         if not job:
             return False
         usage, pending = budget(job)
-        if pending:
+        if pending or usage.get("unknown_calls"):
             event(job, "failed", "unsettled_usage")
             await db.commit()
             return True
@@ -216,7 +219,13 @@ async def run_one():
                 row.events[-1].update(usage=counts, pending=inflight+delta)
                 await db.commit()
 
-        payload.update(usage=usage, record_usage=record_usage, deadline=job.deadline)
+        # 仅接受同一任务上一代的内部规划，不信任请求体中的同名字段。
+        resume = {"job": jid}
+        if generation == 2:
+            resume["prior"] = next((e["resume_plan"] for e in reversed(job.events)
+                                    if "resume_plan" in e), None)
+        payload.update(usage=usage, record_usage=record_usage, deadline=job.deadline,
+                       _plan_resume=resume)
 
         async def progress(stage):
             if stage not in ACTIVE:
@@ -228,6 +237,8 @@ async def run_one():
                     raise TimeoutError
                 if row.status != stage:
                     event(row, stage)
+                    if stage == "composing" and generation == 1 and "verified" in resume:
+                        row.events[-1]["resume_plan"] = resume["verified"]
                     await db.commit()
 
         task = asyncio.create_task(generate(payload, progress))

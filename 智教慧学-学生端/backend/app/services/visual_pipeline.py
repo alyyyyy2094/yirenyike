@@ -1284,7 +1284,17 @@ async def generate(payload, progress=None, *, strict_experiment=False):
         return result
 
     await stage("planning")
-    if fixed_cases is not None:
+    resume = payload.get("_plan_resume") if fresh_workspace and not strict_experiment else None
+    prior = resume.get("prior") if resume else None
+    if resume:
+        # 绑定完整来源、账号、有效指令、偏好与本轮证据。协议变更时升级版本。
+        binding = digest(["workspace-plan-v1", resume["job"], route, base])
+    if prior:
+        if (prior.get("binding") != binding or prior.get("digest") != digest(prior.get("plan"))
+                or usage.get("unknown_calls") or not usage.get("plan_calls")):
+            raise EvidenceIncomplete("规划恢复条件已变化，停止重领")
+        plan = copy.deepcopy(prior["plan"])
+    elif fixed_cases is not None:
         plan = visual_spec_cases.spec_plan(spec, experiment_contract["topic"])
         plan["plan"]["slots"][0]["acceptance"] = [
             {"id": item["id"], "check": item["check"]} for item in spec["acceptance"]
@@ -1322,6 +1332,9 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             slots[i], plan_changes[slot["id"]] = await check_plan(
                 call, plan["intent"], slot, payload.get("on_plan_conflict"))
     plan_hash = digest(plan)
+    if (resume and not prior and len(slots) == 1 and slots[0].get("risk") == "low"
+            and not usage.get("unknown_calls") and len(json.dumps(plan).encode()) <= 65536):
+        resume["verified"] = dict(binding=binding, digest=plan_hash, plan=copy.deepcopy(plan))
 
     repair_limit = 3 if any(slot.get("risk") == "high" for slot in slots) else 2
     if strict_experiment:

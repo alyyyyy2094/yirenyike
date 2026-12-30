@@ -887,3 +887,85 @@ async def _cross_account(monkeypatch):
                       expected_head=1))).status_code == 404
         env.user["id"] = 1
         assert (await env.client.get(f"/a/{app_id}/versions/1")).status_code == 200
+
+
+@pytest.mark.parametrize("change", ["none", "after_compose", "preferences", "unknown", "corrupt", "route"])
+def test_resume_plan_after_worker_loss(monkeypatch, change):
+    asyncio.run(_resume_plan(monkeypatch, change))
+
+
+async def _resume_plan(mp, change):
+    from test_visual_pipeline_budget import (
+        install_static_browser, plan_result, product_result, review_result, slot_def,
+    )
+
+    phases = []
+    entered = asyncio.Event()
+    generate = pipeline.generate
+
+    async def interrupt(payload, progress):
+        async def stage(name):
+            await progress(name)
+            stop_at = "validating" if change == "after_compose" else "composing"
+            if name == stop_at and not entered.is_set():
+                entered.set()
+                await asyncio.Event().wait()
+        return await generate(payload, stage)
+
+    async def post(self, path, payload, **kwargs):
+        phase = path.rsplit("/", 1)[-1]
+        phases.append(phase)
+        cost = dict(prompt_tokens=6, completion_tokens=2)
+        if phase == "plan":
+            return plan_result([slot_def("s1", risk="low")], cost, {"required": ["私有规划哨兵"]})
+        if phase == "compose":
+            assert payload["intent"]["required"] == ["私有规划哨兵"]
+            return product_result(payload, cost)
+        assert phase == "review"
+        return review_result("pass", "c", cost)
+
+    async def enrich(db, uid, payload):
+        if entered.is_set() and change == "preferences":
+            payload["preferences"] = {"motion": "reduce"}
+
+    async with environment(mp, interrupt) as env:
+        mp.setattr(visual_sources, "enrich", enrich)
+        mp.setattr(pipeline, "time", env.clock)
+        mp.setattr(pipeline.PlanningClient, "_post", post)
+        mp.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+        install_static_browser(mp)
+        jid = await submit(env.client, body("resume-plan", source={"kind": "workspace", "id": "turn"}))
+        worker = asyncio.create_task(store.run_one())
+        try:
+            await asyncio.wait_for(entered.wait(), 3)
+            stream = await env.client.get(f"/a/jobs/{jid}/events")
+            assert stream.status_code == 200 and "resume_plan" not in stream.text
+        finally:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+        async with env.session() as db:
+            job = await db.get(Job, jid)
+            events = copy.deepcopy(job.events)
+            saved = next(e["resume_plan"] for e in events if "resume_plan" in e)
+            if change == "corrupt":
+                saved["plan"]["intent"]["required"] = []
+            if change == "unknown":
+                for e in events:
+                    if "usage" in e:
+                        e["usage"]["unknown_calls"] = 1
+            job.events = events
+            await db.commit()
+        if change == "route":
+            mp.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", "a")
+        env.clock.advance(31)
+        assert await store.run_one()
+        state = await read_state(env.session, jid)
+        assert all("resume_plan" not in e for e in state["events"])
+        if change in ("none", "after_compose"):
+            compositions = 2 if change == "after_compose" else 1
+            assert phases == ["plan"] + ["compose"] * compositions + ["review"]
+            assert state["status"] == "ready" and state["version_count"] == 1
+            assert usage_entries(state["events"])[-1]["usage"]["tokens"] == 8 * len(phases)
+        else:
+            assert state["status"] == "failed" and state["version_count"] == 0
+            assert phases == ["plan"]
