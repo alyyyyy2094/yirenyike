@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 
 from app.services.planning_client import (
-    _VISUAL_TOKEN_MAX, _visual_invalid_reason, _visual_invalid_usage,
+    _VISUAL_TOKEN_MAX, _visual_failure, _visual_invalid_reason, _visual_invalid_usage,
 )
 
 
@@ -18,16 +18,6 @@ def _unique(pairs):
     if len(obj) != len(pairs):
         raise ValueError("重复字段")
     return obj
-
-
-def _failure(headers):
-    values = headers.get_list("X-Visual-Failure")
-    if len(values) == 1 and re.fullmatch(
-        r"MODEL_(?:BUSY|TIMEOUT|UNAVAILABLE|INCOMPLETE|RESPONSE_INVALID|"
-        r"RESPONSE_TOO_LARGE|EMPTY_OUTPUT|HTTP_[345][0-9]{2})", values[0]
-    ):
-        return values[0]
-    return "UNCLASSIFIED"
 
 
 def _usage(counts):
@@ -99,7 +89,7 @@ def collect(response: httpx.Response | None, *, limit: int) -> dict:
         headers = response.headers
         failure = "UNCLASSIFIED"
         if "X-Visual-Error" not in headers:
-            failure = _failure(headers)
+            failure = _visual_failure(headers)
             if failure == "MODEL_TIMEOUT":
                 stages = headers.get_list("X-Visual-Timeout-Stage")
                 if len(stages) == 1 and stages[0] in ("connect", "write", "read", "pool"):

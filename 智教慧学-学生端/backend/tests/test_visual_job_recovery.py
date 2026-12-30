@@ -994,3 +994,62 @@ async def _resume_plan(mp, change):
             assert state["status"] == "failed" and state["version_count"] == 0
             assert phases == (["plan", "compose"] if after_compose else ["plan"])
             assert not browser_calls
+
+
+@pytest.mark.parametrize("fault,category,stage", [
+    ("connect", "MODEL_TIMEOUT", "connect"),
+    ("read", "MODEL_TIMEOUT", "read"),
+    ("spoof", "MODEL_TIMEOUT", None),
+    ("duplicate", "UNCLASSIFIED", None),
+    ("private", "UNCLASSIFIED", None),
+    ("limit", "MODEL_HTTP_429", None),
+    ("truncated", "MODEL_INCOMPLETE", None),
+    ("agent_timeout", "AGENT_TIMEOUT", None),
+    ("agent_limit", "AGENT_HTTP_429", None),
+])
+def test_private_failure_receipt(monkeypatch, fault, category, stage):
+    asyncio.run(_failure_receipt(monkeypatch, fault, category, stage))
+
+
+async def _failure_receipt(mp, fault, category, stage):
+    import httpx
+    from app.services import planning_client
+
+    calls = []
+
+    def respond(request):
+        calls.append(request.url.path)
+        if fault == "agent_timeout":
+            raise httpx.ReadTimeout("PRIVATE", request=request)
+        code = {"limit": "MODEL_HTTP_429", "truncated": "MODEL_INCOMPLETE",
+                "private": "MODEL_HTTP_401PRIVATE"}.get(fault, "MODEL_TIMEOUT")
+        headers = [("X-Visual-Failure", code), ("X-Visual-Timeout-Stage", stage or "PRIVATE"),
+                   ("X-Visual-Prompt-Tokens", "13"), ("X-Visual-Completion-Tokens", "5")]
+        if fault == "duplicate":
+            headers.append(("X-Visual-Failure", "MODEL_TIMEOUT"))
+        return httpx.Response(429 if fault == "agent_limit" else 503, headers=headers, text="PRIVATE")
+
+    async with environment(mp, pipeline.generate) as env, httpx.AsyncClient(
+        transport=httpx.MockTransport(respond)
+    ) as client:
+        mp.setattr(pipeline, "time", env.clock)
+        mp.setattr(planning_client, "_shared_client", client)
+        mp.setattr(planning_client.settings, "PLANNING_AGENT_URL", "http://offline-agent")
+        jid = await submit(env.client, body("failure-receipt"))
+        assert await store.run_one()
+        state = await read_state(env.session, jid)
+        assert state["status"] == "failed" and calls == ["/visual-apps/plan"]
+        receipts = [e for e in state["events"] if "failure_detail" in e]
+        assert len(receipts) == 1
+        receipt = receipts[0]
+        expected = dict(category=category, phase="plan")
+        if stage:
+            expected["timeout_stage"] = stage
+        assert receipt["failure_detail"] == expected and receipt["pending"] == 0
+        assert receipt["usage"]["tokens"] == (18 if fault == "truncated" else 0)
+        assert receipt["usage"].get("unknown_calls", 0) == int(fault != "truncated")
+        assert "PRIVATE" not in str(state["events"])
+        for suffix in ("", "/events"):
+            response = await env.client.get(f"/a/jobs/{jid}{suffix}")
+            assert response.status_code == 200
+            assert all(key not in response.text for key in ("failure_detail", category, "PRIVATE"))

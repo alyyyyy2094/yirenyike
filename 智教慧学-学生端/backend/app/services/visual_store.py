@@ -206,7 +206,7 @@ async def run_one():
             from app.services.visual_sources import enrich
             payload = await prepare(db, uid, job.payload)
             await enrich(db, uid, payload)
-        async def record_usage(current, delta):
+        async def record_usage(current, delta, diagnostic=None):
             async with async_session() as db:
                 row = await db.scalar(select(Job).filter_by(
                     id=jid, stu_id=uid, generation=generation).with_for_update())
@@ -217,6 +217,9 @@ async def run_one():
                 counts = {k: max(previous.get(k, 0), current.get(k, 0)) for k in previous.keys() | current.keys()}
                 event(row, row.status)
                 row.events[-1].update(usage=counts, pending=inflight+delta)
+                if diagnostic:
+                    # 仅保存内部固定分类，不记录请求、原始响应和异常文本。
+                    row.events[-1]["failure_detail"] = diagnostic
                 await db.commit()
 
         # 仅接受同一任务上一代的内部规划，不信任请求体中的同名字段。
@@ -225,7 +228,7 @@ async def run_one():
             resume["prior"] = next((e["resume_plan"] for e in reversed(job.events)
                                     if "resume_plan" in e), None)
         payload.update(usage=usage, record_usage=record_usage, deadline=job.deadline,
-                       _plan_resume=resume)
+                       _plan_resume=resume, record_failure_usage=record_usage)
 
         async def progress(stage):
             if stage not in ACTIVE:

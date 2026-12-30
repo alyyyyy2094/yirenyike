@@ -1,5 +1,6 @@
 """向受服务令牌保护的独立 Agent 发可信委托；模型凭据留在 Agent 环境。"""
 import json
+import re
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -108,6 +109,16 @@ def _visual_token_value(response: httpx.Response, name: str):
     return value
 
 
+def _visual_failure(headers):
+    values = headers.get_list("X-Visual-Failure")
+    if len(values) == 1 and re.fullmatch(
+        r"MODEL_(?:BUSY|TIMEOUT|UNAVAILABLE|INCOMPLETE|RESPONSE_INVALID|"
+        r"RESPONSE_TOO_LARGE|EMPTY_OUTPUT|HTTP_[345][0-9]{2})", values[0]
+    ):
+        return values[0]
+    return "UNCLASSIFIED"
+
+
 def _visual_invalid_usage(response: httpx.Response):
     usage = {}
     for key, name in (("prompt_tokens", "X-Visual-Prompt-Tokens"),
@@ -176,17 +187,26 @@ class PlanningClient:
                         reason=reason,
                         contract_detail=_visual_invalid_contract(response, path, reason),
                     )
-                if (response.status_code == 503 and path.startswith("/visual-apps/")
-                        and "X-Visual-Error" not in response.headers
-                        and response.headers.get("X-Visual-Failure") in {
-                            "MODEL_INCOMPLETE", "MODEL_EMPTY_OUTPUT", "MODEL_RESPONSE_INVALID"}):
+                if response.status_code == 503 and path.startswith("/visual-apps/"):
                     error = HTTPException(503, f"{label}连接失败或响应异常，未采纳任何业务操作")
-                    error.usage = _visual_invalid_usage(response)
+                    headers = response.headers
+                    code = _visual_failure(headers) if "X-Visual-Error" not in headers else "UNCLASSIFIED"
+                    error.visual_failure = {"category": code}
+                    stages = headers.get_list("X-Visual-Timeout-Stage")
+                    if code == "MODEL_TIMEOUT" and len(stages) == 1 and stages[0] in ("connect", "write", "read", "pool"):
+                        error.visual_failure["timeout_stage"] = stages[0]
+                    if code in {"MODEL_INCOMPLETE", "MODEL_EMPTY_OUTPUT", "MODEL_RESPONSE_INVALID"}:
+                        error.usage = _visual_invalid_usage(response)
                     raise error
                 if response.status_code == 429 and path.startswith("/visual-apps/"):
-                    raise HTTPException(429, "教学应用调用受限，请稍后重试")
+                    error = HTTPException(429, "教学应用调用受限，请稍后重试")
+                    error.visual_failure = {"category": "AGENT_HTTP_429"}
+                    raise error
                 if response.status_code in (401, 403):
-                    raise HTTPException(response.status_code, "Agent 委托鉴权失败，已停止本次建议")
+                    error = HTTPException(response.status_code, "Agent 委托鉴权失败，已停止本次建议")
+                    if path.startswith("/visual-apps/"):
+                        error.visual_failure = {"category": "AGENT_AUTH"}
+                    raise error
                 if response.status_code != 200 or len(response.content) > max_bytes:
                     raise ValueError("响应不可用")
                 result = response.json()
@@ -200,8 +220,14 @@ class PlanningClient:
                 return result
         except HTTPException:
             raise
-        except (httpx.HTTPError, ValueError, TypeError):
-            raise HTTPException(503, f"{label}连接失败或响应异常，未采纳任何业务操作") from None
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            error = HTTPException(503, f"{label}连接失败或响应异常，未采纳任何业务操作")
+            if path.startswith("/visual-apps/"):
+                category = ("AGENT_TIMEOUT" if isinstance(exc, httpx.TimeoutException)
+                            else "AGENT_TRANSPORT" if isinstance(exc, httpx.HTTPError)
+                            else "AGENT_RESPONSE_INVALID")
+                error.visual_failure = {"category": category}
+            raise error from None
 
     async def choose_learning_tool(self, payload):
         return await self._post(

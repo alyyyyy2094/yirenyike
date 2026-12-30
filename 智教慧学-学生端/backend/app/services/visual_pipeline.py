@@ -1227,6 +1227,7 @@ async def generate(payload, progress=None, *, strict_experiment=False):
         cost = None
         cancelled = False
         failure = None
+        diagnostic = None
         try:
             result = await client._post("/visual-apps/" + phase, request,
                                         student=uid, timeout=min(150, max(0.001, timeout_seconds)),
@@ -1240,7 +1241,9 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             # 已收到非法响应时仍按服务端回报的真实用量记账，随后保留原异常。
             cost = getattr(exc, "usage", None)
             failure = exc
+            diagnostic = {"category": "INVALID_OUTPUT"}
         except HTTPException as exc:
+            diagnostic = getattr(exc, "visual_failure", None)
             # 客户端只从受认可的模型失败回执提取用量，普通任务也须结算已知部分。
             cost = getattr(exc, "usage", None)
             raise
@@ -1266,7 +1269,10 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             elif not cancelled:
                 phase_ratios[phase] = review_budget.observed_ratio(
                     phase_ratios.get(phase), estimate, known["prompt_tokens"], known["completion_tokens"])
-            await account(0 if cancelled else -1)
+            if diagnostic and payload.get("record_failure_usage"):
+                await payload["record_failure_usage"](dict(usage), -1, dict(phase=phase, **diagnostic))
+            else:
+                await account(0 if cancelled else -1)
         if strict_experiment and usage.get("unknown_calls"):
             await fail_budget(phase, "unknown_usage", "模型用量不完整", estimate=predicted)
         if strict_experiment and usage["tokens"] == review_budget.TOKEN_LIMIT:
