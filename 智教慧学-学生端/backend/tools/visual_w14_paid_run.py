@@ -217,6 +217,8 @@ async def execute_manifest(manifest: dict[str, Any], worker: Any, *, mode: str) 
                 batch_stop = "infrastructure_event"
             elif outcome["unknown_tokens"] is None or result["unknown"] or result["inflight"] or result["unknown_calls"]:
                 batch_stop = "unknown_partial"
+            elif outcome.get("message_code") in ("model_incomplete", "model_empty_output", "model_response_invalid"):
+                batch_stop = "model_response_rejected"
             elif outcome["failure_class"] == "budget_exhausted":
                 batch_stop = "per_task_budget"
             elif outcome["repairs"] and outcome["status"] == "failed":
@@ -636,6 +638,13 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
             usage_holder.clear()
             usage_holder.update(copy.deepcopy(current))
             usage_holder["inflight"] = inflight
+            state.pop("failure_stage", None)
+
+    async def record_failure_usage(current, delta, detail):
+        await record_usage(current, delta)
+        if detail.get("phase") in ("plan", "plan_check", "compose", "tests", "reference",
+                                    "recount", "review", "repair"):
+            state["failure_stage"] = detail["phase"]
 
     async def capture_evidence(slot_id, event):
         if isinstance(event, dict):
@@ -658,6 +667,7 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
 
     payload = copy.deepcopy(task["request"])
     payload.update(
+        record_failure_usage=record_failure_usage,
         record_usage=record_usage, on_evidence=capture_evidence,
         on_discovery=on_discovery, on_budget=on_budget,
     )
@@ -721,6 +731,18 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
             failure_class = "infrastructure_error"
             infra = True
             message_code = "verification_unavailable" if cls == "VerificationUnavailable" else "infrastructure_error"
+            detail = getattr(exc, "visual_failure", None)
+            category = detail.get("category") if isinstance(detail, dict) else None
+            if cls == "HTTPException" and category in (
+                "MODEL_INCOMPLETE", "MODEL_EMPTY_OUTPUT", "MODEL_RESPONSE_INVALID"
+            ):
+                # 模型拒收回执也可能带完整用量。保留停批，不将其误标为网络故障。
+                failure_class = "invalid_output"
+                message_code = category.lower()
+                infra = False
+            elif category == "MODEL_TIMEOUT":
+                stage = detail.get("timeout_stage")
+                message_code = "model_timeout" + ("_" + stage if stage in ("connect", "write", "read", "pool") else "")
         elif cls in {"RegressionBlocked", "OracleConflict", "ReferenceConflict", "RepeatedArtifact",
                      "ActionFailure", "InvalidVisualOutput", "ValueError"}:
             failure_class = "invalid_output" if cls == "InvalidVisualOutput" else "pipeline_stop"
@@ -748,6 +770,8 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
     finally:
         settings.VISUAL_EXPERIMENT_ROUTE = original_route
     outcome["audit_rounds"] = [e["audit"] for e in state["events"] if e.get("audit")]
+    if outcome["status"] != "ready" and not outcome.get("stage"):
+        outcome["stage"] = state.get("failure_stage")
     outcome["inflight"] = usage_holder.get("inflight", 0)
     outcome["unknown_calls"] = usage_holder.get("unknown_calls", 0)
     if outcome["inflight"] or outcome["unknown_calls"]:

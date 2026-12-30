@@ -183,3 +183,34 @@ def test_paid_ready_preserves_only_audit_counts_pending_independent_grading(monk
     assert [item["verified_case_count"] for item in result["audit_rounds"]] == [1, 2]
     assert "禁止外传" not in json.dumps(report, ensure_ascii=False)
     assert paid_run._audit_counts({"mismatch_audit": {"reference": {}}}) is None
+
+
+@pytest.mark.parametrize("category,unknown,stop", [
+    ("MODEL_INCOMPLETE", 0, "model_response_rejected"),
+    ("MODEL_EMPTY_OUTPUT", 0, "model_response_rejected"),
+    ("MODEL_RESPONSE_INVALID", 1, "unknown_partial"),
+    ("MODEL_TIMEOUT", 1, "infrastructure_event"),
+])
+def test_paid_failure_receipt_keeps_cost_and_stops(monkeypatch, category, unknown, stop):
+    from fastapi import HTTPException
+    from app.services import visual_pipeline as pipeline
+
+    async def generate(payload, **kwargs):
+        usage = dict(calls=3, tokens=40303, repairs=0, supplements=0, unknown_calls=unknown)
+        await payload["record_usage"](dict(calls=3, tokens=11545), 1)
+        detail = dict(category=category, timeout_stage="read", private="不可外传")
+        await payload["record_failure_usage"](usage, -1, dict(phase="compose", **detail))
+        exc = HTTPException(503, "不可外传")
+        exc.visual_failure = detail
+        raise exc
+
+    monkeypatch.setattr(pipeline, "generate", generate)
+    report = asyncio.run(paid_run.execute_manifest(
+        _small_manifest(_manifest()["tasks"][:2]), paid_run._paid_worker, mode="paid"))
+    assert report["started"] == 1 and report["batch_stop"] == stop
+    assert report["totals"]["tokens"] == 40303
+    assert report["totals"]["unknown_tokens"] == (None if unknown else 0)
+    assert report["tasks"][0]["failure_stage"] == "compose"
+    assert report["tasks"][0]["inflight"] == 0
+    assert report["logs"][0]["message_code"] == ("model_timeout_read" if category == "MODEL_TIMEOUT" else category.lower())
+    assert "不可外传" not in json.dumps(report, ensure_ascii=False)
