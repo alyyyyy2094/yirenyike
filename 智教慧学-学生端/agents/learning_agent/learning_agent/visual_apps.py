@@ -856,6 +856,8 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
         [{"role": "system", "content": prompt},
          {"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}],
         max_tokens=settings.visual_max_output_tokens,
+        # 浏览器验收后可能需要重新建连。仅为教学应用留出冷连接时间，不重发请求。
+        connect_seconds=min(15.0, settings.visual_timeout_seconds),
         thinking=True, timeout_seconds=settings.visual_timeout_seconds, retries=0,
     )
     try:

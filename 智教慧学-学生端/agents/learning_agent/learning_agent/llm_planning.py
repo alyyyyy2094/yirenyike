@@ -321,6 +321,7 @@ class DeepSeekTransport:
                        temperature: float | None = None,
                        max_tokens: int | None = None,
                        timeout_seconds: float | None = None,
+                       connect_seconds: float = 5.0,
                        retries: int | None = None, thinking: bool = False) -> Completion:
         prompt_sha256 = _prompt_sha256(messages)
         # 共享 provider 复用连接；测试或单次调用仍可注入 client。
@@ -336,7 +337,7 @@ class DeepSeekTransport:
                         headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
                         json=self._request_body(messages, stream=False, temperature=temperature,
                                                 max_tokens=max_tokens, thinking=thinking),
-                        timeout=httpx.Timeout(connect=5.0, read=timeout_seconds or self.settings.timeout_seconds,
+                        timeout=httpx.Timeout(connect=connect_seconds, read=timeout_seconds or self.settings.timeout_seconds,
                                               write=10.0, pool=5.0),
                         follow_redirects=False,
                     )

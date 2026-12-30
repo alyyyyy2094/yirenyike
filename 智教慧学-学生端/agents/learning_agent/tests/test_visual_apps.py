@@ -38,8 +38,27 @@ class VisualApps(unittest.IsolatedAsyncioTestCase):
             if code == 200:
                 self.assertNotIn("student_id", model.call_args.args[0][1]["content"])
                 self.assertEqual(model.call_args.kwargs["retries"], 0)
+                self.assertEqual(model.call_args.kwargs["connect_seconds"], 15.0)
                 self.assertEqual(response.json()["usage"]["completion_tokens"], 20)
             return response.json()
+
+    async def test_visual_connection_window_does_not_change_other_calls(self):
+        from learning_agent.llm_planning import DeepSeekTransport
+
+        seen = []
+
+        def respond(request):
+            seen.append(request.extensions["timeout"])
+            return httpx.Response(200, json={
+                "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}],
+                "usage": {"prompt_tokens": 3, "completion_tokens": 2},
+            })
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            transport = DeepSeekTransport(ModelSettings(api_key=SecretStr("offline")), client)
+            await transport.complete([], timeout_seconds=120, connect_seconds=15, retries=0)
+            await transport.complete([], timeout_seconds=120, retries=0)
+        self.assertEqual([(t["connect"], t["read"]) for t in seen], [(15, 120), (5, 120)])
 
     async def test_transport_error_is_not_a_model_format_error(self):
         with patch("learning_agent.visual_apps.DeepSeekTransport.complete", side_effect=ValueError("连接异常")):

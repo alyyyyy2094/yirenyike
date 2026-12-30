@@ -44,6 +44,10 @@ _FORBIDDEN = re.compile(
 )
 
 
+# HTTP 读取限制只约束相邻数据块，整个委托另受任务剩余时间约束。
+_AGENT_WALL_SECONDS = 150
+
+
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -1234,11 +1238,17 @@ async def generate(payload, progress=None, *, strict_experiment=False, extended_
         cancelled = False
         failure = None
         diagnostic = None
+        wall = min(_AGENT_WALL_SECONDS, max(0.001, remaining()))
+        timer = asyncio.timeout(wall)
         try:
-            result = await client._post("/visual-apps/" + phase, request,
-                                        student=uid, timeout=min(150, max(0.001, timeout_seconds)),
-                                        max_bytes=240000, label="教学应用")
+            async with timer:
+                result = await client._post("/visual-apps/" + phase, request,
+                                            student=uid, timeout=wall,
+                                            max_bytes=240000, label="教学应用")
             cost = result.pop("usage", None)
+        except TimeoutError:
+            diagnostic = {"category": "AGENT_DEADLINE" if timer.expired() else "DELEGATION_TIMEOUT"}
+            raise
         except asyncio.CancelledError:
             # 本地取消不能证明远端停止，保留在途标记，阻止重领后重复计费。
             cancelled = True

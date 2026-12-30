@@ -1005,6 +1005,8 @@ async def _resume_plan(mp, change):
     ("limit", "MODEL_HTTP_429", None),
     ("truncated", "MODEL_INCOMPLETE", None),
     ("agent_timeout", "AGENT_TIMEOUT", None),
+    ("wall", "AGENT_DEADLINE", None),
+    ("inner", "DELEGATION_TIMEOUT", None),
     ("agent_limit", "AGENT_HTTP_429", None),
 ])
 def test_private_failure_receipt(monkeypatch, fault, category, stage):
@@ -1017,8 +1019,15 @@ async def _failure_receipt(mp, fault, category, stage):
 
     calls = []
 
-    def respond(request):
+    if fault == "wall":
+        mp.setattr(pipeline, "_AGENT_WALL_SECONDS", 0.05)
+
+    async def respond(request):
         calls.append(request.url.path)
+        if fault == "wall":
+            await asyncio.sleep(1)
+        if fault == "inner":
+            raise TimeoutError("PRIVATE")
         if fault == "agent_timeout":
             raise httpx.ReadTimeout("PRIVATE", request=request)
         code = {"limit": "MODEL_HTTP_429", "truncated": "MODEL_INCOMPLETE",
