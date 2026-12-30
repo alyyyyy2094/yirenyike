@@ -819,3 +819,45 @@ def test_deadline_tight_boundary(monkeypatch, clock, remaining_seconds, outcome)
     )
     assert expected["calls"] == 3
     assert final["tokens"] == 12 + 8 + 6 == 26
+
+
+@pytest.mark.parametrize("extended,spent,accepted", [
+    (False, 110000, False),
+    (True, 110000, True),
+    (True, 180000, False),
+])
+def test_extended_workspace_budget_is_per_call(monkeypatch, clock, extended, spent, accepted):
+    monkeypatch.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+    install_static_browser(monkeypatch)
+    cost = dict(prompt_tokens=7, completion_tokens=3)
+
+    def handler(phase, payload, timeout):
+        if phase == "plan":
+            return plan_result([slot_def("s")], cost)
+        if phase == "compose":
+            return product_result(payload, cost)
+        assert phase == "review"
+        return review_result("pass", "c", cost)
+
+    model = FakeModel(handler).install(monkeypatch)
+    request = payload_for(mode="explicit", source={"kind": "workspace", "id": "synthetic"},
+                          usage=dict(calls=3, tokens=spent, repairs=0), extended_workspace_budget=True)
+    run = pipeline.generate(request, strict_experiment=True, extended_workspace_budget=extended)
+    if accepted:
+        result = asyncio.run(run)
+        assert result[0]["verification"]["usage"]["tokens"] == spent + 30
+    else:
+        with pytest.raises(pipeline.BudgetExceeded):
+            asyncio.run(run)
+        assert not model.calls
+    assert pipeline.review_budget.TOKEN_LIMIT == 100000
+
+
+@pytest.mark.parametrize("route,strict,source", [
+    ("a", True, "workspace"), ("c", False, "workspace"), ("c", True, "wrong"),
+])
+def test_extended_budget_rejects_other_routes(monkeypatch, route, strict, source):
+    monkeypatch.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", route)
+    request = payload_for(mode="explicit", source={"kind": source, "id": "synthetic"})
+    with pytest.raises(ValueError, match="扩展预算"):
+        asyncio.run(pipeline.generate(request, strict_experiment=strict, extended_workspace_budget=True))

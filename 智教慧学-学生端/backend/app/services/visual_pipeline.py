@@ -986,7 +986,7 @@ def tests_retry_issues(reason):
     return [hint + _TESTS_RETRY_GENERIC if hint else _TESTS_RETRY_GENERIC]
 
 
-async def generate(payload, progress=None, *, strict_experiment=False):
+async def generate(payload, progress=None, *, strict_experiment=False, extended_workspace_budget=False):
     route = experiment_routes.current_route()
     c_preflight = None
     experiment_contract = None
@@ -1000,6 +1000,12 @@ async def generate(payload, progress=None, *, strict_experiment=False):
         and not any(k.startswith("experiment_") for k in (*payload, *payload["context"]))
     )
     open_workspace = route == "c" and fresh_workspace
+    # 仅由受控实验入口显式选择，不能通过学生请求、上下文或旧批次自动提额。
+    token_limit = review_budget.TOKEN_LIMIT
+    if extended_workspace_budget:
+        if not (extended_workspace_budget is True and strict_experiment is True and open_workspace):
+            raise ValueError("扩展预算仅限严格的新建工作台 C 实验")
+        token_limit = review_budget.WORKSPACE_EXPERIMENT_TOKEN_LIMIT
     if route == "c" and not open_workspace:
         spec = payload.get("experiment_spec")
         actions = payload.get("experiment_actions")
@@ -1151,7 +1157,7 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             estimate_tokens=max(0, estimate),
             reserve_tokens=max(0, reserve),
             calls_left=(max(0, review_budget.CALL_LIMIT - used_calls) if calls_left is None else calls_left),
-            tokens_left=(max(0, review_budget.TOKEN_LIMIT - used_tokens - uncertain_tokens - max(0, reserved))
+            tokens_left=(max(0, token_limit - used_tokens - uncertain_tokens - max(0, reserved))
                          if tokens_left is None else tokens_left),
             seconds_left=(max(0, int(remaining())) if seconds_left is None else seconds_left),
         )
@@ -1213,7 +1219,7 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             await fail_budget(phase, "calls_exhausted", "调用预算耗尽",
                               estimate=predicted, reserve=future_tokens)
         if (usage["tokens"] + uncertain_tokens + reserved + predicted + future_tokens
-                > review_budget.TOKEN_LIMIT):
+                > token_limit):
             await fail_budget(phase, "tokens_insufficient", "调用预算耗尽",
                               estimate=predicted, reserve=future_tokens)
         reserved += estimate
@@ -1275,9 +1281,9 @@ async def generate(payload, progress=None, *, strict_experiment=False):
                 await account(0 if cancelled else -1)
         if strict_experiment and usage.get("unknown_calls"):
             await fail_budget(phase, "unknown_usage", "模型用量不完整", estimate=predicted)
-        if strict_experiment and usage["tokens"] == review_budget.TOKEN_LIMIT:
+        if strict_experiment and usage["tokens"] == token_limit:
             await fail_budget(phase, "tokens_insufficient", "用量达到预算", estimate=predicted)
-        if usage["tokens"] > review_budget.TOKEN_LIMIT:
+        if usage["tokens"] > token_limit:
             await fail_budget(phase, "usage_exceeded", "用量超过预算",
                               estimate=predicted, reserve=future_tokens)
         if failure is not None:
@@ -1570,7 +1576,7 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             other_tokens = sum(int(value) for value in other_holds.values())
             obs = dict(phase=phase, **data)
             budget = dict(calls_left=max(0, review_budget.CALL_LIMIT-usage["calls"]-others),
-                          tokens_left=max(0, review_budget.TOKEN_LIMIT-usage["tokens"]-uncertain_tokens-reserved-other_tokens),
+                          tokens_left=max(0, token_limit-usage["tokens"]-uncertain_tokens-reserved-other_tokens),
                           seconds_left=max(0, int(remaining())),
                           repairs_left=max(0, repair_limit-usage["repairs"]),
                           supplements_left=int(not supplemental),
@@ -2160,7 +2166,7 @@ async def generate(payload, progress=None, *, strict_experiment=False):
                 isinstance(result, HTTPException) and result.status_code == 429):
             raise result
     good = [r for r in results if isinstance(r, dict)]
-    if usage["tokens"] > 100000:
+    if usage["tokens"] > token_limit:
         raise BudgetExceeded("用量超过预算")
     if not good:
         raise ValueError("无可安全发布的制品") from results[0]
