@@ -18,6 +18,21 @@ const motionQuery=typeof window!=='undefined'&&typeof window.matchMedia==='funct
 const allowMessage=messageBudget()
 let received=0, ready=false, loaded=false, restored=false
 let restoreTimer:number|undefined
+const interactive=ref(false)
+let revealFrame=0, revealTimer:number|undefined
+
+function reveal(){
+  cancelAnimationFrame(revealFrame)
+  clearTimeout(revealTimer)
+  if(active&&!destroyed.value)interactive.value=true
+}
+function resizeFrame(value:number){
+  height.value=Math.min(740,Math.max(240,value))
+  if(interactive.value)return
+  // 等宿主高度更新并完成一次绘制，避免首次点击落到正在移动的框架外壳。
+  cancelAnimationFrame(revealFrame)
+  revealFrame=requestAnimationFrame(()=>{revealFrame=requestAnimationFrame(reveal)})
+}
 let active=true
 let observation=0, invalidSnapshot=false
 function invalidateAnswer(){
@@ -138,6 +153,7 @@ function receive(e:MessageEvent){
   if(!allowMessage(performance.now()))return stop('消息过于频繁，已停止实验。')
   if(d.type==='ready'&&!ready){
     ready=true
+    revealTimer=window.setTimeout(reveal,1000)
     send('init',{version})
     syncTheme()
     syncMotion()
@@ -153,7 +169,7 @@ function receive(e:MessageEvent){
     }
     playback()
   }else if(d.type==='error')stop('实验执行异常，请重新生成。')
-  else if(ready&&d.type==='resize'&&Number.isFinite(d.payload))height.value=Math.min(740,Math.max(240,d.payload))
+  else if(ready&&d.type==='resize'&&Number.isFinite(d.payload))resizeFrame(d.payload)
   else if((!state||(ready&&restored))&&d.type==='stateChanged'){
     invalidateAnswer()
     const accepted=sync.enqueue(d.payload)
@@ -213,6 +229,8 @@ onBeforeUnmount(()=>{
   save()
   send('dispose')
   active=false
+  cancelAnimationFrame(revealFrame)
+  clearTimeout(revealTimer)
   clearTimeout(restoreTimer)
   restoreTimer=undefined
   sync.dispose()
@@ -235,7 +253,8 @@ onBeforeUnmount(()=>{
       <button v-if="conflict && !destroyed" type="button" :disabled="recovering" @click="recover">{{recovering?'正在读取最新状态…':'放弃本地修改并读取最新状态'}}</button>
     </div>
     <iframe v-if="!destroyed" ref="frame" sandbox="allow-scripts" referrerpolicy="no-referrer"
-      :title="detail.title" :srcdoc="src" :style="{height:height+'px'}" @load="onLoad" />
+      :title="detail.title" :srcdoc="src" :inert="!interactive"
+      :style="{height:height+'px',visibility:interactive?'visible':'hidden'}" @load="onLoad" />
     <section v-if="!destroyed" class="explanation">
       <div v-if="suggestion">
         实验建议提问「{{suggestion}}」

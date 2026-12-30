@@ -251,3 +251,35 @@ test('未保存的实验在刷新前提示，保存成功后解除',async({page}
   await page.locator('a.brand:visible').first().click()
   await expect(page).toHaveURL(/student\/home/)
 })
+
+test('手机实验首次增高后可直接点击底部按钮',async({page})=>{
+  await page.setViewportSize({width:390,height:840})
+  const html=`<div style="height:475px">从栈顶取出一本书</div>
+    <button id="take">取出</button><output id="answer">等待操作</output>
+    <script>document.getElementById('take').onclick=()=>{
+      document.getElementById('answer').textContent='已取出 C'
+      LearningUI.stateChanged({count:1})
+    }</script>`
+  let saved
+  await mockApi(page,{
+    '/practice/wrong-records/grouped':{1:{course_name:'数据结构',records:[{do_id:35,question_id:15,question_description:'何为栈'}]}},
+    [root+'/preferences']:prefs,
+    [root]:{items:[]},
+    [root+'/jobs']:{job_id:'j'},
+    [root+'/jobs/j']:{status:'ready',slots:[slot]},
+    [root+'/a1/versions/1']:{...detail,state:null,artifact:{...detail.artifact,html}},
+    [root+'/a1/versions/1/state']:async(route:Route)=>{
+      saved=route.request().postDataJSON().snapshot
+      await route.fulfill({json:{revision:1}})
+    },
+  })
+  await page.goto('/student/practice?tab=records')
+  const lab=page.locator('.lab')
+  await lab.getByText('对照纠错').click()
+  await lab.getByText('新建实验').click()
+  const frame=lab.frameLocator('iframe')
+  await frame.locator('#take').click()
+  await expect(frame.locator('output')).toHaveText('已取出 C')
+  await expect.poll(()=>saved).toEqual({count:1})
+  expect(await lab.locator('iframe').evaluate(el=>el.clientHeight)).toBeGreaterThan(475)
+})
