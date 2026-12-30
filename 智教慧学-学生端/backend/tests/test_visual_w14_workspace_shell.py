@@ -13,11 +13,12 @@ from test_visual_w14_cross_mutation import ROOT, compare, pipeline
 
 @pytest.mark.skipif(os.getenv("W14_WORKSPACE_SHELL") != "1", reason="需本机回执与隔离浏览器")
 @pytest.mark.parametrize("interrupt", [False, True], ids=["normal", "reclaimed"])
-def test_workspace_shell(monkeypatch, interrupt):
-    asyncio.run(replay(monkeypatch, interrupt))
+@pytest.mark.parametrize("delivery", ["canvas", "steps"])
+def test_workspace_shell(monkeypatch, interrupt, delivery):
+    asyncio.run(replay(monkeypatch, interrupt, delivery))
 
 
-async def replay(mp, interrupt):
+async def replay(mp, interrupt, delivery):
     raw = (ROOT / "tree/reply.json").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == "174496efeaaad8373bfb8ae57f23b9a48fc58f23e64fc1d47223e7c8679cc1ce"
     fragment = json.loads(json.loads(raw)["answer"])["html"]
@@ -28,7 +29,7 @@ async def replay(mp, interrupt):
     steps[3]["expected"] = {"index": 2, "root": dict(v=5, l=dict(v=2, l=None, r=None), r=None)}
     root = dict(v=5, l=dict(v=2, l=None, r=dict(v=4, l=None, r=None)), r=dict(v=8, l=None, r=None))
     cases = [dict(name="插入", steps=steps, expected={"index": 4, "root": root})]
-    handler, repairs = base_handler(slot_def("s1", state_schema="lesson.tree.v1", risk="low"), cases, product_title="树实验")
+    handler, repairs = base_handler(slot_def("s1", delivery=delivery, state_schema="lesson.tree.v1", risk="low"), cases, product_title="树实验")
     snapshots = []
 
     def respond(phase, payload):
@@ -37,6 +38,7 @@ async def replay(mp, interrupt):
             # 模拟已结算的规划；缺少计数时重领必须被阻断。
             result["usage"] = {"prompt_tokens": 8, "completion_tokens": 3}
         if phase == "compose":
+            assert payload["context"]["experiment_control_protocol"] == "playTrace"
             result["html"] = fragment
             result["snapshot_fields"] = {
                 "root": dict(kind="object", nullable=True, meaning="树根及子树"),

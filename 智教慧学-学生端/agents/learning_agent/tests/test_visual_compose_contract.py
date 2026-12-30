@@ -132,6 +132,18 @@ class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
             )
         return exc, transport, joined
 
+    async def test_steps_trace_protocol(self):
+        for delivery in ("steps", "component", "static"):
+            for phase in ("compose", "repair"):
+                product = dict(title="合成操作实验", html=HTML, snapshot_fields={})
+                extra = {} if phase == "compose" else dict(artifact=product, issues={"error": "按钮反馈不清晰"})
+                request = make_request(mode="explicit", source={"kind": "workspace"},
+                                       context={"experiment_control_protocol": "playTrace"},
+                                       slot=dict(SLOT, delivery=delivery), **extra)
+                transport = ScriptedTransport(dict(product, html=HTML.replace("就绪", "准备就绪")))
+                await run_app(settings(), phase, request, transport=transport)
+                self.assertEqual("@controls" in transport.prompts[0], delivery == "steps")
+
     async def test_trace_messages(self):
         options = dict(mode="explicit", source={"kind": "workspace"},
                        context={"experiment_control_protocol": "playTrace"})

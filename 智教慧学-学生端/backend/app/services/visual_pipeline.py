@@ -90,7 +90,7 @@ class FragmentGuard(HTMLParser):
 
 def _open_trace_slot(slot):
     schema = slot.get("state_schema")
-    return slot.get("delivery") == "canvas" and schema not in TRAVERSAL_SCHEMAS and schema != "shared.stack.v1"
+    return slot.get("delivery") in ("canvas", "steps") and schema not in TRAVERSAL_SCHEMAS and schema != "shared.stack.v1"
 
 
 class _TraceEntry(HTMLParser):
@@ -1910,7 +1910,8 @@ async def generate(payload, progress=None, *, strict_experiment=False, extended_
             if frozen is None:
                 frozen = freeze_cases(reference, cases, static=(
                     slot["delivery"] == "static" and not slot.get("required_actions")))
-                if (fresh_workspace and route in ("a", "c") and slot["delivery"] == "canvas"
+                if (fresh_workspace and route in ("a", "c")
+                        and (slot["delivery"] == "canvas" or declared)
                         and not reference and fixed_cases is None and initial
                         and slot["state_schema"] not in TRAVERSAL_SCHEMAS
                         and slot["state_schema"] != "shared.stack.v1"):

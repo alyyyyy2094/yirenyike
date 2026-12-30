@@ -596,7 +596,7 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
     )
     trace_protocol = (phase in {"compose", "repair"} and request.mode == "explicit"
             and request.source.get("kind") == "workspace" and request.previous is None
-            and experiment_contract is None and slot.delivery == "canvas"
+            and experiment_contract is None and slot.delivery in ("canvas", "steps")
             and isinstance(request.context, dict)
             and request.context.get("experiment_control_protocol") == "playTrace")
     data = request.model_dump(exclude_none=True, exclude={"student_id"})
