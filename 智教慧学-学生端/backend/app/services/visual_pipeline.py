@@ -116,6 +116,16 @@ class _TraceEntry(HTMLParser):
         return self.entry
 
 
+_PLAYBACK_BUTTONS = (("next", "下一步"), ("back", "回退"), ("runAll", "一键完成"), ("reset", "复位"))
+
+
+class _PlaybackContent(HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key == "id" and any(value == name for name, _ in _PLAYBACK_BUTTONS):
+                raise FragmentRejected("api", "使用 @controls 时勿重复提供播放控件")
+
+
 def _declares_trace(html: str) -> bool:
     return html.lstrip().startswith("@playTrace:")
 
@@ -136,6 +146,20 @@ def trace_entry(html: str, *, declarations=True):
             args = "{initial,read,applyInput}"
         else:
             raise FragmentRejected("api", "未知统一轨迹模式")
+        # 仅解析声明后的独立第二行，绝不替换脚本或页面中的同名文本。
+        directive, separator, body = content.partition("\n")
+        if directive.strip() == "@controls":
+            if mode == "@playTrace:read" or not separator or not body.strip():
+                raise FragmentRejected("api", "@controls 仅用于固定序列或批量推进，须提供正文")
+            parser = _PlaybackContent()
+            parser.feed(body)
+            parser.close()
+            buttons = "".join(
+                f'<button type="button" id="{name}" style="min-height:44px;padding:6px 10px">{label}</button>'
+                for name, label in _PLAYBACK_BUTTONS
+            )
+            content = ('<div role="group" aria-label="播放控制" style="display:flex;flex-wrap:wrap;gap:6px">'
+                       + buttons + "</div>" + body)
         html = content + "\n<script>playTrace(" + args + ",render)</script>"
         entry = _TraceEntry().locate(html)
         if not entry or entry.start() != len(content) + 1:

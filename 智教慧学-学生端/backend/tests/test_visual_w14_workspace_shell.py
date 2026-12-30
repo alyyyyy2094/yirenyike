@@ -113,3 +113,48 @@ async def replay(mp, interrupt):
         detail = (await env.client.get(path)).json()
         assert detail["state"]["snapshot"] == snapshot
         assert detail["artifact"]["html"] == pipeline.workspace_trace(fragment, True)
+
+
+def playback_page(mode):
+    inputs = "const fixedInputs=['A','B','C']" if mode == "fixedInputs" else "function read(s){return 'ABC'[s.result.length]}"
+    return f"""@playTrace:{mode}
+@controls
+<div id="view"></div><script>
+const initial={{result:'',done:false}}
+{inputs}
+function applyInput(s,x){{return {{result:s.result+x,done:s.result.length===2}}}}
+function render(s){{document.getElementById('view').textContent='序列：'+s.result}}
+</script>"""
+
+
+@pytest.mark.parametrize("mode", ["fixedInputs", "batch"])
+def test_playback_controls_explicit_only(mode):
+    source = playback_page(mode)
+    page = pipeline.workspace_trace(source, True)
+    pipeline.check_html(page)
+    assert pipeline.workspace_trace(page, True) == page
+    assert pipeline.workspace_trace(source, False) == source
+    for name in ("next", "back", "runAll", "reset"):
+        assert page.count(f'id="{name}"') == 1
+    custom = source.replace("@controls", '<button id="next">自定</button>')
+    assert "播放控制" not in pipeline.workspace_trace(custom, True)
+    for invalid in (source.replace(mode, "read"), source.replace('id="view"', 'ID="ne&#120;t"')):
+        with pytest.raises(pipeline.FragmentRejected):
+            pipeline.workspace_trace(invalid, True)
+
+
+@pytest.mark.skipif(os.getenv("W14_WORKSPACE_SHELL") != "1", reason="需隔离浏览器")
+@pytest.mark.parametrize("mode", ["fixedInputs", "batch"])
+def test_playback_restore_and_finish(mode):
+    page = pipeline.workspace_trace(playback_page(mode), True)
+    def click(name, value):
+        return dict(action="click", selector="#" + name,
+                    expected=dict(index=len(value), result=value, done=len(value) == 3))
+    steps = [click("next", "A"), click("next", "AB"), click("back", "A"),
+             click("runAll", "ABC"), click("reset", "")]
+    cases = [dict(name="恢复后回退完成复位", steps=steps, restoreAfter=2, expected=steps[-1]["expected"])]
+    rows = asyncio.run(pipeline.inspect_browser(page, cases))
+    assert {r["width"] for r in rows} == {360, 390, 768, 960}
+    for row in rows:
+        assert row["ok"] and row["matched"], row.get("mismatches")
+        assert not row["layout"]["overflow"]

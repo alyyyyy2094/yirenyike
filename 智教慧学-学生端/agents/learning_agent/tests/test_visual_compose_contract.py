@@ -146,6 +146,7 @@ class VisualComposeContractTests(unittest.IsolatedAsyncioTestCase):
                     await run_app(settings(), phase, request, transport=transport)
                     prompt, = transport.prompts
                     self.assertEqual(prompt.count("@playTrace:fixedInputs"), int(not override))
+                    self.assertEqual("@controls" in prompt, not override)
                     for term in ("拒绝操作也要返回", "只撤销成功操作", "不另存快照栈"):
                         self.assertEqual(term in prompt, not override and phase == "compose")
                     self.assertEqual("脚本加载并完成首次渲染后" in prompt, bool(override))
