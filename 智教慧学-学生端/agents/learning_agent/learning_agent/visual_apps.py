@@ -845,6 +845,12 @@ preorder、inorder、postorder 始终为整棵当前树的三种完整遍历标�
     # 在修复分支重建提示后统一替换手写事件说明，避免同时要求两套状态管理。
     if trace_protocol:
         prompt = prompt.replace(_MANUAL_EVENTS, _TRACE_EVENTS)
+        if phase == "compose":
+            prompt += """
+优先完整交付题目要求的功能。用一份状态驱动图示、结果和解释，避免重复实现、无关面板和大段装饰代码，不省略边界反馈与恢复。
+按提交次数回退时，read 模式每次提交都计一步。拒绝操作也要返回保留原数据并更新反馈的状态，不返回空值，不另存快照栈。若只撤销成功操作，改用自管历史。
+多个无参数操作可用 function read(action){return action}，区别由 data-trace 传入；不要把自由选择的按钮点击预写成固定序列。
+"""
         data["context"].pop("experiment_control_protocol", None)
     completion = await transport.complete(
         [{"role": "system", "content": prompt},
