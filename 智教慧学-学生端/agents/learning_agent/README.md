@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+**规划澄清（2026-12-30）** 生成应用和无需应用时 clarification 均为空字符串，仅缺少必需信息时写入问题并返回空槽。首轮和重试共用提示，校验协议不变。
+
 **修复诊断（2026-12-28）** repair 本地结构日志使用固定规则区分补丁结构、原件缺失、未命中、匹配多处、未改变和尺寸问题，不输出原代码或异常内容。普通调用仍接受原有整页或多项补丁。仅离线工具 visual_w14_repair_lab 启用单点限制，拒绝重叠匹配，复验范围和结果见 W14 验收第 100 节。客户端错误与模型调用次数不变。
 
 **制品纠错（2026-12-27）** compose 的 contract 错误可通过内部 X-Visual-Contract 返回 cumulative_kind、cumulative_scope、text_kind、text_labels、fields_bytes、html_bytes 之一。后端在原有修复预算内将固定中文提示放入下一次 compose 的 issues，不回传被拒制品或字段路径。

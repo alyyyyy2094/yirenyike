@@ -774,7 +774,9 @@ async def run_app(settings: ModelSettings, phase: Phase, request: Request, *, tr
 编辑时逐项继承 context.previous_requirements 的 required、excluded、required_actions 和 convention，未变条目逐字保留。supersedes 只列本轮明确替代的旧条目原文（含被替换的旧约定全文），不得写修改理由。仅调整参数或外观时不得取消原有操作。编辑保持单槽。
 若只增加展示、计数或操作且不替换旧约定，intent.convention 必须原样复制 previous_requirements.convention（标点、空格也不可变），intent.supersedes 必须为 []。新增要求放在 required 与 acceptance，不要改写旧约定。
 同一目标的多视图共享一份算法状态，验收须检查操作后图形、代码定位与文字解释一致。逐槽核实工具支持的输入、操作和输出，缺少专用工具时仍用 canvas 自由编写 HTML/CSS/JS，设计独立可复算的验收条件，不可伪称已运行。自拟例子记入 assumptions 并标明来源，givens 只录原题条件。
-严格使用示例中的全部字段和层次，不重复键，不附加推理草稿。数组无内容用 []，不可填空字符串或 null。
+严格使用示例中的全部字段和层次，不重复键，不附加推理草稿。空数组写 []，不要用空字符串或 null 代替数组。
+plan 只选一种状态：生成应用时 needed=true、slots 非空、clarification=""；缺少必需信息时 needed=false、slots=[]、clarification 只写一个待回答的问题；无需应用时 needed=false、slots=[]、clarification=""。
+clarification 不写“无需澄清”、理由或空格。需要说明的假设放在 intent.assumptions。
 id、section_id、state_schema、evidence_refs 每项仅用 1 至 96 位英文字母、数字、点、横线、下划线或冒号，知识点名称和数学符号放入中文描述。
 goal、convention、form、check 等每条文本必须非空且不超过 600 字。无特殊约定也需写清默认规则。每槽 1 至 16 个验收项，各 id 唯一。
 复杂推演先在内部复算，输出只保留可核验的关键步骤和最终值。字符串中的双引号、反斜杠、换行必须按 JSON 转义。

@@ -45,6 +45,30 @@ class VisualRetryReasonTests(unittest.IsolatedAsyncioTestCase):
         with patch("learning_agent.visual_apps.DeepSeekTransport.complete", return_value=completion):
             return await self.client.post("/visual-apps/" + phase, json=body)
 
+    async def test_plan_clarification_states_and_retry_prompt(self):
+        for needed, slots, clarification, status in (
+            (True, [SLOT], "", 200),
+            (True, [SLOT], "无需澄清，条件完整。", 503),
+            (False, [], "共享空间的容量是多少？", 200),
+            (False, [], "", 200),
+            (False, [SLOT], "", 503),
+        ):
+            plan = dict(needed=needed, dominance="ui", slots=slots, clarification=clarification)
+            completion = SimpleNamespace(content=json.dumps(dict(intent=INTENT, plan=plan)),
+                                         prompt_tokens=17, completion_tokens=9)
+            with self.subTest(needed=needed, clarification=clarification), patch(
+                "learning_agent.visual_apps.DeepSeekTransport.complete", return_value=completion
+            ) as complete:
+                body = dict(self.base, issues=["重新核对规划"]) if not needed else self.base
+                response = await self.client.post("/visual-apps/plan", json=body)
+                self.assertEqual(response.status_code, status)
+                prompt = complete.call_args.args[0][0]["content"]
+                self.assertIn('生成应用时 needed=true、slots 非空、clarification=""', prompt)
+                self.assertIn("clarification 只写一个待回答的问题", prompt)
+                self.assertNotIn("数组无内容用 []，不可填空字符串或 null", prompt)
+                if status == 503:
+                    self.assertEqual(response.headers["X-Visual-Reason"], "contract")
+
     async def test_all_fixed_classifications_are_forwarded_with_usage(self):
         tests_body = dict(
             **self.base, slot=SLOT, plan_hash="hash", intent=INTENT,
