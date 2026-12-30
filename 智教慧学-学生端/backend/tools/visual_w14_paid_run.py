@@ -441,7 +441,7 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
                         "name": name, "width": width, "ok": False, "matched": False,
                         "after": "a" * 64, "layout": {},
                         "mismatches": [{
-                            "index": 1, "key": key, "expected": expected_text,
+                            "index": len(case["steps"]), "key": key, "expected": expected_text,
                             "actual": json.dumps("__wrong__"),
                         }],
                         "diagnostic": diagnostic(),
