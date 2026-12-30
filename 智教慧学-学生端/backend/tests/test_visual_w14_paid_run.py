@@ -214,3 +214,85 @@ def test_paid_failure_receipt_keeps_cost_and_stops(monkeypatch, category, unknow
     assert report["tasks"][0]["inflight"] == 0
     assert report["logs"][0]["message_code"] == ("model_timeout_read" if category == "MODEL_TIMEOUT" else category.lower())
     assert "不可外传" not in json.dumps(report, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("finish,content,output,code", [
+    ("length", "", 24576, "model_incomplete"),
+    ("stop", "", 24576, "model_empty_output"),
+    ("stop", "{}", 24576, "model_response_invalid"),
+    ("length", "", None, "model_incomplete"),
+])
+def test_model_receipt_path(monkeypatch, finish, content, output, code):
+    """模拟供应商回包，跨 Agent、后端与付费执行器核对同额不同因和部分用量。"""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    import httpx
+    from pydantic import SecretStr
+    from app.services import planning_client
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "agents" / "learning_agent"))
+    from learning_agent.llm_planning import DeepSeekTransport, SharedModelClient
+    from learning_agent.service import create_app
+    from learning_agent.settings import ModelSettings
+
+    receipts = []
+    original = DeepSeekTransport.complete
+
+    async def observed(*args, **kwargs):
+        return await paid_run.observe_model_call(original, receipts.append, *args, **kwargs)
+
+    monkeypatch.setattr(DeepSeekTransport, "complete", observed)
+    token = SecretStr("offline-only")
+    monkeypatch.setattr(planning_client, "settings", SimpleNamespace(
+        AGENTARTS_WORKSPACE_RUNTIME=False, PLANNING_AGENT_URL="http://offline-agent",
+        AI_SERVICE_TOKEN=token.get_secret_value(), PLANNING_AGENT_SIGNING_SECRET=SecretStr(""),
+        PLANNING_AGENT_CONNECT_TIMEOUT_SECONDS=1))
+    calls = []
+
+    def provider(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json=dict(
+            choices=[dict(finish_reason=finish, message=dict(content=content))],
+            usage=dict(prompt_tokens=4182, completion_tokens=output)))
+
+    async def run():
+        app = create_app(ModelSettings(api_key=SecretStr("offline")), token)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as upstream, (
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app))
+        ) as client:
+            monkeypatch.setattr(SharedModelClient, "get", AsyncMock(return_value=upstream))
+            monkeypatch.setattr(planning_client, "_shared_client", client)
+            return await paid_run.execute_manifest(
+                _small_manifest(_manifest()["tasks"][:2]), paid_run._paid_worker, mode="paid")
+
+    report = asyncio.run(run())
+    assert len(calls) == report["started"] == 1
+    assert receipts == [dict(status=code.upper(), prompt_tokens=4182, completion_tokens=output,
+                             total=None if output is None else 28758)]
+    assert report["logs"][0]["message_code"] == code
+    task = report["tasks"][0]
+    assert task["failure_stage"] == "plan"
+    assert task["phase_usage"] == {"plan": dict(
+        calls=1, known_prompt_tokens=4182, known_completion_tokens=output or 0,
+        unknown_calls=int(output is None))}
+    assert task["tokens"] == report["totals"]["tokens"] == 4182 + (output or 0)
+    assert report["batch_stop"] == ("unknown_partial" if output is None else "model_response_rejected")
+
+
+def test_model_receipt_normal_return_and_interruption():
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    import sys
+
+    receipts = []
+    result = SimpleNamespace(prompt_tokens=3, completion_tokens=5, content="正文")
+    root = Path(__file__).resolve().parents[2] / "agents" / "learning_agent"
+    with patch.object(sys, "path", [str(root), *sys.path]):
+        assert asyncio.run(paid_run.observe_model_call(AsyncMock(return_value=result), receipts.append)) is result
+        for error in (TimeoutError, asyncio.CancelledError):
+            with pytest.raises(error):
+                asyncio.run(paid_run.observe_model_call(AsyncMock(side_effect=error), receipts.append))
+    assert receipts[0] == dict(status="RETURNED", prompt_tokens=3, completion_tokens=5, total=8)
+    assert receipts[1:] == [dict(status="UNKNOWN", prompt_tokens=None, completion_tokens=None, total=None)] * 2

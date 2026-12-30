@@ -23,6 +23,7 @@ from tools import visual_w14_paid_manifest as manifest_tool
 REPLAY_SCHEMA = "visual_w14_experiment_replay.v1"
 RUN_SCHEMA = "visual_w14_experiment_run.v1"
 LOG_SCHEMA = "visual_w14_experiment_task.v1"
+MODEL_PHASES = ("plan", "plan_check", "compose", "tests", "reference", "recount", "review", "repair")
 TASK_CALL_CAP = 16
 TASK_TOKEN_CAP = 100000
 TASK_REPAIR_CAP = 2
@@ -49,6 +50,33 @@ def _failure_code(exc: Exception, base: str) -> str:
                 and detail not in {"unknown", "none"}):
             return f"{base}:{detail}"
     return base
+
+
+async def observe_model_call(complete, save_receipt, /, *args, **kwargs):
+    """供隔离 Agent 的独立计数旁路使用。异常照常抛出，不重试、不保存正文。"""
+    from learning_agent.llm_planning import ModelOutputRejected
+
+    def record(source, status):
+        counts = {}
+        for key in ("prompt_tokens", "completion_tokens"):
+            n = getattr(source, key, None)
+            counts[key] = n if type(n) is int and 0 <= n <= 2**53 - 1 else None
+        total = None if None in counts.values() else sum(counts.values()) or None
+        save_receipt(dict(status=status, total=total, **counts))
+
+    try:
+        result = await complete(*args, **kwargs)
+    except ModelOutputRejected as exc:
+        code = exc.code if exc.code in (
+            "MODEL_INCOMPLETE", "MODEL_EMPTY_OUTPUT", "MODEL_RESPONSE_INVALID"
+        ) else "MODEL_REJECTED"
+        record(exc, code)
+        raise
+    except (Exception, asyncio.CancelledError):
+        record(None, "UNKNOWN")
+        raise
+    record(result, "RETURNED")
+    return result
 
 
 def _normalise_usage(usage: Any) -> dict[str, int | None]:
@@ -148,6 +176,7 @@ def _make_task_result(task: dict[str, Any], outcome: dict[str, Any]) -> dict[str
         "complete_success": False,
         "grading_pending": outcome["status"] == "ready",
         "audit_rounds": outcome.get("audit_rounds", []),
+        "phase_usage": outcome.get("phase_usage", {}),
         "failure_stage": outcome.get("stage"),
         "failure_category": outcome.get("failure_class"),
         "attribution": outcome.get("fault") or outcome.get("action"),
@@ -642,8 +671,7 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
 
     async def record_failure_usage(current, delta, detail):
         await record_usage(current, delta)
-        if detail.get("phase") in ("plan", "plan_check", "compose", "tests", "reference",
-                                    "recount", "review", "repair"):
+        if detail.get("phase") in MODEL_PHASES:
             state["failure_stage"] = detail["phase"]
 
     async def capture_evidence(slot_id, event):
@@ -772,6 +800,16 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
     outcome["audit_rounds"] = [e["audit"] for e in state["events"] if e.get("audit")]
     if outcome["status"] != "ready" and not outcome.get("stage"):
         outcome["stage"] = state.get("failure_stage")
+    # 使用管线已结算的分阶段累计值，拒收回执同样入账。未知调用只列已知部分。
+    outcome["phase_usage"] = {
+        phase: {
+            "calls": usage_holder[phase + "_calls"],
+            "known_prompt_tokens": usage_holder.get(phase + "_prompt_tokens"),
+            "known_completion_tokens": usage_holder.get(phase + "_completion_tokens"),
+            "unknown_calls": usage_holder.get(phase + "_unknown_calls", 0),
+        }
+        for phase in MODEL_PHASES if usage_holder.get(phase + "_calls")
+    }
     outcome["inflight"] = usage_holder.get("inflight", 0)
     outcome["unknown_calls"] = usage_holder.get("unknown_calls", 0)
     if outcome["inflight"] or outcome["unknown_calls"]:
