@@ -239,6 +239,12 @@ async def run_one():
                     event(row, stage)
                     if stage == "composing" and generation == 1 and "verified" in resume:
                         row.events[-1]["resume_plan"] = resume["verified"]
+                    if stage == "validating" and generation == 1 and "candidate" in resume:
+                        # 与阶段切换一起提交，沿用规划的私有可见性和终态清理。
+                        row.events = [
+                            dict(e, resume_plan=dict(e["resume_plan"], candidate=resume["candidate"]))
+                            if "resume_plan" in e else e for e in row.events
+                        ]
                     await db.commit()
 
         task = asyncio.create_task(generate(payload, progress))

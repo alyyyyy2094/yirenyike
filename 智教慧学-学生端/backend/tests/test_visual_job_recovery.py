@@ -889,7 +889,7 @@ async def _cross_account(monkeypatch):
         assert (await env.client.get(f"/a/{app_id}/versions/1")).status_code == 200
 
 
-@pytest.mark.parametrize("change", ["none", "after_compose", "preferences", "unknown", "corrupt", "route"])
+@pytest.mark.parametrize("change", ["none", "after_compose", "interactive", "bad_html", "preferences", "unknown", "corrupt", "route"])
 def test_resume_plan_after_worker_loss(monkeypatch, change):
     asyncio.run(_resume_plan(monkeypatch, change))
 
@@ -903,10 +903,13 @@ async def _resume_plan(mp, change):
     entered = asyncio.Event()
     generate = pipeline.generate
 
+    after_compose = change in ("after_compose", "interactive", "bad_html")
+    interactive = change == "interactive"
+
     async def interrupt(payload, progress):
         async def stage(name):
             await progress(name)
-            stop_at = "validating" if change == "after_compose" else "composing"
+            stop_at = "validating" if after_compose else "composing"
             if name == stop_at and not entered.is_set():
                 entered.set()
                 await asyncio.Event().wait()
@@ -917,10 +920,14 @@ async def _resume_plan(mp, change):
         phases.append(phase)
         cost = dict(prompt_tokens=6, completion_tokens=2)
         if phase == "plan":
-            return plan_result([slot_def("s1", risk="low")], cost, {"required": ["私有规划哨兵"]})
+            slot = slot_def("s1", risk="low", delivery="canvas" if interactive else "static")
+            return plan_result([slot], cost, {"required": ["私有规划哨兵"]})
         if phase == "compose":
             assert payload["intent"]["required"] == ["私有规划哨兵"]
-            return product_result(payload, cost)
+            return product_result(payload, cost, html="<button id='go1'>操作</button>")
+        if phase == "tests":
+            return dict(cases=[dict(name="操作", steps=[dict(action="click", selector="#go1")],
+                                    expected={"n": 1})], usage=cost)
         assert phase == "review"
         return review_result("pass", "c", cost)
 
@@ -933,7 +940,18 @@ async def _resume_plan(mp, change):
         mp.setattr(pipeline, "time", env.clock)
         mp.setattr(pipeline.PlanningClient, "_post", post)
         mp.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", "c")
-        install_static_browser(mp)
+        browser_calls = install_static_browser(mp)
+        if interactive:
+            from test_visual_browser_feedback import WIDTHS, browser_row
+
+            async def browser(html, suite):
+                browser_calls.append((html, suite))
+                if suite is None:
+                    return {"controls": [{"id": "go1"}], "initial": {"n": 0}}
+                return [browser_row(case, width, ok=True, matched=True, layout={}, after="b" * 64)
+                        for width in WIDTHS for case in suite]
+
+            mp.setattr(pipeline, "inspect_browser", browser)
         jid = await submit(env.client, body("resume-plan", source={"kind": "workspace", "id": "turn"}))
         worker = asyncio.create_task(store.run_one())
         try:
@@ -947,6 +965,10 @@ async def _resume_plan(mp, change):
             job = await db.get(Job, jid)
             events = copy.deepcopy(job.events)
             saved = next(e["resume_plan"] for e in events if "resume_plan" in e)
+            if after_compose:
+                assert not browser_calls and "candidate" in saved
+            if change == "bad_html":
+                saved["candidate"]["source"]["html"] = "<div>替换</div>"
             if change == "corrupt":
                 saved["plan"]["intent"]["required"] = []
             if change == "unknown":
@@ -961,11 +983,14 @@ async def _resume_plan(mp, change):
         assert await store.run_one()
         state = await read_state(env.session, jid)
         assert all("resume_plan" not in e for e in state["events"])
-        if change in ("none", "after_compose"):
-            compositions = 2 if change == "after_compose" else 1
-            assert phases == ["plan"] + ["compose"] * compositions + ["review"]
+        if change in ("none", "after_compose", "interactive"):
+            assert phases == ["plan", "compose"] + (["tests"] if interactive else []) + ["review"]
+            assert browser_calls and all("go1" in html for html, _ in browser_calls)
+            if interactive:
+                assert browser_calls[0][1] is None and browser_calls[1][1]
             assert state["status"] == "ready" and state["version_count"] == 1
             assert usage_entries(state["events"])[-1]["usage"]["tokens"] == 8 * len(phases)
         else:
             assert state["status"] == "failed" and state["version_count"] == 0
-            assert phases == ["plan"]
+            assert phases == (["plan", "compose"] if after_compose else ["plan"])
+            assert not browser_calls

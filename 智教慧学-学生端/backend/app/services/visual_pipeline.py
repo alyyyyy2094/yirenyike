@@ -1385,8 +1385,19 @@ async def generate(payload, progress=None, *, strict_experiment=False):
                 return {"cases": cases, "runs": runs_value or []}
             return None
 
+        # 仅在尚无后续调用时恢复初稿，不能把旧稿当作补测或修复后的制品。
+        candidate = prior.get("candidate") if prior else None
+        if candidate and candidate["calls"] == usage["calls"]:
+            product = copy.deepcopy(candidate["source"])
+            if (usage.get("compose_calls") != 1 or usage.get("repairs")
+                    or candidate["digest"] != digest([binding, plan_hash, product])):
+                raise EvidenceIncomplete("待验制品与规划不一致")
+            review_holds[slot["id"]] = max(review_budget.REVIEW_HOLD_FLOOR, review_projection(None))
+        else:
+            product = None
+
         # 首次响应不符合制品协议时没有可供补丁使用的完整代码，按原计划重建。
-        while True:
+        while product is None:
             try:
                 product = await call("compose", _reserve=review_projection(None), **common)
                 break
@@ -1763,6 +1774,12 @@ async def generate(payload, progress=None, *, strict_experiment=False):
                 product = await repair(product, {"error": str(exc), "instruction": hint},
                                        projection=projection_hint())
                 continue
+            if (resume and "verified" in resume and "candidate" not in resume
+                    and usage.get("compose_calls") == 1 and not usage.get("repairs")
+                    and not usage.get("unknown_calls") and len(json.dumps(source_product, ensure_ascii=False).encode()) <= 98304):
+                # 保存原片段，恢复后重新装配、预检、发现控件、出题并审查。
+                resume["candidate"] = dict(source=copy.deepcopy(source_product), calls=usage["calls"],
+                                           digest=digest([binding, plan_hash, source_product]))
             await stage("validating")
             if declared and cases is not None:
                 # 修复可以从手写页改为声明页，冻结用例仍须满足同一个下限。
