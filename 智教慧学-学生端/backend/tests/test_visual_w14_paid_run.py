@@ -45,11 +45,12 @@ def test_replay_manifest_consumes_all_twelve_tasks_zero_paid():
     by_task = {item["task_id"]: item for item in report["tasks"]}
     for task in _manifest()["tasks"]:
         result = by_task[task["task_id"]]
-        assert result["status"] == "ready"
+        assert result["status"] == "ready" and result["grading_pending"]
+        assert not result["first_success"] and not result["complete_success"]
         if task["route"] == "a":
-            assert result["repairs"] == 0 and result["first_success"] is True
+            assert result["repairs"] == 0 and result["first_ready"] is True
         else:
-            assert result["repairs"] == 1 and result["first_success"] is False
+            assert result["repairs"] == 1 and result["first_ready"] is False
         if task["route"] == "c":
             assert result["w14_arbitration_actions"] == ["repair_page"]
             assert result["calls"] == 3
@@ -156,3 +157,29 @@ def test_unsettled_task_stops_next_route():
     assert report["batch_stop"] == "unknown_partial"
     assert report["tasks"][0]["inflight"] == report["tasks"][0]["unknown_calls"] == 1
     assert report["totals"]["tokens"] == 88 and report["totals"]["unknown_tokens"] is None
+
+
+def test_paid_ready_preserves_only_audit_counts_pending_independent_grading(monkeypatch):
+    from app.services import visual_pipeline as pipeline
+    from app.services.visual_mismatch_audit import build_round_audit
+
+    task = _manifest()["tasks"][0]
+    usage = dict(calls=1, tokens=82, repairs=0, supplements=0)
+
+    async def generate(payload, **kwargs):
+        await payload["record_usage"](usage, 0)
+        for number in (1, 2):
+            audit = build_round_audit({}, round_number=number, reference_status="verified",
+                                      reference_basis="dynamic_crosscheck", reference_checked=number)
+            audit["html"] = "禁止外传"
+            await payload["on_evidence"]("slot", {"mismatch_audit": audit})
+        return [{"status": "ready", "verification": {"usage": usage}}]
+
+    monkeypatch.setattr(pipeline, "generate", generate)
+    report = asyncio.run(paid_run.execute_manifest(_small_manifest([task]), paid_run._paid_worker, mode="paid"))
+    result = report["tasks"][0]
+    assert result["first_ready"] and result["grading_pending"]
+    assert not result["first_success"] and not result["complete_success"]
+    assert [item["verified_case_count"] for item in result["audit_rounds"]] == [1, 2]
+    assert "禁止外传" not in json.dumps(report, ensure_ascii=False)
+    assert paid_run._audit_counts({"mismatch_audit": {"reference": {}}}) is None

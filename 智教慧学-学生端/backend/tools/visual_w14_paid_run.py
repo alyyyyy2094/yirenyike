@@ -85,8 +85,6 @@ def _empty_outcome() -> dict[str, Any]:
         "reference_coverage": None,
         "arbitration_actions": [],
         "stop_route": None,
-        "first_success": False,
-        "complete_success": False,
     }
 
 
@@ -119,6 +117,24 @@ def _make_task_log(manifest: dict[str, Any], task: dict[str, Any], outcome: dict
     return log
 
 
+def _audit_counts(event):
+    """仅保留独立参考范围与浏览器计数，不记录题面、页面或快照。"""
+    from app.services.visual_mismatch_audit import REFERENCE_BASES, REFERENCE_STATUSES
+
+    audit = event.get("mismatch_audit")
+    if not isinstance(audit, dict) or not isinstance(audit.get("reference"), dict):
+        return None
+    ref = audit["reference"]
+    counts = {key: audit.get(key) for key in (
+        "round", "case_count", "run_count", "failed_runs", "difference_count")}
+    counts["verified_case_count"] = ref.get("verified_case_count")
+    if (any(type(n) is not int or n < 0 for n in counts.values())
+            or ref.get("status") not in REFERENCE_STATUSES or ref.get("basis") not in REFERENCE_BASES
+            or type(audit.get("truncated")) is not bool):
+        return None
+    return dict(counts, status=ref["status"], basis=ref["basis"], truncated=audit["truncated"])
+
+
 def _make_task_result(task: dict[str, Any], outcome: dict[str, Any]) -> dict[str, Any]:
     return {
         "task_id": task["task_id"],
@@ -126,8 +142,12 @@ def _make_task_result(task: dict[str, Any], outcome: dict[str, Any]) -> dict[str
         "topic_id": task["topic_id"],
         "route": task["route"],
         "status": outcome["status"],
-        "first_success": bool(outcome.get("first_success")),
-        "complete_success": bool(outcome.get("complete_success")),
+        # 自动执行只能证明页面就绪，完整成功由独立判分另行确认。
+        "first_ready": outcome["status"] == "ready" and outcome["repairs"] == 0,
+        "first_success": False,
+        "complete_success": False,
+        "grading_pending": outcome["status"] == "ready",
+        "audit_rounds": outcome.get("audit_rounds", []),
         "failure_stage": outcome.get("stage"),
         "failure_category": outcome.get("failure_class"),
         "attribution": outcome.get("fault") or outcome.get("action"),
@@ -190,8 +210,6 @@ async def execute_manifest(manifest: dict[str, Any], worker: Any, *, mode: str) 
         outcome = {**_empty_outcome(), **outcome, **usage}
         if outcome.get("failure_class") == "infrastructure_error":
             outcome["status"] = "infrastructure_event"
-        if outcome["status"] == "ready" and outcome.get("repairs", 0) == 0:
-            outcome["first_success"] = True
         result = _make_task_result(task, outcome)
         if mode == "paid":
             result.update(inflight=outcome.get("inflight", 0), unknown_calls=outcome.get("unknown_calls", 0))
@@ -439,6 +457,7 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
             summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
             arbitration = event.get("w14_arbitration") if isinstance(event.get("w14_arbitration"), dict) else None
             state["events"].append({
+                "audit": _audit_counts(event),
                 "stop_reason": summary.get("stop_reason"),
                 "arbitration": copy.deepcopy(arbitration) if arbitration else None,
             })
@@ -501,8 +520,6 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
             "reference_coverage": (verification.get("reference_coverage") or {}).get("status")
             if isinstance(verification.get("reference_coverage"), dict) else None,
             "arbitration_actions": actions,
-            "first_success": status == "ready" and usage["repairs"] == 0,
-            "complete_success": False,
             "expected_arbitration": ({"actions": actions, "faults": faults, "all_hold": w14.get("all_hold")}
                                      if w14 else None),
         })
@@ -563,6 +580,7 @@ async def _replay_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict
         pipeline.PlanningClient._post = original_post
         pipeline.inspect_browser = original_browser
         settings.VISUAL_EXPERIMENT_ROUTE = original_route
+    outcome["audit_rounds"] = [e["audit"] for e in state["events"] if e.get("audit")]
     return outcome
 
 
@@ -624,6 +642,7 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
             summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
             arbitration = event.get("w14_arbitration") if isinstance(event.get("w14_arbitration"), dict) else None
             compact = {
+                "audit": _audit_counts(event),
                 "stop_reason": summary.get("stop_reason"),
                 "arbitration": ({key: arbitration.get(key) for key in ("fault", "action", "reason_code")}
                                 if arbitration else None),
@@ -668,8 +687,6 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
             "evidence_kinds": ["browser", "review", "w14_contract"] if route == "c" else ["browser", "review"],
             "reference_coverage": coverage.get("status") if isinstance(coverage, dict) else None,
             "arbitration_actions": actions,
-            "first_success": status == "ready" and usage["repairs"] == 0,
-            "complete_success": False,
         })
     except asyncio.TimeoutError:
         usage = _normalise_usage(usage_holder)
@@ -730,6 +747,7 @@ async def _paid_worker(task: dict[str, Any], manifest: dict[str, Any]) -> dict[s
         })
     finally:
         settings.VISUAL_EXPERIMENT_ROUTE = original_route
+    outcome["audit_rounds"] = [e["audit"] for e in state["events"] if e.get("audit")]
     outcome["inflight"] = usage_holder.get("inflight", 0)
     outcome["unknown_calls"] = usage_holder.get("unknown_calls", 0)
     if outcome["inflight"] or outcome["unknown_calls"]:
