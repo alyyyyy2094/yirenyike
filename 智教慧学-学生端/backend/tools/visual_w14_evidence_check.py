@@ -42,23 +42,7 @@ async def compose_read(
 
 async def mount_read_shell(fragment: str) -> str:
     """实验专用二次装配。仅接收显式逐条输入、空展示区且整组控件缺失的片段。"""
-    if not isinstance(fragment, str) or not re.fullmatch(
-        r"""\s*@playTrace:read[ \t]*\r?\n\s*(?:<style>[^<]*</style>\s*)?"""
-        r"""<div\s+id=(['"])view\1\s*>\s*</div>\s*<script>(?:(?!</script>).)*</script>\s*""",
-        fragment,
-        re.DOTALL,
-    ):
-        raise ValueError("不符合空展示区约定")
-    if re.search(r"LearningUI|playTrace|<\s*(?:input|button|select|textarea)\b", fragment.lstrip().split("\n", 1)[1], re.IGNORECASE):
-        raise ValueError("制品可能自管交互")
-    pipeline.check_html(pipeline.bundle_trace(fragment))
-    controls = (
-        '<label>输入 <input id="arg" autocomplete="off"></label>'
-        '<button id="next" type="button">推进</button>'
-        '<button id="back" type="button">回退</button>'
-        '<button id="reset" type="button">复位</button>'
-    )
-    candidate = fragment.replace("<div", controls + "<div", 1)
+    candidate = pipeline.read_shell_candidate(fragment)
     html, _ = await _prepare_interactive(candidate, read_contract=True)
     return html
 

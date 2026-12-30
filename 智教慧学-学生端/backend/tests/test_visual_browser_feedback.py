@@ -1352,3 +1352,49 @@ def test_generate_independent_recount_rejects_multiple_differences(monkeypatch):
     assert suites == []
     assert events == []
     assert "repair" not in phases and "recount" not in phases
+
+
+def test_workspace_read_shell_preserves_custom_controls():
+    source = ("@playTrace:read\n<div id='view'></div><script>"
+              "function read(){return document.querySelector('#arg').value}</script>")
+    html = pipeline.workspace_trace(source, True)
+    pipeline.check_html(html)
+    for name in ("arg", "next", "back", "reset"):
+        assert html.count(f'id="{name}"') == 1
+    assert pipeline.workspace_trace(source, False) == source
+    for changed in (
+        source.replace("read()", "read(action)"),
+        source.replace("#arg", "#custom"),
+        source.replace("<div", "<button id='go'></button><div"),
+        source.replace("</script>", "document.createElement('button')</script>"),
+        source.replace(":read", ":batch"),
+    ):
+        assert pipeline.workspace_trace(changed, True) == pipeline.bundle_trace(changed)
+
+
+def test_open_workspace_sends_mounted_page_to_browser(monkeypatch):
+    handler, repairs = base_handler(slot_def("s"), make_cases(1))
+    monkeypatch.setattr(pipeline.experiment_routes.settings, "VISUAL_EXPERIMENT_ROUTE", "c")
+
+    def respond(phase, payload):
+        response = handler(phase, payload)
+        if phase == "compose":
+            response["html"] = ("@playTrace:read\n<div id='view'></div><script>"
+                                "function read(){const field=document.getElementById('arg');"
+                                "return field.value}</script>")
+        return response
+
+    class BrowserReached(Exception):
+        pass
+
+    async def browser(html, suite):
+        assert suite is None and 'id="arg"' in html and 'function playTrace(' in html
+        raise BrowserReached
+
+    FakeModel(respond).install(monkeypatch)
+    monkeypatch.setattr(pipeline, "inspect_browser", browser)
+    request = payload_for(mode="explicit", source={"kind": "workspace", "id": "synthetic"})
+    with pytest.raises(ValueError, match="无可安全发布") as failure:
+        asyncio.run(pipeline.generate(request))
+    assert isinstance(failure.value.__cause__, BrowserReached)
+    assert not repairs

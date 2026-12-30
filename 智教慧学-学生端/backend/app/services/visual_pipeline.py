@@ -154,6 +154,46 @@ def bundle_trace(html: str, *, declarations=True) -> str:
     return html[:entry.start()] + "<script>(function playTrace(" + body.rstrip() + ")(" + html[entry.end():]
 
 
+def read_shell_candidate(fragment: str) -> str:
+    """仅为空展示区装配标准输入控件，调用方仍须验证完整页面。"""
+    if not isinstance(fragment, str) or not re.fullmatch(
+        r"""\s*@playTrace:read[ \t]*\r?\n\s*(?:<style>[^<]*</style>\s*)?"""
+        r"""<div\s+id=(['"])view\1\s*>\s*</div>\s*<script>(?:(?!</script>).)*</script>\s*""",
+        fragment,
+        re.DOTALL,
+    ):
+        raise ValueError("不符合空展示区约定")
+    if re.search(r"LearningUI|playTrace|<\s*(?:input|button|select|textarea)\b", fragment.lstrip().split("\n", 1)[1], re.IGNORECASE):
+        raise ValueError("制品可能自管交互")
+    check_html(bundle_trace(fragment))
+    controls = (
+        '<label>输入 <input id="arg" autocomplete="off"></label>'
+        '<button id="next" type="button">推进</button>'
+        '<button id="back" type="button">回退</button>'
+        '<button id="reset" type="button">复位</button>'
+    )
+    candidate = fragment.replace("<div", controls + "<div", 1)
+    return candidate
+
+
+def workspace_trace(fragment: str, declared: bool) -> str:
+    # 多按钮也能声明 read，只有明确读取标准输入的单入口才允许补装。
+    reader = (
+        r"function\s+read\s*\(\s*\)\s*\{\s*"
+        r"(?:return\s+|(?:const|let|var)\s+\w+\s*=\s*)"
+        r"""document\.(?:getElementById\(['"]arg['"]\)|querySelector\(['"]#arg['"]\))"""
+    )
+    if (declared and len(fragment.encode()) <= 65536 and re.search(reader, fragment)
+            and not re.search(r"data-trace|addEventListener|createElement|onclick", fragment, re.I)):
+        try:
+            fragment = read_shell_candidate(fragment)
+        except FragmentRejected:
+            raise
+        except ValueError:
+            pass
+    return bundle_trace(fragment, declarations=declared)
+
+
 def check_html(html):
     if not html.strip() or len(html.encode()) > 65536:
         raise FragmentRejected("size", "制品为空或过大")
@@ -1676,7 +1716,7 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             declared = open_workspace and _open_trace_slot(slot) and _declares_trace(product["html"])
             if open_workspace:
                 try:
-                    product = dict(product, html=bundle_trace(product["html"], declarations=declared))
+                    product = dict(product, html=workspace_trace(product["html"], declared))
                 except FragmentRejected as exc:
                     if not declared:
                         raise
