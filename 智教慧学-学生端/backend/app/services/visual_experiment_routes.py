@@ -197,6 +197,69 @@ def _same_json_value(left: Any, right: Any) -> bool:
         return False
 
 
+def _checkpoint_disagreement(case, trace, rows):
+    """按浏览器步号绑定语义动作。多次出现同一字段时，不能拿终态代替中间状态。"""
+    steps = case["steps"]
+    if not all(isinstance(s, dict) for s in steps):
+        return False
+    clicks = [(i, s) for i, s in enumerate(steps, 1) if s.get("action") == "click"]
+    if len(clicks) != len(trace["steps"]) or not clicks or clicks[-1][0] != len(steps):
+        return False
+    checkpoints = {}
+    previous = 0
+    for (index, click), frame in zip(clicks, trace["steps"], strict=True):
+        if click.get("selector") != "#w14_" + frame["action"]:
+            return False
+        fills = steps[previous:index - 1]
+        args = {click["selector"] + "_" + k: str(v) for k, v in frame["args"].items()}
+        if len(fills) != len(args) or any(
+            s.get("action") != "fill" or type(s.get("selector")) is not str
+            or s["selector"] not in args or args.pop(s["selector"]) != s.get("value") for s in fills
+        ):
+            return False
+        previous = index
+        last = index == len(steps)
+        target = case["expected"] if last else click.get("expected")
+        reference = trace["terminal_state"] if last else frame["observables"]
+        if not isinstance(target, dict) or not target or any(
+            k not in reference or not _same_json_value(v, reference[k]) for k, v in target.items()
+        ):
+            return False
+        checkpoints[index] = target
+    # 差异列表最多四项。只证明共同的首个反例，绝不据此推断未展示字段正确。
+    if len(rows) != 4 or {r.get("width") for r in rows} != {960, 360, 390, 768}:
+        return False
+    first = None
+    for row in rows:
+        diffs = row.get("mismatches")
+        if not isinstance(diffs, list) or not diffs or len(diffs) > 4:
+            return False
+        seen = set()
+        for diff in diffs:
+            if not isinstance(diff, dict):
+                return False
+            index, key = diff.get("index"), diff.get("key")
+            if (type(index) is not int or type(key) is not str or key not in checkpoints.get(index, {})
+                    or (index, key) in seen):
+                return False
+            if not seen:
+                witness = (index, key, diff.get("actual"))
+                if first is not None and first != witness:
+                    return False
+                first = witness
+            seen.add((index, key))
+            value = checkpoints[index][key]
+            try:
+                if not _same_json_value(json.loads(diff["expected"]), value):
+                    return False
+                actual = diff["actual"]
+                if actual != "未上报该字段" and _same_json_value(json.loads(actual), value):
+                    return False
+            except (KeyError, TypeError, ValueError):
+                return False
+    return True
+
+
 def c_observation(
     spec: Any,
     semantic_cases: Any,
@@ -256,6 +319,10 @@ def c_observation(
         page_matches_test = next(iter(matched_values))
         if page_matches_test:
             reference_matches_page = reference_matches_test
+        elif any(isinstance(s, dict) and "expected" in s for s in (case.get("steps") or [])):
+            if not _checkpoint_disagreement(case, trace, case_rows):
+                return None
+            reference_matches_page = False
         else:
             primary = next(
                 (item for item in case_rows if item.get("width") == 960),

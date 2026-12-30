@@ -1,4 +1,4 @@
-"""W14 固定控件路线：由教学规格确定单槽计划、浏览器动作与终态断言。"""
+"""W14 固定控件路线：由教学规格确定单槽计划、浏览器动作与逐步断言。"""
 from __future__ import annotations
 
 import copy
@@ -56,7 +56,7 @@ def spec_cases(spec: dict, contract: dict, fixture_cases: dict, *, projection: d
         if not all(row["holds"] for row in checks):
             raise ValueError("语义用例回放不一致")
         steps: list[dict[str, Any]] = []
-        for action in actions:
+        for position, action in enumerate(actions):
             action_name = action["action"]
             if action_name not in action_specs:
                 raise ValueError("语义动作未在规格声明")
@@ -68,7 +68,15 @@ def spec_cases(spec: dict, contract: dict, fixture_cases: dict, *, projection: d
                         "selector": f"#w14_{action_name}_{key}",
                         "value": str(action["args"][key]),
                     })
-            steps.append({"action": "click", "selector": f"#w14_{action_name}"})
+            click = {"action": "click", "selector": f"#w14_{action_name}"}
+            # 正式规格按动作完成时机核对。末步保留原终态断言，历史投影实验沿用原口径。
+            if projection is None and position < len(actions) - 1:
+                observed = trace["steps"][position]["observables"]
+                checkpoint = {key: copy.deepcopy(value) for key, value in observed.items() if key in allowed}
+                if not checkpoint:
+                    raise ValueError("语义中间步骤无可断言字段")
+                click["expected"] = checkpoint
+            steps.append(click)
         if not 1 <= len(steps) <= MAX_BROWSER_CASE_STEPS:
             raise ValueError("最小闭环浏览器步数超限")
         terminal = trace["terminal_state"]

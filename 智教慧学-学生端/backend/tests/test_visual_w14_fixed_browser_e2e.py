@@ -783,6 +783,11 @@ def _assert_deterministic_cases(spec, topic, semantic_cases, bound_contract, cas
         for key, value in fixture_cases[case["name"]]["expected"].items():
             if key in case["expected"]:
                 assert case["expected"][key] == value
+        clicks = [step for step in case["steps"] if step["action"] == "click"]
+        assert len(clicks) == len(actions)
+        for click, row in zip(clicks[:-1], trace["steps"][:-1], strict=True):
+            assert click["expected"] == {k: v for k, v in row["observables"].items()
+                                         if k in bound_contract["allowed_expected_fields"]}
         for step in case["steps"]:
             assert step["action"] in ("click", "fill")
             assert step["selector"].startswith("#w14_")
@@ -1194,3 +1199,54 @@ def test_unrepaired_error_state_is_intercepted_and_minimal_counterexample_retain
         },
     }
     print(json.dumps(evidence, ensure_ascii=False))
+
+
+def test_transient_wrong_queue_with_correct_final_state(monkeypatch):
+    topic = _load_topics()["deque_endpoints"]
+    payload = _build_payload(topic)
+    spec = topic["spec"]
+    _, contract = routes.prepare_c(spec, payload["experiment_actions"], payload["context"]["experiment_contract"])
+    cases = spec_cases.spec_cases(spec, contract, payload["experiment_semantic_cases"])
+    case = next(c for c in cases if c["name"] == "deque_endpoints")
+    # 仅首插后错误展示和上报，第二次操作开始恢复正常，最终队列完全正确。
+    page = _deque_html().replace("function render(){", """function render(){
+    const shown = items.join("") === "ABC" ? ["C","B","A"] : items""").replace(
+        "items.map(value", "shown.map(value").replace("JSON.stringify(items)", "JSON.stringify(shown)").replace(
+        "items: items.slice()", "items: shown.slice()")
+    terminal = copy.deepcopy(case)
+    terminal["name"] = "terminal_only"
+    for step in terminal["steps"]:
+        step.pop("expected", None)
+    _install_real_browser_bridge(monkeypatch)
+    rows = asyncio.run(pipeline.inspect_browser(page, [case, terminal]))
+    assert len(rows) == 2 * len(VIEWPORTS)
+    for row in rows:
+        if row["name"] == "terminal_only":
+            assert row["ok"]
+        else:
+            assert not row["ok"]
+            assert any(m.get("key") == "items" and m["index"] == 2 for m in row["mismatches"])
+    failed = [row for row in rows if row["name"] == case["name"]]
+    evidence = routes.c_observation(spec, payload["experiment_semantic_cases"], [case], failed)
+    assert evidence["reference_matches_test"] and not evidence["reference_matches_page"]
+    failed[0]["mismatches"][0]["index"] = 1
+    assert routes.c_observation(spec, payload["experiment_semantic_cases"], [case], failed) is None
+
+
+def test_checkpoint_arbitration_requires_shared_witness_and_frozen_arguments():
+    topic = _load_topics()["deque_endpoints"]
+    payload = _build_payload(topic)
+    spec = topic["spec"]
+    semantic = payload["experiment_semantic_cases"]
+    cases = spec_cases.spec_cases(spec, payload["context"]["experiment_contract"], semantic)
+    case = next(c for c in cases if c["name"] == "deque_endpoints")
+    trace = teaching_spec.evaluate_teaching_spec(spec, semantic[case["name"]]["actions"])
+    rows = [dict(width=w, mismatches=[dict(index=2, key="size", expected="3", actual="2")])
+            for w in VIEWPORTS]
+    assert routes._checkpoint_disagreement(case, trace, rows)
+    assert not routes._checkpoint_disagreement(case, trace, rows[:-1])
+    rows[0]["mismatches"][0]["actual"] = "1"
+    assert not routes._checkpoint_disagreement(case, trace, rows)
+    rows[0]["mismatches"][0]["actual"] = "2"
+    case["steps"][0]["value"] = "X"
+    assert not routes._checkpoint_disagreement(case, trace, rows)
