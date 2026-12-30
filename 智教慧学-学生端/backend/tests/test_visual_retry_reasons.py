@@ -681,3 +681,32 @@ def test_strict_single_task_ledger(monkeypatch, case):
     assert result["unknown_calls"] == int(case in {"partial", "cancel", "missing_success"})
     if result["unknown_calls"]:
         assert result["unknown"] and result["unknown_tokens"] is None
+
+
+@pytest.mark.parametrize("reason,output,total,unknown", [
+    ("MODEL_INCOMPLETE", "8192", 12112, 0),
+    ("MODEL_EMPTY_OUTPUT", "0", 3920, 0),
+    ("MODEL_RESPONSE_INVALID", None, 3920, 1),
+    ("OTHER", "8192", 0, 1),
+])
+def test_workspace_failed_plan_keeps_reported_usage(reason, output, total, unknown):
+    events, calls = [], []
+
+    async def account(usage, delta):
+        events.append((dict(usage), delta))
+
+    def handler(request):
+        calls.append(request.url.path)
+        headers = {"X-Visual-Failure": reason, "X-Visual-Prompt-Tokens": "3920"}
+        if output is not None:
+            headers["X-Visual-Completion-Tokens"] = output
+        return httpx.Response(503, headers=headers)
+
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(run_generate(handler, record_usage=account))
+    assert caught.value.status_code == 503
+    assert calls == ["/visual-apps/plan"]
+    assert [delta for _, delta in events] == [1, -1]
+    usage = events[-1][0]
+    assert usage["tokens"] == total
+    assert usage.get("unknown_calls", 0) == usage.get("plan_unknown_calls", 0) == unknown

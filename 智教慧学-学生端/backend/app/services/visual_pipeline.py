@@ -1241,8 +1241,8 @@ async def generate(payload, progress=None, *, strict_experiment=False):
             cost = getattr(exc, "usage", None)
             failure = exc
         except HTTPException as exc:
-            if strict_experiment:
-                cost = getattr(exc, "usage", None)
+            # 客户端只从受认可的模型失败回执提取用量，普通任务也须结算已知部分。
+            cost = getattr(exc, "usage", None)
             raise
         finally:
             reserved -= estimate

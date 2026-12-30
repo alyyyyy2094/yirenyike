@@ -677,7 +677,7 @@ def test_cancel_inflight_keeps_placeholder_without_billing_tokens(monkeypatch, c
     ("json_object", "完整 JSON 对象"),
     ("schema", "制品结构不符"),
     ("sequence_schema", "制品结构不符"),
-    ("contract", "制品与计划不一致"),
+    ("contract", "制品契约校验失败，核对状态字段、内容大小和计划要求。"),
     ("untrusted", "上轮未取得完整制品"),
 ])
 def test_legacy_service_without_usage_headers_still_retries_as_unknown(monkeypatch, clock, reason, expected):
