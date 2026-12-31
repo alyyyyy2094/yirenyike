@@ -788,11 +788,10 @@ def test_r1_compare_groups():
         raise execution_failure
     if collect_only:
         print("仅收集，候选未判定")
-        return summary
+        return
     if summary["decision"] != "GO":
         detail = summary["errors"] or summary["pending"]
         raise AssertionError("联跑门槛未通过：" + summary["decision"] + "：" + "；".join(detail[:5]))
-    return summary
 
 
 def main():

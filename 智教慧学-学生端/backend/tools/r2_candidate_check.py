@@ -48,6 +48,12 @@ def audit(summary, observations, lines, manual, execution):
     counts, seen, detail = Counter(), Counter(), Counter()
     if execution != "success":
         pending.add("集成执行未确认成功")
+    # 独立验算时阻止入口异议被全通过行覆盖。
+    for record in (summary, observations, manual):
+        if record.get("errors") or record.get("decision") == "NO-GO":
+            errors.add("联跑入口报告拒绝或错误")
+        if record.get("decision") not in ("GO", "NO-GO") or record.get("pending") or record.get("structural_errors"):
+            pending.add("入口报告未通过或证据未闭合")
     for record in (summary, observations):
         source = record.get("source", {}).get("sha256")
         if not source:
@@ -82,6 +88,10 @@ def audit(summary, observations, lines, manual, execution):
     for group in HASHES:
         rows = observations["groups"].get(group, [])
         header = summary["groups"].get(group, {})
+        if header.get("errors"):
+            errors.add(group + " 组内报告存在错误")
+        if header.get("pending"):
+            pending.add(group + " 组内待核")
         status = Counter()
         for item in [header, *rows]:
             artifact = item.get("artifact") or {}
@@ -103,7 +113,7 @@ def audit(summary, observations, lines, manual, execution):
             if (row.get("group"), row.get("path"), row.get("kind"), row.get("step"),
                     row.get("restore_after")) != (group, path, kind, len(path), restore):
                 errors.add(label + " 用例错绑")
-            detail[group, path, kind, width, len(path), row["verdict"]] += 1
+            detail[group, spec, path, kind, width, len(path), row["verdict"]] += 1
             if row.get("manual") is not False or row.get("failure"):
                 pending.add(label + " 人工或失败记录未闭合")
             check_status(row.get("diagram") or {}, label)
@@ -134,7 +144,7 @@ def audit(summary, observations, lines, manual, execution):
     verdicts = Counter()
     for line in lines:
         check_status(line, "判词")
-        verdicts[tuple(line[k] for k in ("group", "path", "kind", "width", "step", "verdict"))] += 1
+        verdicts[tuple(line.get(k) for k in ("group", "spec", "path", "kind", "width", "step", "verdict"))] += 1
     if verdicts != detail or Counter(summary["totals"]) != counts:
         pending.add("判词、摘要与观测不一致")
     return dict(execution=execution, decision="NO-GO" if errors else "待核" if pending else "GO",

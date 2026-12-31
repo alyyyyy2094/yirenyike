@@ -5,8 +5,8 @@ from tools import r2_candidate_check as gate
 
 
 def reports():
-    summary = {"source": {"sha256": gate.HASHES["original"][0]}, "groups": {}, "totals": {"pass": 168}}
-    obs = {"source": dict(summary["source"]), "groups": {}}
+    summary = {"decision": "GO", "source": {"sha256": gate.HASHES["original"][0]}, "groups": {}, "totals": {"pass": 168}}
+    obs = {"decision": "GO", "source": dict(summary["source"]), "groups": {}}
     lines = []
     for group in gate.HASHES:
         summary["groups"][group] = dict(rows=56, main_rows=36, manual_rows=0,
@@ -20,7 +20,7 @@ def reports():
                     captures.append(dict(key=key, verdict="pass", diagram=dict(verdict="pass"),
                                          actual_index=index, actual_queue=list(q), done=index == 5,
                                          visible="队列：" + (q or "空")))
-                line = dict(group=group, path=path, kind=kind, width=width, step=len(path), verdict="pass")
+                line = dict(group=group, spec=spec, path=path, kind=kind, width=width, step=len(path), verdict="pass")
                 lines.append(line)
                 steps = [dict(step=i, op=op, verdict="pass", diagram=dict(verdict="pass"))
                          for i, op in enumerate(path, 1)]
@@ -28,7 +28,7 @@ def reports():
                            captures=captures, evidence_keys=[x["key"] for x in captures],
                            artifact=gate.identity(group))
                 rows.append({**line, **row})
-    return summary, obs, lines, dict(manual_required=[], auto_rejected_diagram=[])
+    return summary, obs, lines, dict(decision="GO", manual_required=[], auto_rejected_diagram=[])
 
 
 def test_complete_and_execution_independent():
@@ -102,3 +102,19 @@ def test_auto_check_preserves_execution(monkeypatch, tmp_path, case, decision):
     assert result["execution"] == "success" and result["decision"] == decision
     assert gate.json.loads((directory / "candidate_decision.json").read_text(encoding="utf-8")) == result
     assert gate.run_comparison(directory)["execution"] == "failed"
+
+
+@pytest.mark.parametrize("case", ["summary", "observation", "manual", "group", "spec"])
+def test_upstream_disagreement_blocks_go(case):
+    data = reports()
+    if case == "summary":
+        data[0]["decision"] = "NO-GO"
+    elif case == "observation":
+        data[1]["structural_errors"] = ["多余分组"]
+    elif case == "manual":
+        data[3]["decision"] = "待核"
+    elif case == "group":
+        data[0]["groups"]["controls"]["errors"] = ["错绑"]
+    else:
+        data[2][0]["spec"] = "restore_nn"
+    assert gate.audit(*data, "success")["decision"] != "GO"
