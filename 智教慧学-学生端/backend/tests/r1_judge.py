@@ -1171,6 +1171,10 @@ let raw = ''
 for await (const chunk of process.stdin) raw += chunk
 const request = JSON.parse(raw)
 const { html, ids, widths, specs } = request
+const roleWhitelist = ['队首', '队尾', '栈底', '栈顶']
+const roleLabels = Array.isArray(request.roles) && request.roles.length === 2 &&
+  request.roles.every(label => roleWhitelist.includes(label))
+  ? request.roles : ['队首', '队尾']
 const { sandbox, validSnapshot, messageBudget } = await import('file:///check/src/features/visual-apps/runtime.ts')
 const browser = await chromium.launch({ chromiumSandbox: true, timeout: 8000 })
 const output = { widths: {}, unsafe: false }
@@ -1215,7 +1219,7 @@ try {
           })
         }
       })
-      const measure = async frame => frame.evaluate(() => {
+      const measure = async (frame, labels) => frame.evaluate((roles) => {
         const viewport = { width: innerWidth, height: innerHeight }
         const visibleStyle = element => {
           const style = getComputedStyle(element)
@@ -1227,7 +1231,7 @@ try {
         while ((node = walker.nextNode())) {
           const text = node.textContent.replace(/\s+/g, ' ').trim()
           if (!text) continue
-          const marker = (text.includes('队首') || text.includes('队尾')) && text.length <= 24
+          const marker = (text.includes(roles[0]) || text.includes(roles[1])) && text.length <= 24
           const letter = /^[A-Z]$/.test(text)
           if (!marker && !letter) continue
           const parent = node.parentElement
@@ -1283,9 +1287,9 @@ try {
           labels: [...document.querySelectorAll('svg text')].slice(0, 24).map(item => item.textContent.slice(0, 48)),
           shapes: document.querySelectorAll('svg path,svg line,canvas').length,
         }
-      })
+      }, labels)
       const capture = async (frame, step, phase) => {
-        const measured = await measure(frame)
+        const measured = await measure(frame, roleLabels)
         const report = await page.evaluate(() => ({ state: window.report.state, error: window.report.error }))
         return {
           step,
@@ -1434,16 +1438,21 @@ def _docker_command(name):
     ]
 
 
-def _run_probe(html, ids, specs=None, timeout=75):
+def _run_probe(html, ids, specs=None, timeout=75, role_labels=None):
+    if role_labels is not None:
+        if (not isinstance(role_labels, (list, tuple)) or len(role_labels) != 2
+                or any(not isinstance(item, str) or item not in {"队首", "队尾", "栈底", "栈顶"}
+                       for item in role_labels)):
+            raise ValueError("角色标签非法")
     try:
         spec_payload = [
             {"name": spec["name"], "ops": list(spec["ops"]), "restore_after": spec["restore_after"]}
             for spec in (specs if specs is not None else _specs())
         ]
-        payload = json.dumps(
-            {"html": html, "ids": ids, "widths": list(WIDTHS), "specs": spec_payload},
-            ensure_ascii=False,
-        ).encode()
+        request = {"html": html, "ids": ids, "widths": list(WIDTHS), "specs": spec_payload}
+        if role_labels is not None:
+            request["roles"] = list(role_labels)
+        payload = json.dumps(request, ensure_ascii=False).encode()
         name = "r1-probe-" + uuid.uuid4().hex[:12]
         command = _docker_command(name)
         proc = subprocess.run(
