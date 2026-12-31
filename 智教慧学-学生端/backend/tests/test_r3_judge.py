@@ -1,8 +1,13 @@
 """R3 独立判据自测：先冻结栈题手算真值，不依赖展示实现或隔离浏览器。"""
 from __future__ import annotations
 
+import copy
 import json
 import os
+import subprocess
+import sys
+import types
+from pathlib import Path
 
 import pytest
 
@@ -514,9 +519,11 @@ def test_stack_text_checks_reject_empty_queue_and_stale_hints():
     assert any("空栈" in reason for _, reason, _ in missing)
     ab_state = judge.simulate_path("ABCUP")[1]["state"]
     assert judge._stack_text_findings("栈：AB\n栈满，无法压入 C", ab_state, "full") == []
-    stale_full = judge._stack_text_findings("栈：AB\n压入 B\n栈满", ab_state, None)
+    stale_full = judge._stack_text_findings("栈：AB\n压入 B\n栈满", ab_state, None, "full")
     assert any("残留旧拒绝提示" in reason for _, reason, _ in stale_full)
-    stale_empty = judge._stack_text_findings("栈：空\n空栈\n栈空", initial, None)
+    long_line = "栈：AB\n固定约定：栈满时不能再压入，当前操作已成功完成，最后反馈为压入 B。"
+    assert judge._stack_text_findings(long_line, ab_state, None, "full") == []
+    stale_empty = judge._stack_text_findings("栈：空\n空栈\n栈空", initial, None, "empty")
     assert any("残留旧拒绝提示" in reason for _, reason, _ in stale_empty)
     a_state = judge.simulate_path("A")[0]["state"]
     assert judge._stack_text_findings("栈：A\n压入 A", a_state, None) == []
@@ -545,6 +552,25 @@ def test_probe_role_labels_payload_default_and_whitelist(monkeypatch):
     for bad in (("左端", "右端"), ("栈底",), "栈底栈顶", ("栈底", 1)):
         with pytest.raises(ValueError):
             r1_judge._run_probe("<html></html>", ids, specs, role_labels=bad)
+
+
+def test_stack_probe_error_mapping_and_missing_rows_are_insufficient():
+    cases = [
+        ({"code": "action_missing", "message": "动作超时"}, "insufficient", "动作未命中"),
+        ({"code": "restore_timeout", "message": "恢复失败"}, "insufficient", "恢复证据缺失"),
+        ({"code": "restore_state_missing"}, "insufficient", "缺少恢复后快照证据"),
+        ({"code": "restore_mismatch"}, "fail", "恢复后快照不一致"),
+        ({"code": "probe_error", "message": "被拒"}, "insufficient", "隔离图示探针不可用"),
+    ]
+    for error, verdict, fragment in cases:
+        actual_verdict, reason = judge._stack_probe_error_issue(error)
+        assert actual_verdict == verdict and fragment in reason, error
+    specs = judge.stack_specs()
+    probe = {"widths": {str(width): {"specs": {}}} for width in judge.WIDTHS}
+    rows = judge._build_stack_rows(specs, probe, dict(judge.STACK_IDS))
+    assert len(rows) == 36
+    assert all(row["verdict"] == "insufficient" for row in rows)
+    assert any("缺少该宽度图示观测" in row["reason"] for row in rows)
 
 
 def test_stack_static_checks_and_invalid_ids_are_blank_rows():
@@ -710,3 +736,770 @@ def test_fifo_lifo_and_r2_reversals_regression():
         fb = by_key[("FB", width)]
         assert fb["verdict"] == "fail" and fb["failure"]["step"] == 2
         assert "角色标记位置不符" in fb["steps"][1]["reason"]
+
+
+def _pass_diagram():
+    return {"verdict": "pass", "reason": "", "manual": False, "cells": [], "markers": [], "controls": []}
+
+
+def _fifo_visible(queue):
+    return "队列：" + ("空" if not queue else "".join(queue))
+
+
+def _fifo_row(name, path, kind, restore, width):
+    points = list(judge.fifo_points(name, path, restore, width))
+    steps = []
+    index = 0
+    for position, op in enumerate(path, 1):
+        index = {"N": index + 1, "B": index - 1, "F": 5, "Z": 0}[op]
+        queue = list(judge.FIFO_STATES[index])
+        steps.append({
+            "step": position,
+            "op": op,
+            "index": index,
+            "expected_index": index,
+            "queue": queue,
+            "actual_queue": queue,
+            "done": index == 5,
+            "visible": _fifo_visible(queue),
+            "verdict": "pass",
+            "reason": "",
+            "manual": False,
+            "diagram": _pass_diagram(),
+        })
+    captures = []
+    for key, state_index in points:
+        queue = list(judge.FIFO_STATES[state_index])
+        captures.append({
+            "key": key,
+            "verdict": "pass",
+            "diagram": _pass_diagram(),
+            "visible": _fifo_visible(queue),
+            "actual_queue": queue,
+            "actual_index": state_index,
+            "done": state_index == 5,
+        })
+    final_index = points[-1][1]
+    final_queue = list(judge.FIFO_STATES[final_index])
+    return {
+        "spec": name,
+        "path": path,
+        "kind": kind,
+        "width": width,
+        "step": len(path),
+        "restore_after": restore,
+        "verdict": "pass",
+        "reason": "",
+        "manual": False,
+        "diagram": _pass_diagram(),
+        "failure": None,
+        "first_failure": None,
+        "visible": _fifo_visible(final_queue),
+        "actual_queue": final_queue,
+        "actual_index": final_index,
+        "done": final_index == 5,
+        "steps": steps,
+        "evidence_keys": [key for key, _ in points],
+        "captures": captures,
+    }
+
+
+def _fifo_rows():
+    return [
+        _fifo_row(name, path, kind, restore, width)
+        for name, path, kind, restore in judge.FIFO_SPECS
+        for width in judge.WIDTHS
+    ]
+
+
+def _stack_row(spec, width):
+    name = spec["name"]
+    points = list(judge.stack_points(spec, width))
+    steps = []
+    for position, state in enumerate(spec["states"], 1):
+        steps.append({
+            "step": position,
+            "op": spec["ops"][position - 1],
+            "index": state["index"],
+            "expected_index": state["index"],
+            "stack": list(state["stack"]),
+            "actual_stack": list(state["stack"]),
+            "inputs": list(state["inputs"]),
+            "actual_inputs": list(state["inputs"]),
+            "last": state["last"],
+            "actual_last": state["last"],
+            "visible": judge.expected_stack_line(state["stack"]),
+            "rejected": spec["rejected"][position - 1],
+            "verdict": "pass",
+            "reason": "",
+            "manual": False,
+            "diagram": _pass_diagram(),
+        })
+    captures = []
+    for key, step, phase in points:
+        state = judge.stack_state_for(spec, step)
+        captures.append({
+            "key": key,
+            "verdict": "pass",
+            "diagram": _pass_diagram(),
+            "visible": judge.expected_stack_line(state["stack"]),
+            "actual_stack": list(state["stack"]),
+            "actual_inputs": list(state["inputs"]),
+            "actual_index": state["index"],
+            "actual_last": state["last"],
+            "restore_equal": True if phase == "restore" else None,
+            "rejected": None if phase in ("initial", "restore") else judge.stack_rejection_for(spec, step),
+        })
+    final = spec["final"]
+    return {
+        "spec": name,
+        "path": spec["path"],
+        "kind": spec["kind"],
+        "width": width,
+        "step": len(spec["ops"]),
+        "restore_after": spec["restore_after"],
+        "verdict": "pass",
+        "reason": "",
+        "manual": False,
+        "diagram": _pass_diagram(),
+        "failure": None,
+        "first_failure": None,
+        "stack": list(final["stack"]),
+        "inputs": list(final["inputs"]),
+        "last": final["last"],
+        "actual_stack": list(final["stack"]),
+        "actual_inputs": list(final["inputs"]),
+        "actual_index": final["index"],
+        "actual_last": final["last"],
+        "visible": judge.expected_stack_line(final["stack"]),
+        "steps": steps,
+        "evidence_keys": [key for key, _, _ in points],
+        "captures": captures,
+    }
+
+
+def _stack_rows():
+    return [
+        _stack_row(spec, width)
+        for spec in judge.stack_specs()
+        for width in judge.WIDTHS
+    ]
+
+
+DEFAULT_SIZE_CONFIG = {
+    "fifo_local": (1000, 0, False),
+    "fifo_shared": (501, 100, True),
+    "stack_local": (800, 0, False),
+    "stack_shared": (401, 100, True),
+}
+
+
+def _synthetic_layers(size_config=None):
+    config = dict(DEFAULT_SIZE_CONFIG if size_config is None else size_config)
+    layers, checks = {}, {}
+    placeholder = judge.DISPLAY_PLACEHOLDER
+    for group in judge.GROUPS:
+        authored_len, helper_len, shared = config[group]
+        if shared:
+            authored = "A" * (authored_len - len(placeholder)) + placeholder
+            helper = "H" * helper_len
+            fragment = authored.replace(placeholder, helper)
+        else:
+            authored = "A" * authored_len
+            helper = ""
+            fragment = authored
+        assembled = fragment + "<!--assembled-->"
+        layers[group] = {
+            "authored": judge.layer_meta(authored),
+            "helper": judge.layer_meta(helper),
+            "fragment": judge.layer_meta(fragment),
+            "assembled": judge.layer_meta(assembled),
+        }
+        checks[group] = {
+            "placeholder_count": authored.count(placeholder),
+            "injection_exact": fragment == authored.replace(placeholder, helper),
+            "authored_equals_fragment": authored == fragment,
+            "helper_empty": helper == "",
+        }
+    return layers, checks
+
+
+def _synthetic_manifest(layers=None):
+    if layers is None:
+        layers, _ = _synthetic_layers()
+    return {
+        "schema": "r3.v1",
+        "baseline": judge.BASELINE,
+        "groups": {
+            group: {"version": "r3.v1/" + group, **layers[group]}
+            for group in judge.GROUPS
+        },
+    }
+
+
+def _synthetic_report(size_config=None):
+    layers, checks = _synthetic_layers(size_config)
+    obs_groups = {}
+    sum_groups = {}
+    verdicts = []
+    for group in judge.GROUPS:
+        if group.startswith("fifo"):
+            rows = _fifo_rows()
+        else:
+            rows = _stack_rows()
+        counts = {"pass": len(rows), "fail": 0, "insufficient": 0, "unsafe": 0}
+        obs_groups[group] = {
+            "version": "r3.v1/" + group,
+            "baseline": judge.BASELINE,
+            "layers": layers[group],
+            "checks": checks[group],
+            "rows": rows,
+            "errors": [],
+            "pending": [],
+            "structural": [],
+            "first_failure": None,
+        }
+        sum_groups[group] = {
+            "rows": len(rows),
+            "main_rows": sum(1 for row in rows if row.get("kind") == "main"),
+            "counts": counts,
+            "manual_rows": 0,
+            "first_failure": None,
+            "layers": layers[group],
+            "checks": checks[group],
+            "errors": [],
+            "pending": [],
+            "structural": [],
+        }
+        for row in rows:
+            verdicts.append({
+                "group": group,
+                "spec": row.get("spec"),
+                "path": row.get("path"),
+                "kind": row.get("kind"),
+                "width": row.get("width"),
+                "step": row.get("step"),
+                "verdict": row.get("verdict"),
+                "reason": row.get("reason"),
+                "failure": row.get("failure"),
+                "first_failure": row.get("first_failure"),
+            })
+    summary = {
+        "schema": "r3_summary.v1",
+        "execution": "success",
+        "source": {"sha256": "0" * 64, "bytes": 1},
+        "manifest": None,
+        "groups": sum_groups,
+        "totals": {"pass": 184, "fail": 0, "insufficient": 0, "unsafe": 0},
+        "errors": [],
+        "pending": [],
+        "structural_errors": [],
+        "first_failure": None,
+    }
+    observations = {
+        "schema": "r3_observations.v1",
+        "execution": "success",
+        "source": summary["source"],
+        "manifest": None,
+        "groups": obs_groups,
+        "errors": [],
+        "pending": [],
+        "structural_errors": [],
+    }
+    manual = {
+        "schema": "r3_manual_checklist.v1",
+        "manual_required": [],
+        "auto_rejected_diagram": [],
+        "errors": [],
+        "pending": [],
+    }
+    return {
+        "execution": "success",
+        "summary": summary,
+        "observations": observations,
+        "verdicts": verdicts,
+        "manual": manual,
+    }
+
+
+def test_audit_full_valid_report_is_go_with_adoption():
+    report = _synthetic_report()
+    manifest = _synthetic_manifest()
+    result = judge.audit(report, manifest)
+    assert result["decision"] == "GO", (result["errors"], result["pending"])
+    assert result["execution"] == "success"
+    assert result["required"] == 184
+    assert result["unique_required"] == 184
+    assert result["counts"] == {"pass": 184}
+    assert result["missing"] == [] and result["extra"] == [] and result["duplicates"] == []
+    assert result["errors"] == [] and result["pending"] == []
+    assert result["adoption"]["basis"] == "manifest"
+    assert result["adoption"]["worth_extending"] is True
+    assert result["adoption"]["fifo_shared_lt_local"] is True
+    assert result["adoption"]["stack_shared_lt_local"] is True
+    assert result["adoption"]["shared_plus_helper_lt_local"] is True
+
+
+def test_audit_adoption_false_when_any_size_condition_fails():
+    cases = []
+    config = dict(DEFAULT_SIZE_CONFIG)
+    config["fifo_shared"] = (1000, 100, True)
+    cases.append(config)
+    config = dict(DEFAULT_SIZE_CONFIG)
+    config["stack_shared"] = (800, 100, True)
+    cases.append(config)
+    config = dict(DEFAULT_SIZE_CONFIG)
+    config["fifo_shared"] = (501, 3000, True)
+    config["stack_shared"] = (401, 3000, True)
+    cases.append(config)
+    for size_config in cases:
+        report = _synthetic_report(size_config)
+        manifest = _synthetic_manifest(_synthetic_layers(size_config)[0])
+        result = judge.audit(report, manifest)
+        assert result["decision"] == "GO", (result["errors"], result["pending"])
+        assert result["adoption"]["worth_extending"] is False
+
+
+@pytest.mark.parametrize("execution", ["failed", "unknown"])
+def test_audit_execution_not_success_is_pending(execution):
+    report = _synthetic_report()
+    report["execution"] = execution
+    report["summary"]["execution"] = execution
+    report["observations"]["execution"] = execution
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["execution"] == execution
+    assert result["decision"] == "待核"
+    assert any("执行" in item for item in result["pending"])
+
+
+@pytest.mark.parametrize("field", ["authored", "helper", "fragment", "assembled"])
+def test_audit_wrong_hash_is_no_go(field):
+    report = _synthetic_report()
+    manifest = _synthetic_manifest()
+    manifest["groups"]["stack_shared"][field]["sha256"] = "f" * 64
+    result = judge.audit(report, manifest)
+    assert result["decision"] == "NO-GO"
+    assert any("制品摘要冲突" in item for item in result["errors"])
+
+
+def test_audit_wrong_bytes_is_no_go():
+    report = _synthetic_report()
+    manifest = _synthetic_manifest()
+    manifest["groups"]["fifo_shared"]["authored"]["bytes"] += 1
+    result = judge.audit(report, manifest)
+    assert result["decision"] == "NO-GO"
+
+
+def test_audit_same_count_substitution_is_pending():
+    report = _synthetic_report()
+    rows = report["observations"]["groups"]["stack_shared"]["rows"]
+    rows[1] = copy.deepcopy(rows[0])
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "待核"
+    assert result["missing"] and result["duplicates"]
+    assert any("必需用例集合不符" in item for item in result["pending"])
+    assert result["required"] == 184
+
+
+def test_audit_empty_table_is_pending_and_denominator_fixed():
+    report = _synthetic_report()
+    report["observations"]["groups"]["stack_local"]["rows"] = []
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "待核"
+    assert result["required"] == 184
+    assert len(result["missing"]) == 36
+    assert all(item[0] == "stack_local" for item in result["missing"])
+
+
+def test_audit_extra_row_is_pending():
+    report = _synthetic_report()
+    extra = copy.deepcopy(report["observations"]["groups"]["fifo_local"]["rows"][0])
+    extra["spec"] = "EXTRA"
+    report["observations"]["groups"]["fifo_local"]["rows"].append(extra)
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "待核"
+    assert any("多余" in item or "未冻结" in item for item in result["pending"])
+
+
+def test_audit_diagram_insufficient_is_pending():
+    report = _synthetic_report()
+    row = report["observations"]["groups"]["stack_local"]["rows"][0]
+    row["verdict"] = "insufficient"
+    row["reason"] = "待人工目检：图示缺少可解析元素文本"
+    row["diagram"] = {"verdict": "insufficient", "reason": row["reason"], "manual": True}
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "待核"
+    assert any("图示" in item or "人工" in item for item in result["pending"])
+
+
+def test_audit_manual_pending_is_pending():
+    report = _synthetic_report()
+    row = report["observations"]["groups"]["fifo_local"]["rows"][0]
+    row["verdict"] = "insufficient"
+    row["manual"] = True
+    row["reason"] = "待人工核查"
+    report["manual"]["manual_required"].append({
+        "group": "fifo_local", "spec": row.get("spec"), "width": row.get("width"),
+    })
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "待核"
+    assert result["manual_items"] == 1
+    assert any("待人工" in item for item in result["pending"])
+
+
+@pytest.mark.parametrize("where", ["step", "diagram", "capture"])
+def test_audit_forged_pass_is_no_go(where):
+    report = _synthetic_report()
+    row = report["observations"]["groups"]["stack_shared"]["rows"][0]
+    if where == "step":
+        row["steps"][0]["verdict"] = "fail"
+    elif where == "diagram":
+        row["diagram"]["verdict"] = "fail"
+    else:
+        row["captures"][0]["diagram"]["verdict"] = "fail"
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "NO-GO"
+    assert any("伪造通过" in item for item in result["errors"])
+
+
+def test_audit_forged_pass_with_manual_is_no_go():
+    report = _synthetic_report()
+    row = report["observations"]["groups"]["fifo_shared"]["rows"][0]
+    row["manual"] = True
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "NO-GO"
+    assert any("伪造通过" in item and "人工" in item for item in result["errors"])
+
+
+def test_audit_untrusted_manifest_is_pending():
+    report = _synthetic_report()
+    assert judge.audit(report, None)["decision"] == "待核"
+    assert judge.audit(report, {})["decision"] == "待核"
+    manifest = _synthetic_manifest()
+    manifest["schema"] = "r3.v2"
+    assert judge.audit(report, manifest)["decision"] == "待核"
+    manifest = _synthetic_manifest()
+    manifest["groups"].pop("stack_local")
+    assert judge.audit(report, manifest)["decision"] == "待核"
+    manifest = _synthetic_manifest()
+    manifest["groups"]["extra_group"] = manifest["groups"]["fifo_local"]
+    assert judge.audit(report, manifest)["decision"] == "待核"
+
+
+def test_audit_manifest_conflicts_are_no_go():
+    report = _synthetic_report()
+    manifest = _synthetic_manifest()
+    manifest["baseline"] = "0" * 40
+    assert judge.audit(report, manifest)["decision"] == "NO-GO"
+    manifest = _synthetic_manifest()
+    manifest["groups"]["stack_shared"]["version"] = "r3.v1/other"
+    result = judge.audit(report, manifest)
+    assert result["decision"] == "NO-GO"
+    assert any("版本冲突" in item for item in result["errors"])
+
+
+def test_audit_observed_shared_helper_mismatch_is_no_go():
+    report = _synthetic_report()
+    layers = report["observations"]["groups"]["stack_shared"]["layers"]
+    layers["helper"] = judge.layer_meta("OTHER()")
+    manifest = _synthetic_manifest()
+    manifest["groups"]["stack_shared"]["helper"] = layers["helper"]
+    result = judge.audit(report, manifest)
+    assert result["decision"] == "NO-GO"
+    assert any("helper 不同字节" in item for item in result["errors"])
+
+
+def test_audit_local_rewrite_is_no_go():
+    report = _synthetic_report()
+    layers = report["observations"]["groups"]["fifo_local"]["layers"]
+    layers["fragment"] = judge.layer_meta("rewritten")
+    manifest = _synthetic_manifest()
+    manifest["groups"]["fifo_local"]["fragment"] = layers["fragment"]
+    result = judge.audit(report, manifest)
+    assert result["decision"] == "NO-GO"
+    assert any("本地组须原样不改" in item for item in result["errors"])
+
+
+def test_audit_summary_claim_does_not_override_rows():
+    report = _synthetic_report()
+    report["observations"]["groups"]["fifo_local"]["rows"][0]["verdict"] = "fail"
+    result = judge.audit(report, _synthetic_manifest())
+    assert result["decision"] == "NO-GO"
+    assert "pass" not in result["pending"]
+
+
+def _fake_product():
+    placeholder = judge.DISPLAY_PLACEHOLDER
+    return {
+        "fifo_local": {"authored": "LF" * 60, "fragment": "LF" * 60, "helper": ""},
+        "fifo_shared": {
+            "authored": "SF" * 30 + placeholder,
+            "fragment": ("SF" * 30 + placeholder).replace(placeholder, "HELPER()"),
+            "helper": "HELPER()",
+        },
+        "stack_local": {"authored": "LS" * 60, "fragment": "LS" * 60, "helper": ""},
+        "stack_shared": {
+            "authored": "SS" * 30 + placeholder,
+            "fragment": ("SS" * 30 + placeholder).replace(placeholder, "HELPER()"),
+            "helper": "HELPER()",
+        },
+    }
+
+
+def _manifest_from_product(product):
+    groups = {}
+    for group in judge.GROUPS:
+        value = product[group]
+        authored, fragment, helper = value["authored"], value["fragment"], value["helper"]
+        assembled = fragment
+        groups[group] = {
+            "version": "r3.v1/" + group,
+            "authored": judge.layer_meta(authored),
+            "helper": judge.layer_meta(helper),
+            "fragment": judge.layer_meta(fragment),
+            "assembled": judge.layer_meta(assembled),
+        }
+    return {"schema": "r3.v1", "baseline": judge.BASELINE, "groups": groups}
+
+
+def _entry_setup(monkeypatch, tmp_path, *, product=None, build_error=None, manifest=None,
+                 manifest_raw=None, write_manifest=True, evaluate_error=None,
+                 stack_error=None, out_exists=False, controls_override=None):
+    import test_r3_compare as entry
+    product_value = _fake_product() if product is None else product
+    if manifest is None:
+        manifest = _manifest_from_product(product_value)
+    reply = tmp_path / "reply.json"
+    reply.write_text(json.dumps({"html": "synthetic r3 source"}), encoding="utf-8")
+    manifest_path = tmp_path / "manifest.json"
+    if write_manifest:
+        manifest_path.write_text(
+            manifest_raw if manifest_raw is not None else json.dumps(manifest, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    out = tmp_path / "out"
+    if out_exists:
+        out.mkdir(parents=True)
+        (out / "marker.txt").write_text("keep", encoding="utf-8")
+    view_module = types.ModuleType("r3_view")
+
+    def fake_build(raw):
+        if build_error is not None:
+            raise build_error
+        return copy.deepcopy(product_value)
+
+    view_module.build = fake_build
+    monkeypatch.setitem(sys.modules, "r3_view", view_module)
+    if controls_override is None:
+        local = product_value.get("fifo_local") if isinstance(product_value, dict) else None
+        controls_override = local.get("authored") if isinstance(local, dict) else ""
+    r1_view_module = types.ModuleType("r1_view")
+    r1_view_module.build = lambda raw: {"controls": controls_override}
+    monkeypatch.setitem(sys.modules, "r1_view", r1_view_module)
+    fifo_rows = _fifo_rows()
+    stack_rows = _stack_rows()
+    calls = {"evaluate": 0, "evaluate_stack": 0}
+
+    def fake_evaluate(fragment, ids):
+        calls["evaluate"] += 1
+        if evaluate_error is not None:
+            raise evaluate_error
+        return copy.deepcopy(fifo_rows)
+
+    def fake_evaluate_stack(fragment, ids):
+        calls["evaluate_stack"] += 1
+        if stack_error is not None:
+            raise stack_error
+        return copy.deepcopy(stack_rows)
+
+    monkeypatch.setattr(r1_judge, "evaluate", fake_evaluate)
+    monkeypatch.setattr(judge, "evaluate_stack", fake_evaluate_stack)
+    monkeypatch.setenv("R3_COMPARE", "1")
+    monkeypatch.setenv("R3_SOURCE", str(reply))
+    monkeypatch.setenv("R3_OUT", str(out))
+    monkeypatch.setenv(
+        "R3_MANIFEST",
+        str(manifest_path) if write_manifest else str(tmp_path / "missing-manifest.json"),
+    )
+    return {
+        "entry": entry,
+        "product": product_value,
+        "manifest": manifest,
+        "out": out,
+        "reply": reply,
+        "manifest_path": manifest_path,
+        "calls": calls,
+    }
+
+
+def test_r3_compare_entry_full_valid_writes_reports_and_decision(monkeypatch, tmp_path, capsys):
+    env = _entry_setup(monkeypatch, tmp_path)
+    result = env["entry"].run_compare()
+    assert result["decision"] == "GO", (result["errors"], result["pending"])
+    assert result["counts"] == {"pass": 184}
+    assert env["calls"]["evaluate"] == 2 and env["calls"]["evaluate_stack"] == 2
+    out = env["out"]
+    for name in ("summary.json", "observations.json", "verdicts.jsonl", "manual_checklist.json", "decision.json"):
+        assert (out / name).is_file(), name
+    lines = (out / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 184
+    decision = json.loads((out / "decision.json").read_text(encoding="utf-8"))
+    assert decision == result
+    observations = json.loads((out / "observations.json").read_text(encoding="utf-8"))
+    assert set(observations["groups"]) == set(judge.GROUPS)
+    for group in judge.GROUPS:
+        assert observations["groups"][group]["layers"]["helper"]
+        assert len(observations["groups"][group]["rows"]) == (56 if group.startswith("fifo") else 36)
+    assert '"decision": "GO"' in capsys.readouterr().out
+
+
+def test_r3_compare_pytest_test_function_returns_none(monkeypatch, tmp_path):
+    env = _entry_setup(monkeypatch, tmp_path)
+    assert env["entry"].test_r3_compare_groups() is None
+    decision = json.loads((env["out"] / "decision.json").read_text(encoding="utf-8"))
+    assert decision["decision"] == "GO"
+
+
+def test_r3_compare_entry_wrong_hash_is_no_go(monkeypatch, tmp_path):
+    product = _fake_product()
+    manifest = _manifest_from_product(product)
+    manifest["groups"]["stack_shared"]["assembled"]["sha256"] = "0" * 64
+    env = _entry_setup(monkeypatch, tmp_path, product=product, manifest=manifest)
+    result = env["entry"].run_compare()
+    assert result["decision"] == "NO-GO"
+    assert any("制品摘要冲突" in item for item in result["errors"])
+
+
+def test_r3_compare_entry_missing_manifest_is_pending(monkeypatch, tmp_path):
+    env = _entry_setup(monkeypatch, tmp_path, write_manifest=False)
+    result = env["entry"].run_compare()
+    assert result["decision"] == "待核"
+    assert any("R3_MANIFEST" in item or "冻结清单" in item for item in result["pending"])
+    assert (env["out"] / "decision.json").is_file()
+
+
+def test_r3_compare_entry_rejects_extra_rewrite(monkeypatch, tmp_path):
+    product = _fake_product()
+    product["fifo_shared"]["fragment"] += "<span>extra</span>"
+    manifest = _manifest_from_product(product)
+    env = _entry_setup(monkeypatch, tmp_path, product=product, manifest=manifest)
+    result = env["entry"].run_compare()
+    assert result["decision"] == "NO-GO"
+    assert any("单一占位" in item or "注入改写" in item for item in result["errors"])
+
+
+def test_r3_compare_entry_rejects_modified_local(monkeypatch, tmp_path):
+    product = _fake_product()
+    product["stack_local"]["fragment"] = product["stack_local"]["authored"] + "<!--x-->"
+    manifest = _manifest_from_product(product)
+    env = _entry_setup(monkeypatch, tmp_path, product=product, manifest=manifest)
+    result = env["entry"].run_compare()
+    assert result["decision"] == "NO-GO"
+    assert any("本地组" in item for item in result["errors"])
+
+
+def test_r3_compare_entry_rejects_fifo_local_not_controls(monkeypatch, tmp_path):
+    product = _fake_product()
+    product["fifo_local"]["authored"] += "x"
+    product["fifo_local"]["fragment"] += "x"
+    manifest = _manifest_from_product(product)
+    env = _entry_setup(
+        monkeypatch, tmp_path, product=product, manifest=manifest,
+        controls_override="different-controls",
+    )
+    result = env["entry"].run_compare()
+    assert result["decision"] == "NO-GO"
+    assert any("controls" in item or "冻结原片段" in item for item in result["errors"])
+
+
+def test_r3_compare_entry_rejects_shared_helper_mismatch(monkeypatch, tmp_path):
+    product = _fake_product()
+    product["stack_shared"]["helper"] = "OTHER()"
+    product["stack_shared"]["fragment"] = product["stack_shared"]["authored"].replace(
+        judge.DISPLAY_PLACEHOLDER, "OTHER()"
+    )
+    manifest = _manifest_from_product(product)
+    env = _entry_setup(monkeypatch, tmp_path, product=product, manifest=manifest)
+    result = env["entry"].run_compare()
+    assert result["decision"] == "NO-GO"
+    assert any("helper 不同字节" in item for item in result["errors"])
+
+
+def test_r3_compare_entry_existing_output_rejected(monkeypatch, tmp_path):
+    env = _entry_setup(monkeypatch, tmp_path, out_exists=True)
+    with pytest.raises(FileExistsError):
+        env["entry"].run_compare()
+    assert (env["out"] / "marker.txt").read_text(encoding="utf-8") == "keep"
+    assert not (env["out"] / "decision.json").exists()
+
+
+def test_r3_compare_entry_evaluate_exception_writes_pending_and_raises(monkeypatch, tmp_path):
+    env = _entry_setup(monkeypatch, tmp_path, evaluate_error=RuntimeError("模拟判据异常"))
+    with pytest.raises(RuntimeError):
+        env["entry"].run_compare()
+    decision = json.loads((env["out"] / "decision.json").read_text(encoding="utf-8"))
+    assert decision["execution"] == "failed"
+    assert decision["decision"] == "待核"
+    summary = json.loads((env["out"] / "summary.json").read_text(encoding="utf-8"))
+    assert summary["execution"] == "failed"
+    assert any("判据异常" in item or "模拟判据异常" in item for item in decision["pending"])
+
+
+def test_r3_compare_entry_build_exception_writes_decision_and_raises(monkeypatch, tmp_path):
+    env = _entry_setup(monkeypatch, tmp_path, build_error=ValueError("模拟构建异常"))
+    with pytest.raises(ValueError):
+        env["entry"].run_compare()
+    decision = json.loads((env["out"] / "decision.json").read_text(encoding="utf-8"))
+    assert decision["execution"] == "failed"
+    assert decision["decision"] == "待核"
+    summary = json.loads((env["out"] / "summary.json").read_text(encoding="utf-8"))
+    assert summary["execution"] == "failed"
+    assert all(summary["groups"][group]["rows"] == 0 for group in judge.GROUPS)
+
+
+def test_r3_compare_source_decoding():
+    import test_r3_compare as entry
+    nested = json.dumps(json.dumps({"html": "<p>x</p>"}))
+    assert entry._decode_source(nested) == "<p>x</p>"
+    assert entry._decode_source('{"html": "<b>y</b>"}') == "<b>y</b>"
+    for bad in ("", "not-json", "[1,2]"):
+        with pytest.raises(ValueError):
+            entry._decode_source(bad)
+
+
+def test_r3_compare_entry_disabled_skip_and_bad_source(tmp_path):
+    backend = Path(__file__).resolve().parents[1]
+    script = backend / "tests" / "test_r3_compare.py"
+    env = dict(os.environ)
+    env["R3_COMPARE"] = "0"
+    env["R3_OUT"] = str(tmp_path / "out-disabled")
+    proc = subprocess.run(
+        [sys.executable, "-B", str(script)], cwd=str(backend), env=env,
+        capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode != 0
+    assert "仅 R3_COMPARE=1 时启用" in proc.stdout + proc.stderr
+    assert not (tmp_path / "out-disabled").exists()
+    env2 = dict(os.environ)
+    env2["R3_COMPARE"] = "1"
+    env2["R3_SOURCE"] = "not-json"
+    env2["R3_MANIFEST"] = str(tmp_path / "no.json")
+    env2["R3_OUT"] = str(tmp_path / "out-bad")
+    proc2 = subprocess.run(
+        [sys.executable, "-B", str(script)], cwd=str(backend), env=env2,
+        capture_output=True, text=True, timeout=60,
+    )
+    assert proc2.returncode != 0
+    assert "R3_SOURCE" in proc2.stdout + proc2.stderr
+    assert not (tmp_path / "out-bad").exists()
+    env3 = dict(os.environ)
+    env3["R3_COMPARE"] = "0"
+    env3["R3_OUT"] = str(tmp_path / "out-skip")
+    proc3 = subprocess.run(
+        [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q",
+         "tests/test_r3_compare.py", "-rs"],
+        cwd=str(backend), env=env3, capture_output=True, text=True, timeout=120,
+    )
+    assert proc3.returncode == 0
+    assert "skipped" in proc3.stdout
+    assert not (tmp_path / "out-skip").exists()

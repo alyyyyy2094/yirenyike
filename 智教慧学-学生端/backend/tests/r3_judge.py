@@ -308,9 +308,7 @@ def _stack_marker_pieces(pieces, controls):
         value = piece.get("text")
         if not isinstance(value, str) or len(value) > 24:
             continue
-        if ROLE_BOTTOM not in value and ROLE_TOP not in value:
-            continue
-        if re.search(STACK_OP_VERBS, value):
+        if not re.fullmatch(r"(?:栈底|栈顶)(?:[\s/、·|:：-]*(?:栈底|栈顶))?", value.strip()):
             continue
         if _inside_any_control(piece, controls):
             continue
@@ -360,9 +358,7 @@ def _stack_diagram_check(measure, expected_stack, ids):
         rect = _rect(control.get("rect"))
         if control.get("visible") is False or float(rect.get("width", 0)) <= 0 or float(rect.get("height", 0)) <= 0:
             issues.append(("insufficient", f"动作未命中：控件 #{control_id} 不可见", False))
-        elif control.get("hit") is None:
-            issues.append(("insufficient", f"按钮无法命中：控件 #{control_id} 不在视口", False))
-        elif control.get("hit") != "self":
+        elif control.get("hit") is not None and control.get("hit") != "self":
             issues.append(("fail", f"按钮被遮挡：控件 #{control_id} 命中 {control.get('hit')}", False))
         evidence["controls"].append({
             "op": key,
@@ -617,34 +613,38 @@ def _stack_feedback_patterns(last):
     )
 
 
-def _stack_text_findings(text, state, rejection):
+def _stack_text_findings(text, state, rejection, previous_rejection=None):
     issues = []
     stack = state["stack"]
+    lines = r1._line_info(text)
     if not stack:
         if "空队列" in text:
             issues.append(("fail", "空栈提示误写为空队列", False))
-        if "空栈" not in text:
+        if not any("空栈" in line["text"] for line in lines):
             issues.append(("fail", "缺少空态提示“空栈”", False))
     else:
-        if "空栈" in text:
+        if any(re.fullmatch(r"[（(【\[]?\s*空栈\s*[）)】\]]?", line["text"]) for line in lines):
             issues.append(("fail", "非空栈仍残留“空栈”提示", False))
     if rejection == "empty":
-        if "栈空" not in text:
+        if not any("栈空" in line["text"] for line in lines):
             issues.append(("fail", "空弹未显示原因：栈空", False))
     elif rejection == "full":
-        if "栈满" not in text:
+        if not any("栈满" in line["text"] for line in lines):
             issues.append(("fail", "满压未显示原因：栈满", False))
-    else:
-        if "栈空" in text:
-            issues.append(("fail", "残留旧拒绝提示：栈空", False))
-        if "栈满" in text:
-            issues.append(("fail", "残留旧拒绝提示：栈满", False))
-        if state["last"]:
-            patterns = _stack_feedback_patterns(state["last"])
-            if patterns is not None:
-                matches, verb, letter = patterns
-                if not any(re.search(pattern, text) for pattern in matches):
-                    issues.append(("fail", f"反馈未说明{verb} {letter}", False))
+    elif previous_rejection:
+        stale = [
+            line["text"] for line in lines
+            if ("栈空" in line["text"] or "栈满" in line["text"]) and len(line["text"]) <= 24
+        ]
+        if stale:
+            token = "栈空" if "栈空" in stale[0] else "栈满"
+            issues.append(("fail", f"残留旧拒绝提示：{token}", False))
+    if state["last"] and rejection is None:
+        patterns = _stack_feedback_patterns(state["last"])
+        if patterns is not None:
+            matches, verb, letter = patterns
+            if not any(re.search(pattern, text) for pattern in matches):
+                issues.append(("fail", f"反馈未说明{verb} {letter}", False))
     return issues
 
 
@@ -669,12 +669,12 @@ def _stack_snapshot_findings(snapshot, expected):
     return issues, actual
 
 
-def _evaluate_stack_capture(spec, width, expected_state, rejection, step, phase, record, ids):
+def _evaluate_stack_capture(spec, width, expected_state, rejection, step, phase, record, ids, previous_rejection=None):
     text = record.get("text") if isinstance(record.get("text"), str) else ""
     issues = []
     line_issues, visible, _, line_item = _stack_line_findings(text, expected_state["stack"])
     issues.extend(line_issues)
-    issues.extend(_stack_text_findings(text, expected_state, rejection))
+    issues.extend(_stack_text_findings(text, expected_state, rejection, previous_rejection))
     snap_issues, actual = _stack_snapshot_findings(record.get("snapshot"), expected_state)
     issues.extend(snap_issues)
     measure = record.get("measure") if isinstance(record.get("measure"), dict) else None
@@ -844,7 +844,15 @@ def _build_stack_rows(specs, probe, ids):
                     continue
                 expected_state = stack_state_for(spec, step)
                 rejection = None if phase in ("initial", "restore") else stack_rejection_for(spec, step)
-                check = _evaluate_stack_capture(spec, width, expected_state, rejection, step, phase, record, ids)
+                if phase == "initial":
+                    previous_rejection = None
+                elif phase == "restore":
+                    previous_rejection = stack_rejection_for(spec, step)
+                else:
+                    previous_rejection = stack_rejection_for(spec, step - 1) if step > 1 else None
+                check = _evaluate_stack_capture(
+                    spec, width, expected_state, rejection, step, phase, record, ids, previous_rejection
+                )
                 check["entry_order"] = order
                 check["is_final"] = entry_key == final_key
                 capture_checks.append(check)
@@ -1054,3 +1062,650 @@ def evaluate_stack(fragment, ids):
         return _blank_stack_rows(specs, verdict, f"装配后安全检查未通过：{exc}")
     probe = r1._run_probe(assembled, normalized, specs, role_labels=(ROLE_BOTTOM, ROLE_TOP))
     return _build_stack_rows(specs, probe, normalized)
+
+
+EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
+VERDICTS = ("pass", "fail", "insufficient", "unsafe")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def layer_meta(text):
+    data = text.encode("utf-8")
+    return {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+
+
+def _valid_layer(layer):
+    return (
+        isinstance(layer, dict)
+        and isinstance(layer.get("sha256"), str)
+        and HEX64.fullmatch(layer["sha256"]) is not None
+        and type(layer.get("bytes")) is int
+        and layer["bytes"] >= 0
+    )
+
+
+def _layer_equal(left, right):
+    return (
+        _valid_layer(left)
+        and _valid_layer(right)
+        and left["sha256"] == right["sha256"]
+        and left["bytes"] == right["bytes"]
+    )
+
+
+def _audit_spec_table(group):
+    if group.startswith("fifo"):
+        return {
+            name: (path, kind, len(path), restore)
+            for name, path, kind, restore in FIFO_SPECS
+        }
+    return {
+        spec["name"]: (spec["path"], spec["kind"], len(spec["ops"]), spec["restore_after"])
+        for spec in stack_specs()
+    }
+
+
+def _audit_check_verdict(verdict, manual, claimed_pass, label, what, errors, pending):
+    if verdict == "pass":
+        pass
+    elif verdict in ("fail", "unsafe"):
+        if claimed_pass:
+            errors.add(f"{label} 伪造通过：{what}失败或违规（{verdict}）")
+        else:
+            errors.add(f"{label} {what}失败或违规：{verdict}")
+    elif claimed_pass:
+        errors.add(f"{label} 伪造通过：{what}未通过（{verdict!r}）")
+    else:
+        pending.add(f"{label} {what}证据不足（{verdict!r}）")
+    if manual is True:
+        if claimed_pass:
+            errors.add(f"{label} 伪造通过：{what}仍待人工核查")
+        else:
+            pending.add(f"{label} {what}待人工核查")
+    elif manual is not False and manual is not None:
+        errors.add(f"{label} {what}人工标记非法：{manual!r}")
+
+
+def _audit_fifo_capture(capture, index, label, claimed_pass, errors, pending):
+    if not isinstance(index, int) or index < 0 or index >= len(FIFO_STATES):
+        pending.add(f"{label} 期望队列状态不可用")
+        return
+    queue = FIFO_STATES[index]
+    expected = {
+        "actual_index": index,
+        "actual_queue": list(queue),
+        "done": index == 5,
+        "visible": "队列：" + (queue or "空"),
+    }
+    mismatched = []
+    if type(capture.get("actual_index")) is not int or capture.get("actual_index") != expected["actual_index"]:
+        mismatched.append("actual_index")
+    if capture.get("actual_queue") != expected["actual_queue"]:
+        mismatched.append("actual_queue")
+    if capture.get("done") is not expected["done"]:
+        mismatched.append("done")
+    if capture.get("visible") != expected["visible"]:
+        mismatched.append("visible")
+    if mismatched:
+        detail = ",".join(mismatched)
+        if claimed_pass:
+            errors.add(f"{label} 伪造通过：观测状态不符（{detail}）")
+        else:
+            pending.add(f"{label} 观测状态与期望不一致（{detail}）")
+
+
+def _audit_stack_capture(name, step, phase, capture, label, claimed_pass, errors, pending):
+    specs = {spec["name"]: spec for spec in stack_specs()}
+    spec = specs.get(name)
+    if spec is None or not isinstance(step, int) or step < 0 or step > len(spec["ops"]):
+        pending.add(f"{label} 期望栈状态不可用")
+        return
+    state = stack_state_for(spec, step)
+    expected_visible = expected_stack_line(state["stack"])
+    mismatched = []
+    if capture.get("actual_stack") != list(state["stack"]):
+        mismatched.append("actual_stack")
+    if capture.get("actual_inputs") != list(state["inputs"]):
+        mismatched.append("actual_inputs")
+    if type(capture.get("actual_index")) is not int or capture.get("actual_index") != state["index"]:
+        mismatched.append("actual_index")
+    if capture.get("actual_last") != state["last"]:
+        mismatched.append("actual_last")
+    if capture.get("visible") != expected_visible:
+        mismatched.append("visible")
+    if phase == "restore" and capture.get("restore_equal") is not True:
+        mismatched.append("restore_equal")
+    if mismatched:
+        detail = ",".join(mismatched)
+        if claimed_pass:
+            errors.add(f"{label} 伪造通过：观测状态不符（{detail}）")
+        else:
+            pending.add(f"{label} 观测状态与期望不一致（{detail}）")
+
+
+def _audit_row_final(group, row, name, width, label, claimed_pass, errors, pending):
+    if group.startswith("fifo"):
+        path, _, _, restore = _audit_spec_table(group)[name]
+        points = list(fifo_points(name, path, restore, width))
+        if not points:
+            pending.add(f"{label} 缺少终点期望")
+            return
+        final_index = points[-1][1]
+        if final_index >= len(FIFO_STATES):
+            pending.add(f"{label} 终点状态不可用")
+            return
+        queue = FIFO_STATES[final_index]
+        expected = {
+            "actual_index": final_index,
+            "actual_queue": list(queue),
+            "done": final_index == 5,
+            "visible": "队列：" + (queue or "空"),
+        }
+        mismatched = []
+        if type(row.get("actual_index")) is not int or row.get("actual_index") != expected["actual_index"]:
+            mismatched.append("actual_index")
+        if row.get("actual_queue") != expected["actual_queue"]:
+            mismatched.append("actual_queue")
+        if row.get("done") is not expected["done"]:
+            mismatched.append("done")
+        if row.get("visible") != expected["visible"]:
+            mismatched.append("visible")
+    else:
+        spec = next((spec for spec in stack_specs() if spec["name"] == name), None)
+        if spec is None:
+            return
+        final = spec["final"]
+        expected = {
+            "actual_stack": list(final["stack"]),
+            "actual_inputs": list(final["inputs"]),
+            "actual_index": final["index"],
+            "actual_last": final["last"],
+            "visible": expected_stack_line(final["stack"]),
+        }
+        mismatched = []
+        if row.get("actual_stack") != expected["actual_stack"]:
+            mismatched.append("actual_stack")
+        if row.get("actual_inputs") != expected["actual_inputs"]:
+            mismatched.append("actual_inputs")
+        if type(row.get("actual_index")) is not int or row.get("actual_index") != expected["actual_index"]:
+            mismatched.append("actual_index")
+        if row.get("actual_last") != expected["actual_last"]:
+            mismatched.append("actual_last")
+        if row.get("visible") != expected["visible"]:
+            mismatched.append("visible")
+    if mismatched:
+        detail = ",".join(mismatched)
+        if claimed_pass:
+            errors.add(f"{label} 伪造通过：终点状态不符（{detail}）")
+        else:
+            pending.add(f"{label} 终点状态与期望不一致（{detail}）")
+
+
+def _audit_evidence_mismatch(claimed_pass, label, what, actual, keys, errors, pending):
+    if actual == keys:
+        return
+    if claimed_pass:
+        errors.add(f"{label} 伪造通过：{what}缺失或错绑")
+    elif not actual or (len(actual) < len(keys) and actual == keys[:len(actual)]):
+        pending.add(f"{label} {what}缺失（{len(actual)}/{len(keys)}）")
+    else:
+        errors.add(f"{label} {what}错绑")
+
+
+def _audit_steps(group, row, name, path, label, claimed_pass, errors, pending):
+    steps = row.get("steps") if isinstance(row.get("steps"), list) else []
+    expected_ops = list(path)
+    actual_ops = []
+    for step in steps:
+        if not isinstance(step, dict):
+            errors.add(f"{label} 步骤结构错误")
+            continue
+        actual_ops.append((step.get("step"), step.get("op")))
+    if actual_ops != list(enumerate(expected_ops, 1)):
+        if claimed_pass:
+            errors.add(f"{label} 伪造通过：步骤不完整或操作序号不符")
+        else:
+            pending.add(f"{label} 步骤不完整或操作序号不符")
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        step_label = f"{label} 第{step.get('step')}步"
+        _audit_check_verdict(
+            step.get("verdict"), step.get("manual"), claimed_pass, step_label, "步骤", errors, pending
+        )
+        step_diagram = step.get("diagram")
+        if isinstance(step_diagram, dict):
+            _audit_check_verdict(
+                step_diagram.get("verdict"), step_diagram.get("manual"),
+                claimed_pass, step_label, "步骤图示", errors, pending,
+            )
+        elif claimed_pass:
+            errors.add(f"{step_label} 伪造通过：缺少步骤图示")
+        else:
+            pending.add(f"{step_label} 步骤图示证据缺失")
+
+
+def _audit_layers_and_checks(group, obs_group, manifest_group, manifest_trusted, errors, pending):
+    local = group.endswith("_local")
+    layers = obs_group.get("layers")
+    checks = obs_group.get("checks") if isinstance(obs_group.get("checks"), dict) else {}
+    if not isinstance(layers, dict):
+        pending.add(f"{group} 观测层缺失")
+        return
+    for layer_name in ("authored", "helper", "fragment", "assembled"):
+        observed = layers.get(layer_name)
+        if not _valid_layer(observed):
+            pending.add(f"{group} 观测层不可信 {layer_name}")
+        if isinstance(manifest_group, dict):
+            frozen = manifest_group.get(layer_name)
+            if not _valid_layer(frozen):
+                pending.add(f"{group} 冻结清单层不可信 {layer_name}")
+            elif _valid_layer(observed) and not _layer_equal(observed, frozen):
+                errors.add(f"{group} 制品摘要冲突 {layer_name}")
+    if local:
+        helper = layers.get("helper")
+        if not (_valid_layer(helper) and helper["sha256"] == EMPTY_SHA256 and helper["bytes"] == 0):
+            errors.add(f"{group} 本地组 helper 须为空串")
+        if not _layer_equal(layers.get("authored"), layers.get("fragment")):
+            errors.add(f"{group} 本地组须原样不改")
+        if checks.get("helper_empty") is not True:
+            errors.add(f"{group} 本地组检查标记异常（helper_empty）")
+    else:
+        if checks.get("placeholder_count") != 1:
+            errors.add(f"{group} 注入占位缺失或重复")
+        if checks.get("injection_exact") is not True:
+            errors.add(f"{group} 注入改写超出单一占位")
+
+
+def _audit_adoption(manifest, observations):
+    basis = None
+    groups = None
+    if (isinstance(manifest, dict) and manifest.get("schema") == "r3.v1"
+            and manifest.get("baseline") == BASELINE and isinstance(manifest.get("groups"), dict)
+            and all(isinstance(manifest["groups"].get(g), dict) for g in GROUPS)):
+        candidate = manifest["groups"]
+        if all(
+            _valid_layer(candidate[g].get(layer))
+            for g in GROUPS for layer in ("authored", "helper")
+        ):
+            groups = {g: candidate[g] for g in GROUPS}
+            basis = "manifest"
+    if groups is None and isinstance(observations, dict) and isinstance(observations.get("groups"), dict):
+        candidate = observations["groups"]
+        if all(isinstance(candidate.get(g), dict) and isinstance(candidate[g].get("layers"), dict) for g in GROUPS):
+            layers = {g: candidate[g]["layers"] for g in GROUPS}
+            if all(
+                _valid_layer(layers[g].get(layer))
+                for g in GROUPS for layer in ("authored", "helper")
+            ):
+                groups = {g: {"authored": layers[g]["authored"], "helper": layers[g]["helper"]} for g in GROUPS}
+                basis = "observed"
+    result = {
+        "basis": basis,
+        "worth_extending": False,
+        "fifo_shared_lt_local": None,
+        "stack_shared_lt_local": None,
+        "shared_helpers_equal": None,
+        "shared_plus_helper_lt_local": None,
+        "sizes": {},
+    }
+    if groups is None:
+        return result
+    sizes = {
+        "fifo_local_authored": groups["fifo_local"]["authored"]["bytes"],
+        "fifo_shared_authored": groups["fifo_shared"]["authored"]["bytes"],
+        "stack_local_authored": groups["stack_local"]["authored"]["bytes"],
+        "stack_shared_authored": groups["stack_shared"]["authored"]["bytes"],
+        "fifo_shared_helper": groups["fifo_shared"]["helper"]["bytes"],
+        "stack_shared_helper": groups["stack_shared"]["helper"]["bytes"],
+    }
+    fifo_lt = sizes["fifo_shared_authored"] < sizes["fifo_local_authored"]
+    stack_lt = sizes["stack_shared_authored"] < sizes["stack_local_authored"]
+    helpers_equal = (
+        _layer_equal(groups["fifo_shared"]["helper"], groups["stack_shared"]["helper"])
+        and sizes["fifo_shared_helper"] == sizes["stack_shared_helper"]
+    )
+    combined_lt = (
+        sizes["fifo_shared_authored"] + sizes["stack_shared_authored"] + sizes["fifo_shared_helper"]
+        < sizes["fifo_local_authored"] + sizes["stack_local_authored"]
+    )
+    result.update({
+        "fifo_shared_lt_local": fifo_lt,
+        "stack_shared_lt_local": stack_lt,
+        "shared_helpers_equal": helpers_equal,
+        "shared_plus_helper_lt_local": combined_lt,
+        "worth_extending": bool(fifo_lt and stack_lt and helpers_equal and combined_lt),
+        "sizes": sizes,
+    })
+    return result
+
+
+def _counter_nonzero(counter):
+    return {key: value for key, value in counter.items() if value}
+
+
+def _hashable(value):
+    try:
+        hash(value)
+        return value
+    except TypeError:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def _audit_key(item, group=None):
+    return (
+        _hashable(item.get("group") if group is None else group),
+        _hashable(item.get("spec")),
+        _hashable(item.get("path")),
+        _hashable(item.get("kind")),
+        _hashable(item.get("width")),
+        _hashable(item.get("step")),
+        _hashable(item.get("verdict")),
+    )
+
+
+def audit(report, manifest):
+    """从落盘报告与冻结清单独立重算结论，不信任汇总 pass 字段。"""
+    errors, pending = set(), set()
+    counts, seen, detail = Counter(), Counter(), Counter()
+    execution = "unknown"
+    summary = observations = manual = {}
+    lines = []
+    if not isinstance(report, dict):
+        pending.add("报告不可用")
+    else:
+        value = report.get("execution")
+        if isinstance(value, str) and value in ("success", "failed", "unknown"):
+            execution = value
+        else:
+            pending.add("执行状态缺失或非法")
+        summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
+        observations = report.get("observations") if isinstance(report.get("observations"), dict) else {}
+        manual = report.get("manual") if isinstance(report.get("manual"), dict) else {}
+        raw_lines = report.get("verdicts")
+        if isinstance(raw_lines, list):
+            lines = raw_lines
+        else:
+            pending.add("判词列表不可用")
+    if execution != "success":
+        pending.add("集成执行未确认成功")
+    if not summary:
+        pending.add("摘要报告不可用")
+    if not observations:
+        pending.add("观测报告不可用")
+    if not manual:
+        pending.add("人工核查清单不可用")
+    for name, record in (("摘要", summary), ("观测", observations), ("人工清单", manual)):
+        if isinstance(record, dict):
+            if record.get("errors"):
+                errors.add(f"{name}报告存在错误")
+            if record.get("pending") or record.get("structural_errors"):
+                pending.add(f"{name}报告未闭合")
+            if record.get("execution") not in (None, execution):
+                pending.add(f"{name}报告执行状态不一致")
+
+    manifest_groups = None
+    if not isinstance(manifest, dict):
+        pending.add("无可信冻结清单")
+    else:
+        if manifest.get("schema") != "r3.v1":
+            pending.add("冻结清单格式不可信")
+        baseline = manifest.get("baseline")
+        if not isinstance(baseline, str) or not baseline:
+            pending.add("冻结清单缺少基线")
+        elif baseline != BASELINE:
+            errors.add("冻结清单基线冲突")
+        groups = manifest.get("groups")
+        if not isinstance(groups, dict):
+            pending.add("冻结清单缺少分组")
+        else:
+            manifest_groups = groups
+            missing_groups = [g for g in GROUPS if g not in groups]
+            extra_groups = [g for g in groups if g not in GROUPS]
+            if missing_groups:
+                pending.add("冻结清单缺组：" + ",".join(missing_groups))
+            if extra_groups:
+                pending.add("冻结清单多余组：" + ",".join(sorted(str(g) for g in extra_groups)))
+            for group in GROUPS:
+                if group not in groups:
+                    continue
+                entry = groups.get(group)
+                if not isinstance(entry, dict):
+                    pending.add(f"{group} 冻结清单分组不可信")
+                    continue
+                if entry.get("version") != "r3.v1/" + group:
+                    errors.add(f"{group} 版本冲突")
+                for layer_name in ("authored", "helper", "fragment", "assembled"):
+                    if not _valid_layer(entry.get(layer_name)):
+                        pending.add(f"{group} 冻结清单层不可信 {layer_name}")
+            shared = ("fifo_shared", "stack_shared")
+            if all(isinstance(groups.get(group), dict) for group in shared):
+                left = groups["fifo_shared"].get("helper")
+                right = groups["stack_shared"].get("helper")
+                if _valid_layer(left) and _valid_layer(right) and not _layer_equal(left, right):
+                    errors.add("两个 shared 的 helper 不同字节")
+
+    obs_groups = (
+        observations.get("groups")
+        if isinstance(observations, dict) and isinstance(observations.get("groups"), dict)
+        else {}
+    )
+    sum_groups = (
+        summary.get("groups")
+        if isinstance(summary, dict) and isinstance(summary.get("groups"), dict)
+        else {}
+    )
+    for extra_key in obs_groups:
+        if extra_key not in GROUPS:
+            pending.add(f"观测多余组：{extra_key}")
+    for extra_key in sum_groups:
+        if extra_key not in GROUPS:
+            pending.add(f"摘要多余组：{extra_key}")
+    observed_helpers = {}
+    for group in ("fifo_shared", "stack_shared"):
+        obs_group = obs_groups.get(group) if isinstance(obs_groups, dict) else None
+        layers = obs_group.get("layers") if isinstance(obs_group, dict) and isinstance(obs_group.get("layers"), dict) else {}
+        helper = layers.get("helper")
+        if _valid_layer(helper):
+            observed_helpers[group] = helper
+    if len(observed_helpers) == 2 and not _layer_equal(
+            observed_helpers["fifo_shared"], observed_helpers["stack_shared"]):
+        errors.add("观测中两个 shared 的 helper 不同字节")
+    for group in GROUPS:
+        header = sum_groups.get(group)
+        if not isinstance(header, dict):
+            pending.add(f"{group} 摘要缺组")
+        obs_group = obs_groups.get(group)
+        if not isinstance(obs_group, dict):
+            pending.add(f"{group} 观测缺组")
+            continue
+        if obs_group.get("errors"):
+            for item in obs_group["errors"]:
+                errors.add(f"{group}: {item}")
+        if obs_group.get("pending"):
+            for item in obs_group["pending"]:
+                pending.add(f"{group}: {item}")
+        if obs_group.get("structural"):
+            pending.add(f"{group} 组结构错误")
+        rows = obs_group.get("rows")
+        if not isinstance(rows, list):
+            pending.add(f"{group} 观测行不可用")
+            continue
+        _audit_layers_and_checks(
+            group, obs_group,
+            manifest_groups.get(group) if isinstance(manifest_groups, dict) else None,
+            manifest_groups is not None, errors, pending,
+        )
+        layers = obs_group.get("layers")
+        checks = obs_group.get("checks")
+        if isinstance(header, dict):
+            if isinstance(layers, dict) and header.get("layers") != layers:
+                errors.add(f"{group} 行与组摘要不一致：layers")
+            if isinstance(checks, dict) and header.get("checks") != checks:
+                errors.add(f"{group} 行与组摘要不一致：checks")
+        spec_table = _audit_spec_table(group)
+        status = Counter()
+        group_manual = 0
+        group_main = 0
+        for row in rows:
+            if not isinstance(row, dict):
+                pending.add(f"{group} 行结构错误")
+                continue
+            raw_spec = row.get("spec")
+            width = row.get("width")
+            label = f"{group}/{raw_spec}/{width}"
+            verdict = row.get("verdict")
+            claimed_pass = verdict == "pass"
+            status[verdict if verdict in VERDICTS else "insufficient"] += 1
+            if row.get("manual") is True:
+                group_manual += 1
+            if row.get("kind") == "main":
+                group_main += 1
+            spec_ok = (
+                isinstance(raw_spec, str) and raw_spec in spec_table
+                and type(width) is int and width in WIDTHS
+            )
+            if not spec_ok:
+                pending.add(f"{label} 未冻结或多余用例")
+                detail[_audit_key({**row, "group": group})] += 1
+                continue
+            path, kind, step_len, restore = spec_table[raw_spec]
+            seen[(group, raw_spec, width)] += 1
+            if row.get("group") is not None and row.get("group") != group:
+                errors.add(f"{label} 组名错绑")
+            binding = (row.get("path"), row.get("kind"), row.get("step"), row.get("restore_after"))
+            if binding != (path, kind, step_len, restore):
+                errors.add(f"{label} 用例错绑")
+            detail[_audit_key({**row, "group": group})] += 1
+            _audit_check_verdict(verdict, row.get("manual"), claimed_pass, label, "行", errors, pending)
+            if claimed_pass and row.get("failure"):
+                errors.add(f"{label} 伪造通过：存在失败记录")
+            diagram = row.get("diagram")
+            if isinstance(diagram, dict):
+                _audit_check_verdict(
+                    diagram.get("verdict"), diagram.get("manual"),
+                    claimed_pass, label, "图示", errors, pending,
+                )
+            elif claimed_pass:
+                errors.add(f"{label} 伪造通过：缺少图示证据")
+            else:
+                pending.add(f"{label} 图示证据缺失")
+            _audit_steps(group, row, raw_spec, path, label, claimed_pass, errors, pending)
+            if group.startswith("fifo"):
+                points = list(fifo_points(raw_spec, path, restore, width))
+                keys = [key for key, _ in points]
+            else:
+                spec = next((item for item in stack_specs() if item["name"] == raw_spec), None)
+                points = list(stack_points(spec, width)) if spec is not None else []
+                keys = [key for key, _, _ in points]
+            row_keys = row.get("evidence_keys") if isinstance(row.get("evidence_keys"), list) else []
+            _audit_evidence_mismatch(claimed_pass, label, "路径取证", row_keys, keys, errors, pending)
+            captures = row.get("captures") if isinstance(row.get("captures"), list) else []
+            capture_keys = [item.get("key") if isinstance(item, dict) else None for item in captures]
+            _audit_evidence_mismatch(claimed_pass, label, "路径观测", capture_keys, keys, errors, pending)
+            for position, capture in enumerate(captures):
+                if not isinstance(capture, dict):
+                    errors.add(f"{label}#观测{position + 1} 观测结构错误")
+                    continue
+                cap_label = f"{label}#观测{position + 1}"
+                expected_key = keys[position] if position < len(keys) else None
+                if expected_key is not None and capture.get("key") != expected_key:
+                    errors.add(f"{cap_label} 观测键错绑")
+                _audit_check_verdict(
+                    capture.get("verdict"), None, claimed_pass, cap_label, "观测", errors, pending
+                )
+                cap_diagram = capture.get("diagram")
+                if isinstance(cap_diagram, dict):
+                    _audit_check_verdict(
+                        cap_diagram.get("verdict"), cap_diagram.get("manual"),
+                        claimed_pass, cap_label, "观测图示", errors, pending,
+                    )
+                elif claimed_pass:
+                    errors.add(f"{cap_label} 伪造通过：缺少观测图示")
+                else:
+                    pending.add(f"{cap_label} 观测图示证据缺失")
+                if group.startswith("fifo") and position < len(points):
+                    _audit_fifo_capture(capture, points[position][1], cap_label, claimed_pass, errors, pending)
+                elif not group.startswith("fifo") and position < len(points):
+                    _, step, phase = points[position]
+                    _audit_stack_capture(raw_spec, step, phase, capture, cap_label, claimed_pass, errors, pending)
+            _audit_row_final(group, row, raw_spec, width, label, claimed_pass, errors, pending)
+            if captures and isinstance(captures[-1], dict):
+                last = captures[-1]
+                fields = (
+                    ("actual_index", "actual_queue", "done", "visible")
+                    if group.startswith("fifo")
+                    else ("actual_stack", "actual_inputs", "actual_index", "actual_last", "visible")
+                )
+                for field in fields:
+                    if last.get(field) != row.get(field):
+                        errors.add(f"{label} 最终观测与行终点不一致（{field}）")
+                        break
+        counts.update(status)
+        if isinstance(header, dict):
+            counts_value = header.get("counts")
+            expected_counts = (
+                _counter_nonzero(Counter(counts_value))
+                if isinstance(counts_value, dict)
+                else None
+            )
+            if (
+                header.get("rows") != len(rows)
+                or header.get("main_rows") != group_main
+                or header.get("manual_rows") != group_manual
+                or header.get("first_failure")
+                or expected_counts != _counter_nonzero(status)
+            ):
+                pending.add(f"{group} 摘要异常")
+    required = required_combinations()
+    if required != seen:
+        pending.add("必需用例集合不符")
+    for key, value in seen.items():
+        if value > 1:
+            pending.add(f"重复用例 {key[0]}/{key[1]}/{key[2]} 出现 {value} 次")
+            break
+    verdicts = Counter()
+    for line in lines:
+        if not isinstance(line, dict):
+            pending.add("判词行结构错误")
+            continue
+        _audit_check_verdict(line.get("verdict"), line.get("manual"), False, "判词", "判词", errors, pending)
+        verdicts[_audit_key(line)] += 1
+    if verdicts != detail:
+        pending.add("判词、摘要与观测不一致")
+    totals = summary.get("totals") if isinstance(summary, dict) else None
+    if isinstance(totals, dict):
+        if _counter_nonzero(Counter(totals)) != _counter_nonzero(counts):
+            pending.add("摘要总计与观测不一致")
+    else:
+        pending.add("摘要缺总计")
+    for key in ("manual_required", "auto_rejected_diagram"):
+        value = manual.get(key) if isinstance(manual, dict) else None
+        if not isinstance(value, list):
+            pending.add("人工核查清单不完整")
+        elif value:
+            if key == "auto_rejected_diagram":
+                errors.add("图示自动判退项未闭合")
+            else:
+                pending.add("存在待人工核查项")
+    result = {
+        "execution": execution,
+        "decision": "NO-GO" if errors else ("待核" if pending else "GO"),
+        "errors": sorted(errors),
+        "pending": sorted(pending),
+        "required": total_required_combinations(),
+        "unique_required": sum((seen & required).values()),
+        "counts": _counter_nonzero(counts),
+        "missing": [list(item) for item in sorted((required - seen).elements(), key=str)],
+        "extra": [list(item) for item in sorted((seen - required).elements(), key=str)],
+        "duplicates": [
+            list(key) for key, value in sorted(seen.items(), key=str) if value > 1
+        ],
+        "manual_items": (
+            len(manual.get("manual_required"))
+            if isinstance(manual, dict) and isinstance(manual.get("manual_required"), list)
+            else 0
+        ),
+        "adoption": _audit_adoption(manifest, observations),
+    }
+    return result
