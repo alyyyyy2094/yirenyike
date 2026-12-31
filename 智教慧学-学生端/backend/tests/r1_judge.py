@@ -605,107 +605,170 @@ def _diagram_check(measure, expected_queue, layout, ids):
     return issues, evidence
 
 
-def _diagram_state_key(spec):
-    path = spec["path"]
-    index = spec["final"]["index"]
-    if spec["kind"] == "initial":
-        return "initial"
-    if "Z" in path and index == 0:
-        return "reset"
-    return STATE_NAMES[index]
+def _evidence_entries(spec, width):
+    entries = [(f"{spec['name']}|{width}|0|initial", 0, "initial")]
+    for position in range(1, len(spec["ops"]) + 1):
+        entries.append((f"{spec['name']}|{width}|{position}|click", position, "click"))
+        if spec["restore_after"] == position:
+            entries.append((f"{spec['name']}|{width}|{position}|restore", position, "restore"))
+    return entries
 
 
-def _check_endpoint(spec, width, obs, probe, ids):
+def _expected_evidence_keys(spec, width):
+    return [key for key, _, _ in _evidence_entries(spec, width)]
+
+
+def _format_value(value):
+    try:
+        return json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _snapshot_value_findings(snapshot, expected):
+    actual = {"index": None, "queue": None, "done": None}
     issues = []
-    exp = spec["final"]
-    expected_line = "队列：" + ("空" if not exp["queue"] else "".join(exp["queue"]))
-    expected_explanation = None
-    if spec["ops"] and spec["ops"][-1] == "N" and exp["index"] in STEP_ACTIONS:
-        action, letter = STEP_ACTIONS[exp["index"]]
-        expected_explanation = f"移出 {letter}" if action == "dequeue" else f"入队 {letter}"
-    result = {
+    if not isinstance(snapshot, dict):
+        issues.append(("insufficient", "缺少快照证据", False))
+        return issues, actual
+    for key in ("index", "queue", "done"):
+        if key not in snapshot:
+            issues.append(("insufficient", f"快照缺少字段 {key}", False))
+            continue
+        value = snapshot[key]
+        actual[key] = value
+        if not _same_value(value, expected[key]):
+            issues.append((
+                "fail",
+                f"快照 {key} 不符：期望 {_format_value(expected[key])}，实见 {_format_value(value)}",
+                False,
+            ))
+    return issues, actual
+
+
+def _expected_explanation(expected_state, last_action):
+    if last_action == "N" and expected_state["index"] in STEP_ACTIONS:
+        action, letter = STEP_ACTIONS[expected_state["index"]]
+        return f"移出 {letter}" if action == "dequeue" else f"入队 {letter}"
+    return None
+
+
+def _evaluate_capture(spec, width, expected_state, last_action, step, phase, record, ids, layout_override=None):
+    expected_queue = list(expected_state["queue"])
+    expected_index = expected_state["index"]
+    expected_explanation = _expected_explanation(expected_state, last_action)
+    text = record.get("text") if isinstance(record.get("text"), str) else ""
+    issues = []
+    queue_issues, visible, _, line_item = _queue_line_findings(text, expected_queue)
+    issues.extend(queue_issues)
+    expl_issues, explanation = _explanation_findings(text, expected_index, last_action)
+    issues.extend(expl_issues)
+    snap_issues, actual = _snapshot_value_findings(record.get("snapshot"), expected_state)
+    issues.extend(snap_issues)
+    measure = record.get("measure") if isinstance(record.get("measure"), dict) else None
+    if isinstance(layout_override, dict):
+        layout = layout_override
+    else:
+        layout = {
+            "labels": measure.get("labels") if isinstance(measure, dict) and isinstance(measure.get("labels"), list) else [],
+            "shapes": measure.get("shapes") if isinstance(measure, dict) else 0,
+        }
+    diagram_issues, diagram_evidence = _diagram_check(measure, expected_queue, layout, ids)
+    issues.extend(diagram_issues)
+    if record.get("error") is True:
+        issues.append(("fail", "页面脚本异常", False))
+    if record.get("restore_equal") is False:
+        issues.append(("fail", "恢复后快照不一致", False))
+    return {
+        "key": f"{spec['name']}|{width}|{step}|{phase}",
+        "spec": spec["name"],
+        "width": width,
+        "step": step,
+        "phase": phase,
         "issues": issues,
-        "actual_index": None,
-        "actual_queue": None,
-        "done": None,
-        "visible": None,
-        "explanation": None,
-        "raw_line": None,
-        "diagram": None,
         "manual": False,
+        "verdict": "pass",
+        "reason": "",
+        "diagram": diagram_evidence,
+        "visible": visible,
+        "actual_index": actual.get("index"),
+        "actual_queue": actual.get("queue"),
+        "done": actual.get("done"),
+        "explanation": explanation,
+        "raw_line": (
+            {"text": line_item["text"], "line": line_item["line"], "offset": line_item["offset"], "source": "layout.text"}
+            if line_item else None
+        ),
         "expected_view": {
-            "index": exp["index"],
-            "queue": exp["queue"],
-            "done": exp["done"],
-            "visible": expected_line,
+            "index": expected_index,
+            "queue": expected_queue,
+            "done": expected_state["done"],
+            "visible": "队列：" + ("空" if not expected_queue else "".join(expected_queue)),
             "explanation": expected_explanation,
         },
-        "observed_view": {},
+        "observed_view": {
+            "index": actual.get("index"),
+            "queue": actual.get("queue"),
+            "done": actual.get("done"),
+            "visible": visible,
+            "explanation": explanation,
+        },
+        "restore_equal": record.get("restore_equal"),
     }
-    if obs is None:
-        issues.append(("insufficient", f"缺少宽度 {width} 的浏览器观测", False))
-        return result
-    if isinstance(probe, dict) and probe.get("unsafe") is True:
-        issues.append(("unsafe", "隔离浏览器检测到联网或桥接违规", False))
-    elif isinstance(probe, dict) and probe.get("failed") is True:
-        issues.append(("insufficient", "隔离图示探针不可用：" + str(probe.get("reason", "")), False))
-    layout = obs.get("layout") if isinstance(obs.get("layout"), dict) else {}
-    text = layout.get("text") if isinstance(layout.get("text"), str) else ""
-    issues.extend(_layout_findings(obs))
-    issues.extend(_browser_error_findings(obs))
-    queue_issues, visible, _, line_item = _queue_line_findings(text, exp["queue"])
-    issues.extend(queue_issues)
-    expl_issues, explanation = _explanation_findings(
-        text, exp["index"], spec["ops"][-1] if spec["ops"] else "",
-    )
-    issues.extend(expl_issues)
-    snap_issues, actual = _snapshot_findings(obs, exp, len(spec["ops"]))
-    issues.extend(snap_issues)
-    state_key = _diagram_state_key(spec)
-    probe_width = probe.get("widths", {}).get(str(width)) if isinstance(probe, dict) and isinstance(probe.get("widths"), dict) else None
-    measure = None
-    if isinstance(probe_width, dict):
-        states = probe_width.get("states") if isinstance(probe_width.get("states"), dict) else {}
-        measure = states.get(state_key)
-        if isinstance(probe_width, dict) and probe_width.get("unsafe") is True:
-            issues.append(("unsafe", "该宽度隔离浏览器检测到联网或桥接违规", False))
-        elif measure is None:
-            detail = probe_width.get("errors")
-            reason = "待人工目检：缺少该状态图示观测"
-            if detail:
-                reason += "；探针未完整到达"
-            issues.append(("insufficient", reason, True))
-    else:
-        if not isinstance(probe, dict) or probe.get("failed") is not True:
-            issues.append(("insufficient", "待人工目检：缺少该宽度图示观测", True))
-    diagram_issues, diagram_evidence = _diagram_check(measure, exp["queue"], layout, ids)
-    issues.extend(diagram_issues)
-    if any(verdict == "insufficient" and reason.startswith("动作未命中") for verdict, reason, _ in issues):
-        issues = [issue for issue in issues if issue[0] in ("unsafe", "insufficient")]
-    result["diagram"] = diagram_evidence
-    result["manual"] = diagram_evidence.get("manual", False) or any(manual for _, _, manual in issues)
-    result["actual_index"] = actual.get("index")
-    result["actual_queue"] = actual.get("queue")
-    result["done"] = actual.get("done")
-    result["visible"] = visible
-    result["explanation"] = explanation
-    result["raw_line"] = (
-        {"text": line_item["text"], "line": line_item["line"], "offset": line_item["offset"], "source": "layout.text"}
-        if line_item else None
-    )
-    if obs.get("ok") is False and not issues:
-        if obs.get("matched") is False:
-            issues.append(("insufficient", "浏览器未通过但缺少可归因差异", False))
-        else:
-            issues.append(("fail", "交互缺少真实可见变化", False))
-    result["observed_view"] = {
-        "index": result["actual_index"],
-        "queue": result["actual_queue"],
-        "done": result["done"],
-        "visible": result["visible"],
-        "explanation": result["explanation"],
+
+
+def _finalize_capture_check(check):
+    issues = check["issues"]
+    verdict, reason = _combine_issues(issues)
+    manual = bool(isinstance(check.get("diagram"), dict) and check["diagram"].get("manual", False))
+    manual = manual or any(item[2] for item in issues)
+    check["verdict"] = verdict
+    check["reason"] = reason
+    check["manual"] = manual
+    check["capture"] = {
+        "key": check["key"],
+        "verdict": verdict,
+        "diagram": check["diagram"],
+        "visible": check["visible"],
+        "actual_queue": check["actual_queue"],
+        "actual_index": check["actual_index"],
+        "done": check["done"],
     }
-    return result
+    return check
+
+
+def _capture_structure_issues(captures, expected_keys):
+    issues = []
+    actual_keys = [capture.get("key") for capture in captures if isinstance(capture, dict)]
+    if actual_keys != expected_keys:
+        missing = [key for key in expected_keys if key not in actual_keys]
+        extra = [key for key in actual_keys if key not in expected_keys]
+        if not missing and (extra or actual_keys != expected_keys):
+            issues.append((0, ("insufficient", "证据键顺序或数量不符", False)))
+    for capture in captures:
+        if not isinstance(capture, dict):
+            issues.append((0, ("insufficient", "观测结构不完整", False)))
+            continue
+        key = capture.get("key")
+        try:
+            step = int(key.split("|")[2]) if isinstance(key, str) else 0
+        except (ValueError, IndexError):
+            step = 0
+        if capture.get("verdict") != "pass":
+            continue
+        diagram = capture.get("diagram")
+        valid = (
+            isinstance(key, str)
+            and isinstance(capture.get("verdict"), str)
+            and isinstance(diagram, dict) and isinstance(diagram.get("verdict"), str)
+            and isinstance(capture.get("visible"), str)
+            and isinstance(capture.get("actual_queue"), list)
+            and type(capture.get("actual_index")) is int
+            and type(capture.get("done")) is bool
+        )
+        if not valid:
+            issues.append((step, ("insufficient", f"观测结构不完整：{key}", False)))
+    return issues
 
 
 def _worst_verdict(issues):
@@ -748,6 +811,8 @@ def _build_blank_rows(specs, verdict, reason):
                 "steps": [],
                 "diagram": None,
                 "manual": False,
+                "evidence_keys": [],
+                "captures": [],
                 "failure": {
                     "width": width,
                     "path": spec["path"],
@@ -785,90 +850,288 @@ def _mark_first_failure(rows):
 
 
 def _build_rows(specs, obs_map, probe, ids):
-    checks = {}
-    for spec in specs:
-        for width in WIDTHS:
-            obs = obs_map.get((spec["name"], width))
-            checks[(spec["name"], width)] = _check_endpoint(spec, width, obs, probe, ids)
+    probe_widths = probe.get("widths") if isinstance(probe, dict) and isinstance(probe.get("widths"), dict) else {}
+    probe_failed = isinstance(probe, dict) and probe.get("failed") is True
+    probe_reason = probe.get("reason") if isinstance(probe, dict) and isinstance(probe.get("reason"), str) else ""
+    probe_unsafe = isinstance(probe, dict) and probe.get("unsafe") is True
     rows = []
     for spec in specs:
+        operations = spec["ops"]
+        step_count = len(operations)
         for width in WIDTHS:
-            endpoint = checks[(spec["name"], width)]
+            obs = obs_map.get((spec["name"], width)) if isinstance(obs_map, dict) else None
+            base_issues = []
+            if obs is None:
+                base_issues.append((step_count, ("insufficient", f"缺少宽度 {width} 的浏览器观测", False)))
+            if probe_failed:
+                base_issues.append((step_count, ("insufficient", f"隔离图示探针不可用：{probe_reason}", False)))
+            if probe_unsafe:
+                base_issues.append((step_count, ("unsafe", "隔离浏览器检测到联网或桥接违规", False)))
+            width_probe = probe_widths.get(str(width)) if isinstance(probe_widths, dict) else None
+            if not probe_failed and not isinstance(width_probe, dict):
+                base_issues.append((step_count, ("insufficient", f"缺少宽度 {width} 的图示探针观测", False)))
+            if isinstance(width_probe, dict) and width_probe.get("unsafe") is True:
+                base_issues.append((step_count, ("unsafe", "该宽度隔离浏览器检测到联网或桥接违规", False)))
+            spec_probe = None
+            if isinstance(width_probe, dict) and isinstance(width_probe.get("specs"), dict):
+                spec_probe = width_probe["specs"].get(spec["name"])
+            if not probe_failed and isinstance(width_probe, dict) and not isinstance(spec_probe, dict):
+                base_issues.append((step_count, ("insufficient", f"缺少该宽度图示观测：{spec['name']}", False)))
+            records = {}
+            if isinstance(spec_probe, dict) and isinstance(spec_probe.get("steps"), list):
+                for record in spec_probe["steps"]:
+                    if (isinstance(record, dict) and isinstance(record.get("step"), int)
+                            and not isinstance(record.get("step"), bool)
+                            and isinstance(record.get("phase"), str)):
+                        records.setdefault((record["step"], record["phase"]), record)
+            entries = _evidence_entries(spec, width)
+            final_key = entries[-1][0]
+            capture_checks = []
+            missing_by_step = {}
+            extra_by_step = {position: [] for position in range(0, step_count + 1)}
+            for order, (entry_key, step, phase) in enumerate(entries):
+                record = records.get((step, phase))
+                if record is None:
+                    issue = (
+                        ("insufficient", f"恢复证据缺失：{entry_key}", False)
+                        if phase == "restore"
+                        else ("insufficient", f"缺少实测观测：{entry_key}", False)
+                    )
+                    missing_by_step.setdefault(step, []).append(issue)
+                    continue
+                expected_state = state_at(0) if step == 0 else spec["states"][step - 1]
+                last_action = "" if step == 0 else operations[step - 1]
+                layout_override = None
+                if entry_key == final_key and isinstance(obs, dict):
+                    layout = obs.get("layout") if isinstance(obs.get("layout"), dict) else {}
+                    layout_override = {
+                        "labels": layout.get("labels") if isinstance(layout.get("labels"), list) else [],
+                        "shapes": layout.get("shapes") if isinstance(layout.get("shapes"), (int, float)) else 0,
+                    }
+                check = _evaluate_capture(spec, width, expected_state, last_action, step, phase, record, ids, layout_override)
+                check["entry_order"] = order
+                check["is_final"] = entry_key == final_key
+                capture_checks.append(check)
+            if isinstance(spec_probe, dict) and isinstance(spec_probe.get("errors"), list):
+                for error in spec_probe["errors"]:
+                    if not isinstance(error, dict):
+                        continue
+                    estep = error.get("step") if isinstance(error.get("step"), int) and not isinstance(error.get("step"), bool) else step_count
+                    ephase = error.get("phase") if isinstance(error.get("phase"), str) else ""
+                    code = error.get("code") if isinstance(error.get("code"), str) else ""
+                    message = error.get("message") if isinstance(error.get("message"), str) else ""
+                    if code in {"action_missing", "action_timeout", "click_failed"}:
+                        issue = ("insufficient", f"动作未命中：{message or code}", False)
+                    elif code in {"restore_snapshot_missing", "restore_timeout", "restore_failed"}:
+                        issue = ("insufficient", f"恢复证据缺失：{message or code}", False)
+                    elif code == "restore_state_missing":
+                        issue = ("insufficient", "缺少恢复后快照证据", False)
+                    elif code == "restore_mismatch":
+                        issue = ("fail", "恢复后快照不一致", False)
+                    elif code == "probe_error":
+                        issue = ("insufficient", f"隔离图示探针不可用：{message or code}", False)
+                    else:
+                        issue = ("insufficient", f"浏览器观测提示：{message or code}", False)
+                    target = next((c for c in capture_checks if c["step"] == estep and c["phase"] == ephase), None)
+                    if target is not None:
+                        if issue not in target["issues"]:
+                            target["issues"].append(issue)
+                    else:
+                        extra_by_step.setdefault(estep if 0 <= estep <= step_count else step_count, []).append(issue)
+            if isinstance(obs, dict):
+                obs_issues = []
+                for issue in _layout_findings(obs) + _browser_error_findings(obs):
+                    if issue not in obs_issues:
+                        obs_issues.append(issue)
+                obs_snap_issues, _ = _snapshot_findings(obs, spec["final"], step_count)
+                for issue in obs_snap_issues:
+                    if issue not in obs_issues:
+                        obs_issues.append(issue)
+                final_check = next((c for c in capture_checks if c.get("is_final")), None)
+                restore_check = next(
+                    (c for c in capture_checks if c["step"] == spec["restore_after"] and c["phase"] == "restore"),
+                    None,
+                )
+                for issue in obs_issues:
+                    target = restore_check if (issue[1] == "恢复后快照不一致" and restore_check is not None) else final_check
+                    if target is not None:
+                        if issue not in target["issues"]:
+                            target["issues"].append(issue)
+                    else:
+                        extra_by_step.setdefault(step_count, []).append(issue)
+                if obs.get("ok") is False and not obs_issues:
+                    fallback = (
+                        ("insufficient", "浏览器未通过但缺少可归因差异", False)
+                        if obs.get("matched") is False
+                        else ("fail", "交互缺少真实可见变化", False)
+                    )
+                    if final_check is not None:
+                        if not final_check["issues"]:
+                            final_check["issues"].append(fallback)
+                    else:
+                        extra_by_step.setdefault(step_count, []).append(fallback)
+            for check in capture_checks:
+                _finalize_capture_check(check)
+            captures = [check["capture"] for check in capture_checks]
+            evidence_keys = [capture["key"] for capture in captures]
+            expected_keys = [key for key, _, _ in entries]
+            for step, issue in _capture_structure_issues(captures, expected_keys):
+                extra_by_step.setdefault(step if 0 <= step <= step_count else step_count, []).append(issue)
+            issues_by_step = {position: [] for position in range(0, step_count + 1)}
+            step_captures = {position: [] for position in range(1, step_count + 1)}
+            for check in capture_checks:
+                position = check["step"]
+                if position in issues_by_step:
+                    issues_by_step[position].extend(check["issues"])
+                if position >= 1:
+                    step_captures.setdefault(position, []).append(check)
+            for step, issues in missing_by_step.items():
+                if step in issues_by_step:
+                    issues_by_step[step].extend(issues)
+                else:
+                    extra_by_step.setdefault(step_count, []).extend(issues)
+            for step, issues in extra_by_step.items():
+                if step in issues_by_step:
+                    issues_by_step[step].extend(issues)
+            row_flat = [(step, issue) for step, issue in base_issues]
+            for position in range(0, step_count + 1):
+                for issue in issues_by_step[position]:
+                    row_flat.append((position, issue))
+            action_missing = any(
+                verdict == "insufficient" and reason.startswith("动作未命中")
+                for _, (verdict, reason, _) in row_flat
+            )
+            if action_missing:
+                row_flat = [(step, issue) for step, issue in row_flat if issue[0] in ("unsafe", "insufficient")]
+            row_issues = [issue for _, issue in row_flat]
+            verdict, reason = _combine_issues(row_issues)
+            row_manual = any(check["manual"] for check in capture_checks) or any(
+                manual for _, _, manual in row_issues
+            )
             step_rows = []
-            for position, token in enumerate(spec["ops"], 1):
-                prefix = spec["path"][:position]
-                prefix_name = spec_by_path(prefix)[0]
-                prefix_check = checks[(prefix_name, width)]
+            for position in range(1, step_count + 1):
                 state = spec["states"][position - 1]
+                token = operations[position - 1]
+                checks = step_captures.get(position, [])
+                step_issues = []
+                for check in checks:
+                    step_issues.extend(check["issues"])
+                step_issues.extend(missing_by_step.get(position, []))
+                step_issues.extend(extra_by_step.get(position, []))
+                if position == step_count:
+                    step_issues.extend(issue for _, issue in base_issues)
+                if action_missing:
+                    step_issues = [issue for issue in step_issues if issue[0] in ("unsafe", "insufficient")]
+                step_verdict, step_reason = _combine_issues(step_issues)
+                if not checks and not step_issues:
+                    step_verdict = "insufficient"
+                    step_reason = f"缺少实测观测：{spec['name']}|{width}|{position}|click"
+                last_check = checks[-1] if checks else None
                 step_rows.append({
                     "step": position,
                     "op": token,
-                    "index": prefix_check["actual_index"],
+                    "index": last_check["actual_index"] if last_check else None,
                     "expected_index": state["index"],
-                    "queue": state["queue"],
-                    "actual_queue": prefix_check["actual_queue"],
-                    "done": prefix_check["done"],
-                    "visible": prefix_check["visible"],
-                    "explanation": prefix_check["explanation"],
-                    "raw_line": prefix_check["raw_line"],
-                    "verdict": _worst_verdict(prefix_check["issues"]),
-                    "reason": _combine_issues(prefix_check["issues"])[1],
-                    "diagram": prefix_check["diagram"],
+                    "queue": list(state["queue"]),
+                    "actual_queue": last_check["actual_queue"] if last_check else None,
+                    "done": last_check["done"] if last_check else None,
+                    "visible": last_check["visible"] if last_check else None,
+                    "explanation": last_check["explanation"] if last_check else None,
+                    "raw_line": last_check["raw_line"] if last_check else None,
+                    "verdict": step_verdict,
+                    "reason": step_reason,
+                    "diagram": last_check["diagram"] if last_check else None,
                 })
-            ordered_issues = []
-            for position in range(1, len(spec["ops"]) + 1):
-                prefix_name = spec_by_path(spec["path"][:position])[0]
-                for issue in checks[(prefix_name, width)]["issues"]:
-                    ordered_issues.append((position, issue))
-            for issue in endpoint["issues"]:
-                ordered_issues.append((len(spec["ops"]), issue))
-            verdict, reason = _combine_issues([item[1] for item in ordered_issues])
-            failure_step = len(spec["ops"])
-            failure_check = endpoint
-            if ordered_issues:
-                worst = SEVERITY[verdict]
-                for step_no, issue in ordered_issues:
-                    if SEVERITY[issue[0]] == worst:
-                        reason = issue[1]
-                        failure_step = step_no
-                        if step_no == len(spec["ops"]):
-                            failure_check = endpoint
-                        else:
-                            failure_check = checks[(spec_by_path(spec["path"][:step_no])[0], width)]
-                        break
+            final_capture = captures[-1] if captures else None
+            final_check = capture_checks[-1] if capture_checks else None
             row = {
                 "path": spec["path"],
                 "width": width,
-                "step": len(spec["ops"]),
+                "step": step_count,
                 "queue": list(spec["final"]["queue"]),
-                "visible": endpoint["visible"],
+                "visible": final_capture["visible"] if final_capture else None,
                 "verdict": verdict,
                 "reason": reason,
-                "actual_index": endpoint["actual_index"],
-                "actual_queue": endpoint["actual_queue"],
-                "done": endpoint["done"],
-                "explanation": endpoint["explanation"],
-                "raw_line": endpoint["raw_line"],
+                "actual_index": final_capture["actual_index"] if final_capture else None,
+                "actual_queue": final_capture["actual_queue"] if final_capture else None,
+                "done": final_capture["done"] if final_capture else None,
+                "explanation": final_check["explanation"] if final_check else None,
+                "raw_line": final_check["raw_line"] if final_check else None,
                 "kind": spec["kind"],
                 "restore_after": spec["restore_after"],
                 "spec": spec["name"],
                 "steps": step_rows,
-                "diagram": endpoint["diagram"],
-                "manual": endpoint["manual"] or any(
-                    checks[(spec_by_path(spec["path"][:position])[0], width)]["manual"]
-                    for position in range(1, len(spec["ops"]) + 1)
-                ),
+                "diagram": final_capture["diagram"] if final_capture else None,
+                "manual": row_manual,
+                "evidence_keys": list(evidence_keys),
+                "captures": list(captures),
             }
+            all_captures_pass = bool(captures) and all(capture.get("verdict") == "pass" for capture in captures)
+            all_steps_pass = all(step_row["verdict"] == "pass" for step_row in step_rows)
+            complete_keys = evidence_keys == expected_keys and len(captures) == len(expected_keys)
+            safe_pass = (
+                verdict == "pass"
+                and all_captures_pass
+                and all_steps_pass
+                and row_manual is False
+                and complete_keys
+                and isinstance(obs, dict)
+                and not probe_failed
+                and not probe_unsafe
+                and final_capture is not None
+                and final_capture.get("key") == expected_keys[-1]
+                and isinstance(final_capture.get("visible"), str)
+                and isinstance(final_capture.get("actual_queue"), list)
+                and type(final_capture.get("actual_index")) is int
+                and type(final_capture.get("done")) is bool
+                and isinstance(final_capture.get("diagram"), dict)
+                and final_capture["diagram"].get("verdict") == "pass"
+            )
+            if verdict == "pass" and not safe_pass:
+                verdict = "insufficient"
+                reason = "证据不完整：无法确认通过"
+                row["verdict"] = verdict
+                row["reason"] = reason
             if verdict != "pass":
+                failure_step = step_count
+                failure_check = None
+                if row_issues:
+                    worst = SEVERITY[_worst_verdict(row_issues)]
+                    for step, issue in row_flat:
+                        if SEVERITY[issue[0]] == worst:
+                            failure_step = step
+                            for check in capture_checks:
+                                if check["step"] == step and issue in check["issues"]:
+                                    failure_check = check
+                                    break
+                            break
+                if failure_check is not None:
+                    expected_view = failure_check["expected_view"]
+                    observed_view = failure_check["observed_view"]
+                    failure_diagram = failure_check["diagram"]
+                else:
+                    if 1 <= failure_step <= step_count:
+                        fallback_state = spec["states"][failure_step - 1]
+                    else:
+                        fallback_state = state_at(0) if step_count == 0 else spec["final"]
+                    expected_view = {
+                        "index": fallback_state["index"],
+                        "queue": list(fallback_state["queue"]),
+                        "done": fallback_state["done"],
+                        "visible": "队列：" + ("空" if not fallback_state["queue"] else "".join(fallback_state["queue"])),
+                        "explanation": None,
+                    }
+                    observed_view = {}
+                    failure_diagram = None
                 row["failure"] = {
                     "width": width,
                     "path": spec["path"],
                     "step": failure_step,
                     "verdict": verdict,
                     "reason": reason,
-                    "expected": failure_check["expected_view"],
-                    "observed": failure_check["observed_view"],
-                    "diagram": failure_check["diagram"],
+                    "expected": expected_view,
+                    "observed": observed_view,
+                    "diagram": failure_diagram,
                 }
             rows.append(row)
     _mark_first_failure(rows)
@@ -903,136 +1166,246 @@ def _is_safety_rejection(exc):
 
 _PROBE_SCRIPT = r"""
 import { chromium } from 'playwright'
+import { isDeepStrictEqual } from 'node:util'
 let raw = ''
 for await (const chunk of process.stdin) raw += chunk
 const request = JSON.parse(raw)
-const { html, ids, widths } = request
-const { sandbox } = await import('file:///check/src/features/visual-apps/runtime.ts')
+const { html, ids, widths, specs } = request
+const { sandbox, validSnapshot, messageBudget } = await import('file:///check/src/features/visual-apps/runtime.ts')
 const browser = await chromium.launch({ chromiumSandbox: true, timeout: 8000 })
 const output = { widths: {}, unsafe: false }
 try {
   const context = await browser.newContext({ offline: true, serviceWorkers: 'block', acceptDownloads: false })
   await context.route('**/*', route => { output.unsafe = true; return route.abort() })
   for (const width of widths) {
-    const page = await context.newPage()
-    page.setDefaultTimeout(2500)
-    page.on('pageerror', () => { output.unsafe = true })
-    await page.setViewportSize({ width, height: 720 })
-    const channel = 'r1_probe_' + width + '_' + Math.random().toString(36).slice(2)
-    await page.route('https://validator.invalid/', route => route.fulfill({
-      contentType: 'text/html',
-      body: '<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:100%;height:710px"></iframe>'
-    }))
-    await page.goto('https://validator.invalid/')
-    await page.evaluate(({ channel, src }) => {
-      const frame = document.querySelector('iframe')
-      window.report = { ready: false, count: 0 }
-      addEventListener('message', event => {
-        if (event.source !== frame.contentWindow || event.data?.channel !== channel) return
-        window.report.count += 1
-        if (event.data.type === 'ready') window.report.ready = true
-      })
-      frame.srcdoc = src
-    }, { channel, src: sandbox(html, channel) })
-    await page.waitForFunction(() => window.report.ready)
-    const frame = page.frames()[1]
-    const measure = async () => frame.evaluate(() => {
-      const viewport = { width: innerWidth, height: innerHeight }
-      const visibleStyle = element => {
-        const style = getComputedStyle(element)
-        return style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0
-      }
-      const pieces = []
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      let node
-      while ((node = walker.nextNode())) {
-        const text = node.textContent.replace(/\s+/g, ' ').trim()
-        if (!text) continue
-        const parent = node.parentElement
-        if (!parent || !visibleStyle(parent)) continue
-        const range = document.createRange()
-        range.selectNodeContents(node)
-        const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0)
-        if (!rects.length) continue
-        const rect = rects[0]
-        const cx = rect.left + rect.width / 2
-        const cy = rect.top + rect.height / 2
-        let hit = null
-        if (cx > 0 && cx < innerWidth && cy > 0 && cy < innerHeight) {
-          const top = document.elementFromPoint(cx, cy)
-          hit = !top ? 'none' : (top === parent || parent.contains(top) || top.contains(parent) ? 'self' : (top.id || top.tagName))
-        }
-        pieces.push({
-          text: text.slice(0, 160),
-          rect: {
-            left: Math.round(rect.left * 100) / 100,
-            top: Math.round(rect.top * 100) / 100,
-            width: Math.round(rect.width * 100) / 100,
-            height: Math.round(rect.height * 100) / 100,
-          },
-          hit,
-          parent: {
-            tag: parent.tagName,
-            id: (parent.id || '').slice(0, 80),
-            cls: typeof parent.className === 'string' ? parent.className.slice(0, 120) : '',
-            aria: (parent.getAttribute('aria-label') || '').slice(0, 80),
-          },
-        })
-        if (pieces.length >= 400) break
-      }
-      const controls = [...document.querySelectorAll('button,input,select,textarea,[role=button]')].slice(0, 80).map(element => {
-        const rect = element.getBoundingClientRect()
-        const style = getComputedStyle(element)
-        const cx = rect.left + rect.width / 2
-        const cy = rect.top + rect.height / 2
-        let hit = null
-        if (cx > 0 && cx < innerWidth && cy > 0 && cy < innerHeight) {
-          const top = document.elementFromPoint(cx, cy)
-          hit = !top ? 'none' : (top === element || element.contains(top) || top.closest?.('label')?.control === element ? 'self' : (top.id || top.tagName))
-        }
-        return {
-          id: element.id,
-          tag: element.tagName,
-          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-          visible: visibleStyle(element),
-          disabled: !!element.disabled,
-          pointerEvents: style.pointerEvents,
-          hit,
-        }
-      })
-      return {
-        viewport,
-        text: document.body.innerText.slice(0, 4000),
-        pieces,
-        controls,
-        rootScrollWidth: document.documentElement.scrollWidth,
-        bodyScrollWidth: document.body.scrollWidth,
-      }
-    })
-    const states = {}
-    const errors = []
+    const widthOut = { specs: {}, unsafe: false, errors: [] }
+    output.widths[String(width)] = widthOut
+    let page = null
+    let channelSeed = 0
     try {
-      await frame.evaluate(() => window.scrollTo(0, 0))
-      states.initial = await measure()
-      for (const [name, token] of [['D', 'N'], ['DE', 'N'], ['E', 'N'], ['EF', 'N'], ['F', 'N'], ['reset', 'Z']]) {
-        const selector = '#' + ids[token]
+      page = await context.newPage()
+      page.setDefaultTimeout(2500)
+      page.on('pageerror', () => { output.unsafe = true; widthOut.unsafe = true })
+      await page.setViewportSize({ width, height: 720 })
+      await page.route('https://validator.invalid/', route => route.fulfill({
+        contentType: 'text/html',
+        body: '<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:100%;height:710px"></iframe>'
+      }))
+      await page.goto('https://validator.invalid/')
+      await page.addScriptTag({ content: `${validSnapshot}\n${messageBudget}` })
+      await page.evaluate(() => {
+        window._channel = ''
+        window.report = { ready: false, state: null, error: false, count: 0, allow: messageBudget() }
+        if (!window._probeListener) {
+          window._probeListener = true
+          addEventListener('message', event => {
+            const iframe = document.querySelector('iframe')
+            if (!iframe || event.source !== iframe.contentWindow || event.data?.channel !== window._channel) return
+            if (typeof event.data.seq === 'number') window.report.count += 1
+            if (window.report.count > 500 || !window.report.allow(performance.now()) || event.data.type === 'error') {
+              window.report.error = true
+            }
+            if (event.data.type === 'ready') window.report.ready = true
+            if (event.data.type === 'stateChanged') {
+              let ok = false
+              try { ok = validSnapshot(event.data.payload) } catch { ok = false }
+              if (ok) window.report.state = event.data.payload
+              else window.report.error = true
+            }
+          })
+        }
+      })
+      const measure = async frame => frame.evaluate(() => {
+        const viewport = { width: innerWidth, height: innerHeight }
+        const visibleStyle = element => {
+          const style = getComputedStyle(element)
+          return style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0
+        }
+        const pieces = []
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        let node
+        while ((node = walker.nextNode())) {
+          const text = node.textContent.replace(/\s+/g, ' ').trim()
+          if (!text) continue
+          const marker = (text.includes('队首') || text.includes('队尾')) && text.length <= 24
+          const letter = /^[A-Z]$/.test(text)
+          if (!marker && !letter) continue
+          const parent = node.parentElement
+          if (!parent || !visibleStyle(parent)) continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const rects = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0)
+          if (!rects.length) continue
+          const rect = rects[0]
+          const cx = rect.left + rect.width / 2
+          const cy = rect.top + rect.height / 2
+          let hit = null
+          if (cx > 0 && cx < innerWidth && cy > 0 && cy < innerHeight) {
+            const top = document.elementFromPoint(cx, cy)
+            hit = !top ? 'none' : (top === parent || parent.contains(top) || top.contains(parent) ? 'self' : (top.id || top.tagName))
+          }
+          pieces.push({
+            text: text.slice(0, 160),
+            rect: {
+              left: Math.round(rect.left * 100) / 100,
+              top: Math.round(rect.top * 100) / 100,
+              width: Math.round(rect.width * 100) / 100,
+              height: Math.round(rect.height * 100) / 100,
+            },
+            hit,
+          })
+          if (pieces.length >= 120) break
+        }
+        const controls = [...document.querySelectorAll('button,input,select,textarea,[role=button]')].slice(0, 80).map(element => {
+          const rect = element.getBoundingClientRect()
+          const cx = rect.left + rect.width / 2
+          const cy = rect.top + rect.height / 2
+          let hit = null
+          if (cx > 0 && cx < innerWidth && cy > 0 && cy < innerHeight) {
+            const top = document.elementFromPoint(cx, cy)
+            hit = !top ? 'none' : (top === element || element.contains(top) || top.closest?.('label')?.control === element ? 'self' : (top.id || top.tagName))
+          }
+          return {
+            id: (element.id || '').slice(0, 64),
+            rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+            visible: visibleStyle(element),
+            disabled: !!element.disabled,
+            hit,
+          }
+        })
+        return {
+          viewport,
+          text: document.body ? document.body.innerText.slice(0, 4000) : '',
+          pieces,
+          controls,
+          rootScrollWidth: document.documentElement.scrollWidth,
+          bodyScrollWidth: document.body ? document.body.scrollWidth : 0,
+          labels: [...document.querySelectorAll('svg text')].slice(0, 24).map(item => item.textContent.slice(0, 48)),
+          shapes: document.querySelectorAll('svg path,svg line,canvas').length,
+        }
+      })
+      const capture = async (frame, step, phase) => {
+        const measured = await measure(frame)
+        const report = await page.evaluate(() => ({ state: window.report.state, error: window.report.error }))
+        return {
+          step,
+          phase,
+          text: typeof measured.text === 'string' ? measured.text : '',
+          snapshot: report.state && typeof report.state === 'object' ? report.state : null,
+          error: report.error === true,
+          measure: {
+            viewport: measured.viewport,
+            pieces: measured.pieces,
+            controls: measured.controls,
+            rootScrollWidth: measured.rootScrollWidth,
+            bodyScrollWidth: measured.bodyScrollWidth,
+            labels: measured.labels,
+            shapes: measured.shapes,
+          },
+        }
+      }
+      for (const spec of specs) {
+        const record = { steps: [], errors: [], unsafe: false }
+        widthOut.specs[spec.name] = record
         try {
-          const control = frame.locator(selector).first()
-          await control.scrollIntoViewIfNeeded()
-          await control.click({ timeout: 2000 })
+          channelSeed += 1
+          const channel = 'r1_probe_' + width + '_' + channelSeed + '_' + Math.random().toString(36).slice(2)
+          const src = sandbox(html, channel)
+          await page.evaluate(({ channel, src }) => {
+            window._channel = channel
+            window.report = { ready: false, state: null, error: false, count: 0, allow: messageBudget() }
+            const iframe = document.querySelector('iframe')
+            iframe.srcdoc = src
+          }, { channel, src })
+          await page.waitForFunction(() => window.report.ready, null, { timeout: 2500 })
           await page.waitForTimeout(60)
+          let frame = page.frames()[1]
           await frame.evaluate(() => window.scrollTo(0, 0))
-          states[name] = await measure()
+          record.steps.push(await capture(frame, 0, 'initial'))
+          for (let i = 0; i < spec.ops.length; i++) {
+            const step = i + 1
+            const token = spec.ops[i]
+            const selector = '#' + ids[token]
+            try {
+              const control = frame.locator(selector).first()
+              await control.scrollIntoViewIfNeeded()
+              await control.click({ timeout: 2000 })
+              await page.waitForTimeout(60)
+              await frame.evaluate(() => window.scrollTo(0, 0))
+            } catch (error) {
+              record.errors.push({
+                step, phase: 'click', code: 'action_missing', selector,
+                message: String(error?.message || error).slice(0, 200),
+              })
+              break
+            }
+            record.steps.push(await capture(frame, step, 'click'))
+            if (spec.restore_after === step) {
+              const before = record.steps[record.steps.length - 1].snapshot
+              if (!before || !validSnapshot(before)) {
+                record.errors.push({
+                  step, phase: 'restore', code: 'restore_snapshot_missing', message: '缺少恢复前快照',
+                })
+                break
+              }
+              try {
+                await page.evaluate(({ channel, src, snapshot }) => {
+                  const iframe = document.querySelector('iframe')
+                  window._channel = channel
+                  window.report = { ready: false, state: null, error: false, count: 0, allow: messageBudget() }
+                  const onReady = event => {
+                    const current = document.querySelector('iframe')
+                    if (!current || event.source !== current.contentWindow || event.data?.channel !== channel || event.data.type !== 'ready') return
+                    removeEventListener('message', onReady)
+                    const restore = document.querySelector('iframe').contentWindow
+                    restore.postMessage({ channel, type: 'restore', payload: snapshot }, '*')
+                  }
+                  addEventListener('message', onReady)
+                  iframe.srcdoc = src
+                }, { channel, src, snapshot: before })
+                await page.waitForFunction(() => window.report.ready, null, { timeout: 2500 })
+              } catch (error) {
+                record.errors.push({
+                  step, phase: 'restore', code: 'restore_timeout',
+                  message: String(error?.message || error).slice(0, 200),
+                })
+                break
+              }
+              await page.waitForTimeout(80)
+              frame = page.frames()[1]
+              await frame.evaluate(() => window.scrollTo(0, 0))
+              const afterState = await page.evaluate(() => window.report.state)
+              if (!afterState || typeof afterState !== 'object' || !validSnapshot(afterState)) {
+                record.errors.push({
+                  step, phase: 'restore', code: 'restore_state_missing', message: '恢复后缺少完整快照',
+                })
+                break
+              }
+              const restored = await capture(frame, step, 'restore')
+              restored.restore_equal = isDeepStrictEqual(afterState, before)
+              record.steps.push(restored)
+              if (!restored.restore_equal) {
+                record.errors.push({
+                  step, phase: 'restore', code: 'restore_mismatch', message: '恢复后快照不一致',
+                })
+              }
+            }
+          }
         } catch (error) {
-          errors.push({ state: name, selector, error: String(error?.message || error).slice(0, 200) })
-          break
+          record.errors.push({
+            step: record.steps.length, phase: 'setup', code: 'probe_error',
+            message: String(error?.message || error).slice(0, 200),
+          })
         }
       }
     } catch (error) {
-      errors.push({ state: 'setup', error: String(error?.message || error).slice(0, 200) })
+      widthOut.errors.push({
+        step: 0, phase: 'setup', code: 'probe_error',
+        message: String(error?.message || error).slice(0, 200),
+      })
+    } finally {
+      if (page) { try { await page.close() } catch {} }
     }
-    output.widths[String(width)] = { states, errors }
-    await page.close()
   }
 } catch (error) {
   output.failed = true
@@ -1061,9 +1434,16 @@ def _docker_command(name):
     ]
 
 
-def _run_probe(html, ids, timeout=75):
+def _run_probe(html, ids, specs=None, timeout=75):
     try:
-        payload = json.dumps({"html": html, "ids": ids, "widths": list(WIDTHS)}, ensure_ascii=False).encode()
+        spec_payload = [
+            {"name": spec["name"], "ops": list(spec["ops"]), "restore_after": spec["restore_after"]}
+            for spec in (specs if specs is not None else _specs())
+        ]
+        payload = json.dumps(
+            {"html": html, "ids": ids, "widths": list(WIDTHS), "specs": spec_payload},
+            ensure_ascii=False,
+        ).encode()
         name = "r1-probe-" + uuid.uuid4().hex[:12]
         command = _docker_command(name)
         proc = subprocess.run(
@@ -1135,5 +1515,5 @@ def evaluate(fragment: str, ids: dict[str, str]) -> list[dict]:
     for row in observations:
         if isinstance(row, dict):
             obs_map[(row.get("name"), row.get("width"))] = row
-    probe = _run_probe(assembled, normalized)
+    probe = _run_probe(assembled, normalized, specs)
     return _build_rows(specs, obs_map, probe, normalized)
